@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { roleMetaOf } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { useTopicValues } from '../../dashboard/widgetEnv';
+import { useElementSize } from '../../lib/canvas';
 import { useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { useNamesWithPrefix } from '../../robot/discover';
@@ -67,6 +68,19 @@ const ROLLER: Record<string, 1 | -1> = { fl: 1, fr: -1, bl: -1, br: 1 };
 const CMD_COLOR = 'var(--accent, #b79ce0)';
 const MEAS_COLOR = 'var(--text, #f5f1fb)';
 const DASH = '7 5';
+
+/** The drive picture (this card's and the Mecanum card's), `vbW` user units wide: its text knows how small it is drawn. */
+export function DrivePicture({ vbX = 0, vbW = VB_W, label, children }: { vbX?: number; vbW?: number; label: string; children: ReactNode }) {
+  const [ref, { width, height }] = useElementSize<HTMLDivElement>();
+  const scale = Math.min(width / vbW, height / VB_H);
+  return (
+    <div ref={ref} className="sp-mec-pic" style={{ '--units-per-px': scale > 0 ? 1 / scale : 1 } as CSSProperties}>
+      <svg viewBox={`${vbX} 0 ${vbW} ${VB_H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
+        {children}
+      </svg>
+    </div>
+  );
+}
 
 /** Arrow head (a triangle) with its tip at (x, y) pointing along the unit vector (ux, uy). */
 function headPoints(x: number, y: number, ux: number, uy: number, len: number, half: number): string {
@@ -320,7 +334,7 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
   return (
     <div className={`sp-col sp-fill ${state ? 'ws-host' : ''}`} style={{ gap: 6 }}>
       <div className={`sp-mec ws-host ${known ? '' : 'nodata'}`}>
-        <svg viewBox={`0 0 ${VB_W} ${VB_H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
+        <DrivePicture label={label}>
           <rect className="sp-mec-chassis" x={96} y={28} width={108} height={184} rx={22} />
           <line className="sp-mec-front" x1={128} y1={28} x2={172} y2={28} />
           {showFront && known && (
@@ -382,7 +396,7 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
                 </g>
               );
             })}
-        </svg>
+        </DrivePicture>
         {state}
       </div>
       {known && (

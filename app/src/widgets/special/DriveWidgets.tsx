@@ -24,7 +24,7 @@ import { askConfirm } from '../../components/Modal';
 import { ZERO_HERE_CONFIRM } from './fieldToolbar';
 import { builtInWheelTopics, hwSides, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
 import { dialPrecision, growRange, type GrowingRange } from './MechanismWidgets';
-import { WheelVectorsView } from './WheelVectorsWidget';
+import { DrivePicture, WheelVectorsView } from './WheelVectorsWidget';
 import '../../components/panelKit.css';
 import './mecanum.css';
 
@@ -262,7 +262,7 @@ export function MecanumView({
   return (
     <div className={`sp-col sp-fill ${state ? 'ws-host' : ''}`} style={{ gap: 8 }}>
       <div className={`sp-mec ws-host ${known ? '' : 'nodata'}`}>
-        <svg viewBox={showValues ? `0 0 ${VB_W} ${VB_H}` : `62 0 176 ${VB_H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={label}>
+        <DrivePicture vbX={showValues ? 0 : 62} vbW={showValues ? VB_W : 176} label={label}>
           <rect className="sp-mec-chassis" x={96} y={28} width={108} height={184} rx={22} />
           <line className="sp-mec-front" x1={128} y1={28} x2={172} y2={28} />
           {/* With no wheel data the drawing is a faint ghost under the state: no "Front" word to read at low contrast
@@ -324,14 +324,14 @@ export function MecanumView({
                   </text>
                 )}
                 {bad && (
-                  <text className="sp-mec-value bad" x={left ? x - 25 : x + 25} y={showValues ? y + 26 : y + 6} textAnchor={left ? 'end' : 'start'}>
+                  <text className="sp-mec-value bad" x={left ? x - 25 : x + 25} y={y + 6} dy={showValues ? '1.2em' : undefined} textAnchor={left ? 'end' : 'start'}>
                     ✕
                   </text>
                 )}
               </g>
             );
           })}
-        </svg>
+        </DrivePicture>
         {state}
       </div>
       {showTiles && (

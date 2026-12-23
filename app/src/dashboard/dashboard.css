@@ -506,21 +506,27 @@
   /* The vertical scrollbar's room is always kept, so the column count does not change when it comes and goes. */
   scrollbar-gutter: stable;
 }
-/* Fit to window: the layout is scaled to the area, so nothing scrolls (clip: focus never scrolls it either) and no
-   scrollbar room is kept. */
+/* Fit to window on, before the first card: no scrollbar room either, as in the scaled grid. */
+.grid-scroll.fit-window {
+  overflow: hidden auto;
+  scrollbar-gutter: auto;
+}
+/* Fit to window: a layout that fits the area does not scroll (clip: focus never scrolls it either), and no scrollbar
+   room is kept. */
 .grid-scroll.is-fit {
   overflow: clip;
   scrollbar-gutter: auto;
 }
-/* An open message takes the bottom of the area: the cards keep their size, and what is under the edge scrolls. */
-.grid-scroll.is-fit.under-message {
+/* The cards do not fit at their smallest scale, or an open message takes the bottom of the area: they keep their size,
+   and what is under the edge scrolls. */
+.grid-scroll.is-fit.can-scroll {
   overflow: hidden auto;
 }
 /* Narrow enough for the gap beside the last card, which it would cover otherwise. */
-.grid-scroll.under-message::-webkit-scrollbar {
+.grid-scroll.can-scroll::-webkit-scrollbar {
   width: 6px;
 }
-.grid-scroll.under-message::-webkit-scrollbar-thumb {
+.grid-scroll.can-scroll::-webkit-scrollbar-thumb {
   border-width: 0;
 }
 .grid-wrap {
@@ -1103,6 +1109,18 @@
   font: inherit;
   text-align: center;
   outline: none;
+}
+/* The captions over a card's values: 12 px, with less tracking, so they are as wide as at 11 px. */
+.wf .label,
+.wf .table th {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.wf .sp-stat .k,
+.wf .diag-kv dt {
+  font-size: 12px;
+  line-height: 1.28;
+  letter-spacing: 0;
 }
 .wf-pill {
   display: inline-flex;

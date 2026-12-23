@@ -11,7 +11,6 @@ import {
   GAP,
   LIST_LAYOUT_TYPE,
   minCellsOf,
-  nudgeWidget,
   removeWidgetsAnimated,
   setSelection,
   setWidgetConfig,
@@ -21,6 +20,8 @@ import {
   useGridSize,
   useLayout,
   type NudgeRefusal,
+  type NudgeResult,
+  type nudgeWidget,
 } from './layoutStore';
 import { WidgetEnvContext, useDefaultUpdatePeriod, useRobotLive, type WidgetEnv } from './widgetEnv';
 import { setDragPayload } from './dragState';
@@ -260,6 +261,8 @@ export interface WidgetFrameProps {
   parentId?: string;
   onSettings(inst: WidgetInstance): void;
   onContextMenu(at: MenuAnchor, inst: WidgetInstance): void;
+  /** Moves or resizes a card of the grid from the keyboard (not for a child of a list layout). */
+  onNudge?(id: string, delta: Parameters<typeof nudgeWidget>[2], min: { w: number; h: number }): NudgeResult;
   /** For list layouts: drop feedback of the child the pointer is over. */
   childDrop?: ChildDrop;
 }
@@ -276,6 +279,7 @@ function WidgetFrameImpl({
   parentId,
   onSettings,
   onContextMenu,
+  onNudge,
   childDrop,
 }: WidgetFrameProps) {
   const live = useRobotLive();
@@ -393,10 +397,10 @@ function WidgetFrameImpl({
             : `${title} selected. Use the arrow keys to move it and Shift with the arrow keys to resize it.`,
       );
       toggleSelected(inst.id);
-    } else if (arrow[e.key] && !nested && selected) {
+    } else if (arrow[e.key] && onNudge && !nested && selected) {
       const [dx, dy] = arrow[e.key];
       const min = minCellsOf(inst.type);
-      const r = e.shiftKey ? nudgeWidget(tabId, inst.id, { dw: dx, dh: dy }, min) : nudgeWidget(tabId, inst.id, { dx, dy }, min);
+      const r = onNudge(inst.id, e.shiftKey ? { dw: dx, dh: dy } : { dx, dy }, min);
       if (r.ok) announceGrid(e.shiftKey ? `${r.rect.w} by ${r.rect.h} cells.` : `Moved to column ${r.rect.x + 1}, row ${r.rect.y + 1}.`);
       else {
         // The words say why; the ring (and a short shake when motion is allowed) shows it.

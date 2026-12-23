@@ -112,12 +112,10 @@ test('Fit to window (user 2026-12-18): the grid scales every layout, centered, a
   assert.match(grid, /const extents = useMemo\(\(\) => fitExtents\(usedExtents, cell\), \[usedExtents, cell\]\);/);
   assert.match(grid, /const scaled = fitOn && view\.w > 0 && view\.h > 0 && usedExtents\.cols > 0;/, 'an empty layout is not scaled');
   assert.match(grid, /const offset = scaled \? fitOffset\(extents, area, cell, GAP, scale\) : \{ x: 0, y: 0 \};/, 'centered');
-  assert.match(grid, /const area = scaled \? \{ w: view\.w, h: view\.fitH \} : view;\s*const scale = scaled \? fitScale\(extents, area, cell, GAP\) : 1;/, 'an open message does not change the scale');
+  assert.match(grid, /const area = scaled \? \{ w: view\.w, h: view\.fitH \} : view;\s*const scale = scaled \? cardScale\(extents, area, \{ w: view\.winW, h: view\.winH \}, view\.ui, cell, GAP\) : 1;/, 'an open message does not change the scale');
   assert.match(grid, /transform: `translate\(\$\{offset\.x \* scale\}px, \$\{offset\.y \* scale\}px\) scale\(\$\{scale\}\)`,\s*transformOrigin: '0 0'/);
-  // no rearranging while scaled: the side panel reflow is for Fit to window off only
-  assert.match(grid, /\(\) => \(!scaled && view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null\)/);
-  // nothing scrolls while scaled
-  assert.match(grid, /<div className=\{`grid-scroll\$\{scaled \? ' is-fit' : ''\}\$\{scaled && area\.h > view\.h \? ' under-message' : ''\}\$\{fitOn \? ' fit-window' : ''\}`\} ref=\{scrollRef\}>/);
+  // a layout too large for the area at its smallest scale, or an open message: the grid scrolls down
+  assert.match(grid, /<div className=\{`grid-scroll\$\{scaled \? ' is-fit' : ''\}\$\{scaled && \(tooWide \|\| tooTall \|\| area\.h > view\.h\) \? ' can-scroll' : ''\}\$\{fitOn \? ' fit-window' : ''\}`\} ref=\{scrollRef\}>/);
   assert.match(read('src/dashboard/dashboard.css'), /\.grid-scroll\.is-fit \{\s*overflow: clip;\s*scrollbar-gutter: auto;\s*\}/);
   // the side panel lies over the grid while Fit to window is on (user 2026-12-18), so opening it never changes the
   // scale; new cards go in the columns left of it

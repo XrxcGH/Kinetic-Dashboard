@@ -2,10 +2,12 @@
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import {
   FIT_MAX_SCALE,
   FIT_MIN_EXTENTS,
+  FIT_MIN_SCALE,
+  cardScale,
   findFreeSpot,
   fitExtents,
   fitLayout,
@@ -17,8 +19,10 @@ import {
   layoutExtents,
   layoutWidgetCount,
   minCellsOf,
+  scrollToShow,
   setMinSizeResolver,
 } from '../src/dashboard/layoutGeometry.ts';
+import { UI_SCALES } from '../src/lib/uiScaleMath.ts';
 
 const w = (id, x, y, ww, h, type = 'value', extra = {}) => ({ id, type, title: id, x, y, w: ww, h, config: {}, ...extra });
 
@@ -218,7 +222,7 @@ test('fitScale: a narrower area is bound by the width, so the whole layout gets 
   assert.ok(open < closed);
 });
 
-test('fitScale: no floor, so a small window never scrolls', () => {
+test('fitScale: the plain fit has no lower limit (cardScale does)', () => {
   // 1024 x 640 (short window chrome 173, nav rail 64): 938 x 467, well under the 1.9.1 floor of 0.75
   assert.equal(fitScale(DESIGN, { w: 938, h: 467 }, 64, 10), 0.554);
   assert.equal(fitScale({ cols: 20, rows: 11 }, { w: 640, h: 400 }, 64, 10), 0.496);
@@ -265,8 +269,65 @@ test('fitOffset: the scaled layout is centered across and top-aligned (user 2026
 
 test('the View menu and Settings name the limit of Fit to window', () => {
   const read = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
-  assert.ok(read('dashboard/dashMenus.tsx').includes(`fit the window, up to ${FIT_MAX_SCALE} times`));
-  assert.ok(read('pages/settings/AppearanceTab.tsx').includes(`scaled up (at most ${FIT_MAX_SCALE} times) or down`));
+  assert.ok(read('dashboard/dashMenus.tsx').includes(`to the window, up to ${FIT_MAX_SCALE} times`));
+  assert.ok(read('pages/settings/AppearanceTab.tsx').includes(`scaled to the dashboard (at most ${FIT_MAX_SCALE} times)`));
+  for (const rel of ['dashboard/dashMenus.tsx', 'pages/settings/AppearanceTab.tsx', 'dashboard/NewDefaultsDialog.tsx']) assert.doesNotMatch(read(rel), /no scrolling|without scrolling/, rel);
+});
+
+/** The dashboard area of a window in CSS px (defaultLayout DASH_CHROME; the side menu is a rail under 1200 px). */
+const areaOf = (win) => ({
+  w: win.w - (win.w < 1200 ? 64 : 224) - (win.h <= 700 ? 18 : 22),
+  h: win.h - (win.h <= 700 ? 173 : 181),
+});
+/** The scale on screen of the default tabs in a window of w x h px, the UI scale included. */
+const onScreen = (w, h, ui = 1) => {
+  const win = { w: w / ui, h: h / ui };
+  return ui * cardScale(DESIGN, areaOf(win), win, ui, 64, 10);
+};
+
+test('cardScale: never under the smallest scale on screen, at any window size and UI scale', () => {
+  for (const [w, h] of [[1000, 640], [1280, 672], [1366, 768], [1536, 816], [1920, 1080]]) {
+    for (const ui of UI_SCALES) assert.ok(onScreen(w, h, ui) >= FIT_MIN_SCALE - 1e-9, `${w} x ${h} at ${ui}`);
+  }
+  assert.equal(onScreen(1920, 1080), 1.067, 'a layout that fits is scaled as before');
+  assert.equal(onScreen(1920, 1032), 1.01, 'maximized above the taskbar: it still fits');
+  assert.equal(onScreen(3840, 2160), FIT_MAX_SCALE);
+});
+
+test('cardScale: a larger UI scale makes the cards larger, never smaller', () => {
+  for (const [w, h] of [[1000, 640], [1366, 768], [1920, 1080], [2200, 1250], [2560, 1440], [3840, 2160]]) {
+    for (let i = 1; i < UI_SCALES.length; i++) {
+      const [small, large] = [onScreen(w, h, UI_SCALES[i - 1]), onScreen(w, h, UI_SCALES[i])];
+      assert.ok(UI_SCALES[i] > 1 ? large > small : large >= small - 1e-9, `${w} x ${h}: ${small} at ${UI_SCALES[i - 1]}, ${large} at ${UI_SCALES[i]}`);
+    }
+  }
+});
+
+test('the cards use no text under 12 px for values and 11 px for notes, which FIT_MIN_SCALE keeps on screen', () => {
+  assert.ok(12 * FIT_MIN_SCALE >= 12 && 11 * FIT_MIN_SCALE >= 11);
+  const src = new URL('../src/', import.meta.url);
+  const files = ['widgets/basic', 'widgets/special', 'dashboard'].flatMap((d) => readdirSync(new URL(`${d}/`, src)).map((f) => `${d}/${f}`));
+  // A size in px in a style sheet, a style prop, a canvas font, or a uiFont() or monoFont() call.
+  const size = /(?:font-size: |font: (?:\d+ )?|(?:\.font|const font) = [`'"](?:\d+ )?)(\d+(?:\.\d+)?)px|(?:fontSize: |(?:uiFont|monoFont)\(|_FONT(?:_PX)? = )(\d+(?:\.\d+)?)(?!\w)/g;
+  let seen = 0;
+  for (const f of [...files.filter((x) => /\.(css|tsx?)$/.test(x)), 'field/fieldText.ts', 'field/robotDraw.ts', 'field/routeDraw.ts', 'field/overlayDraw.ts', 'field/envelopeDraw.ts', 'field/targetLegend.ts', 'robot/events.ts']) {
+    for (const m of readFileSync(new URL(f, src), 'utf8').matchAll(size)) {
+      seen++;
+      assert.ok(Number(m[1] ?? m[2]) >= 11, `${f}: ${m[0]}`);
+    }
+  }
+  assert.ok(seen > 60, `${seen} sizes`);
+  assert.match(readFileSync(new URL('field/fieldText.ts', src), 'utf8'), /LABEL_MIN_PX = 11;[\s\S]*monoFont\(opts\.small \? LABEL_MIN_PX : 12, 500\)/);
+  assert.match(readFileSync(new URL('styles/brand.css', src), 'utf8'), /--t-label: 11px;/);
+  // The numbers of the gauge and heading dials.
+  assert.equal(readFileSync(new URL('widgets/basic/graphs.tsx', src), 'utf8').match(/const value(?:Max|Font) = clamp\(.*, 12, \d+\);/g)?.length, 4);
+});
+
+test('scrollToShow: a card moved with the keyboard stays in view', () => {
+  assert.equal(scrollToShow(100, 300, 50, 600), 50, 'in view: no scroll');
+  assert.equal(scrollToShow(100, 300, 150, 600), 100, 'above');
+  assert.equal(scrollToShow(700, 900, 150, 600), 300, 'below');
+  assert.equal(scrollToShow(700, 1500, 150, 600), 700, 'taller than the view: its top');
 });
 
 test('heightWithoutLane: an open message leaves the height the cards are scaled to alone', () => {
