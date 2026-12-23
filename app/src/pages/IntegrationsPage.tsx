@@ -181,8 +181,8 @@ export default function IntegrationsPage() {
   const link = useRobot((s) => s.link);
   const usb = link?.kind === 'usb';
   const robotPort = useRobot((s) => s.port);
-  // The browser build reached through the desktop app's USB forward (a 127.0.0.1 port that is not the robot server's
-  // own): the robot's other ports are forwarded to the desktop app only, so a page that does not answer here is normal.
+  // The browser build on a 127.0.0.1 port that is not the robot server's own: the desktop app's USB forward (the robot's
+  // other ports are forwarded to the desktop app only) or a simulator.  Either way a page that does not answer is normal.
   const browserForward = !isElectron && !usb && isLocalHost(host) && robotPort !== DEFAULT_PORT && robotPort !== FALLBACK_PORT;
   // Over USB every robot port goes through its adb forward on 127.0.0.1 (robot/link.ts).
   const at = useCallback<RobotAt>((port, path = '/') => robotUrl(port, path, 'http', { host, link }), [host, link]);
@@ -319,7 +319,8 @@ export default function IntegrationsPage() {
             )}
             {!blocked && browserForward && checkedAt != null && upCount === 0 && (
               <p className="hint" style={{ margin: 0 }}>
-                Robot pages are forwarded by the desktop app over USB. Open them there, or join the robot Wi-Fi.
+                No robot page answers at this address. If the desktop app reaches the robot over USB, open the pages there, or join the robot Wi-Fi. A
+                simulator may not have these pages.
               </p>
             )}
             {!blocked && !browserForward && checkedAt != null && upCount === 0 && (

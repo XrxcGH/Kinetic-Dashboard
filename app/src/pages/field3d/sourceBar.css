@@ -102,6 +102,7 @@
 /* Run sim: the button, the "Set a sim command" link, or the running state with Stop, a little apart from the chips. */
 .f3-run-btn,
 .f3-run-set,
+.f3-run-none,
 .f3-run {
   margin-left: 6px;
 }
