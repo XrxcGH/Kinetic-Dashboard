@@ -234,6 +234,45 @@ test('a change of case only, on a saved layout, is not lost when the disk refuse
   assert.equal((await start(t, pc)).tab(), 'Old');
 });
 
+test('a browser whose storage is full never says Saved, and keeps the layout open', async (t) => {
+  const bridge = globalThis.kineticNative;
+  const req = createRequire(import.meta.url);
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const ls = new Map([['kinetic.layoutName', 'Pit']]);
+  let full = false;
+  delete globalThis.kineticNative;
+  globalThis.localStorage = {
+    getItem: (k) => ls.get(k) ?? null,
+    setItem: (k, v) => {
+      if (full) throw new DOMException('full', 'QuotaExceededError');
+      ls.set(k, String(v));
+    },
+    removeItem: (k) => void ls.delete(k),
+  };
+  delete req.cache[out];
+  try {
+    const M = req(out);
+    const st = () => M.useLayout.getState();
+    await M.ensureLayoutLoaded(() => layout('Generated'));
+    await M.storeLayout('Drive', layout('Drive tab'));
+    full = true;
+    M.commit((l) => ({ ...l, tabs: [{ ...l.tabs[0], name: 'New' }] }));
+    t.mock.timers.tick(800);
+    await settle();
+    assert.deepEqual([st().dirty, st().saveFailed], [true, true]);
+    assert.equal(await M.switchLayout('Drive'), false, 'leaving would lose the changes');
+    assert.equal(st().layout.tabs[0].name, 'New');
+    full = false;
+    t.mock.timers.tick(60_000);
+    await settle();
+    assert.deepEqual([st().dirty, st().saveFailed], [false, false]);
+    assert.equal(await M.switchLayout('Drive'), true);
+  } finally {
+    globalThis.kineticNative = bridge;
+  }
+});
+
 test('the header and the File menu say Not saved', () => {
   const page = fs.readFileSync(path.join(APP, 'src/pages/DashboardPage.tsx'), 'utf8');
   const menus = fs.readFileSync(path.join(APP, 'src/dashboard/dashMenus.tsx'), 'utf8');

@@ -177,7 +177,7 @@ export async function saveNow(silent = true): Promise<boolean> {
     return true;
   } catch (e) {
     const current = get().name === name;
-    keepUnsaved(name, current ? get().layout : layout);
+    const kept = keepUnsaved(name, current ? get().layout : layout);
     if (current) {
       set({ dirty: true, saveFailed: true });
       // A change made meanwhile has its own, sooner timer.
@@ -186,17 +186,23 @@ export async function saveNow(silent = true): Promise<boolean> {
     }
     if (!saveErrorShown || !silent) {
       saveErrorShown = true;
-      notify(`Could not save the layout to disk: ${ipcErrorText(e).replace(/\.$/, '')}. Kinetic keeps your changes on this laptop and tries again.`, 'warn');
+      notify(
+        `Could not save the layout${isElectron ? ' to disk' : ''}: ${ipcErrorText(e).replace(/\.$/, '')}. ${kept ? 'Kinetic keeps your changes on this laptop and tries again.' : 'Kinetic tries again. Until that works, closing it loses your changes.'}`,
+        'warn',
+      );
     }
     return false;
   }
 }
 
-/** Keeps a layout that is not on disk in the app's own storage, for the next start or the next time it is opened. */
-function keepUnsaved(name: string, layout: DashboardLayout) {
+/**
+ * Keeps a layout that is not on disk in the app's own storage, for the next start or the next time it is opened.  False
+ * when it could not (that storage is full, or in a browser, where it is the one that failed).
+ */
+function keepUnsaved(name: string, layout: DashboardLayout): boolean {
   writeBrowserCopy(name, layout);
   // The pending copy is later written straight to disk: never over a file that could not be read.
-  if (isElectron && name !== unreadName) writePending(name, layout);
+  return isElectron && name !== unreadName && writePending(name, layout);
 }
 
 function scheduleSave(ms = AUTOSAVE_MS) {
@@ -278,9 +284,9 @@ function showWithoutFile(makeDefault: () => DashboardLayout, e: unknown) {
 /** Opens the layout `name` (saving the current one first), with a fresh undo history.  `note`: the toast it shows. */
 export async function switchLayout(name: string, note = `Loaded layout "${name}".`): Promise<boolean> {
   const from = get().name;
-  if (get().dirty && !(await saveNow(true)) && from === unreadName) {
+  if (get().dirty && !(await saveNow(true)) && !hasPending(from)) {
     // Its changes have no pending copy (keepUnsaved), so leaving would lose them.
-    notify(`Layout "${name}" was not opened, because the changes to "${from}" could not be saved. Use Settings > Layouts to save them under another name first.`, 'err');
+    notify(`Layout "${name}" was not opened, because the changes to "${from}" could not be saved. ${from === unreadName ? 'Use Settings > Layouts to save them under another name first.' : 'Export the layout in Settings > Layouts, or free some space, then try again.'}`, 'err');
     return false;
   }
   let raw: DashboardLayout | null = null;

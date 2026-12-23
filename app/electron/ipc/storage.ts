@@ -123,6 +123,10 @@ async function stopRecording(): Promise<{ file: string; bytes: number; lines: nu
   return { file: r.file, bytes: st?.size ?? 0, lines: r.lines };
 }
 
+/** The page has a recording that is only in memory. */
+let unsavedRecording = false;
+export const hasUnsavedRecording = () => unsavedRecording;
+
 /** Closes the open recording, if any (called when the app quits). */
 export async function shutdownRecorder(): Promise<void> {
   await stopRecording();
@@ -185,6 +189,9 @@ export const storageHandlers = {
     r.lines += out.length;
   },
   'recorder.stop': () => stopRecording(),
+  'recorder.setUnsaved': (on) => {
+    unsavedRecording = on === true;
+  },
   'recorder.list': async (): Promise<RecordingInfo[]> => {
     const dir = recordingsDir();
     const names = await fsp.readdir(dir).catch(() => [] as string[]);

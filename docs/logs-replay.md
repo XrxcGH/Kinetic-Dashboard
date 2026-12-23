@@ -78,7 +78,7 @@ Each device stamps its log with its own clock: the robot log and the match logs 
 
 Click **Record** to save everything the robot sends (values, telemetry, OpModes, logs) to a file on the laptop, then **Stop**. Recordings are listed with their date and size. Kinetic also records the laptop link's round trip, and marks each new fault, lost link, and restored link while it records.
 
-In the desktop app the file grows while you record. If Kinetic's page stops and restarts by itself, the recording ends there: Kinetic says **Recording ended early** and names the file with everything up to that moment. In a browser the recording is only in memory until you press **Stop**, so the browser asks before you close or reload the page.
+In the desktop app the file grows while you record. If Kinetic's page stops and restarts by itself, the recording ends there: Kinetic says **Recording ended early** and names the file with everything up to that moment. If Kinetic cannot write the file, for example because the disk is full, it records in memory and saves the rest when you press **Stop**. If that fails too, open the recording and choose **Export to WPILOG** before you close Kinetic, which asks first. In a browser the recording is only in memory until you press **Stop**, so the browser asks before you close or reload the page.
 
 ### Replay
 
