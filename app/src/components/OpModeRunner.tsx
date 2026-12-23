@@ -15,7 +15,7 @@
 // connection says plainly that STOP may not have reached the robot, and STOP is sent again if it reconnects while that
 // OpMode runs.  A TeleOp runner (no `countdownSec`) never offers it, and START stays instant everywhere.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { OpModeFlavor, OpModeInfo } from '@shared/protocol';
+import type { OpModeFlavor, OpModeInfo, OpModeRun } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
 import { notify } from './toast';
 import { useInterval } from '../lib/hooks';
@@ -81,17 +81,18 @@ export function AutoTransitionLine({ info, id }: { info: Pick<OpModeInfo, 'flavo
 
 export function useOpModeActions() {
   const [busy, setBusy] = useState<Busy>('');
-  async function act(action: 'init' | 'start' | 'stop', name?: string) {
-    setBusy(action);
+  /** `run`: only for a STOP that nobody pressed.  It never makes the STOP button busy, so a person can press it meanwhile. */
+  async function act(action: 'init' | 'start' | 'stop', name?: string, run?: OpModeRun) {
+    if (!run) setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action, name);
+      const r = await useRobot.getState().opMode(action, name, run);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
       return r.ok;
     } catch (e) {
       notifyOpModeFailed(action, e);
       return false;
     } finally {
-      setBusy('');
+      if (!run) setBusy('');
     }
   }
   return { busy, act };
@@ -251,7 +252,8 @@ export function OpModeRunner({
   const [moreOpen, setMoreOpen] = usePersistentState<boolean>(storageKey + '.more', false);
   /** Why the last timed run did not end normally (kept under the runner after its view closes; cleared by the next one). */
   const [lastEnd, setLastEnd] = useState<{ end: RunViewState; text: string } | null>(null);
-  const stopInFlight = useRef(false);
+  /** The timed run's STOP that waits for its answer: 'run' when it can only end that run (nobody pressed it). */
+  const stopInFlight = useRef<false | 'any' | 'run'>(false);
   const stopRetries = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const runIds = useRef(0);
@@ -280,20 +282,22 @@ export function OpModeRunner({
 
   /**
    * Sends OpMode STOP for the timed run (one request at a time).  Nobody is at the laptop, so it is sent again in a
-   * moment while that same run still runs; any later stop input sends it again too.
+   * moment while that same run still runs; any later stop input sends it again too.  `auto`: nobody pressed it, so it
+   * ends only that run, and a stop input never waits for it.
    */
-  const sendTimedStop = () => {
-    const id = timedRef.current?.id;
-    if (stopInFlight.current) return;
-    stopInFlight.current = true;
-    void act('stop').then((ok) => {
-      if (timedRef.current?.id !== id) return;
+  const sendTimedStop = (auto = false) => {
+    const t = timedRef.current;
+    const id = t?.id;
+    if (stopInFlight.current === 'any' || (auto && stopInFlight.current)) return;
+    const mine = (stopInFlight.current = auto && t ? 'run' : 'any');
+    void act('stop', undefined, auto && t ? { name: t.name, ts: t.ts } : undefined).then((ok) => {
+      if (timedRef.current?.id !== id || stopInFlight.current !== mine) return;
       stopInFlight.current = false;
       setStopFailed(!ok);
       clearTimeout(retryTimer.current);
       if (!liveTimed(id) || stopRetries.current >= TIMED_STOP_RETRIES) return;
       stopRetries.current += 1;
-      retryTimer.current = setTimeout(() => liveTimed(id) && sendTimedStop(), ok ? AUTO_STOP_RESEND_MS : TIMED_STOP_RETRY_MS);
+      retryTimer.current = setTimeout(() => liveTimed(id) && sendTimedStop(auto), ok ? AUTO_STOP_RESEND_MS : TIMED_STOP_RETRY_MS);
     });
   };
 
@@ -304,7 +308,7 @@ export function OpModeRunner({
     if (remaining === 0 && stopNow && !stopSent.current) {
       stopSent.current = true;
       markPeriodStop();
-      sendTimedStop();
+      sendTimedStop(true);
       // a timed run's view says it itself
       if (!liveTimed()) notify(`Autonomous period over (${countdownSec} s): STOP sent.`, 'info');
     }
@@ -375,7 +379,7 @@ export function OpModeRunner({
         if (stopSent.current || t?.phase !== 'running' || os?.name !== t.name || os.state !== 'RUNNING') return;
         stopSent.current = true;
         markPeriodStop();
-        sendTimedStop();
+        sendTimedStop(true);
       },
       (countdownSec + TIMED_BACKUP_S) * 1000,
     );
@@ -389,7 +393,7 @@ export function OpModeRunner({
     const h = setTimeout(() => {
       const t = timedRef.current;
       if (t?.phase !== 'starting') return;
-      void act('stop');
+      void act('stop', undefined, { name: t.name });
       oweStop(t.name, null, true);
       endTimed(t.stopReason ? 'stopped' : 'fault', t.stopReason ?? OPMODE_NOT_STARTED);
     }, TIMED_START_WAIT_MS);
@@ -418,7 +422,7 @@ export function OpModeRunner({
       const t = timedRef.current;
       timedRef.current = null;
       if (!t || (t.phase !== 'starting' && t.phase !== 'running')) return;
-      if (!stopInFlight.current) void sendStop();
+      if (stopInFlight.current !== 'any') void sendStop();
       oweStop(t.name, t.ts ?? null, true);
     },
     [],
@@ -464,7 +468,7 @@ export function OpModeRunner({
         void act('start', name).then((ok) => {
           // a START that timed out may still have reached the robot: STOP, unless the run already counts as running
           if (ok || timedRef.current?.phase !== 'starting') return;
-          void act('stop');
+          void act('stop', undefined, { name });
           oweStop(name, null, true);
           endTimed('fault', OPMODE_START_FAILED);
         });

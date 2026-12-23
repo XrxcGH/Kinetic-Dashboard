@@ -297,6 +297,8 @@ export interface TestInput {
   default: number;
   min: number;
   max: number;
+  /** 0 is refused, for a range that has it inside. */
+  notZero?: boolean;
   step?: number;
   /** Shown under "More" (the card keeps only the inputs most runs change in view). */
   more?: boolean;
@@ -310,6 +312,7 @@ export function readInputs(inputs: readonly TestInput[], text: Record<string, st
   for (const i of inputs) {
     const raw = (text[i.key] ?? String(i.default)).trim();
     const n = parseDecimal(raw);
+    if (i.notZero && n === 0) return { values, problem: `${i.label} cannot be 0.` };
     if (!Number.isFinite(n) || n < i.min || n > i.max) {
       return { values, problem: `Type a number from ${fmtNum(i.min)} to ${fmtNum(i.max)} for ${i.label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}.` };
     }

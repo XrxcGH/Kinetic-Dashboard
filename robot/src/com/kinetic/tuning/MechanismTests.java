@@ -3911,7 +3911,7 @@ public final class MechanismTests {
 
     /**
      * BURST (flywheel, on blocks or into a net; {@code limits.powerCap} and {@code onBlocks} are
-     * required): holds {@code setpoint} (units/s) with the live session gains; once the wheel has held the at-speed band
+     * required): holds {@code setpoint} (units/s, negative for a wheel that shoots in reverse) with the live session gains; once the wheel has held the at-speed band
      * (the target ± {@code bandFrac}, default 5%) for {@code settleS} (default 0.5 s; within {@code spinUpS}, default 5
      * s), it feeds {@code balls} game pieces (default 3, at most 20) every {@code intervalS} (default 1 s) and counts the
      * dips on the encoder: a dip starts when the speed falls below the band and ends back inside it. The feeder is
@@ -3930,6 +3930,7 @@ public final class MechanismTests {
         static final int SPIN_UP = 1, FEED = 2, RECOVER = 3, SPIN_DOWN = 4;
         static final double RECOVER_EXTRA_S = 2;
         static final int TABLE = 2 * BURST_MAX_BALLS;
+        /** The Shot speed: sp (units/s) can be negative; spT is its size in ticks/s, along {@link #dir}. */
         double sp, spT, band, intervalS, settleS, spinUpS, pulseS, feedPower, feedPos, restPos;
         int balls, fed, dips;
         String feederKind;
@@ -3955,10 +3956,11 @@ public final class MechanismTests {
         void parse() {
             requireMentorAndBlocks();
             sp = num(params, "setpoint", Double.NaN);
-            if (!(sp > 0) || !finite(sp)) {
+            if (sp == 0 || !finite(sp)) {
                 throw new IllegalArgumentException("Burst needs setpoint, its Shot speed (in " + cfg.units
-                        + " per second).");
+                        + " per second, not 0).");
             }
+            dir = sp < 0 ? -1 : 1;
             double b = num(params, "balls", 3);
             if (!(b >= 1) || b > BURST_MAX_BALLS || b != Math.floor(b)) {
                 throw new IllegalArgumentException("balls must be a whole number from 1 to " + BURST_MAX_BALLS + ".");
@@ -4004,7 +4006,7 @@ public final class MechanismTests {
                         + "its name on the Driver Station's Configure Robot screen.");
             }
             buildControl();
-            spT = sp * cfg.tpu;
+            spT = Math.abs(sp) * cfg.tpu;
             counter = findShotCounter(cfg);
             counterStart = counter == null ? Double.NaN : counterValue(counter);
             enter(SPIN_UP);
@@ -4026,17 +4028,17 @@ public final class MechanismTests {
         }
 
         /** The dip counter (FEED and RECOVER): a dip starts below the band and ends back inside it. */
-        private void dipTrack(boolean inBand) {
+        private void dipTrack(double v, boolean inBand) {
             if (!inDip) {
-                if (inBand) lastInBand = vel;
-                if (vel < spT * (1 - band)) {
+                if (inBand) lastInBand = v;
+                if (v < spT * (1 - band)) {
                     inDip = true;
                     dipStart = t;
-                    dipMin = vel;
+                    dipMin = v;
                     if (dips < TABLE) {
                         dStart[dips] = t - feedT0;
-                        dEntry[dips] = finite(lastInBand) ? lastInBand : vel;
-                        dMin[dips] = vel;
+                        dEntry[dips] = finite(lastInBand) ? lastInBand : v;
+                        dMin[dips] = v;
                         dRec[dips] = Double.NaN;
                     }
                     dips++;
@@ -4044,12 +4046,12 @@ public final class MechanismTests {
                 }
                 return;
             }
-            dipMin = Math.min(dipMin, vel);
+            dipMin = Math.min(dipMin, v);
             if (dips <= TABLE) dMin[dips - 1] = dipMin;
             if (inBand) {
                 inDip = false;
                 if (dips <= TABLE) dRec[dips - 1] = t - dipStart;
-                lastInBand = vel;
+                lastInBand = v;
             }
         }
 
@@ -4062,14 +4064,15 @@ public final class MechanismTests {
             }
             all(hold(sp));
             motion = true;
-            boolean inBand = Math.abs(vel - spT) <= band * spT;
+            double v = dir * vel; // the speed in the shot direction: a wheel that spins the wrong way is never at speed
+            boolean inBand = Math.abs(v - spT) <= band * spT;
             if (phase == SPIN_UP) {
-                preFeedPeak = Math.max(preFeedPeak, vel);
+                preFeedPeak = Math.max(preFeedPeak, v);
                 if (inBand) {
                     if (!finite(inBandSince)) inBandSince = t;
                     if (!finite(timeToBand)) timeToBand = t;
-                    rippleAbove = Math.max(rippleAbove, vel - spT);
-                    rippleBelow = Math.max(rippleBelow, spT - vel);
+                    rippleAbove = Math.max(rippleAbove, v - spT);
+                    rippleBelow = Math.max(rippleBelow, spT - v);
                 } else {
                     inBandSince = Double.NaN;
                 }
@@ -4091,12 +4094,12 @@ public final class MechanismTests {
                     if (!"hand".equals(feederKind)) pulse(true);
                 }
                 if ("motor".equals(feederKind)) feeder(pulsing() ? feedPower : 0);
-                dipTrack(inBand);
+                dipTrack(v, inBand);
                 if (fed >= balls && !pulsing()) enter(RECOVER);
                 return RUNNING;
             }
             // RECOVER
-            dipTrack(inBand);
+            dipTrack(v, inBand);
             boolean settled = !inDip && inBand && inPhase() >= intervalS - pulseS;
             if (settled || inPhase() >= intervalS + RECOVER_EXTRA_S) {
                 record();
@@ -4136,14 +4139,14 @@ public final class MechanismTests {
         void addProgress(Map<String, Object> m) {
             m.put("fed", (double) fed);
             m.put("counted", (double) dips);
-            m.put("setpointTps", spT);
+            m.put("setpointTps", dir * spT);
         }
 
         @Override
         void addResult(Map<String, Object> r) {
             r.put("units", cfg.units);
             r.put("setpoint", sp);
-            r.put("setpointTps", spT);
+            r.put("setpointTps", dir * spT);
             r.put("bandFrac", band);
             r.put("balls", (double) balls);
             r.put("fed", (double) fed);
@@ -4158,8 +4161,8 @@ public final class MechanismTests {
                 double dip = spT > 0 ? (spT - dMin[i]) / spT * 100 : Double.NaN;
                 sum += finite(dip) ? dip : 0;
                 if (finite(dip) && !(dip <= worst)) worst = dip;
-                table.add(Json.obj("ball", (double) (i + 1), "startS", dStart[i], "entryTps", dEntry[i], "minTps",
-                        dMin[i], "dipPct", d(dip), "recoveryS", d(dRec[i]), "intervalS",
+                table.add(Json.obj("ball", (double) (i + 1), "startS", dStart[i], "entryTps", dir * dEntry[i], "minTps",
+                        dir * dMin[i], "dipPct", d(dip), "recoveryS", d(dRec[i]), "intervalS",
                         i == 0 ? null : d(dStart[i] - dStart[i - 1])));
             }
             r.put("perBall", table);

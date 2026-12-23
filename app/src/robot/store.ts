@@ -16,7 +16,7 @@
 // into robot/history.ts under LINK_LATENCY_KEY without moving the graphs' right edge.
 import { create } from 'zustand';
 import type {
-  ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeStateMsg, ResultMsg,
+  ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeRun, OpModeStateMsg, ResultMsg,
   ServerConfigInfo, ServerMsg, TelemetryMsg, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField,
   TunableGroup, TunablesManifestExtras,
 } from '@shared/protocol';
@@ -42,7 +42,7 @@ import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
 import { ANY_VALUES, createContact, LOGS, TELEMETRY, TUNABLES } from './contact';
 import { createSilence, LOOK_MS } from './silence';
-import { clearLostNotice, noteOpModeState, showLostNotice, watchStop } from './stopNotice';
+import { clearLostNotice, noteOpModeState, otherRun, showLostNotice, showPausedStart, watchStop } from './stopNotice';
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
 import { refusedWhileSilent } from './silentGate';
 
@@ -193,8 +193,11 @@ export interface RobotStore {
   tune(id: string, value: unknown): Promise<ResultMsg>;
   tuneSave(ids?: string[]): Promise<ResultMsg>;
   tuneRevert(ids?: string[]): Promise<ResultMsg>;
-  /** STOP always goes out.  INIT and START are refused while the robot is not responding (robot/silentGate.ts). */
-  opMode(action: 'init' | 'start' | 'stop', name?: string): Promise<ResultMsg>;
+  /**
+   * STOP always goes out.  INIT and START are refused while the robot is not responding (robot/silentGate.ts).
+   * `run`: only for a STOP that nobody pressed, which must not end another run.
+   */
+  opMode(action: 'init' | 'start' | 'stop', name?: string, run?: OpModeRun): Promise<ResultMsg>;
   clearLogs(): void;
   /** Sets competitionLocal (the app setting's mirror). */
   setCompetitionLocal(on: boolean): void;
@@ -441,7 +444,13 @@ const pending = new Map<number, { resolve: (r: ResultMsg) => void; reject: (e: E
 const pingSent = new Map<number, number>();
 
 /** The last INIT or START, until the robot answers it or a STOP follows it. */
-let unansweredStart: Promise<ResultMsg> | null = null;
+let unansweredStart: { answer: Promise<ResultMsg>; action: 'init' | 'start'; name?: string } | null = null;
+/** An INIT or START that a pause of the connection ended with a STOP: said once the STOP worked or the link is back. */
+let pausedStart: { action: 'init' | 'start'; at: number; relinkedAt?: number } | null = null;
+/** After a reconnect, the late STOP can take this long to end its OpMode. */
+const PAUSED_START_MS = 10_000;
+/** A link that was gone for longer than this is no pause: the person knows by then. */
+const PAUSE_MAX_MS = 60_000;
 
 // Value batches are applied to React state at most once per animation frame.
 let pendingValues: Record<string, TopicValue> | null = null;
@@ -624,6 +633,10 @@ export const useRobot = create<RobotStore>((set, get) => {
         break;
       case 'opmodeState':
         apply({ opModeState: msg });
+        if (pausedStart?.relinkedAt != null) {
+          if (performance.now() - pausedStart.relinkedAt > PAUSED_START_MS) pausedStart = null;
+          else if (isIdleState(msg)) sayPausedStart();
+        }
         break;
       case 'telemetry':
         stampLive(TELEMETRY);
@@ -709,6 +722,9 @@ export const useRobot = create<RobotStore>((set, get) => {
           const at = linkNow();
           const sample = linkStats.pong(msg.id, at);
           if (sample && clockOffset != null) pushSample(LINK_LATENCY_KEY, at.robot, sample.ms, false);
+          // A hello that was slow to arrive leaves the offset behind, and an idle robot sends few values.
+          const off = msg.ts - performance.now();
+          if (clockOffset != null && off > clockOffset) clockOffset = off;
         }
         break;
       }
@@ -885,12 +901,35 @@ export const useRobot = create<RobotStore>((set, get) => {
    * after the socket was closed.  A STOP right behind it in the same stream ends that OpMode as it arrives.
    */
   function stopLateStart() {
-    if (unansweredStart) void get().opMode('stop').catch(() => undefined);
+    if (!unansweredStart) return null;
+    const { answer, action, name } = unansweredStart;
+    const stop = get().opMode('stop', undefined, name ? { name } : undefined);
+    stop.catch(() => undefined);
+    return { answer, action, stop };
+  }
+
+  /** The link went silent behind an unanswered INIT or START: STOP follows it, and the person hears why it ended. */
+  function stopPausedStart() {
+    const late = stopLateStart();
+    if (!late) return;
+    const paused = (pausedStart = { action: late.action, at: performance.now() });
+    const drop = () => {
+      if (pausedStart === paused) pausedStart = null;
+    };
+    late.answer.then((r) => !r.ok && drop(), () => undefined); // refused: its sender says why
+    late.stop.then((r) => (r.ok && !otherRun(r) && pausedStart === paused ? sayPausedStart() : drop()), () => undefined);
+  }
+
+  function sayPausedStart() {
+    if (!pausedStart) return;
+    showPausedStart(pausedStart.action);
+    pausedStart = null;
   }
 
   /** Closes the socket without triggering a reconnect. */
   function closeSocketQuietly() {
     stopLateStart();
+    pausedStart = null;
     if (reconnectTimer != null) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
@@ -948,6 +987,11 @@ export const useRobot = create<RobotStore>((set, get) => {
     if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
     set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
     clearLostNotice();
+    if (pausedStart) {
+      const now = performance.now();
+      if (linkHost === h && now - pausedStart.at < PAUSE_MAX_MS) pausedStart.relinkedAt = now;
+      else pausedStart = null;
+    }
     // Another robot address starts the link record over; the same robot keeps it, so a lost link shows as one.
     // Its clock is not the last robot's either, so its first hello is not read as a clock restart.
     if (linkHost != null && linkHost !== h) {
@@ -970,7 +1014,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       else if (hearing === 'quiet' && !get().notResponding) {
         contact.silent();
         set({ notResponding: true });
-        stopLateStart();
+        stopPausedStart();
       }
     }, LOOK_MS);
   }
@@ -1322,6 +1366,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       }
       cleanupSocket();
       clearLostNotice();
+      pausedStart = null;
       // Nobody watches the OpMode any more: its state is unknown, as after a lost link.
       set({ status: 'disconnected', notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
     },
@@ -1391,19 +1436,21 @@ export const useRobot = create<RobotStore>((set, get) => {
     tuneRevert(ids) {
       return get().request({ t: 'tuneRevert', ids });
     },
-    opMode(action, name) {
+    opMode(action, name, run) {
       const silent = get().notResponding;
-      const answer = get().request({ t: 'opmode', action, name }, 10000);
-      unansweredStart = action === 'stop' ? null : answer;
+      const sentTs = action === 'stop' || clockOffset == null ? undefined : robotNowMs();
+      const answer = get().request({ t: 'opmode', action, name, run, sentTs }, 10000);
+      unansweredStart = action === 'stop' ? null : { answer, action, name };
+      if (action !== 'stop') pausedStart = null;
       const settled = () => {
-        if (unansweredStart === answer) unansweredStart = null;
+        if (unansweredStart?.answer === answer) unansweredStart = null;
       };
       answer.then(settled, settled);
       if (action === 'stop') {
         watchStop(answer, silent, () => {
           const { status, source, opModeState } = get();
           return status === 'connected' && source === 'live' && !isIdleState(opModeState) ? opModeState : null;
-        });
+        }, run);
       }
       return answer;
     },

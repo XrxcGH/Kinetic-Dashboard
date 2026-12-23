@@ -79,6 +79,8 @@ function newRobot() {
     answers: true,
     /** true: STOP is answered with an error. */
     refuses: false,
+    /** The OpMode that goes on because an automatic STOP was for another run. */
+    otherRun: null,
     stops: 0,
     /** The INITs and STARTs that reached it. */
     starts: [],
@@ -89,7 +91,8 @@ function newRobot() {
       if (m.t === 'ping') sock.say({ t: 'pong', id: m.id, ts: 1 });
       else if (m.t === 'opmode' && m.action === 'stop') {
         this.stops++;
-        if (this.answers) sock.say({ t: 'result', re: m.req, ok: !this.refuses, ...(this.refuses ? { error: 'busy' } : {}) });
+        const data = m.run && this.otherRun ? { data: { otherRun: this.otherRun } } : {};
+        if (this.answers) sock.say({ t: 'result', re: m.req, ok: !this.refuses, ...(this.refuses ? { error: 'busy' } : data) });
       } else if (m.t === 'opmode') this.starts.push(m.action);
     },
     freeze() {
@@ -1050,6 +1053,52 @@ test('a practice match sends its STOP again while that run goes on, at the end o
   assert.equal(robot.stops, end);
 });
 
+// ------------------------------------------------------------------------------------------------ whose STOP it is
+
+const stopRuns = () => sockets.flatMap((s) => s.sent).filter((x) => x.m.t === 'opmode' && x.m.action === 'stop').map((x) => x.m.run ?? null);
+
+test('a STOP nobody pressed names its run; one from Esc or a STOP button never does', async () => {
+  connect();
+  last().say(LIST);
+  const ts = clock;
+  last().say(op('RUNNING', ts));
+  await run(1000);
+  esc();
+  void M.sendStop();
+  assert.deepEqual(stopRuns(), [null, null]);
+  await run(32_000);
+  assert.deepEqual(stopRuns()[2], { name: AUTO, ts }, 'the end of Autonomous');
+  last().say(op('STOPPED', clock));
+
+  sockets.length = 0;
+  st().connect(HOST, 5810);
+  last().open();
+  last().say(LIST);
+  const ts2 = clock;
+  last().say(op('RUNNING', ts2));
+  assert.equal(M.startPracticeMatch(), true);
+  await run(31_000);
+  assert.deepEqual(stopRuns()[0], { name: AUTO, ts: ts2 }, 'a practice match');
+});
+
+test('an automatic STOP the robot ignored says which OpMode goes on, and raises no alarm', async () => {
+  connect();
+  last().say(LIST);
+  robot.otherRun = 'Drive';
+  last().say(op('RUNNING', clock));
+  await run(30_500);
+  last().say(op('RUNNING', clock, 'Drive'));
+  await run(5000);
+  const about = M.toasts.filter((t) => /automatic STOP/.test(t.text));
+  assert.deepEqual(about.map((t) => t.text), [`Drive is active now, so the automatic STOP for ${AUTO} did not stop it.`]);
+  assert.equal(about[0].timeoutMs >= 10_000, true, 'long enough to read');
+  assert.deepEqual(said(), []);
+  assert.equal(robot.stops, 1);
+  esc();
+  await run(100);
+  assert.equal(stopRuns().at(-1), null, 'a person can still stop it');
+});
+
 // ------------------------------------------------------------------------------------------------ a minimized window
 
 test('minimized, with a robot that sends nothing: the STOPs at the end of AUTO and of a practice match are on time', async () => {
@@ -1086,6 +1135,30 @@ test('minimized, with a robot that sends nothing: the STOPs at the end of AUTO a
   }
 });
 
+// ------------------------------------------------------------------------------------------------ when an INIT or START was sent
+
+test('INIT and START say when they were sent on the robot clock, also after a slow hello; STOP does not', async () => {
+  const AHEAD = 500_000;
+  st().connect(HOST, 5810);
+  last().open(clock + AHEAD - 900); // the hello took 0.9 s
+  const got = robot.got.bind(robot);
+  robot.got = (sock, m) => (m.t === 'ping' ? sock.say({ t: 'pong', id: m.id, ts: clock + AHEAD }) : got(sock, m));
+  await run(1500);
+  for (const action of ['init', 'start', 'stop']) void st().opMode(action, 'Drive').catch(() => {});
+  const [init, start, stop] = sent('opmode');
+  between(init.sentTs, clock + AHEAD - 100, clock + AHEAD, 'INIT');
+  assert.equal(start.sentTs, init.sentTs);
+  assert.equal('sentTs' in stop, false);
+});
+
+test('an INIT before the robot clock is known carries no time', () => {
+  st().connect(HOST, 5810);
+  last().readyState = 1;
+  last().onopen();
+  void st().opMode('init', 'Drive').catch(() => {});
+  assert.equal('sentTs' in sent('opmode')[0], false);
+});
+
 // ------------------------------------------------------------------------------------------------ an INIT or START in the dead link
 
 const sent = (t) => last().sent.map((x) => x.m).filter((m) => m.t === t);
@@ -1105,12 +1178,76 @@ for (const [what, ms] of [['a link that comes back', 4000], ['a link that Kineti
       await pressInDeadLink(action);
       await run(ms);
       assert.deepEqual(robot.order, []);
+      assert.deepEqual(stopRuns(), [{ name: 'Drive' }], 'it ends only that OpMode');
       robot.thaw();
       assert.deepEqual(robot.order, [action, 'stop']);
       assert.equal(M.toasts.filter((t) => t.title === 'STOP not confirmed').length, 1, 'and Kinetic says so');
     });
   }
 }
+
+const paused = () => M.toasts.filter((t) => /paused/.test(t.text));
+
+test('the page says why an INIT or START ended at once after a pause, on the same link and after a reconnect', async () => {
+  for (const action of ['init', 'start']) {
+    await pressInDeadLink(action);
+    await run(4000);
+    assert.deepEqual(paused(), [], 'not before the STOP worked');
+    robot.thaw();
+    await settle();
+    assert.deepEqual(paused().map((t) => t.text), [`The connection paused after ${action.toUpperCase()}, so Kinetic sent STOP too. Press INIT again.`]);
+    assert.equal(paused()[0].timeoutMs >= 10_000, true, 'long enough to read');
+    st().disconnect();
+    M.toasts.length = 0;
+    robot = newRobot();
+  }
+
+  await pressInDeadLink();
+  await run(9000);
+  await back(op('RUNNING', clock, 'Drive'));
+  assert.deepEqual(paused(), [], 'the STOP is on its way');
+  await run(500);
+  last().say(op('STOPPED', clock));
+  await settle();
+  assert.equal(paused().length, 1);
+  last().say(op('RUNNING', clock, 'Drive'));
+  last().say(op('STOPPED', clock));
+  assert.equal(paused().length, 1, 'once');
+});
+
+test('no pause message when the robot refused the late START itself, ignored the STOP, or after Disconnect', async () => {
+  const got = robot.got.bind(robot);
+  robot.got = (sock, m) => {
+    if (m.action === 'start') sock.say({ t: 'result', re: m.req, ok: false, error: 'START arrived 4.0 s late, so the robot ignored it. Press INIT again.' });
+    else got(sock, m);
+  };
+  await pressInDeadLink();
+  await run(4000);
+  robot.thaw();
+  await run(200);
+  assert.deepEqual(paused(), []);
+  st().disconnect();
+
+  robot = newRobot();
+  robot.otherRun = 'Left auto';
+  await pressInDeadLink();
+  await run(4000);
+  robot.thaw();
+  await run(200);
+  assert.deepEqual(paused(), []);
+  st().disconnect();
+
+  robot = newRobot();
+  await pressInDeadLink();
+  await run(4000);
+  st().disconnect();
+  robot.thaw();
+  st().connect(HOST, 5810);
+  last().open();
+  last().say(op('STOPPED', clock));
+  await run(200);
+  assert.deepEqual(paused(), []);
+});
 
 test('Disconnect, another address, or competition mode right after a START that got no answer: the STOP goes out before the link closes', async () => {
   for (const leave of [() => st().disconnect(), () => st().connect('other.test', 5810), () => st().setCompetitionLocal(true)]) {

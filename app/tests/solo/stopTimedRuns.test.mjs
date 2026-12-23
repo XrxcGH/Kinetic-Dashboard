@@ -190,6 +190,17 @@ for (const host of Object.keys(HOSTS)) {
     await toasts.unmount();
   });
 
+  test(`${host}: the period STOP names its run, and a stop input never waits for its answer`, async () => {
+    const { sock, ts } = await timedRun(host, 29_000);
+    await inAct(() => wait(1500));
+    assert.deepEqual(stops(sock).map((m) => m.run), [{ name: NAME, ts }]);
+    await inAct(() => D.key('a'));
+    assert.equal(stops(sock).length, 2, 'the first one is still unanswered');
+    assert.equal(stops(sock)[1].run, undefined, 'it stops whatever runs');
+    await answer(sock);
+    await deliver(sock, state('STOPPED', robotNow()));
+  });
+
   test(`${host}: leaving the page sends one STOP`, async () => {
     const { sock, page } = await timedRun(host);
     await inAct(() => M.useNav.setState({ page: 'dashboard' }));

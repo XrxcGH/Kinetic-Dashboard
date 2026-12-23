@@ -283,7 +283,7 @@ and `POST` only for the Kinetic app's own origins (the installed app, or a page 
 
 The dashboard can act as gamepad 1 or 2 of the active OpMode (keyboard or a gamepad on the laptop). The state is copied
 into `gamepad1`/`gamepad2` about 50 times per second while enabled. If no update arrives for 500 ms (laptop asleep,
-Wi-Fi lost, or app closed), injection stops and that gamepad is zeroed once. A real Driver Station gamepad that changes
+Wi-Fi lost, or app closed), injection stops and that gamepad is zeroed once (when the OpMode is just changing, as soon as the next one has it). A real Driver Station gamepad that changes
 state overwrites the injected one.
 
 **Gamepad monitor.** The other way around, the app's Controllers page can read the real `gamepad1` and `gamepad2` of the

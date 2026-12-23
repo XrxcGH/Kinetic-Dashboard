@@ -1,5 +1,6 @@
 // One STOP path for the whole app (Drive Station button, its Esc key and Autonomous auto-stop, and the STOP in the
 // connection bar), so the failure wording cannot drift apart.
+import type { OpModeRun } from '@shared/protocol';
 import { useRobot } from './store';
 import { notify } from '../components/toast';
 import { showStopNotice } from './stopNotice';
@@ -27,15 +28,18 @@ export function notifyOpModeFailed(action: 'init' | 'start' | 'stop', e: unknown
   else notify(`The robot did not confirm ${action.toUpperCase()}: ${e instanceof Error && e.message ? e.message : 'no answer'}`, 'err');
 }
 
-/** Sends STOP; true once the robot accepted it.  Never throws: a failure or a missing connection is reported with a toast. */
-export async function sendStop(): Promise<boolean> {
+/**
+ * Sends STOP; true once the robot accepted it.  Never throws: a failure or a missing connection is reported with a toast.
+ * `run`: only for a STOP that nobody pressed (store.ts opMode).
+ */
+export async function sendStop(run?: OpModeRun): Promise<boolean> {
   const st = useRobot.getState();
   if (st.status !== 'connected') {
     notify('Not connected to the robot. Use the Driver Station to stop the robot.', 'err', { once: true });
     return false;
   }
   try {
-    const r = await st.opMode('stop');
+    const r = await st.opMode('stop', undefined, run);
     if (!r.ok) notifyStopFailed(r.error || 'the robot refused');
     return r.ok;
   } catch (e) {

@@ -416,9 +416,9 @@ public final class KineticHooks {
                 // the SDK loads the active configuration after attach() and again on every change or restart: re-read
                 // the device list when the hardware map or its size changed (two compares when nothing changed)
                 if (p != null && devices != null) core.refreshDevicesIfChanged(p.hardwareMap(), devices.size());
-                if (devices != null) {
+                if (devices != null && core.batteryReadAllowed()) {
                     double v = FtcPlatform.batteryVolts(devices);
-                    // robot code that calls Kinetic.battery() wins for 3 s; Kinetic.topic is a no-op in competition mode
+                    // robot code may have called Kinetic.battery() during the read
                     if (!Double.isNaN(v) && !core.batteryFromCodeWithin(3000)) {
                         Kinetic.topic("Robot/Battery").role(KineticRoles.BATTERY_VOLTS).units("V").put(v);
                     }
