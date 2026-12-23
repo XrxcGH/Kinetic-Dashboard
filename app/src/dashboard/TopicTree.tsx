@@ -4,6 +4,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TopicInfo } from '@shared/protocol';
 import { isConnecting, useRobot } from '../robot/store';
+import { reachChecks, useUnreachable } from '../robot/reach';
 import { formatValue, leafName } from '../lib/format';
 import { readJSON, TOPIC_TREE_OPEN_KEY, writeJSON } from '../lib/storage';
 import { createFocusRequest, useInterval } from '../lib/hooks';
@@ -68,6 +69,7 @@ const useSearchFocus = createFocusRequest();
 export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
   const topics = useRobot((s) => s.topics);
   const status = useRobot((s) => s.status);
+  const unreachable = useUnreachable();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Set<string>>(() => {
     try {
@@ -307,13 +309,15 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
               <DashIcon name={names.length ? 'search' : 'topics'} size={22} />
             </div>
             <div className="sd-empty-title">
-              {names.length ? 'No topic matches' : status === 'connected' ? 'No topics yet' : isConnecting(status) ? 'Connecting to the robot' : 'Not connected'}
+              {names.length ? 'No topic matches' : status === 'connected' ? 'No topics yet' : isConnecting(status) ? (unreachable ? "Can't reach the robot" : 'Connecting to the robot') : 'Not connected'}
             </div>
             <div className="sd-empty-hint">
               {names.length
                 ? 'Try a shorter search, or part of a folder name.'
                 : status === 'connected'
                   ? 'The robot has not published any topics. Start an OpMode that uses Kinetic.'
+                  : isConnecting(status) && unreachable
+                    ? reachChecks(useRobot.getState().host, useRobot.getState().link)
                   : isConnecting(status)
                     ? 'Its topics show here as soon as the robot answers.'
                     : 'Connect to the robot (or replay a recording) to see its topics here.'}

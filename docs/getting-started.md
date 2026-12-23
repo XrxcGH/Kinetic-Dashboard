@@ -54,7 +54,7 @@ Kinetic does not need any particular hardware or code style. A Limelight, a shoo
 
 To use another address, type it in the address box in the connection bar (or pick one from its ▾ list) and press **Enter**, choose one under **Robot > Connect to**, or choose a preset in **Settings > Network**.
 
-If the dot stays amber and the status bar keeps reading **Robot: connecting to 192.168.43.1…**, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). The most common reason is that the code on the robot does not include the Kinetic library yet: the Robot Controller console (`http://192.168.43.1:8080`) answers, but Kinetic's port (5810, or 5812) does not.
+If the dot stays amber and the status bar changes to **Robot: can't reach 192.168.43.1**, see [Troubleshooting](troubleshooting.md#kinetic-does-not-connect). The most common reason is that the code on the robot does not include the Kinetic library yet: the Robot Controller console (`http://192.168.43.1:8080`) answers, but Kinetic's port (5810, or 5812) does not.
 
 ## 4. Look around
 
@@ -132,7 +132,7 @@ Your robot does not need any of the demo's parts. Kinetic does not expect a part
 
 ## Without the Kinetic library
 
-You can install the app and use parts of it before the library is in your robot code, or if your team cannot add it (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)). The connection bar keeps saying **Connecting…** because nothing on the robot answers on port 5810 or 5812 (press **Disconnect** to stop trying); everything else that does not need live robot data still works.
+You can install the app and use parts of it before the library is in your robot code, or if your team cannot add it (see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks)). The connection bar says that Kinetic can't reach the robot, because nothing on it answers on port 5810 or 5812 (press **Stop trying** to stop); everything else that does not need live robot data still works.
 
 **Works without the library:**
 

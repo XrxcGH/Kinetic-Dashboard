@@ -471,6 +471,20 @@ body {
   color: var(--text-2);
   white-space: nowrap;
 }
+/* No answer for a while: what is wrong on the first line, what to check on the second. */
+.connbar-reach {
+  margin-left: 6px;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
+.connbar-reach strong {
+  color: var(--text);
+}
+.connbar-reach-checks {
+  font-size: 12px;
+}
 /* "No Kinetic library on the robot": the same look as the status text, as a link to the setup guide. */
 .connbar-status-link {
   padding: 0;

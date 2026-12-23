@@ -14,6 +14,7 @@ import { portReasonText } from '../robot/portProbe';
 import { addrText, useCompetitionOff } from '../robot/selectors';
 import { competitionStatusText } from '../robot/competitionStatus';
 import { usbLinkTip } from '../robot/link';
+import { cantReachText, reachChecks, useUnreachable } from '../robot/reach';
 import { UpdateChip } from './update/UpdateChip';
 import { useFitLevel } from './useFitLevel';
 import { useAppInfo } from '../lib/hooks';
@@ -61,6 +62,8 @@ export function StatusBar() {
   const hello = useRobot((s) => s.hello);
   const source = useRobot((s) => s.source);
   const link = useRobot((s) => s.link);
+  const unreachable = useUnreachable();
+  const noLibrary = useRobot((s) => s.noLibrary);
   const competitionOff = useCompetitionOff();
   const competitionLocal = useRobot((s) => s.competitionLocal);
   const competitionRobot = useRobot((s) => s.competitionRobot);
@@ -85,8 +88,12 @@ export function StatusBar() {
       ? competitionStatusText({ local: competitionLocal, robot: competitionRobot, remembered: false, status, source, host })
       : null;
 
+  // Trying for a while with no answer (the no-library case has its own words on the connection bar).
+  const noAnswer = unreachable && connecting && !comp && !noLibrary;
+  const cantReach = cantReachText(addr, usb);
+
   // What is shown, for the fit.
-  const fitKey = [status, source, addr, version ?? '', teamText, comp?.kind ?? '', fault?.text ?? ''].join('|');
+  const fitKey = [status, noAnswer, source, addr, version ?? '', teamText, comp?.kind ?? '', fault?.text ?? ''].join('|');
   const level = useFitLevel(barRef, LV_SHORT_FAULT, fitKey);
 
   const conn = replay
@@ -100,6 +107,13 @@ export function StatusBar() {
         }
       : comp
         ? { tone: 'off', icon: '⏻', text: level >= LV_SHORT_CONN ? 'Robot: off' : 'Robot: off (competition mode)', tip: comp.long }
+        : noAnswer
+        ? {
+            tone: 'warn',
+            icon: '',
+            text: level >= LV_SHORT_CONN ? 'Robot: no answer' : `Robot: ${cantReach.charAt(0).toLowerCase()}${cantReach.slice(1)}`,
+            tip: `${cantReach}. ${reachChecks(host, usb)} Kinetic keeps trying.`,
+          }
         : connecting
         ? {
             tone: 'warn',
