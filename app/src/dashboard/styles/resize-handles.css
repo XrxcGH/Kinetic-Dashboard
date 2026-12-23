@@ -1,0 +1,201 @@
+/* Resize handles on every edge and corner of a card, and the live size note. */
+
+/* Resize handles: every edge and corner.  Invisible, generous hit areas that straddle the card's border. */
+.grid-rgl > .react-grid-item > .react-resizable-handle {
+  position: absolute;
+  z-index: 4;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  background: none;
+  transform: none;
+  touch-action: none;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle::after {
+  content: '';
+  position: absolute;
+  inset: auto;
+  width: auto;
+  height: auto;
+  border: 0;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-n,
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-s {
+  left: 16px;
+  right: 16px;
+  height: 10px;
+  cursor: ns-resize;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-n {
+  top: -6px;
+  bottom: auto;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-s {
+  top: auto;
+  bottom: -6px;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-e,
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-w {
+  top: 16px;
+  bottom: 16px;
+  width: 10px;
+  cursor: ew-resize;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-e {
+  left: auto;
+  right: -6px;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-w {
+  left: -6px;
+  right: auto;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-nw,
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-ne,
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-sw,
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-se {
+  width: 18px;
+  height: 18px;
+  z-index: 5;
+}
+/* The top corners reach only 8 px into the card, so they never cover the buttons of the title bar. */
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-nw,
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-ne {
+  width: 14px;
+  height: 14px;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-nw {
+  top: -6px;
+  left: -6px;
+  right: auto;
+  bottom: auto;
+  cursor: nwse-resize;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-ne {
+  top: -6px;
+  right: -6px;
+  left: auto;
+  bottom: auto;
+  cursor: nesw-resize;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-sw {
+  bottom: -6px;
+  left: -6px;
+  right: auto;
+  top: auto;
+  cursor: nesw-resize;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle.react-resizable-handle-se {
+  bottom: -6px;
+  right: -6px;
+  left: auto;
+  top: auto;
+  cursor: nwse-resize;
+}
+/* Edge affordance: a short accent bar on the border, shown while the pointer is on the edge. */
+.grid-rgl > .react-grid-item > .react-resizable-handle-n::after,
+.grid-rgl > .react-grid-item > .react-resizable-handle-s::after {
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-n::after {
+  top: 4px;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-s::after {
+  bottom: 4px;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-e::after,
+.grid-rgl > .react-grid-item > .react-resizable-handle-w::after {
+  top: 50%;
+  width: 4px;
+  height: 36px;
+  margin-top: -18px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-e::after {
+  right: 4px;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-w::after {
+  left: 4px;
+}
+/* Corner affordance: an arc that follows the card's rounded corner.  The bottom-right one is the visible grip. */
+.grid-rgl > .react-grid-item > .react-resizable-handle-nw::after,
+.grid-rgl > .react-grid-item > .react-resizable-handle-ne::after,
+.grid-rgl > .react-grid-item > .react-resizable-handle-sw::after,
+.grid-rgl > .react-grid-item > .react-resizable-handle-se::after {
+  width: 11px;
+  height: 11px;
+  border: 0 solid var(--accent);
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-se::after {
+  right: 9px;
+  bottom: 9px;
+  border-right-width: 3px;
+  border-bottom-width: 3px;
+  border-bottom-right-radius: clamp(0px, calc(var(--radius, 12px) - 3px), 9px);
+  border-color: var(--border-strong);
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-sw::after {
+  left: 9px;
+  bottom: 9px;
+  border-left-width: 3px;
+  border-bottom-width: 3px;
+  border-bottom-left-radius: clamp(0px, calc(var(--radius, 12px) - 3px), 9px);
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-ne::after {
+  right: 9px;
+  top: 9px;
+  border-right-width: 3px;
+  border-top-width: 3px;
+  border-top-right-radius: clamp(0px, calc(var(--radius, 12px) - 3px), 9px);
+  border-color: var(--card-head-text, #fbf8ff);
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-nw::after {
+  left: 9px;
+  top: 9px;
+  border-left-width: 3px;
+  border-top-width: 3px;
+  border-top-left-radius: clamp(0px, calc(var(--radius, 12px) - 3px), 9px);
+  border-color: var(--card-head-text, #fbf8ff);
+}
+.grid-rgl > .react-grid-item:hover > .react-resizable-handle-se::after,
+.grid-rgl > .react-grid-item > .react-resizable-handle:hover::after,
+.grid-rgl > .react-grid-item.resizing > .react-resizable-handle-se::after {
+  opacity: 1;
+}
+.grid-rgl > .react-grid-item > .react-resizable-handle-se:hover::after,
+.grid-rgl > .react-grid-item.resizing > .react-resizable-handle-se::after {
+  border-color: var(--accent);
+}
+.grid-wrap.is-drag .react-resizable-handle::after {
+  opacity: 0;
+}
+
+/* Live size while resizing, and the "no room" note. */
+.size-badge {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  padding: 5px 12px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--card-head-bg, #6b4a94);
+  color: var(--card-head-text, #fbf8ff);
+  font: 700 13px/1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
+}
+.size-badge.bad {
+  background: var(--stop-btn, #b8452a);
+  color: var(--on-stop, #fbf8ff);
+}

@@ -1,0 +1,147 @@
+/* The tools at the right end of the tab strip. */
+
+/* ---------------------------------------------------------------- tab-strip tools
+   They sit ON the purple strip, so they use the --tabstrip-tool-* tokens (brand.css), which follow a team-derived
+   strip: text and icons -text; borders and the off switch -line; hover -hover; on / pressed -on with -on-thumb or
+   -on-text; the paused icon -warn (never the only cue).  The focus ring is the tabs' own: strip gap, then
+   --tabstrip-tool-ring (the tab text color, 4.5:1 on every team-derived strip; --card-head-text is not, since it
+   follows the title bar, which can be light while the strip is dark).  The group shrinks with the strip (min-width 0) so TabBar's useFitLevel sees the overflow and
+   steps to a more compact level; at the last level it keeps its size and the tab list scrolls instead.  It also takes
+   the strip's free space (the first tool's auto margin pushes the tools to the right end), so its width follows the
+   strip: when the strip gets wider (the side panel closes, the window grows) useFitLevel starts again from the full
+   form instead of staying compact.  An auto margin, not justify-content, so an overflow shows on the right, where
+   scrollWidth sees it. */
+.dash-strip-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-left: 4px;
+  white-space: nowrap;
+  color: var(--tabstrip-tool-text);
+}
+.dash-strip-tools[data-level='3'] {
+  flex: 1 0 auto;
+}
+.dash-strip-tools > * {
+  flex: none;
+}
+.dash-strip-tools > :first-child {
+  margin-left: auto; /* the right end of the strip */
+}
+.dash-tool-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tabstrip-tool-text);
+  white-space: nowrap;
+}
+.dash-stool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--control-h-sm, 28px);
+  padding: 0 10px;
+  border: 1px solid var(--tabstrip-tool-line);
+  border-radius: var(--radius-sm, 8px);
+  background: transparent;
+  color: var(--tabstrip-tool-text);
+  font: 600 12px/1.2 var(--font-ui);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.dash-stool .dash-tool-label {
+  font-size: inherit;
+  color: inherit;
+}
+/* Lock keeps a square target when it is icon-only (level 1 and up). */
+.dash-lock {
+  min-width: var(--control-h-sm, 28px);
+}
+.dash-stool.icon-only {
+  min-width: var(--control-h-sm, 28px);
+  padding: 0 5px;
+}
+.dash-stool:hover {
+  background: var(--tabstrip-tool-hover);
+}
+.dash-stool:active {
+  transform: scale(0.96);
+}
+.dash-stool[aria-pressed='true'],
+.dash-stool[aria-pressed='true']:hover {
+  background: var(--tabstrip-tool-on);
+  border-color: var(--tabstrip-tool-on);
+  color: var(--tabstrip-tool-on-text);
+}
+.dash-stool:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--tabstrip-tool-ring, #e9e0f7);
+}
+/* The side-panel toggle is an icon on the strip: no border until it is pressed. */
+.dash-panel-toggle:not([aria-pressed='true']) {
+  border-color: transparent;
+}
+.dash-auto {
+  display: inline-flex;
+  align-items: center;
+  padding-right: 2px;
+}
+.dash-auto .switch {
+  gap: 6px;
+}
+.dash-auto .switch .switch-track {
+  background: transparent;
+  border-color: var(--tabstrip-tool-line);
+}
+.dash-auto .switch .switch-track::after {
+  background: var(--tabstrip-tool-line);
+}
+.dash-auto .switch input:checked + .switch-track {
+  background: var(--tabstrip-tool-on);
+  border-color: var(--tabstrip-tool-on);
+}
+.dash-auto .switch input:checked + .switch-track::after {
+  background: var(--tabstrip-tool-on-thumb);
+}
+.dash-auto .switch input:focus-visible + .switch-track {
+  box-shadow: 0 0 0 2px var(--tabstrip-bg, #4e356e), 0 0 0 4px var(--tabstrip-tool-ring, #e9e0f7);
+}
+.dash-auto-paused {
+  color: var(--tabstrip-tool-text);
+}
+.dash-auto.paused .switch input:checked + .switch-track {
+  background: var(--tabstrip-tool-warn);
+  border-color: var(--tabstrip-tool-warn);
+}
+.dash-auto.paused .switch input:checked + .switch-track::after {
+  background: var(--tabstrip-tool-on-thumb);
+}
+/* The pause mark: a shape next to the switch, so "paused" never depends on the amber track alone. */
+.dash-auto-pause {
+  display: inline-grid;
+  place-items: center;
+  color: var(--tabstrip-tool-warn);
+  vertical-align: middle;
+}
+.dash-auto-pause + .dash-tool-label {
+  margin-left: 4px;
+}
+.dash-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tabstrip-tool-text);
+}
+/* The warning shape is the cue; the amber is for icons only (brand.css). */
+.dash-save.failed svg {
+  color: var(--tabstrip-tool-warn);
+}
+.dash-save-text {
+  white-space: nowrap;
+}

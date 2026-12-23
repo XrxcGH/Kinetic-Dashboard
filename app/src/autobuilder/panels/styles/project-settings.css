@@ -1,0 +1,296 @@
+/* The project settings dialog. */
+
+.ab-ps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  font-size: 13px;
+}
+.ab-ps-tabs {
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow: visible;
+}
+.ab-ps-tabs .tab:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ab-ps-panel {
+  min-width: 0;
+  outline: none;
+  animation: ab-in var(--dur) var(--ease) both;
+}
+.ab-ps-h {
+  margin: 0 0 var(--space-2);
+  font-size: 15px;
+}
+.ab-ps-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--space-6);
+  align-items: start;
+}
+.ab-ps-cols > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ab-ps-robot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 284px;
+  gap: var(--space-5);
+  align-items: start;
+}
+.ab-ps-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+.ab-ps-diagram {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+@media (max-width: 860px) {
+  .ab-ps-robot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ab-ps-diagram {
+    position: static;
+    order: -1;
+  }
+}
+.ab-fs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+}
+/* The group title sits inside the box (a float takes the legend off the border), so it gets the box's padding. */
+.ab-fs legend {
+  float: left;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+}
+.ab-fs > .hint,
+.ab-ps p.hint,
+.ab-sec-body p.hint,
+.ab-item-editor p.hint {
+  margin: 0;
+}
+.ab-dialog-note {
+  flex: 1 1 200px;
+  align-self: center;
+  margin-right: auto;
+}
+.ab-unsaved {
+  flex: none;
+}
+.ab-mech-list,
+.ab-named-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ab-mech {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.ab-mech-head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+.ab-mech-head .ab-text {
+  flex: 1 1 auto;
+}
+.ab-named {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+.ab-named-name {
+  font-size: 12.5px;
+}
+.ab-named-add {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.ab-named-add .ab-text {
+  flex: 1 1 auto;
+}
+.ab-named-add .btn {
+  margin-top: 21px;
+}
+
+/* robot diagram (SVG) */
+.ab-robot-diagram {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.ab-rd-grid line {
+  stroke: var(--grid-line-strong);
+  stroke-width: 1;
+}
+.ab-rd-frame {
+  fill: var(--panel);
+  stroke: var(--text-2);
+  stroke-width: 2;
+}
+.ab-rd-bumper {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.ab-rd-hatch {
+  stroke: var(--accent);
+  stroke-width: 1;
+  opacity: 0.45;
+}
+.ab-rd-wheel {
+  fill: var(--border-strong);
+  stroke: var(--text);
+  stroke-width: 1.2;
+}
+.ab-rd-roller {
+  stroke: var(--text);
+  stroke-width: 1;
+}
+.ab-rd-module {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+.ab-rd-tread {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 2;
+}
+.ab-rd-front {
+  fill: var(--accent);
+}
+.ab-rd-text {
+  paint-order: stroke;
+  stroke: var(--bg-2);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  fill: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: 11px;
+}
+.ab-rd-text.strong {
+  fill: var(--text);
+  font-weight: 600;
+}
+.ab-rd-dim line {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.ab-rd-center line {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.ab-rd-track circle {
+  fill: none;
+  stroke: var(--go);
+  stroke-width: 2;
+}
+.ab-rd-track line {
+  stroke: var(--go);
+  stroke-width: 1.5;
+}
+.ab-rd-mech path {
+  fill: var(--series-3);
+  stroke: var(--text);
+  stroke-width: 1;
+}
+.ab-rd-mech line {
+  stroke: var(--series-3);
+  stroke-width: 2;
+}
+.ab-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.ab-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ab-lg {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+}
+.ab-lg.frame {
+  background: var(--panel);
+  border: 2px solid var(--text-2);
+}
+.ab-lg.bumper {
+  background: var(--accent-soft);
+  border: 2px solid var(--accent);
+}
+.ab-lg.wheel {
+  width: 6px;
+  height: 12px;
+  background: var(--border-strong);
+  border: 1px solid var(--text);
+}
+.ab-lg.track {
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--go);
+  border-radius: 50%;
+}
+.ab-lg.mech {
+  width: 10px;
+  height: 10px;
+  background: var(--series-3);
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ab-sel,
+  .ab-ps-panel {
+    animation: none;
+  }
+}

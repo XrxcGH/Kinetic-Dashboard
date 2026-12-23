@@ -15,6 +15,7 @@ import { DEFAULT_THEME_ID, THEME_PRESETS } from '../../src/lib/themePresets.ts';
 import { DEFAULT_RESOLVED_THEME, DEFAULT_THEME_COLORS } from '../../src/lib/themeModel.ts';
 import { dismissBoot, holdBoot } from '../../src/lib/boot.ts';
 import { MARK_JOINS_PATH, MARK_PATH } from '../../src/components/brand/markGeometry.ts';
+import { readCss } from '../helpers/css.mjs';
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPO = path.join(APP, '..');
@@ -107,7 +108,7 @@ test('the Groundwork mark: the brief geometry (3:2:1 bars 18 units apart, 10 uni
     assert.doesNotMatch(src.replace(/<style>[\s\S]*?<\/style>/, ''), /<(rect|circle)\b/, `${what}: never in a container`);
   };
   has(readRepo('docs/assets/groundwork-mark.svg'), 'docs/assets/groundwork-mark.svg');
-  const css = read('src/styles/theme.css');
+  const css = readCss('styles/theme.css');
   const mask = /--groundwork-mark-mask:\s*url\("data:image\/svg\+xml,([^"]+)"\)/.exec(css);
   assert.ok(mask, 'the docs mask');
   has(decodeURIComponent(mask[1]), 'theme.css mask');
@@ -210,7 +211,7 @@ test('Settings > About ends with the Groundwork line, a link to groundworkroboti
   assert.match(foot, /e\.preventDefault\(\);\s*openExternal\(GROUNDWORK_URL,/);
   assert.match(foot, /<GroundworkEndorsement \/>/);
   assert.match(read('src/components/brand/GroundworkMark.tsx'), /<span className="gw-endorse-line">\{GROUNDWORK_LINE\}<\/span>/);
-  const css = read('src/styles/theme.css');
+  const css = readCss('styles/theme.css');
   assert.match(css, /\.gw-endorse \{[^}]*color: var\(--muted\);/, 'the line is --muted (AA on every surface)');
   assert.match(css, /\.gw-mark \{[^}]*width: 20px;[^}]*color: var\(--text\);/, 'the mark is one color, at least 16 px');
   assert.match(css, /\.gw-endorse-line \{[^}]*font-family: var\(--font-mono\);[^}]*letter-spacing: 0\.15em;[^}]*text-transform: uppercase;/);

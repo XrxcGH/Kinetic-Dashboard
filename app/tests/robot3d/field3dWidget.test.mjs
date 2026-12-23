@@ -18,6 +18,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { readCss } from '../helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -139,7 +140,7 @@ test('size: the default and minimum sizes fit the toolbar and leave a usable vie
   const layoutStore = read('src/dashboard/layoutStore.ts');
   const GAP = Number(layoutStore.match(/export const GAP = (\d+);/)[1]);
   const sizes = read('src/dashboard/layoutSettings.ts').match(/export const GRID_SIZES = \[([^\]]+)\]/)[1].split(',').map(Number);
-  const css = read('src/dashboard/dashboard.css');
+  const css = readCss('dashboard/dashboard.css');
   const TITLE = Number(css.match(/height: var\(--card-head-h, (\d+)px\);/)[1]);
   // the toolbar: 8 px padding each side, the view menu (at least 96 px) and the Layers button (about 92 px) with a 6 px
   // gap; under that width the button wraps to a second row (flex-wrap), so the bar is one or two 28 px rows plus 12 px

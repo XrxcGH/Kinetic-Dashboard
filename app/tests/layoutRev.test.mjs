@@ -28,6 +28,7 @@ import {
 } from '../src/dashboard/layoutRev.ts';
 import { DEFAULT_TAB_DEFS, slotDef } from '../src/dashboard/defaultTabDefs.ts';
 import { readFileSync } from 'node:fs';
+import { readCss } from './helpers/css.mjs';
 
 const SIG = '[["Setup","disabled",[]]]';
 /** The current generation (4 since default tabs 2: one 24 x 13 grid that scales to fit the window). */
@@ -379,7 +380,7 @@ test('Show grid: a blank layout starts setup, the first lock ends it, and the de
   assert.match(settings, /useAppSetting<boolean \| undefined>\(SHOW_GRID_KEY, undefined\);\s*return \[raw === true \|\| raw === false \? raw : undefined, setRaw\];/);
   // The menu item keeps its words, and its check is what is shown; the lines still brighten while cards are arranged.
   assert.match(src('dashboard/dashMenus.tsx'), /\{ label: 'Show grid', text: 'Show grid', checked: c\.showGrid, onSelect: \(\) => c\.setShowGrid\(!c\.showGrid\) \}/);
-  assert.match(src('dashboard/dashboard.css'), /\.grid-wrap\.show-grid \.grid-lines,\s*\.grid-wrap\.is-arranging \.grid-lines,/);
+  assert.match(readCss('dashboard/dashboard.css'), /\.grid-wrap\.show-grid \.grid-lines,\s*\.grid-wrap\.is-arranging \.grid-lines,/);
 });
 
 test('Show grid in Settings: Automatic, On, and Off; Automatic removes the stored choice, so gridShown decides', () => {

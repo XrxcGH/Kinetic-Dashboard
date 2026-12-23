@@ -1,0 +1,155 @@
+/* The toast lane, and the focus ring of controls that draw their own shadow. */
+
+/* Toasts: one placement for the whole app.  .toast-lane is a row of the app's column, between the page area and the
+   replay and status bars.  Closed it is 0 px tall; .open grows it to its toasts' height (grid rows 0fr -> 1fr, so the
+   height animates without measuring) and the page area above gets shorter by that much.  A toast therefore never
+   covers a card or the field (the audit's toast-covers check guards this).  Toasts line up at the right, newest last.
+   A lone toast is as wide as its text (up to 520 px).  Two or more share a row and an even width (320 to 520 px each),
+   so the lane is one toast tall instead of a stack of wide toasts; they wrap to a second row only when the page area
+   is too narrow for two (under about 700 px).  Reduced motion: the durations collapse, so the lane just opens.
+   The lane is layered above a dialog's backdrop (z 100) and below menus (z 150): a toast raised from a dialog stays
+   sharp and clickable instead of blurred under the scrim.  Only the toasts take the pointer, so a click on the empty
+   part of the lane still reaches the backdrop. */
+.toast-lane {
+  position: relative;
+  z-index: 120;
+  flex: none;
+  display: grid;
+  grid-template-rows: 0fr;
+  min-width: 0;
+  pointer-events: none;
+  transition: grid-template-rows var(--dur-slow) var(--ease);
+}
+.toast-lane .toast {
+  pointer-events: auto;
+}
+.toast-lane.open {
+  grid-template-rows: 1fr;
+}
+/* Clips the toasts while the lane opens and closes; the stack's padding leaves room for their shadow and focus ring. */
+.toast-lane-clip {
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.toast-stack {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--page-pad);
+}
+.toast {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 0;
+  max-width: min(520px, 100%);
+  padding: var(--space-3) var(--space-3) var(--space-3) 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  color: var(--text);
+}
+/* Two or more toasts: a zero basis with a minimum width lets them sit side by side, then grow evenly to 520 px.  A
+   row's toasts share one height (stretch), so a short toast beside a tall one does not float at the bottom; its body
+   fills the toast (.toast stretches its body, while the icon and the close button keep to the top). */
+.toast-stack:has(> .toast + .toast) {
+  align-items: stretch;
+}
+.toast-stack:has(> .toast + .toast) > .toast {
+  flex: 1 1 0;
+  min-width: min(320px, 100%);
+}
+.toast-stack .toast {
+  animation: kf-toast-in var(--dur-slow) var(--ease-spring) both;
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.toast-stack .toast.leaving {
+  opacity: 0;
+  transform: translateX(24px);
+}
+.toast .toast-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+.toast.ok .toast-icon {
+  background: var(--go-soft);
+  color: var(--go);
+}
+.toast.warn .toast-icon {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.toast.err .toast-icon {
+  background: var(--stop-soft);
+  color: var(--stop);
+}
+.toast.ok {
+  border-color: var(--go);
+}
+.toast.warn {
+  border-color: var(--warn);
+}
+.toast.err {
+  border-color: var(--stop);
+}
+.toast .toast-body {
+  flex: 1;
+  min-width: 0;
+  padding-top: 1px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  text-wrap: pretty;
+}
+.toast .toast-title {
+  margin-bottom: 2px;
+  font-weight: 650;
+}
+.toast .toast-action {
+  margin-top: var(--space-2);
+}
+.toast .toast-close {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  margin: -2px -4px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.toast .toast-close:where(:hover) {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+
+/* Keyboard focus on controls that carry their own shadow when active (the global ring would lose to it). */
+.tab:focus-visible,
+.seg button:focus-visible,
+.nav-item:focus-visible,
+.nav-collapse-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

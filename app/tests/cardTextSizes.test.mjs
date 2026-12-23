@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { cssParts, readCss } from './helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -73,7 +74,9 @@ function cardSheets() {
     }
   };
   walk('widgets');
-  return out;
+  // A part of a larger stylesheet is read through the file that imports it.
+  const parts = new Set(out.flatMap(cssParts));
+  return out.filter((rel) => !parts.has(rel));
 }
 
 /** A size the scale allows: a token, a size relative to its parent, or max(a token, a relative size). */
@@ -97,7 +100,7 @@ test('card stylesheets: every font-size is a size token or relative, except the 
   const seen = new Set();
   for (const rel of sheets) {
     const fixed = FIXED[rel] ?? {};
-    for (const r of rules(read(`src/${rel}`))) {
+    for (const r of rules(readCss(rel))) {
       for (const m of r.body.matchAll(/(?:^|;|\s)font-size:\s*([^;]+);/g)) {
         const v = m[1].trim();
         if (scaled(v)) continue;
@@ -116,7 +119,7 @@ test('card stylesheets: every font-size is a size token or relative, except the 
 });
 
 test('dashboard.css: the card frame uses the tokens (title bar, nested title, pill, messages)', () => {
-  const css = read('src/dashboard/dashboard.css');
+  const css = readCss('dashboard/dashboard.css');
   const card = rules(css).filter((r) => /(^|[\s,>])\.wf[\w-]*/.test(r.sel) && !/\.(dash|sd|tt|wg)-/.test(r.sel));
   const bySel = {};
   for (const r of card) bySel[r.sel] ??= r.body; // the first rule per selector (not a narrow-card override)

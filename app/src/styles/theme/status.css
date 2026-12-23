@@ -1,0 +1,83 @@
+/* Status marks: badges, dots, and chips. */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  padding: 1px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.badge.ok {
+  background: var(--go-soft);
+  border-color: transparent;
+  color: var(--go);
+}
+.badge.warn {
+  background: var(--warn-soft);
+  border-color: transparent;
+  color: var(--warn);
+}
+.badge.err {
+  background: var(--stop-soft);
+  border-color: transparent;
+  color: var(--stop);
+}
+.badge.info {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
+}
+.badge.off {
+  color: var(--muted);
+}
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: background-color var(--dur) var(--ease);
+}
+.dot.ok {
+  background: var(--go);
+  animation: kf-dot-live 1.8s var(--ease) infinite;
+}
+.dot.warn {
+  background: var(--warn);
+}
+.dot.warn.live {
+  animation: kf-pulse 1s var(--ease-in-out) infinite;
+}
+.dot.err {
+  background: var(--stop);
+}
+.dot.info {
+  background: var(--accent);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}

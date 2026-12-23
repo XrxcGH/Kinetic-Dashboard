@@ -1,0 +1,83 @@
+/* Tables, key and value grids, and before and after lines. */
+
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: var(--track-label, 0.12em);
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.table th:first-child {
+  border-top-left-radius: var(--radius-sm);
+}
+.table th:last-child {
+  border-top-right-radius: var(--radius-sm);
+}
+.table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.table tr:last-child td {
+  border-bottom: 0;
+}
+.table tr:hover td {
+  background: var(--panel-hover);
+}
+/* A status badge's soft fill stacked on the hovered row is lighter than the surfaces its color is measured on
+   (brand.css MEASURED CONTRAST): it keeps its fill and uses --text, which stays above 4.5:1 for any team color. */
+.table tr:hover td .badge:is(.ok, .warn, .err, .info) {
+  color: var(--text);
+}
+/* Rounded, scrolling container for a .table (the header row stays visible). */
+.table-box {
+  overflow: auto;
+  min-height: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.table-box .table th {
+  border-radius: 0;
+}
+.kv {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px var(--space-4);
+  font-size: 13px;
+}
+.kv > :nth-child(odd) {
+  color: var(--muted);
+}
+.diff-before,
+.diff-after {
+  padding: 4px 8px;
+  border-radius: var(--radius-xs);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.diff-before {
+  background: var(--stop-soft);
+}
+.diff-after {
+  background: var(--go-soft);
+}

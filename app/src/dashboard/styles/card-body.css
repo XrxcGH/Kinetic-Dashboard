@@ -1,0 +1,266 @@
+/* Inside a card: the body, old values, messages, and cards that hold other cards. */
+
+/* Body: the padding comes from the widget definition (inline style); widgets get the box inside it. */
+.wf-body {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+/* The box widgets live in: exactly the body minus its padding (widget roots use height: 100%). */
+.wf-content {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  transition: opacity var(--dur) var(--ease), filter var(--dur) var(--ease);
+}
+/* Inside a widget body the usual outset focus ring would be cut off by overflow: hidden (a Button or Preset widget
+   fills the whole body), so controls there get an inset ring: a 2 px accent band at the edge (an outline, which also
+   draws over a canvas), then 2 px of the background color. */
+.wf-content :is(.btn, button, [role='radio'], [role='switch'], [role='checkbox'], [role='slider'], [role='button'], [tabindex]):not(.wf, .wf-btn):focus-visible,
+.wf-content :is(.input, .select, .textarea):focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--bg);
+}
+/* On an accent or go fill the accent band would merge with the button, so it leads with the title text color. */
+.wf-content .btn:is(.primary, .go, .stop, .warn):focus-visible {
+  outline-color: var(--card-head-text, #fbf8ff);
+}
+
+/* A keyboard move or resize that did not happen: a red ring for a moment (a timed class, not an animation, so it
+   also shows when the system asks for reduced motion). */
+.wf.nudge-blocked,
+.wf.nudge-blocked:focus-visible {
+  border-color: var(--stop);
+  box-shadow: 0 0 0 3px var(--stop), var(--shadow-2);
+}
+
+/* No robot data: content the widget still draws (a timer, a field, stale values) dims a little.  The shared empty
+   state (.ws, widgets/basic/common.tsx WidgetState) and a host that overlays one (.ws-host) keep full contrast: they
+   are the message.  The title bar has no "Offline" tag; a card that still shows a value gets the .stale look below. */
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) {
+  opacity: 0.92;
+}
+/* A status badge's text keeps AA under that dim: the dim takes about 0.7 off a status color on its tint (go on Paper is
+   4.98:1, and 4.28:1 dimmed), so in a dimmed card the text moves 15% toward --text, which gives that back.  The tint
+   and the dim stay as they are.  tests/offlineDimBadges.test.mjs checks every theme preset in both modes. */
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.ok {
+  color: color-mix(in srgb, var(--go) 85%, var(--text));
+}
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.warn {
+  color: color-mix(in srgb, var(--warn) 85%, var(--text));
+}
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.err {
+  color: color-mix(in srgb, var(--stop) 85%, var(--text));
+}
+.wf.offline:not(.wf-list) > .wf-body > .wf-content > :not(.ws, .ws-host) .badge.info {
+  color: color-mix(in srgb, var(--accent) 85%, var(--text));
+}
+
+/* An old value: the connection it came from is gone, and the robot has not sent it since (WidgetFrame, staleCard.ts).
+   The card loses its live look: a neutral title bar, a dashed edge, and gray content, and the title bar says how old the
+   value is.  The age sits in the title bar, so it never covers the value; the bar grows only for a two-line title. */
+.wf.stale {
+  border-style: dashed;
+  border-color: var(--border-strong);
+}
+.wf.stale > .wf-title {
+  --card-head-bg: var(--panel-2);
+  --card-head-bg-active: var(--panel-hover);
+  --card-head-text: var(--text);
+  --focus-ring-head: inset 0 0 0 2px var(--text);
+  align-content: center;
+  row-gap: 0;
+  height: auto;
+  min-height: var(--card-head-h, 36px);
+  padding-block: 2px;
+  border-bottom: 1px dashed var(--border-strong);
+}
+.wf.stale > .wf-body > .wf-content {
+  filter: grayscale(1);
+}
+/* Colors that are data stay (a color sensor's value, the lines of a graph). */
+.wf.stale.stale-color > .wf-body > .wf-content {
+  filter: none;
+}
+.wf-age {
+  display: inline-flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-self: center;
+  gap: 4px;
+  font-size: var(--t-label, 11px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.wf-age-words {
+  margin-right: -1px;
+}
+/* The narrowest cards show the clock and the age; the words stay for screen readers. */
+@container (max-width: 135px) {
+  .wf-age-words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+.wf-drop-tag {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  z-index: 5;
+  max-width: calc(100% - 16px);
+  padding: 4px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel);
+  font-size: var(--t-body, 13px);
+  font-weight: 600;
+  box-shadow: var(--shadow-2);
+  pointer-events: none;
+}
+.wf-drop-tag.accept {
+  color: var(--go);
+}
+.wf-drop-tag.reject {
+  color: var(--stop);
+}
+
+.wf-error {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px;
+  overflow: hidden;
+  text-align: center;
+  font-size: var(--t-body, 13px);
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+/* List layout: a card that stacks cards. */
+.wf-list-body > .wf-content {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.wf-list-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+.wf.wf-nested {
+  flex: none;
+  background: var(--panel-2);
+  border-radius: var(--radius-md, 10px);
+  box-shadow: none;
+}
+.wf.wf-nested.selected {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.wf.wf-nested:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+.wf.wf-nested > .wf-title {
+  --wf-bar: var(--accent-soft);
+  --wf-bar-under: var(--panel-2);
+  height: 28px;
+  color: var(--text);
+  font-size: var(--t-body, 13px);
+}
+/* A nested widget's 28 px bar holds one line of its 13 px title (two lines at 1.15 would be 30 px, past the bar): a
+   long title ends in an ellipsis on one line, with the full title in its tooltip and aria-label. */
+.wf.wf-nested > .wf-title .wf-name {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wf.wf-nested:hover > .wf-title,
+.wf.wf-nested:focus-within > .wf-title,
+.wf.wf-nested.selected > .wf-title {
+  --wf-bar: var(--accent-soft);
+}
+/* A nested bar keeps its one line, so a short row keeps its value: the age sits after the name. */
+.wf.wf-nested.stale > .wf-title {
+  --wf-bar: var(--panel-hover);
+  height: 28px;
+  min-height: 0;
+  padding-block: 0;
+}
+.wf.wf-nested.stale > .wf-title .wf-title-mirror {
+  display: none;
+}
+.wf.wf-nested > .wf-title .wf-age {
+  grid-area: 1 / 3;
+}
+.wf.wf-nested > .wf-title .wf-age-words {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.wf.wf-nested > .wf-title .wf-btn {
+  width: 24px;
+  height: 24px;
+}
+.wf.wf-nested > .wf-title .wf-btn:hover {
+  background: var(--panel-hover);
+}
+.wf.wf-nested > .wf-title .wf-btn.danger:hover {
+  background: var(--stop-btn, #b8452a);
+  color: var(--on-stop, #fbf8ff);
+}
+.wf.wf-nested > .wf-title .wf-btn:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.wf.wf-nested > .wf-title .wf-pill {
+  background: var(--panel);
+  color: var(--text-2);
+}
+.wf.wf-nested > .wf-title .wf-rename {
+  height: 22px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border-input);
+}
+.wf-list-empty {
+  height: calc(100% - 16px);
+  min-height: 64px;
+  margin: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  text-align: center;
+  font-size: var(--t-body, 13px);
+  color: var(--muted);
+  border: 2px dashed var(--border-strong);
+  border-radius: var(--radius-md, 10px);
+}
+.wf.drop-accept .wf-list-empty {
+  border-color: var(--go);
+  color: var(--go);
+}

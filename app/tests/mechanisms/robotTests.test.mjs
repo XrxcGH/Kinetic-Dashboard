@@ -15,6 +15,7 @@ import {
 import { newMechanism, parseKinetic } from '../../src/mechanisms/types.ts';
 import { SPEC_EXAMPLE, validArm } from './helpers.mjs';
 import { fitLine } from '../../src/tuning/characterize/fit.ts';
+import { readCss } from '../helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(APP, 'src', rel), 'utf8');
@@ -410,7 +411,7 @@ test('Tune names each type\'s procedure; Calibrate and Check name theirs', () =>
 });
 
 test('mechanisms.css uses theme tokens only and never clips text', () => {
-  const css = read('pages/mechanisms/mechanisms.css');
+  const css = readCss('pages/mechanisms/mechanisms.css');
   for (const c of ['.mx-test', '.mx-test-head', '.mx-test-badge', '.mx-verdict', '.mx-table-wrap', '.mx-setpoint', '.mx-graph']) {
     assert.ok(css.includes(`${c} {`) || css.includes(`${c},`), `${c} is styled`);
   }

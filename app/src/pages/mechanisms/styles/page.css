@@ -1,0 +1,193 @@
+/* The page frame, the project bar, the mechanism cards, and the layout. */
+
+.mx-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  container-type: inline-size;
+  container-name: mx-page;
+}
+.mx-page p {
+  margin: 0;
+}
+.mx-page .page-header {
+  margin-bottom: 0;
+}
+.mx-ic {
+  flex: none;
+}
+
+/* ------------------------------------------------------------------------------------------------ project bar */
+.mx-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-2);
+}
+.mx-project-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--accent);
+}
+.mx-project-text {
+  flex: 1 1 280px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mx-project-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.mx-project-where {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.mx-project-actions .btn {
+  gap: 6px;
+}
+
+/* ------------------------------------------------------------------------------------------------ mechanism cards */
+.mx-card-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mx-card-list > li {
+  display: flex;
+  min-width: 0;
+}
+.mx-mech {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 64px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease);
+}
+.mx-mech:hover {
+  background: var(--panel-hover);
+}
+.mx-mech-on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mx-mech-new {
+  border-style: dashed;
+  background: transparent;
+}
+.mx-mech-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.mx-mech-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.mx-mech-name {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.mx-mech-type,
+.mx-mech-status,
+.mx-mech-date {
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.mx-mech-status {
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------------------------------------ layout */
+/* Narrow (the usual laptop): the rail with the safety column under it on the left, the step on the right.  Wide: rail,
+   step, and safety column side by side.  Very narrow: one column. */
+.mx-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+  grid-template-areas:
+    'rail body'
+    'side body';
+  grid-template-rows: auto 1fr;
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+  min-width: 0;
+}
+@container mx-page (min-width: 1180px) {
+  .mx-layout {
+    grid-template-columns: minmax(180px, 210px) minmax(0, 1fr) minmax(260px, 310px);
+    grid-template-areas: 'rail body side';
+    grid-template-rows: auto;
+  }
+}
+@container mx-page (max-width: 620px) {
+  .mx-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'rail'
+      'body'
+      'side';
+  }
+}
+.mx-rail {
+  grid-area: rail;
+  min-width: 0;
+}
+.mx-body {
+  grid-area: body;
+  min-width: 0;
+  --panel-pad: var(--space-4);
+}
+.mx-side {
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}

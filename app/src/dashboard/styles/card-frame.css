@@ -1,0 +1,278 @@
+/* The widget card: its frame, title bar, and title bar actions. */
+
+.wf {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  box-shadow: var(--shadow-1);
+  outline: none;
+  container-type: inline-size;
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease), opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.wf:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-2);
+}
+.wf:focus-visible {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring), var(--shadow-2);
+}
+.wf.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), var(--shadow-2);
+}
+.wf.selected:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent), var(--focus-ring), var(--shadow-2);
+}
+.wf.drop-accept {
+  border-color: var(--go);
+  box-shadow: 0 0 0 3px var(--go), var(--shadow-2);
+}
+.wf.drop-reject {
+  border-color: var(--stop);
+  box-shadow: 0 0 0 3px var(--stop), var(--shadow-2);
+}
+.wf.wf-new {
+  animation: kf-wf-in var(--dur-slow, 260ms) var(--ease-spring, var(--ease)) both;
+}
+.wf.removing {
+  opacity: 0;
+  transform: scale(0.92);
+  pointer-events: none;
+}
+@keyframes kf-wf-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Title bar: status at the left, the title centered on the card, actions over the title's end.  The start side (a
+   list's pill, the "Found automatically" marker) has a hidden copy at the end (.wf-title-mirror), so the title track is
+   always centered on the card, whatever the width; the buttons float over the title's end instead of taking room. */
+.wf-title {
+  /* The bar's color, for the fade behind the buttons. */
+  --wf-bar: var(--card-head-bg, #6b4a94);
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: var(--card-head-h, 36px);
+  padding: 0 8px;
+  background: var(--wf-bar);
+  color: var(--card-head-text, #fbf8ff);
+  font: 600 var(--t-title, 13.5px)/1.2 var(--font-ui);
+  user-select: none;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.wf:hover > .wf-title,
+.wf:focus-within > .wf-title,
+.wf.selected > .wf-title {
+  --wf-bar: var(--card-head-bg-active, #7d5aa8);
+}
+.wf-title.wf-drag,
+.wf-title.wf-dragout {
+  cursor: grab;
+}
+.wf-title.wf-drag:active,
+.wf-title.wf-dragout:active {
+  cursor: grabbing;
+}
+.wf-title-side {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+/* The start side's hidden copy at the end: the same width on both sides of the title. */
+.wf-title-mirror {
+  visibility: hidden;
+}
+/* The buttons sit over the end of the title, with a short fade from the bar's color behind them.  Unlocked, they show
+   on hover, keyboard focus, or selection (always on a touch screen).  Locked, never: a locked layout shows values and
+   the buttons that act on the robot.  Right-click, a long press, Shift+F10, or the ContextMenu key still open the
+   card's menu (with Settings), and Enter opens its settings.  Hidden with visibility, so they keep their size. */
+.wf-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+  padding: 0 8px 0 16px;
+  /* The bar's color over what a see-through bar sits on (a nested card's panel), each fading in over 14 px. */
+  background:
+    linear-gradient(to right, transparent, var(--wf-bar) 14px),
+    linear-gradient(to right, transparent, var(--wf-bar-under, transparent) 14px);
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), visibility 0s linear var(--dur-fast);
+}
+.wf.editing:hover > .wf-title .wf-actions,
+.wf.editing:focus-visible > .wf-title .wf-actions,
+.wf.editing.selected > .wf-title .wf-actions,
+.wf.editing > .wf-title:focus-within .wf-actions {
+  visibility: visible;
+  opacity: 1;
+  transition: opacity var(--dur-fast) var(--ease), visibility 0s;
+}
+@media (hover: none) {
+  .wf.editing > .wf-title .wf-actions {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+/* Renaming: the field keeps the whole title track. */
+.wf.editing > .wf-title.wf-renaming .wf-actions {
+  visibility: hidden;
+  opacity: 0;
+}
+/* "Found automatically" marker at the start of the bar while the layout is unlocked (WidgetFrame guessed roles). */
+.wf-found {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+/* A long title wraps to a second line in the same 36 px bar (two lines of 13.5 px at 1.15 are 31 px); past two lines it
+   ends in an ellipsis, with the full title in its tooltip. */
+.wf-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  min-width: 0;
+  padding: 0 2px;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+.wf-rename {
+  width: 100%;
+  min-width: 72px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-xs, 6px);
+  /* The title bar's own pair, inverted (4.5:1 or more for every team color, light or dark title text). */
+  background: var(--card-head-text, #fbf8ff);
+  color: var(--card-head-bg, #6b4a94);
+  font: inherit;
+  text-align: center;
+  outline: none;
+}
+/* The captions over a card's values: 12 px, with less tracking, so they are as wide as at 11 px. */
+.wf .label,
+.wf .table th {
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.wf .sp-stat .k,
+.wf .diag-kv dt {
+  font-size: 12px;
+  line-height: 1.28;
+  letter-spacing: 0;
+}
+.wf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill, 999px);
+  /* An outlined pill on the bar itself: the text keeps the title's contrast with any team color (a fill would not). */
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+  color: var(--card-head-text, #fbf8ff);
+  font-size: var(--t-label, 11px);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.wf-btn {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  /* At least 24 px on screen however small Fit to window draws the card (the title bar's height is the limit). */
+  width: max(26px, calc(24px / var(--fit-scale, 1)));
+  height: min(var(--card-head-h, 36px), max(26px, calc(24px / var(--fit-scale, 1))));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs, 6px);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.9;
+  transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.wf-title .wf-btn:hover {
+  opacity: 1;
+  /* A tint of the icon's own color: it never pushes the icon toward the bar color, whatever the team color. */
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+.wf-title .wf-btn:active {
+  transform: scale(0.92);
+}
+.wf-title .wf-btn.danger:hover {
+  background: var(--stop-btn, #b8452a);
+  color: var(--on-stop, #fbf8ff);
+}
+.wf-title .wf-btn:focus-visible {
+  opacity: 1;
+  outline: none;
+  box-shadow: var(--focus-ring-head, inset 0 0 0 2px var(--card-head-text, #fbf8ff));
+}
+/* Narrow cards: keep room for the title, and never let the title bar get wider than the card. */
+@container (max-width: 250px) {
+  .wf-pill:not(.wf-pill-quiet) .wf-pill-text {
+    display: none;
+  }
+  .wf-pill:not(.wf-pill-quiet) {
+    padding: 0 5px;
+  }
+}
+@container (max-width: 190px) {
+  .wf-btn-settings {
+    display: none;
+  }
+}
+/* 2-wide cards (and 3-wide at the smallest grid size): the title is still centered; the "more" button gives way
+   (right-click, Shift+F10, or the ContextMenu key open the same menu), so the buttons cover less of the title. */
+@container (max-width: 170px) {
+  .wf-title {
+    gap: 4px;
+    padding: 0 6px;
+  }
+  .wf-actions {
+    padding-right: 6px;
+  }
+  .wf-btn {
+    width: max(24px, calc(24px / var(--fit-scale, 1)));
+    height: min(var(--card-head-h, 36px), max(24px, calc(24px / var(--fit-scale, 1))));
+  }
+  .wf-btn-more {
+    display: none;
+  }
+  .wf-pill:not(.wf-pill-quiet) {
+    padding: 0 2px;
+  }
+}

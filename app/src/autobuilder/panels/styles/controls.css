@@ -1,0 +1,286 @@
+/* Number fields with step buttons, and text, select, segmented, switch, and combobox controls. */
+
+/* ---------------------------------------------------------------- number field */
+.ab-num {
+  min-width: 0;
+}
+.ab-num.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(112px, 46%);
+  column-gap: var(--space-2);
+  align-items: center;
+}
+.ab-num.row > .ab-field-label {
+  margin: 0;
+}
+.ab-num.row > .ab-num-slider,
+.ab-num.row > .ab-field-msgs {
+  grid-column: 1 / -1;
+}
+.ab-num-box {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+  min-width: 0;
+  background: var(--bg-2);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-sm);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.ab-num-box:hover {
+  border-color: var(--accent);
+}
+.ab-num-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.ab-num-box.invalid {
+  border-color: var(--stop);
+  border-width: 2px;
+}
+.ab-num.highlight .ab-num-box {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+.ab-num.disabled .ab-num-box {
+  opacity: 0.55;
+}
+.ab-num-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  padding: 0 4px 0 8px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.ab-num-input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+  font-family: var(--font-ui);
+  font-size: 12px;
+}
+.ab-num-input:disabled {
+  cursor: not-allowed;
+}
+.ab-num-unit {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding-right: 6px;
+  color: var(--muted);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+/* Decrease and increase side by side: each button is 24 px wide and as tall as the box (WCAG 2.5.8 target size). */
+.ab-num-steps {
+  display: flex;
+  flex: none;
+  border-left: 1px solid var(--border);
+}
+.ab-num-steps button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.ab-num-steps button:last-child {
+  border-left: 1px solid var(--border);
+  border-top-right-radius: calc(var(--radius-sm) - 1px);
+  border-bottom-right-radius: calc(var(--radius-sm) - 1px);
+}
+.ab-num-steps button:hover:not(:disabled) {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.ab-num-steps button:active:not(:disabled) {
+  background: var(--accent-soft);
+}
+.ab-num-steps button:disabled {
+  cursor: not-allowed;
+}
+.ab-num-steps svg {
+  width: 10px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Too narrow for the field's longest value, its unit, and both buttons (room-N from stepperRoom in panels/logic.ts; a
+   waypoint's X and Y, polygon vertex rows): the buttons go, so the number is never cut, and the arrow keys still step
+   the value.  One rule per STEPPER_ROOMS value. */
+.ab-num-box {
+  container-type: inline-size;
+}
+.ab-num-steps.room-none {
+  display: none;
+}
+@container (width < 120px) {
+  .ab-num-steps {
+    display: none;
+  }
+}
+@container (width < 128px) {
+  .ab-num-steps.room-128 {
+    display: none;
+  }
+}
+@container (width < 136px) {
+  .ab-num-steps.room-136 {
+    display: none;
+  }
+}
+@container (width < 144px) {
+  .ab-num-steps.room-144 {
+    display: none;
+  }
+}
+@container (width < 152px) {
+  .ab-num-steps.room-152 {
+    display: none;
+  }
+}
+@container (width < 160px) {
+  .ab-num-steps.room-160 {
+    display: none;
+  }
+}
+@container (width < 176px) {
+  .ab-num-steps.room-176 {
+    display: none;
+  }
+}
+@container (width < 192px) {
+  .ab-num-steps.room-192 {
+    display: none;
+  }
+}
+.ab-num-slider {
+  display: block;
+  width: 100%;
+  margin: 6px 0 0;
+}
+
+/* ---------------------------------------------------------------- text, select, segmented, switch, combobox */
+.ab-text,
+.ab-select,
+.ab-seg-field,
+.ab-combo {
+  min-width: 0;
+}
+.ab-text-input,
+.ab-select-input,
+.ab-combo-input {
+  width: 100%;
+}
+.ab-seg {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.ab-seg.block button {
+  flex: 1 1 auto;
+  min-width: fit-content;
+}
+.ab-seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 8px;
+  font-size: 12.5px;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
+.ab-seg button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ab-seg.cols {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+}
+.ab-seg-check {
+  font-size: 11px;
+}
+.ab-preset-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ab-preset-note {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.ab-switch-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ab-switch-row .switch {
+  align-items: flex-start;
+}
+.ab-switch-row .switch-track {
+  margin-top: 1px;
+}
+.ab-switch-label {
+  min-width: 0;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.ab-switch-hint {
+  padding-left: 46px;
+}
+.ab-switch-row.disabled .ab-switch-label {
+  color: var(--muted);
+}
+.ab-combo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ab-combo-row .ab-combo-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ab-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ab-flag.warn {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+.ab-combo-list {
+  z-index: 300;
+  max-height: 260px;
+  overflow-y: auto;
+}

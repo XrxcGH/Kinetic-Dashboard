@@ -20,6 +20,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { readCss } from './helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -128,7 +129,7 @@ test('fitLegendChips: every chip that fits is shown, and the first chip past the
 });
 
 test('legend chips wrap the value under the name instead of cutting the name, with the full name in the tooltip', () => {
-  const css = read('src/widgets/basic/basic.css');
+  const css = readCss('widgets/basic/basic.css');
   const chip = rule(css, '.bw-legend-chip');
   assert.match(chip, /flex-wrap: wrap;/, 'the value wraps to a second line of the chip');
   assert.match(chip, /min-height: 27px;/, 'one line is still 27 px; a wrapped chip grows');
@@ -192,7 +193,7 @@ test('WidgetState for widgets: a fit mark after the state, except in the compact
   assert.match(html, /<span hidden="" class="ws-fit-mark"><\/span>$/);
   const compact = M.renderToStaticMarkup(M.createElement(M.WidgetState, { kind: 'offline', compact: true, title: 'Connect to the robot to run OpModes.' }));
   assert.doesNotMatch(compact, /ws-fit-mark/, 'the compact form shows no hint and keeps its siblings (.ws-pending + …) as they were');
-  const css = read('src/widgets/basic/basic.css');
+  const css = readCss('widgets/basic/basic.css');
   const off = rule(css, ".ws[data-hint-fit='off'] .ws-hint");
   assert.match(off, /position: absolute;/);
   assert.match(off, /clip: rect\(0, 0, 0, 0\);/, 'visually hidden, not display: none, so it is still read out');

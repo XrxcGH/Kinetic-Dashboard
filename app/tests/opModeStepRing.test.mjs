@@ -3,9 +3,9 @@
 // keeps the button's own contrast.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readCss } from './helpers/css.mjs';
 
-const css = readFileSync(new URL('../src/widgets/basic/basic.css', import.meta.url), 'utf8');
+const css = readCss('widgets/basic/basic.css');
 
 test('the OpMode step number is a ring with no filled background', () => {
   const rule = css.match(/\n\.bw-op-step \{([^}]*)\}/);

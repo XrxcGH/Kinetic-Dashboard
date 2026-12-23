@@ -6,8 +6,8 @@
 // Run: npm test
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { FakeSocket, setupDom } from './dom.mjs';
+import { readCss } from '../helpers/css.mjs';
 
 const SPEED = 5;
 const realTimeout = globalThis.setTimeout;
@@ -401,7 +401,7 @@ test('a second click on STOP sends it again while the first is unanswered', asyn
     await page.unmount();
     await inAct(() => M.useRobot.getState().disconnect());
   }
-  assert.match(readFileSync(new URL('../../src/styles/theme.css', import.meta.url), 'utf8'), /\.btn\.busy\.op-stop \{\s*pointer-events: auto;/);
+  assert.match(readCss('styles/theme.css'), /\.btn\.busy\.op-stop \{\s*pointer-events: auto;/);
 });
 
 test('Test Day: STOP can be pressed while START waits for its answer', async () => {

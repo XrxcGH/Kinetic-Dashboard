@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { contrast, over, parseHex } from '../shared/colorMath.ts';
 import { deriveTheme } from '../src/lib/themeEngine.ts';
 import { THEME_PRESETS } from '../src/lib/themePresets.ts';
+import { readCss } from './helpers/css.mjs';
 
 const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
 /** The declarations of the first rule whose selector is exactly `selector`. */
@@ -52,11 +53,11 @@ test('Dashboard: a widget title that does not fit wraps to two lines, with the f
   const tsx = src('dashboard/WidgetFrame.tsx');
   const at = tsx.indexOf('className="wf-name"');
   assert.ok(at >= 0, 'no one-line ellipsis class on the title');
-  const name = rule(src('dashboard/dashboard.css'), '.wf-name');
+  const name = rule(readCss('dashboard/dashboard.css'), '.wf-name');
   assert.match(name, /-webkit-line-clamp:\s*2/, 'two lines before an ellipsis');
   assert.match(name, /white-space:\s*normal/);
   assert.match(name, /line-height:\s*1\.15/, 'two lines fit the 36 px title bar');
-  assert.doesNotMatch(rule(src('dashboard/dashboard.css'), '.wf-title'), /min-height/, 'the bar keeps one height on every card');
+  assert.doesNotMatch(rule(readCss('dashboard/dashboard.css'), '.wf-title'), /min-height/, 'the bar keeps one height on every card');
   const span = tsx.slice(at, tsx.indexOf('>', tsx.indexOf('data-audit-allow-truncate', at)));
   assert.match(span, /title=\{titleHint\}/);
   assert.match(span, /data-audit-allow-truncate/);
@@ -70,7 +71,7 @@ test('Dashboard: a widget title that does not fit wraps to two lines, with the f
 });
 
 test('Dashboard: a nested widget title stays on one line inside its 28 px bar, with the full title as its tooltip', () => {
-  const css = src('dashboard/dashboard.css');
+  const css = readCss('dashboard/dashboard.css');
   const bar = rule(css, '.wf.wf-nested > .wf-title');
   const height = Number(/height:\s*(\d+(?:\.\d+)?)px/.exec(bar)?.[1]);
   const font = fontPx(bar);
@@ -96,7 +97,7 @@ function rules(css) {
 }
 
 test('Dashboard B3: the title is centered on the card; the buttons float over its end with a fade, on every width', () => {
-  const css = src('dashboard/dashboard.css');
+  const css = readCss('dashboard/dashboard.css');
   const bar = rule(css, '\n.wf-title'); // the rule at the start of a line (not a dragging card's cursor rule)
   assert.match(bar, /grid-template-columns: auto minmax\(0, 1fr\) auto;/, 'start side, title, and its mirror');
   assert.match(bar, /position: relative;/);
@@ -118,7 +119,7 @@ test('Dashboard B3: the title is centered on the card; the buttons float over it
 });
 
 test('Dashboard B2: locked, the card buttons and the Found automatically marker are hidden on every screen', () => {
-  const css = src('dashboard/dashboard.css');
+  const css = readCss('dashboard/dashboard.css');
   // Every rule that shows the buttons needs an unlocked card, touch screens (hover: none) included.
   const shows = rules(css).filter((r) => /visibility:\s*visible/.test(r.body) && r.sel.some((x) => /\.wf-actions$/.test(x)));
   assert.ok(shows.length >= 2, 'a hover rule and a touch rule');

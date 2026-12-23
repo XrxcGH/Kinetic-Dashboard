@@ -1,0 +1,136 @@
+/* The card grid: scrolling, Fit to window, grid lines, and the landing outline. */
+
+.grid-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  /* The vertical scrollbar's room is always kept, so the column count does not change when it comes and goes. */
+  scrollbar-gutter: stable;
+}
+/* Fit to window on, before the first card: no scrollbar room either, as in the scaled grid. */
+.grid-scroll.fit-window {
+  overflow: hidden auto;
+  scrollbar-gutter: auto;
+}
+/* Fit to window: a layout that fits the area does not scroll (clip: focus never scrolls it either), and no scrollbar
+   room is kept. */
+.grid-scroll.is-fit {
+  overflow: clip;
+  scrollbar-gutter: auto;
+}
+/* The cards do not fit at their smallest scale, or an open message takes the bottom of the area: they keep their size,
+   and what is under the edge scrolls. */
+.grid-scroll.is-fit.can-scroll {
+  overflow: hidden auto;
+}
+/* Narrow enough for the gap beside the last card, which it would cover otherwise. */
+.grid-scroll.can-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.grid-scroll.can-scroll::-webkit-scrollbar-thumb {
+  border-width: 0;
+}
+.grid-wrap {
+  position: relative;
+  min-width: 100%;
+  min-height: 100%;
+  padding-bottom: 0;
+  --cell: 64px;
+  --gap: 10px;
+}
+/* Room under the last row while arranging (to drop below it). */
+.grid-wrap.is-arranging {
+  padding-bottom: 72px;
+}
+/* The faint grid: one line through the middle of every gap.  A stronger copy fades in while cards are arranged. */
+.grid-lines,
+.grid-lines::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-size: var(--cell) var(--cell);
+  background-position: calc(var(--gap) / 2) calc(var(--gap) / 2);
+  transition: opacity var(--dur, 180ms) var(--ease);
+}
+.grid-lines {
+  opacity: 0;
+  background-image: linear-gradient(to right, var(--grid-line) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+}
+.grid-lines::after {
+  content: '';
+  opacity: 0;
+  background-image: linear-gradient(to right, var(--grid-line-strong, var(--border)) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line-strong, var(--border)) 1px, transparent 1px);
+}
+.grid-wrap.show-grid .grid-lines,
+.grid-wrap.is-arranging .grid-lines,
+.grid-wrap.is-arranging .grid-lines::after {
+  opacity: 1;
+}
+.grid-rgl {
+  min-height: 100%;
+}
+.grid-item {
+  display: flex;
+}
+.grid-item > .wf {
+  flex: 1;
+  min-width: 0;
+}
+.grid-item.is-removing {
+  pointer-events: none;
+}
+
+/* Cards glide to their new cells (react-grid-layout moves them with transforms). */
+.grid-rgl > .react-grid-item {
+  transition-duration: var(--dur-move, 220ms);
+  transition-timing-function: var(--ease);
+}
+/* A tab that just opened shows its cards at their places (Grid.tsx `placed`). */
+.grid-wrap.is-placing .grid-rgl,
+.grid-wrap.is-placing .grid-rgl > .react-grid-item {
+  transition: none;
+}
+/* A grid size change moves every card at once: they glide, but their size snaps (no per-frame widget re-render). */
+.grid-wrap.is-relayout .grid-rgl > .react-grid-item {
+  transition-property: transform;
+}
+/* Where the card will land: a dashed Iris outline that glides from cell to cell. */
+.grid-rgl > .react-grid-item.react-grid-placeholder {
+  background: var(--accent-soft);
+  opacity: 1;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius, 12px);
+  transition-duration: 140ms;
+  z-index: 1;
+  /* Never catches the mouseup, so a plain click on a card's title still selects it. */
+  pointer-events: none;
+}
+.grid-rgl > .react-grid-item.react-draggable-dragging,
+.grid-rgl > .react-grid-item.resizing {
+  z-index: 30;
+}
+.grid-rgl > .react-grid-item.react-draggable-dragging > .wf {
+  transform: scale(1.02);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-3);
+}
+.grid-rgl > .react-grid-item.react-draggable-dragging .wf-title {
+  cursor: grabbing;
+}
+.grid-rgl > .react-grid-item.resizing > .wf {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), var(--shadow-3);
+}
+/* Over taken cells: the card will not go there. */
+.grid-wrap.is-blocked .grid-rgl > .react-grid-item.react-draggable-dragging > .wf,
+.grid-wrap.is-blocked .grid-rgl > .react-grid-item.resizing > .wf {
+  border-color: var(--stop);
+  box-shadow: 0 0 0 2px var(--stop), var(--shadow-3);
+}
+/* Widget content does not react while a card is moved or resized. */
+.grid-wrap.is-drag .wf-content,
+.grid-wrap.is-resize .wf-content {
+  pointer-events: none;
+}
