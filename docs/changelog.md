@@ -4,6 +4,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## Unreleased
 
+- **Drive type**: your robot code can declare what its drive is, for example `Kinetic.drive("Drive").type(KineticDrive.Type.SWERVE)`: mecanum, X-drive, tank, or swerve. The **Drive** card on **Automatic** and the **Wheel vectors** card then draw that drive. They drew any four wheels as a mecanum drive. A type you choose in the card's settings still wins, and nothing changes without the call. See [Drivetrain](robot-api.md#drivetrain).
 - **Dashboard**: an open message, such as **Lost the robot**, no longer makes every card smaller. The cards keep their size, and the page scrolls while the message is open.
 - **Robot library**: `Kinetic.laptopGamepadActive(1)` (or `2`) tells your code that the laptop gamepad is on, for code that ignores a gamepad when the Driver Station has none. See [Built in, no code needed](robot-api.md#built-in-no-code-needed).
 - **Recordings** in a browser: closing or reloading the page while a recording runs asks first. The recording was lost without a word.

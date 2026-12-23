@@ -799,7 +799,9 @@ The library includes a TeleOp named **Kinetic Mechanism Tuning** (group Kinetic)
 `Kinetic.drive(name)` returns a `KineticDrive` for the wheels and the drive command.
 
 ```java
-KineticDrive drive = Kinetic.drive("Drive");
+KineticDrive drive = Kinetic.drive("Drive").type(KineticDrive.Type.MECANUM); // once, at setup
+
+// every loop
 drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
         .wheelVelocities(fl.getVelocity(), fr.getVelocity(), bl.getVelocity(), br.getVelocity())
         .command(forward, strafe, turn).send();
@@ -807,12 +809,26 @@ drive.wheels(fl.getPower(), fr.getPower(), bl.getPower(), br.getPower())
 
 | Call | Leaves (role) |
 |---|---|
+| `type(type)` | Declares the drive's type on every leaf (`meta.driveType`), from the next `send()`: `MECANUM`, `X_DRIVE`, `TANK`, or `SWERVE` in `KineticDrive.Type`. Call it once at setup; `null` removes it. |
 | `wheels(fl, fr, bl, br)` | `frontLeft/power`, `frontRight/power`, `backLeft/power`, `backRight/power` (`wheelPower`, `meta.wheel` = `fl`, `fr`, `bl`, `br`) |
 | `wheels(left, right)` | `left/power`, `right/power` for a tank drive (`meta.wheel` = `l`, `r`) |
 | `wheelVelocities(...)` | The same leaves with `/velocity` (`wheelVelocity`; units from `velocityUnits(s)`, default ticks/s) |
 | `chassis(vx, vy, omega)` | `Chassis` = measured robot-relative speeds (`chassisSpeeds`): `vx` forward, `vy` left, `omega` counter-clockwise; in/s and rad/s, converted from `inMeters()` and `degrees()` |
 | `command(forward, strafe, turn)` | `Command` = the commanded powers, −1 to 1 (`chassisCommand`) |
 | `send()` | Publishes what was set since the last `send()`, then forgets it |
+
+Four wheel values do not say what the drive is, so declare its type. The **Mecanum drive** and **Wheel vectors** cards then show:
+
+| Type | Mecanum drive card | Wheel vectors card |
+|---|---|---|
+| Not declared | A mecanum drive, and it says so | A mecanum drive |
+| `MECANUM` | The direction, the turn, and a check of the wheels | Each wheel's push and the chassis arrow |
+| `X_DRIVE` (four omni wheels at 45 degrees) | The same, with the wheels drawn at 45 degrees | The same, with the wheels drawn at 45 degrees |
+| `TANK`, two values | One arrow per side | One arrow per side and the chassis arrow |
+| `TANK`, four values | Each wheel's value, without a direction or a check | Each wheel straight ahead, and the chassis arrow (forward and turn) |
+| `SWERVE` (each module's drive motor) | Each wheel's value, without a direction or a check | Each wheel's value along the wheel, without a chassis arrow: the module angles are not sent |
+
+If your code sends no wheel values and the cards read the hardware monitor, the type still counts when the drive sends something else, such as `command(...)`.
 
 ## Match alliance
 
@@ -1177,7 +1193,7 @@ Every role is sent with its topic, and the app's widgets look for roles first: a
 
 **Roles for 3D logs.** The 3D Field page also reads the roles `truthPose`, `gamePieces` (with `element` and `alliance`), `fieldComponent` (with `component`), `shotPath`, and `matchPhase` from entry metadata, in place of its log names. They have no `KineticRoles` constant yet; set them with `.role("truthPose")`, or in a WPILOG entry's JSON metadata. See [Log names](field-3d.md#log-names) and [Roles instead of names](field-3d.md#roles-instead-of-names).
 
-`KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`, `META_ACHIEVEMENT`, `META_ELEMENT`). `KineticMechanism.describe` adds `meta.mech`. The wire format is in [Protocol](protocol.md).
+`KineticRoles` also names the metadata keys (`META_ROLE`, `META_GROUP`, `META_UNITS`, `META_LABEL`, `META_DESCRIPTION`, `META_MIN`, `META_MAX`, `META_STEP`, `META_WHEEL`, `META_DRIVE_TYPE`, `META_GAIN`, `META_RELATIVE`, `META_FRAME`, `META_ACHIEVEMENT`, `META_ELEMENT`). `KineticMechanism.describe` adds `meta.mech`. The wire format is in [Protocol](protocol.md).
 
 ### Game counts
 
@@ -1664,7 +1680,7 @@ The widget's settings show what it found under **Data source** (for example "Aut
 | **Robot status** on Setup | `status`, `statusLevel` | | `Robot/Status`, `Robot/StatusLevel` |
 | **Gyro (heading dial)** on the default tabs | `heading` | | `Drive/HeadingDeg`, then a number named `heading` or `yaw` (found automatically), then the main pose |
 | **Robot speed** | `chassisSpeeds` | | Worked out from the main pose |
-| **Mecanum drive** | `wheelPower`, else `wheelVelocity`, with `meta.wheel` (`fl`, `fr`, `bl`, `br`) | The first drive group | `HW/<device>/power` from the hardware monitor: `frontLeft`, `frontRight`, `backLeft`, and `backRight`, or common names such as `leftFront`, `front_left`, or `lf`. A drive with only `l` and `r` wheels, or with two motors named like `left_drive` and `right_drive`, is a two-sided drive, drawn with one arrow per side. For a four-motor tank or a swerve drive, set **Drive type** in the card's settings. |
+| **Mecanum drive** | `wheelPower`, else `wheelVelocity`, with `meta.wheel` (`fl`, `fr`, `bl`, `br`) | The first drive group | `HW/<device>/power` from the hardware monitor: `frontLeft`, `frontRight`, `backLeft`, and `backRight`, or common names such as `leftFront`, `front_left`, or `lf`. A drive with only `l` and `r` wheels, or with two motors named like `left_drive` and `right_drive`, is a two-sided drive, drawn with one arrow per side. For a four-motor tank or a swerve drive, declare the type with `Kinetic.drive(...).type(...)`, or set **Drive type** in the card's settings. |
 | **Mechanisms** | `measured`, `setpoint`, `atTarget` | Each mechanism group | `Shooter/VelocityTps`, `Shooter/TargetTps`, `Shooter/AtSpeed` |
 | **Flywheel tuner**, **Shot table**, **Trajectory** | `setpoint`, `measured`, `atTarget`, `targetRange`, and the group's `gain` topics | The shooter group: a mechanism group described as `"flywheel"` (any name), else one named like shoot, flywheel, launch, outtake, cannon, or catapult, or the one you pick in **Mechanism** | `Shooter/TargetTps`, `Shooter/VelocityTps`, `Shooter/AtSpeed`, `Shooter/RangeIn`; while connected, other shooter or flywheel topics by name (found automatically) |
 | **PID tuner** | `setpoint`, `measured`, `output`, `error`, and the group's `gain` topics | The group you pick in **Mechanism**, else the only group with a setpoint and a measurement | None: choose the topics, or a mechanism |
