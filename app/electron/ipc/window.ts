@@ -95,7 +95,7 @@ function feedGuestAlt(guest: WebContents, ev: AltEvent): boolean {
 /** The mouse buttons still held, from an input event's modifiers (the `buttons` bit mask of a pointer event). */
 function heldButtons(e: InputEvent): number {
   const m = e.modifiers ?? [];
-  return (m.includes('leftButtonDown') ? 1 : 0) | (m.includes('rightButtonDown') ? 2 : 0) | (m.includes('middleButtonDown') ? 4 : 0);
+  return (m.includes('leftbuttondown') ? 1 : 0) | (m.includes('rightbuttondown') ? 2 : 0) | (m.includes('middlebuttondown') ? 4 : 0);
 }
 
 /**

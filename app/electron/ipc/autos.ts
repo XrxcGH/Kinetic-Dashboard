@@ -10,6 +10,7 @@ import { KINETIC_ASSETS_SEGMENTS } from '../../shared/names';
 import { AUTO_FILE_MAX_BYTES, AUTO_FILE_VERSION, AUTO_PROJECT_FILE, autoFileHash, isValidAutoPath } from '../../shared/protocol';
 import { writeAtomic } from '../lib/atomicWrite';
 import { hasAutoProject } from '../lib/controlsFile';
+import { dialogStart, rememberDialogDir } from '../lib/dialogDir';
 import { parentWindow } from './files';
 import { getSettings, setSettings } from './settings';
 import { absPath, errText, isWin, optStr, str, type Handler } from './util';
@@ -137,11 +138,12 @@ export const autosHandlers = {
   'autos.chooseFolder': async (defaultPath): Promise<string | null> => {
     const r = await dialog.showOpenDialog(parentWindow(), {
       title: 'Choose a folder for Auto Builder files',
-      defaultPath: optStr(defaultPath, 'defaultPath'),
+      defaultPath: dialogStart(optStr(defaultPath, 'defaultPath')),
       properties: ['openDirectory', 'createDirectory'],
     });
     const dir = r.canceled ? null : r.filePaths[0] ?? null;
     if (dir) {
+      rememberDialogDir(dir);
       const list = chosenFolders().filter((f) => norm(f) !== norm(dir));
       await setSettings({ [SETTING_KEY]: [dir, ...list].slice(0, 20) });
     }

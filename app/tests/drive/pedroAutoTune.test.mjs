@@ -2,8 +2,8 @@
 // client against a local fake of Pedro's tuning server (GET /api/tuners on an HTTP port, the one-client JSON WebSocket
 // on another, both on 127.0.0.1 with free ports).  The fake follows the tuning 1.0.x wire format: inputs carry
 // {inputs: {fields: [{id, name, type, defaultValue, ...}]}}, complete.resultCode is a {language: code} map, and a second
-// client is accepted and then closed with code 1008.  Both WebSocket paths run: the ws package (Electron 33's main
-// process has no global WebSocket, C17) and the global one (Node 22+).  Run: npm test
+// client is accepted and then closed with code 1008.  Both WebSocket paths run: the ws package (a runtime
+// with no global WebSocket, C17) and the global one (Node 22+, Electron's main process).  Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';

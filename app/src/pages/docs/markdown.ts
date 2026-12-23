@@ -287,8 +287,8 @@ export interface SanitizeElement {
 /**
  * Strips everything under `root` that could run script, navigate the window, or load a network path: the elements in
  * REMOVED_TAGS, event handlers, style, srcdoc, srcset, ping, every URL attribute that isSafeUrl refuses, every
- * attribute with a url() that is not a #fragment, and every attribute whose value holds < or >.  Chromium before M138
- * (Electron 33 is M130) does not escape < and > when it serializes an attribute, so such a value could become markup
+ * attribute with a url() that is not a #fragment, and every attribute whose value holds < or >.  A browser
+ * older than Chromium M138 does not escape < and > when it serializes an attribute, so such a value could become markup
  * when the HTML is parsed again.  name goes too: <img name="body"> or name="createElement" would replace that property
  * of document (DOM clobbering) while the doc is shown, which breaks the whole app.  Every data-* attribute goes: the
  * click handlers trust data-doc, data-ext, data-anchor, and data-hash as values Kinetic wrote (renderMarkdown adds its

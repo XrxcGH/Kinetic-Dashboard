@@ -1,7 +1,7 @@
 {
   "name": "kinetic",
   "productName": "Kinetic",
-  "version": "1.9.20",
+  "version": "1.9.21",
   "description": "Kinetic: a real-time FTC robot dashboard for the shop (live telemetry, tuning, OpMode control, and code deploy).",
   "main": "dist-electron/main.js",
   "author": "Groundwork Robotics",
@@ -181,7 +181,7 @@
     "@lezer/common": "^1.5.7",
     "@lezer/highlight": "^1.2.5",
     "dompurify": "^3.5.1",
-    "electron-updater": "6.3.9",
+    "electron-updater": "6.8.12",
     "marked": "^12.0.2",
     "occt-import-js": "0.0.23",
     "react": "^18.3.1",
@@ -202,7 +202,7 @@
     "@types/react-grid-layout": "^1.3.5",
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^4.3.4",
-    "electron": "^33.2.1",
+    "electron": "^45.8.2",
     "electron-builder": "^25.1.8",
     "esbuild": "^0.24.0",
     "jsdom": "^31.0.1",
@@ -211,5 +211,10 @@
     "three": "0.187.0",
     "typescript": "^5.6.3",
     "vite": "^5.4.11"
+  },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
   }
 }

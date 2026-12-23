@@ -1,0 +1,61 @@
+// Which browser permissions a page may use.  Electron grants every permission by default, so each session gets handlers
+// that refuse all of them: robot web pages, the PDF window, and any session made later.  Only Kinetic's own page keeps
+// the few it uses.  Free of Electron, so tests can run it under plain Node (tests/webPermissions.test.mjs).
+
+/** What Kinetic's own page uses.  Anything not listed is refused there too. */
+export const OWN_PAGE_PERMISSIONS: ReadonlySet<string> = new Set([
+  'clipboard-sanitized-write', // the Copy buttons (navigator.clipboard.writeText) and Copy image (lib/pngExport.ts)
+  'screen-wake-lock', // keeps the screen on during a tuning run (RunOverlay.tsx)
+  // Chromium asks for these before a page may reach a robot (192.168.43.1), or the simulator and the USB link
+  // (127.0.0.1): the /ws connection in robot/store.ts and every fetch of a robot URL.
+  'local-network',
+  'loopback-network',
+  'local-network-access',
+]);
+
+/** Whether a page may use `permission`; `ownPage` is true only for Kinetic's page in Kinetic's window. */
+export function mayUse(permission: string, ownPage: boolean): boolean {
+  return ownPage && OWN_PAGE_PERMISSIONS.has(permission);
+}
+
+/** The part of Electron's Session used here; `C` is its WebContents. */
+export interface PermissionSession<C> {
+  setPermissionRequestHandler(handler: (contents: C, permission: string, callback: (granted: boolean) => void, details: { requestingUrl?: string }) => void): void;
+  setPermissionCheckHandler(handler: (contents: C | null, permission: string, origin: string, details: { requestingUrl?: string }) => boolean): void;
+  setDevicePermissionHandler(handler: () => boolean): void;
+}
+
+/**
+ * Refuses every permission in `session` but those of Kinetic's own page.  `isOwnPage` gets the asking WebContents and
+ * the address of the asking frame.  USB, HID, and serial devices are always refused; with no select-* listener,
+ * Electron also cancels their pickers.
+ */
+export function restrictPermissions<C>(session: PermissionSession<C>, isOwnPage: (contents: C, url: string) => boolean): void {
+  const allowed = (contents: C | null, permission: string, url: string | undefined): boolean => {
+    try {
+      return mayUse(permission, contents != null && !!url && isOwnPage(contents, url));
+    } catch {
+      return false;
+    }
+  };
+  session.setPermissionRequestHandler((contents, permission, callback, details) => callback(allowed(contents, permission, details.requestingUrl)));
+  session.setPermissionCheckHandler((contents, permission, _origin, details) => allowed(contents, permission, details.requestingUrl));
+  session.setDevicePermissionHandler(() => false);
+}
+
+/** The <webview> partition of Robot Web Apps (IntegrationsPage.tsx). */
+export const ROBOT_PAGES_PARTITION = 'persist:robot-web-apps';
+
+/** Whether a robot web page may load `url` in its frame: web pages only, never a file or another program's link. */
+export function isRobotPageUrl(url: string): boolean {
+  try {
+    return /^https?:$/.test(new URL(url).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a <webview> may be attached: only a robot web page, in the session of the robot web pages. */
+export function mayAttachWebview(params: Record<string, string | undefined>): boolean {
+  return params.partition === ROBOT_PAGES_PARTITION && isRobotPageUrl(params.src ?? '');
+}

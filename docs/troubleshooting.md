@@ -432,6 +432,8 @@ Kinetic draws its own title bar (the top row of the window) with the Windows win
 
 ## Kinetic does not update itself on a Mac
 
+Versions after 1.9.15 need macOS 13 or later. On macOS 11 or 12, Kinetic stays on 1.9.15 and offers no update.
+
 Mac builds that are not signed with an Apple Developer ID cannot replace themselves, so Kinetic only says that a new version is available. Click **Download** in the **Kinetic X.Y.Z is available** message (the **Update available** chip in the status bar opens it again) or **Download X.Y.Z** in **Settings > About > Updates**, quit Kinetic, open the downloaded `Kinetic-X.Y.Z-mac.dmg`, and drag Kinetic onto the **Applications** folder to replace the old copy. Layouts and settings stay. A signed build that still does not update is probably running from the disk image or straight from Downloads: drag it to **Applications** and start it from there. See [Updates on a Mac](settings.md#updates-on-a-mac). The updater's log is `logs/updater.log` in the data folder shown in **Settings > About**.
 
 ## The robot is drawn off the field, shifted, or turned

@@ -11,7 +11,7 @@
 // to code and is reduced to the Java text.  A second client is accepted and then closed with code 1008 ("A tuning client
 // is already connected."): that is the alreadyConnected phase.
 //
-// WebSocket: Electron 33's main process has no global WebSocket (Node 20), so the `ws` package (MIT,
+// WebSocket: Electron's main process has a global WebSocket (Node 22 and later); the `ws` package (MIT,
 // already a dependency) is used when typeof WebSocket is not "function".  Nothing imports this file yet: item 10 S41
 // adds `...pedroAutoTuneHandlers` to electron/ipc/index.ts and deletes the pedroAutoTune stubs from pending.ts.
 import type { PedroAutoTuneState, PedroInputField, PedroInputType, PedroRequestId, PedroServerMessage, PedroTuner } from '../../shared/ipc';

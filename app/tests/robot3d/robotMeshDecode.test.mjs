@@ -9,6 +9,7 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { limitMs } from '../helpers/limits.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -144,7 +145,7 @@ test('the demo robot decodes through robotMesh.ts with the triangle count the re
   const size = new Box3().setFromObject(robot.root).getSize(new (await import('three')).Vector3());
   for (const v of [size.x, size.y, size.z]) assert.ok(Number.isFinite(v) && v > 1 && v < 60, `model size ${size.x.toFixed(1)} x ${size.y.toFixed(1)} x ${size.z.toFixed(1)} in`);
   // the file comment's claim: a few milliseconds for the demo robot (a generous bound for a loaded test machine)
-  assert.ok(ms < 2000, `decoded in ${ms.toFixed(1)} ms`);
+  assert.ok(ms < limitMs(2000), `decoded in ${ms.toFixed(1)} ms`);
   robot.dispose();
 
   // the page's path: createRobotMesh gives the model, not the box fallback

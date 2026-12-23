@@ -19,8 +19,8 @@ Kinetic is for any FTC robot. Telemetry, OpMode control, tuning, and the Device 
 ## Quick start
 
 1. Download Kinetic from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) (or build the app, see below):
-   - **Windows**: run the installer, **Kinetic-x.y.z-setup.exe**. It is not code-signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**.
-   - **Mac** (Apple Silicon or Intel): open **Kinetic-x.y.z-mac.dmg** and drag Kinetic onto **Applications**. The Mac version is not signed by Apple yet, so the first open shows a warning: on macOS 15 and later, press **Open Anyway** in **System Settings > Privacy & Security**; on older macOS, Control-click Kinetic and choose **Open**. See [Install on a Mac](docs/getting-started.md#install-on-a-mac).
+   - **Windows** (64-bit, Windows 10 or later): run the installer, **Kinetic-x.y.z-setup.exe**. It is not code-signed yet, so Windows SmartScreen may warn the first time: choose **More info**, then **Run anyway**.
+   - **Mac** (Apple Silicon or Intel, macOS 13 or later): open **Kinetic-x.y.z-mac.dmg** and drag Kinetic onto **Applications**. The Mac version is not signed by Apple yet, so the first open shows a warning: on macOS 15 and later, press **Open Anyway** in **System Settings > Privacy & Security**; on older macOS, Control-click Kinetic and choose **Open**. See [Install on a Mac](docs/getting-started.md#install-on-a-mac).
 2. Add the robot library to your code: **Code & Deploy > Install Kinetic into this project** (or see [`docs/robot-setup.md`](docs/robot-setup.md)). No robot code yet? **Code & Deploy > Template > New project…** makes a project with Kinetic already in it. This needs an Android Studio project; OnBot Java and Blocks teams, see [OnBot Java and Blocks](docs/robot-setup.md#onbot-java-and-blocks).
 3. Build once while the laptop has internet: **Code & Deploy > Build**. The first build downloads parts, and the robot's Wi-Fi has no internet.
 4. Join the robot's Wi-Fi, or plug the Control Hub in with a USB cable. Then press **Code & Deploy > Deploy > Install last build**.

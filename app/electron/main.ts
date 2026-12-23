@@ -10,6 +10,7 @@ import { killSimulator } from './ipc/simulator';
 import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
 import { claimSingleInstance } from './lib/singleInstance';
+import { isRobotPageUrl, mayAttachWebview, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
 import { flushSettings, getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
@@ -23,6 +24,8 @@ import { WINDOW_MIN } from '../shared/windowFit';
 import { isSmokeRun, startSmokeWatch } from './smoke';
 
 const isDev = !!process.env.KINETIC_DEV_URL;
+/** Kinetic's own page: the only one the main window loads. */
+const appPage = isDev ? (process.env.KINETIC_DEV_URL as string) : pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html')).href;
 
 // Before anything opens the user data folder.  Not in the smoke check, and not in a development build, which shares the
 // installed app's data folder and must start beside it.
@@ -263,7 +266,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
       webviewTag: true, // Robot Web Apps page embeds robot web pages (RC console, Pedro tuner, Limelight UI)
     },
   });
@@ -310,7 +313,6 @@ function createWindow() {
 
   // The app page never navigates away from itself.  A link in a rendered doc that slipped past the sanitizer would
   // otherwise load any site in this window, with the preload bridge (every IPC channel).  Reloads do not come here.
-  const appPage = isDev ? (process.env.KINETIC_DEV_URL as string) : pathToFileURL(path.join(__dirname, '..', 'dist', 'index.html')).href;
   const guardNavigation = (e: Electron.Event, url: string) => {
     // Fails closed: a check that throws counts as "not the app page" (preventDefault must never be skipped).
     let own = false;
@@ -373,18 +375,31 @@ function createWindow() {
   return win;
 }
 
+/** Refuses every permission in a session, except what Kinetic's own page in the main window uses. */
+function restrictSession(s: Electron.Session) {
+  restrictPermissions<Electron.WebContents>(s, (contents, url) => contents === getMainWindow()?.webContents && isAppPageUrl(url, appPage, isDev));
+}
+app.on('session-created', restrictSession);
+
 // Embedded robot pages (<webview>): no preload, no Node, popups go to the system browser.
 app.on('web-contents-created', (_e, contents) => {
-  contents.on('will-attach-webview', (_ev, webPreferences) => {
+  contents.on('will-attach-webview', (ev, webPreferences, params) => {
+    if (!mayAttachWebview(params)) return ev.preventDefault();
     delete webPreferences.preload;
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
+    webPreferences.sandbox = true;
   });
   if (contents.getType() === 'webview') {
     contents.setWindowOpenHandler(({ url }) => {
       openExternalSafe(url);
       return { action: 'deny' };
     });
+    const webOnly = (e: Electron.Event, url: string) => {
+      if (!isRobotPageUrl(url)) e.preventDefault();
+    };
+    contents.on('will-navigate', webOnly);
+    contents.on('will-redirect', webOnly);
     // Keys pressed in a robot web page never reach the app page, so main handles F11, Alt alone, F10, zoom,
     // Ctrl+comma, F1, and (development builds) reload and the developer tools for it, always on the app page (Command
     // instead of Ctrl, and no Option-alone menus, on macOS).
@@ -398,6 +413,7 @@ app.whenReady().then(() => {
   console.log(startupLogLine(app.getVersion()));
   if (!mayRun) return;
   registerLocalFileProtocol();
+  restrictSession(session.defaultSession); // it may exist before session-created is listened to
   // The Help page and the Code Editor preview (default session) render untrusted Markdown.  Whatever a README finds
   // to make the page load (an SVG animation, a filter url(), a future trick), a file: URL with a host (UNC,
   // file://host/share) is an SMB connection that sends the user's NTLM credentials: it is cancelled here, as the PDF

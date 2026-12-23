@@ -1,5 +1,5 @@
 // dialog.*, fs.*, clipboard.*, and shell.* channels, and the file search used by source.*.
-import { app, BrowserWindow, clipboard, dialog, nativeImage, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, session, shell } from 'electron';
 import type fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { FileFilter } from '../../shared/ipc';
 import { binaryData, pngData, replaceFile, writeAtomic, writeBinaryFile } from '../lib/atomicWrite';
+import { dialogStart, rememberDialogDir } from '../lib/dialogDir';
 import { isAllowedPdfUrl, isLocalDrivePath, resolveLocalPath } from '../lib/localUrl';
 import { decodeSource, encodeSource } from '../lib/sourceText';
 import { tempFilePath } from '../lib/tempFiles';
@@ -152,7 +153,7 @@ async function htmlToPdf(html: string, outPath: string, baseDir?: string): Promi
     clearTimeout(timer);
     if (r === 'timeout') win.webContents.stop();
     else if (r !== 'loaded') throw r;
-    const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'Letter', margins: { marginType: 'default' } });
+    const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'Letter' });
     await fsp.mkdir(path.dirname(outPath), { recursive: true });
     await fsp.writeFile(outPath, pdf);
   } finally {
@@ -161,22 +162,29 @@ async function htmlToPdf(html: string, outPath: string, baseDir?: string): Promi
   }
 }
 
+/** What a dialog returned, or null when the user canceled it. */
+function chosenPath(canceled: boolean, chosen: string | undefined): string | null {
+  if (canceled || !chosen) return null;
+  rememberDialogDir(chosen);
+  return chosen;
+}
+
 export const fileHandlers = {
   'dialog.openFolder': async (title, defaultPath) => {
     const r = await dialog.showOpenDialog(parentWindow(), {
       title: optStr(title, 'title'),
-      defaultPath: optStr(defaultPath, 'defaultPath'),
+      defaultPath: dialogStart(optStr(defaultPath, 'defaultPath')),
       properties: ['openDirectory', 'createDirectory'],
     });
-    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+    return chosenPath(r.canceled, r.filePaths[0]);
   },
   'dialog.openFile': async (title, f) => {
-    const r = await dialog.showOpenDialog(parentWindow(), { title: optStr(title, 'title'), filters: filters(f), properties: ['openFile'] });
-    return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+    const r = await dialog.showOpenDialog(parentWindow(), { title: optStr(title, 'title'), defaultPath: dialogStart(), filters: filters(f), properties: ['openFile'] });
+    return chosenPath(r.canceled, r.filePaths[0]);
   },
   'dialog.saveFile': async (title, defaultName, f) => {
     const r = await dialog.showSaveDialog(parentWindow(), { title: optStr(title, 'title'), defaultPath: optStr(defaultName, 'defaultName'), filters: filters(f) });
-    return r.canceled || !r.filePath ? null : r.filePath;
+    return chosenPath(r.canceled, r.filePath);
   },
 
   // readText, exists, stat, listDir, findFiles, and readBinary go through localOrRefuse: none of them follows a link
@@ -275,7 +283,7 @@ export const fileHandlers = {
     const bytes = pngData(data);
     const image = nativeImage.createFromBuffer(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
     if (image.isEmpty()) throw new Error('The PNG image could not be read');
-    clipboard.writeImage(image);
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(bytes)], { type: 'image/png' }) })]);
   },
 
   'shell.openExternal': async (url) => {
