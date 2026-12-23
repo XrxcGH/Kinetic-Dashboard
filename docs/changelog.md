@@ -6,6 +6,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 - **Auto Builder**: **Issues** warns when a mecanum path needs more than the wheels' top speed, such as a fast diagonal.
 - **Update Kinetic in this project**: names the files in com/kinetic that are not part of the new version, and says first that your team's changes to the library are replaced.
+- **Field**: the legend picks a corner that does not hide a name on the field.
 
 ## 1.9.15
 
