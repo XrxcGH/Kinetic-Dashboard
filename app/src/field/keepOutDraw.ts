@@ -6,7 +6,11 @@
 // "AUTO only"), so color is never the only cue.  Off areas (enabled false) are skipped.
 import { auditPath } from '../lib/canvasAudit';
 import { hatch, uiFont, withAlpha, type Palette } from '../lib/canvas';
-import { anchorCands, aroundInto, chipBox, drawChipText, fitText, LABEL_MIN_PX, readableInk, toScreen, type Placer, type View } from './fieldView';
+import { readableInk } from './fieldInk';
+import { chipBox, drawChipText, fitText, LABEL_MIN_PX } from './fieldText';
+import { toScreen, type View } from './fieldView';
+import { anchorCands, aroundInto } from './labelCands';
+import type { Placer } from './placer';
 import { keepOutApplies, keepOutLabel, type FieldKeepOut } from './projectInfo';
 
 export interface KeepOutDrawOptions {

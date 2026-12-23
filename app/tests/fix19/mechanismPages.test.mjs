@@ -14,8 +14,8 @@ before(async () => {
 after(() => cleanup?.());
 
 test('b3: the Save checklist says only what it knows (the live gain rows), and how Use these values reaches the robot', () => {
-  const src = read('src/pages/mechanisms/SaveStep.tsx');
-  assert.doesNotMatch(src, /Nothing was applied live from this page this session/);
+  const src = read('src/pages/mechanisms/AfterSave.tsx');
+  assert.doesNotMatch(src + read('src/pages/mechanisms/SaveStep.tsx'), /Nothing was applied live from this page this session/);
   assert.match(src, /'No gain was changed in a live gain row this session\. Gains set with Use these values or a fit go to the robot while the Tune step is open with Mechanism Tuning running, and Save writes them to your code\.'/);
 });
 

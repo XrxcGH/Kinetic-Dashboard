@@ -1,7 +1,7 @@
 // Target pose, its "Target" legend entry, and the pose error readout.  The legend layout
-// case: legendStackBox in src/field/fieldView.ts puts the one-row "Target" box right under (or over) the route legend,
+// case: legendStackBox in src/field/targetLegend.ts puts the one-row "Target" box right under (or over) the route legend,
 // on the same side edge, else in the least crowded corner, never outside the canvas or over the info boxes, and leaves
-// it out when nothing fits.  fieldView.ts and FieldWidget.tsx draw on a DOM canvas and cannot be loaded under node
+// it out when nothing fits.  targetLegend.ts and the Field widget's files draw on a DOM canvas and cannot be loaded under node
 // --test, so their self-contained functions are taken from the files' text, the types stripped (node:module
 // stripTypeScriptTypes), and run; the wiring is checked in the source.  The drawing itself is checked by the UI audit
 // (dashboard and autos, with the simulator's --interop-demo).
@@ -15,8 +15,9 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = (rel) => readFileSync(join(here, '..', 'src', rel), 'utf8').replace(/\r\n/g, '\n');
-const VIEW = src('field/fieldView.ts');
-const WIDGET = src('widgets/special/FieldWidget.tsx');
+const LEGEND = src('field/targetLegend.ts');
+const ROBOT = src('field/robotDraw.ts');
+const WIDGET = ['FieldWidget.tsx', 'fieldExport.ts', 'fieldMarks.ts', 'fieldReadout.ts', 'fieldTopics.ts'].map((f) => src(`widgets/special/${f}`)).join('\n');
 
 /** A top-level function (from its signature to the closing brace at column 0), as TypeScript text. */
 function fnText(text, name) {
@@ -32,7 +33,7 @@ function load(text, name, deps = {}) {
   return new Function(...names, `${stripTypeScriptTypes(fnText(text, name))}\nreturn ${name};`)(...names.map((k) => deps[k]));
 }
 
-const legendStackBox = load(VIEW, 'legendStackBox');
+const legendStackBox = load(LEGEND, 'legendStackBox');
 const W = 600;
 const H = 500;
 const BW = 120;
@@ -112,8 +113,8 @@ test('every placed box is inside the canvas and off the route legend and the inf
 });
 
 test('the legend entry is the word "Target" next to a dashed glyph, stacked on the route legend', () => {
-  assert.match(VIEW, /export const TARGET_LEGEND_TEXT = 'Target';/);
-  const draw = fnText(VIEW, 'drawTargetLegend');
+  assert.match(LEGEND, /export const TARGET_LEGEND_TEXT = 'Target';/);
+  const draw = fnText(LEGEND, 'drawTargetLegend');
   assert.match(draw, /legendStackBox\(main, bw, bh, w, h,/);
   assert.match(draw, /ctx\.setLineDash\(\[4, 2\.5\]\)/, 'the glyph is dashed');
   assert.match(draw, /ctx\.fillText\(TARGET_LEGEND_TEXT,/, 'and has its word');
@@ -125,16 +126,19 @@ test('the legend entry is the word "Target" next to a dashed glyph, stacked on t
 });
 
 test('a target pose draws as a dashed outline with a cross, never as a robot', () => {
-  const robot = fnText(VIEW, 'drawRobot');
+  const robot = fnText(ROBOT, 'drawRobot');
   assert.match(robot, /if \(st\.target\) \{\n\s+ctx\.setLineDash\(TARGET_DASH/);
-  assert.match(VIEW, /export const TARGET_DASH: readonly number\[\] = \[8, 4\];/);
-  assert.match(fnText(VIEW, 'drawTargetPose'), /drawRobot\(ctx, v, x, y, h, \{ \.\.\.st, target: true \}\);/);
+  assert.match(ROBOT, /export const TARGET_DASH: readonly number\[\] = \[8, 4\];/);
+  assert.match(fnText(ROBOT, 'drawTargetPose'), /drawRobot\(ctx, v, x, y, h, \{ \.\.\.st, target: true \}\);/);
   // the widget: role targetPose topics leave the pose list and are drawn by drawTargetPose (the palette in), with a label
   assert.match(WIDGET, /const isTargetPoseTopic = \(t: TopicInfo\) => t\.kind === 'pose' && roleMetaOf\(t\)\.role === 'targetPose';/);
   // in the live view and in the PNG export's pose list alike
-  assert.equal(WIDGET.match(/fieldPoseTopics\(config\.poseTopics, rankedPoses, compareTopic, topicMap\)\.filter\(\(n\) => !targetTopics\.includes\(n\)\)/g)?.length, 2);
+  assert.match(fnText(WIDGET, 'useFieldTopics'), /poseTopics: fieldPoseTopics\(config\.poseTopics, rankedPoses, compareTopic, topicMap\)\.filter\(\(n\) => !targetTopics\.includes\(n\)\)/);
+  assert.equal(WIDGET.match(/fieldPoseTopics\(/g)?.length, 1, 'no other pose list');
+  for (const f of ['FieldWidget.tsx', 'fieldExport.ts']) assert.match(src(`widgets/special/${f}`), /= useFieldTopics\(config\);/, f);
   assert.match(WIDGET, /drawTargetPose\(ctx, v, gx, gy, [^{]*\{\n\s+color,\n\s+P,\n\s+w: rs\.w,\n\s+l: rs\.l,\n\s+label: c\.showLabels \? \(g \? `\$\{g\} target` : 'Target'\) : undefined,/);
-  assert.match(WIDGET, /for \(const n of targets\) if \(s\.values\[n\] !== p\.values\[n\]\) return markDirty\(\);/, 'a moving target redraws');
+  assert.match(fnText(WIDGET, 'fieldDataChanged'), /for \(const n of targets\) if \(s\.values\[n\] !== p\.values\[n\]\) return true;/, 'a moving target redraws');
+  assert.match(WIDGET, /if \(fieldDataChanged\(s, p, cfgRef\.current, listsRef\.current\)\) markDirty\(\);/);
 });
 
 const fx = (v, digits = 1) => (v == null || !Number.isFinite(v) ? '—' : v.toFixed(digits));

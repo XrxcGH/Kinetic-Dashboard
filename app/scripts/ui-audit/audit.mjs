@@ -4977,7 +4977,7 @@ async function visitFlywheelTools(page, combo, p) {
 }
 
 /**
- * The Save step's hub velocity guard (pages/mechanisms/SaveStep.tsx HubGuardCard, mechanisms/hubGuard.ts): a new flywheel
+ * The Save step's hub velocity guard (pages/mechanisms/HubGuardCard.tsx, mechanisms/hubGuard.ts): a new flywheel
  * with one motor ("flywheel", the simulator's), then two sample runs loaded through the dev-only hook
  * window.__kineticCharacterize on the Tune step (only while the audit runs; never sent to the robot): the Check step's Run
  * mode card with that motor in RUN_USING_ENCODER, as the robot reports it, and the simulator's known-truth MAX SPEED run,

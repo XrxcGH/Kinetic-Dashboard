@@ -21,7 +21,7 @@ import { Icon, type IconName } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { saveTextFile } from '../../lib/files';
 import { palette, useStyleVersion } from '../../lib/canvas';
-import { readableInk } from '../../field/fieldView';
+import { readableInk } from '../../field/fieldInk';
 import demoSidecar from '../../assets/robot3d/demo-robot3d.json';
 import {
   CAMERA_PRESETS, POI_TYPES, POI_TYPE_LABEL, cameraFromPreset, parseRobot3d, poiLabelText, type Poi, type PoiType,

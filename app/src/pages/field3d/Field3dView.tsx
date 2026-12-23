@@ -10,7 +10,7 @@
 //   `poseColorsFrom(palette())`) and follow a theme change (`useStyleVersion`).
 // - The store binding is `field/3d/useScene.ts` (live or replay); the frame callback refreshes the layers only when the
 //   store changed. With no pose yet, the robot is shown at the field center and its label says so.
-// - Labels are DOM chips over the canvas (`field/3d/labels.ts`: projection, the fieldView.ts Placer, readableInk),
+// - Labels are DOM chips over the canvas (`field/3d/labels.ts`: projection, the placer.ts Placer, readableInk),
 //   written only when they change, and hidden behind the camera.
 // - The camera is `cameraControls.ts`; the toolbar is ViewToolbar.tsx; the side panels are panels.ts's registry after
 //   the Robot model card. Saved views, the layer switches, and the robot choice are kept on this computer.
@@ -49,7 +49,8 @@ import { transformPoint } from '../../field/3d/sceneFrame';
 import { SceneBinding, useScene, type Field3dCtx, type SceneSettings, type SceneStatus } from '../../field/3d/useScene';
 import { parseSavedViews, savedViewsToJson, VIEW_PRESETS, type DriverStationChoice, type SavedView, type ViewKind } from '../../field/3d/views';
 import type { FieldFrame } from '../../field/3d/sceneFrame';
-import { Placer, readableInk } from '../../field/fieldView';
+import { readableInk } from '../../field/fieldInk';
+import { Placer } from '../../field/placer';
 import { DEFAULT_FIELD_PRESET } from '../../field/presets';
 import { requestFieldProject, useFieldProject, type FieldProject } from '../../field/projectInfo';
 import { routeColors } from '../../field/routeDraw';

@@ -12,7 +12,7 @@
 // - The 3D view: `useObjectsInScene` (called from Field3dView.tsx's one r3-objects block) adds the list's objects to the
 //   page's scene only (the 3D Field card's scene has none), outside the layer registry (W18-e), updates them with the
 //   live or replayed values, and frees them with the view. Their labels are DOM chips with the object's icon and
-//   name, laid out like labels.ts's (objectObjects.ts layoutObjectLabels), with the fieldView.ts Placer (clear of the
+//   name, laid out like labels.ts's (objectObjects.ts layoutObjectLabels), with the placer.ts Placer (clear of the
 //   view's own labels) and readableInk; the
 //   Labels layer switch hides them too.
 // - UI audit states (only while the audit runs): an empty list, a robot, a ghost, and a trajectory over the demo robot,
@@ -38,7 +38,8 @@ import { cameraPoints, elementColor, extraObjectContext, pieceDiameterProblem, p
 import { fieldCheckTags, layoutCheckTags, mergeCheckTags } from '../../field/3d/cameraCheck';
 import { fieldScene3d, type Tag3d } from '../../field/3d/fieldModel';
 import { usePoiStore } from '../../field/3d/poiStore';
-import { Placer, readableInk } from '../../field/fieldView';
+import { readableInk } from '../../field/fieldInk';
+import { Placer } from '../../field/placer';
 import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets';
 import { TEAM_TAGS_KEY, defaultTagLayoutId, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
 import { useFieldAppDefaults } from '../../lib/appSettings';

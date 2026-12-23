@@ -8,7 +8,7 @@
 // - for a camera POI, its view cone (frustum) from `PoiCamera`: the horizontal and vertical field of view, turned by
 //   the POI's yaw, pitch, and roll, with the far rectangle split into the camera's pixel aspect,
 // - a DOM label (WebGL text is invisible to the UI audit): the POI's label text (`poiLabelText`, else its name),
-//   laid out by the page with labels.ts (`SceneLabel`, `layoutLabels`, the fieldView.ts Placer and readableInk). The
+//   laid out by the page with labels.ts (`SceneLabel`, `layoutLabels`, the placer.ts Placer and readableInk). The
 //   chip's ink is the POI color moved toward the theme text until it reads at 4.5:1, the same rule as poiStore's
 //   `poiLabelInks` (the tests check it in both themes).
 // The point being placed (picking.ts) is drawn larger with a ring, and its ray becomes the direction arrow with a

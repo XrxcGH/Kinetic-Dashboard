@@ -222,7 +222,7 @@ test('every route sheet caller hands the project areas to the sheet with the sha
   assert.match(routes, /projectToField\(project, /, 'converted to Pedro inches as the Field widget gets them');
   assert.match(routes, /byOption: true/);
 
-  const widget = read('src/widgets/special/FieldWidget.tsx');
+  const widget = read('src/widgets/special/fieldExport.ts');
   const at = widget.indexOf('function viewSheetSources(');
   const body = widget.slice(at, widget.indexOf('\n}\n', at));
   assert.match(body, /c\.showKeepOuts && project && keepOutsFit\(project, S\)/, 'the Field widget follows its own "Show no-go areas" and the field size check');

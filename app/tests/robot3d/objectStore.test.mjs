@@ -337,7 +337,8 @@ test('the page: one panels.ts line last, one r3-objects block in Field3dView.tsx
   assert.match(panel, /aria-label=\{`Show \$\{e\.label\}`\}/);
   assert.match(panel, /aria-expanded=\{helpOpen\}/);
   // labels are DOM chips placed with labels.ts, the Placer, and readableInk
-  assert.match(panel, /import \{ Placer, readableInk \} from '\.\.\/\.\.\/field\/fieldView';/);
+  assert.match(panel, /import \{ readableInk \} from '\.\.\/\.\.\/field\/fieldInk';/);
+  assert.match(panel, /import \{ Placer \} from '\.\.\/\.\.\/field\/placer';/);
   assert.match(panel, /layoutObjectLabels\(this\.list\.labels\(\)/);
   assert.doesNotMatch(panel + read('src/field/3d/objectObjects.ts'), /TextGeometry|CanvasTexture|Sprite\b/);
   // the store is kept through lib/storage.ts

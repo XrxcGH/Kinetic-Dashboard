@@ -10,8 +10,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useRobot } from '../robot/store';
 import { useRobotLive } from '../robot/selectors';
-import { displayFrameOf, FieldView, FIELD_DEFAULTS, fieldSizeOf, FieldSettings, POSE_HINT, resolveFieldConfig, topicFrameOf, useFieldSheetExport, type FieldConfig } from '../widgets/special/FieldWidget';
-import { fieldViewMode } from '../widgets/special/fieldConfig';
+import { FieldView } from '../widgets/special/FieldWidget';
+import { displayFrameOf, FIELD_DEFAULTS, fieldSizeOf, fieldViewMode, resolveFieldConfig, topicFrameOf, type FieldConfig } from '../widgets/special/fieldConfig';
+import { useFieldSheetExport } from '../widgets/special/fieldExport';
+import { FieldSettings } from '../widgets/special/FieldSettings';
+import { POSE_HINT } from '../widgets/special/fieldTopics';
 import { convertPose, frameLabel } from '../widgets/special/limelightPose';
 import { useAllianceView } from '../widgets/special/useAllianceView';
 import { ExportPngButton } from '../components/export/ExportPngButton';

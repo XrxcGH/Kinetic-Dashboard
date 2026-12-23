@@ -171,8 +171,9 @@ test('the page words: the empty state, the demo robot action, the WebGL2 note, a
   assert.match(view, /demo-robot3d\.json/);
   assert.match(view, /data-f3-missing/, 'a WebGL2-missing state');
   assert.doesNotMatch(view, /Import CAD/, 'no dead Import CAD button (S15)');
-  // labels are DOM chips placed with the fieldView.ts Placer and readableInk, never text in WebGL
-  assert.match(view, /import \{ Placer, readableInk \} from '\.\.\/\.\.\/field\/fieldView';/);
+  // labels are DOM chips placed with the placer.ts Placer and readableInk, never text in WebGL
+  assert.match(view, /import \{ readableInk \} from '\.\.\/\.\.\/field\/fieldInk';/);
+  assert.match(view, /import \{ Placer \} from '\.\.\/\.\.\/field\/placer';/);
   assert.doesNotMatch(view, /TextGeometry|CanvasTexture|Sprite\b/);
   // a forced rewrite must not use '' (an empty layout's key), or switching the Labels layer off leaves the chips up
   assert.match(view, /const LABELS_STALE = '[^']+';/);

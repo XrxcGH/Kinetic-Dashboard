@@ -1,7 +1,7 @@
-// Unit test for field/fieldView.ts's label placer: a label that is never dropped (keep) and finds no free spot goes
+// Unit test for field/placer.ts's label placer: a label that is never dropped (keep) and finds no free spot goes
 // where it covers only marks or lines, not onto a label placed before it.  The audit's recurring "Field/Robot · tags 4"
 // finding (canvas-label-hidden, canvas-label-on-line) was the vision pose's "Limelight" chip forced onto the robot's own
-// label next to it.  fieldView.ts imports extensionless modules, so it is bundled with esbuild into a fresh OS temp
+// label next to it.  placer.ts reads import.meta.env, so it is bundled with esbuild into a fresh OS temp
 // folder first (as the camera overlay test does); nothing is written inside the repository.
 // Run: npm test
 import { test, before, after } from 'node:test';
@@ -18,9 +18,9 @@ let tmp;
 
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-placer-'));
-  const out = path.join(tmp, 'fieldView.mjs');
+  const out = path.join(tmp, 'placer.mjs');
   await build({
-    entryPoints: [path.join(APP, 'src/field/fieldView.ts')],
+    entryPoints: [path.join(APP, 'src/field/placer.ts')],
     bundle: true,
     format: 'esm',
     platform: 'node',
