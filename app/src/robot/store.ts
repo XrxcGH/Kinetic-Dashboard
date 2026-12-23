@@ -440,9 +440,10 @@ export function holdOffGamepads(): void {
 const pending = new Map<number, { resolve: (r: ResultMsg) => void; reject: (e: Error) => void; timer: number }>();
 const pingSent = new Map<number, number>();
 
-// Value batches are applied to React state at most once per animation frame.
 /** The last INIT or START, until the robot answers it or a STOP follows it. */
 let unansweredStart: Promise<ResultMsg> | null = null;
+
+// Value batches are applied to React state at most once per animation frame.
 let pendingValues: Record<string, TopicValue> | null = null;
 let pendingTs: Record<string, number> | null = null;
 /** The time of the last live message with pending values (contact.at()). */

@@ -19,6 +19,8 @@ before(async () => {
     `export { inputGroup } from './src/widgets/special/InputGroupWidget.tsx';`,
     `export { inputWidgets } from './src/widgets/basic/inputs.tsx';`,
     `export { readouts } from './src/widgets/basic/ReadoutsWidget.tsx';`,
+    `export { WidgetSettingsModal } from './src/dashboard/WidgetSettingsModal.tsx';`,
+    `export { useLayout } from './src/dashboard/layoutStore.ts';`,
   ]);
   globalThis.MutationObserver = D.win.MutationObserver;
   M = D.M;
@@ -146,5 +148,20 @@ test('Readouts settings: Decimals takes 0 to 6, or empty for automatic', async (
   assert.equal(got.at(-1), 6);
   await type(el, '');
   assert.equal(got.at(-1), undefined);
+  await ui.unmount();
+});
+
+test('Widget settings: Enter in a size box saves the size just typed', async () => {
+  const widget = { id: 'w1', type: 'not-installed', title: 'Card', x: 0, y: 0, w: 4, h: 4, config: {} };
+  await M.act(async () => M.useLayout.setState({ name: 'T', layout: { version: 1, tabs: [{ id: 't1', name: 'Tab', mode: 'none', widgets: [widget] }] }, loaded: true, activeTabId: 't1', locked: false }));
+  let closed = 0;
+  const ui = await D.mount(M.createElement(M.WidgetSettingsModal, { tabId: 't1', widgetId: 'w1', onClose: () => closed++ }));
+  const el = D.win.document.querySelector('[aria-label="Width in cells"]');
+  await type(el, '1,000');
+  assert.equal(el.getAttribute('aria-invalid'), 'true');
+  await type(el, '12');
+  await key(el, 'Enter');
+  assert.equal(M.useLayout.getState().layout.tabs[0].widgets[0].w, 12);
+  assert.equal(closed, 1);
   await ui.unmount();
 });

@@ -139,8 +139,7 @@ export function clearPending(name: string) {
   removeLS(LS_PENDING + name);
 }
 
-/** A copy of 
-ame waits that is not on disk yet. */
+/** A copy of `name` waits that is not on disk yet. */
 export function hasPending(name: string): boolean {
   return isElectron && readPending(name) != null;
 }
