@@ -92,6 +92,7 @@ import { SaveExportPanel, SessionView, setPracticeLogSample, type TestDayLink } 
 import { RobotEventChips, setRobotReportsSample, useRobotLaunchFeeds } from '../practice/RobotEventChips';
 import { practiceSummaryText, type PracticeMatch } from '../practice/record';
 import { GameValueCard } from '../practice/GameValueCard';
+import { StatsPanel } from '../practice/StatsPanel';
 import { appendCapture } from './testday/session';
 import '../components/pageKit.css';
 import '../practice/practice.css';
@@ -531,6 +532,7 @@ export default function PracticePage() {
       </div>
 
       <SessionView pack={pack} />
+      <StatsPanel pack={pack} />
 
       <footer className="pm-footer">
         <p>{FOOTER}</p>

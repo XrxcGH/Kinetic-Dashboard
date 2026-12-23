@@ -361,6 +361,19 @@ export const GENERIC_RESULTS: readonly ResultVocab[] = Object.freeze([
   { id: 'miss', label: 'Miss', symbol: '✕', tone: 'err', hit: false },
 ] satisfies ResultVocab[]);
 
+/** The miss directions the shot log offers next to any vocabulary. */
+export const GENERIC_MISSES: readonly ResultVocab[] = Object.freeze([
+  { id: 'short', label: 'Short', symbol: '−', tone: 'warn', hit: false },
+  { id: 'long', label: 'Long', symbol: '+', tone: 'warn', hit: false },
+  { id: 'left', label: 'Left', symbol: '←', tone: 'warn', hit: false },
+  { id: 'right', label: 'Right', symbol: '→', tone: 'warn', hit: false },
+] satisfies ResultVocab[]);
+
+/** Short, Long, Left, and Right for a vocabulary: its own word where it has one with that id or label, else the generic one. */
+export function missWordsFor(results: readonly ResultVocab[]): ResultVocab[] {
+  return GENERIC_MISSES.map((m) => results.find((r) => r.id === m.id || r.label.toLowerCase() === m.id) ?? m).filter((r) => !r.hit);
+}
+
 /** The pack's result words, or the generic ones when there is no pack or the pack has none. */
 export function resultsFor(pack: SeasonPack | null): readonly ResultVocab[] {
   return pack && pack.results.length ? pack.results : GENERIC_RESULTS;

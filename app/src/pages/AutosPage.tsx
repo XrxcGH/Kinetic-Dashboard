@@ -5,7 +5,9 @@
 // The Field card's Export PNG button saves a route sheet (CONTROLLERS-SPEC 8.1): the main part and "Save PNG…" export
 // the route chosen in its options (the first route by default, as in the Planned route card), and "All routes…" saves
 // every live route and every auto of the project folder at once.
-import { useCallback, useState } from 'react';
+// The Field card's Shot map button (item 11 S28) draws the shot session's shots where the robot stood: a filled circle
+// for makes, a cross for misses, and "made/shots" per square (pages/shooter/ShotAnalytics.tsx), with a key under the field.
+import { useCallback, useMemo, useState } from 'react';
 import { useRobot } from '../robot/store';
 import { useRobotLive } from '../robot/selectors';
 import { FieldView, FIELD_DEFAULTS, FieldSettings, POSE_HINT, useFieldSheetExport, type FieldConfig } from '../widgets/special/FieldWidget';
@@ -24,12 +26,16 @@ import { HeadButton, Icon, InlineState, PanelCard, Stat } from '../components/pa
 import { useInterval } from '../lib/hooks';
 import { navigate } from '../lib/nav';
 import { deg, fx, numArray, wrapDeg } from '../lib/num';
-import { readJSON, usePersistentConfig, writeJSON } from '../lib/storage';
-import { useSeasonTiming } from '../lib/season';
+import { readJSON, usePersistentConfig, usePersistentState, writeJSON } from '../lib/storage';
+import { useActiveSeason, useSeasonTiming } from '../lib/season';
+import { plural } from '../lib/text';
+import { shotMapLayer, shotMapSummary, useSessionShots } from './shooter/ShotAnalytics';
+import type { SeasonPack } from '@shared/season';
 import '../components/panelKit.css';
 import './autos/autos.css';
 
 const FIELD_KEY = 'kinetic.autos.field';
+const SHOT_MAP_KEY = 'kinetic.autos.shotMap';
 
 /**
  * The page's field settings, saved in this browser.  Only what the user changed here is stored, so the preset, frame,
@@ -54,6 +60,35 @@ function useFieldOverrides(): [FieldConfig, (patch: Partial<FieldConfig>) => voi
 
 /** The page header has Export PNG, so the field's own tool column leaves it out (a stable array: no re-render). */
 const OMIT_FIELD_TOOLS = ['export'] as const;
+
+/** The key under the field while the shot map is on: the two shapes, what the numbers mean, and what was left out. */
+function ShotMapKey({ placed, noPose, offField }: { placed: number; noPose: number; offField: number }) {
+  const left = noPose + offField;
+  return (
+    <p className="hint sp-shotmap-key" aria-live="polite">
+      {placed ? (
+        <>
+          <span>
+            <span className="text-go" aria-hidden>
+              ●
+            </span>{' '}
+            Made
+          </span>
+          <span>
+            <span className="text-stop" aria-hidden>
+              ✕
+            </span>{' '}
+            Missed
+          </span>
+          <span>3/5 means 3 made of 5 shots in that square</span>
+        </>
+      ) : (
+        <span>No rated shot with a robot pose yet. Shots recorded on the Shooter &amp; Vision page show here.</span>
+      )}
+      {left > 0 && <span>{`${plural(left, 'shot')} left out (no pose, or off the field)`}</span>}
+    </p>
+  );
+}
 
 function PoseCheck() {
   const poses = useTopicNamesOfKind('pose');
@@ -153,6 +188,24 @@ function TelemetryLines() {
   );
 }
 
+/**
+ * The field, with the shot map layer and its key under it while `on` (the session is read only then).  The field keeps
+ * its place in the tree either way, so turning the map on or off never resets the field's tools.
+ */
+function ShotMapField({ on, field, setField, pack }: { on: boolean; field: FieldConfig; setField(p: Partial<FieldConfig>): void; pack: SeasonPack | null }) {
+  const shots = useSessionShots(on);
+  const layers = useMemo(() => (on ? [shotMapLayer(shots, pack)] : undefined), [on, shots, pack]);
+  const summary = useMemo(() => (on ? shotMapSummary(shots, pack) : null), [on, shots, pack]);
+  return (
+    <div className="sp-shotmap">
+      <div className="sp-shotmap-field">
+        <FieldView config={field} setConfig={setField} briefState omitTools={OMIT_FIELD_TOOLS} layers={layers} />
+      </div>
+      {summary && <ShotMapKey {...summary} />}
+    </div>
+  );
+}
+
 type ViewSide = 'red' | 'blue' | 'top';
 const VIEWS: { id: ViewSide; label: string; title: string; rotation: FieldConfig['rotation'] }[] = [
   { id: 'red', label: 'Red side', title: 'Look from the red alliance wall', rotation: 90 },
@@ -170,6 +223,9 @@ export default function AutosPage() {
   const telemetryOpMode = useRobot((s) => s.telemetry?.opMode);
   // Wide windows give the Planned route a column of its own only when there is a route to show (autos.css).
   const hasRoute = useTopicNamesOfKind('route').length > 0;
+  // The shot map layer: the shot session's rated shots where the robot stood (read only while the map is on).
+  const [shotMap, setShotMap] = usePersistentState<boolean>(SHOT_MAP_KEY, false);
+  const pack = useActiveSeason().pack;
   return (
     <div className="sp-page" style={{ height: '100%' }}>
       <div className="page-header" style={{ marginBottom: 0 }}>
@@ -187,12 +243,20 @@ export default function AutosPage() {
               {VIEWS.map((v) => (
                 <HeadButton key={v.id} label={v.label} title={v.title} showLabel on={!field.mirror && field.rotation === v.rotation} aria-pressed={!field.mirror && field.rotation === v.rotation} onClick={() => setField({ rotation: v.rotation, mirror: false })} />
               ))}
+              <HeadButton
+                icon="target"
+                label="Shot map"
+                title={shotMap ? 'Hide the shot map' : 'Show the shot session on the field: where each shot was taken, made or missed'}
+                on={shotMap}
+                aria-pressed={shotMap}
+                onClick={() => setShotMap(!shotMap)}
+              />
               <HeadButton icon="sliders" label="Field settings" onClick={() => setShowSettings(true)} />
               <ExportPngButton adapter={sheet.adapter} extraItems={[{ label: 'All routes…', onSelect: () => setExportAll(true) }]} />
             </>
           }
         >
-          <FieldView config={field} setConfig={setField} briefState omitTools={OMIT_FIELD_TOOLS} />
+          <ShotMapField on={shotMap} field={field} setField={setField} pack={pack} />
         </PanelCard>
         {/* Beside the field on wide windows, under it on narrow ones (grid: .sp-autos in components/panelKit.css). */}
         <PanelCard

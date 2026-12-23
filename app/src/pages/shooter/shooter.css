@@ -27,3 +27,44 @@
     flex-basis: 100%;
   }
 }
+
+/* Shot analytics (ShotAnalytics.tsx): stat tiles, then small rate tables that flow in as many columns as fit. */
+.sa-view {
+  gap: 12px;
+  min-width: 0;
+}
+.sa-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+}
+.sa-notes {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.sa-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+/* cycle times with no rated shot yet: no rate tables */
+.sa-grid:empty {
+  display: none;
+}
+.sa-caption {
+  caption-side: top;
+  padding: 8px 10px 6px;
+  text-align: left;
+  font-family: var(--font-head);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text, #f5f1fb);
+}
+.sa-table th.num,
+.sa-table td.num {
+  text-align: right;
+  white-space: nowrap;
+}
+.sa-row-head {
+  overflow-wrap: anywhere;
+}
