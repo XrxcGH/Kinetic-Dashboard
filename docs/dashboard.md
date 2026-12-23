@@ -11,7 +11,7 @@ The **Dashboard** page is a set of tabs. Each tab is a grid of widget cards that
 | **Grid** | The widgets of the open tab. Widgets snap to its cells. |
 | **Side panel** (right) | **Topics** (everything the robot sends) and **Widgets** (the widget gallery). Hide it when you need the room. |
 
-In a narrow window the tools get smaller: **Lock layout** becomes a padlock icon, **Saved** becomes an icon, and the **Auto tabs** switch drops its label. Point at a tool to see its name. On every page, the connection bar under the title bar shows the connection, the robot and its OpMode, the latency, and the battery. The status bar at the bottom of the window says whether Kinetic is connected and shows the team label, messages, and the version. See [Look around](getting-started.md#4-look-around) for the whole window.
+In a narrow window the tools get smaller: **Lock layout** becomes a padlock icon, **Saved** becomes an icon (**Not saved** keeps its words), and the **Auto tabs** switch drops its label. Point at a tool to see its name. On every page, the connection bar under the title bar shows the connection, the robot and its OpMode, the latency, and the battery. The status bar at the bottom of the window says whether Kinetic is connected and shows the team label, messages, and the version. See [Look around](getting-started.md#4-look-around) for the whole window.
 
 ### Menus
 
@@ -188,7 +188,7 @@ The **Widgets** tab is the widget gallery: search, categories (Values, Graphs, I
 
 ## Layouts
 
-Kinetic saves the layout on this laptop by itself as you change it. The right end of the tab strip (and the heading of the **File** menu) shows **Saving…** and then **Saved**. **Not saved** means that Kinetic could not write the file, for example because the disk is full. It tries again by itself and on your next change, and it keeps your changes for the next start. In a browser whose storage is full it cannot keep them: export the layout in **Settings > Layouts** before you close the page.
+Kinetic saves the layout on this laptop by itself as you change it. The right end of the tab strip (and the heading of the **File** menu) shows **Saving…** and then **Saved**. **Not saved** means that Kinetic could not write the file, for example because the disk is full. It tries again by itself and on your next change, and it keeps your changes for the next start. In two cases it cannot keep them, and a warning says so: in a browser whose storage is full, export the layout in **Settings > Layouts** before you close the page; and when the layout's file could not be read as Kinetic started, save the layout under another name there.
 
 | Action | Where |
 |---|---|
@@ -213,7 +213,7 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 
 Opening a layout from a file or the robot closes the side panel, so every card is in view, and [Fit to window](#fit-to-window) scales it to the window.
 
-**Settings > Layouts** (or **File > Manage layouts…**) keeps several named layouts on this laptop, for example one per driver, robot, or event. Load, rename, export, or delete them there, save the current one under a new name, open one from a file, and download from or upload to the robot.
+**Settings > Layouts** (or **File > Manage layouts…**) keeps several named layouts on this laptop, for example one per driver, robot, or event. Load, rename, export, or delete them there, save the current one under a new name, open one from a file, and download from or upload to the robot. Two layouts cannot have the same name, also not in other capitals: **Rename** refuses a name that another layout has, and saving under it or adding a file under it asks before it replaces that layout.
 
 ## Keyboard shortcuts
 

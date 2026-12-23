@@ -72,11 +72,11 @@ test('B7 and B11: every robot and file load records the origin; the panel closes
   const files = read('src/dashboard/layoutFiles.ts');
   assert.match(files, /replaceLayout\(layout\);\s*\/\/[^\n]*\n\s*noteLayoutFrom\('file'\);/, 'File > Open (menu and Ctrl+O)');
   const tab = read('src/pages/settings/LayoutsTab.tsx');
-  assert.match(tab, /noteLayoutFrom\('file', \{ name: name\.trim\(\), layout: fitLayout\(layout\)\.layout \}\);/, 'Settings > Layouts: the stored layout');
-  assert.match(tab, /if \(await switchLayout\(name\.trim\(\)\)\) noteLayoutFrom\('file'\);/, 'and again once it is on screen');
+  assert.match(tab, /noteLayoutFrom\('file', \{ name, layout: fitLayout\(layout\)\.layout \}\);/, 'Settings > Layouts: the stored layout');
+  assert.match(tab, /if \(await switchLayout\(name\)\) noteLayoutFrom\('file'\);/, 'and again once it is on screen');
   // Save as: the copy keeps the origin and the generation, without the signature (it is never redrawn as the
   // untouched defaults)
-  assert.match(tab, /writeLayoutAutoRecord\(name\.trim\(\), \{ \.\.\.from, features: from\.features\.slice\(\), sig: null \}\);\s*await saveLayoutAs\(name\.trim\(\)\);/);
+  assert.match(tab, /writeLayoutAutoRecord\(name, \{ \.\.\.from, features: from\.features\.slice\(\), sig: null \}\);\s*await saveLayoutAs\(name\);/);
   const dl = read('src/dashboard/defaultLayout.ts');
   assert.match(dl, /if \(!stored\) closeSidePanelForLoadedLayout\(\);/);
   const settings = read('src/dashboard/layoutSettings.ts');

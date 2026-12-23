@@ -1,5 +1,5 @@
 // layouts.* and recorder.* channels: dashboard layouts (<userData>/layouts) and JSONL recordings (<userData>/recordings).
-import { app } from 'electron';
+import { app, session } from 'electron';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -19,6 +19,10 @@ function layoutFile(name: unknown): string {
 const DAMAGED = /\.damaged-\d{8}-\d{6}(-\d+)?$/;
 const READ_TRIES = 5;
 const READ_RETRY_MS = 200;
+
+/** Why a file could not be used: in plain words when another program has it open. */
+const whyNot = (e: unknown) =>
+  /^(EBUSY|EPERM|EACCES)$/.test((e as NodeJS.ErrnoException)?.code ?? '') ? 'another program is using it, or access is denied' : errText(e);
 
 /** Layout files (lower case) that could not be read: what is in them is kept under another name before a save. */
 const unread = new Set<string>();
@@ -51,7 +55,7 @@ async function keepUnread(file: string): Promise<void> {
     await keepAs(file, (when) => `${base} (kept ${when})`);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
-      throw new Error(`${base}.json could not be read before and is still in use, so Kinetic did not write over it: ${errText(e)}`);
+      throw new Error(`${base}.json could not be read before and is still in use, so Kinetic did not write over it: ${whyNot(e)}`);
     }
   }
   unread.delete(key);
@@ -71,7 +75,7 @@ async function loadLayout(file: string): Promise<unknown> {
       if (attempt >= READ_TRIES) {
         unread.add(file.toLowerCase());
         throw new Error(
-          `${shown} could not be read (${/^(EBUSY|EPERM|EACCES)$/.test(code) ? 'another program is using it, or access is denied' : errText(e)}). Close any program that has it open, then restart Kinetic. If you change the dashboard first, Kinetic keeps the file under another name.`,
+          `${shown} could not be read (${whyNot(e)}). Close any program that has it open, then restart Kinetic. If you change the dashboard first, Kinetic keeps the file under another name.`,
         );
       }
       await new Promise((r) => setTimeout(r, READ_RETRY_MS));
@@ -162,9 +166,12 @@ export const storageHandlers = {
     const file = layoutFile(name);
     await inTurn(async () => {
       await keepUnread(file);
-      await fsp.rm(file, { force: true });
+      await fsp.rm(file, { force: true }).catch((e) => {
+        throw new Error(`${path.basename(file)} could not be deleted: ${whyNot(e)}.`);
+      });
     });
   },
+  'layouts.flushKept': () => session.defaultSession.flushStorageData(),
 
   'recorder.start': async (name) => {
     await stopRecording();

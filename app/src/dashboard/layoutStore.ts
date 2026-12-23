@@ -5,14 +5,14 @@ import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import { ipcErrorText, isElectron, native } from '../lib/ipc';
-import { notify } from '../components/toast';
+import { dismissToast, notify } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
 import { errorText, plural } from '../lib/text';
 import { getAppSetting, peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
 import { readLS, writeLS } from '../lib/storage';
 import { findFreeSpot, fitLayout, isFree, minCellsOf, type Box } from './layoutGeometry';
 import { ACTIVE_TAB_KEY, LAYOUT_LOCKED_KEY, useShowGridChoice } from './layoutSettings';
-import { blankLayout, DEFAULT_LAYOUT_NAME, gridShown, newLayoutRecord, OLD_DEFAULT_LAYOUT_NAME } from './layoutRev';
+import { blankLayout, DEFAULT_LAYOUT_NAME, gridShown, layoutNameProblem, newLayoutRecord, OLD_DEFAULT_LAYOUT_NAME } from './layoutRev';
 import { pruneRoles } from './roleBind';
 import {
   deleteLayout,
@@ -110,6 +110,8 @@ export interface LayoutState {
   dirty: boolean;
   /** The last save failed: the layout stays dirty until a later one works. */
   saveFailed: boolean;
+  /** With saveFailed: Kinetic could not keep a copy of the changes either, so closing it loses them. */
+  notKept: boolean;
   lastSavedAt: number | null;
   autoSwitch: boolean;
   /** Set when the user picks a tab by hand while an OpMode runs: auto-switching waits for the next OpMode change. */
@@ -136,6 +138,7 @@ export const useLayout = create<LayoutState>(() => ({
   redoStack: [],
   dirty: false,
   saveFailed: false,
+  notKept: false,
   lastSavedAt: null,
   autoSwitch: readLS(LS_AUTOSWITCH) !== '0',
   autoSwitchPausedKey: null,
@@ -150,6 +153,8 @@ const set = useLayout.setState;
 
 let saveTimer: number | null = null;
 let saveErrorShown = false;
+/** The warning that closing Kinetic loses the changes: it stays until a save works. */
+let lossWarning: number | null = null;
 const AUTOSAVE_MS = 800;
 /** After a failed save: the first new try, and the longest wait between tries. */
 const RETRY_MS = 5000;
@@ -172,6 +177,8 @@ export async function saveNow(silent = true): Promise<boolean> {
     // A change made while the write runs keeps the layout dirty (its own timer saves it, and closing flushes it).
     set({ dirty: get().layout !== layout || get().name !== name, saveFailed: false, lastSavedAt: Date.now() });
     saveErrorShown = false;
+    if (lossWarning != null) dismissToast(lossWarning);
+    lossWarning = null;
     retryMs = RETRY_MS;
     if (!silent) notify(`Layout "${name}" saved.`, 'ok');
     return true;
@@ -179,17 +186,20 @@ export async function saveNow(silent = true): Promise<boolean> {
     const current = get().name === name;
     const kept = keepUnsaved(name, current ? get().layout : layout);
     if (current) {
-      set({ dirty: true, saveFailed: true });
+      set({ dirty: true, saveFailed: true, notKept: !kept });
       // A change made meanwhile has its own, sooner timer.
       if (saveTimer == null) scheduleSave(retryMs);
       retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
     }
     if (!saveErrorShown || !silent) {
       saveErrorShown = true;
-      notify(
-        `Could not save the layout${isElectron ? ' to disk' : ''}: ${ipcErrorText(e).replace(/\.$/, '')}. ${kept ? 'Kinetic keeps your changes on this laptop and tries again.' : 'Kinetic tries again. Until that works, closing it loses your changes.'}`,
+      const shown = notify(
+        `Could not save the layout${isElectron ? ' to disk' : ''}: ${ipcErrorText(e).replace(/\.$/, '')}. ${kept ? 'Kinetic keeps your changes on this laptop and tries again.' : `Kinetic tries again. Until that works, closing it loses your changes.${name === unreadName ? ' To keep them, save the layout under another name in Settings > Layouts.' : ''}`}`,
         'warn',
+        { keep: !kept },
       );
+      if (lossWarning != null && lossWarning !== shown) dismissToast(lossWarning);
+      lossWarning = kept ? null : shown;
     }
     return false;
   }
@@ -329,13 +339,26 @@ export async function newLayout(name: string): Promise<boolean> {
   return true;
 }
 
+/** The names a new or renamed layout cannot have without replacing one; `except`: the layout that is renamed. */
+export async function takenLayoutNames(except?: string): Promise<string[]> {
+  const names = (await listLayouts()).map((e) => e.name);
+  const { name } = get();
+  // The open layout may not be stored yet.
+  if (!names.some((n) => n.toLowerCase() === name.toLowerCase())) names.push(name);
+  return names.filter((n) => n !== except);
+}
+
+/** Saves the open layout as `name` and goes on with that one.  A layout that has the name is replaced: ask first. */
 export async function saveLayoutAs(name: string): Promise<void> {
   writeLS(LS_CURRENT, name);
   set({ name });
   await saveNow(false);
 }
 
+/** Renames a layout.  Throws, with nothing changed, when another layout has the name (also in other capitals). */
 export async function renameLayout(oldName: string, newName: string): Promise<void> {
+  const problem = layoutNameProblem(newName, await takenLayoutNames(oldName));
+  if (problem) throw new Error(problem);
   // Before the first load the store's layout is still the empty one (renameOldDefault runs then), so it is read.
   const shown = oldName === get().name && get().loaded;
   const layout = shown ? get().layout : await readLayout(oldName);
@@ -353,14 +376,20 @@ export async function renameLayout(oldName: string, newName: string): Promise<vo
         await writeLayout(newName, layout);
       } catch (e) {
         // The old file is gone.
-        keepUnsaved(oldName, layout);
+        const kept = keepUnsaved(oldName, layout);
         if (auto) writeLayoutAutoRecord(oldName, auto);
-        if (shown) set({ dirty: true, saveFailed: true });
+        if (shown) set({ dirty: true, saveFailed: true, notKept: !kept });
         throw e;
       }
     } else {
       await writeLayout(newName, layout);
-      await deleteLayout(oldName);
+      try {
+        await deleteLayout(oldName);
+      } catch (e) {
+        // The old file stays, so the new one goes: never two copies of one layout.
+        await deleteLayout(newName).catch(() => {});
+        throw e;
+      }
     }
   } catch (e) {
     if (shown && get().dirty) scheduleSave();
