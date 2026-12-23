@@ -363,8 +363,8 @@ export function ConnectionBar() {
             {typeof battery === 'number' && (
               <span className={`badge ${batteryInfo?.tone} connbar-battery`} title={`Battery ${formatVolts(battery)} (${batteryWord})`}>
                 <span aria-hidden>{batteryInfo?.icon}</span> {formatVolts(battery)}
-                {/* The words give way with the long status text; the tooltip and the details keep them. */}
-                {underLoad && lv < LV_SHORT_STATUS ? ' under load' : <span className="sr-only">, {batteryWord}</span>}
+                {/* The words give way once the bar is tight; the tooltip and the details keep them. */}
+                {underLoad && lv < LV_COMPACT_ADDR ? ' under load' : <span className="sr-only">, {batteryWord}</span>}
               </span>
             )}
             {showBuild && (

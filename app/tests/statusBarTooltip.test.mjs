@@ -48,7 +48,7 @@ test('the STOP button names its key, and the battery says "under load" while an 
   const src = read('src/shell/ConnectionBar.tsx');
   assert.match(src, /title="Stop the OpMode now \(Esc\)"/);
   // The words give way on a narrow bar; the tooltip, the details, and screen readers keep them.
-  assert.match(src, /\{underLoad && lv < LV_SHORT_STATUS \? ' under load' : <span className="sr-only">, \{batteryWord\}<\/span>\}/);
+  assert.match(src, /\{underLoad && lv < LV_COMPACT_ADDR \? ' under load' : <span className="sr-only">, \{batteryWord\}<\/span>\}/);
   assert.match(src, /title=\{`Battery \$\{formatVolts\(battery\)\} \(\$\{batteryWord\}\)`\}/);
   assert.match(src, /^    underLoad,$/m, 'the fit measures again when the words come or go');
 });
