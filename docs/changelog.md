@@ -23,6 +23,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Competition mode**: turning it on in the app now lets go of the laptop gamepads first, with an older robot library too. With a library older than 1.9.14, the robot could keep driving on the last stick position. If the robot does not confirm, Kinetic says to press **STOP** on the Driver Station.
 - **Dashboard**: when a layout cannot be written to disk, the header says **Not saved**, and Kinetic tries again. It said **Saved**, and the changes were gone at the next start. They now come back.
 - **Number boxes**: a decimal comma now works in the last boxes too, such as gains, mechanism settings, and test inputs. On an English computer, **2,5** as a gain reached the robot as 25. An unclear number such as **1,000** is refused there too.
+- **INIT** and **START**: one pressed just as the connection drops could still reach the robot 4 to 14 s later and leave the OpMode running. Kinetic now sends a **STOP** right behind it, so the OpMode stops as soon as it starts. Press **STOP** on the Driver Station before you go near the robot.
 
 ## 1.9.15
 

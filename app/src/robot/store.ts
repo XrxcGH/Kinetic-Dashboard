@@ -441,6 +441,8 @@ const pending = new Map<number, { resolve: (r: ResultMsg) => void; reject: (e: E
 const pingSent = new Map<number, number>();
 
 // Value batches are applied to React state at most once per animation frame.
+/** The last INIT or START, until the robot answers it or a STOP follows it. */
+let unansweredStart: Promise<ResultMsg> | null = null;
 let pendingValues: Record<string, TopicValue> | null = null;
 let pendingTs: Record<string, number> | null = null;
 /** The time of the last live message with pending values (contact.at()). */
@@ -874,8 +876,17 @@ export const useRobot = create<RobotStore>((set, get) => {
     pending.clear();
   }
 
+  /**
+   * An INIT or START with no answer may wait in a dead link, and the laptop delivers it when the link comes back, even
+   * after the socket was closed.  A STOP right behind it in the same stream ends that OpMode as it arrives.
+   */
+  function stopLateStart() {
+    if (unansweredStart) void get().opMode('stop').catch(() => undefined);
+  }
+
   /** Closes the socket without triggering a reconnect. */
   function closeSocketQuietly() {
+    stopLateStart();
     if (reconnectTimer != null) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
@@ -955,6 +966,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       else if (hearing === 'quiet' && !get().notResponding) {
         contact.silent();
         set({ notResponding: true });
+        stopLateStart();
       }
     }, LOOK_MS);
   }
@@ -1250,6 +1262,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       if (replayActive) stopReplay(false);
       saveConnection(h, p, auto);
       if (ws) {
+        stopLateStart();
         ws.onclose = null;
         ws.close();
         ws = null;
@@ -1297,6 +1310,7 @@ export const useRobot = create<RobotStore>((set, get) => {
         reconnectTimer = null;
       }
       if (ws) {
+        stopLateStart();
         const s = ws;
         ws = null;
         s.onclose = null;
@@ -1376,6 +1390,11 @@ export const useRobot = create<RobotStore>((set, get) => {
     opMode(action, name) {
       const silent = get().notResponding;
       const answer = get().request({ t: 'opmode', action, name }, 10000);
+      unansweredStart = action === 'stop' ? null : answer;
+      const settled = () => {
+        if (unansweredStart === answer) unansweredStart = null;
+      };
+      answer.then(settled, settled);
       if (action === 'stop') watchStop(answer, silent);
       return answer;
     },
