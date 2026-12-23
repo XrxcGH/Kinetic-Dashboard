@@ -22,7 +22,7 @@ The panel is titled **Limelight** when the robot has one, and **Vision** otherwi
 
 ## Shot table
 
-The shot table is the list of flywheel speeds per distance that the robot interpolates between: a tunable `double[][]` of `{distance, speed}` rows. Kinetic finds it by itself when it is named `SHOT_TABLE`, when another `double[][]` has SHOT, SHOOT, FLYWHEEL, or LAUNCH in its name, or when a TABLE or LOOKUP `double[][]` sits in a shooter group (such as `Constants.Shooter`). An arm's or a lift's lookup table does not count. Otherwise choose it in the panel's settings.
+The shot table is the list of flywheel speeds per distance that the robot interpolates between: a tunable `double[][]` of `{distance, speed}` rows. Kinetic finds it by itself when it is named `SHOT_TABLE`, when another `double[][]` has SHOT, SHOOT, FLYWHEEL, or LAUNCH in its name, or when a TABLE or LOOKUP `double[][]` sits in a shooter group (such as `Constants.Shooter`). An arm's or a lift's lookup table does not count. Otherwise choose it in the panel's settings. Other columns, such as a hood angle, are kept unchanged: a new row gets values between its neighbors, and you edit them in your code.
 
 | You can | How |
 |---|---|

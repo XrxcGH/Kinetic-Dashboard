@@ -5,6 +5,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 ## Unreleased
 
 - **Connection**: a robot that stops answering, for example after losing power or driving out of Wi-Fi range, now reads **Not responding** after about 2.5 s without a message; after 6 s Kinetic closes the connection and reconnects. A STOP that the robot does not confirm within 1.5 s says **STOP not confirmed**: press STOP on the Driver Station.
+- **Laptop gamepad**: turning on competition mode while a stick is held now releases it at once. The robot kept driving on the last stick position until the OpMode stopped. This needs the robot library from this version.
 - **STOP**: **INIT** and **START** are off while the robot is not responding, so neither can reach it late and move it. STOP is always sent: **Esc** works then too, and STOP stays available while an INIT or START waits for an answer.
 - **Hardware and tuning**: while the robot is not responding, Kinetic refuses commands that could move it late and ends running tests. Turning something off is always sent.
 - **Laptop gamepad**: it turns off when the robot stops responding, so old stick positions cannot drive the robot after the connection returns. Turn it on again to drive.
@@ -18,6 +19,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Autos & Field**: the field turns to the alliance chosen in the connection bar until you pick a view, its pose readout shows the robot the field draws, in the field's frame, and **How autos fit together** opens the guide from here and from **Auto Builder**.
 - **Auto Builder**: **Import a file…** now also takes PathPlanner paths, autos, settings, and navgrids, and Choreo files (trajectories read-only, or re-fit to editable waypoints), with a report before anything changes. **Export for PathPlanner…** writes robot settings, paths, and no-go areas. See [Choreo and PathPlanner imports](auto-builder.md#choreo-and-pathplanner-imports).
 - **Auto Builder**: the **Issues** list flags a waypoint where the curve changes suddenly, **Smooth join** fixes it in one click, and a curvature strip above the timeline shows sideways acceleration and turn radius.
+- **Shot table**: a table with more than two columns, such as a hood angle, keeps them. **Try (live)**, **Keep on robot**, and **Write to code** removed every column after the speed.
 - **Shot session**: **Short**, **Long**, **Left**, and **Right** record which way a shot missed, one press each.
 - **Shooter & Vision**: a new **Shot analytics** panel shows make rates by distance, battery, piece, and result, with cycle times. **Shot map** on **Autos & Field** draws where shots were made or missed.
 - **Practice Match**: a new **Season stats** panel loads a team's public season numbers from FTCScout, only when you press **Load**, beside your practice average. See [Season stats](practice-match.md#season-stats).

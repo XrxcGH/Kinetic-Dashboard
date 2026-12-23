@@ -11,20 +11,30 @@ import { num } from '../lib/num';
 import { readJSON, writeJSON } from '../lib/storage';
 import { errorText } from '../lib/text';
 import { useShooterTopic } from './shooterTopics';
+import { outputCount, outputsAt, parseTableValue } from './shotFit.ts';
 
 export interface ShotRow {
   d: number; // distance (in)
   v: number; // flywheel speed (ticks/s)
+  /** The table's other columns (such as a hood angle), kept as they are. */
+  out?: number[];
 }
 
 /** double[][] tunable value -> rows (bad rows are kept as NaN so the editor can flag them). */
 export function parseRows(value: unknown): ShotRow[] {
-  if (!Array.isArray(value)) return [];
-  return value.map((r) => (Array.isArray(r) ? { d: Number(r[0]), v: Number(r[1]) } : { d: NaN, v: NaN }));
+  return parseTableValue(value);
 }
 
 export function rowsToValue(rows: ShotRow[]): number[][] {
-  return rows.map((r) => [r.d, r.v]);
+  return rows.map((r) => [r.d, r.v, ...(r.out ?? [])]);
+}
+
+/** Gives rows without the table's other columns (a new row, a draft from an older version) the values between their
+ *  neighbors in `from`; the same distance takes that row's values. */
+export function fillOutputs(rows: ShotRow[], from: ShotRow[]): ShotRow[] {
+  const known = sortRows(from.filter((r) => r.out && Number.isFinite(r.d)));
+  if (!outputCount(known)) return rows;
+  return rows.map((r) => (r.out || !Number.isFinite(r.d) ? r : { ...r, out: outputsAt(known, r.d).out }));
 }
 
 export function sortRows(rows: ShotRow[]): ShotRow[] {
@@ -64,7 +74,7 @@ export function checkRows(rows: ShotRow[], minV: number, maxV: number): RowProbl
   const out: RowProblem[] = [];
   if (!rows.length) out.push({ row: -1, level: 'err', text: 'The table needs at least one row.' });
   rows.forEach((r, i) => {
-    if (!Number.isFinite(r.d) || !Number.isFinite(r.v)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: not a number.` });
+    if (![r.d, r.v, ...(r.out ?? [])].every(Number.isFinite)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: not a number.` });
     else {
       if (!(r.d > 0) || !(r.v > 0)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: distance and speed must be positive.` });
       if (r.v < minV || r.v > maxV) out.push({ row: i, level: 'warn', text: `Row ${i + 1}: speed ${r.v} is outside ${minV} to ${maxV} ticks/s.` });
@@ -101,20 +111,25 @@ export function recordRow(rows: ShotRow[], d: number, v: number, replaceWithin: 
       near = i;
     }
   });
-  const row = { d: Math.round(d * 10) / 10, v: Math.round(v) };
+  const row: ShotRow = { d: Math.round(d * 10) / 10, v: Math.round(v) };
   let next: ShotRow[];
   let replaced = false;
   if (near >= 0 && best <= replaceWithin) {
+    if (rows[near].out) row.out = rows[near].out;
     next = rows.map((r, i) => (i === near ? row : r));
     replaced = true;
-  } else next = [...rows, row];
+  } else {
+    const [{ out }] = fillOutputs([row], rows);
+    if (out) row.out = out;
+    next = [...rows, row];
+  }
   next = sortRows(next);
   return { rows: next, index: next.indexOf(row), replaced };
 }
 
 /** Rows as Java source: {24.0, 1000.0}, ... */
 export function rowsToJava(rows: ShotRow[]): string {
-  return rows.map((r) => `{${r.d.toFixed(1)}, ${r.v.toFixed(1)}}`).join(',\n');
+  return rows.map((r) => `{${[r.d.toFixed(1), r.v.toFixed(1), ...(r.out ?? [])].join(', ')}}`).join(',\n');
 }
 
 // The shot table model (MECHANISM-TOOLS-SPEC §4.7.4, plan item 10 S35): extra output columns interpolated like
@@ -162,7 +177,7 @@ export const useShotDrafts = create<DraftStore>((set, get) => ({
     // an unsent draft from before a reload, made from the same robot value, comes back
     const saved = !d ? loadSaved()[id] : undefined;
     if (saved && saved.base === base) {
-      set((s) => ({ drafts: { ...s.drafts, [id]: { rows: saved.rows, base, dirty: true, flash: -1, flashKey: 0 } } }));
+      set((s) => ({ drafts: { ...s.drafts, [id]: { rows: fillOutputs(saved.rows, parseRows(value)), base, dirty: true, flash: -1, flashKey: 0 } } }));
       return;
     }
     set((s) => ({ drafts: { ...s.drafts, [id]: { rows: parseRows(value), base, dirty: false, flash: -1, flashKey: d?.flashKey ?? 0 } } }));

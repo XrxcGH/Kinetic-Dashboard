@@ -2223,8 +2223,39 @@ public final class KineticCore {
             try {
                 Thread.sleep(20);
             } catch (InterruptedException e) {
-                return;
+                break;
             }
+        }
+        releaseGamepads();
+    }
+
+    /**
+     * The server stopped (competition mode, or the robot app closing) while a laptop gamepad was on: zeroes it, so the
+     * OpMode does not keep the last stick position. Runs on the gamepad thread, after its last apply. An OpMode that is
+     * just changing can refuse, so it tries for a moment.
+     */
+    private void releaseGamepads() {
+        for (Slot s : slots) {
+            synchronized (s) {
+                if (!s.enabled && !s.zeroPending) continue;
+                s.enabled = false;
+                s.zeroPending = false;
+            }
+            for (int i = 0; i < 10; i++) {
+                GamepadSink sink = gamepadSink;
+                if (sink == null) break;
+                try {
+                    sink.apply(s.n, null);
+                    break;
+                } catch (Throwable t) {
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                }
+            }
+            logInternal("info", "Virtual gamepad " + s.n + " released: the Kinetic server stopped");
         }
     }
 

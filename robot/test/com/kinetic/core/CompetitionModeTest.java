@@ -90,6 +90,48 @@ public class CompetitionModeTest {
         }
     }
 
+    /** What the fake OpMode's gamepad 1 holds. It refuses the first two releases, as an OpMode that is changing does. */
+    private static final class HeldStick implements GamepadSink {
+        volatile double y;
+        int refusals = 2;
+
+        @Override
+        public void apply(int slot, GamepadState state) {
+            if (state == null && refusals-- > 0) throw new IllegalStateException("OpMode changing");
+            y = state == null ? 0 : state.left_stick_y;
+        }
+    }
+
+    @Test
+    public void aHeldLaptopStickIsReleasedWhenTheServerStops() throws Exception {
+        int[] votes = {KineticCore.VOTE_CODE, KineticCore.VOTE_FILE, KineticCore.VOTE_APP, 0};
+        for (int vote : votes) {
+            final HeldStick pad = new HeldStick();
+            core.setGamepadSink(pad);
+            core.start(0, dir);
+            Client c = new Client().connect(core.port());
+            c.next("hello");
+            c.ws.sendText("{\"t\":\"gamepad\",\"slot\":1,\"enabled\":true,\"state\":{\"left_stick_y\":-1}}", true);
+            waitFor("the stick to reach the OpMode", new Check() {
+                @Override
+                public boolean ok() {
+                    return pad.y == -1;
+                }
+            });
+            if (vote == 0) core.stop();
+            else core.setCompetitionVote(vote, true);
+            waitFor("the stick to be released (vote " + vote + ")", new Check() {
+                @Override
+                public boolean ok() {
+                    return pad.y == 0;
+                }
+            });
+            core.setCompetitionVote(vote, false);
+            core.stop();
+            settledThreads("kinetic-gamepad");
+        }
+    }
+
     private static boolean canConnect(int port) {
         Socket s = new Socket();
         try {
