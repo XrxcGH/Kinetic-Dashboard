@@ -1,4 +1,4 @@
-// pedroAutoTune.* : the Pedro Pathing 3 AutoTune client (DRIVE-TUNING-SPEC §5.3; item 10 S40, amendment A9).
+// pedroAutoTune.* : the Pedro Pathing 3 AutoTune client.
 // Pedro 3's tuning library serves GET http://<host>:10158/api/tuners ({id, name, description}[]) and a JSON WebSocket on
 // ws://<host>:12649 that takes ONE client.  Kinetic's main process is that client: it resolves a procedure by name (ids
 // change on every scan), sends init {id}, and forwards every server message to the pages as a 'pedroAutoTune.message'
@@ -11,7 +11,7 @@
 // to code and is reduced to the Java text.  A second client is accepted and then closed with code 1008 ("A tuning client
 // is already connected."): that is the alreadyConnected phase.
 //
-// WebSocket (item 10 C17): Electron's main process has a global WebSocket (Node 22 and later); the `ws` package (MIT,
+// WebSocket: Electron's main process has a global WebSocket (Node 22 and later); the `ws` package (MIT,
 // already a dependency) is used when typeof WebSocket is not "function".  Nothing imports this file yet: item 10 S41
 // adds `...pedroAutoTuneHandlers` to electron/ipc/index.ts and deletes the pedroAutoTune stubs from pending.ts.
 import type { PedroAutoTuneState, PedroInputField, PedroInputType, PedroRequestId, PedroServerMessage, PedroTuner } from '../../shared/ipc';
@@ -53,7 +53,7 @@ type WsCtor = new (url: string) => {
   terminate?(): void;
 };
 
-/** Which implementation a factory uses: the global WebSocket when the runtime has one (C17), else the ws package. */
+/** Which implementation a factory uses: the global WebSocket when the runtime has one, else the ws package. */
 export function webSocketKind(): 'global' | 'ws' {
   return typeof (globalThis as { WebSocket?: unknown }).WebSocket === 'function' ? 'global' : 'ws';
 }
@@ -456,7 +456,7 @@ const theClient = (): PedroClient => (client ??= createPedroClient({ emit: broad
 /**
  * Channel names.  The handler keys below are computed from these on purpose: tests/ipcPending.test.mjs counts a quoted
  * 'ns.method': key in any electron/ipc file as a registered handler, and the pedroAutoTune stubs stay in pending.ts
- * until item 10 S41 (amendment A9).  S41, when it deletes those stubs and adds `...pedroAutoTuneHandlers` to index.ts,
+ * until item 10 S41.  S41, when it deletes those stubs and adds `...pedroAutoTuneHandlers` to index.ts,
  * writes the keys below as plain quoted keys again so that test finds them.
  */
 const CH = {

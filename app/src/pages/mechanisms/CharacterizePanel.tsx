@@ -1,23 +1,23 @@
-// "Measure automatically" in the Tune step (MECHANISM-TOOLS-SPEC §4.4; plan item 10 S23, C1): the characterization panel
+// "Measure automatically" in the Tune step: the characterization panel
 // of a lift, arm, turret, or flywheel.
-//   Order and gating (§4.4.1): the quasistatic ramp forward and reverse (one RAMP test, which ramps forward, coasts, and
+//   Order and gating: the quasistatic ramp forward and reverse (one RAMP test, which ramps forward, coasts, and
 //     ramps in reverse), then the dynamic step forward and the dynamic step in reverse (STEP, direction +1 and -1).  Each
 //     is a TestCard (one click and a countdown; any key, a click, Esc, or STOP ends it; the robot keeps it inside the soft
 //     limits), each runs once per run and is refused until Reset, and each waits for the one before it.
-//   One Start runs all three (SOLO-TESTING-SPEC §2.2, §4.4.3): a run sequence (tuning/runSequence.ts) opens each card
+//   One Start runs all three: a run sequence (tuning/runSequence.ts) opens each card
 //     and starts it through the card's startRef (the same path as a click), with a countdown before each; the next run
 //     starts only after the one before ended DONE, and any other end, any cancel input, or leaving cancels the rest.
 //     An arm rests at its lower soft limit after the quick step up, so for an arm the sequence pauses before run 3 with
 //     "Raise the arm, then press Continue."; Continue starts run 3 with its countdown, and STOP or Esc ends the sequence
 //     (useRunSequence listens for them during the pause, so this panel keeps no key handler of its own).
-//   Fit (§4.4.2, §4.4.3): the finished runs' samples go through tuning/characterize (preprocess.ts, mechanismFit.ts,
+//   Fit: the finished runs' samples go through tuning/characterize (preprocess.ts, mechanismFit.ts,
 //     diagnostics.ts, from 10 S22, used unchanged); the scatter is tuning/ScatterFit.tsx, so a box over points and E or I
 //     (while the plot has focus) excludes or includes them, and the fit reruns on every change.
-//   Verdicts and exports (§4.4.5): each verdict is an icon plus words (TestCard's Verdict), a table compares the hold
+//   Verdicts and exports: each verdict is an icon plus words (TestCard's Verdict), a table compares the hold
 //     probe with the fit, "Use these values" writes the same KineticGains as the other Tune cards (setGains, which the
 //     Tune step's live gains then send to the robot and Save writes to the code), and Export CSV saves every sample with
 //     why it was used, excluded, or dropped; Export for SysId saves one WPILOG of every sample in SI
-//     (tuning/characterize/sysidExport.ts, plan item 10 S25).
+//     (tuning/characterize/sysidExport.ts).
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticCharacterize.load(runs) shows sample runs in the panel
 // (never sent to the robot), so scripts/ui-audit/audit.mjs visitCharacterize can capture the results part.
 import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from 'react';
@@ -559,7 +559,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
     }
   };
 
-  // Export for SysId (§4.4.5, plan item 10 S25): one WPILOG of every sample in SI; the WPILib names (UNVERIFIED) only
+  // Export for SysId: one WPILOG of every sample in SI; the WPILib names (UNVERIFIED) only
   // with the developer flag, as a second file.
   const exportSysId = async () => {
     if (!measured) return;

@@ -1,4 +1,4 @@
-// Drive Tuning Setup model (item 7 plan S11b; DRIVE-TUNING-SPEC §5.2 "Setup", §4.4): the drive and localizer the tests
+// Drive Tuning Setup model (DRIVE-TUNING-SPEC §5.2 "Setup"): the drive and localizer the tests
 // drive, the hardware names they use (guessed from the robot's configuration, then checked against it), the IMU
 // orientation, and the params every drive test carries.  The Setup step edits a DriveSetup; the Run step sends
 // baseParams(setup) plus each test's own fields.
@@ -39,7 +39,7 @@ export const LOCALIZER_LABELS: Record<DriveLocalizerKind, string> = {
   auto: "The robot's configuration decides",
 };
 
-/** The localizer ids a starter template's Localizer.TYPE may hold: every kind a test can run, and `auto` (C15, FB-L5). */
+/** The localizer ids a starter template's Localizer.TYPE may hold: every kind a test can run, and `auto`. */
 export const TEMPLATE_LOCALIZER_IDS: readonly DriveLocalizerKind[] = [...LOCALIZER_KINDS, 'auto'];
 
 /** One device name a localizer needs: the job (the protocol key) and its words. */
@@ -247,6 +247,22 @@ export function withTemplateNames(setup: DriveSetup, template: TemplateProject |
   return next;
 }
 
+/** A tank drive with one motor on each side: neither back motor has a name. */
+function oneMotorSides(setup: DriveSetup): boolean {
+  return setup.drive === 'tank' && !setup.motors.bl.name.trim() && !setup.motors.br.name.trim();
+}
+
+/**
+ * A tank drive's back motors are optional (a starter kit's robot has none): when the robot's configuration has neither
+ * of the names the template gives them, both names go, so the tests drive one motor on each side.
+ */
+export function withoutUnusedBackMotors(setup: DriveSetup, devices: readonly DeviceInfo[] | null | undefined): DriveSetup {
+  if (setup.drive !== 'tank' || !devices?.length) return setup;
+  const { bl, br } = setup.motors;
+  if (devices.some((d) => d.name === bl.name || d.name === br.name)) return setup;
+  return { ...setup, motors: { ...setup.motors, bl: { ...bl, name: '' }, br: { ...br, name: '' } } };
+}
+
 // ------------------------------------------------------------------------------------------------ hardware check
 
 export type NameStatus = 'ok' | 'missing' | 'wrongType' | 'empty' | 'duplicate' | 'unknown';
@@ -286,7 +302,7 @@ export function hardwareCheck(setup: DriveSetup, devices: readonly DeviceInfo[] 
     if (!want(d)) return { label, name, status: 'wrongType', text: `${label}: "${name}" is not ${kind} in the configuration.` };
     return { label, name, status: 'ok', text: `${label}: "${name}" found.` };
   };
-  for (const c of CORNERS) {
+  for (const c of oneMotorSides(setup) ? (['fl', 'fr'] as const) : CORNERS) {
     const name = setup.motors[c].name;
     out.push(check(`${labels[c]} motor`, name, (d) => d.type === 'DcMotor', 'a motor', !!name && (seen.get(name) ?? 0) > 1));
   }
@@ -352,7 +368,7 @@ const posNum = (v: unknown): v is number => typeof v === 'number' && Number.isFi
  *    width in the profile's own meaning: Road Runner (1.0 and 0.5.x) turns a mecanum or X-drive wheel at ω × trackWidth
  *    (2r = 2 × trackWidth) and a tank wheel at ω × trackWidth / 2 (2r = trackWidth); Kinetic turns mecanum at
  *    ω × (trackWidth + wheelbase) / 2 (2r = trackWidth + wheelbase), an X-drive about its half diagonal
- *    (KineticProject.effectiveRadiusIn, analyze.ts RAMP_ANGULAR: 2r = √(trackWidth² + wheelbase²)), both needing the
+ *    (KineticProject.effectiveRadiusIn, analyzeRamp.ts RAMP_ANGULAR: 2r = √(trackWidth² + wheelbase²)), both needing the
  *    project's wheelbase, and tank at ω × trackWidth / 2 (2r = trackWidth).
  *  - `parSeparationIn`, three dead wheels only: the parallel pods' lateral separation (`known.parSeparationIn`, from
  *    the team's pod positions or RAMP_ANGULAR).
@@ -386,9 +402,13 @@ export function localizerKnowns(profile: ProfileId | null, setup: Pick<DriveSetu
 
 /** The part of TestStartCmd.params every drive test carries: motors, localizer, and IMU (limits use the robot's defaults). */
 export function baseParams(setup: DriveSetup, knowns: LocalizerKnowns = {}): Record<string, unknown> {
+  const back = !oneMotorSides(setup);
   const motors =
     setup.drive === 'tank'
-      ? { left: [setup.motors.fl, setup.motors.bl].map((m) => ({ ...m })), right: [setup.motors.fr, setup.motors.br].map((m) => ({ ...m })) }
+      ? {
+          left: (back ? [setup.motors.fl, setup.motors.bl] : [setup.motors.fl]).map((m) => ({ ...m })),
+          right: (back ? [setup.motors.fr, setup.motors.br] : [setup.motors.fr]).map((m) => ({ ...m })),
+        }
       : { fl: { ...setup.motors.fl }, fr: { ...setup.motors.fr }, bl: { ...setup.motors.bl }, br: { ...setup.motors.br } };
   const names: Record<string, string> = {};
   for (const j of LOCALIZER_JOBS[setup.localizer]) {

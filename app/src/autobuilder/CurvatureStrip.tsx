@@ -1,4 +1,4 @@
-// The curvature strip of a path (R23; K12-07, trimmed: no raw jerk plot), above the preview's marker lane: the sideways
+// The curvature strip of a path (trimmed: no raw jerk plot), above the preview's marker lane: the sideways
 // acceleration (speed² × curvature) as a line against time, the curvature as a soft area behind it, the sideways limit
 // as a dashed line, and a warning sign at each join where the curve changes suddenly (the Issues panel's join rows,
 // math/joinLint.ts).  The head says the values at the preview time in words, and the whole strip has one accessible

@@ -92,7 +92,7 @@ test('B11: the three prompts wait for an edit, and the robot cards can be asked 
   assert.match(read('src/dashboard/NewDefaultsDialog.tsx'), /if \(layoutRevAction\(rec, sig\) !== 'offer'\) return;[\s\S]{0,200}if \(loadedUntouched\(rec, sig\)\) return;\s*\/\/ At most once per layout name/, 'New default tabs, not marked as offered');
   const page = read('src/pages/DashboardPage.tsx');
   assert.match(page, /if \(currentLayoutLoadedUntouched\(\)\) \{/, 'Getting started');
-  assert.match(page, /if \(unseen && !locked\) showGettingStartedTip\(\);\s*\}, \[loaded, locked, layoutNow\]\);/);
+  assert.match(page, /if \(unseen && !locked\) showGettingStartedTip\(\);\s*\}, \[loaded, locked, layoutNow, settingUp\]\);/);
   const menus = read('src/dashboard/dashMenus.tsx');
   assert.match(menus, /label: 'Cards for this robot…'[^\n]*onSelect: offerCardsForRobot/);
 });
@@ -110,13 +110,14 @@ test('Fit to window (user 2026-12-18): the grid scales every layout, centered, a
   assert.doesNotMatch(grid, /fitToWindowApplies|readLayoutAutoRecord|scheduleDefaultLayoutFit/, 'every layout: the default tabs, and from the robot or a file');
   assert.match(grid, /const usedExtents = useMemo\(\(\) => layoutExtents\(wholeLayout\), \[wholeLayout\]\);/, 'one scale for every tab');
   assert.match(grid, /const extents = useMemo\(\(\) => fitExtents\(usedExtents, cell\), \[usedExtents, cell\]\);/);
-  assert.match(grid, /const scaled = fitOn && view\.w > 0 && view\.h > 0 && usedExtents\.cols > 0;\s*const scale = scaled \? fitScale\(extents, view, cell, GAP\) : 1;/, 'an empty layout is not scaled');
-  assert.match(grid, /const offset = scaled \? fitOffset\(extents, view, cell, GAP, scale\) : \{ x: 0, y: 0 \};/, 'centered');
+  assert.match(grid, /const scaled = fitOn && view\.w > 0 && view\.h > 0 && usedExtents\.cols > 0;/, 'an empty layout is not scaled');
+  assert.match(grid, /const offset = scaled \? fitOffset\(extents, area, cell, GAP, scale\) : \{ x: 0, y: 0 \};/, 'centered');
+  assert.match(grid, /const area = scaled \? \{ w: view\.w, h: view\.fitH \} : view;\s*const scale = scaled \? fitScale\(extents, area, cell, GAP\) : 1;/, 'an open message does not change the scale');
   assert.match(grid, /transform: `translate\(\$\{offset\.x \* scale\}px, \$\{offset\.y \* scale\}px\) scale\(\$\{scale\}\)`,\s*transformOrigin: '0 0'/);
   // no rearranging while scaled: the side panel reflow is for Fit to window off only
   assert.match(grid, /\(\) => \(!scaled && view\.panel && view\.w > 0 && savedCols > fitCols \? reflowIntoCols\(tab\.widgets, fitCols\) : null\)/);
   // nothing scrolls while scaled
-  assert.match(grid, /<div className=\{`grid-scroll\$\{scaled \? ' is-fit' : ''\}\$\{fitOn \? ' fit-window' : ''\}`\} ref=\{scrollRef\}>/);
+  assert.match(grid, /<div className=\{`grid-scroll\$\{scaled \? ' is-fit' : ''\}\$\{scaled && area\.h > view\.h \? ' under-message' : ''\}\$\{fitOn \? ' fit-window' : ''\}`\} ref=\{scrollRef\}>/);
   assert.match(read('src/dashboard/dashboard.css'), /\.grid-scroll\.is-fit \{\s*overflow: clip;\s*scrollbar-gutter: auto;\s*\}/);
   // the side panel lies over the grid while Fit to window is on (user 2026-12-18), so opening it never changes the
   // scale; new cards go in the columns left of it

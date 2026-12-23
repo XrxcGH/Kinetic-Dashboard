@@ -119,7 +119,7 @@ export function setControlLength(p: KPath, i: number, which: 'prev' | 'next', le
 }
 
 /**
- * "Smooth join" (R23): sets ONE handle length of interior waypoint i (direction kept, rounded to 3 decimals) so the
+ * "Smooth join": sets ONE handle length of interior waypoint i (direction kept, rounded to 3 decimals) so the
  * curvature matches on both sides (math/joinLint.ts smoothJoinFix).  Same path when
  * the join is already smooth or no single handle length can.
  */

@@ -1,4 +1,4 @@
-// The Vision page's Limelight client (VISION-TOOLS-SPEC §4.5 and §3.6; item 7c plan S13).  Every request goes through
+// The Vision page's Limelight client.  Every request goes through
 // the robot: Kinetic's allow-listed REST proxy at /limelight/api/<path> on the robot's port (core/LimelightApi.java),
 // never straight to the Limelight.  The caller passes the URL builder (robotHttpUrl from robot/store.ts) and the
 // competition mode gate (robotRequestsBlocked), so this file has no runtime imports and node tests load it directly
@@ -7,7 +7,7 @@
 // Limits: the proxy has a 2 s connect and a 3 s read timeout, but the read timeout is per read, so a slow answer can
 // take longer; the client has its own deadline (LIMELIGHT_DEADLINE_MS).  The proxy runs one request per path at a time
 // (409 for a second one), so the client shares a GET that is already running and never sends a POST twice.  Requests
-// carry no custom headers: a POST from the app's own origin (file://, null, or localhost) is what the proxy accepts.
+// carry no custom headers: the proxy accepts a POST from the app (no Origin when installed, localhost in development).
 
 /** The proxy's route on the robot's port. */
 export const LIMELIGHT_ROUTE = '/limelight/api';

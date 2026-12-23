@@ -138,17 +138,17 @@ test('fieldPosePair: the actual pose in the drawn list and the first other pose 
 });
 
 test('the 2D field: the estimate drawn see-through and dashed, the actual pose solid, the legend under the field, and the error everywhere', () => {
-  const view = read('src/field/fieldView.ts');
+  const view = read('src/field/robotDraw.ts');
   assert.match(view, /estimate\?: boolean;/);
   assert.match(view, /if \(st\.estimate\) ctx\.globalAlpha = base \* ESTIMATE_OPACITY;/);
   assert.match(view, /ctx\.setLineDash\(st\.dash \?\? \(ESTIMATE_DASH as number\[\]\)\)/);
-  const w = read('src/widgets/special/FieldWidget.tsx');
+  const w = ['FieldWidget.tsx', 'fieldRobots.ts', 'fieldReadout.ts', 'FieldFoot.tsx'].map((f) => read(`src/widgets/special/${f}`)).join('\n');
   assert.match(w, /const posePair = fieldPosePair\(poseTopics, truthTopic\);/);
   assert.match(w, /if \(pair\?\.truth === name\) \{/);
   assert.equal((w.match(/\bestimate,\n/g) || []).length + (w.match(/center, estimate, label/g) || []).length, 2, 'the main robot and any other pose take the estimate look');
   assert.match(w, /info\.push\(\{ text: estimateErrorText\(err\), color: P\.text \}\)/, 'the info box');
   assert.match(w, /if \(pairError\) full\.push\(pairError\);/, 'the accessible name');
-  assert.match(w, /<PoseLegend items=\{actualEstimateLegend\(posePair\.truth, posePair\.estimate, pairLegend\.measured \|\| undefined\)\} error=\{pairLegend\.error\} \/>/, 'under the field');
+  assert.match(w, /<PoseLegend items=\{actualEstimateLegend\(posePair\.truth, posePair\.estimate, readout\.pair\.measured \|\| undefined\)\} error=\{readout\.pair\.error\} \/>/, 'under the field');
 });
 
 // ------------------------------------------------------------------------------------------------ 3D
@@ -204,8 +204,8 @@ test('the 3D page and card: the shared legend with the error; the card pairs by 
 });
 
 test('the Auto Builder live view: with an actual pose, the runner\'s pose is its estimate and the actual pose is solid, each named', () => {
-  const ed = read('src/autobuilder/canvas/editorController.ts');
-  const live = ed.slice(ed.indexOf('private drawLive('), ed.indexOf('private hudNotes('));
+  const ed = read('src/autobuilder/canvas/hudLayer.ts');
+  const live = ed.slice(ed.indexOf('function drawLive('), ed.indexOf('function hudNotes('));
   assert.match(live, /const truth = truthPoseTopic\(r\.topics\);/);
   assert.match(live, /draw\(AUTO_TOPICS\.pose, `\$\{POSE_KIND_WORD\.estimate\} \(live\)`, false, true\);/);
   assert.match(live, /draw\(truth, POSE_KIND_WORD\.actual, false\);/);

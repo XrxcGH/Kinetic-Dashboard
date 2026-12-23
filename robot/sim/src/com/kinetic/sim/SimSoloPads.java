@@ -10,7 +10,7 @@ import com.kinetic.core.TestHandler;
 import java.util.Map;
 
 /**
- * The simulator's gamepad access for the robot library's solo rules (SOLO-TESTING-SPEC §5 Phase C, lane solo-c3): a
+ * The simulator's gamepad access for the robot library's solo rules: a
  * {@link GamepadFeedback.Platform} over the injected gamepads (KineticSim's {@code gamepad1} and {@code gamepad2}, set by
  * a Kinetic virtual gamepad), never the {@link SimGamepads} demo pad (it presses A, B, and X in turn). A
  * {@link GamepadState} reads as a person's gamepad by library design, so the simulator can answer the A gate and the

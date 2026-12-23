@@ -1,4 +1,4 @@
-// The Practice Match page's scoring panel (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6), built from the season pack's
+// The Practice Match page's scoring panel, built from the season pack's
 // achievements and nothing else, so it works for any season:
 //
 //   AUTO             Switches, levels, and pattern slots checked at the end of AUTO (LEAVE, AUTO PARK).  When AUTO is
@@ -10,7 +10,7 @@
 //                    with AUTO and TELEOP corrections for the live counters.
 //   Fouls            Fouls we committed (MINOR, MAJOR, an optional rule) and, with Two robots, fouls credited to us.
 //
-// Sim match (PRACTICE-MATCH-SPEC 4.12, item 10 plan S53; practice/simMatch.ts): the AUTO group says LEAVE and AUTO PARK
+// Sim match (practice/simMatch.ts): the AUTO group says LEAVE and AUTO PARK
 // come from the simulator's pose when AUTO ends (then what the judge found), the simulator's tip counter is labeled
 // "simulated, demo model (tip counts: F, then N)", and the Review shows each at-rest count a simulator gauge filled at
 // the end (a gauge is never applied while the match runs).

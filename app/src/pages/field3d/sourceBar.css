@@ -1,4 +1,4 @@
-/* 3D Field page sources (G47, SourceBar.tsx): one row of source chips and Run sim in the page header, the drop target,
+/* 3D Field page sources (SourceBar.tsx): one row of source chips and Run sim in the page header, the drop target,
    the wrong-season line, and the sim command fields in Settings > Project. Theme tokens only, so both modes and custom
    theme colors follow. A chip's state is its word; the dot only repeats it. */
 .f3-sources {

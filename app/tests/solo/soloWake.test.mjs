@@ -1,4 +1,4 @@
-// Solo Phase B, solo-wake (SOLO-TESTING-SPEC §2.8, PS3-AMENDMENT R08): the powerSaveBlocker.* channels keep the display
+// Solo Phase B, solo-wake: the powerSaveBlocker.* channels keep the display
 // awake while a run view is open.  The main-process bookkeeping (electron/lib/powerSave.ts): start, stop, a double
 // start, a double stop, ids it never started, bad ids, the cap, and the release when the page reloads, its renderer is
 // gone, or the window closes.  The handlers (electron/ipc/powerSave.ts) with a stub 'electron' and a fake window, wired

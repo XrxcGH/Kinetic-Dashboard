@@ -1,4 +1,4 @@
-// Route sheet layout (CONTROLLERS-SPEC section 8.2 and 8.4, plan 3 S11), pure: node --test loads it with a fake measure.
+// Route sheet layout, pure: node --test loads it with a fake measure.
 //   routeSheetInput     a ready RoutePlan and the export options → what the sheet says (title, subtitle, start, steps)
 //   layoutRouteSheet    every band of the sheet in logical units: the header (title, subtitle with the alliance chip,
 //                       the accent rule), the 1080 x 1080 field panel on the left, the right column (legend slot, start

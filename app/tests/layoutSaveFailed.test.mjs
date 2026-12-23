@@ -1,0 +1,243 @@
+// A dashboard layout that could not be written to disk: it stays "Not saved", Kinetic tries again (soon at first, then
+// less often) and on the next change, and the changes come back at the next start, also after another layout was opened
+// or a rename failed.  dashboard/layoutStore.ts runs on a fake disk that can refuse to write, with a fake clock.
+// Run through the memory guard (tools/lanes/memguard.ps1).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+
+const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let tmp;
+let out;
+
+before(async () => {
+  tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-layout-save-')));
+  out = path.join(tmp, 'bundle.cjs');
+  await build({
+    entryPoints: [path.join(APP, 'src/dashboard/layoutStore.ts')],
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    outfile: out,
+    jsx: 'automatic',
+    loader: { '.css': 'empty' },
+    alias: { '@shared': path.join(APP, 'shared'), '@': path.join(APP, 'src') },
+    define: { 'import.meta.env.DEV': 'false', 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'error',
+    absWorkingDir: APP,
+  });
+});
+after(() => tmp && fs.rmSync(tmp, { recursive: true, force: true }));
+
+const layout = (tab) => ({ version: 1, tabs: [{ id: 't1', name: tab, widgets: [] }] });
+
+/** This laptop: its layout files, what the app keeps in its own storage, and whether the disk refuses to write. */
+const laptop = (files) => ({ disk: new Map(Object.entries(files)), ls: new Map([['kinetic.layoutName', Object.keys(files)[0]]]), full: false, saves: 0, unreadable: [] });
+
+/** Lets everything that waits for an answer from the disk finish. */
+const settle = async () => {
+  for (let i = 0; i < 30; i++) await Promise.resolve();
+};
+
+/** Starts Kinetic on this laptop.  Every earlier copy counts as closed or crashed. */
+async function start(t, pc) {
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const listeners = {};
+  const g = globalThis;
+  g.window = g;
+  g.localStorage = new Proxy(
+    { getItem: (k) => pc.ls.get(k) ?? null, setItem: (k, v) => void pc.ls.set(k, String(v)), removeItem: (k) => void pc.ls.delete(k) },
+    { ownKeys: () => [...pc.ls.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) },
+  );
+  g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+  g.addEventListener = (type, fn) => void (listeners[type] = fn);
+  g.removeEventListener = () => {};
+  g.document ??= { addEventListener() {}, removeEventListener() {}, documentElement: { style: { setProperty() {} }, dataset: {} } };
+  const layouts = {
+    list: async () => [...pc.disk.keys()].map((name) => ({ name, file: name, modified: 1 })),
+    load: async (n) => {
+      if (pc.unreadable.includes(n)) throw new Error(`${n}.json could not be read (EBUSY).`);
+      return pc.disk.has(n) ? structuredClone(pc.disk.get(n)) : null;
+    },
+    save: async (n, d) => {
+      pc.saves++;
+      if (pc.full) throw new Error("Error invoking remote method 'layouts.save': Error: ENOSPC: no space left on device");
+      pc.disk.set(n, structuredClone(d));
+    },
+    remove: async (n) => void pc.disk.delete(n),
+  };
+  g.kineticNative = { invoke: async (channel, ...args) => (channel.startsWith('layouts.') ? layouts[channel.slice(8)](...args) : null), on: () => () => {} };
+  const req = createRequire(import.meta.url);
+  delete req.cache[out];
+  const M = req(out);
+  await M.ensureLayoutLoaded(() => layout('Generated'));
+  await settle();
+  const st = () => M.useLayout.getState();
+  return {
+    M,
+    st,
+    tab: () => st().layout.tabs[0].name,
+    edit: (name) => M.commit((l) => ({ ...l, tabs: [{ ...l.tabs[0], name }] })),
+    after: async (ms) => {
+      t.mock.timers.tick(ms);
+      await settle();
+    },
+    close: () => listeners.beforeunload(),
+  };
+}
+
+const onDisk = (pc, name = 'Pit') => pc.disk.get(name)?.tabs[0].name;
+
+test('a failed save stays unsaved, and is tried again, less and less often, until it works', async (t) => {
+  const pc = laptop({ Pit: layout('Old') });
+  const k = await start(t, pc);
+  pc.full = true;
+  k.edit('New');
+  await k.after(800);
+  assert.deepEqual([k.st().dirty, k.st().saveFailed, k.st().lastSavedAt], [true, true, null]);
+  assert.equal(pc.saves, 1);
+  await k.after(4999);
+  assert.equal(pc.saves, 1, 'not at once');
+  await k.after(1);
+  assert.equal(pc.saves, 2);
+  await k.after(9999);
+  assert.equal(pc.saves, 2, 'later each time');
+  await k.after(1);
+  assert.equal(pc.saves, 3);
+  for (let i = 0; i < 8; i++) await k.after(60_000);
+  const before = pc.saves;
+  await k.after(60_000);
+  assert.equal(pc.saves, before + 1, 'at least once a minute');
+  assert.equal(k.st().dirty, true);
+  pc.full = false;
+  await k.after(60_000);
+  assert.deepEqual([k.st().dirty, k.st().saveFailed, onDisk(pc)], [false, false, 'New']);
+  assert.equal(pc.ls.has('kinetic.layoutPending.Pit'), false);
+  const saved = pc.saves;
+  await k.after(600_000);
+  assert.equal(pc.saves, saved, 'and then it stops');
+});
+
+test('the next change saves right away, also while Kinetic waits to try again', async (t) => {
+  const pc = laptop({ Pit: layout('Old') });
+  const k = await start(t, pc);
+  pc.full = true;
+  k.edit('New');
+  await k.after(800);
+  pc.full = false;
+  k.edit('Newer');
+  await k.after(800);
+  assert.deepEqual([k.st().dirty, k.st().saveFailed, onDisk(pc)], [false, false, 'Newer']);
+});
+
+test('the changes come back at the next start, after a close and after a crash, and are saved then', async (t) => {
+  for (const close of [true, false]) {
+    const pc = laptop({ Pit: layout('Old') });
+    const k = await start(t, pc);
+    pc.full = true;
+    k.edit('New');
+    await k.after(800);
+    if (close) k.close();
+    await settle();
+    // The disk is still full at the next start: it is shown, and still not called saved.
+    const again = await start(t, pc);
+    assert.equal(again.tab(), 'New');
+    await again.after(800);
+    assert.deepEqual([again.st().dirty, again.st().saveFailed, onDisk(pc)], [true, true, 'Old']);
+    pc.full = false;
+    const last = await start(t, pc);
+    await last.after(800);
+    assert.deepEqual([last.tab(), last.st().dirty, onDisk(pc)], ['New', false, 'New']);
+  }
+});
+
+test('opening another layout after a failed save keeps the changes for when the first one opens again', async (t) => {
+  const pc = laptop({ Pit: layout('Old'), Drive: layout('Drive tab') });
+  const k = await start(t, pc);
+  pc.full = true;
+  k.edit('New');
+  await k.after(800);
+  assert.equal(await k.M.switchLayout('Drive'), true);
+  assert.deepEqual([k.tab(), k.st().dirty, k.st().saveFailed], ['Drive tab', false, false]);
+  pc.full = false;
+  assert.equal(await k.M.switchLayout('Pit'), true);
+  await k.after(800);
+  assert.deepEqual([k.tab(), k.st().dirty, onDisk(pc)], ['New', false, 'New']);
+});
+
+test('a layout that was never written to disk is still listed', async (t) => {
+  const pc = laptop({ Pit: layout('Old') });
+  const k = await start(t, pc);
+  pc.full = true;
+  await k.M.saveLayoutAs('Copy');
+  assert.equal(k.st().saveFailed, true);
+  assert.equal(await k.M.switchLayout('Pit'), true);
+  assert.deepEqual((await k.M.listLayouts()).map((l) => l.name).sort(), ['Copy', 'Pit']);
+  await k.M.deleteLayout('Copy');
+  assert.deepEqual((await k.M.listLayouts()).map((l) => l.name), ['Pit']);
+});
+
+test('a layout stored over one with waiting changes wins', async (t) => {
+  const pc = laptop({ Pit: layout('Old'), Drive: layout('Drive tab') });
+  const k = await start(t, pc);
+  pc.full = true;
+  k.edit('New');
+  await k.M.switchLayout('Drive');
+  pc.full = false;
+  await k.M.storeLayout('Pit', layout('Imported'));
+  await k.M.switchLayout('Pit');
+  assert.equal(k.tab(), 'Imported');
+});
+
+test('changes to a layout file that could not be read are not left behind by opening another layout', async (t) => {
+  const pc = laptop({ Pit: layout('Old'), Drive: layout('Drive tab') });
+  pc.unreadable = ['Pit'];
+  const k = await start(t, pc);
+  pc.full = true;
+  k.edit('New');
+  assert.equal(await k.M.switchLayout('Drive'), false);
+  assert.deepEqual([k.st().name, k.tab(), k.st().dirty], ['Pit', 'New', true]);
+  assert.equal(pc.ls.has('kinetic.layoutPending.Pit'), false);
+});
+
+test('a rename that fails loses nothing, and one that works leaves no copy under the old name', async (t) => {
+  for (const [to, tab] of [['Shop', 'New'], ['PIT', 'New']]) {
+    const pc = laptop({ Pit: layout('Old') });
+    const k = await start(t, pc);
+    pc.full = true;
+    k.edit('New');
+    await k.after(800);
+    await assert.rejects(k.M.renameLayout('Pit', to));
+    assert.deepEqual([k.st().name, k.st().dirty], ['Pit', true]);
+    const again = await start(t, pc);
+    assert.equal(again.tab(), tab);
+    pc.full = false;
+    await again.M.renameLayout('Pit', to);
+    await again.after(60_000);
+    assert.deepEqual([[...pc.disk.keys()], onDisk(pc, to), again.st().name, again.st().dirty], [[to], 'New', to, false]);
+    assert.equal([...pc.ls.keys()].some((key) => key.startsWith('kinetic.layoutPending.')), false);
+  }
+});
+
+test('a change of case only, on a saved layout, is not lost when the disk refuses the new file', async (t) => {
+  const pc = laptop({ Pit: layout('Old') });
+  const k = await start(t, pc);
+  pc.full = true;
+  await assert.rejects(k.M.renameLayout('Pit', 'PIT'));
+  assert.equal(k.st().dirty, true);
+  assert.equal((await start(t, pc)).tab(), 'Old');
+});
+
+test('the header and the File menu say Not saved', () => {
+  const page = fs.readFileSync(path.join(APP, 'src/pages/DashboardPage.tsx'), 'utf8');
+  const menus = fs.readFileSync(path.join(APP, 'src/dashboard/dashMenus.tsx'), 'utf8');
+  assert.match(menus, /!dirty \? 'Saved' : failed \? 'Not saved' : 'Saving…'/);
+  assert.match(menus, /\$\{saveStateText\(dirty, failed\)\}/);
+  assert.equal(page.match(/saveStateText\(/g).length, 2, 'the strip and the screen reader line');
+});

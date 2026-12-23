@@ -21,7 +21,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The simulator's Device Tester guard (DIAGNOSTICS-SPEC §3.4 and §5, plan item 6b T12): {@code SimHubs} as the
+ * The simulator's Device Tester guard: {@code SimHubs} as the
  * {@link HubReader}, the {@code currentLimit} and {@code clearFault} props, brownout, unresponsive hub, over-current
  * fault, limit below the running current, no battery, and low battery, the refusal while latched, Clear, the
  * {@code Tester/*} topics, the restore at OpMode stop, the robot tester's reply texts, and competition mode (every hold
@@ -124,7 +124,7 @@ public class SimTesterGuardTest {
         // KineticDeviceTester's texts: "<name> <prop> = <value to 3 decimals>", and its stop reply
         assertEquals(Hardware.INTAKE_MOTOR + " power = 0.500", cmd(Hardware.INTAKE_MOTOR, "power", 0.5));
         assertEquals(Hardware.INTAKE_MOTOR + " power = -0.250", cmd(Hardware.INTAKE_MOTOR, "power", -0.25));
-        // solo-c3: a power above the output cap (0.6, the Kinetic default) is sent at the cap, and the reply says so
+        // a power above the output cap (0.6, the Kinetic default) is sent at the cap, and the reply says so
         assertEquals("the reply names the power sent within the output cap",
                 Hardware.INTAKE_MOTOR + " power = 0.600, limited by the output cap", cmd(Hardware.INTAKE_MOTOR, "power", 1.5));
         step(1);
@@ -244,7 +244,7 @@ public class SimTesterGuardTest {
 
     @Test
     public void statisticsTopicsDuringAHold() {
-        // solo-c3: full power needs the team's output cap of 1 (the Kinetic default caps the tester at 0.6)
+        // full power needs the team's output cap of 1 (the Kinetic default caps the tester at 0.6)
         com.kinetic.tuning.TuneLimits.setTeamMax(1.0);
         try {
             cmd(Hardware.FLYWHEEL, "power", 1.0);

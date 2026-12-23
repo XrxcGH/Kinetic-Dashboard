@@ -1,4 +1,4 @@
-// Which robot pose is the "main" one (DEFAULT-TABS-SPEC section 2.7, with item 5's odometry criterion).  The Field
+// Which robot pose is the "main" one (with item 5's odometry criterion).  The Field
 // widget, the Odometry view, and the default tabs' heading, speed, and position cards read it.  Pure (relative .ts
 // imports only, so node tests can load it); discover.ts re-exports it with a hook.
 import { resolveRoleTopic, roleMetaOf, type TopicInfo } from '../../shared/protocol.ts';
@@ -23,7 +23,7 @@ function odometryGroups(topics: TopicMap): Set<string> {
 
 const FIELD_PREFIX = 'Field/';
 
-// --- f-pose --- (five features, decision 1): the actual (true) pose and its estimate. The actual pose is a kind-pose
+// The actual (true) pose and its estimate. The actual pose is a kind-pose
 // topic with the app-side role truthPose, else one named Field/Truth under any log folder ("Logs/Field/Truth"). It ranks
 // after the other non-vision poses, so the ranked main pose is the estimate whenever there is one.
 
@@ -66,7 +66,6 @@ export function estimatePoseTopic(topics: TopicMap, truth: string): string | und
   }
   return rankPoseTopics(topics).find((n) => n !== truth && !isTruthPose(n, topics[n]) && !isVisionPose(topics[n]));
 }
-// --- end f-pose ---
 
 /**
  * The odometry group a pose belongs to, lowercase: its meta.group; with no meta.group, the leaf X of "Field/X".
@@ -129,7 +128,7 @@ export function autoCompareTopic(topics: TopicMap): string | undefined {
   return vision && vision !== mainPoseTopic(topics) ? vision : undefined;
 }
 
-// --- r3-posesrc --- (QB-G46, G47): the pose source of the 3D view. With no chooser it is automatic (f-pose): the actual
+// The pose source of the 3D view. With no chooser it is automatic (f-pose): the actual
 // pose is the main robot and its estimate the ghost, else the ranked main pose alone, so the 3D card pairs them without
 // the 3D page open. The 3D page's pose source control (pages/field3d/PoseSourceControl.tsx) sets a chooser while it is
 // mounted (Automatic: G47's Field/Truth and Field/Robot; or a pose topic the user picked). Only the 3D view reads it
@@ -179,4 +178,3 @@ export function poseSource3d(topics: TopicMap): PoseSource3d {
   if (!ghost) return { main };
   return chosen.paired && main === chosen.main ? { main, ghost, paired: true } : { main, ghost };
 }
-// --- end r3-posesrc ---

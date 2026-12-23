@@ -1,4 +1,4 @@
-// Readers for the simulator's known-truth Drive Tuning fixtures (tests/fixtures/drive/drive-*.json, plan item 7 S9) and
+// Readers for the simulator's known-truth Drive Tuning fixtures (tests/fixtures/drive/drive-*.json) and
 // the synthetic project folders next to them. Shared by fixtures.test.mjs and projects-parity.test.mjs; not a test file.
 // Each fixture holds the plant's true values (`truth`), the sample table as the robot sent it (`columns`, `rows`, null for
 // a missing reading), and the `testResult` (`result`). Columns: t, phase, the test's own (trial, pass, seg, ...), p0..p3

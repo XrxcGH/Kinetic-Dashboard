@@ -2,7 +2,7 @@
 package com.kinetic.sim.physics;
 
 /**
- * A pivoting arm (MECHANISM-TOOLS-SPEC §5.1): {@code massKg} with its center of mass {@code comM} from the pivot,
+ * A pivoting arm: {@code massKg} with its center of mass {@code comM} from the pivot,
  * cosine gravity measured from horizontal-forward (0 rad points forward and level, positive is up), hard stops (state
  * clamped), and optional backlash in the gears or chain ({@link #backlashDeg}). The native unit is radians of arm angle
  * (the mechanism shaft is the pivot; chain or gear reduction after the gearbox is {@link MotorModel#gearing}). Every
@@ -11,7 +11,7 @@ package com.kinetic.sim.physics;
  * <p>Inertia defaults to a point mass at the center of mass ({@code m·L²}); {@link #setInertia} replaces it. Truth for
  * fixtures: {@link #gravityHoldVolts()} is kG for a cosine feedforward (volts that hold the arm level with no friction).
  *
- * <p>A wrist on an arm (MECHANISM-TOOLS-SPEC §1.6, item 11 S46): {@link #parentAngleRad(double)} gives the angle of the
+ * <p>A wrist on an arm: {@link #parentAngleRad(double)} gives the angle of the
  * arm it rides on, and gravity then pulls at the sum of the two angles ({@code -m·g·L·cos(angle + parent)}), the truth a
  * {@code KineticGains.gravityAngleOffset} feedforward matches. Off by default, so an arm on the robot is unchanged.
  * Java 8, SDK-free.

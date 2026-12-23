@@ -1,4 +1,4 @@
-// Road Runner import, the model (item 10 S42b; DRIVE-TUNING-SPEC §5.4): the state of the Import panel (which ramp kind
+// Road Runner import, the model: the state of the Import panel (which ramp kind
 // the student picked, the files fetched from the robot or opened, a failed fetch's sentence, the angular group choice,
 // and the scatter exclusions), the fits of each file through rrFits.ts (kS and kV carried from the forward ramp into
 // the lateral and dead-wheel angular fits, through rrImport.ts rrFeedforward and rrFeedInputs), the plots, and the
@@ -7,7 +7,7 @@
 //
 // Units: Road Runner's own, as RR's tuning page writes them: kS in volts, kV in volts per tick/s, lateralInPerTick in
 // inches per tick, trackWidthTicks and the wheel positions in ticks.  kS and kV from an earlier result or the code are
-// carried in Kinetic's canonical inch units (analyze.ts canon "kS.V" and "kV.Vin") and turned into ticks with inPerTick.
+// carried in Kinetic's canonical inch units (TestAnalysis.canon "kS.V" and "kV.Vin") and turned into ticks with inPerTick.
 //
 // Never trusts the fetch result: it may be missing, malformed, or echo a kind that is not an RrTuningKind (the main
 // process echoes what it was asked), so the kind the panel asked for is the one used.  Every error is one plain
@@ -44,7 +44,8 @@ import {
   type RrLateralRampFile,
   type RrRampFile,
 } from '../../tuning/drive/rrImport.ts';
-import { fmtValue, type MeasuredValue, type TestAnalysis } from './analyze.ts';
+import type { MeasuredValue, TestAnalysis } from './analysisTypes.ts';
+import { fmtValue } from './analysisHelpers.ts';
 
 // ------------------------------------------------------------------------------------------------ words
 
@@ -76,7 +77,7 @@ export const IMPORT_TEST: Record<RrTuningKind, DriveTestKind> = {
 
 /** The sentence a failed fetch, or a build without the fetch, shows above Open a file (rrTuning.ts FETCH_FALLBACK). */
 export const IMPORT_FETCH_FALLBACK = "Download the file from the robot's /tuning page and open it here.";
-/** Competition mode: nothing goes to the robot (R704, R904). */
+/** Competition mode: nothing goes to the robot. */
 export const IMPORT_COMPETITION = 'Competition mode is on, so Kinetic does not fetch from the robot. Open a file you downloaded instead.';
 /** The estimator named next to each imported value. */
 export const IMPORT_ESTIMATOR = "Road Runner's fit, from the imported file";
@@ -459,7 +460,7 @@ export function lateralAnalysis(fit: LateralRampResult | null): TestAnalysis | n
   );
 }
 
-/** Wheel position labels by RR field (the same words as analyze.ts). */
+/** Wheel position labels by RR field (the same words as analyzeRamp.ts). */
 const WHEEL_LABEL: Record<string, [string, string]> = {
   par0YTicks: ['Parallel wheel 0 y', 'Parallel wheel 0 y'],
   par1YTicks: ['Parallel wheel 1 y', 'Parallel wheel 1 y'],

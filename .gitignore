@@ -4,6 +4,8 @@ app/dist/
 app/dist-electron/
 # electron-builder output (installer, blockmap, latest.yml, win-unpacked)
 app/release/
+# the simulator jar and its files (app/scripts/build-sim.mjs)
+app/build/simulator/
 *.tsbuildinfo
 coverage/
 # written by .github/workflows/release.yml

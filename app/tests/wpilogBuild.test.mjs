@@ -1,4 +1,4 @@
-// The robot code build in a WPILOG export's extra header (PS3 amendment R35, QB-F16; INTEROP-SPEC §6.6): the header
+// The robot code build in a WPILOG export's extra header (PS3 amendment R35): the header
 // text is pinned, a recording without a build keeps the plain "Kinetic" header, the builder's user, computer, and
 // commit message stay out of the file, the import reads the build back into the summary's build label, other tools'
 // headers are not read as a build, and "Open in AdvantageScope" writes the same header.

@@ -1,4 +1,4 @@
-// Season stats (PRACTICE-MATCH-SPEC §4.15; item 11 S23, T20b): public FTCScout numbers for one team, on the Practice
+// Season stats: public FTCScout numbers for one team, on the Practice
 // page.  Optional and read-only.
 //
 //   - Collapsed at first.  Nothing is fetched until a team number is entered and Load is clicked; Refresh asks again

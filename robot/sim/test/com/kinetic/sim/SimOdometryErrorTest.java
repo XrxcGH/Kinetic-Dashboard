@@ -13,7 +13,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * --odometry-error in the simulator (K12-23): off (the default) makes no model, so "Field/Robot" is the true pose bit for
+ * --odometry-error in the simulator: off (the default) makes no model, so "Field/Robot" is the true pose bit for
  * bit; with a preset, "Field/Robot" is the modeled estimate (position and heading) while "Field/Truth" stays the truth,
  * the robot itself moves exactly as it does without the model, and every other generator draws the same sequence; the
  * model follows --seed. Run by robot/sim/run-sim-tests.ps1 (or .sh).

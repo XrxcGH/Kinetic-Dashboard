@@ -2,7 +2,7 @@
 package com.kinetic.core;
 
 /**
- * The Robot Check's sensor watch (DIAGNOSTICS-SPEC §4.11): which sensors the Device Tester reads, how often, and for how
+ * The Robot Check's sensor watch: which sensors the Device Tester reads, how often, and for how
  * long. Pure (no SDK types), so the robot's Device Tester and the simulator share it and the library tests cover it.
  *
  * <p>The app sends {@code hwSet {name, prop: "watch", value: 1}} for each watched sensor every 500 ms and value 0 to end

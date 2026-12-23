@@ -30,7 +30,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@code KineticFtcLib.commandScheduler} (INTEROP-SPEC §4.7, item 10 S11): called every loop; the {@code onCommand*}
+ * {@code KineticFtcLib.commandScheduler}: called every loop; the {@code onCommand*}
  * hooks (all four for the FTCLib shape) are registered once per scheduler instance through
  * {@code java.lang.reflect.Proxy}; a new instance after {@code reset()} is noticed and hooked, and an old one is let go;
  * {@code Commands/Event} (role {@code commandEvent}) and

@@ -1,4 +1,4 @@
-// Unit tests for the color picker's pure math: src/components/color/colorPickerMath.ts (THEME-SPEC 3.3 to 3.7 and 5.1).
+// Unit tests for the color picker's pure math: src/components/color/colorPickerMath.ts.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -315,7 +315,7 @@ test('ColorPicker.tsx: API, aria wiring, and copy match THEME-SPEC 3', () => {
     'maxLength={7}', 'spellCheck={false}', 'autoComplete="off"', 'KEY_COMMIT_MS = 300', "'AbortError'"]) {
     assert.ok(src.includes(s), s);
   }
-  // No live region in the picker (nothing is announced while dragging) and no theme-engine import (THEME-SPEC 3).
+  // No live region in the picker (nothing is announced while dragging) and no theme-engine import.
   assert.ok(!/aria-live|role="(status|alert)"/.test(src), 'no live region');
   assert.ok(!/lib\/theme/.test(src), 'no lib/theme* import');
   const css = readFileSync(new URL('../src/components/color/color.css', import.meta.url), 'utf8');

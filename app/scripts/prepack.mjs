@@ -1,7 +1,8 @@
 // Runs before electron-builder: makes sure every extraResources source exists and the icons are there (Windows and
 // Mac), so packaging never fails because a source folder does not exist yet, and stops packaging when the build output
 // holds the official field CAD or the CAD import engine's wasm is missing (the Robot 3D guard below), or when the robot
-// template is missing or does not match its templateInfo.json (the template guard below).
+// template is missing or does not match its templateInfo.json (the template guard below).  It also builds the simulator
+// (build-sim.mjs).
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,6 +15,11 @@ const pkg = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8'));
 const templateProblems = [];
 for (const r of pkg.build.extraResources ?? []) {
   const from = path.resolve(app, r.from);
+  // The simulator the app starts for a team with no robot: always built again, and packaging stops without a JDK.
+  if (r.to === 'simulator') {
+    (await import('./build-sim.mjs')).buildSim();
+    continue;
+  }
   // The robot template is never an empty folder: New project needs the zip npm run template:pack made.
   if (r.to === 'template') {
     templateProblems.push(...findTemplateProblems(from));
@@ -31,7 +37,7 @@ if (!fs.existsSync(icon)) execFileSync(process.execPath, [makeIcon, icon], { std
 const macIcon = path.join(app, 'build', 'icon-mac.png');
 if (!fs.existsSync(macIcon)) execFileSync(process.execPath, [makeIcon, macIcon, '1024', '--mac'], { stdio: 'inherit' });
 
-// Robot 3D guard (item 8 S1): the official field CAD has no license, so it never ships, and the CAD import engine needs
+// Robot 3D guard: the official field CAD has no license, so it never ships, and the CAD import engine needs
 // occt-import-js's wasm (unpacked from app.asar by build.asarUnpack).
 const problems = [
   ...templateProblems,
@@ -69,7 +75,7 @@ function findForbiddenOutputs(dir, maxGlbBytes = 1024 * 1024) {
 }
 
 /**
- * Template guard (item 9 S13, TEMPLATE-SPEC C6): the bundled robot template must be there, with templateInfo.json next
+ * Template guard: the bundled robot template must be there, with templateInfo.json next
  * to it (packaged builds read that copy) holding the zip's sha256, and app/shared/templateInfo.json the same.  Returns
  * one message per problem.
  */

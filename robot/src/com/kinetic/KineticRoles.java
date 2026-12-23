@@ -38,7 +38,7 @@ public final class KineticRoles {
     public static final String APPLIED_VOLTS = "appliedVolts";
     /** The final target of a profiled move (double, the mechanism's units); equals the setpoint without a profile. */
     public static final String GOAL = "goal";
-    /** A Mechanism2d-style view of a mechanism (json; Phase 2, defined now so the app knows the name). */
+    /** A Mechanism2d-style view of a mechanism (json). */
     public static final String MECHANISM_VIEW = "mechanismView";
 
     // ---- drive and odometry

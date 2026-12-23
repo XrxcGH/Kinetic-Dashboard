@@ -2,9 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
 import { isConnecting, useRobot } from '../robot/store';
-import { parseAddress, portReasonText, typedAddress } from '../robot/portProbe';
+import { addressProblem, parseAddress, portReasonText, typedAddress } from '../robot/portProbe';
 import {
-  activeOpModeName,
   addrText,
   BATTERY_TEXT,
   buildLabel,
@@ -14,7 +13,9 @@ import {
   useCompetitionOff,
   visibleOpModeName,
 } from '../robot/selectors';
-import { UNKNOWN_OPMODE_TIP } from '../robot/lastOpMode';
+import { UNKNOWN_OPMODE_TIP, useLastOpMode } from '../robot/lastOpMode';
+import { useEscStops } from '../robot/autoStop';
+import { isIdleOpMode } from '../robot/opMode';
 import { competitionStatusText } from '../robot/competitionStatus';
 import { usbLinkTip } from '../robot/link';
 import { formatVolts } from '../robot/format';
@@ -31,6 +32,7 @@ import { useNow } from '../lib/hooks';
 import { sendStop } from '../robot/stopOpMode';
 import { cssZoomFactor } from '../lib/uiScale';
 import { Age } from '../components/Age';
+import { notify } from '../components/toast';
 import { PRODUCT } from '@shared/names';
 import { useFitLevel } from './useFitLevel';
 import { startMatchAlliance, swapMatchAlliance, useMatchAlliance, useMatchAllianceLocked } from '../robot/alliance';
@@ -62,6 +64,9 @@ export function ConnectionBar() {
   const latencyMs = useRobot((s) => s.latencyMs);
   const hello = useRobot((s) => s.hello);
   const opModeState = useRobot((s) => s.opModeState);
+  const lastOp = useLastOpMode((s) => s.last);
+  // The rule of Esc: also while the state is unknown or an INIT or START is on its way.
+  const canStop = useEscStops();
   const lastError = useRobot((s) => s.lastError);
   const noLibrary = useRobot((s) => s.noLibrary);
   const source = useRobot((s) => s.source);
@@ -77,17 +82,24 @@ export function ConnectionBar() {
   // Connected, but the robot went silent: the bar says so, and what it still shows of the robot is old.
   const quiet = useNotResponding();
   const { theme, toggle } = useTheme();
-  // The field shows what the user typed: the host alone when Kinetic picks the port (5810, then 5812).
-  const [addr, setAddr] = useState(typedAddress(host, port, portAuto));
+  // The field shows the address as the user typed it (the host alone when Kinetic picks the port: 5810, then 5812), or
+  // the draft of a new one, which no retry touches.
+  const typedAddr = typedAddress(host, port, portAuto);
+  const [draft, setDraft] = useState<string | null>(null);
+  const addr = draft ?? typedAddr;
   const [recent, setRecent] = useState<string[]>([]);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [stopping, setStopping] = useState(false);
   const barRef = useRef<HTMLElement>(null);
   const addrRef = useRef<HTMLDivElement>(null);
+  const addrInputRef = useRef<HTMLInputElement>(null);
   const detailsRef = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => setAddr(typedAddress(host, port, portAuto)), [host, port, portAuto]);
+  // Another address was chosen elsewhere (the Robot menu, Settings): a draft left in the box gives way.
+  useEffect(() => {
+    if (document.activeElement !== addrInputRef.current) setDraft(null);
+  }, [typedAddr]);
   // The match-wide alliance (the chip below): load the saved choice, keep it in step with the robot and Practice.
   useEffect(() => {
     startMatchAlliance();
@@ -110,8 +122,13 @@ export function ConnectionBar() {
 
   // No port typed: automatic (null), so Kinetic tries 5810, then 5812.
   const connectTo = (text: string) => {
+    const problem = addressProblem(text);
+    if (problem) {
+      notify(problem, 'warn');
+      return;
+    }
     const { host: h, port: p } = parseAddress(text, DEFAULT_PORT);
-    setAddr(p == null ? h : `${h}:${p}`);
+    setDraft(null);
     useRobot.getState().connect(h, p);
   };
 
@@ -141,7 +158,9 @@ export function ConnectionBar() {
   const lastContact = noAnswer || quiet ? contact.last(host) : null;
   const dot = replay ? 'info' : quiet ? 'warn' : connected ? 'ok' : compOff ? 'off' : connecting ? 'warn live' : 'err';
   const opName = visibleOpModeName(opModeState);
-  const opActive = activeOpModeName(opModeState) != null;
+  // Not connected, and an OpMode was in INIT or running at the last report: it may still run.
+  const lostOp = !hasRobot && !compOff && lastOp && lastOp.state !== 'STOPPED' && !isIdleOpMode(lastOp.name) ? lastOp : null;
+  const lostWord = lostOp?.state === 'RUNNING' ? 'running' : 'in INIT';
   const robotName = `${hello?.robot.name ?? 'Robot'}${hello?.robot.sim ? ' (simulator)' : ''}`;
   const latencyText = quiet ? 'No answer' : `${latencyMs != null ? Math.round(latencyMs) : '–'} ms`;
   // Over a USB cable (Settings > Network > Connect over): a "USB" chip in the address well, the device in its tooltip.
@@ -153,7 +172,7 @@ export function ConnectionBar() {
   const buildTip = hello?.build?.commit
     ? `Code on the robot: ${hello.build.branch ?? ''} ${hello.build.commit}${buildTime ? ` built ${formatWhen(buildTime)}` : ''}${hello.build.dirty ? ' with uncommitted changes' : ''}${buildTime ? `\nBuild time: ${buildTime}` : ''}`
     : '';
-  // The one battery level (Battery card and Test Day too); while an OpMode runs, a neutral "under load", red at a brownout.
+  // The one battery level (Battery card and Test Day too); while an OpMode runs, a neutral "under load" when it was good at rest, red at a brownout.
   const batteryInfo = batteryNow ? BATTERY_TEXT[batteryNow.status] : null;
   const batteryWord = batteryInfo?.word ?? '';
   const underLoad = batteryNow?.status === 'load';
@@ -171,7 +190,8 @@ export function ConnectionBar() {
     latencyMs != null && Math.round(latencyMs) >= 1000,
     opName ?? '',
     opModeState?.state ?? 'unknown',
-    opActive && !replay,
+    canStop,
+    lostOp ? `${lostWord} ${lostOp.name}` : '',
     typeof battery === 'number',
     underLoad,
     build ?? '',
@@ -182,7 +202,7 @@ export function ConnectionBar() {
   // While the details popover is open, the bar keeps its level (the button it hangs from must stay mounted).
   const level = useFitLevel(barRef, LV_TIGHT, fitKey, detailsOpen);
   // The fit only applies while the robot group is on the bar; without it the bar is short.
-  const lv = hasRobot ? level : Math.min(level, LV_COMPACT_ADDR);
+  const lv = hasRobot || lostOp ? level : Math.min(level, LV_COMPACT_ADDR);
 
   const fullStatus = replay
     ? 'Replaying a recording (not connected)'
@@ -245,7 +265,7 @@ export function ConnectionBar() {
       {noAnswer && lv < LV_NO_LATENCY && <span className="connbar-reach-checks">{checks}</span>}
     </span>
   );
-  const iconOnly = hasRobot && lv >= LV_ICON_STATUS;
+  const iconOnly = (hasRobot || !!lostOp) && lv >= LV_ICON_STATUS;
   const showDetails = hasRobot && lv >= LV_DETAILS;
   const showBuild = !!build && lv < LV_DETAILS;
   const compactAddr = lv >= LV_COMPACT_ADDR;
@@ -305,9 +325,13 @@ export function ConnectionBar() {
             </span>
           )}
           <input
+            ref={addrInputRef}
             className="input mono"
             value={addr}
-            onChange={(e) => setAddr(e.target.value)}
+            onChange={(e) => setDraft(e.target.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            // Connected: there is no Connect button to press, so the box goes back to the address in use.
+            onBlur={() => connected && setDraft(null)}
             onKeyDown={(e) => e.key === 'Enter' && connectTo(addr)}
             aria-label="Robot address"
             title={`Robot address (Control Hub Wi-Fi: 192.168.43.1). Kinetic tries ${DEFAULT_PORT}, then ${FALLBACK_PORT}. Add :port only if your robot uses another one.`}
@@ -372,6 +396,21 @@ export function ConnectionBar() {
           {iconOnly ? <span className="sr-only">{statusText}</span> : reachShown || statusShown}
         </span>
       )}
+      {lostOp && (
+        <>
+          <div className="sep" />
+          <div className="connbar-group connbar-robot old">
+            <span className="badge connbar-op" title={`Unknown, last seen: ${lostOp.name} (${lostWord})\n${UNKNOWN_OPMODE_TIP}`}>
+              <span aria-hidden>?</span>
+              <span>Unknown, last seen: </span>
+              <span className={`connbar-op-name${tight ? ' truncate' : ''}`} data-audit-allow-truncate={tight ? '' : undefined}>
+                {lostOp.name}
+              </span>
+              <span> ({lostWord})</span>
+            </span>
+          </div>
+        </>
+      )}
       {hasRobot && (
         <>
           <div className="sep" />
@@ -399,7 +438,7 @@ export function ConnectionBar() {
                 )}
               </span>
             )}
-            {opActive && !replay && (
+            {canStop && (
               <button className={`btn stop small connbar-stop ${stopping ? 'busy' : ''}`} onClick={() => void stopOpMode()} title="Stop the OpMode now (Esc)">
                 <span aria-hidden>■</span> STOP
               </button>

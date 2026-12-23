@@ -1,6 +1,6 @@
 // "Write to code": puts tuned values back into the team's Java or Kotlin source (desktop app only).
 // Dry run first, shows the diff, then applies.  Usage: const wc = useWriteToCode(); ... wc.start([...]); {wc.dialog}
-// The file language shown beside each change comes from the file's extension (fileLanguage, INTEROP-SPEC §6.8).
+// The file language shown beside each change comes from the file's extension (fileLanguage).
 import { useState, type ReactNode } from 'react';
 import type { TunableField } from '@shared/protocol';
 import type { SourceEdit, TunableChange } from '@shared/ipc';

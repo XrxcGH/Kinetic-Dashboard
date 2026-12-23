@@ -1,6 +1,6 @@
-// stats.* : public season stats, fetched by the main process only (PRACTICE-MATCH-SPEC §4.15; item 11 S22, C9).
+// stats.* : public season stats, fetched by the main process only.
 // The renderer never calls these hosts: whether FTCScout allows browser CORS is unknown, and the FTC Events API key
-// (item 11 S24) must never reach the renderer.  Rules, all enforced here before any request:
+// must never reach the renderer.  Rules, all enforced here before any request:
 //   - Only two hosts, over https: api.ftcscout.org (REST under /rest/v1/, GraphQL at /graphql) and
 //     ftc-api.firstinspires.org (under /v2.0/).  The route is a path checked to stay on that host; the query is encoded here.
 //   - One request per call, nothing polled.  The whole download must finish within STATS_TIMEOUT_MS (10 s), and the
@@ -12,7 +12,7 @@
 //     button); stats.cacheClear empties the folder.  No credentials are ever written to the cache.
 // Nothing here throws to the renderer: a failure is a result with ok false and one sentence (the stats.fetch contract).
 //
-// The FTC Events API needs the user's own key, which item 11 S24 stores (stats.eventsKey*, still in pending.ts).  Until
+// The FTC Events API needs the user's own key, which stats.eventsKey* will store (still in pending.ts).  Until
 // then createStatsClient's `auth` option returns null and an ftcEvents request answers EVENTS_KEY_MISSING without a call.
 import { createHash } from 'node:crypto';
 import fsp from 'node:fs/promises';
@@ -27,7 +27,7 @@ export const STATS_ORIGINS: Readonly<Record<StatsSource, string>> = {
   ftcscout: 'https://api.ftcscout.org',
   ftcEvents: 'https://ftc-api.firstinspires.org',
 };
-/** The whole request, headers and body (PRACTICE-MATCH-SPEC §4.15: 10 s). */
+/** The whole request, headers and body (10 s). */
 export const STATS_TIMEOUT_MS = 10000;
 /** The largest answer read, in bytes (a season of per-match details is well under this). */
 export const STATS_MAX_BYTES = 8 * 1024 * 1024;
@@ -57,7 +57,7 @@ export const STATS_ERRORS = {
   down: (s: string) => `${first(s)} is not answering right now. Try again later.`,
   unreadable: (s: string) => `${first(s)} sent an answer Kinetic cannot read.`,
 } as const;
-/** An ftcEvents request with no stored key (item 11 S24 adds the key). */
+/** An ftcEvents request with no stored key (the key is not stored yet). */
 export const EVENTS_KEY_MISSING = 'The FTC Events API is off until you add your own key.';
 
 const isSource = (v: unknown): v is StatsSource => v === 'ftcscout' || v === 'ftcEvents';
@@ -144,7 +144,7 @@ export interface StatsClientOptions {
   timeoutMs?: number;
   maxBytes?: number;
   now?: () => number;
-  /** The Authorization header for an ftcEvents request, or null when no key is stored (item 11 S24). */
+  /** The Authorization header for an ftcEvents request, or null when no key is stored. */
   auth?: (source: StatsSource) => string | null | Promise<string | null>;
 }
 
@@ -352,7 +352,7 @@ export type StatsClient = ReturnType<typeof createStatsClient>;
 let client: StatsClient | null = null;
 const theClient = (): StatsClient => (client ??= createStatsClient());
 
-// stats.eventsKeyStatus, stats.eventsKeySet, and stats.eventsKeyRemove stay in pending.ts until item 11 S24.
+// stats.eventsKeyStatus, stats.eventsKeySet, and stats.eventsKeyRemove are still in pending.ts.
 export const statsHandlers = {
   'stats.fetch': (req) => theClient().fetch(req),
   'stats.cacheClear': () => theClient().cacheClear(),

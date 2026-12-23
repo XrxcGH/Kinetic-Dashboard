@@ -1,4 +1,4 @@
-// Control ids (CONTROLLERS-SPEC section 3.1): canonical names are the FTC SDK Gamepad field names.  normalizeControl()
+// Control ids: canonical names are the FTC SDK Gamepad field names.  normalizeControl()
 // turns any spelling a team may type (SDK names, PlayStation and Xbox names, short names, combos) into a ControlId, and
 // keeps an unknown control verbatim.  The hand-written fixture app/tests/fixtures/control-ids.json is the source of
 // truth; the Java KineticControls.normalize() is tested against the same file.

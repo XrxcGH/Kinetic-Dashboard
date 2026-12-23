@@ -1,6 +1,6 @@
 // Mechanisms wizard state as pure reducers: one entry per project mechanism with its `kinetic` setup (or none yet), this
 // session's flags (directions confirmed, sweeps, setpoints run, gains applied on the robot but not saved), and the status
-// the card list shows (Calibrated, Checked, Tuned, Saved, last edited; MECHANISM-TOOLS-SPEC §4.1).  The page wraps
+// the card list shows (Calibrated, Checked, Tuned, Saved, last edited).  The page wraps
 // `reduceMechanisms` in its own hook and persists through the Auto Builder project (it writes only `kinetic`).
 // Every action that edits carries its time (`at`, ISO) so the reducers stay pure.  Pure and test-importable.
 import { encoderMotor, initialTicksPerUnit, isMotorType, isPositionType, newMechanism, parseKinetic, toV2 } from './types.ts';
@@ -311,13 +311,13 @@ export function statusSummary(st: MechanismStatus): string {
   return next ? `${done.join(', ')}; next: ${next.step}` : done.join(', ');
 }
 
-// ------------------------------------------------------------------------------------------------ robot tests (A3c)
+// ------------------------------------------------------------------------------------------------ robot tests
 // What the Calibrate, Check, and Tune steps send to the robot's mechanism tests (MECHANISM-TOOLS-SPEC §3.6, the library's
 // MechanismTests) and how they read the answers.  Pure: the steps (pages/mechanisms/*Step.tsx) only render these.
 
 /**
  * Test kinds the steps start (MechanismTests.KINDS).  MAX_SPEED, EXERCISE, BURST, and COAST are the Phase 2 flywheel and
- * roller tests (MECHANISM-TOOLS-SPEC T31, §4.7); the library runs all twelve (MechanismTests.RESERVED is empty).
+ * roller tests; the library runs all twelve (MechanismTests.RESERVED is empty).
  */
 export type MechTestKind =
   | 'SWEEP' | 'JOG' | 'NUDGE' | 'HOLD_PROBE' | 'RAMP' | 'STEP' | 'SETPOINT_RUN' | 'CHECKS'
@@ -331,7 +331,7 @@ export const JOG_POWER_CAP = 0.2;
 export const STEP_PAIR_VOLTS = 0.8 * TEST_POWER_CAP * 12;
 /** JOG's provisional window before Zero and Top are marked (MechanismTests.JOG_WINDOW_TICKS). */
 export const JOG_WINDOW_TICKS = 300;
-/** Tests refuse to start below this battery voltage (TuneLimits.BATTERY_BLOCK_VOLTS; §8.2). */
+/** Tests refuse to start below this battery voltage (TuneLimits.BATTERY_BLOCK_VOLTS). */
 export const TEST_BATTERY_BLOCK_V = 12.0;
 
 /**
@@ -537,7 +537,7 @@ export interface CheckLine {
   modes?: Record<string, string | null>;
 }
 
-/** Names of the checks (MECHANISM-TOOLS-SPEC §4.5). */
+/** Names of the checks. */
 export const CHECK_LABELS: Record<string, string> = {
   runMode: 'Run mode',
   encoderAlive: 'Encoder alive',

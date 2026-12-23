@@ -1,4 +1,4 @@
-// Text measuring for the on-screen diagram (CONTROLLERS-SPEC section 4.5): an offscreen canvas measureText in the
+// Text measuring for the on-screen diagram: an offscreen canvas measureText in the
 // bundled UI font, the same family the SVG text uses (controllers.css), after the fonts are ready.  The PNG sheet
 // measures with its own context in the same fonts (renderSheet.ts), so the screen and the PNG wrap alike.
 import { useEffect, useState } from 'react';

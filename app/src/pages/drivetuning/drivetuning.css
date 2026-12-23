@@ -1055,7 +1055,7 @@ rect.dt-dg-loc {
   overflow-wrap: anywhere;
 }
 
-/* --- d2-ui (item 10 S41): the Pedro AutoTune bridge (BridgePanel.tsx) --- */
+/* The Pedro AutoTune bridge (BridgePanel.tsx) */
 /* The icon stays beside the text, on its first line (as .dt-import-offer). */
 .dt-bridge-offer {
   display: flex;
@@ -1321,9 +1321,8 @@ rect.dt-dg-loc {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* --- end d2-ui --- */
 
-/* --- d2-rr2 (item 10 S42b): the Road Runner import (ImportPanel.tsx) --- */
+/* The Road Runner import (ImportPanel.tsx) */
 .dt-import-offer {
   display: flex;
   flex-wrap: nowrap;
@@ -1444,7 +1443,7 @@ rect.dt-dg-loc {
   overflow-wrap: anywhere;
 }
 
-/* ------------------------------------------------------------------------------------------------ gain history (d2-refine, item 10 S47) */
+/* ------------------------------------------------------------------------------------------------ gain history (d2-refine) */
 .dt-gh {
   display: flex;
   flex-direction: column;
@@ -1540,7 +1539,7 @@ rect.dt-dg-loc {
   font-weight: 650;
 }
 
-/* ------------------------------------------------------------------------------------------------ one person (SOLO-TESTING-SPEC §4.1) */
+/* ------------------------------------------------------------------------------------------------ one person */
 /* The card's own Start block: the readiness line, the TestControls Start, and the walk-up refusal.  In a narrow window it
    stays at the bottom of the view while the card scrolls, so Start is always one click away. */
 .dt-start {
@@ -1703,7 +1702,7 @@ rect.dt-dg-loc {
   gap: var(--space-2) var(--space-3);
   min-width: 0;
 }
-/* A starter template's ticks field at 0 ("derive"): what the robot runs, under the code value (FB-L5). */
+/* A starter template's ticks field at 0 ("derive"): what the robot runs, under the code value. */
 .dt-field-hint.dt-derived-note {
   display: block;
   margin-top: 2px;

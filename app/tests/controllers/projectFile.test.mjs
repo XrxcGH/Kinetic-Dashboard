@@ -1,4 +1,4 @@
-// The project copy controls.json (CONTROLLERS-SPEC section 3.4, Q4; plan P16): a byte-stable round trip, unconfirmed
+// The project copy controls.json: a byte-stable round trip, unconfirmed
 // guesses left out of the file and kept locally, pinned and activeProfileId never written, merge by `updated`,
 // tombstones, and malformed files.  Run: npm test.
 import { test } from 'node:test';

@@ -1,7 +1,7 @@
-// Test Day suggestion chips (DIAGNOSTICS-SPEC §4.8; item 11 S15): what Kinetic suggests for a checklist step that names
+// Test Day suggestion chips: what Kinetic suggests for a checklist step that names
 // auto-checks with indented "<!-- kinetic-check: <id> -->" lines (parse.ts ChecklistItem.checks), and the result Accept
 // sets.  A suggestion never marks a step by itself: the page shows it, and the team clicks Accept or "Accept all
-// suggestions" (G9, Q6).  Also the one mapping from the robot store's values to autoChecks.ts's CheckInput snapshot
+// suggestions".  Also the one mapping from the robot store's values to autoChecks.ts's CheckInput snapshot
 // (useCheckInput.ts gathers the values; this file only maps them, so node tests can load it).  Pure: the only runtime
 // imports are .ts-suffixed pure modules.
 import { DIAG_TOPICS, type DeviceInfo, type OpModeStateMsg } from '../../../shared/protocol.ts';

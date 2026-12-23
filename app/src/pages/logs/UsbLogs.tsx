@@ -1,9 +1,9 @@
-// The Robot log tab's file lists (DIAGNOSTICS-SPEC §4.6, plan 6b T17).
+// The Robot log tab's file lists.
 //   UsbLogs: desktop app only.  Lists adb devices, then the candidate files of the chosen one (robot and driver station
 //     logs at the top of shared storage and in FIRST, FIRST/matchlogs, and the configuration files FIRST/*.xml).
 //     Open pulls a file into <userData>/robot-logs/<serial>/ and shows it in the viewer; Save as… pulls it where the
 //     user picks; "Pull configuration files" copies FIRST/*.xml.  Nothing on the device changes.  USB needs no robot Wi-Fi.  In competition mode it
-//     asks first ("never while queued or on the field", Q5) and offers USB devices only, never Wi-Fi adb (R704).
+//     asks first ("never while queued or on the field") and offers USB devices only, never Wi-Fi adb.
 //   WifiLogFiles: the same list over the robot Wi-Fi, from HTTP_ENDPOINTS.logsList (robots with features.logsFull).
 // The path rules live in shared/ipc.ts (usbCandidates, isDevicePullPath); electron/ipc/adb.ts enforces them again.
 // Data logs (hubLogs.ts, datalog-lite): every *.wpilog under /sdcard/ heads the USB list, newest first, a match's AUTO
@@ -311,7 +311,7 @@ export function UsbLogs({
     setListing(true);
     try {
       const found = await native.adb.devices();
-      // Competition mode: USB only.  Wi-Fi adb is the robot network (R704), so it is never offered then.
+      // Competition mode: USB only.  Wi-Fi adb is the robot network, so it is never offered then.
       const list = competition ? found.filter((d) => d.transport === 'usb') : found;
       setDevices(list);
       setError(null);

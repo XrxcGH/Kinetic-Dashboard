@@ -1,4 +1,4 @@
-// Shot table widget and "promote this bin" (plan item 10 S36; MECHANISM-TOOLS-SPEC §4.7.4, §4.7.6):
+// Shot table widget and "promote this bin":
 // widgets/special/ShotTableWidget.tsx bundled with esbuild into a fresh OS temp folder and run in node.  The widget's
 // own helpers (the shot log read, the distance bins and their statuses against the hit-rate threshold, the setup and
 // row extras, and promoting a bin into the rows), then the editor and the bins table rendered with react-dom/server

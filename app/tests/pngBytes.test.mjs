@@ -1,4 +1,4 @@
-// Unit tests for src/lib/pngBytes.ts (CONTROLLERS-SPEC section 9.8): PNG text chunks, export file names, and the
+// Unit tests for src/lib/pngBytes.ts: PNG text chunks, export file names, and the
 // export scale limit.  The PNG is built here from raw pixels with node:zlib, so the test needs no image files.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';

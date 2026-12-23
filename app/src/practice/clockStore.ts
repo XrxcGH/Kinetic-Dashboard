@@ -1,4 +1,4 @@
-// The practice clock at run time (PRACTICE-MATCH-SPEC 4.6, item 7b plan S5): one clock for the whole app, so the
+// The practice clock at run time: one clock for the whole app, so the
 // Practice page, a Dashboard Match timer in `practice` mode, and the shot log's match link all show the same match.
 //
 //   Clock      practice/clock.ts (pure) driven by `performance.now()`, the recorder's clock, ticked every 100 ms while
@@ -35,6 +35,7 @@ import { createMarkSource, registerMarkSource } from '../robot/events';
 import { addMark } from '../robot/recorder';
 import { robotNowMs, useRobot } from '../robot/store';
 import { isIdleOpMode } from '../robot/opMode';
+import { steadyInterval } from '../lib/steadyInterval';
 import { getSeasonTiming } from '../lib/season';
 import {
   abortClock,
@@ -167,16 +168,15 @@ function matchSounds(clock: ClockState, t: number) {
 
 // ------------------------------------------------------------------------------------------------ ticker
 
-let ticker: ReturnType<typeof setInterval> | null = null;
+let ticker: (() => void) | null = null;
 
 function syncTicker() {
   const st = usePracticeClock.getState();
   const running = st.clock.status === 'running' || st.flow.phase === 'countdown';
   if (running && ticker == null) {
-    ticker = setInterval(tickPracticeClock, 100);
-    (ticker as unknown as { unref?: () => void }).unref?.();
+    ticker = steadyInterval(tickPracticeClock, 100); // the end sends a STOP (matchRuntime.ts), also in a minimized window
   } else if (!running && ticker != null) {
-    clearInterval(ticker);
+    ticker();
     ticker = null;
   }
 }

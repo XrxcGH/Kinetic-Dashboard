@@ -3,10 +3,11 @@
 // (diamond, star, clock square, flag, checkered flag, pin) besides its color, and text says the rest (numbers, counts,
 // labels, the hover tooltip), so color is never the only cue.
 import type { ThemeName } from '../lib/theme';
-import {
-  aroundCands, aroundInto, chipBox, cornerAnchor, drawChipText, fitText, frameHeadingToPedro, fromFrame, LABEL_MIN_PX, Placer, putCand, readableInk, ringCands, toScreen, type BoxRect, type Circle,
-  type Frame, type View,
-} from './fieldView';
+import { readableInk } from './fieldInk';
+import { chipBox, drawChipText, fitText, LABEL_MIN_PX } from './fieldText';
+import { cornerAnchor, frameHeadingToPedro, fromFrame, toScreen, type Frame, type View } from './fieldView';
+import { aroundCands, aroundInto, putCand, ringCands } from './labelCands';
+import { Placer, type BoxRect, type Circle } from './placer';
 import { auditText } from '../lib/canvasAudit';
 import { fmt1, fmtCount, ROUTE_KIND_LABEL, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from './routePlan';
 import { hatch, uiFont, withAlpha, type Palette, type TokenReader } from '../lib/canvas';
@@ -202,10 +203,10 @@ export function tagGlyph(ctx: Ctx, x: number, y: number, s: number, color: strin
 
 // ------------------------------------------------------------------------------------------------ placement
 
-// The one label layout of a frame (fieldView.ts Placer): route shapes, lines, badges, and labels register there with
+// The one label layout of a frame (placer.ts): route shapes, lines, badges, and labels register there with
 // the field's own structure, tile labels, and robot labels, so nothing collides.
 
-/** Label priorities in the frame's placer (higher is placed first; see fieldView.ts). */
+/** Label priorities in the frame's placer (higher is placed first; see placer.ts). */
 const PRIO = { currentBadge: 95, currentLabel: 94, badge: 60, tag: 58, label: 55, count: 45 } as const;
 
 // ------------------------------------------------------------------------------------------------ route

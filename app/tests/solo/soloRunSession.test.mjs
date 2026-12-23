@@ -1,4 +1,4 @@
-// Tests for the robot's solo rules through the real session and stores (SOLO-TESTING-SPEC §5 Phase C, lane solo-c3):
+// Tests for the robot's solo rules through the real session and stores (lane solo-c3):
 // testStart is byte for byte as before for a robot without hello.features.soloRun and carries params.run for one with
 // it; VALIDATE's path moves to params.path at 1.9.3 or later; gamepad B stops only a run that carries the robot's rules;
 // the robot's requireHold makes the effective run setting hold without changing the stored one; and the simulator's

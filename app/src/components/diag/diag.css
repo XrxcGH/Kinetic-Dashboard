@@ -1,4 +1,4 @@
-/* Robot health (DIAGNOSTICS-SPEC §4.2, §4.7): the Hubs card and Hub health widget (widgets/special/HubHealthWidget.tsx),
+/* Robot health: the Hubs card and Hub health widget (widgets/special/HubHealthWidget.tsx),
    the Loop card (pages/hardware/LoopCard.tsx), the Robot health section (pages/hardware/HealthSection.tsx), and the
    Hub LED codes dialog (components/diag/HubLedHelp.tsx).  diag- prefix.  Colors come from the theme variables only;
    every state is also an icon and words (badges), never color alone.  Loads after components/panelKit.css. */

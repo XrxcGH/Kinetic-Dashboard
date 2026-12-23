@@ -1,4 +1,4 @@
-// One robot test in the Mechanisms wizard (MECHANISM-TOOLS-SPEC §3.6 "Procedure shape", §8.3; item 7a plan A3c), the
+// One robot test in the Mechanisms wizard (MECHANISM-TOOLS-SPEC §3.6 "Procedure shape"), the
 // Pedro AutoTune card shape: a confirm part (what will move, how far, the power cap, and the setup), typed inputs with a
 // default, minimum, and maximum, a running part with STOP and the live readings, and a result part with the values and
 // the code that would change, or an error with a fix.
@@ -6,11 +6,11 @@
 // One card is open at a time on the page; only the open card shows the start control, so the test that starts belongs to
 // it.  Start, STOP, Esc, and the status line are tuning/TestControls (the page's safety column keeps its own STOP, the
 // page-level Esc, and the fault card, so a fault shows and is announced once).  All traffic goes through
-// robot/testSession.  The result of each card is kept for the session, so it stays when another card runs.  Gating
-// (§8.3): connected, "Kinetic Mechanism Tuning" in INIT or running, competition mode off, the battery at least 12.0 V,
+// robot/testSession.  The result of each card is kept for the session, so it stays when another card runs.  Gating:
+// connected, "Kinetic Mechanism Tuning" in INIT or running, competition mode off, the battery at least 12.0 V,
 // and for powered tests "Robot on blocks / mechanism free"; the robot enforces every guard itself.
 //
-// One person (SOLO-TESTING-SPEC §2.2, §2.11, §4.4): the card derives its start kind from the spec it would send
+// One person: the card derives its start kind from the spec it would send
 // (mechStartKind: JOG is Hold, a CHECKS of read-only checks is Read, SWEEP and unpowered cards are Hand, a Burst fed by
 // hand is Walk-up, everything else powered is Stand-back), so one click starts it (with a countdown when it moves).
 // An unticked "free to move" is not a block in click mode: the Start reads "Free to move: start" and ticks it; a run
@@ -30,7 +30,9 @@ import { setChordTarget, useRemote } from '../../tuning/useGamepadRemote';
 import { playCue } from '../../tuning/runCues';
 import { useCountdown } from '../../tuning/useCountdown';
 import { useNav } from '../../lib/nav';
+import { parseDecimal } from '../../lib/num';
 import { Icon } from '../../components/icons';
+import { NumberBox } from '../../components/NumberBox';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { ticksToUnits, type KineticMechanism } from '../../mechanisms/types';
 import catalogJson from '@shared/motorCatalog.json';
@@ -120,7 +122,7 @@ useTestSession.subscribe((s, prev) => {
   if (!ENDED.includes(s.phase) && !refused) return;
   if (s.phase === prev.phase && s.result === prev.result && s.samplesVersion === prev.samplesVersion && !refused) return;
   const run = snapshot(s);
-  // B on the gamepad discarded the result (SOLO-TESTING-SPEC §5 Phase C review; never on a held run): the card shows
+  // B on the gamepad discarded the result (never on a held run): the card shows
   // its run from before, and the toast's Undo brings the discarded one back.  Keep and again leave the result as it is.
   if (s.soloAttend !== 'hold' && reviewOf(run.values) === 'discard') {
     if (discardHandled) return;
@@ -164,7 +166,7 @@ export function clearCardRun(key: string) {
   useMechCards.setState({ runs: next });
 }
 
-// ------------------------------------------------------------------------------------------------ gate (§8.3)
+// ------------------------------------------------------------------------------------------------ gate
 
 /**
  * Why this page cannot start a mechanism test now (the app-side mirror of §8.2), or null.  TestControls adds the
@@ -191,7 +193,7 @@ export function useMechTestGate(powered: boolean, onBlocks: boolean): string | n
   return null;
 }
 
-// ------------------------------------------------------------------------------------------------ one person (SOLO-TESTING-SPEC)
+// ------------------------------------------------------------------------------------------------ one person
 
 /** The spec a card would send (only what the start kind reads). */
 export interface MechSpecLike {
@@ -204,7 +206,7 @@ const paramsOf = (spec: MechSpecLike): Record<string, unknown> =>
 const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /**
- * The start kind of a mechanism card (§2.2), derived from the spec it would send, never from a card's own claim: JOG is
+ * The start kind of a mechanism card, derived from the spec it would send, never from a card's own claim: JOG is
  * Hold; a CHECKS of only read-only checks (runMode, countedVsFed) is Read, and any other CHECKS list is Stand-back even if
  * a card claims Read; SWEEP and an unpowered card (the servo check) are Hand; a Burst fed by hand is Walk-up; everything
  * else powered is Stand-back.
@@ -229,7 +231,7 @@ export function mechPower(spec: MechSpecLike): number | null {
   return caps.length ? Math.max(...caps) : null;
 }
 
-/** A run above the test power cap (MAX SPEED at 100%, a Burst with a raised limit): "Allow full power" applies (§2.11). */
+/** A run above the test power cap (MAX SPEED at 100%, a Burst with a raised limit): "Allow full power" applies. */
 export function mechFullPower(spec: MechSpecLike): boolean {
   const p = mechPower(spec);
   return p != null && p > TEST_POWER_CAP + 1e-9;
@@ -243,7 +245,7 @@ export function mechBudgetS(spec: MechSpecLike): number | undefined {
 }
 
 /**
- * The acknowledgment a card's Start still needs (§2.11), or null.  Each click records one acknowledgment and starts: "Free
+ * The acknowledgment a card's Start still needs, or null.  Each click records one acknowledgment and starts: "Free
  * to move: start" for an unticked tick, or "Allow full power: start" for a run above the test power cap.  A full-power
  * run whose tick is still unticked has none: the card blocks until the Safety card's tick is set (the card's gate), so
  * one click never records both.  The hold path keeps the tick as a block instead, and a Hand run is unpowered.
@@ -256,7 +258,7 @@ export function mechAck(o: { kind: StartKind; holdPath: boolean; onBlocks: boole
 }
 
 /**
- * Whether the card's run view keeps the page usable (band view, §2.4): only a sweep, whose Mark buttons are pressed
+ * Whether the card's run view keeps the page usable (band view): only a sweep, whose Mark buttons are pressed
  * mid-run.  Setpoint runs change gains between runs, so they get the full run view, where any key or a click stops them
  * (as the Start's hint says).
  */
@@ -287,7 +289,7 @@ export function confirmFreeToMove(mechanism: string): void {
 
 // ------------------------------------------------------------------------------------------------ inputs
 
-/** A typed input of a test (§3.6: defaults, minimum, and maximum). */
+/** A typed input of a test (defaults, minimum, and maximum). */
 export interface TestInput {
   key: string;
   label: string;
@@ -295,6 +297,8 @@ export interface TestInput {
   default: number;
   min: number;
   max: number;
+  /** 0 is refused, for a range that has it inside. */
+  notZero?: boolean;
   step?: number;
   /** Shown under "More" (the card keeps only the inputs most runs change in view). */
   more?: boolean;
@@ -307,7 +311,8 @@ export function readInputs(inputs: readonly TestInput[], text: Record<string, st
   const values: Record<string, number> = {};
   for (const i of inputs) {
     const raw = (text[i.key] ?? String(i.default)).trim();
-    const n = raw === '' ? NaN : Number(raw);
+    const n = parseDecimal(raw);
+    if (i.notZero && n === 0) return { values, problem: `${i.label} cannot be 0.` };
     if (!Number.isFinite(n) || n < i.min || n > i.max) {
       return { values, problem: `Type a number from ${fmtNum(i.min)} to ${fmtNum(i.max)} for ${i.label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}.` };
     }
@@ -471,7 +476,7 @@ export function TestCard(p: TestCardProps) {
   const kind = mechStartKind(spec, p.powered);
   const holdPath = usesHoldPath(kind, settings.requireHold);
   const fullPower = mechFullPower(spec);
-  // One acknowledgment per click (§2.11): a full-power run keeps the Safety card's tick as a block until it is ticked, so
+  // One acknowledgment per click: a full-power run keeps the Safety card's tick as a block until it is ticked, so
   // "Allow full power: start" never records "free to move" as well.
   const gate = useMechTestGate(p.powered, p.onBlocks || (clickConfirm && !(fullPower && !fullAllowed)));
   const blocked = p.blockedReason || problem || gate;
@@ -503,7 +508,7 @@ export function TestCard(p: TestCardProps) {
     [live, session.samplesVersion],
   );
 
-  // One blip per counted piece while this card's run goes (§2.9).
+  // One blip per counted piece while this card's run goes.
   const count = live && p.pieceCue ? session.values[p.pieceCue] : undefined;
   const lastCount = useRef<number | null>(null);
   useEffect(() => {
@@ -640,16 +645,14 @@ function InputGrid({
             {i.label}
             {i.unit ? ` (${i.unit})` : ''}
           </span>
-          <input
+          <NumberBox
             className="input small mono"
-            type="number"
-            inputMode="decimal"
             min={i.min}
             max={i.max}
-            step={i.step ?? 'any'}
-            value={text[i.key] ?? String(i.default)}
+            step={i.step}
+            text={text[i.key] ?? String(i.default)}
             disabled={disabled}
-            onChange={(e) => setText((t) => ({ ...t, [i.key]: e.target.value }))}
+            onText={(v) => setText((t) => ({ ...t, [i.key]: v }))}
             aria-describedby={`${idBase}-${i.key}`}
           />
           <span id={`${idBase}-${i.key}`} className="mx-field-range mx-field-range-focus">
@@ -756,7 +759,7 @@ export function NumberField({
       setText(shown);
       return;
     }
-    const n = Number(t);
+    const n = parseDecimal(t);
     if (!Number.isFinite(n) || (min != null && n < min) || (max != null && n > max)) {
       setText(shown);
       return;
@@ -769,17 +772,14 @@ export function NumberField({
         {label}
         {unit ? ` (${unit})` : ''}
       </span>
-      <input
+      <NumberBox
         className="input small mono"
-        type="number"
-        inputMode="decimal"
         min={min}
         max={max}
-        step="any"
-        value={text}
+        text={text}
         placeholder={placeholder}
         data-mech-field={data}
-        onChange={(e) => setText(e.target.value)}
+        onText={setText}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();
@@ -814,7 +814,7 @@ export interface MechStepProps {
 const MARK_CHIME_DELAY_MS = 450;
 
 /**
- * "Mark zero in 5 s" beside each Mark button in Calibrate (SOLO-TESTING-SPEC §4.4.7): a 5 s countdown with ticks
+ * "Mark zero in 5 s" beside each Mark button in Calibrate: a 5 s countdown with ticks
  * (tuning/useCountdown, so any key, a click, or leaving cancels it), then the mark at the reading at that moment and a
  * chime, so one person can walk over and hold a gravity-loaded mechanism at the spot first.  Nothing is sent to the robot.
  */

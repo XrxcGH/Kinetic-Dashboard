@@ -22,7 +22,7 @@ let M;
 before(async () => {
   globalThis.devicePixelRatio = 1; // the graphs read it when they load
   D = await setupDom('silent-commands', [
-    `export { DeviceTester } from './src/pages/HardwarePage.tsx';`,
+    `export { DeviceTester } from './src/pages/hardware/DeviceTester.tsx';`,
     `export { CalibrateStep } from './src/pages/mechanisms/CalibrateStep.tsx';`,
     `export { default as MechanismsPage, useMechPage } from './src/pages/MechanismsPage.tsx';`,
     `export { default as DriveTuningPage } from './src/pages/DriveTuningPage.tsx';`,

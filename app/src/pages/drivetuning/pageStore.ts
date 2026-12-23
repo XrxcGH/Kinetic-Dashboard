@@ -1,4 +1,4 @@
-// The Drive Tuning page's session state (item 7 plan S11a to S11d): the step on screen, how far the student got, the
+// The Drive Tuning page's session state: the step on screen, how far the student got, the
 // per-session acknowledgments, and the work of each step: the Setup (project read, profile, hardware names), the test
 // runs and the values accepted from them, what was applied live and written to the code, and the validation runs.
 // Kept in memory for this app session (leaving the page and coming back keeps it all); never stored, so a new session
@@ -12,7 +12,7 @@ import type { DetectResult } from '../../tuning/drive/detect';
 import type { ProfileId } from '../../tuning/drive/targetMap';
 import type { ResultKey } from '../../tuning/drive/order';
 import type { TestStartSpec } from '../../robot/testSessionCore';
-import type { TestAnalysis, TestRun } from './analyze';
+import type { TestAnalysis, TestRun } from './analysisTypes';
 import type { DriveSetup } from './setupModel';
 import type { ValidationRecord } from './confirmModel';
 import { ackSpace, NO_ACKS, settleStep, stepLockReason, type DriveAcks, type DriveStepFacts, type DriveStepId } from './pageState';
@@ -131,11 +131,11 @@ export interface DrivePageState {
   doneTests: DriveTestKind[];
   /** Variants accepted per test (DECEL forward and left). */
   acceptedVariants: Record<string, string[]>;
-  /** Inch and volt values later tests reuse (analyze.ts TestAnalysis.canon). */
+  /** Inch and volt values later tests reuse (analysisTypes.ts TestAnalysis.canon). */
   canon: Record<string, number>;
   armed: ArmedTest | null;
   /**
-   * The gamepad chord target (SOLO-TESTING-SPEC §2.7): the test (or `VALIDATE:<run>`) the person last picked or started
+   * The gamepad chord target: the test (or `VALIDATE:<run>`) the person last picked or started
    * at the laptop.  "Next" and step changes clear it, so a chord never starts a test the laptop only moved to.
    */
   chordKey: string | null;
@@ -144,7 +144,7 @@ export interface DrivePageState {
   /** Per run id: what its automatic accept replaced, for Undo. */
   autoUndo: Record<number, AcceptSnapshot>;
   /**
-   * The FEEDBACK refine the student started (item 10 S47; tuning/drive/feedbackSearch.ts): it starts from the best
+   * The FEEDBACK refine the student started (tuning/drive/feedbackSearch.ts): it starts from the best
    * trial up to run `startAfterId`; the gain history itself is the FEEDBACK runs above.  Null: not refining.
    */
   refine: { startAfterId: number } | null;
@@ -275,7 +275,7 @@ export const drivePage = {
     useDrivePage.setState((s) => ({ runs: s.runs.map((r) => (r.id === id ? { ...r, run } : r)) }));
   },
   /**
-   * Drops a run the person discarded on the gamepad (SOLO-TESTING-SPEC §5 Phase C review), and its validation record
+   * Drops a run the person discarded on the gamepad, and its validation record
    * when it added one; it is marked decided, so it is never accepted by itself.  Returns what was dropped, for Undo.
    */
   discardRun(id: number, validation: ValidationRecord | null): { run: RunRecord; validation: ValidationRecord | null } | null {
@@ -344,7 +344,7 @@ export const drivePage = {
     drivePage.update({ acceptedValues, accepted: Object.keys(acceptedValues).length }, testActive);
   },
   /**
-   * Accepts a powered run's values by itself (D4), keeping what they replaced for Undo.  Decided once per run: a run whose
+   * Accepts a powered run's values by itself, keeping what they replaced for Undo.  Decided once per run: a run whose
    * automatic accept was already decided is left alone.  Returns whether it accepted.
    */
   autoAccept(runId: number, a: TestAnalysis, variant: string, required: readonly string[], testActive: boolean): boolean {

@@ -10,7 +10,7 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 
 /**
- * The simulator's Driver Station lines that twin the robot library's (plan item 6 S18): the Device Tester's Last line
+ * The simulator's Driver Station lines that twin the robot library's: the Device Tester's Last line
  * ({@code KineticDeviceTester.lastMessage}: the device and what it does, then the dead-man stop) and the ready line of
  * "Kinetic Drive Tuning" ({@code KineticDriveTuning.showLine}). Synthetic data only; no server.
  */
@@ -41,7 +41,7 @@ public class SimTwinLinesTest {
     public void theLastLineNamesTheDeviceAndThenTheDeadManStop() throws Exception {
         KineticSim s = tester();
         s.testerCommand(Hardware.INTAKE_MOTOR, "power", 1.5);
-        // solo-c3: the power sent stays within the output cap (0.6, the Kinetic default), as the robot's tester
+        // the power sent stays within the output cap (0.6, the Kinetic default), as the robot's tester
         assertEquals("the robot shows the clamped power", Hardware.INTAKE_MOTOR + ": power 0.600", s.testerLast);
         s.testerCommand(Hardware.FLYWHEEL, "velocity", 1000);
         assertEquals(Hardware.FLYWHEEL + ": velocity 1000 ticks/s", s.testerLast);

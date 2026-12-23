@@ -8,6 +8,7 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { useRobot } from '../../robot/store';
 import { useOpenSettings, useTextSendButton, useThrottledTopic } from '../../dashboard/widgetEnv';
 import { formatNumber, formatValue } from '../../lib/format';
+import { parseDecimal } from '../../lib/num';
 import { Switch } from '../../components/Switch';
 import { TunableEditor } from '../../components/tunables/TunableEditor';
 import { declaredStep, tunableRange } from '../../components/tunables/tunableMeta';
@@ -36,6 +37,7 @@ import {
   shortName,
   tickLabel,
   useBinding,
+  useEnterEscHint,
   type Binding,
 } from './common';
 
@@ -98,7 +100,7 @@ const finiteNum = (n: unknown): n is number => typeof n === 'number' && Number.i
 const positive = (n: unknown): n is number => finiteNum(n) && n > 0;
 
 /**
- * The range of a number slider (DEFAULT-TABS-SPEC §6.11).  Each bound comes from the first source that has it: the
+ * The range of a number slider.  Each bound comes from the first source that has it: the
  * card's config, then the bound tunable (its declared @KineticTunable range only), then the topic's meta.min / max.
  * The step: the config's step, then its divisions, then the tunable's declared step (1 for a declared whole number),
  * then meta.step, else 1/100 of the range.  null when no source gives both bounds with max above min.
@@ -207,7 +209,7 @@ export function RangeSlider({ value: robotValue, min, max, step, width, height, 
   );
 }
 
-/** A number slider: the bound input's range from the config, the tunable, or the topic (§6.11), else "No range". */
+/** A number slider: the bound input's range from the config, the tunable, or the topic, else "No range". */
 function NumberSlider({ config, width, height }: WidgetProps<SliderCfg>) {
   const b = useBinding(config.binding);
   const openSettings = useOpenSettings();
@@ -296,6 +298,7 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
   const [text, setText] = useState('');
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const keys = useEnterEscHint(width);
   useEffect(() => {
     if (!editing) setText(Number.isFinite(value) ? String(value) : '');
   }, [value, editing]);
@@ -343,8 +346,7 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
             setText(e.target.value);
           }}
           onKeyDown={(e) => {
-            // An empty field is not 0 (Number('') is 0).
-            if (e.key === 'Enter') void commit(text.trim() ? Number(text) : NaN);
+            if (e.key === 'Enter') void commit(parseDecimal(text));
             if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
             if (e.key === 'ArrowUp' && Number.isFinite(value)) {
               e.preventDefault();
@@ -362,7 +364,7 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
           </button>
         )}
       </div>
-      {hint && <span className="hint bw-input-hint truncate">{editing ? 'Enter sends, Esc cancels' : `Step ${formatNumber(step)}; type a value or use the arrow keys`}</span>}
+      {hint && <span className="hint bw-input-hint truncate">{editing ? keys.text : `Step ${formatNumber(step)}; type a value or use the arrow keys`}</span>}
       <Sending on={busy} />
     </div>
   );
@@ -501,6 +503,7 @@ function TextInputWidget({ config, width, height }: WidgetProps<{ binding: Bindi
   const [busy, setBusy] = useState(false);
   // Hooks stay above the Unbound / Missing early returns.
   const [always] = useTextSendButton();
+  const keys = useEnterEscHint(width);
   const inputRef = useRef<HTMLInputElement>(null);
   const sendRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -556,7 +559,7 @@ function TextInputWidget({ config, width, height }: WidgetProps<{ binding: Bindi
           </button>
         )}
       </div>
-      {hint && <span className="hint bw-input-hint truncate">{dirty ? 'Not sent yet: Enter sends, Esc cancels' : 'Type, then press Enter to send'}</span>}
+      {hint && <span className="hint bw-input-hint truncate">{dirty ? (keys.stops ? keys.text : `Not sent yet: ${keys.text}`) : 'Type, then press Enter to send'}</span>}
     </div>
   );
 }

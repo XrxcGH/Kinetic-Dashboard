@@ -251,7 +251,8 @@ public final class RobotConstants {
         }
 
         @KineticTunable(label = "Localizer type", whileRunning = false,
-                description = "One of pinpoint, otos, deadWheels3, or deadWheels2 (two dead wheels and the IMU).")
+                description = "One of pinpoint, otos, deadWheels3, deadWheels2 (two dead wheels and the IMU), or "
+                        + "driveEncoders (no sensor: the drive motors and the IMU).")
         public static String TYPE = "pinpoint";
 
         // goBILDA Pinpoint (offsets in the Pinpoint's convention: x pod left of center is positive, y pod forward of
@@ -327,7 +328,7 @@ public final class RobotConstants {
                 description = "Flip it if the perpendicular pod counts down when the robot strafes left.")
         public static DcMotorSimple.Direction PERP_DIRECTION = DcMotorSimple.Direction.FORWARD;
 
-        // IMU (the hub IMU named "imu": the heading for deadWheels2; pinpoint, otos, and deadWheels3 have their own)
+        // IMU (the hub IMU named "imu": the heading for deadWheels2 and driveEncoders; the others have their own)
         @KineticTunable(label = "Hub logo facing", whileRunning = false,
                 description = "Which way the REV logo on the Control Hub faces.")
         public static HubFacing IMU_LOGO_FACING = HubFacing.UP;

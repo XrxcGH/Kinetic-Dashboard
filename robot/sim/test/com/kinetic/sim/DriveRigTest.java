@@ -23,7 +23,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The {@code --profile drive} rig (plan item 7 S9): the OpMode it lists, the TestHandler it is, the hand pushes, the
+ * The {@code --profile drive} rig: the OpMode it lists, the TestHandler it is, the hand pushes, the
  * simFault handler, and testRebuild, testApply, and testRead on the compiled fake team classes (Pedro Pathing 3 and
  * Road Runner 1.0 shaped).
  */
@@ -74,12 +74,12 @@ public class DriveRigTest {
         // the scripted push integrates to its distance
         double[] out = new double[3];
         double sum = 0;
-        for (double s = 0; s < 3; s += 0.001) {
+        for (double s = 0; s < 4; s += 0.001) {
             KineticSim.DriveRig.script("PUSH_FORWARD", null, s, out);
             sum += out[0] * 0.001;
             assertEquals(0, out[1], 0);
         }
-        assertEquals(24, sum, 0.05);
+        assertEquals(48, sum, 0.05); // the lane the app asks for (soloPlan.ts PUSH_LANE_IN)
         KineticSim.DriveRig.script("SPIN_OFFSETS", null, 1.8, out);
         assertTrue(out[2] > 0);
     }

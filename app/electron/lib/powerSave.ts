@@ -1,4 +1,4 @@
-// The bookkeeping of the powerSaveBlocker.* channels (electron/ipc/powerSave.ts; SOLO-TESTING-SPEC §2.8, Phase B):
+// The bookkeeping of the powerSaveBlocker.* channels (electron/ipc/powerSave.ts, Phase B):
 // keeps the display awake while a test run view is open.  Only blockers started through these channels can be stopped
 // or asked about, the type is always 'prevent-display-sleep' (the renderer never picks another), the app holds at
 // most POWER_SAVE_MAX at once, and every one is released when the page reloads, its renderer is gone, or its

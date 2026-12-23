@@ -19,7 +19,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * KineticCore's test* and sim* dispatch (MECHANISM-TOOLS-SPEC §3.7, DRIVE-TUNING-SPEC §4.4): refusals with no handler,
+ * KineticCore's test* and sim* dispatch: refusals with no handler,
  * in competition mode, and outside the handler's OpMode; routing by target kind; samples to the laptop that started the
  * test; hello features; and stops on OpMode end, competition mode, and a lost laptop.
  */

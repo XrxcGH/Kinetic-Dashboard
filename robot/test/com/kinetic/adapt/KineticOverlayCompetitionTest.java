@@ -15,7 +15,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Competition mode and the FTC Dashboard overlay mirror (INTEROP-SPEC §4.3, item 10 C12): every overload publishes
+ * Competition mode and the FTC Dashboard overlay mirror: every overload publishes
  * nothing, converts nothing, and allocates nothing per call.
  */
 public class KineticOverlayCompetitionTest {

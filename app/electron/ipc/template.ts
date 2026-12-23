@@ -1,7 +1,7 @@
-// template.* : "New robot project from the Kinetic template" (item 9 S14, TPL-10; TEMPLATE-SPEC revision 2, C5 and C14).
+// template.* : "New robot project from the Kinetic template".
 // The template is a zip bundled with the app (process.resourcesPath/template when packaged, app/resources/template in
 // development; KINETIC_TEMPLATE_DIR overrides both for tests), with app/shared/templateInfo.json describing it.  The zip
-// and templateInfo.json are made by item 9 S13 (npm run template:pack); until then info() says available: false and
+// and templateInfo.json are made by npm run template:pack; until then info() says available: false and
 // create() returns ok false with one sentence.  Nothing here throws for a missing template or a bad request.
 //
 // create(): checks the request, refuses a target folder that is not empty, reads the zip (electron/lib/zip.ts), builds
@@ -28,7 +28,7 @@ import { errText, gitCommand, isDir, type Handler } from './util';
 
 /** The zip's file name inside the template resource folder. */
 export const TEMPLATE_ZIP = 'kinetic-ftc-template.zip';
-/** The description item 9 S13 writes (app/shared/ in the repository; also read next to the zip). */
+/** The description template:pack writes (app/shared/ in the repository; also read next to the zip). */
 export const TEMPLATE_INFO_FILE = 'templateInfo.json';
 
 // Messages for the New project dialog (sentence case, American English; the copy lint reads these constants).
@@ -40,7 +40,7 @@ export const TARGET_NOT_EMPTY = 'A folder with that name is already there and is
 export const TARGET_IS_FILE = 'A file with that name is already there. Choose another name.';
 export const WRITE_FAILED = 'Kinetic could not write the new project. Check that the folder is not read-only and try again.';
 
-/** The folder holding the template zip (and, from item 9 S13, a copy of templateInfo.json). */
+/** The folder holding the template zip (and a copy of templateInfo.json). */
 export function templateDir(): string {
   if (process.env.KINETIC_TEMPLATE_DIR) return process.env.KINETIC_TEMPLATE_DIR;
   return app.isPackaged ? path.join(process.resourcesPath, 'template') : path.join(app.getAppPath(), 'resources', 'template');
@@ -95,7 +95,7 @@ async function loadTemplate(): Promise<{ zip: Buffer | null; info: InfoFields }>
 
 /**
  * template.info: available only when the zip is there and matches templateInfo.json's sha256 (when it has one), with
- * the drive questions New project asks of it (newProject; FB-L7).
+ * the drive questions New project asks of it (newProject).
  */
 export async function templateInfo(): Promise<TemplateInfo> {
   try {
@@ -144,11 +144,13 @@ function readRequest(v: unknown): TemplateCreateRequest | null {
   const chassisPreset = optional('chassisPreset');
   const drivetrain = optional('drivetrain');
   const driveMotor = optional('driveMotor');
-  if (javaPackage === null || chassisPreset === null || drivetrain === null || driveMotor === null) return null;
+  const localizer = optional('localizer');
+  if (javaPackage === null || chassisPreset === null || drivetrain === null || driveMotor === null || localizer === null) return null;
   const out: TemplateCreateRequest = { parentDir, folderName, teamNumber, teamName, robotName, javaPackage, gitInit: r.gitInit === true };
   if (chassisPreset !== undefined) out.chassisPreset = chassisPreset;
   if (drivetrain !== undefined) out.drivetrain = drivetrain;
   if (driveMotor !== undefined) out.driveMotor = driveMotor;
+  if (localizer !== undefined) out.localizer = localizer;
   return out;
 }
 

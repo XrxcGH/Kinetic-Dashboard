@@ -1,4 +1,4 @@
-// The robot model store of the 3D Field page (item 8 plan S16, C8, amendment W16-f): app/src/field/3d/modelStore.ts.
+// The robot model store of the 3D Field page (amendment W16-f): app/src/field/3d/modelStore.ts.
 // - The align math twin (the renderer cannot import shared/cad/align.ts, whose GLB writer starts WebAssembly at load)
 //   gives align.ts's results on many inputs, and the shared constants match their sources.
 // - Save paths: the project's TeamCode/src/main/assets/kinetic/robot with a project folder, <userData>/robot3d without
@@ -363,7 +363,7 @@ test('POIs live in the sidecar of the model the store holds; localStorage once; 
   const io = fakeIo({ project: '/team', geometryBBox: BOX_MM });
   M.setModelStoreIo(io);
   storage.clear();
-  // points this model kept in localStorage before (W14): they come into the sidecar once
+  // points this model kept in localStorage before: they come into the sidecar once
   const old = [newPoi('intake', 'intake', 'Intake')];
   storage.set('kinetic.robot3d.pois.model:Claw bot', JSON.stringify({ format: 'kinetic.robot3d/1', pois: old }));
   ms().setModel({ name: 'Claw bot', bytes: new Uint8Array(100), sidecar: previewSidecar('Claw bot'), key: KEY, origin: 'import' });

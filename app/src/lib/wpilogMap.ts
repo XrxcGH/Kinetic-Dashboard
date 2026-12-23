@@ -1,4 +1,4 @@
-// Kinetic topics and recordings to WPILOG entries and back (INTEROP-SPEC §6.6, item 10 S15). The byte format is in
+// Kinetic topics and recordings to WPILOG entries and back. The byte format is in
 // lib/wpilog.ts; this file decides what goes in it.
 //
 //   - Entry name = "/" + topic name ("Shooter/Velocity" -> "/Shooter/Velocity"). Importing strips one leading "/";
@@ -9,7 +9,7 @@
 //     inches; the fourth pose element (AprilTags in view) is not exported.
 //   - Metadata: a JSON object {"source":"kinetic", ...} with the topic's kind, role, group, units, and frame (pose, path,
 //     field, and route topics), the keys that are set. A pose's units are "m" or "in", whichever the export used.
-//   - Recording marks (PRACTICE-MATCH-SPEC §4.9, ParsedRecording.marks) -> one string entry "Kinetic/Marks" (no leading
+//   - Recording marks (ParsedRecording.marks) -> one string entry "Kinetic/Marks" (no leading
 //     "/", so no topic can collide with it), one record per mark at its time. Each record is the mark as JSON, the
 //     recording file's mark object: {"kind", "label", "data"?}. Imported back as marks; a record that is plain text
 //     (another tool's) becomes a note.
@@ -422,7 +422,6 @@ export function wpilogToKinetic(file: WpilogFile): WpilogImport {
   return { extraHeader: file.extraHeader, topics, marks, kept, skipped, skippedRecords, truncated: file.truncated };
 }
 
-// --- g47-struct --------------------------------------------------------------------------------------------------
 // WPILib struct entries to Kinetic values (G47 simple 3D playback; the decode half of R37 S11a; lib/struct.ts decodes
 // the bytes). Structs are meters and radians; Kinetic values are inches and radians. The frame is the entry metadata's
 // "frame" ("ftc" or "pedro"), else "ftc" (the FTC field-center frame, which is AdvantageScope's FTC "Center/Rotated"
@@ -563,4 +562,3 @@ function importStructEntry(
   }
   return bad;
 }
-// --- end g47-struct ----------------------------------------------------------------------------------------------

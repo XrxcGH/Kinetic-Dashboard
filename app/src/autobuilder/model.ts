@@ -73,6 +73,13 @@ export function defaultProject(): KProject {
   };
 }
 
+export const ALLIANCE_FLIP_LABELS: Record<AllianceFlip, string> = {
+  none: 'No flip (one alliance only)',
+  mirrorX: 'Mirror left to right',
+  mirrorY: 'Mirror front to back',
+  rotate180: 'Rotate 180°',
+};
+
 /** Physical caps: vPhys (in/s), wPhys (deg/s), and the effective turning radius (in). */
 export function physicalLimits(project: KProject): { velIn: number; angVelDeg: number; radiusIn: number } {
   const r = project.robot;
@@ -157,6 +164,11 @@ export function relPathFor(kind: FileKind, name: string): string {
   return kind === 'path' ? `paths/${name}.kpath` : `autos/${name}.kauto`;
 }
 
+/** Two different names (or relative paths) that are one file on Windows, macOS, and the robot's storage. */
+export function sameButCapitals(a: string, b: string): boolean {
+  return a !== b && a.toLowerCase() === b.toLowerCase();
+}
+
 /** { kind, name } for "paths/x.kpath" / "autos/x.kauto"; 'project' for kinetic.project.json; null otherwise. */
 export function parseRelPath(rel: string): { kind: FileKind; name: string } | 'project' | null {
   if (!isValidAutoPath(rel)) return null;
@@ -224,7 +236,7 @@ function pointOrNull(v: unknown, where: string): KPoint | null {
 const FRAMES = ['pedro', 'ftc'] as const;
 
 // ------------------------------------------------------------------------------------------------ unknown keys
-// kinetic.project.json is lossless (MECHANISM-TOOLS-SPEC T2): keys this version does not know, at the top level, in
+// kinetic.project.json is lossless: keys this version does not know, at the top level, in
 // robot, in each robot.mechanisms[] entry, and in controller, are kept as enumerable properties of the parsed objects (so
 // the editors' spreads carry them) and written back after the known keys, in their original order.  The Java mirror
 // is AutoJson.extras / putExtras.  Files without unknown keys serialize exactly as before.
@@ -253,7 +265,7 @@ const MECHANISM_BASE_KEYS = MECHANISM_KEYS.slice(0, 4);
 /** The known mechanism keys of m: kinetic counts only when it is an object (Java: Mechanism.kinetic is a map). */
 const mechanismKeys = (m: object): readonly string[] => (isObj((m as Obj).kinetic) ? MECHANISM_KEYS : MECHANISM_BASE_KEYS);
 const CONTROLLER_KEYS = ['translation', 'rotation', 'feedforward'] as const;
-/** namedCommands.<name> keys (PRACTICE-MATCH-SPEC §4.11, AUTO-BUILDER-SPEC §1); every level keeps its unknown keys. */
+/** namedCommands.<name> keys; every level keeps its unknown keys. */
 const NAMED_KEYS = ['previewSeconds', 'description', 'pieces', 'scores', 'mechanismGoal'] as const;
 const PIECES_KEYS = ['in', 'out', 'element'] as const;
 const SCORES_KEYS = ['achievement', 'target'] as const;
@@ -407,7 +419,7 @@ function parsePathObj(o: Obj, fileName: string | undefined, warnings: string[]):
 // ------------------------------------------------------------------------------------------------ imported paths
 
 /**
- * Where an imported path came from (item 11 plan C2), kept as `source` in the .kpath (the robot's reader skips it).
+ * Where an imported path came from, kept as `source` in the .kpath (the robot's reader skips it).
  * `sampled: true` marks a read-only sampled path (a Choreo trajectory's samples as locked waypoints): the editor
  * refuses edits to it and offers "Make editable (re-fit)".
  */
@@ -504,7 +516,7 @@ function parseRobot(v: unknown, warnings: string[]): KRobotConfig {
 }
 
 // ------------------------------------------------------------------------------------------------ PRACTICE keys
-// TypeScript only (PRACTICE-MATCH-SPEC §4.11 and §4.14, AUTO-BUILDER-SPEC §1): the robot never reads them, so a bad value
+// TypeScript only: the robot never reads them, so a bad value
 // never fails the file.  It is dropped with a warning that names it, and every other key is kept.
 
 /** A whole number of game pieces, 0 or more. */
@@ -1029,7 +1041,7 @@ function canonicalNamedCommands(named: Record<string, KNamedCommandInfo>): Recor
   return out;
 }
 
-/** robot.provenance with only the vocabulary's tags (AUTO-BUILDER-SPEC, MECHANISM-TOOLS-SPEC §3.8); others are dropped. */
+/** robot.provenance with only the vocabulary's tags; others are dropped. */
 function provenanceOf(prov: object): Record<string, Provenance> {
   const out: Record<string, Provenance> = {};
   for (const [k, v] of Object.entries(prov)) if (isProvenance(v)) define(out, k, v);

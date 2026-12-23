@@ -283,7 +283,7 @@ and `POST` only for the Kinetic app's own origins (the installed app, or a page 
 
 The dashboard can act as gamepad 1 or 2 of the active OpMode (keyboard or a gamepad on the laptop). The state is copied
 into `gamepad1`/`gamepad2` about 50 times per second while enabled. If no update arrives for 500 ms (laptop asleep,
-Wi-Fi lost, or app closed), injection stops and that gamepad is zeroed once. A real Driver Station gamepad that changes
+Wi-Fi lost, or app closed), injection stops and that gamepad is zeroed once (when the OpMode is just changing, as soon as the next one has it). A real Driver Station gamepad that changes
 state overwrites the injected one.
 
 **Gamepad monitor.** The other way around, the app's Controllers page can read the real `gamepad1` and `gamepad2` of the
@@ -307,6 +307,7 @@ robot/sim/run-sim.sh                        # macOS / Linux
 robot\sim\run-sim.ps1 --port 5810 --source C:\path\to\TeamCode\src\main
 robot\sim\run-sim.ps1 --demo-gamepad          # moving demo input for the Controllers page
 robot\sim\run-sim.ps1 --port-busy             # 5810 answers 404, so the simulator starts on 5812
+robot\sim\run-sim.ps1 --local-only            # only this computer can connect (the desktop app's button uses it)
 robot\sim\run-sim.ps1 --coexist ftcDashboard,panels,nextFtc   # report these tools in hello.coexist
 robot\sim\run-sim.ps1 --profile drive        # a mecanum drive with the "Kinetic Drive Tuning" OpMode
 robot\sim\run-sim.ps1 --hubs 4 --faults all   # four hubs, every robot health fault on

@@ -1,4 +1,4 @@
-// Unit tests for the Drive Tuning page shell (item 7 plan S11a; app/src/pages/drivetuning/pageState.ts): step state and
+// Unit tests for the Drive Tuning page shell (app/src/pages/drivetuning/pageState.ts): step state and
 // lock reasons, the robot gate (competition mode first, replay, not connected, no library, waiting for the robot's hello,
 // a library without tuning tests, the Drive Tuning OpMode missing, another OpMode, starting, not running, and ready), the §5.8 start gate (battery,
 // prerequisites, Space card, full power), the session acknowledgments, and the leave-the-page rule.  Text checks of the
@@ -244,6 +244,11 @@ test('battery: blocks below 12.0 V, warns below 12.5 V, unknown is a note', () =
   assert.equal(batteryNote(12.58).text, 'Battery 12.58 V: OK for tests (below 12.6 V for a match).');
   assert.equal(batteryNote(12.58).level, 'ok');
   assert.equal(batteryNote(12.6).text, 'Battery 12.6 V: good.');
+  // The word of the battery badge everywhere else (useBatteryStatus), with the start limit as its own sentence.
+  assert.deepEqual(batteryNote(12.98, 'load'), { level: 'ok', text: 'Battery 13.0 V: under load. Tests need at least 12.0 V.' });
+  assert.equal(batteryNote(12.3, 'load').text, 'Battery 12.3 V: under load. Results are more repeatable above 12.5 V.');
+  assert.equal(batteryNote(12.62, 'warn').text, 'Battery 12.6 V: getting low.', 'inside the hysteresis, like the badge');
+  assert.equal(batteryNote(11.4, 'load').level, 'block', 'the start limit counts under load too');
   assert.equal(batteryNote(undefined).level, 'unknown');
   assert.equal(batteryNote(Number.NaN).level, 'unknown');
 });

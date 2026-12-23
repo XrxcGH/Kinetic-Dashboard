@@ -1,4 +1,4 @@
-// The 3D field's meshes and lights (ROBOT3D-SPEC §3; item 8 plan S10, C6, C15). Built from `fieldModel.ts`'s primitive
+// The 3D field's meshes and lights. Built from `fieldModel.ts`'s primitive
 // list (Kinetic's own field data), never from the official field CAD (§3c): tiles with their seams, the perimeter (rails
 // and polycarbonate), the HIVE, its cells, the sticker plates, the AprilTags, the floor tape, and the flower pipes.
 //
@@ -7,7 +7,7 @@
 // - Colors and lights read the app theme (lib/theme.ts tokens; the alliance colors are the --route-red and --route-blue
 //   tokens of field/routeDraw.ts, which reach 3:1 on the field surfaces in both themes). `setColors(fieldColors())`
 //   recolors in place on a theme change (`watchFieldColors`); nothing is rebuilt.
-// - AprilTags are a square with a black border and the id number (C15), not a detectable pattern, kept upright.
+// - AprilTags are a square with a black border and the id number, not a detectable pattern, kept upright.
 // - HIVE cells are see-through volumes with solid alliance-colored edges: the data give each cell's axis-aligned bounds
 //   (the real cell is tilted 30 degrees), and the sticker plates and tags sit inside those bounds, so they show through.
 // - Alliance is never color alone: every mesh carries its primitive id, part, and alliance in `userData` for labels.
@@ -182,7 +182,7 @@ export function buildFieldMesh(scene: Field3dScene, opts: FieldMeshOptions = {})
   field.matrixAutoUpdate = false;
   field.matrix.fromArray(frameToWorldMatrix(scene.frame, scene.size));
   root.add(field);
-  // QB-G43: the season's field components move these primitives by their ids (first child, so it runs before them)
+  // The season's field components move these primitives by their ids (first child, so it runs before them)
   addFieldComponentsDriver({
     root: field,
     rootToPedro: frameToPedroMatrix(scene.frame, scene.size),
@@ -480,7 +480,7 @@ function plateMesh(p: Plate3d, mat: MeshStandardMaterial): Mesh {
 }
 
 /**
- * A tag (C15): a square on the sticker's face, a little in front of it, with a white margin, a black border, and the id.
+ * A tag: a square on the sticker's face, a little in front of it, with a white margin, a black border, and the id.
  * The texture is kept upright (its top toward +z) whichever way the sticker's width axis runs, so the number reads.
  */
 function tagMesh(p: Tag3d, stickerThickness: number): Mesh {

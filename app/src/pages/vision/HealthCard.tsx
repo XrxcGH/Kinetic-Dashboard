@@ -1,8 +1,8 @@
-// The Vision page's Health card (VISION-TOOLS-SPEC §4.5; item 7c plan S17, correction C4): for each camera and each
+// The Vision page's Health card (correction C4): for each camera and each
 // vision name, the capture age (role visionCaptureAge), the frame rate (role fps), dropped frames, the image size
 // ("<name>/imageW" and "imageH"), and hints: USB (YUY2 above about 640 x 360 on a shared hub, MJPEG below about
 // 432 x 240) for webcams, and exposure and gain.  Hints, never verdicts: Kinetic cannot see the camera's format or
-// settings (the bench check of these hints is held, item 7c S2).  No topic carries dropped frames today (KineticVision
+// settings (the bench check of these hints is held).  No topic carries dropped frames today (KineticVision
 // has no such leaf), so that reading says "Not reported".
 // navigate('vision', { focus: 'health' }) (the Link and power card's "Open vision health") scrolls to this card and
 // focuses it.  It reads topics only: no robot request.

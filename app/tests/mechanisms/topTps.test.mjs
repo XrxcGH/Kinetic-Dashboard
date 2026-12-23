@@ -1,4 +1,4 @@
-// The solo stall rule's top speed (SOLO-TESTING-SPEC §5 Phase C; the library's MechanismTests.topTps): a mechanism test
+// The solo stall rule's top speed (the library's MechanismTests.topTps): a mechanism test
 // whose physics.motor is a catalog motor sends limits.topTps, the motor's free speed in encoder ticks/s at the encoder
 // motor (free RPM / 60 × counts per output-shaft turn, the same product the robot computes for physics.motorOther), so a
 // robot configuration without a motor type is not refused.  A typed motor and an unknown or missing motor send none, and

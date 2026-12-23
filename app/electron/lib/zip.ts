@@ -27,6 +27,7 @@ export function readZip(buf: Buffer): ZipEntry[] {
     if (buf.readUInt32LE(p) !== 0x02014b50) throw new Error('Corrupt zip central directory');
     const flags = buf.readUInt16LE(p + 8);
     const method = buf.readUInt16LE(p + 10);
+    const crc = buf.readUInt32LE(p + 16);
     const csize = buf.readUInt32LE(p + 20);
     const usize = buf.readUInt32LE(p + 24);
     const nlen = buf.readUInt16LE(p + 28);
@@ -45,9 +46,15 @@ export function readZip(buf: Buffer): ZipEntry[] {
         if (buf.readUInt32LE(local) !== 0x04034b50) throw new Error(`Corrupt zip local header (${name})`);
         const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
         const data = buf.subarray(start, start + csize);
-        if (method === 0) return Buffer.from(data);
-        if (method === 8) return zlib.inflateRawSync(data);
-        throw new Error(`Unsupported zip compression method ${method} (${name})`);
+        if (method !== 0 && method !== 8) throw new Error(`Unsupported zip compression method ${method} (${name})`);
+        let out: Buffer | null = null;
+        try {
+          out = method === 0 ? Buffer.from(data) : zlib.inflateRawSync(data);
+        } catch {
+          /* damaged: the error below names the file */
+        }
+        if (!out || out.length !== usize || zlib.crc32(out) !== crc) throw new Error(`${name} is damaged in the zip`);
+        return out;
       },
     });
   }

@@ -1,5 +1,5 @@
 // Item 8 S20 (Camera check): field/3d/cameraCheck.ts against the shared fixture tests/fixtures/camera/predicted-txty.json
-// (the simulator's tx/ty convention, C5), the plan's acceptance (with a camera point set to the simulator's camera
+// (the simulator's tx/ty convention), the plan's acceptance (with a camera point set to the simulator's camera
 // constants, predicted and published tx and ty agree within 0.5 degrees at the red start pose), frustum culling, the rolled-180
 // sign, the role-first topic lookup, the reasons when nothing can be compared, and the hint wording. Plus the wiring:
 // the one panels.ts line, the gated audit states, and the panel's own stylesheet. Synthetic topics and values only.

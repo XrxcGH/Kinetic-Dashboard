@@ -28,8 +28,8 @@ import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 
 /**
- * The simulator's Device Tester checks and servo setup (MECHANISM-TOOLS-SPEC §4.8 (d), (e), (g); plan item 7a S4),
- * mirroring {@code KineticDeviceTester} (7a L5): the sign check flags each mechanism fault, the pair nudge stops on
+ * The simulator's Device Tester checks and servo setup ((e), (g)),
+ * mirroring {@code KineticDeviceTester}: the sign check flags each mechanism fault, the pair nudge stops on
  * divergence, the result topics are empty while a check runs and after an interruption, the servo clamp, the PWM range
  * put back at the OpMode stop, the refusals while a trip is latched, and the limits of {@code DEVICE_TESTER_CHECKS}.
  * The whole simulator steps with {@code --profile mechanisms} (the built-in motor fallback, no catalog file); the

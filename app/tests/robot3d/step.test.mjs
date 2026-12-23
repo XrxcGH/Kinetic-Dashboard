@@ -1,4 +1,4 @@
-// Unit tests for the STEP and IGES reader (item 8 S9): shared/cad/formats/step.ts with the real occt-import-js from
+// Unit tests for the STEP and IGES reader: shared/cad/formats/step.ts with the real occt-import-js from
 // node_modules (the generated box of tests/robot3d/fixtures/boxStep.mjs: a 4 x 3 x 2 in box colored #2a6fd6) and with
 // hand-made occt results (part names from the assembly tree, colors from the B-rep faces, unique names, IGES).
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

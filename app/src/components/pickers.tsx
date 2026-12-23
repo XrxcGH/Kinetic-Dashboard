@@ -4,6 +4,8 @@ import type { TopicInfo, TunableField } from '@shared/protocol';
 import { useRobot } from '../robot/store';
 import { useTopicNames } from '../robot/discover';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
+import { parseDecimal } from '../lib/num';
+import { NumberBox } from './NumberBox';
 import './panelKit.css';
 
 /** Text input with suggestions from the robot's topic list (any name may be typed, even one the robot has not sent yet). */
@@ -175,23 +177,22 @@ export function NumberInput({
   const [text, setText] = useState<string | null>(null);
   const commit = () => {
     if (text == null) return;
-    const v = parseFloat(text);
+    const v = parseDecimal(text);
     setText(null);
     if (Number.isFinite(v)) onChange(min != null || max != null ? Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v)) : v);
   };
   return (
-    <input
+    <NumberBox
       className={className ?? 'input mono'}
-      type="number"
-      value={text ?? (Number.isFinite(value) ? String(value) : '')}
-      step={step ?? 'any'}
+      text={text ?? (Number.isFinite(value) ? String(value) : '')}
+      onText={setText}
+      step={step}
       min={min}
       max={max}
       disabled={disabled}
       title={title}
       aria-label={ariaLabel ?? title}
       style={{ width: width ?? 96 }}
-      onChange={(e) => setText(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') commit();

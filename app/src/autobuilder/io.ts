@@ -14,12 +14,14 @@
 //   "leave?" prompt without main-process support).
 import {
   AUTO_PROJECT_FILE,
+  autoFileHash,
   AUTO_TOPICS,
   HTTP_ENDPOINTS,
   type KAuto,
   type KPath,
   type KProject,
   type RobotAutoDeleteResult,
+  type RobotAutoFile,
   type RobotAutoList,
   type RobotAutoPutResult,
 } from '@shared/protocol';
@@ -29,14 +31,14 @@ import { parseMotorCatalog } from '@shared/motorCatalog';
 import { askChoice, askConfirm, askText } from '../components/Modal';
 import { notify } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
-import { isElectron, native } from '../lib/ipc';
+import { ipcErrorText, isElectron, native } from '../lib/ipc';
 import { baseName, joinPath } from '../lib/paths';
 import { osWord } from '../lib/platform';
-import { listText } from '../lib/text';
+import { listText, plural } from '../lib/text';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../robot/store';
 import { autoIssues, pathIssues } from './derived';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_COMMANDS, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from './examples';
-import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, projectUnsaved, type LoadedText } from './ioCore';
+import { autosUsingPath, compareWithRobot, copyName, draftKeeperAction, filesForSend, freshProject, parseImported, parseLoaded, projectUnsaved, withoutSecondNames, type LoadedText } from './ioCore';
 import {
   detectImportKind,
   IMPORT_ACCEPT,
@@ -51,10 +53,13 @@ import {
   type ImportPlan,
   type ImportSource,
 } from './interop/index';
-import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sanitizeName, serializeDoc, serializeProject } from './model';
+import { askSend } from './SendDialog';
+import { capitalsProblem, capped, nameOf, reviewSend, sameMeaning, sendStoppedText, type SendFile, type SendReview } from './sendCheck';
+import { isValidName, parseDocText, parseProjectText, parseRelPath, relPathFor, sameButCapitals, sanitizeName, serializeDoc, serializeProject } from './model';
 import {
   allPaths,
   fileKey,
+  nameTakenBy,
   parseFileKey,
   uniqueName,
   useAutoBuilder,
@@ -91,7 +96,7 @@ export function hasUnsavedWork(s: AutoBuilderState): boolean {
   return hasUnsavedProject(s);
 }
 
-const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const errText = ipcErrorText;
 
 // ------------------------------------------------------------------------------------------------ names and text
 
@@ -136,7 +141,10 @@ async function robotFetch(rel: string | null, init?: RequestInit): Promise<Respo
   const timer = window.setTimeout(() => ctrl.abort(), ROBOT_TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(robotHttpUrl(path), { ...init, cache: 'no-store', signal: ctrl.signal });
+    const r = await fetch(robotHttpUrl(path), { ...init, cache: 'no-store', signal: ctrl.signal });
+    // The body is read here, so the time limit also covers a link that drops halfway.
+    const body = await r.arrayBuffer();
+    res = new Response(body.byteLength ? body : null, r); // a 204 refuses any body, also an empty one
   } catch {
     throw new Error(`Could not reach the robot at ${robotAddress()}`);
   } finally {
@@ -162,21 +170,41 @@ export async function robotList(): Promise<RobotAutoList> {
   const r = await robotFetch(null);
   const v = (await r.json()) as RobotAutoList;
   if (!v || !Array.isArray(v.files)) throw new Error('The robot sent an unexpected file list');
-  return v;
+  return { ...v, files: withoutSecondNames(v.files) };
 }
 
+/** The robot's JSON answer, or `done` when it answered with no body (204). */
+async function answerOr<T>(r: Response, done: T): Promise<T> {
+  const text = await r.text();
+  return text ? (JSON.parse(text) as T) : done;
+}
+
+/**
+ * Versions of the files that were open here or sent from here this session.  When the robot still has one of them, a
+ * difference is the user's own edit, not someone else's work.
+ */
+const seenVersions = new Set<string>();
+const versionKey = (rel: string, hash: string) => `${hash} ${rel}`;
+useAutoBuilder.subscribe((s, prev) => {
+  if (s.savedHashes === prev.savedHashes) return;
+  for (const [k, hash] of Object.entries(s.savedHashes)) seenVersions.add(versionKey(relOf(k as HistoryKey), hash));
+});
+
 export async function robotRead(rel: string): Promise<string> {
-  return (await robotFetch(rel)).text();
+  const text = await (await robotFetch(rel)).text();
+  seenVersions.add(versionKey(rel, autoFileHash(text)));
+  return text;
 }
 
 export async function robotWrite(rel: string, text: string): Promise<RobotAutoPutResult> {
   const r = await robotFetch(rel, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text });
-  return (await r.json()) as RobotAutoPutResult;
+  seenVersions.add(versionKey(rel, autoFileHash(text)));
+  return answerOr<RobotAutoPutResult>(r, { ok: true, path: rel, size: text.length, mtime: 0, hash: autoFileHash(text) });
 }
 
 export async function robotDelete(rel: string): Promise<RobotAutoDeleteResult> {
   const r = await robotFetch(rel, { method: 'DELETE' });
-  return (await r.json()) as RobotAutoDeleteResult;
+  return answerOr<RobotAutoDeleteResult>(r, { ok: true, path: rel, deleted: true, apkCopy: false });
 }
 
 // ------------------------------------------------------------------------------------------------ backends
@@ -187,6 +215,8 @@ interface Backend {
   /** Returns the hash of the stored bytes. */
   write(rel: string, text: string): Promise<string>;
   remove(rel: string): Promise<void>;
+  /** Changes a name by its capitals alone in one step; missing = the location cannot. */
+  rename?(from: string, to: string): Promise<string>;
 }
 
 function backendFor(loc: StorageLocation): Backend | null {
@@ -197,6 +227,7 @@ function backendFor(loc: StorageLocation): Backend | null {
       read: (rel) => native.autos.read(root, rel),
       write: async (rel, text) => (await native.autos.write(root, rel, text)).hash,
       remove: (rel) => native.autos.remove(root, rel),
+      rename: async (from, to) => (await native.autos.rename(root, from, to)).hash,
     };
   }
   if (loc.kind === 'robot') {
@@ -205,6 +236,11 @@ function backendFor(loc: StorageLocation): Backend | null {
       read: robotRead,
       write: async (rel, text) => (await robotWrite(rel, text)).hash,
       remove: async (rel) => {
+        // The robot's storage ignores capitals, so this delete would take the other file.
+        const { files } = await robotList();
+        const me = files.find((f) => f.path === rel);
+        const other = files.find((f) => f.sdcard && sameButCapitals(f.path, rel));
+        if (other && (!me || (me.apk && !other.apk))) throw new Error(`The robot has “${nameOf(other.path)}”, which differs from “${nameOf(rel)}” only by capitals. Open the robot’s files again`);
         const r = await robotDelete(rel);
         if (r.apkCopy) notify(`${rel} is also built into the robot app, so that copy stays until the next deploy.`, 'info');
       },
@@ -440,18 +476,34 @@ async function writeKeys(backend: Backend, keys: HistoryKey[]): Promise<number> 
   return n;
 }
 
-/** Saves every unsaved file (the project first) to the open location.  Returns false on failure or cancel. */
+/**
+ * Before a save writes to the robot: asks when it would replace a copy that was never open here, or change an auto the
+ * user cannot know about.  `opened` = the robot's own files are being edited (their other open autos are no surprise).
+ * On the robot the project file goes last, as in a send.  Returns the keys to write, or null when canceled.
+ */
+async function keysForSave(loc: StorageLocation, keys: HistoryKey[], opened: boolean): Promise<HistoryKey[] | null> {
+  if (loc.kind !== 'robot' || !keys.length) return keys;
+  const rank = (k: HistoryKey) => (k === 'project' ? 2 : k.startsWith('auto:') ? 1 : 0);
+  const ordered = [...keys].sort((a, b) => rank(a) - rank(b));
+  const files = ordered.map((k) => ({ rel: relOf(k), text: textOf(k) ?? '' }));
+  return (await confirmSend('', files, opened ? 'save-opened' : 'save')) && ordered;
+}
+
+/** Saves every unsaved file (the project first in a folder) to the open location.  Returns false on failure or cancel. */
 export async function saveAll(): Promise<boolean> {
   let loc = st().location;
   if (loc.kind === 'none') {
     const chosen = await chooseSaveLocation();
     if (!chosen) return false;
     loc = chosen;
+  }
+  const keys = await keysForSave(loc, dirtyKeys(), st().location.kind === 'robot');
+  if (!keys) return false;
+  if (st().location.kind === 'none') {
     st().setLocation(loc);
     rememberLocation(loc);
   }
   const backend = backendFor(loc)!;
-  const keys = dirtyKeys();
   if (!keys.length) {
     notify('Everything is saved.', 'info', { timeoutMs: 2500 });
     return true;
@@ -473,7 +525,9 @@ export async function saveOne(key: FileKey): Promise<boolean> {
   if (st().projectEntry.dirty) keys.push('project');
   if (st().files[key]?.dirty) keys.push(key);
   if (!keys.length) return true;
-  const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backend, keys));
+  const ordered = await keysForSave(st().location, keys, true);
+  if (!ordered) return false;
+  const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backend, ordered));
   return n !== null;
 }
 
@@ -489,6 +543,9 @@ export async function saveProject(opts: { quiet?: boolean } = {}): Promise<boole
     const chosen = await chooseSaveLocation();
     if (!chosen) return false;
     loc = chosen;
+  }
+  if (st().projectEntry.dirty && !(await keysForSave(loc, ['project'], st().location.kind === 'robot'))) return false;
+  if (st().location.kind === 'none') {
     st().setLocation(loc);
     rememberLocation(loc);
   }
@@ -527,8 +584,16 @@ export async function refreshRobot(opts: { quiet?: boolean } = {}): Promise<Robo
     return list;
   }
   const keys: HistoryKey[] = ['project', ...(Object.keys(s.files) as FileKey[])];
+  const robotHash = new Map(list.files.map((f) => [f.path, f.hash]));
   const { sync } = compareWithRobot(
-    keys.map((k) => ({ rel: relOf(k), hash: s.savedHashes[k] ?? null })),
+    keys.map((k) => {
+      // Kinetic sends its own formatting, so the robot's copy may match that and not the bytes in the folder; a file that
+      // was never saved has only its current text.
+      const text = (k === 'project' ? s.projectEntry.savedJson : s.files[k]?.savedJson) ?? textOf(k);
+      const hash = text === null ? null : autoFileHash(text);
+      const rel = relOf(k);
+      return { rel, hash: hash !== null && robotHash.get(rel) === hash ? hash : (s.savedHashes[k] ?? null) };
+    }),
     list,
   );
   const map: Partial<Record<HistoryKey, RobotSync>> = {};
@@ -590,6 +655,8 @@ export async function takeRobotCopy(key: HistoryKey): Promise<boolean> {
 
 /** Conflict action: sends this file as it is now (saving it first when the location is a folder). */
 export async function sendThisCopy(key: HistoryKey): Promise<boolean> {
+  const current = textOf(key);
+  if (current === null || !(await confirmSend('', [{ rel: relOf(key), text: current }]))) return false;
   if (key !== 'project' && st().location.kind === 'project' && st().files[key]?.dirty) if (!(await saveOne(key))) return false;
   if (key === 'project' && st().location.kind === 'project' && st().projectEntry.dirty) {
     const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(st().location)!, ['project']));
@@ -611,6 +678,11 @@ export async function getFromRobot(rel: string): Promise<boolean> {
   if (!m) return false;
   const kind: FileKind = m[1] === 'paths' ? 'path' : 'auto';
   const name = m[2];
+  const other = nameTakenBy(st(), kind, name, name);
+  if (other) {
+    notify(`This project already has “${other}”, which differs from “${name}” only by capitals. Rename one of them first.`, 'err');
+    return false;
+  }
   const r = await withBusy('Reading the robot copy…', `Could not get ${rel}`, async () => {
     const raw = await robotRead(rel);
     const p = parseDocText(kind, raw, name);
@@ -624,6 +696,84 @@ export async function getFromRobot(rel: string): Promise<boolean> {
 }
 
 // ------------------------------------------------------------------------------------------------ send to robot
+
+/** 'save-opened' = a save while the robot's own files are open here; 'save' = any other save to the robot. */
+type WriteKind = 'send' | 'save' | 'save-opened';
+
+/**
+ * What sending these files would change on the robot (null = nothing to ask).  `stamp` is the robot's file list; when it
+ * is still `answered`, the user already answered for exactly these files.
+ */
+async function checkRobot(
+  name: string,
+  sending: SendFile[],
+  kind: WriteKind,
+  answered: string | null,
+): Promise<{ review: SendReview | null; stamp: string; files: RobotAutoFile[]; problem?: string }> {
+  const { files } = await robotList();
+  const problem = capitalsProblem(sending.map((f) => f.rel), files);
+  if (problem) return { review: null, stamp: '', files, problem };
+  const stamp = JSON.stringify([robotAddress(), files.map((f) => [f.path, f.hash])]);
+  if (stamp === answered) return { review: null, stamp, files };
+  // Every file is as it was opened here: the save holds only the user's own edits.
+  if (kind === 'save-opened' && files.every((f) => seenVersions.has(versionKey(f.path, f.hash)))) return { review: null, stamp, files };
+  const hashes = new Map(files.map((f) => [f.path, f.hash]));
+  const robotTexts: Record<string, string> = {};
+  // A handful at a time, as in openLocation.
+  const read = async (rels: string[]) => {
+    for (let i = 0; i < rels.length; i += 6)
+      await Promise.all(rels.slice(i, i + 6).map(async (rel) => void (robotTexts[rel] = await (await robotFetch(rel)).text())));
+  };
+  await read(sending.filter((f) => hashes.has(f.rel) && hashes.get(f.rel) !== autoFileHash(f.text)).map((f) => f.rel));
+  if (Object.entries(robotTexts).every(([rel, text]) => sameMeaning(rel, text, sending.find((f) => f.rel === rel)!.text))) return { review: null, stamp, files };
+  // Something changes: which autos it reaches depends on the robot's other files.
+  const sent = new Set(sending.map((f) => f.rel));
+  await read([...hashes.keys()].filter((rel) => !sent.has(rel)));
+  const seen = (rel: string, text: string) => seenVersions.has(versionKey(rel, autoFileHash(text)));
+  const isOpen = kind === 'save-opened' ? (rel: string) => seenVersions.has(versionKey(rel, hashes.get(rel) ?? '')) : undefined;
+  return { review: reviewSend({ name, sending, robotRels: [...hashes.keys()], robotTexts, seen, isOpen }), stamp, files };
+}
+
+/**
+ * Asks before a send changes anything the user did not choose to change.  Returns whether the robot keeps its own
+ * project file, or null when the user canceled.  The robot is checked again after an answer, in case it changed.
+ */
+async function confirmSend(name: string, sending: SendFile[], kind: WriteKind = 'send'): Promise<{ keepProject: boolean } | null> {
+  let answered: string | null = null;
+  let keepProject = false;
+  const save = kind !== 'send';
+  for (;;) {
+    let check: Awaited<ReturnType<typeof checkRobot>>;
+    st().setBusy('Checking the robot…');
+    try {
+      check = await checkRobot(name, sending, kind, answered);
+    } catch (e) {
+      st().setBusy(null);
+      const retry = await askConfirm({
+        title: 'Could not check the robot',
+        message: `${errText(e)}. Kinetic reads the robot's files first, so it does not change other autos without asking. Nothing was ${save ? 'saved' : 'sent'}.`,
+        okLabel: 'Try again',
+      });
+      if (!retry) return null;
+      continue;
+    } finally {
+      st().setBusy(null);
+    }
+    if (check.problem) {
+      notify(check.problem, 'err', { title: save ? 'Nothing was saved' : 'Nothing was sent', keep: true });
+      return null;
+    }
+    if (!check.review) {
+      // The robot is the open location after a save: what the user just agreed to is not asked about on the next one.
+      if (save && check.stamp === answered) for (const f of check.files) seenVersions.add(versionKey(f.path, f.hash));
+      return { keepProject: keepProject && check.stamp === answered };
+    }
+    const pick = await askSend(check.review, save);
+    if (pick === null) return null;
+    keepProject = pick === 'keep';
+    answered = check.stamp;
+  }
+}
 
 /** Sends the open file and everything it needs (project file, the auto's paths), warning first about problems. */
 export async function sendActiveToRobot(): Promise<boolean> {
@@ -658,8 +808,20 @@ export async function sendActiveToRobot(): Promise<boolean> {
     });
     if (!ok) return false;
   }
+  // The paths first, then the auto, and the project file last: if the link drops partway, the robot's other autos still
+  // have the project file they were made with.
+  let files = rels
+    .map((rel) => ({ rel, key: relToKey(rel) }))
+    .flatMap(({ rel, key: k }) => {
+      const text = k && textOf(k);
+      return k && text ? [{ rel, key: k, text }] : [];
+    })
+    .reverse();
+  const answer = await confirmSend(e.name, files);
+  if (!answer) return false;
+  if (answer.keepProject) files = files.filter((f) => f.key !== 'project');
   // Save the files being sent first when the location is a folder (folder and robot stay the same).
-  const keys: HistoryKey[] = rels.map((rel) => relToKey(rel)).filter((k): k is HistoryKey => k !== null);
+  const keys = files.map((f) => f.key);
   if (s.location.kind === 'project') {
     const unsaved = keys.filter((k) => (k === 'project' ? st().projectEntry.dirty : st().files[k]?.dirty));
     if (unsaved.length) {
@@ -667,17 +829,23 @@ export async function sendActiveToRobot(): Promise<boolean> {
       if (n === null) return false;
     }
   }
-  const sent = await withBusy('Sending to the robot…', 'Could not send to the robot', async () => {
-    for (const k of keys) {
-      const text = textOf(k);
-      if (text === null) continue;
-      const r = await robotWrite(relOf(k), text);
-      if (st().location.kind === 'robot') st().markSaved(k, text, r.hash);
+  let sent = 0;
+  st().setBusy('Sending to the robot…');
+  try {
+    for (const f of files) {
+      const r = await robotWrite(f.rel, f.text);
+      sent++;
+      if (st().location.kind === 'robot') st().markSaved(f.key, f.text, r.hash);
     }
-    return keys.length;
-  });
-  if (sent === null) return false;
-  notify(`Sent ${e.name} to the robot (${sent} files). It loads the next time the auto starts.`, 'ok');
+  } catch (err) {
+    const all = files.map((f) => f.rel);
+    notify(sendStoppedText(errText(err), all.slice(0, sent), all.slice(sent)), 'err', { title: `Could not finish sending ${e.name}`, keep: true });
+    void refreshRobot({ quiet: true });
+    return false;
+  } finally {
+    st().setBusy(null);
+  }
+  notify(`Sent ${e.name} to the robot (${plural(sent, 'file')}).${answer.keepProject ? ' The robot kept its own project file.' : ''} It loads the next time the auto starts.`, 'ok');
   await refreshRobot({ quiet: true });
   return true;
 }
@@ -693,7 +861,8 @@ const nameError = (kind: FileKind, current: string | null) => (v: string) => {
   const n = v.trim();
   if (!n) return 'Type a name';
   if (!isValidName(n)) return 'Use letters, digits, spaces, underscores, periods, and hyphens (up to 64 characters), starting with a letter or digit and not ending with a period';
-  if (n !== current && st().files[fileKey(kind, n)]) return `A ${kind} with this name already exists`;
+  const other = nameTakenBy(st(), kind, n, current);
+  if (other) return other === n ? `A ${kind} with this name already exists` : `“${other}” already exists, and the names differ only by capitals`;
   return null;
 };
 
@@ -714,10 +883,116 @@ export async function newFile(kind: FileKind, folder?: string | null): Promise<F
 export function duplicateFile(key: FileKey): FileKey | null {
   const e = st().files[key];
   if (!e) return null;
-  const name = copyName(e.name, (n) => !!st().files[fileKey(e.kind, n)] || !isValidName(n));
+  const name = copyName(e.name, (n) => !!nameTakenBy(st(), e.kind, n) || !isValidName(n));
   const k = st().duplicate(key, name);
   if (k) notify(`Duplicated as ${name}.`, 'ok', { timeoutMs: 2500 });
   return k;
+}
+
+/** The robot's own copies, before a rename or delete there: which files it has, and which autos use the path `name`. */
+async function robotUses(kind: FileKind, name: string): Promise<{ has: (rel: string) => boolean; asOpened: (rel: string) => boolean; users: string[] } | null> {
+  return withBusy('Checking the robot…', 'Could not check the robot, so nothing changed', async () => {
+    const hashes = new Map((await robotList()).files.map((f) => [f.path, f.hash]));
+    const autos: { name: string; doc: KAuto }[] = [];
+    if (kind === 'path')
+      for (const rel of hashes.keys()) {
+        const at = parseRelPath(rel);
+        if (!at || at === 'project' || at.kind !== 'auto') continue;
+        const r = parseDocText('auto', await (await robotFetch(rel)).text(), at.name);
+        if (r.ok) autos.push({ name: at.name, doc: r.value as KAuto });
+      }
+    return {
+      has: (rel) => [...hashes.keys()].some((r) => r !== relPathFor(kind, name) && r.toLowerCase() === rel.toLowerCase()),
+      asOpened: (rel) => !hashes.has(rel) || seenVersions.has(versionKey(rel, hashes.get(rel)!)),
+      users: autosUsingPath(autos, name),
+    };
+  });
+}
+
+/** Writes a file and reads it back; throws when the location does not hold exactly this text. */
+async function writeChecked(backend: Backend, rel: string, text: string): Promise<string> {
+  const hash = await backend.write(rel, text);
+  if ((await backend.read(rel)) !== text) throw new Error(`${rel} was not stored as it was written`);
+  return hash;
+}
+
+/**
+ * Renames a stored file; `here` renames it in the editor and returns its new key.  At every moment the location holds a
+ * full copy.  An error says what is there.
+ */
+async function renameStored(backend: Backend, e: DocEntry, newName: string, cleanAutos: string[], here: () => FileKey): Promise<void> {
+  const from = relPathFor(e.kind, e.name);
+  const rel = relPathFor(e.kind, newName);
+  const textAs = (name: string) => serializeDoc(e.kind, { ...e.doc, name });
+  const text = textAs(newName);
+  let left = '';
+  const discard = async (name: string) => {
+    const at = relPathFor(e.kind, name);
+    await backend.remove(at).catch(async () => {
+      const rels = await backend.list().catch(() => null);
+      if (!rels || rels.includes(at)) left = `A copy named “${name}” may still be there`;
+    });
+  };
+  /** A new file next to the old one; one that did not arrive whole is removed again. */
+  const writeBeside = async (name: string) => {
+    try {
+      return await writeChecked(backend, relPathFor(e.kind, name), textAs(name));
+    } catch (err) {
+      await discard(name);
+      throw err;
+    }
+  };
+  const saveAutos = () => writeKeys(backend, cleanAutos.map((a) => fileKey('auto', a)).filter((k) => st().files[k]?.dirty));
+  try {
+    const rels = await backend.list();
+    const has = (r: string) => rels.find((x) => x !== from && x.toLowerCase() === r.toLowerCase());
+    const other = has(rel);
+    if (other) throw new Error(`“${nameOf(other)}” is already there. Choose another name`);
+
+    if (!sameButCapitals(from, rel)) {
+      const hash = await writeBeside(newName);
+      st().markSaved(here(), text, hash);
+      left = `“${newName}” is saved, and “${e.name}” is still there too`;
+      await saveAutos();
+      // Last, so a rename that stops partway leaves no auto without its path.
+      await backend.remove(from);
+      return;
+    }
+
+    if (backend.rename) {
+      const hash = await backend.rename(from, rel);
+      const to = here();
+      // The renamed file still has its old text.
+      st().markSaved(to, e.savedJson ?? '', hash);
+      left = `The file is named “${newName}” now, but its new text is not saved. Save to try again`;
+      st().markSaved(to, text, await writeChecked(backend, rel, text));
+    } else {
+      // The robot cannot rename, and one of the two names may replace the other: go through a third one.
+      const before = await backend.read(from);
+      const copy = copyName(newName, (n) => !!nameTakenBy(st(), e.kind, n) || !isValidName(n) || !!has(relPathFor(e.kind, n)));
+      await writeBeside(copy);
+      try {
+        await backend.remove(from);
+      } catch (err) {
+        if ((await backend.read(from).catch(() => null)) === before) await discard(copy);
+        else {
+          here();
+          left = `“${newName}” is not saved. A full copy is on the robot as “${copy}”`;
+        }
+        throw err;
+      }
+      const to = here();
+      left = `“${newName}” is not saved. A full copy is on the robot as “${copy}”. Save to try again`;
+      st().markSaved(to, text, await writeChecked(backend, rel, text));
+      left = '';
+      await discard(copy);
+      if (left) notify(`${left}. You can delete it.`, 'warn');
+    }
+    left = `“${newName}” is saved, but not every auto that uses it. Save to try again`;
+    await saveAutos();
+  } catch (err) {
+    throw new Error(left ? `${errText(err).replace(/\.$/, '')}. ${left}` : errText(err));
+  }
 }
 
 export async function renameFile(key: FileKey): Promise<FileKey | null> {
@@ -735,22 +1010,39 @@ export async function renameFile(key: FileKey): Promise<FileKey | null> {
           .filter((a) => a.kind === 'auto' && !a.dirty && !!s.savedHashes[fileKey('auto', a.name)])
           .map((a) => a.name)
       : [];
-  const to = st().renameFile(key, newName);
-  if (!to) {
-    notify(`Could not rename: ${newName} is taken.`, 'err');
-    return null;
+  if (wasStored && s.location.kind === 'robot') {
+    const robot = await robotUses(e.kind, e.name);
+    if (!robot) return null;
+    if (robot.has(relPathFor(e.kind, newName))) {
+      notify(`The robot already has ${e.kind === 'path' ? 'a path' : 'an auto'} named ${newName}. Choose another name.`, 'err');
+      return null;
+    }
+    const newer = [relOf(key), ...cleanAutos.map((a) => relPathFor('auto', a))].filter((rel) => !robot.asOpened(rel));
+    if (newer.length) {
+      notify(`${listText(newer)} changed on the robot since you opened ${newer.length === 1 ? 'it' : 'them'}. Open the robot's files again, then rename.`, 'err');
+      return null;
+    }
+    const left = robot.users.filter((a) => !cleanAutos.includes(a));
+    if (left.length) {
+      const one = left.length === 1;
+      const ok = await askConfirm({
+        title: `Rename ${e.name} on the robot?`,
+        message: `On the robot, ${capped(left.map((a) => `“${a}”`))} still ${one ? 'uses' : 'use'} the old name, and would stop working until you save ${one ? 'it' : 'them'} with the new one.`,
+        okLabel: 'Rename anyway',
+        danger: true,
+        focusCancel: true,
+      });
+      if (!ok) return null;
+    }
   }
-  const backend = backendFor(st().location);
-  if (backend && wasStored) {
-    await withBusy('Renaming…', 'Could not rename the stored file', async () => {
-      const text = textOf(to)!;
-      st().markSaved(to, text, await backend.write(relOf(to), text));
-      await backend.remove(relPathFor(e.kind, e.name));
-      const changed = cleanAutos.map((a) => fileKey('auto', a)).filter((k) => st().files[k]?.dirty);
-      await writeKeys(backend, changed);
-      return true;
-    });
-  }
+  let to: FileKey | null = null;
+  const here = () => {
+    to = st().renameFile(key, newName);
+    if (!to) throw new Error(`${newName} is taken`);
+    return to;
+  };
+  const backend = backendFor(s.location);
+  await withBusy('Renaming…', `Could not finish renaming ${e.name}`, async () => (backend && wasStored ? renameStored(backend, st().files[key] ?? e, newName, cleanAutos, here) : void here()));
   return to;
 }
 
@@ -758,13 +1050,18 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
   const s = st();
   const e = s.files[key];
   if (!e) return false;
-  const users = e.kind === 'path' ? autosUsingPath((Object.values(s.files) as DocEntry[]).filter((a) => a.kind === 'auto').map((a) => ({ name: a.name, doc: a.doc as KAuto })), e.name) : [];
+  const open = e.kind === 'path' ? autosUsingPath((Object.values(s.files) as DocEntry[]).filter((a) => a.kind === 'auto').map((a) => ({ name: a.name, doc: a.doc as KAuto })), e.name) : [];
   const stored = !!s.savedHashes[key];
+  const onRobot = stored && s.location.kind === 'robot';
+  const robot = onRobot ? await robotUses(e.kind, e.name) : null;
+  if (onRobot && !robot) return false;
+  const users = [...new Set([...open, ...(robot?.users ?? [])])].sort((a, b) => a.localeCompare(b));
+  const newer = robot && !robot.asOpened(relOf(key)) ? 'The robot’s copy changed since you opened it. ' : '';
   const where =
     !stored ? 'It was never saved, so it cannot be restored.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : `The file goes to the ${osWord('trash')}, where you can restore it.`;
   const ok = await askConfirm({
     title: `Delete ${e.name}?`,
-    message: `${users.length ? `Used by ${listText(users)}: ${users.length === 1 ? 'that auto' : 'those autos'} will show a missing path. ` : ''}${where}`,
+    message: `${users.length ? `Used by ${listText(users)}: ${users.length === 1 ? 'that auto' : 'those autos'} will show a missing path. ` : ''}${newer}${where}`,
     okLabel: 'Delete',
     danger: true,
   });
@@ -840,7 +1137,7 @@ export function closeImport(): void {
 /** What the import dialog's files become with these field options (nothing is applied). */
 export function importPlan(sources: readonly ImportSource[], choice: ImportFieldChoice): ImportPlan {
   const s = st();
-  return planPathPlannerImport(sources, choice, { project: s.project, taken: (kind, name) => !!s.files[fileKey(kind, name)] });
+  return planPathPlannerImport(sources, choice, { project: s.project, taken: (kind, name) => !!nameTakenBy(s, kind, name), hasPath: (name) => !!s.files[fileKey('path', name)] });
 }
 
 /**
@@ -875,7 +1172,7 @@ export function applyImport(sources: readonly ImportSource[], choice: ImportFiel
  * Imports the picked files: Kinetic files (.kpath, .kauto, kinetic.project.json) one by one as before; PathPlanner
  * files (.path, .auto, settings.json, navgrid.json) and Choreo files (.chor, .traj) together through the import dialog,
  * which asks how the source field sits on the project's (and how Choreo trajectories come in) and shows what each file
- * becomes before anything changes (INTEROP-SPEC §6.7).  A PathPlanner auto with choreoAuto: true needs its .traj files
+ * becomes before anything changes.  A PathPlanner auto with choreoAuto: true needs its .traj files
  * in the same import.
  */
 export async function importFile(): Promise<void> {
@@ -1114,7 +1411,10 @@ function restoreDrafts(d: Drafts): void {
     if (st().files[key]) {
       if (f.kind === 'path') st().editPath(f.name, () => r.value as KPath, { replace: true });
       else st().editAuto(f.name, () => r.value as KAuto);
-    } else st().addFile({ kind: f.kind, name: f.name, doc: r.value, savedJson: null, origin: 'new' });
+    } else {
+      const name = nameTakenBy(st(), f.kind, f.name, f.name) ? uniqueName(st(), f.kind, f.name) : f.name;
+      st().addFile({ kind: f.kind, name, doc: r.value, savedJson: null, origin: 'new' });
+    }
     restored++;
   }
   clearDrafts();

@@ -1,4 +1,4 @@
-// The Wheel vectors widget's pure part (DRIVE-TUNING-SPEC §5.1, item 10 S48): which topics hold the commanded and the
+// The Wheel vectors widget's pure part: which topics hold the commanded and the
 // measured wheel values, each wheel's vector, the chassis resultant, the scaling rules, and the reversed-wheel hint.
 //   Topics: the KineticDrive leaves by ROLE (API-DESIGN §6.8): role wheelPower = commanded, role wheelVelocity =
 //   measured, one topic per meta.wheel in one meta.group, read with mecanumTopics.ts's helpers (the Mecanum card's
@@ -9,7 +9,7 @@
 //   Frame: robot-relative, x forward, y to the left, turn counterclockwise positive (the KineticDrive chassis frame).
 // Pure: runtime imports are relative and .ts-suffixed, so node tests can load this file; WheelVectorsWidget.tsx imports it.
 import { roleMetaOf, type TopicInfo } from '../../../shared/protocol.ts';
-import { builtInWheelTopics, hwWheelTopics, mecanumRoleTopics, WHEELS, type Wheel, type WheelSource } from './mecanumTopics.ts';
+import { builtInWheelTopics, hwSides, hwWheelTopics, mecanumRoleTopics, WHEELS, type Wheel, type WheelSource } from './mecanumTopics.ts';
 
 type TopicMap = Record<string, TopicInfo>;
 
@@ -44,7 +44,7 @@ export function wheelName(id: WheelId): string {
 
 export interface WheelVectorTopics {
   kind: DriveKind;
-  /** 'role' = the KineticDrive leaves; 'monitor' = the hardware monitor's HW/ topics (mecanum only). */
+  /** 'role' = the KineticDrive leaves; 'monitor' = the hardware monitor's HW/ topics. */
   via: 'role' | 'monitor';
   /** The drive group the topics came from (meta.group), when they have one. */
   group: string | undefined;
@@ -79,7 +79,7 @@ function roleWheels(found: RoleFound): { kind: DriveKind; ids: Partial<Record<Wh
  * The drive's commanded and measured wheel topics.  By role first: the commanded drive (wheelPower) as the Mecanum card
  * finds it, then the measured one (wheelVelocity) from the same group and kind (any group only when that group sends
  * none); a robot that sends only one of the two roles gets the other side empty.  With neither role, the hardware
- * monitor's topics for the four mecanum wheels (`hwNames` are the published HW/ names, `hwGroups` maps each motor to
+ * monitor's topics for the four mecanum wheels, or for a left and right pair (hwSides) (`hwNames` are the published HW/ names, `hwGroups` maps each motor to
  * its published properties); only topics the robot publishes are kept.  null = nothing found either way.
  */
 export function wheelVectorTopics(
@@ -109,7 +109,16 @@ export function wheelVectorTopics(
   };
   const commanded = fromHw('power');
   const measured = fromHw('velocity');
-  if (!Object.keys(commanded).length && !Object.keys(measured).length) return null;
+  if (!Object.keys(commanded).length && !Object.keys(measured).length) {
+    const sides = hwSides(hwGroups);
+    if (!sides) return null;
+    const pair = (source: WheelSource): Partial<Record<WheelId, string>> => {
+      const out: Partial<Record<WheelId, string>> = {};
+      for (const [id, dev] of [['l', sides.left], ['r', sides.right]] as const) if (hwGroups.get(dev)?.includes(source)) out[id] = `HW/${dev}/${source}`;
+      return out;
+    };
+    return { kind: 'tank', via: 'monitor', group: undefined, commanded: pair('power'), measured: pair('velocity') };
+  }
   return { kind: 'mecanum', via: 'monitor', group: undefined, commanded, measured };
 }
 

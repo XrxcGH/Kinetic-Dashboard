@@ -1,4 +1,4 @@
-// Xbox-style geometry (CONTROLLERS-SPEC section 3.2): offset sticks (left stick high, right stick low), D-pad low left,
+// Xbox-style geometry: offset sticks (left stick high, right stick low), D-pad low left,
 // face buttons high right.  Used by the Xbox, Xbox 360, and Xbox One / Series variants (names differ only).  An original,
 // simplified silhouette: no logos and no brand colors.
 import type { FamilyGeom } from './shapes.ts';

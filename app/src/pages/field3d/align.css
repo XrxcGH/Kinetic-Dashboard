@@ -1,4 +1,4 @@
-/* 3D Field page, Align and save panel (item 8 plan S16; AlignStep.tsx and PartsPanel.tsx). Theme tokens only, so both
+/* 3D Field page, Align and save panel (AlignStep.tsx and PartsPanel.tsx). Theme tokens only, so both
    modes and custom theme colors follow; choices and long paths wrap (never clipped) in the 272 px side column and full
    width under the view. States are an icon and words; color is never the only sign. */
 .al {

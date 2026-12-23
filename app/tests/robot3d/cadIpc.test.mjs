@@ -1,4 +1,4 @@
-// Tests for the cad IPC (item 8 S9): electron/ipc/cad.ts builds the eleven cad channels of shared/ipc.ts (none left in
+// Tests for the cad IPC: electron/ipc/cad.ts builds the eleven cad channels of shared/ipc.ts (none left in
 // electron/ipc/pending.ts), electron/ipc/index.ts spreads its handlers before the pending stubs, every job goes to a
 // utility process with progress through broadcast and no file bytes in the main process, and the path rules
 // (electron/cad/cadCache.ts checkImportFile and checkExportFolder) hold against a temp folder. cad.ts imports electron,

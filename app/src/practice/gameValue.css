@@ -1,4 +1,4 @@
-/* Game value card (practice/GameValueCard.tsx; PRACTICE-MATCH-SPEC 4.13).  Theme tokens only, so Ink and Paper both
+/* Game value card (practice/GameValueCard.tsx).  Theme tokens only, so Ink and Paper both
    follow; every state has an icon and words, never color alone; everything wraps instead of clipping, down to a narrow
    side column (the Practice page) and up to 4K.  Nothing here animates.
    Rhythm: the layout audit reads the rows of the whole card as one list, so every gap between groups stays in 8-12 px

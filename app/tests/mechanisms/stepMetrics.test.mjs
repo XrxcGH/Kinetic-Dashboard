@@ -1,4 +1,4 @@
-// Step metrics (plan item 10 S28; MECHANISM-TOOLS-SPEC §4.6.2): the new optional StepStats fields (10-to-90% rise time,
+// Step metrics: the new optional StepStats fields (10-to-90% rise time,
 // dead time, peak time, settling time to 2% and 5%, ITAE, and the per-cycle table for repeated steps) against analytic
 // first-order (with dead time) and second-order (underdamped) responses, with the existing fields keeping their meaning.
 // Run: npm test
@@ -10,7 +10,10 @@ import {
   findSteps,
   stepCycles,
   stepMetrics,
+  knownAt,
+  plotTimes,
 } from '../../src/tuning/stepResponse.ts';
+import { clearHistory, endValues, getSeries, pushSample } from '../../src/robot/history.ts';
 
 const DT = 0.001;
 
@@ -162,4 +165,38 @@ test('repeated steps get a per-cycle table, oldest first, each window ending at 
   // a lookback that holds only the last step has no table
   const last = computeStepStats(sp, meas, { bandFrac: 0.05, bandFloor: 10, minStep: 50, lookbackS: 1, now: 5.5 });
   assert.equal(last.cycles, undefined);
+});
+
+test('a flywheel running in reverse: a dip is a loss of speed, for a negative target too', () => {
+  const run = (dir) => {
+    const t = Array.from({ length: 60 }, (_, i) => i * 0.05);
+    const v = t.map((x) => dir * (x > 2 && x < 2.3 ? 600 : 800));
+    return computeStepStats({ t: [0], v: [dir * 800] }, { t, v }, { bandFrac: 0.05, bandFloor: 10, minStep: 50, lookbackS: 10, now: 3 });
+  };
+  const back = run(-1);
+  const forward = run(1);
+  assert.equal(forward.dips, 1);
+  assert.equal(back.dips, 1);
+  assert.equal(Math.round(back.dipPct), 25);
+  assert.deepEqual([back.dipPct, back.dipRecovery], [forward.dipPct, forward.dipRecovery]);
+});
+
+// ------------------------------------------------------------------------------------------------ the response graph
+
+test('the response graph draws a held value level, its change as a step, and nothing across a lost link', () => {
+  clearHistory();
+  for (const [t, v] of [[10, 0], [15, 100], [15.02, 200]]) pushSample('m', t, v);
+  pushSample('other', 16, 1);
+  endValues();
+  pushSample('m', 20, 200);
+  const s = getSeries('m');
+  const drawn = plotTimes(s, 8, 21).map((t) => [t, knownAt(s, t)]);
+  assert.deepEqual(drawn, [[10, 0], [15 - 0.001, 0], [15, 100], [15.02, 200], [16, 200], [16 + 0.001, NaN], [20, 200], [21, 200]]);
+  assert.deepEqual(s.v, [0, 100, 200, 200], 'no sample was added for the statistics');
+});
+
+test('the response graph thins a fast signal and adds nothing to it', () => {
+  clearHistory();
+  for (let i = 0; i < 6000; i++) pushSample('m', i * 0.02, i);
+  assert.equal(plotTimes(getSeries('m'), 0, 119.98).length, 1501);
 });

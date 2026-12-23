@@ -1,11 +1,11 @@
-// Mechanisms wizard, step 2 (MECHANISM-TOOLS-SPEC §4.1, §4.2.1, §3.9; item 7a plan A3b): the devices a mechanism uses.
+// Mechanisms wizard, step 2: the devices a mechanism uses.
 // Motors (or continuous-rotation servos for a roller) with the one whose encoder measures it and any followers, a limit
 // switch for position types, the servo for servo positions, an optional feed device for a flywheel, and the motor model
 // from the catalog ("Other (type values)" keeps typed numbers, tagged typed).  Names come from the robot's live
 // configuration when it is connected (any name can still be typed); a device another mechanism already uses is warned,
 // never refused.  Directions are only a starting point here: the Check step confirms them on the robot.  A servo may
-// have position feedback (an analog-feedback servo, item 11 S46): its feedback wire's analog input is named here.  In a
-// project made from the Kinetic starter template (item 9 S17c), the map's `hardware` names for a matching section
+// have position feedback (an analog-feedback servo): its feedback wire's analog input is named here.  In a
+// project made from the Kinetic starter template, the map's `hardware` names for a matching section
 // (`Lift.left`, `Lift.limit`, ...) are offered for the fields still empty, in one undoable edit.
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import catalogJson from '@shared/motorCatalog.json';
@@ -23,7 +23,9 @@ import type { Issue } from '../../mechanisms/validate';
 import { templateDevices } from '../../mechanisms/templateWriter';
 import { useTemplateProject } from '../../lib/useTemplateProject';
 import { listText } from '../../lib/text';
+import { parseDecimal } from '../../lib/num';
 import { Icon } from '../../components/icons';
+import { NumberBox } from '../../components/NumberBox';
 
 /** The robot's configured devices by kind (null when not connected). */
 export interface LiveDevices {
@@ -410,7 +412,7 @@ function OptionalNumber({
       else if (value != null) onChange(null);
       return;
     }
-    const n = Number(t);
+    const n = parseDecimal(t);
     if (!Number.isFinite(n) || (min != null && n < min) || (positive && n <= 0)) {
       setText(shown);
       return;
@@ -422,14 +424,12 @@ function OptionalNumber({
       <span>
         {label} {suffix}
       </span>
-      <input
+      <NumberBox
         className="input small mono"
-        type="number"
-        inputMode="decimal"
         min={min}
-        step={step ?? 'any'}
-        value={text}
-        onChange={(e) => setText(e.target.value)}
+        step={step}
+        text={text}
+        onText={setText}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();

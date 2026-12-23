@@ -1,4 +1,4 @@
-// The shot table model (plan item 10 S35; MECHANISM-TOOLS-SPEC §4.7.4): extra output columns interpolated like
+// The shot table model: extra output columns interpolated like
 // velocityAt, per-row battery volts and evidence from the shot log (practice/shotStats.ts), the setup tag and stale rows,
 // the advisory linear and quadratic fits with residuals and leave-one-out error, the battery-spread warning (threshold
 // stated), and the InterpLUT export that keeps every lookup strictly inside the first and last rows. The model is

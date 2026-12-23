@@ -1,4 +1,4 @@
-// The CAD import cache (Robot 3D, item 8 S9): every imported model's raw mesh, so a second import of the same file and
+// The CAD import cache (Robot 3D): every imported model's raw mesh, so a second import of the same file and
 // every reprocess (a new quality) skip the slow read. Node only (no electron import): the utility process
 // (cadWorker.ts) writes entries, electron/ipc/cad.ts lists and clears them, and `node --test` loads it directly.
 //

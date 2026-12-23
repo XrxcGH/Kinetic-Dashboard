@@ -1,17 +1,17 @@
-// POI export (item 8 plan S22; ROBOT3D-SPEC §2 "Export"): the CAD-measured points of interest used in team code, three
+// POI export (ROBOT3D-SPEC §2 "Export"): the CAD-measured points of interest used in team code, three
 // ways. The 3D Field page's Export points section (pages/field3d/PoiExportDialog.tsx) shows each one in a dialog with a
 // preview first; this file is the pure part.
 //
 // 1. Copy as Java (`poisJava`): one class of constants, UPPER_SNAKE names made from each point's name (unique, valid
 //    Java identifiers), X/Y/Z in inches and yaw/pitch/roll in degrees, and HFOV/VFOV for cameras. Numbers use fixed
-//    decimals and no locale formatting, so a desktop test can read them (QB-G27). Each point's comment names
+//    decimals and no locale formatting, so a desktop test can read them. Each point's comment names
 //    `KineticRobot.poi("<name>")`, the way to read the same values from robot3d.json at run time.
 // 2. Write to tunables (`matchTunables`): suggests which of the robot's numeric tunables takes which point axis, from
 //    the point's name (or its type word) and an axis keyword in the field's name: FORWARD or X, LEFT or Y, HEIGHT, UP,
 //    or Z, YAW, PITCH, and ROLL; RIGHT, BACK, and DOWN are the same axes negated. Units come from the field's metadata,
 //    else from a unit word in its name (IN, MM, CM, M, DEG, RAD), else inches or degrees, marked as assumed. Nothing is
 //    picked for the person: the page shows each suggestion as a row they tick. `hints` is the seam for the template
-//    map (kinetic.template.json targets that carry `poi`, TEMPLATE-SPEC C2; item 9 S17c `templateTunableHints`): a
+//    map (kinetic.template.json targets that carry `poi`; `templateTunableHints`): a
 //    hint names the field and the point and wins over the name rules for that field, and its rows come first.
 // 3. Auto Builder mechanism points (`planMechanismPoints`, `applyMechanismPoints`): C10, frame-center point = POI +
 //    trackingOffset and heading = POI yaw. Height, pitch, and roll are dropped. A point updates the mechanism of the
@@ -21,7 +21,7 @@
 // A point on an articulated component (`Poi.component`) exports its offset at the component's zero (ROBOT3D-SPEC §2
 // KineticRobot.poi caveat, QB-G5); `COMPONENT_NOTE` says so in each preview.
 //
-// Layer rule (item 8 plan risk 7, C11): pure and node-importable. It imports nothing from autobuilder/ or pages/; only
+// Layer rule: pure and node-importable. It imports nothing from autobuilder/ or pages/; only
 // type imports from protocol.ts, and the shared robot3d modules at run time.
 import type { KMechanism, TunableField, TunableGroup } from '../../../shared/protocol.ts';
 import { POI_TYPE_LABEL, type Poi, type PoiType } from '../../../shared/robot3d.ts';
@@ -446,7 +446,7 @@ function sameField(t: TemplatePoiTarget, f: TunableTarget): boolean {
 }
 
 /**
- * The template seam of `matchTunables` (item 9 S17c): one hint per robot tunable that a map entry with `poi` names, for
+ * The template seam of `matchTunables`: one hint per robot tunable that a map entry with `poi` names, for
  * that point by name, with the entry's units when they are a length or an angle.  The axis and sign still come from
  * the field's name (CAMERA_RIGHT_IN is Y, negated), so a hint never guesses one.  Fields no entry names get none.
  */
@@ -546,7 +546,7 @@ export interface MechanismPointRow {
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * The preview: one row per point, its frame-center point (C10: POI + trackingOffset, heading = POI yaw; 4 decimals), and
+ * The preview: one row per point, its frame-center point (POI + trackingOffset, heading = POI yaw; 4 decimals), and
  * the mechanism of the same name (case-insensitive; the first when two share it), if any.
  */
 export function planMechanismPoints(pois: readonly Poi[], mechanisms: readonly Pick<KMechanism, 'name' | 'xIn' | 'yIn' | 'headingDeg'>[], trackingOffset: TrackingOffset): MechanismPointRow[] {

@@ -1,4 +1,4 @@
-// The 3D Field page's Objects list (item 8 plan S26): app/src/field/3d/objectStore.ts and objectTypes.ts. The list kept
+// The 3D Field page's Objects list: app/src/field/3d/objectStore.ts and objectTypes.ts. The list kept
 // on this computer and read back, add (and a topic of the wrong shape refused with the type's reason), reorder both
 // ways, the eye, delete, Clear all, unknown saved entries dropped, the type check of each topic shape, the topics that
 // fit a type, and the label ink in both themes (shared/colorMath.ts). Also the page wiring of amendment W18-e: one
@@ -336,8 +336,9 @@ test('the page: one panels.ts line last, one r3-objects block in Field3dView.tsx
   assert.match(panel, /aria-label=\{`Delete \$\{e\.label\}`\}/);
   assert.match(panel, /aria-label=\{`Show \$\{e\.label\}`\}/);
   assert.match(panel, /aria-expanded=\{helpOpen\}/);
-  // labels are DOM chips placed with labels.ts, the Placer, and readableInk (C14)
-  assert.match(panel, /import \{ Placer, readableInk \} from '\.\.\/\.\.\/field\/fieldView';/);
+  // labels are DOM chips placed with labels.ts, the Placer, and readableInk
+  assert.match(panel, /import \{ readableInk \} from '\.\.\/\.\.\/field\/fieldInk';/);
+  assert.match(panel, /import \{ Placer \} from '\.\.\/\.\.\/field\/placer';/);
   assert.match(panel, /layoutObjectLabels\(this\.list\.labels\(\)/);
   assert.doesNotMatch(panel + read('src/field/3d/objectObjects.ts'), /TextGeometry|CanvasTexture|Sprite\b/);
   // the store is kept through lib/storage.ts

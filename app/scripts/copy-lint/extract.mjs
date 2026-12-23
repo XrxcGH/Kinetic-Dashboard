@@ -1,4 +1,4 @@
-// Copy lint text extractors (item 6 S1): turn one source file into the user-visible text items the copy rules check.
+// Copy lint text extractors: turn one source file into the user-visible text items the copy rules check.
 //
 //   extractTs(path, source)        .ts, .tsx (also .js, .jsx, .mjs) in app/src, app/electron, app/shared
 //   extractJava(path, source)      .java in robot/src, robot/sim/src
@@ -21,12 +21,12 @@
 //           Java: the type names, then the field, method, or enum constant: `KineticDeviceTester.NO_CHANGE`,
 //             `KineticCore.rootPage`; a Javadoc item names the member it documents.
 //           Markdown, HTML: null.
-//   Lane 6-wire (S2) tags the twin constants of item 6 C8 by {file, symbol}: a symbol matches a constant NAME when it
+//   Lane 6-wire tags the twin constants of item 6 C8 by {file, symbol}: a symbol matches a constant NAME when it
 //   is NAME or starts with NAME + '.' (symbolMatches below).
 // Each item also carries a non-enumerable `segments` map, so positionAt(item, offset) turns a rule's column inside
 // item.text back into a source line and column (a Markdown paragraph or a Javadoc block spans several lines).
 //
-// What is visible text (item 6 plan §2.1; C2 lists the code that a raw grep confuses with copy):
+// What is visible text (C2 lists the code that a raw grep confuses with copy):
 //   TypeScript (ts.createSourceFile only: no program, no type check, so the whole repo extracts in well under 5 s)
 //     - JSX text, with the JSX whitespace rule; inline children (b, strong, em, a, span, ...) join their parent's text
 //       (with a space where an element starts or ends a line: React drops that line break, and the layout shows the
@@ -53,7 +53,7 @@
 //     space), format-only strings ('%.2f, %d'), MIME types, and code (CSS, JSON).
 //   Markdown: headings (ATX and setext), prose (one item per paragraph or list item), and table cells. Dropped: fenced
 //     code (also indented inside list items) and indented code, inline code and <code>, <kbd>, or <samp> (X), URLs (X),
-//     link targets (the link text stays), reference definitions, HTML tags, and HTML comments. Emphasis markers stay in the text (`**Settings > Network**`), so the rules can skip bold UI paths (C13).
+//     link targets (the link text stays), reference definitions, HTML tags, and HTML comments. Emphasis markers stay in the text (`**Settings > Network**`), so the rules can skip bold UI paths.
 //     Trailing spaces (a Markdown line break) are not part of the text.
 //   HTML: the <title>, the meta description, the title, alt, aria-label, and placeholder attributes, and body text
 //     outside <script>, <style>, <code>, and <pre>.

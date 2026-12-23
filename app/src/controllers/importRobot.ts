@@ -1,4 +1,4 @@
-// Labels declared by the robot with Kinetic.controls (CONTROLLERS-SPEC sections 3.4 and 6.2): find the controlMap
+// Labels declared by the robot with Kinetic.controls: find the controlMap
 // topics, turn a ControlMapValue into bindings, match a map to the running OpMode, build the merged view the page shows
 // (user > robot > guesses), and "Copy robot labels into this profile".  Pure: node --test loads it.
 import type { ControlMapValue, TopicInfo } from '@shared/protocol';

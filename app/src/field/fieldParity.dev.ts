@@ -1,4 +1,4 @@
-// Dev-only parity hook (CONTROLLERS-SPEC 8.3, task T9a).  Loaded only in dev builds (widgets/special/FieldWidget.tsx
+// Dev-only parity hook (task T9a).  Loaded only in dev builds (widgets/special/FieldWidget.tsx
 // imports it behind import.meta.env.DEV), it sets window.__kineticFieldParity(theme): draws one fixture scene (the
 // default field preset, an overlay, a path, and a planned route) at the same logical field size twice, through the
 // widget path (the document's colors, as FieldView builds them) and through the export path (exportPalette(theme), a
@@ -14,12 +14,12 @@ import { palette } from '../lib/canvas';
 import { exportPalette } from '../lib/exportPalette';
 import { cssVar, SERIES_COLORS, useTheme } from '../lib/theme';
 import { drawFieldScene, makeFramePlacer, sceneView, SMALL_FIELD, LABEL_FIELD, type FieldScene, type SceneColors } from './fieldScene';
-import type { PlacedBox } from './fieldView';
+import type { PlacedBox } from './placer';
 import { DEFAULT_FIELD_PRESET, fieldPreset } from './presets';
 import { routeColors } from './routeDraw';
 import { parseRoutePlan } from './routePlan';
 
-/** The logical size of both canvases: the route sheet's field panel (CONTROLLERS-SPEC 8.2). */
+/** The logical size of both canvases: the route sheet's field panel. */
 const SIZE = 1080;
 const H = -Math.PI / 2;
 

@@ -1,4 +1,4 @@
-// Unit tests for src/tuning/drive/push.ts (PUSH_FORWARD, PUSH_LATERAL, SPIN_OFFSETS, OTOS math, DRIVE-TUNING-SPEC §3.5),
+// Unit tests for src/tuning/drive/push.ts (PUSH_FORWARD, PUSH_LATERAL, SPIN_OFFSETS, OTOS math),
 // including the offset sign conventions with and without the axis swap. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

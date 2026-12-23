@@ -1,11 +1,11 @@
-// Run settings for tests and tunes (SOLO-TESTING-SPEC §2.10): the app setting `tests.run`, edited in the "Run options"
+// Run settings for tests and tunes: the app setting `tests.run`, edited in the "Run options"
 // panel on each test card (RunOptions.tsx), and the in-memory, per app session flags that are never stored:
-//   practiced   the person passed Practice stop once (§2.11); the gate for the first click-mode powered start
-//   hubInHand   the person confirmed "The Driver Hub is in my hand" once (Walk-up without the gamepad remote, §2.2)
-//   fullPower   the person allowed full power for mechanism runs above the test power cap once (§2.11)
+//   practiced   the person passed Practice stop once; the gate for the first click-mode powered start
+//   hubInHand   the person confirmed "The Driver Hub is in my hand" once (Walk-up without the gamepad remote)
+//   fullPower   the person allowed full power for mechanism runs above the test power cap once
 // normalizeRunSettings is pure; the hooks read the shared app settings store.
 // requireHold is the effective value everywhere a run reads it (getRunSettings, useRunSettings): the stored setting OR the
-// robot's Kinetic.tuning.requireHold(true) (hello.features.soloRun.requireHold, SOLO-TESTING-SPEC §5 Phase C).  The stored
+// robot's Kinetic.tuning.requireHold(true) (hello.features.soloRun.requireHold).  The stored
 // setting itself never changes because of the robot; Run options reads it through useStoredRunSettings.
 import { create } from 'zustand';
 import { peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';

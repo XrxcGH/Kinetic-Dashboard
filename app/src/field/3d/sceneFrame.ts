@@ -1,4 +1,4 @@
-// The 3D scene frame (ROBOT3D-SPEC §3, §3b; item 8 plan S10, C13): field coordinates (Pedro or FTC inches, z up) to
+// The 3D scene frame (§3b): field coordinates (Pedro or FTC inches, z up) to
 // three.js world coordinates and back.
 //
 // World (three.js): meters, +Y up, right-handed, origin at the field center on the tile top. The world is fixed to the
@@ -10,7 +10,7 @@
 // A Pedro heading h (radians, counter-clockwise seen from above, 0 = +x) is a world rotation of h about +Y, because a
 // rotation of h about +Y takes world +X to (cos h, 0, -sin h), the image of Pedro (cos h, sin h, 0).
 //
-// Frames (C13): 'pedro' and 'ftc' go through `field/routePlan.ts`'s helpers only (framePointToPedro, pedroPointToFrame,
+// Frames: 'pedro' and 'ftc' go through `field/routePlan.ts`'s helpers only (framePointToPedro, pedroPointToFrame,
 // frameHeadingToPedro, pedroHeadingToFrame, pedroVectorToFrame), so the 3D view honors the frame exactly like the 2D field.
 // The robot frame (POIs, `shared/robot3dFrames.ts`) is +X forward, +Y left, +Z up, inches, origin at the tracking point.
 //

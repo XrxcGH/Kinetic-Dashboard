@@ -1,4 +1,4 @@
-// Tests for the official field CAD import (item 8 S29, ROBOT3D-SPEC §3c, plan C9): FIRST's field CAD has no license, so
+// Tests for the official field CAD import: FIRST's field CAD has no license, so
 // Kinetic imports it on this computer only. electron/cad/officialField.ts: the cache file names, the refusal of a
 // destination inside a robot project or a repository, and the whole pipeline (a zip holding Kinetic's own STEP box
 // fixture, through the real worker function runCadJob in this process) into a temp app data folder. The CAD-to-Pedro map

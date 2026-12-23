@@ -1,4 +1,4 @@
-// PathPlanner export converters (INTEROP-SPEC §6.7 and Q6, item 11 S6): exportSettings, exportPath, and exportNavgrid
+// PathPlanner export converters: exportSettings, exportPath, and exportNavgrid
 // (keep-outs inflated by the robot radius); driveMotorType is always one of PathPlanner's 8 names, picked by free speed
 // and stall torque from app/shared/motorCatalog.json and reported "approximated"; an export loads back through the S2
 // importer within the stated tolerance.  Kinetic's own synthetic inputs only.  Run: npm test.
@@ -324,7 +324,7 @@ test('navgrid: turned-off, one-alliance, and autonomous-only areas are reported'
   assert.equal(none.json.nodeSizeMeters, 0.1, 'default cell size');
 });
 
-// ------------------------------------------------------------------------------------------------ export plan (S7)
+// ------------------------------------------------------------------------------------------------ export plan
 
 const ALL = { sourceFieldSizeIn: S, originCorner: 'redAudience', settings: true, paths: true, navgrid: true };
 const sampledPath = (name, project) => ({ ...newPath(name, project), source: { tool: 'choreo', file: `${name}.traj`, sampled: true } });
@@ -382,4 +382,12 @@ test('export plan: the choices pick the files; an empty project writes an open n
   const red = JSON.parse(planPathPlannerExport(project, [p], { ...ALL, settings: false, navgrid: false }, MOTORS).files[0].text);
   const blue = JSON.parse(planPathPlannerExport(project, [p], { ...ALL, settings: false, navgrid: false, originCorner: 'blueFar' }, MOTORS).files[0].text);
   assert.notDeepEqual(red.waypoints[0].anchor, blue.waypoints[0].anchor);
+});
+
+test('export plan: of two paths whose names differ only by capitals, one is written and the other says why', () => {
+  const project = defaultProject();
+  const plan = planPathPlannerExport(project, [newPath('Wave', project), newPath('wave', project)], { ...ALL, settings: false, navgrid: false }, MOTORS);
+  assert.equal(plan.files.filter((x) => x.text !== null).length, 1);
+  assert.match(plan.files.find((x) => x.text === null).error, /only by capitals/);
+  assert.equal(plan.summary, '1 path');
 });

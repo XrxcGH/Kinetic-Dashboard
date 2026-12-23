@@ -1,4 +1,4 @@
-// Replay bar range and zoom math (item 8 plan S28, ROBOT3D-SPEC §3b timeline row, plan C4): the visible window
+// Replay bar range and zoom math: the visible window
 // [t0, t1] inside the recording, zoom around a time with min and max spans, pan, follow the playhead (the live-lock),
 // a selected range from a drag (clamped, ordered, a minimum width), and the time <-> x mapping the bar draws with.
 // All times are milliseconds from the start of the recording, like ReplayInfo.positionMs.

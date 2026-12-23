@@ -1,4 +1,4 @@
-// REV Hardware Client, the renderer side (DIAGNOSTICS-SPEC §4.9; item 11 plan C7): the one launch-or-download helper
+// REV Hardware Client, the renderer side: the one launch-or-download helper
 // every "Update with REV Hardware Client 2" hand-off and the Integrations page's REV button use.  When the desktop app
 // finds a REV Hardware Client on this laptop (tools.detect), it starts it through tools.openRevHardwareClient;
 // otherwise (none installed, or the browser build) it opens REV's download page.  Kinetic never bundles, installs, or

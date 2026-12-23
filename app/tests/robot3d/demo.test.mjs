@@ -1,4 +1,4 @@
-// The Kinetic demo robot (item 8 S8): app/scripts/make-demo-robot.mjs and its generated files, src/assets/robot3d/
+// The Kinetic demo robot: app/scripts/make-demo-robot.mjs and its generated files, src/assets/robot3d/
 // demo-robot.glb and demo-robot3d.json, with their copies in tests/fixtures/robot3d/.
 // Checks: the GLB parses through shared/cad/formats/gltf.ts and the sidecar through shared/robot3d.ts with no errors,
 // the parts match, the triangle count is inside the Medium budget, every POI sits inside the model's bounding box, the

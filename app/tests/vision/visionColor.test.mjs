@@ -1,4 +1,4 @@
-// The color tuner's pure math (item 7c S30, VISION-TOOLS-SPEC V23): src/lib/visionColor.ts.  RGB to HSV on OpenCV's
+// The color tuner's pure math: src/lib/visionColor.ts.  RGB to HSV on OpenCV's
 // 8-bit scale (hue 0 to 180) on hand values, red's hue wrap, RGB to YCrCb (OpenCV's formula), bounds from picked colors
 // with a margin, the mask inside a region, opening and closing on a small mask, the region-of-interest round trips
 // (Rect pixels and unity-center), and the tunable helpers.  Synthetic values only.

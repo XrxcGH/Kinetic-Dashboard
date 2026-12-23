@@ -1,8 +1,7 @@
 // Mecanum drive widget (a robot outline with four wheel arrows sized by power, a bold chassis arrow, and a flag on a
 // wheel that disagrees; its wheels are found by role first, mecanumTopics.ts; a two-sided drive is drawn like the Wheel
 // vectors card), the odometry widget (pose readout,
-// distance traveled and moved since Zero here, speed: "push 48 in, read about 48"), and the Robot speed dial
-// (DEFAULT-TABS-SPEC §6.6).
+// distance traveled and moved since Zero here, speed: "push 48 in, read about 48"), and the Robot speed dial.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { findTopicByRole, roleMetaOf, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
@@ -23,7 +22,7 @@ import { listText } from '../../lib/text';
 import { Icon, InlineState, Stat } from '../../components/panelKit';
 import { askConfirm } from '../../components/Modal';
 import { ZERO_HERE_CONFIRM } from './fieldToolbar';
-import { builtInWheelTopics, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
+import { builtInWheelTopics, hwSides, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
 import { dialPrecision, growRange, type GrowingRange } from './MechanismWidgets';
 import { WheelVectorsView } from './WheelVectorsWidget';
 import '../../components/panelKit.css';
@@ -37,6 +36,8 @@ export interface MecanumConfig {
   fr: string;
   bl: string;
   br: string;
+  /** The drive type the user chose for four wheels: the robot does not send it.  'other' = tank or swerve. */
+  drive?: 'auto' | 'mecanum' | 'other';
 }
 
 export const MECANUM_DEFAULTS: MecanumConfig = { source: 'power', ...builtInWheelTopics('power') };
@@ -56,12 +57,12 @@ interface WheelTopics {
   present: Record<Wheel, boolean>;
   motors: string[];
   hwCount: number;
-  /** The robot sends a two-sided (left and right) drive by role: the card draws it as Wheel vectors. */
+  /** A two-sided (left and right) drive, by role or by motor names: the card draws it as Wheel vectors. */
   twoSided: boolean;
 }
 
 /**
- * The four wheel topics to read (DEFAULT-TABS-SPEC §6.9).  While all four keys are on the built-in names, the drive the
+ * The four wheel topics to read.  While all four keys are on the built-in names, the drive the
  * robot sends by role (wheelPower or wheelVelocity, by meta.wheel, in the first drive group) wins.  Only when that
  * finds nothing does a wheel still on the built-in name that the robot does not publish read the hardware monitor's
  * HW/<motor>/<power|velocity> topic whose motor name means that wheel (one match only).
@@ -83,7 +84,7 @@ function useWheelTopics(config: MecanumConfig): WheelTopics {
   const named: Record<Wheel, string> = { fl: config.fl, fr: config.fr, bl: config.bl, br: config.br };
   const topics = byRole?.kind === 'twoSided' ? named : hwWheelTopics(named, config.source, hw, groups);
   const present = { fl: hw.includes(topics.fl), fr: hw.includes(topics.fr), bl: hw.includes(topics.bl), br: hw.includes(topics.br) };
-  return { topics, present, motors, hwCount: hw.length, twoSided: byRole?.kind === 'twoSided' };
+  return { topics, present, motors, hwCount: hw.length, twoSided: byRole?.kind === 'twoSided' || (auto && !!hwSides(groups)) };
 }
 
 // expected sign of each wheel for each motion (standard mecanum, X roller pattern)
@@ -104,14 +105,15 @@ export function analyzeMecanum(p: Record<Wheel, number>) {
   const flags: Partial<Record<Wheel, string>> = {};
   const others = mags.forward + mags.strafe + mags.turn - mags[dominant];
   // only judge a clean single motion (e.g. "drive straight forward"), where every wheel should agree
-  if (maxAbs > 0.15 && mags[dominant] > 0.1 && others < mags[dominant] * 0.6) {
+  const judged = maxAbs > 0.15 && mags[dominant] > 0.1 && others < mags[dominant] * 0.6;
+  if (judged) {
     for (const w of WHEELS) {
       const expected = PATTERN[dominant][w] * Math.sign(comp);
       if (Math.abs(p[w]) < maxAbs * 0.25) flags[w] = 'barely turning';
       else if (Math.sign(p[w]) !== expected) flags[w] = 'turning the wrong way';
     }
   }
-  return { forward, strafe, turn, dominant, flags, maxAbs };
+  return { forward, strafe, turn, dominant, flags, maxAbs, judged };
 }
 
 // Drawing geometry (SVG user units; the picture scales with the card).
@@ -140,6 +142,7 @@ function describeMotion(a: ReturnType<typeof analyzeMecanum>): string {
 
 /** Content width (px) the three Forward, Strafe, and Turn tiles need side by side: each fits its caption and "-0.00". */
 const MECANUM_TILES_MIN_W = 224;
+const PICK_MOTORS = 'This card draws two or four drive motors. Name two like left_drive and right_drive, or pick four in the widget settings.';
 /** Content size (px) a two-sided drive's picture needs with its legend (about the Wheel vectors card's 4 x 4 minimum). */
 const TWO_SIDED_MIN = { w: 200, h: 168 };
 
@@ -175,10 +178,14 @@ export function MecanumView({
   if (wheels.twoSided && !known && roomForSides) return <WheelVectorsView width={width} height={height} />;
   const scaleTo = config.source === 'velocity' ? Math.max(1, ...WHEELS.map((w) => Math.abs(vals[w] ?? 0))) : 1;
   const p = Object.fromEntries(WHEELS.map((w) => [w, (vals[w] ?? 0) / scaleTo])) as Record<Wheel, number>;
+  // A tank or swerve drive: the wheels' values alone, since the mecanum sums and checks do not apply to it.
+  const plain = config.drive === 'other';
   const a = analyzeMecanum(p);
+  if (plain) a.flags = {};
   const flagged = WHEELS.filter((w) => a.flags[w]);
+  const assumed = config.drive !== 'mecanum';
 
-  const showTiles = (height == null || height >= 236) && (width == null || width >= MECANUM_TILES_MIN_W);
+  const showTiles = !plain && (height == null || height >= 236) && (width == null || width >= MECANUM_TILES_MIN_W);
   const showStatus = height == null || height >= 168;
   const pictureH = height == null ? 240 : height - (showTiles ? 64 : 0) - (showStatus ? 28 : 0);
   const showValues = pictureH >= 150;
@@ -188,11 +195,11 @@ export function MecanumView({
   const dx = clamp(a.strafe, -1, 1) * 36;
   const dy = -clamp(a.forward, -1, 1) * 58;
   const mag = Math.hypot(dx, dy);
-  const moving = known && mag > 3;
+  const moving = known && !plain && mag > 3;
   const ux = moving ? dx / mag : 0;
   const uy = moving ? dy / mag : -1;
   const headLen = Math.min(22, mag * 0.7);
-  const turning = known && Math.abs(a.turn) > 0.02;
+  const turning = known && !plain && Math.abs(a.turn) > 0.02;
   const sweep = clamp(a.turn, -1, 1) * 270;
   const sweepShown = Math.sign(sweep) * Math.max(24, Math.abs(sweep));
   const R = 31;
@@ -204,7 +211,7 @@ export function MecanumView({
   const ty = cw ? Math.cos(th) : -Math.cos(th);
 
   const label = known
-    ? `Mecanum drive, ${describeMotion(a)}. Wheels: ${WHEELS.map((w) => `${WHEEL_NAMES[w]} ${fx(vals[w], digits)}${a.flags[w] ? ` (${a.flags[w]})` : ''}`).join(', ')}.`
+    ? `${plain ? 'Four-wheel drive' : `Mecanum drive, ${describeMotion(a)}`}. Wheels: ${WHEELS.map((w) => `${WHEEL_NAMES[w]} ${fx(vals[w], digits)}${a.flags[w] ? ` (${a.flags[w]})` : ''}`).join(', ')}.`
     : 'Mecanum drive: no wheel data yet.';
 
   // Why there is no picture yet (drawn over the faint robot outline).
@@ -243,8 +250,8 @@ export function MecanumView({
           title="Choose the drive motors"
           hint={
             wheels.motors.length
-              ? `Motors on this robot: ${listText(wheels.motors.slice(0, 6))}${wheels.motors.length > 6 ? ', and more' : ''}. Pick the four drive motors in the widget settings.`
-              : 'The hardware monitor lists no motors yet. Pick the four drive motors in the widget settings.'
+              ? `Motors on this robot: ${listText(wheels.motors.slice(0, 6))}${wheels.motors.length > 6 ? ', and more' : ''}. ${PICK_MOTORS}`
+              : `The hardware monitor lists no motors yet. ${PICK_MOTORS}`
           }
           action={cardSettings ? { label: 'Choose motors', onClick: cardSettings, icon: 'gear' } : null}
         />
@@ -272,7 +279,7 @@ export function MecanumView({
             return (
               <g key={`w-${w}`}>
                 <rect className={`sp-mec-wheel ${bad ? 'bad' : ''}`} x={x - 17} y={y - 32} width={34} height={64} rx={10} />
-                {[0, 16, 32].map((k) => (
+                {!plain && [0, 16, 32].map((k) => (
                   <line key={k} className="sp-mec-roller" x1={x - 9 * r} y1={y - 24 + k} x2={x + 9 * r} y2={y - 8 + k} />
                 ))}
               </g>
@@ -292,7 +299,7 @@ export function MecanumView({
               <polygon className="sp-mec-chassis-arrow" style={{ strokeWidth: 3 }} points={headPoints(CX + dx + ux * 4, CY + dy + uy * 4, ux, uy, headLen + 4, Math.max(9, headLen * 0.72))} />
             </g>
           ) : (
-            known && <circle className="sp-mec-rest" cx={CX} cy={CY} r={6} />
+            known && !plain && <circle className="sp-mec-rest" cx={CX} cy={CY} r={6} />
           )}
           {/* wheel arrows and numbers */}
           {WHEELS.map((w) => {
@@ -340,17 +347,22 @@ export function MecanumView({
       )}
       {showStatus &&
         known &&
-        (flagged.length ? (
+        (plain ? (
+          <div className="sp-note">Each wheel's {config.source} only: this drive type has no check.</div>
+        ) : flagged.length ? (
           <div className="sp-warn err" role="alert">
             <span aria-hidden>✕</span>
             <span>
-              {flagged.map((w, i) => `${i ? WHEEL_NAMES[w] : WHEEL_NAMES[w].charAt(0).toUpperCase() + WHEEL_NAMES[w].slice(1)} is ${a.flags[w]}`).join('; ')} while the robot drives {a.dominant === 'turn' ? 'in a turn' : a.dominant}.
+              {assumed && 'As a mecanum drive: '}
+              {flagged.map((w, i) => `${i || assumed ? WHEEL_NAMES[w] : WHEEL_NAMES[w].charAt(0).toUpperCase() + WHEEL_NAMES[w].slice(1)} is ${a.flags[w]}`).join('; ')} while the robot drives {a.dominant === 'turn' ? 'in a turn' : a.dominant}.
             </span>
           </div>
+        ) : a.maxAbs > 0.15 && !a.judged ? (
+          <div className="sp-note">{`${assumed ? 'As a mecanum drive: the' : 'The'} wheels add up to ${describeMotion(a)}.`}</div>
         ) : a.maxAbs > 0.15 ? (
           <div className="sp-note go">
             <span aria-hidden>✓</span>
-            <span>All four wheels agree ({a.dominant}).</span>
+            <span>{`${assumed ? 'As a mecanum drive: all' : 'All'} four wheels agree (${describeMotion(a)}).`}</span>
           </div>
         ) : (
           <div className="sp-note">Wheels are stopped.</div>
@@ -377,6 +389,13 @@ function MecanumSettings({ config: raw, setConfig }: WidgetSettingsProps<Mecanum
             { value: 'velocity', label: 'Velocity' },
           ]}
         />
+      </Row>
+      <Row label="Drive type" hint="The robot does not send this. Automatic reads four wheels as a mecanum drive. A tank or swerve drive shows each wheel's value without a direction or a check.">
+        <select className="select" value={config.drive ?? 'auto'} onChange={(e) => setConfig({ drive: e.target.value as MecanumConfig['drive'] })} aria-label="Drive type">
+          <option value="auto">Automatic</option>
+          <option value="mecanum">Mecanum or X-drive</option>
+          <option value="other">Tank or swerve</option>
+        </select>
       </Row>
       {WHEELS.map((w) => (
         <Row
@@ -701,7 +720,7 @@ function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps
       <WidgetState
         kind="waiting"
         icon="gauge"
-        title="No speed yet"
+        title="No speed from the robot yet"
         hint={fromPose ? 'Connected. The speed shows once the robot sends its pose.' : 'Connected. The speed shows as soon as the robot sends it.'}
       />
     );
@@ -761,7 +780,7 @@ export const robotSpeedWidget: WidgetDefinition<RobotSpeedConfig> = {
   icon: '💨',
   defaultSize: { w: 3, h: 3 },
   minSize: { w: 3, h: 3 },
-  // A card added with no topic finds its topic by role, like the default tabs' Speed card (DEFAULT-TABS-SPEC §2.1).
+  // A card added with no topic finds its topic by role, like the default tabs' Speed card.
   defaultConfig: (t) => (t ? { topic: t.name } : { topic: '', roles: [{ key: 'topic', bind: 'speed' }] }),
   fit: (t) => (roleMetaOf(t).role === 'chassisSpeeds' ? 6 : t.kind === 'pose' ? 2 : 0),
   topicsOf: (c) => (c.topic ? [c.topic] : []),

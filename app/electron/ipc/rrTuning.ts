@@ -1,4 +1,4 @@
-// rrTuning.* : fetches a Road Runner 1.0 tuning log from the robot (DRIVE-TUNING-SPEC §5.4; item 10 S42a).
+// rrTuning.* : fetches a Road Runner 1.0 tuning log from the robot.
 // road-runner-ftc's FileServing registers GET /tuning/<kind>/latest.json on the Robot Controller's web server and names
 // the file in an X-Filename header.  The port (8080) and the on-robot folder come from RR's docs, not its code
 // (UNVERIFIED), so every failure is soft: the result is ok false with FETCH_FALLBACK, which sends the student to RR's own
@@ -15,7 +15,7 @@ import type { Handler } from './util';
 
 /** RR's tuning files are served by the Robot Controller's web server (port from RR's docs; UNVERIFIED). */
 export const RR_TUNING_PORT = 8080;
-/** The one sentence every failure returns (the contract's sentence, DRIVE-TUNING-SPEC §5.4). */
+/** The one sentence every failure returns (the contract's sentence). */
 export const FETCH_FALLBACK = "Download the file from the robot's /tuning page and open it here.";
 /** The largest body read, in bytes. */
 export const MAX_BYTES = 32 * 1024 * 1024;

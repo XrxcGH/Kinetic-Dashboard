@@ -1,4 +1,4 @@
-// What this robot has for the Vision page (item 7c plan S13, correction C5): a topic with a vision role (or a name
+// What this robot has for the Vision page (correction C5): a topic with a vision role (or a name
 // older robot code publishes for one), a robot camera, or a Limelight; and whether the navigation lists the page
 // (pages/index.ts, useNavPages).  The pure parts take plain data, so node tests load this file with the store and the
 // camera list stubbed.

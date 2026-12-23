@@ -313,14 +313,16 @@ public final class HttpUtil {
     }
 
     /**
-     * True for the origins the Kinetic app runs from: the installed app ({@code file://} pages send {@code null} or
-     * {@code file://}) and a page served from this computer ({@code http(s)://localhost}, {@code 127.0.0.1}, or
-     * {@code [::1]}, any port), such as the app's development server. Case-insensitive; anything else is false.
+     * True for the origins the Kinetic app runs from: the installed app ({@code file://}) and a page served from this
+     * computer ({@code http(s)://localhost}, {@code 127.0.0.1}, or {@code [::1]}, any port), such as the app's
+     * development server. Case-insensitive; anything else is false. {@code null} is not the app's: any website can send
+     * it from a sandboxed frame. The installed app sends {@code file://} on its WebSocket and no Origin on HTTP requests,
+     * so a caller that refuses other origins must let a request without one pass.
      */
     public static boolean isAppOrigin(String origin) {
         if (origin == null) return false;
         String o = origin.trim().toLowerCase(Locale.ROOT);
-        if (o.equals("null") || o.equals("file://")) return true;
+        if (o.equals("file://")) return true;
         String rest;
         if (o.startsWith("http://")) rest = o.substring(7);
         else if (o.startsWith("https://")) rest = o.substring(8);
@@ -343,15 +345,6 @@ public final class HttpUtil {
             if (c < '0' || c > '9') return false;
         }
         return true;
-    }
-
-    /**
-     * True for the origins that may open the robot's WebSocket, which can start and drive the robot: those of
-     * {@link #isAppOrigin} except {@code null}. The installed app sends {@code file://} there, while any website can send
-     * {@code null} from a sandboxed frame.
-     */
-    static boolean isAppSocketOrigin(String origin) {
-        return isAppOrigin(origin) && !"null".equalsIgnoreCase(origin.trim());
     }
 
     public static String htmlEscape(String s) {

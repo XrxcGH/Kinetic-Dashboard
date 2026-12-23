@@ -28,8 +28,8 @@ export function UpdateChip() {
 
   if (state.kind === 'downloaded') {
     const tip = busy
-      ? `Kinetic ${state.version} is downloaded. It asks to restart after the OpMode stops, and installs when you quit Kinetic.`
-      : `Kinetic ${state.version} is downloaded. Click to restart and update; it also installs when you quit Kinetic.`;
+      ? `Kinetic ${state.version} is downloaded. It asks to restart after the OpMode stops.`
+      : `Kinetic ${state.version} is downloaded. Click to restart and update.`;
     return (
       <button type="button" className="statusbar-item update-chip ready" onClick={openUpdatePrompt} title={tip} aria-label={`Update ready: Kinetic ${state.version}`}>
         <span className="update-chip-dot" aria-hidden />

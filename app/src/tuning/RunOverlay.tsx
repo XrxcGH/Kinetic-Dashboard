@@ -1,4 +1,4 @@
-// The run view (SOLO-TESTING-SPEC §2.8): opens at the start click and covers the window until a few seconds after the end,
+// The run view: opens at the start click and covers the window until a few seconds after the end,
 // readable from about 3 m: the test name, a big state word with its own icon ("Starting in 3", "Running", "Push now",
 // "Hold still", "Done", "Stopped", "Fault", "Canceled", "Not started"), one instruction line, one key number, progress against the time
 // limit, a large STOP, and the stop legend.  "Show the graph" shrinks it to a top band (the page stays inert, and a click

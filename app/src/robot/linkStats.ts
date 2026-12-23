@@ -1,4 +1,4 @@
-// Laptop link statistics (DIAGNOSTICS-SPEC §4.1, §4.2, plan T8): Kinetic's own WebSocket connection between this laptop
+// Laptop link statistics: Kinetic's own WebSocket connection between this laptop
 // and the robot, NOT the Driver Station link.  A 10-minute rolling record of
 //   - the round trip of each ping (the robot store already pings once a second),
 //   - missed pongs (no pong within 2 s of its ping),

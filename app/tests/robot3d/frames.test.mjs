@@ -1,5 +1,5 @@
-// Unit tests for shared/robot3dFrames.ts: robot-frame POIs to frame-center mechanism points (item 8 plan C10), to field
-// poses in pedro and ftc through field/routePlan.ts (C13), yaw/pitch/roll and direction vectors, and the 4 x 4 helpers.
+// Unit tests for shared/robot3dFrames.ts: robot-frame POIs to frame-center mechanism points, to field
+// poses in pedro and ftc through field/routePlan.ts, yaw/pitch/roll and direction vectors, and the 4 x 4 helpers.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

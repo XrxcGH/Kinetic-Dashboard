@@ -138,7 +138,7 @@ public class KineticDriveMathTest {
         assertEquals(4 * -2 * Math.PI / 180, wrap[2], 1e-9);
     }
 
-    // ------------------------------------------------------------------------------------------------ volts, live (S3)
+    // ------------------------------------------------------------------------------------------------ volts, live
 
     private static void setNumber(String name, double v) {
         TopicStore store = KineticCore.get().topics();

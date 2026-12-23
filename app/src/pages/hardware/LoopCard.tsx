@@ -1,7 +1,7 @@
-// Loop card (DIAGNOSTICS-SPEC §4.2): the OpMode's loop time (Robot/LoopMs mean, LoopMsP95, LoopMsMax, LoopHz) with a
+// Loop card: the OpMode's loop time (Robot/LoopMs mean, LoopMsP95, LoopMsMax, LoopHz) with a
 // 60 s trend, where the timing comes from, the bulk read mode of each hub, and the cost of Kinetic's own hardware
 // monitor (Kinetic/MonitorMs), and the robot's JVM heap (Robot/HeapUsedMB of Robot/HeapMaxMB).  Numbers only: no good or
-// bad color (a loop time depends on the robot, G10).
+// bad color (a loop time depends on the robot).
 import { useMemo } from 'react';
 import { DIAG_TOPICS, type DeviceInfo } from '@shared/protocol';
 import { useRobot } from '../../robot/store';

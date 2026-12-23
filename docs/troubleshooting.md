@@ -11,11 +11,14 @@
 | Your team uses OnBot Java or Blocks only | The library has to be built into the Robot Controller app once from Android Studio: see [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks). |
 | The port is right | Kinetic tries port 5810, then 5812, by itself. If you typed a port in the address box (such as `192.168.43.1:5810`) or in **Settings > Network**, it tries only that one: remove the port to go back to automatic. |
 | A VPN or a second network is not in the way | Turn off VPNs; unplug Ethernet if the laptop prefers it over Wi-Fi. |
+| A firewall does not block Kinetic | Some school laptops have a firewall or security program that blocks new apps. Ask the person who manages the laptop to let Kinetic connect to the robot's address on ports 5810 and 5812. |
 | Competition mode is off | With competition mode on in the app (**Settings > Network**), Kinetic does not try to connect: a banner says so and the connection bar reads **Off: competition mode**. Click **Turn off** on the banner. With [competition mode](#kinetic-is-off-competition-mode) on the robot, the robot never opens its port (5810 or 5812), so Kinetic cannot connect. |
 
 Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it. After 8 s without an answer, the bar says that Kinetic can't reach that address, when it last heard from the robot, and what to check first, and the robot pages say **Can't reach the robot**. It keeps trying until you press **Stop trying**.
 
-When a connected robot loses power or drives out of Wi-Fi range, the connection bar says **Not responding** after about 2.5 s without any message, and Dashboard cards mark their values as old. One message from the robot clears it. Until then, Kinetic sends nothing that could reach the robot late and move it while people are near it: INIT and START, motor and servo commands, tuning tests, and changed values are refused, not kept for later, and a running test, tester run, or laptop gamepad is turned off. **STOP** and **STOP ALL** are still sent. After 6 s Kinetic closes the connection and reconnects as above.
+When a connected robot loses power or drives out of Wi-Fi range, the connection bar says **Not responding** after about 2.5 s without any message, and Dashboard cards mark their values as old. One message from the robot clears it. Until then, INIT and START, motor and servo commands, tuning tests, and changed values are refused, not kept for later, and a running test, tester run, or laptop gamepad is turned off. **STOP** and **STOP ALL** are still sent. After 6 s Kinetic closes the connection and reconnects as above. If an OpMode was in INIT or running, the connection bar names it until the robot reports again, such as **Unknown, last seen: Drive (running)**: it may still run, so use the Driver Station to stop it.
+
+What you press in those first 2.5 s, before Kinetic knows, can still reach the robot late: the laptop keeps trying to deliver it, also after Kinetic closed the connection, so it can arrive many seconds later. If an INIT or START got no answer, Kinetic sends a STOP right behind it and says **STOP not confirmed**. The OpMode can then start for a moment before it stops, and a run that somebody started on the Driver Station meanwhile stops too. A changed value has no such STOP. Keep people away from the robot, and press **STOP** on the Driver Station before you go near it.
 
 ## Kinetic does not connect over USB
 
@@ -210,9 +213,9 @@ The robot log lines are in **Logs & Recordings**, or `robotControllerLog.txt`. S
 
 ## A widget says it has no data from the robot
 
-The card reads **Appears when an OpMode runs** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The card reads **... isn't sent yet** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
 
-A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for its data by role instead, and says the value isn't sent yet. Click **Show me how** on it for the few lines of robot code that send that value, or **Choose topic** in that dialog when your robot sends it under another name. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
+A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for its data by role instead, and says the same about the value it needs, for example **No loop time from the robot yet**. Click **Show me how** on it for the few lines of robot code that send that value, or **Choose topic** in that dialog when your robot sends it under another name. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
 
 ## Possible brownout
 
@@ -408,6 +411,15 @@ Problems on the [Controllers](controllers.md) page:
 | **Robot does not report gamepads** | The robot's Kinetic library is older than the app: update it with **Update Kinetic in this project** in **Settings > About**, build, and deploy. Until then, use **This laptop**. |
 | A button is labeled "X" but the PlayStation controller's X does something else | Kinetic follows the SDK: `x` is **Square**, and **Cross** is `a`. |
 | **Save to project…** is grayed out | It needs the desktop app and a project folder (set it on the **Code & Deploy** page). |
+
+## Kinetic does not open, or its window is frozen
+
+If a Kinetic that is already open does not answer, starting Kinetic again shows **Kinetic is open but not responding** after about 20 seconds. If the robot is running, press STOP on the Driver Station. If the window does not come back, end Kinetic in Task Manager (**Ctrl+Shift+Esc**), or on a Mac in Force Quit (**Option+Command+Esc**), then start it again.
+
+## Kinetic says the settings file was damaged or could not be read
+
+- **Damaged** (for example, the laptop lost power): Kinetic starts with a new `settings.json` and keeps the damaged file beside it as `settings.damaged-<date>-<time>.json`. Check your choices in **Settings**. **Settings > Developer > Open the app data folder** shows both files.
+- **Could not be read**: another program has the file open, or access is denied. Kinetic does not write over it. Close that program, then restart Kinetic.
 
 ## The title bar or window buttons look wrong
 

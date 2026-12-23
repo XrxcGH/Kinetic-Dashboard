@@ -141,13 +141,12 @@ test('render at 3x2: the volts, the word, and the bar with its scale; no trend',
   assert.match(html, /bw-bar-mark err" style="left:[\d.]+%"/);
 });
 
-test('render at 3x3 and 3x4: the trend joins the bar once it has a history (two samples)', () => {
+test('render at 3x3 and 3x4: the trend joins the bar once it has a sample', () => {
   M.clearHistory();
   // No history yet: no trend (an empty chart would show only the low band, a solid red block).
   for (const size of [SIZE_3x3, SIZE_3x4]) assert.doesNotMatch(render(OLD, 12.8, size), /<canvas/);
+  // A steady battery sends one sample, and its line is held from there.
   M.pushSample('Robot/Battery', 1, 12.9);
-  assert.doesNotMatch(render(OLD, 12.8, SIZE_3x3), /<canvas/, 'one sample is not a trend');
-  M.pushSample('Robot/Battery', 2, 12.8);
   for (const size of [SIZE_3x3, SIZE_3x4]) {
     const html = render(OLD, 12.8, size);
     assert.match(html, /class="bw-battery-bar"/);
@@ -161,7 +160,7 @@ test('the trend draws the low band only near Replace; otherwise a dashed line ma
   assert.match(src, /const nearLow = trendLow <= errBelow \+ 1;/);
   assert.match(src, /bands=\{nearLow \? \[\{ from: trendMin, to: errBelow, color: 'var\(--stop-soft\)' \}\] : undefined\}/);
   assert.match(src, /guides=\{nearLow \? undefined : \[\{ value: errBelow, color: 'var\(--stop\)' \}\]\}/);
-  assert.match(src, /\{L\.trendH > 0 && trendSamples >= 2 && \(/);
+  assert.match(src, /\{L\.trendH > 0 && trendSamples > 0 && \(/);
 });
 
 test('Getting low and Low come from BATTERY_WARN and BATTERY_LOW, or the card limits; never color alone', () => {
@@ -210,9 +209,10 @@ test('the bar runs 11 to 13.5 V by default, and a saved 4 to 13 V range (the old
   assert.match(M.voltage.description, /11 to 13\.5 V by default/);
 });
 
-test('while an OpMode runs: a neutral Under load badge, red only at a brownout (9 V)', () => {
+test('while an OpMode runs: a neutral Under load badge when it was good at rest, red at a brownout (9 V)', () => {
   const WIDE = { width: 300, height: 58 };
   const running = { t: 'opmodeState', name: 'Drive', state: 'RUNNING', ts: 0 };
+  render(OLD, 12.9, WIDE);
   const load = render(OLD, 11.6, WIDE, running);
   assert.match(load, /class="bw-battery off"/);
   assert.match(load, /<span class="badge off">• Under load<\/span>/);
@@ -221,6 +221,9 @@ test('while an OpMode runs: a neutral Under load badge, red only at a brownout (
   const brown = render(OLD, 9, WIDE, running);
   assert.match(brown, /class="bw-battery err"/);
   assert.match(brown, /<span class="badge err">✕ Possible brownout<\/span>/);
+  // Low at rest: INIT and a run do not take the warning away.
+  render(OLD, 11.4, WIDE);
+  for (const st of ['INIT', 'RUNNING']) assert.match(render(OLD, 11.3, WIDE, { ...running, state: st }), /✕ Low: charge it/, st);
   // Stopped: the resting words again.
   assert.match(render(OLD, 12.8, WIDE, { ...running, state: 'STOPPED' }), /✓ Good/);
 });
@@ -231,7 +234,7 @@ test('a card with its own limits keeps its own last level (hysteresis), apart fr
   // source, and the shared level through the default limits.
   const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/graphs.tsx'), 'utf8');
   assert.match(src, /const ownLevel = useRef<BatteryLevel \| null>\(null\);/);
-  assert.match(src, /if \(topic === autoTopic && isDefaultBatteryLimits\(limits\)\) level = sharedBatteryLevel\(n, running\);/);
+  assert.match(src, /if \(topic === autoTopic && isDefaultBatteryLimits\(limits\)\) level = sharedBatteryLevel\(n, atRest\);/);
   assert.match(src, /else level = ownLevel\.current = batteryLevel\(n, ownLevel\.current, limits\);/);
   assert.match(render(CUSTOM, 12.95, { width: 300, height: 58 }), /Getting low/);
   // The shared level: 12.58 V (Getting low), then 12.61 V stays Getting low, and 12.65 V is Good again.
@@ -257,4 +260,19 @@ test('the voltage view agrees with the Battery card: the shared level, and Under
   // A bar with its own limits keeps them while an OpMode runs; one with no limits is never low.
   assert.match(volt({ ...V, warnBelow: 11, errBelow: 10 }, 10.5, running), /class="bw-bar warn"/);
   assert.match(volt({ ...V, warnBelow: undefined, errBelow: undefined }, 5), /class="bw-bar ok"/);
+});
+
+test('a gauge needle ends before the labels of its scale, at rest and at every value', () => {
+  const gauge = (value, size, min = 0, max = 100) =>
+    M.renderToStaticMarkup(M.createElement(M.GaugeDial, { value, min, max, units: 'ms', precision: 1, options: { scale: 'nice' }, ...size }));
+  for (const size of [{ width: 286, height: 184 }, { width: 414, height: 248 }, { width: 414, height: 312 }]) {
+    const html = gauge(0, size);
+    const [, hubX, hubY] = /class="bw-dial-hub" cx="([\d.]+)" cy="([\d.]+)"/.exec(html).map(Number);
+    const tip = Number(/class="bw-needle[^>]*><line x1="[\d.]+" y1="[\d.]+" x2="([\d.]+)"/.exec(html)[1]) - hubX;
+    const labels = [...html.matchAll(/<text class="bw-dial-label[^"]*" x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"/g)].map((m) => m.slice(1).map(Number));
+    assert.ok(labels.length >= 3);
+    for (const [x, y, font] of labels) assert.ok(tip < Math.hypot(x - hubX, y - hubY) - font / 2, `${size.width}x${size.height}: the needle (${tip.toFixed(0)} px) stops before the label at ${x.toFixed(0)}, ${y.toFixed(0)}`);
+    assert.ok(tip > 30, 'still a needle');
+    assert.ok(html.indexOf('bw-needle') < html.indexOf('bw-dial-label'), 'a label is never under the needle');
+  }
 });

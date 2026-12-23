@@ -1,6 +1,6 @@
-// Tests for the tuning-test wiring and components (item 7 plan S8a): the robot store routes live testProgress,
+// Tests for the tuning-test wiring and components: the robot store routes live testProgress,
 // testResult, and testSamples to robot/testSession.ts (and not replayed ones), the session sets driveTuningActive while a
-// drive test runs and ends it when competition mode turns on or the connection drops, useRobotBusy (UPDATER-SPEC) is
+// drive test runs and ends it when competition mode turns on or the connection drops, useRobotBusy is
 // true while driveTuningActive is set, the recorder skips testSamples but keeps testProgress and testResult, TestControls
 // renders STOP, hold-to-run, the blocked reason, and the fault card, and ScatterFit's pure helpers (3-sigma pre-marks,
 // E and I keys, box exclude and include, residual view, summary) behave.  The .tsx files are bundled with esbuild (the
@@ -292,7 +292,8 @@ test('TestControls: STOP always present; hold-to-run label and hint; Esc named; 
   assert.doesNotMatch(html, /aria-pressed/, 'the hold control changes its label instead of acting as a toggle');
   assert.match(html, /letting go stops the test/);
   assert.match(html, /role="status"/);
-  assert.match(html, /Ready/);
+  assert.match(html, /No test running/);
+  assert.doesNotMatch(html, /Ready/, 'idle is not a promise that a test can start');
   assert.match(html, /class="tc-status tc-st-idle"/, 'status modifiers never reuse the tc-stop or tc-fault classes');
   assert.doesNotMatch(html, /aria-keyshortcuts="[^"]*Space/);
   const stopTag = html.match(/<button[^>]*tc-stop[^>]*>/)[0];

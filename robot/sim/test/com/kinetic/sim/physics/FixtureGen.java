@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * Known-truth fixture generator (MECHANISM-TOOLS-SPEC §5.4; a generator, not a {@code *Test}). Skeleton: the shared
+ * Known-truth fixture generator (a generator, not a {@code *Test}). Skeleton: the shared
  * pieces every fixture uses (a seed, loop timing at 5, 20, and 50 ms with jitter, 1 ms physics substeps, the motor,
  * battery, and encoder models, and JSON out) plus one section, {@code motor-step}, a catalog motor spinning a known
  * inertia from rest. The drive plant adds its own {@link Section} to {@link #SECTIONS}:

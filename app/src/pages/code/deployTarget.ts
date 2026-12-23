@@ -1,5 +1,5 @@
 // Code & Deploy, Deploy tab (DeployTab.tsx): the note under "How is the robot connected?" when the saved choice does not
-// match what this laptop sees (Q10c, 2026-12-21: say so and offer the other choice; never switch or deploy by itself).
+// match what this laptop sees (2026-12-21: say so and offer the other choice; never switch or deploy by itself).
 // Pure, with no imports, so node tests load it directly.
 
 export interface DeployTargetInput {

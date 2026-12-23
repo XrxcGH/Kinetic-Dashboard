@@ -1,4 +1,4 @@
-// The Replay what-if (item 11 S37, VISION-TOOLS-SPEC §4.6 and §9 V30; PS3 amendment R40): pages/logs/
+// The Replay what-if (PS3 amendment R40): pages/logs/
 // fusionReplayModel.ts reads a recording into the stream tuning/poseFusion.ts replays, and compares two replays.
 // Pinned to the Java estimator: the synthetic fixtures in robot/test/fixtures/vision are written out as recordings
 // (one values batch per loop, the robot clock in ms, the camera's capture age, the estimator's tunables and odometry std

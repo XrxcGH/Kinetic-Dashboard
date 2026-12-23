@@ -1,7 +1,7 @@
 // source.* : write live-tuned values back into the Java source (Tunables, Drive Tuning, Mechanisms); read each field's
 // Javadoc; scan for gamepad uses; create a new file without ever replacing one.  Every write follows
 // MECHANISM-TOOLS-SPEC §4.2.5 rule 7: a backup copy first, a re-check that the file has not changed since the preview
-// (baseHash), and an atomic write.  Both writers also write Kotlin (INTEROP-SPEC §6.8, T25; DRIVE-TUNING-SPEC §5.6):
+// (baseHash), and an atomic write.  Both writers also write Kotlin:
 // writeTunables looks a class with no .java file up in the .kt files of src/main/java and src/main/kotlin
 // (electron/lib/kotlinSource.ts writes it), and writeTargets edits a .kt target in javaPatterns' Kotlin mode.
 import { app } from 'electron';
@@ -22,9 +22,11 @@ import { TEAMCODE_KOTLIN_PATH } from '../../shared/names';
 import { autoFileHash } from '../../shared/protocol';
 import { writeAtomic } from '../lib/atomicWrite';
 import { scanProjectControls } from '../lib/controlScan';
-import { applyTargetEdits, checkTargetEdits } from '../lib/javaPatterns';
+import { checkTargetEdits } from '../lib/javaPatternShapes';
+import { applyTargetEdits } from '../lib/javaPatterns';
 import { applyTunablesToSource, fieldDocsInSource, splitClassName } from '../lib/javaSource';
 import { applyKotlinTunables, findKotlinChain, kotlinJvmName, tokenizeKotlin } from '../lib/kotlinSource';
+import { decodeSource, encodeSource } from '../lib/sourceText';
 import { findFiles } from './files';
 import { TEAMCODE_JAVA } from './project';
 import { absPath, errText, exists, str } from './util';
@@ -250,7 +252,7 @@ export async function writeTunables(dirArg: unknown, changesArg: unknown, dryRun
     let bytes: Uint8Array;
     try {
       bytes = await readBytes(file);
-      text = Buffer.from(bytes).toString('utf8');
+      text = decodeSource(bytes);
     } catch (e) {
       for (const c of list) edits.push(failed(file, c, `Cannot read ${file}: ${e}`));
       continue;
@@ -260,11 +262,12 @@ export async function writeTunables(dirArg: unknown, changesArg: unknown, dryRun
     try {
       const res = /\.kt$/i.test(file) ? applyKotlinTunables(text, file, list) : applyTunablesToSource(text, file, list);
       for (const e of res.edits) e.baseHash = baseHash;
+      const data = encodeSource(res.text, bytes, file); // refused in the preview too
       if (expected !== undefined && expected !== baseHash) {
         for (const e of res.edits) Object.assign(e, { ok: false, stale: true, error: staleMessage(file), after: e.before });
       } else if (!dryRun && res.text !== text) {
         const backup = await backupFile(file, bytes, userDataDir);
-        await writeAtomic(file, res.text);
+        await writeAtomic(file, data);
         for (const e of res.edits) e.backup = backup.backup;
       }
       edits.push(...res.edits);
@@ -299,7 +302,7 @@ function targetFailure(file: string, e: TargetEdit, status: TargetEditResult['st
 
 /**
  * source.writeTargets (Drive Tuning, Mechanisms): one result per edit in request order.  Groups the edits by file,
- * applies them through javaPatterns.applyTargetEdits (a .kt file in its Kotlin mode, INTEROP-SPEC §6.8), and on a real
+ * applies them through javaPatterns.applyTargetEdits (a .kt file in its Kotlin mode), and on a real
  * write re-checks opts.baseHashes, backs the file up, and writes it atomically.  A dry run is the preview: the same
  * results, nothing written.  Java and Kotlin files share the project-folder limits, backups, and re-checks.
  */
@@ -332,7 +335,7 @@ export async function writeTargets(dirArg: unknown, editsArg: unknown, dryRunArg
       g.idx.forEach((i) => (results[i] = targetFailure(file, edits[i], 'missing', msg)));
       continue;
     }
-    const text = Buffer.from(bytes).toString('utf8');
+    const text = decodeSource(bytes);
     const baseHash = autoFileHash(bytes);
     // The language comes from the file extension; a .java file takes the default (Java) path unchanged.
     const out = /\.kt$/i.test(file) ? applyTargetEdits(text, file, list, { language: 'kotlin' }) : applyTargetEdits(text, file, list);
@@ -340,12 +343,13 @@ export async function writeTargets(dirArg: unknown, editsArg: unknown, dryRunArg
     const expected = expectedHash(opts, file, [...g.names]);
     if (expected !== undefined && expected !== baseHash) {
       for (const r of out.results) Object.assign(r, { status: 'stale', ok: false, stale: true, error: staleMessage(file), after: r.before });
-    } else if (!dryRun && out.text !== text) {
+    } else if (out.text !== text) {
       try {
-        const backup = await backupFile(file, bytes, userDataDir);
-        await writeAtomic(file, out.text);
+        const data = encodeSource(out.text, bytes, file); // refused in the preview too
+        const backup = dryRun ? null : await backupFile(file, bytes, userDataDir);
+        if (backup) await writeAtomic(file, data);
         for (const r of out.results) {
-          if (r.status !== 'ok') continue;
+          if (!backup || r.status !== 'ok') continue;
           r.backup = backup.backup;
           r.backupInfo = backup;
         }
@@ -372,7 +376,7 @@ export async function fieldDocs(dirArg: unknown, namesArg: unknown): Promise<Fie
   for (const n of new Set(namesArg.map((x, i) => str(x, `classNames[${i}]`)))) {
     const file = await resolveClassFile(dir, n, cache);
     if (!file) continue;
-    if (!texts.has(file)) texts.set(file, await fsp.readFile(file, 'utf8').catch(() => ''));
+    if (!texts.has(file)) texts.set(file, await readBytes(file).then(decodeSource, () => ''));
     out.push(...fieldDocsInSource(texts.get(file)!, file, n));
   }
   return out;

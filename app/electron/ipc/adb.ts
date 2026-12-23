@@ -1,5 +1,5 @@
 // adb.* : list devices, connect over Wi-Fi, install the APK, restart the Robot Controller app, and the read-only USB
-// log pull (listFiles, pullLog: DIAGNOSTICS-SPEC §4.6, plan 6b T17 and P8).
+// log pull (listFiles, pullLog).
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { app } from 'electron';

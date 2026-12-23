@@ -495,6 +495,7 @@ function GainStatus({ name, label, modified }: { name: string; label: string; mo
  */
 const LiveGainsSection = memo(function LiveGainsSection({ topics, modified }: { topics: TopicInfo[]; modified: ReadonlySet<string> }) {
   const [collapsed, setCollapsed] = useState(false);
+  const retakenAt = useGainStarts((s) => s.retakenAt);
   const modifiedCount = topics.filter((t) => modified.has(t.name)).length;
   return (
     <section className={`tn-group ${collapsed ? 'collapsed' : ''}`} data-group="live-gains">
@@ -517,6 +518,12 @@ const LiveGainsSection = memo(function LiveGainsSection({ topics, modified }: { 
       {!collapsed && (
         <div className="tn-group-body">
           <p className="tn-group-desc">Not saved on the robot: set the starting value in Kinetic.pidf(...).</p>
+          {retakenAt !== null && (
+            <p className="tn-group-desc" role="status">
+              Kinetic connected again at {new Date(retakenAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, so Started at is the value each gain had then.
+              Changes from before no longer read Modified.
+            </p>
+          )}
           {topics.map((t) => {
             const label = gainLabel(t);
             const m = t.meta ?? {};
@@ -666,7 +673,7 @@ function startsCollapsed(g: TunableGroup | undefined): boolean {
 
 /** Kinetic's FTC motor catalog: a template ticks field at 0 derives from it, and the drive motor updates the project file. */
 const MOTORS = parseMotorCatalog(catalogJson).motors;
-/** Where a template project keeps kinetic.project.json (TEMPLATE-SPEC: TA/). */
+/** Where a template project keeps kinetic.project.json (TA/). */
 const PROJECT_JSON_FOLDER = 'TeamCode/src/main/assets/kinetic';
 
 /** kinetic.project.json in `dir`'s template assets, parsed now (null when absent or not JSON). */
@@ -700,7 +707,7 @@ export default function TunablesPage() {
   const [projectDir] = useProjectDir();
   // A starter-template project: its map's label and units show for fields whose robot code sends none.
   const template = useTemplateProject().project;
-  // A template ticks field at 0 means "derive": its description says what the robot runs (FB-L5).
+  // A template ticks field at 0 means "derive": its description says what the robot runs.
   const published = useSetupResolution(projectDir);
   const groups = useMemo(() => withDerivedNotes(withMapMeta(robotGroups, template), template, published, MOTORS), [robotGroups, template, published]);
   const robotHasSource = useRobot((s) => s.hello?.features.source === true && !!s.hello?.build && s.source !== 'replay');

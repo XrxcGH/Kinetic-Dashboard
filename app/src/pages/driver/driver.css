@@ -1368,7 +1368,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* no press "squash" and no color fades for the virtual gamepad (CONTROLLERS-SPEC section 4.2) */
+  /* no press "squash" and no color fades for the virtual gamepad */
   .vg-shape {
     transition: none;
   }

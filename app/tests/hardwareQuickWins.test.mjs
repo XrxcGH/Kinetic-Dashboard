@@ -2,7 +2,7 @@
 // card's velocity control (a timed run, or hold-to-run) in ticks/s with an RPM view (counts per revolution from the catalog motor picked on
 // the card, or typed for "Other"), Identify (a 0.3 s, 15% power nudge, or a ±0.02 servo wiggle and back), disabled with
 // the reason when it cannot run, Copy device report, and the one-line link to the Mechanisms page.  Nothing is sent in
-// competition mode (R704).  The pure helpers are tested directly; the page is bundled with esbuild into a fresh OS temp
+// competition mode.  The pure helpers are tested directly; the page is bundled with esbuild into a fresh OS temp
 // folder and rendered with react-dom/server, with a fake WebSocket for the robot.  Generic device names only.
 // Run: npm test
 import { test, before, after } from 'node:test';
@@ -179,7 +179,7 @@ before(async () => {
   await build({
     stdin: {
       contents: [
-        `export { DeviceTester } from ${src('src/pages/HardwarePage.tsx')};`,
+        `export { DeviceTester } from ${src('src/pages/hardware/DeviceTester.tsx')};`,
         `export { useRobot } from ${src('src/robot/store.ts')};`,
         `export { createElement } from 'react';`,
         `export { renderToStaticMarkup } from 'react-dom/server';`,
@@ -352,30 +352,31 @@ test('the tester card links to the Mechanisms page in one line', async () => {
   await connect({ values: { 'Tester/Fault': '' } });
   const html = render();
   assert.match(html, /<p class="hint sp-mech-link"><span>Setting up a lift, arm, turret, flywheel, roller, or servo\? The Mechanisms page checks and tunes it step by step\.<\/span><button[^>]*>.*Open Mechanisms<\/button><\/p>/s);
-  assert.match(read('pages/HardwarePage.tsx'), /onClick=\{\(\) => navigate\('mechanisms'\)\}/);
+  assert.match(read('pages/hardware/DeviceTester.tsx'), /onClick=\{\(\) => navigate\('mechanisms'\)\}/);
 });
 
 // ------------------------------------------------------------------------------------------------ source wiring
 
 test('velocity runs use sendSet(name, velocity) with the 200 ms dead-man resend, and stop what they started', () => {
-  const src = read('pages/HardwarePage.tsx');
+  const src = read('pages/hardware/TesterRun.tsx');
   assert.match(src, /timer\.current = window\.setInterval\(\(\) => sendSet\(name, p, valueRef\.current\), 200\);/);
   assert.match(src, /request\(\{ t: 'hwSet', name, prop: p, value: valueRef\.current \}, 2000\)/);
   assert.match(src, /const p = propRef\.current;\n\s+sendSet\(name, p, 0\);/, 'the release sends 0 with the prop the press used');
-  assert.match(src, /<MotorRun\s+name=\{d\.name\}\s+prop="velocity"\s+value=\{ticks\}/);
   assert.match(src, /resend\.current = window\.setInterval\(\(\) => sendSet\(name, p, valueRef\.current\), 200\);/, 'the timed run resends too');
-  assert.match(src, /countsPerRev\(choice, CATALOG\)/);
-  assert.match(src, /parseMotorCatalog\(catalogJson\)/);
+  const card = read('pages/hardware/MotorCard.tsx');
+  assert.match(card, /<MotorRun\s+name=\{d\.name\}\s+prop="velocity"\s+value=\{ticks\}/);
+  assert.match(card, /countsPerRev\(choice, CATALOG\)/);
+  assert.match(card, /parseMotorCatalog\(catalogJson\)/);
 });
 
 test('Identify: the motor stop is timed from the send; the servo wiggle starts with a checked request', () => {
-  const src = read('pages/HardwarePage.tsx');
+  const src = read('pages/hardware/DeviceIdentify.tsx');
   const motor = src.slice(src.indexOf('async function identifyMotor'), src.indexOf('async function identifyServo'));
   assert.match(motor, /request\(\{ t: 'hwSet', name, prop: 'power', value: IDENTIFY\.power \}, 2000\)/);
   assert.ok(motor.indexOf('await sleep(IDENTIFY.ms)') < motor.indexOf('await answer'), 'stops after 0.3 s even when the answer is slow');
   assert.match(motor, /sendSet\(name, 'power', 0\);\n\s+window\.setTimeout\(\(\) => sendSet\(name, 'power', 0\), 120\);/);
   // while the nudge runs the button stays focusable (aria-disabled) and ignores a second press
-  const button = src.slice(src.indexOf('function IdentifyButton'), src.indexOf('interface CardGate'));
+  const button = src.slice(src.indexOf('function IdentifyButton'));
   assert.match(button, /disabled=\{!!reason\}\s+aria-disabled=\{busy \|\| undefined\}/);
   assert.match(button, /if \(busy\) return;/);
   const servo = src.slice(src.indexOf('async function identifyServo'), src.indexOf('function IdentifyButton'));
@@ -394,7 +395,7 @@ test('Copy device report: the page copies deviceReportText to the clipboard with
 });
 
 test('the quick wins are generic: no team numbers or names', () => {
-  for (const rel of ['pages/HardwarePage.tsx', 'pages/hardware/velocity.ts', 'pages/hardware/deviceReport.ts', 'pages/hardware/hardware.css']) {
+  for (const rel of ['pages/HardwarePage.tsx', 'pages/hardware/MotorCard.tsx', 'pages/hardware/DeviceIdentify.tsx', 'pages/hardware/velocity.ts', 'pages/hardware/deviceReport.ts', 'pages/hardware/hardware.css']) {
     assert.ok(!/\b38063\b/.test(read(rel)), rel);
   }
 });

@@ -21,7 +21,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The Phase 2 checks (MECHANISM-TOOLS-SPEC §4.5, §8.2; plan item 10 S19): Zero-power FLOAT (bang-bang only), Counted
+ * The flywheel checks: Zero-power FLOAT (bang-bang only), Counted
  * versus fed (after a BURST: the team's role-discovered shot counter, or Kinetic's dip count when there is none), and
  * the Stall check's second signal (the hub's current alert, set only inside the test and restored after), with the two
  * new ids at the end of CHECK_IDS. On the fake flywheel ({@link FakeFlywheelIO}) and the fake lift ({@link FakeTuneIO}).

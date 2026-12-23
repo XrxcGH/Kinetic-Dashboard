@@ -1,4 +1,4 @@
-// Follower constants by the team's Pedro tuner copy (item 11 S44, K12-13; DRIVE-TUNING-SPEC §3.6): shared/
+// Follower constants by the team's Pedro tuner copy: shared/
 // followerConstants.json, resolved by the copy's ALPHA, then its fingerprint, else the current Quickstart entry with a
 // note; never by the Pedro library version.  The PEDRO_* exports stay the current entry's values, HEADING_ID says α and
 // ζ in words, and the tuner copy is read from TeamCode text.  Run: npm test

@@ -30,7 +30,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * KineticRangeSensor (PS3 R42, QB-G10): the valid, distanceIn, and reason leaves, the reason passed through exactly as
+ * KineticRangeSensor: the valid, distanceIn, and reason leaves, the reason passed through exactly as
  * the team gave it, the mount geometry, a drawing made only of existing FieldDraw operations, no resend while nothing
  * changes, and competition mode. Each test uses its own sensor name, since logOnce keys live for the whole process.
  */

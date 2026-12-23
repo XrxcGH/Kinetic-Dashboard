@@ -1,4 +1,4 @@
-// The frame library's pure parts and the sidecar playback lookups (item 7c S33, VISION-TOOLS-SPEC §4.7): no DOM, no
+// The frame library's pure parts and the sidecar playback lookups: no DOM, no
 // IPC, so app/tests/vision/frameLibrary.test.mjs loads them in node.
 //   - Sidecar playback: the frame nearest a laptop time with the sync offset (nearestFrame), the replay's start time
 //     (replayStartLt, startLtOfRecordingText), the recording file of a replay or a listed recording (recordingFileFor),

@@ -59,6 +59,8 @@ const STATE_ICONS = {
       <path {...IS} d="M8 1.9v1.6M8 12.5v1.6M1.9 8h1.6M12.5 8h1.6M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1" />
     </>
   ),
+  /** One thing connected to another (the link of autobuilder/icons.tsx, drawn on its 24 grid). */
+  link: <path {...IS} strokeWidth={2.2} transform="scale(0.6667)" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   refresh: <path {...IS} d="M13 8a5 5 0 1 1-1.47-3.53L13 5.8M13 3v2.8h-2.8" />,
   chart: <path {...IS} d="M2.6 2.6v9.5a1.3 1.3 0 0 0 1.3 1.3h9.5M5.2 10.2l2.4-3.3 2.1 1.8 3.1-4.3" />,
   camera: (
@@ -145,6 +147,30 @@ export interface WidgetStateAction {
    * (Reconnect, Turn on readings, Try again).
    */
   setup?: boolean;
+  /**
+   * The label says what the button does to the card, so it is never an icon alone: a card too small for the label shows
+   * `small` instead (null = no button).
+   */
+  named?: boolean;
+  small?: WidgetStateAction | null;
+}
+
+function StateButton({ act, className }: { act: WidgetStateAction; className: string }) {
+  return (
+    <button
+      type="button"
+      className={`btn small ws-act${className ? ` ${className}` : ''}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        act.onClick();
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
+      title={act.label}
+    >
+      <StateIcon name={act.icon ?? 'gear'} size={14} />
+      <span className="ws-act-label">{act.label}</span>
+    </button>
+  );
 }
 
 /** Whether an action is a setup helper (WidgetStateAction.setup), hidden while the layout is locked. */
@@ -258,21 +284,8 @@ export function WidgetState({ kind, title, hint, icon, action, compact, overlay,
         </span>
         <span className="ws-title">{t}</span>
         {h && <span className="ws-hint">{h}</span>}
-        {act && (
-          <button
-            type="button"
-            className="btn small ws-act"
-            onClick={(e) => {
-              e.stopPropagation();
-              act.onClick();
-            }}
-            onMouseDown={(e) => e.stopPropagation()}
-            title={act.label}
-          >
-            <StateIcon name={act.icon ?? 'gear'} size={14} />
-            <span className="ws-act-label">{act.label}</span>
-          </button>
-        )}
+        {act?.named && act.small && <StateButton act={act.small} className="ws-act-small" />}
+        {act && <StateButton act={act} className={act.named ? 'ws-act-named' : ''} />}
       </div>
     </div>
   );

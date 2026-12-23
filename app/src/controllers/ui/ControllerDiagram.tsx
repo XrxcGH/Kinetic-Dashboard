@@ -1,4 +1,4 @@
-// The controller diagram on the Controllers page (CONTROLLERS-SPEC sections 4.2 and 4.3): inline SVG made by mapping the
+// The controller diagram on the Controllers page: inline SVG made by mapping the
 // primitives of buildDiagramScene() (the same ones the PNG sheet paints) to SVG elements.  The scene is memoized; live
 // values arrive through update() on the handle (laptop: every animation frame; robot: on every snapshot change), which
 // sets attributes and classes on the elements of the controls whose state changed.  There is no React render per frame.

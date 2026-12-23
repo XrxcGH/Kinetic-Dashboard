@@ -1,5 +1,5 @@
 /**
- * The robot model sidecar `robot3d.json`, format `kinetic.robot3d/1` (ROBOT3D-SPEC §1 and §2): the types, a tolerant
+ * The robot model sidecar `robot3d.json`, format `kinetic.robot3d/1`: the types, a tolerant
  * parser, and the camera presets.
  *
  * The sidecar sits next to the optimized robot GLB (in the project folder `TeamCode/src/main/assets/kinetic/robot/`, or
@@ -71,7 +71,7 @@ export const UP_AXES: readonly UpAxis[] = ['z', 'y'];
 
 export type QualityPreset = 'low' | 'medium' | 'high' | 'original';
 export const QUALITY_PRESETS: readonly QualityPreset[] = ['low', 'medium', 'high', 'original'];
-/** Triangle budgets per preset (ROBOT3D-SPEC §1); `original` has no budget (null). Medium is the default. */
+/** Triangle budgets per preset; `original` has no budget (null). Medium is the default. */
 export const QUALITY_TRIANGLES: Record<QualityPreset, number | null> = {
   low: 50_000,
   medium: 150_000,

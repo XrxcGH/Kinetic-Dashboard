@@ -1,5 +1,5 @@
 // Unit tests for electron/lib/javaPatterns.ts, the writer pattern library of Drive Tuning and Mechanisms
-// (DRIVE-TUNING-SPEC §5.6 and §8 "Writers"; MECHANISM-TOOLS-SPEC §4.2.5).  Synthetic fixtures only
+// (DRIVE-TUNING-SPEC §5.6 and §8 "Writers").  Synthetic fixtures only
 // (tests/fixtures/java/*.java, shaped like the public Road Runner and Pedro Pathing quickstarts, with no team's code).
 // Run: npm test
 import { test } from 'node:test';
@@ -7,7 +7,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { applyTargetEdits, checkTargetEdits, KINETIC_COMMENT } from '../electron/lib/javaPatterns.ts';
+import { checkTargetEdits } from '../electron/lib/javaPatternShapes.ts';
+import { KINETIC_COMMENT } from '../electron/lib/javaPatternPlan.ts';
+import { applyTargetEdits } from '../electron/lib/javaPatterns.ts';
 
 const FIX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'java');
 const read = (name) => fs.readFileSync(path.join(FIX, name), 'utf8').replace(/\r\n/g, '\n');
@@ -561,7 +563,7 @@ test('two values of one statement with different comments: one Kinetic line, bot
   assert.equal(second.results[1].after, `    ${KINETIC_COMMENT}kP measured 2026-12-02\n    public static PIDFCoefficients P = new PIDFCoefficients(7, 8, 3, 4);`);
 });
 
-// ------------------------------------------------------------------------------------------------ Pedro 2.x builder calls (item 10 W12)
+// ------------------------------------------------------------------------------------------------ Pedro 2.x builder calls
 
 // Synthetic Pedro Pathing 2.x constants (shaped like the public 2.x quickstart's builder chains; no team's code).
 const PEDRO2 = `package org.firstinspires.ftc.teamcode.pedroPathing;

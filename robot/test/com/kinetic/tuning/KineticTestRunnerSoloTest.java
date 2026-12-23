@@ -21,7 +21,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The runner's solo guard (SOLO-TESTING-SPEC §5 Phase C, lane solo-c1): only with testStart params.run; X, B, and BACK on
+ * The runner's solo guard: only with testStart params.run; X, B, and BACK on
  * either Driver Station gamepad stop, other keys stay free for the procedures; requireHold refuses a powered run started
  * any other way than the hold control; competition mode refuses; a procedure that reports power and speed
  * (KineticTestRunner.GuardFeed) gets the output cap and the stall rule; and the rumble and light cues.

@@ -98,7 +98,7 @@ test('TOPIC_ROLES: no duplicates', () => {
   assert.equal(new Set(TOPIC_ROLES).size, TOPIC_ROLES.length);
 });
 
-// ------------------------------------------------ diagnostics (6b T0) and mechanism (7a L1) roles
+// ------------------------------------------------ diagnostics and mechanism roles
 
 test('the diagnostics and mechanism roles are known roles', () => {
   for (const r of ['hubWarnings', 'appliedVolts', 'goal', 'mechanismView', 'loopTime']) assert.ok(isTopicRole(r), r);
@@ -127,7 +127,7 @@ test('roleMetaOf carries meta.mech from a mechanism Setpoint topic', () => {
   assert.equal(mech?.max, 30);
 });
 
-// ------------------------------------------------------------------------------------------------ game counts (7b S10a)
+// ------------------------------------------------------------------------------------------------ game counts
 
 test('the game count roles are known roles; launchCount falls back to Shooter/Shots', () => {
   for (const r of ['heldCount', 'launchCount', 'scoreCount']) assert.ok(isTopicRole(r), r);
@@ -164,7 +164,7 @@ test('KineticRoles.java has the game count constants and their meta keys', () =>
   assert.equal(constant('META_ELEMENT'), 'element');
 });
 
-// ------------------------------------------------------------------------- Phase 2 roles (10 S0; 7c S4, S5, and S20)
+// ------------------------------------------------------------------------- Phase 2 roles
 
 const PHASE2_ROLES = {
   TARGET_POSE: 'targetPose',
@@ -232,7 +232,7 @@ test('resolveRoleTopic: fusedPose by role, then Field/Fused; the vision details 
   assert.equal(resolveRoleTopic(t, 'targetPose', 'RR'), 'Field/RR/Target');
 });
 
-// ------------------------------------------------------------------------------------- cameraPose (CF-1; K12-25, QB-G5)
+// ------------------------------------------------------------------------------------- cameraPose (CF-1)
 
 test('cameraPose is in TOPIC_ROLES and KineticRoles.CAMERA_POSE (with Javadoc), and has no older name', () => {
   const java = readFileSync(new URL('../../robot/src/com/kinetic/KineticRoles.java', import.meta.url), 'utf8');

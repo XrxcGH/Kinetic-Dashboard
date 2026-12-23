@@ -1,4 +1,4 @@
-// Unit tests for src/pages/logs/preferredSeries.ts: which topics a recording opens with on the plot (item 5 R4).
+// Unit tests for src/pages/logs/preferredSeries.ts: which topics a recording opens with on the plot.
 // Fixtures are generic; no team's names except the legacy simulator names the fallback exists for.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';

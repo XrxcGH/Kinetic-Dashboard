@@ -1,4 +1,4 @@
-// Practice match store tests (7b S6, PRACTICE-MATCH-SPEC §4.7): a clock start begins a fresh sheet (a sheet filled in
+// Practice match store tests: a clock start begins a fresh sheet (a sheet filled in
 // before any match is adopted instead), "Record this match" opens a recording named after the match and closes it at the
 // end only with a live robot and competition mode off, a live tap needs a running clock, and the shot log's link feeds
 // the tip assist and adds "+1" at the shot's match time.
@@ -44,6 +44,7 @@ export const startRecording = async (name) => { globalThis.__rec.push('start ' +
 export const stopRecording = async () => { globalThis.__rec.push('stop ' + st.name); st = { recording: false, name: null }; };
 `,
   ],
+  [/lib[\\/]steadyInterval$/, `export const steadyInterval = (fn, ms) => { const id = setInterval(fn, ms); id.unref(); return () => clearInterval(id); };`],
   [/lib[\\/]season$/, `export const getSeasonTiming = () => globalThis.__timing;\nexport const activeSeason = () => ({ pack: globalThis.__pack });`],
   [
     /lib[\\/]appSettings$/,

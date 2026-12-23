@@ -1,4 +1,4 @@
-// G47 automatic binding (g47-bind, folded into r3-posesrc) and the 3D pose source (QB-G46). A team opens a robot log, a
+// G47 automatic binding (g47-bind, folded into r3-posesrc) and the 3D pose source. A team opens a robot log, a
 // sim log, or connects to a running sim, and the 3D field fills itself: no drag-and-drop and no type picking. Kinetic
 // names, never a team's or a season's (USER DECIDED 2026-12-15):
 //
@@ -382,7 +382,7 @@ export function elementValues(bind: AutoBinding, values: Readonly<Record<string,
   return out;
 }
 
-// ------------------------------------------------------------------------------------------------ the pose source (QB-G46)
+// ------------------------------------------------------------------------------------------------ the pose source
 
 /** The pose source choice, kept per project folder: Automatic, or one pose topic for the main robot. */
 export type PoseSourceChoice = { mode: 'auto' } | { mode: 'topic'; topic: string };
@@ -435,7 +435,7 @@ function rankedEstimate(topics: TopicMap, truth: string): string | undefined {
 
 /**
  * The main pose and the ghost. Automatic: a truth pose is the main robot and the estimate (Field/Robot, else the best
- * ranked other pose that is not a vision pose) its ghost (G47; QB F12); else, for a G47 source, the estimate alone; for
+ * ranked other pose that is not a vision pose) its ghost (QB F12); else, for a G47 source, the estimate alone; for
  * any other source, poseRank's main pose and no ghost. A chosen pose topic: the main robot, with the automatic main pose
  * as its ghost (or the automatic ghost, when the chosen topic is the automatic main pose).
  */

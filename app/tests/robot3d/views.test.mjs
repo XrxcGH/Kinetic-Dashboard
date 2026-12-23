@@ -1,4 +1,4 @@
-// The 3D view's camera views (item 8 S11; ROBOT3D-SPEC §3 "Cameras", §3b; plan C13): driver-station eye points per
+// The 3D view's camera views (ROBOT3D-SPEC §3 "Cameras", §3b): driver-station eye points per
 // alliance and frame against hand values, the robot views (Follow, Orbit robot, Robot camera with its override) in both
 // frames, the Top view, the orbit math, the keys, the saved-view round trip and refusals, and reduced motion in the
 // transition.
@@ -44,7 +44,7 @@ test('driver-station eye points per alliance and frame match the hand values', (
     nearVec(driverStationEye('pedro', S, s.alliance, s.station), s.pedro, 1e-9, `${tag} pedro`);
     nearVec(driverStationEye('ftc', S, s.alliance, s.station), s.ftc, 1e-9, `${tag} ftc`);
     nearVec(driverStationEyeWorld(S, s.alliance, s.station), s.world, 1e-9, `${tag} world`);
-    // The ftc hand values agree with routePlan's own conversion of the Pedro ones (C13: one conversion only).
+    // The ftc hand values agree with routePlan's own conversion of the Pedro ones (one conversion only).
     nearVec(pedroPointToFrame('ftc', S, s.pedro[0], s.pedro[1]), s.ftc.slice(0, 2), 1e-9, `${tag} routePlan`);
   }
 });

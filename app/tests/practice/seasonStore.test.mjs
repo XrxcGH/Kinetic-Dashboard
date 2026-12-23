@@ -1,4 +1,4 @@
-// Season store tests (7b S3, PRACTICE-MATCH-SPEC 4.4 and 4.5): the automatic pack by date, the project > choice >
+// Season store tests: the automatic pack by date, the project > choice >
 // automatic order, "None", packs with errors never active, params over defaults, staleness, the Score Calculator
 // link, the Match timer's endgame, and Import pack / Remove (the browser fallback in localStorage).  Synthetic packs
 // from ./packs.mjs; src/lib/season.ts is loaded as it is through ./seasonHooks.mjs.

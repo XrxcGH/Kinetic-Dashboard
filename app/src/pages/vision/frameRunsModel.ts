@@ -1,4 +1,4 @@
-// Frame runs' pure parts (VISION-TOOLS-SPEC §4.6 "Recorded-frame runs" and V27; item 11 plan S32): no DOM and no IPC,
+// Frame runs' pure parts (VISION-TOOLS-SPEC §4.6 "Recorded-frame runs" and V27): no DOM and no IPC,
 // so app/tests/vision/frameRunsExport.test.mjs loads them in node.  FrameRuns.tsx runs lib/visionColor.ts runFrame on
 // frames from the frame library or a recording's camera video; this file holds what that view and its export share:
 //   - the region of interest as fractions of the frame, so one region fits frames of different sizes (a sidecar frame is

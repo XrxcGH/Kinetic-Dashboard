@@ -1,6 +1,6 @@
-// One battery rule set (1.9.13, audit M3, M8, M17, M23, L46, N1; plan Q2): robot/powerLimits.ts batteryLevel with
+// One battery rule set (1.9.13, audit M3): robot/powerLimits.ts batteryLevel with
 // hysteresis and a card's own limits, the under-load status, the one wording table (BATTERY_TEXT), the level tracker
-// the status bar, the Battery card, and Test Day share, and lib/format.ts legendDecimals (audit L43, L58; Q7d).
+// the status bar, the Battery card, and Test Day share, and lib/format.ts legendDecimals (audit L43).
 // Pure modules, loaded directly.  Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,6 +78,14 @@ test("a card's own limits get the same hysteresis around its own limits", () => 
   assert.equal(batteryLevel(12.55, 'low', own), 'warn');
 });
 
+test('while an OpMode runs, a battery that was low at rest keeps its word; with no reading at rest it is only under load', () => {
+  assert.equal(batteryStatus(11.4, true, 'low'), 'low');
+  assert.equal(batteryStatus(12.2, true, 'warn'), 'warn');
+  assert.equal(batteryStatus(9, true, 'low'), 'brownout');
+  assert.equal(batteryStatus(11.4, true, null), 'load');
+  assert.equal(batteryStatus(11.4, false, null), 'load', 'the connection was lost before any reading at rest');
+});
+
 test('under load: neutral while an OpMode runs, red only at or below 9 V (or a lower card Low limit)', () => {
   assert.equal(BROWNOUT_V, 9);
   assert.equal(batteryStatus(12.48, true, 'good'), 'load');
@@ -91,7 +99,7 @@ test('under load: neutral while an OpMode runs, red only at or below 9 V (or a l
 test('the status bar, the Battery card, and Test Day read one shared level; the level freezes while an OpMode runs', () => {
   const sel = read('robot/selectors.ts');
   assert.match(sel, /const sharedLevel = batteryLevelTracker\(\);/);
-  assert.match(sel, /return opRunning \? \(sharedLevel\.peek\(\) \?\? sharedLevel\.level\(volts\)\) : sharedLevel\.level\(volts\);/);
+  assert.match(sel, /return atRest \? sharedLevel\.level\(volts\) : sharedLevel\.peek\(\);/);
   assert.match(sel, /export function useBatteryStatus\(\)/);
   const bar = read('shell/ConnectionBar.tsx');
   assert.match(bar, /const batteryNow = useBatteryStatus\(\);/);
@@ -102,7 +110,7 @@ test('the status bar, the Battery card, and Test Day read one shared level; the 
   assert.doesNotMatch(live, /toFixed\(2\)/, 'the volts through formatVolts');
   // Test Day's check and Drive Tuning's note use the same words.
   assert.match(read('pages/testday/autoChecks.ts'), /const word = BATTERY_TEXT\[level\]\.word\.toLowerCase\(\);/);
-  assert.match(read('pages/drivetuning/pageState.ts'), /BATTERY_TEXT\[k\]\.word\.toLowerCase\(\)/);
+  assert.match(read('pages/drivetuning/pageState.ts'), /BATTERY_TEXT\[status \?\? k\]\.word\.toLowerCase\(\)/);
 });
 
 test('legendDecimals: decimals by units (Q7d); other units keep the automatic decimals', () => {

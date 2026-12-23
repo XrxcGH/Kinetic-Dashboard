@@ -3,11 +3,11 @@
 // panel shows when this robot has what it needs (a camera or vision topics, a SHOT_TABLE tunable, flywheel topics or
 // gains); a robot with none of them gets one setup card instead of a page of empty panels.  The navigation shows the
 // page only for such robots (useShooterPageRelevant in shooter/shooterSources.ts).  Panel settings are saved on this laptop.
-// Under the shot table, the shot log by distance (plan item 10 S36): each bin's shots since the setup changed, and
+// Under the shot table, the shot log by distance: each bin's shots since the setup changed, and
 // "promote this bin to a row" once a bin reaches the hit-rate threshold; the table itself shows the stale tags and the
-// fit overlay.  Under the shot session, the shot analytics (item 11 S28): make rates by distance, battery, piece, and
+// fit overlay.  Under the shot session, the shot analytics: make rates by distance, battery, piece, and
 // result, and the cycle times.
-// The header's one "OpModes" menu (SOLO-TESTING-SPEC §4.8 Phase B; shooter/OpModesMenu.tsx) runs the shooter tuner and the
+// The header's one "OpModes" menu (shooter/OpModesMenu.tsx) runs the shooter tuner and the
 // vision check OpModes; while one is in INIT or running, its name, state, and STOP stay in the header outside the menu.
 import { useId, useMemo, useState, type ComponentType, type CSSProperties, type ReactNode } from 'react';
 import { Modal } from '../components/Modal';
@@ -45,8 +45,8 @@ import './shooter/shooter.css';
 // The shot log's "+1 <achievement>" goes to the practice match's scorer (practice/matchStore.ts), which counts it at the
 // shot's match time; attached here too, so it works whichever page loaded first.
 connectMatchScorer();
-// The robot's game counts (7b S10b): launchCount rises during a practice match feed the Practice page's tip assist, and
-// the held count shows in the toolbar ("Held 3 of 4 (G407)"); started here too, so it works whichever page loaded first.
+// The robot's game counts: launchCount rises during a practice match feed the Practice page's tip assist, and
+// the held count shows in the toolbar ("Held 3 of 4"); started here too, so it works whichever page loaded first.
 connectRobotEvents();
 
 // ------------------------------------------------------------------------------------------------ panel

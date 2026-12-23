@@ -1,4 +1,4 @@
-/* The Replay what-if under a recording (FusionReplay.tsx, item 11 S37).  Wraps from two columns to one on narrow
+/* The Replay what-if under a recording (FusionReplay.tsx).  Wraps from two columns to one on narrow
    windows; every text block may wrap, so nothing is clipped from 1000 px wide to 4K. */
 .rec-fusion {
   display: flex;

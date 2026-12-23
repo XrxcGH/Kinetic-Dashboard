@@ -1,7 +1,7 @@
-// "Show me how" (DEFAULT-TABS-SPEC §2.4) and "What's missing?" (§2.5).  One entry: why the card needs the data, a Java
+// "Show me how" and "What's missing?".  One entry: why the card needs the data, a Java
 // snippet with Copy, "Already sending it under another name?" with Choose topic, and Open the guide.  List mode: every
 // discovery point of the layout the robot does not send yet, each with its tab and card, a one-line hint, Show me how,
-// and Go to card.  Card mode (§6.4, the Readouts footer): the same list filtered to one card's entries, where Choose
+// and Go to card.  Card mode (the Readouts footer): the same list filtered to one card's entries, where Choose
 // topic opens that card's settings.  The words are in slotHelp.ts; coverage is in slotCoverage.ts (useCoverage here is
 // its React side).
 //

@@ -1,4 +1,4 @@
-// Scoring engine tests (7b S4, PRACTICE-MATCH-SPEC §4.8 and §7): hand-computed matches for BIOBUZZ, DECODE, and
+// Scoring engine tests: hand-computed matches for BIOBUZZ, DECODE, and
 // Ultimate Goal with the inline packs of ./packs.mjs (synthetic). Every expected number below is worked out by hand in
 // the comment next to it, from the pack's values only.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

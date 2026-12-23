@@ -1,4 +1,4 @@
-// The 3D Field page's AdvantageScope panel and its dialogs (item 8 plan S25; ROBOT3D-SPEC §3b): a team opens an
+// The 3D Field page's AdvantageScope panel and its dialogs: a team opens an
 // AdvantageScope robot folder in Kinetic, and uses its Kinetic model in AdvantageScope, without writing a config.json
 // by hand. The folder work runs in the CAD utility process (cad.importAdvantageScope and cad.exportAdvantageScope;
 // electron/cad/advantageScopeFolder.ts), since the renderer's Content-Security-Policy refuses the glTF WebAssembly.

@@ -1,4 +1,4 @@
-// Copy lint rule engine tests (item 6 S0; plan .claude/handoff/plans/item6-copy.md §2.2): every "must catch" and
+// Copy lint rule engine tests (plan .claude/handoff/plans/item6-copy.md §2.2): every "must catch" and
 // "must not flag" cell of the rules table, real strings from the repo both ways (each with the file it came from on
 // main at eb87cf9), the rule levels and kinds, the Finding shape, the word lists, purity (no file system access in
 // the rules), and speed.
@@ -124,7 +124,7 @@ test('plain-latin (warning): "e.g." and "i.e." read as "for example" and "that i
   const [e] = catches('Topic name, e.g. Drive/Heading', 'plain-latin', 'label');
   assert.deepEqual([e.level, e.suggestion], ['warning', 'for example']);
   assert.equal(catches('One loop, i.e., one pass', 'plain-latin')[0].suggestion, 'that is');
-  // A warning, not an error: a docs table keeps "e.g." with an allow entry {file, text, rule, reason} (S2).
+  // A warning, not an error: a docs table keeps "e.g." with an allow entry {file, text, rule, reason}.
   assert.equal(catches('e.g. 0.5', 'plain-latin', 'prose')[0].level, 'warning');
 });
 
@@ -324,7 +324,7 @@ test('word lists: spelling.json maps British to different American words, with n
     assert.match(gb, /^[a-z]+$/, gb);
   }
   for (const usWord of ['exercise', 'promise', 'noise', 'analyses', 'practice', 'license', 'program', 'dialog', 'color', 'toward', 'advise', 'revise', 'surprise', 'otherwise']) assert.ok(!(usWord in words), usWord);
-  // The plan's list (§2.2) is all present.
+  // The plan's list is all present.
   for (const w of 'colour behaviour centre metre litre favour honour labour neighbour grey cancelled cancelling labelled labelling travelled modelling signalled catalogue dialogue analyse organise recognise initialise normalise optimise prioritise minimise maximise customise synchronise licence defence offence practise programme whilst amongst towards judgement aluminium tyre kerb mould plough sceptical artefact fulfil enrol learnt spelt dreamt'.split(' ')) assert.ok(w in words, w);
 });
 

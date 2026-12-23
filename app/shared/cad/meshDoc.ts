@@ -1,8 +1,8 @@
 /**
- * The mesh document: one in-memory part list that every CAD format reads into (ROBOT3D-SPEC §1, item 8 S5).
+ * The mesh document: one in-memory part list that every CAD format reads into.
  *
  * Every reader (`formats/stl.ts`, `formats/obj.ts`, `formats/gltf.ts`, `formats/threemf.ts`, and the STEP reader of
- * item 8 S9) returns a `MeshDoc`: a list of parts, each with a name, a color, a flat position array, a triangle index
+ * returns a `MeshDoc`: a list of parts, each with a name, a color, a flat position array, a triangle index
  * array, a bounding box, and the AdvantageScope `NOSIMPLIFY` flag. The downscaling steps before simplification live
  * here too, so the desktop utility process and the browser worker run the same code:
  *

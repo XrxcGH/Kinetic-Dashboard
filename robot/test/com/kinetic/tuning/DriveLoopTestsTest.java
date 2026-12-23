@@ -20,7 +20,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The Phase 2 Pedro 2.x drive tests (DRIVE-TUNING-SPEC §3.5, §3.11; item 10 S43): PREDICTIVE_BRAKE on the ideal fake
+ * The Pedro 2.x drive tests: PREDICTIVE_BRAKE on the ideal fake
  * drive, and PIDF_LOOP and CENTRIPETAL through a synthetic follower shaped like Pedro 2.x's public one
  * ({@code fakes/pedro2}), which drives the same fake. Checks the kind lists, the procedures, every refusal, and that every
  * end gives the follower back as it was (following stopped, all PIDFs on, max power restored, motors at zero).
@@ -105,7 +105,7 @@ public class DriveLoopTestsTest {
         }
         assertTrue(DriveTests.RESERVED.isEmpty());
         assertEquals(24, DriveTests.KINDS.size());
-        // OCTOQUAD (Phase 3, item 11 S43) moved from RESERVED to KINDS: create builds its procedure
+        // OCTOQUAD moved from RESERVED to KINDS: create builds its procedure
         assertTrue(DriveTests.isKind("OCTOQUAD"));
         assertTrue(new DriveTests(new FakeDriveIO(4)).create("OCTOQUAD") instanceof DriveSetupTests.OctoQuadPods);
     }

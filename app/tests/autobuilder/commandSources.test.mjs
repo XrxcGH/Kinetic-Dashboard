@@ -1,5 +1,5 @@
 // Unit tests for robotCommandSources (src/autobuilder/derived.ts): the library badge of each robot command from the
-// parallel topics Kinetic/Auto/Commands and Kinetic/Auto/CommandSources (item 10 S12, C7).
+// parallel topics Kinetic/Auto/Commands and Kinetic/Auto/CommandSources.
 // Run: npm test
 //
 // derived.ts imports React, the robot store, and the editor store (JSX among them), which plain Node cannot load.  So

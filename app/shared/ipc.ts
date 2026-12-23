@@ -199,7 +199,7 @@ export interface AdbFile {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// USB log pull rules (DIAGNOSTICS-SPEC §4.6, plan 6b T17 and P8), shared by electron/ipc/adb.ts (which enforces them)
+// USB log pull rules, shared by electron/ipc/adb.ts (which enforces them)
 // and the USB panel (pages/logs/UsbLogs.tsx).  Pure, so tests/diag/usbLogs.test.mjs imports this file directly.
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -310,7 +310,7 @@ export interface SourceWriteOptions {
 export interface FieldDoc { className: string; field: string; doc: string; marker?: string; file: string; line: number }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Drive Tuning and Mechanisms writers (DRIVE-TUNING-SPEC §5.6, MECHANISM-TOOLS-SPEC §4.2.5).  source.writeTargets edits
+// Drive Tuning and Mechanisms writers.  source.writeTargets edits
 // one value per TargetEdit in the team's Java or Kotlin code through app/electron/lib/javaPatterns.ts (a .kt file in its
 // Kotlin mode, INTEROP-SPEC §6.8): scoped by file + class chain + member (never a name alone); only the value tokens
 // change; comments, line endings, and indentation are kept; a second run changes nothing.
@@ -343,7 +343,7 @@ export type ValueSite =
   | { at: 'call'; receiver?: string; index: number };
 
 /**
- * The writer shape of a target (DRIVE-TUNING-SPEC §5.6).  `path` drills into constructor or factory arguments of the
+ * The writer shape of a target.  `path` drills into constructor or factory arguments of the
  * value expression.  getterSet and builderCall always return status "manual" (NextFTC getters in Phase 3, Pedro 2
  * builders in Phase 2) with the exact text to type.
  */
@@ -384,7 +384,7 @@ export type TargetShape =
   /** `.<member>(<value>)` in the chain of a named builder (Pedro 2, Phase 2): manual until verified. */
   | { kind: 'builderCall'; builder: string };
 
-/** One value to write (item 7 plan P3/P4; MECHANISM-TOOLS-SPEC §4.2.5). */
+/** One value to write. */
 export interface TargetEdit {
   /** Optional caller id, echoed in the result (a target-map id such as "inPerTick"). */
   id?: string;
@@ -482,6 +482,8 @@ export interface KineticNativeApi {
      */
     getSettings(): Promise<Record<string, unknown>>;
     setSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+    /** A sentence for the person when settings.json was damaged (said once) or cannot be read, else null. */
+    settingsProblem(): Promise<string | null>;
     checkInternet(): Promise<boolean>;
   };
   dialog: {
@@ -491,7 +493,8 @@ export interface KineticNativeApi {
   };
   fs: {
     readText(path: string): Promise<string>;
-    writeText(path: string, text: string): Promise<void>;
+    /** keepEncoding: 	ext is an edit of the file there now; one that is not UTF-8 keeps its bytes, or the save is refused. */
+    writeText(path: string, text: string, keepEncoding?: boolean): Promise<void>;
     exists(path: string): Promise<boolean>;
     listDir(path: string): Promise<{ name: string; dir: boolean }[]>;
     findFiles(dir: string, pattern: string): Promise<string[]>; // glob-ish: '*.md' searched recursively, skips build/.git/node_modules
@@ -507,10 +510,10 @@ export interface KineticNativeApi {
     trash(path: string): Promise<void>;
     /** Creates a folder and its parents. */
     mkdir(path: string): Promise<void>;
-    // --- fs.writeTemp --- (item 11 S1 contract, INTEROP T27; built by item 11 S11 in electron/ipc/files.ts)
+    // --- fs.writeTemp --- (built in electron/ipc/files.ts)
     /**
      * Writes bytes to a temporary file named `name` (a plain file name: no folders and no path characters) under
-     * os.tmpdir()/kinetic and returns its absolute path (for example a .wpilog to open in AdvantageScope).  Uint8Array
+     * os.tmpdir()/kinetic/<id of the data folder> and returns its absolute path (for example a .wpilog to open in AdvantageScope).  Uint8Array
      * only, at most 64 MB.  Kinetic removes that folder when the app quits.
      */
     writeTemp(name: string, bytes: Uint8Array): Promise<string>;
@@ -537,7 +540,7 @@ export interface KineticNativeApi {
     openInVSCode(dir: string): Promise<CommandResult>;
     /** Starts the installed REV Hardware Client (RHC2 preferred); fails when none is found. */
     openRevHardwareClient(): Promise<CommandResult>;
-    // --- tools.findAdvantageScope --- (item 11 S1 contract; built by item 11 S11 in electron/ipc/tools.ts)
+    // --- tools.findAdvantageScope --- (built in electron/ipc/tools.ts)
     /** The installed AdvantageScope program (absolute path), or null when none is found. */
     findAdvantageScope(): Promise<string | null>;
   };
@@ -766,7 +769,7 @@ export interface KineticNativeApi {
     /** Robot library version bundled with the app and the one installed in projectDir (when given). */
     libraryVersions(projectDir?: string): Promise<LibraryVersions>;
   };
-  /** The app window and the custom title bar (TITLEBAR-SPEC section 6.5).  Every handler returns quietly without a window. */
+  /** The app window and the custom title bar.  Every handler returns quietly without a window. */
   window: {
     state(): Promise<WindowState>;
     /**
@@ -789,15 +792,17 @@ export interface KineticNativeApi {
     busy(): Promise<{ jobs: string[] }>;
     /** app.relaunch(), then app.quit(). */
     relaunch(): Promise<void>;
+    /** Resolves after `ms` (50 to 1000), on time also while the window is hidden (src/lib/steadyInterval.ts). */
+    wait(ms: number): Promise<void>;
     /** Fits the window beside the Driver Station (settings fitBesideDs / dsDockSide / dsDockSize when opts is omitted). */
     fitBesideDs(opts?: { side?: DsSide; size?: number }): Promise<{ ok: boolean; reserve: number; clamped: boolean; tooSmall: boolean }>;
   };
 
-  // The namespaces below were typed ahead of their handlers (PARALLEL-SCHEDULE-3 A5).  Until a lane builds one, its
+  // The namespaces below were typed ahead of their handlers.  Until a lane builds one, its
   // channels live in electron/ipc/pending.ts and reject with "Not available in this version of Kinetic"; no page may
   // call them before then.  Each implementing lane edits only its own marked block (here and in the types below).
 
-  // --- stats --- (item 11 S1 contract; PRACTICE-MATCH-SPEC §4.15; item 11 S22 builds electron/ipc/stats.ts, S24 the key)
+  // --- stats --- (built in electron/ipc/stats.ts; the key is pending)
   /**
    * Public season stats, fetched by the main process only (allowlist api.ftcscout.org and ftc-api.firstinspires.org,
    * 10 s timeout, no redirect to another host, cache in <userData>/stats-cache/).  The FTC Events API key is stored by
@@ -816,7 +821,7 @@ export interface KineticNativeApi {
     eventsKeyRemove(): Promise<StatsEventsKeyStatus>;
   };
 
-  // --- pedroAutoTune --- (item 10 S40 contract; DRIVE-TUNING-SPEC §5.3; item 10 S40 builds electron/ipc/pedroAutoTune.ts)
+  // --- pedroAutoTune --- (built in electron/ipc/pedroAutoTune.ts)
   /**
    * The Pedro Pathing 3 AutoTune client in the main process: GET http://<host>:10158/api/tuners, then the one-client
    * WebSocket ws://<host>:12649.  Server messages arrive as 'pedroAutoTune.message' events and the connection state as
@@ -843,7 +848,7 @@ export interface KineticNativeApi {
     state(): Promise<PedroAutoTuneState>;
   };
 
-  // --- rrTuning --- (item 10 S42a contract; DRIVE-TUNING-SPEC §5.4; item 10 S42a builds electron/ipc/rrTuning.ts)
+  // --- rrTuning --- (built in electron/ipc/rrTuning.ts)
   rrTuning: {
     /**
      * GET http://<host>:8080/tuning/<kind>/latest.json (road-runner-ftc FileServing), or `port` instead of 8080 (the USB
@@ -853,7 +858,7 @@ export interface KineticNativeApi {
     fetch(host: string, kind: RrTuningKind, port?: number): Promise<RrTuningFetchResult>;
   };
 
-  // --- cad --- (item 8 S9 contract; item 8 S9 builds electron/ipc/cad.ts over the utility process electron/cad/cadWorker.ts)
+  // --- cad --- (built in electron/ipc/cad.ts over the utility process electron/cad/cadWorker.ts)
   /**
    * CAD import in an Electron utility process (cancel = kill the process).  Meshes stay in <userData>/cad-cache/<key>/;
    * bytes never cross IPC.  Progress arrives as 'cad.progress' events with the caller's jobId.
@@ -872,7 +877,7 @@ export interface KineticNativeApi {
     /** Deletes every cached import. */
     cacheClear(): Promise<void>;
     /**
-     * Imports FIRST's official field CAD for a season preset (item 8 S29, ROBOT3D-SPEC §3c), on this computer only: the
+     * Imports FIRST's official field CAD for a season preset, on this computer only: the
      * zip from FIRST's download page or the STEP file inside it (absolute path) goes through the same utility process
      * as cad.import and lands in <userData>/field-cad/official-field-<presetId>-<sha8>.glb and .json.  Kinetic never
      * ships the CAD.  Progress arrives as 'cad.progress' events with options.jobId; cad.cancel(jobId) stops it.
@@ -883,7 +888,7 @@ export interface KineticNativeApi {
     /** Deletes a preset's imported official field (its GLB and .json). */
     officialFieldClear(presetId: string): Promise<void>;
     /**
-     * Imports an AdvantageScope robot folder (item 8 S25; Robot_<Name>/ with config.json, model.glb, and model_<n>.glb)
+     * Imports an AdvantageScope robot folder (Robot_<Name>/ with config.json, model.glb, and model_<n>.glb)
      * in the same utility process: the parts go into the cache like cad.import (preview, Align and save, and Save then
      * work by its key), and the answer adds the camera points and components to start the robot3d.json with.
      */
@@ -897,7 +902,7 @@ export interface KineticNativeApi {
     exportAdvantageScope(options: AdvantageScopeExportOptions, destDir: string): Promise<AdvantageScopeExportResult>;
   };
 
-  // --- template --- (item 9 S14 contract; item 9 S14 builds electron/ipc/template.ts and electron/lib/templateCreate.ts)
+  // --- template --- (built in electron/ipc/template.ts and electron/lib/templateCreate.ts)
   /** "New robot project from the Kinetic template": the template zip bundled with the app. */
   template: {
     /** templateInfo.json and whether the bundled zip is there. */
@@ -906,9 +911,9 @@ export interface KineticNativeApi {
     create(req: TemplateCreateRequest): Promise<TemplateCreateResult>;
   };
 
-  // --- recorderVideo --- (item 7c S32 contract, 7c C13 "recorder.video"; item 7c S32 builds electron/ipc/video.ts)
+  // --- recorderVideo --- ("recorder.video"; built in electron/ipc/video.ts)
   /**
-   * The optional camera video sidecar of a recording (VISION-TOOLS-SPEC §4.7), under <userData>/recordings next to the
+   * The optional camera video sidecar of a recording, under <userData>/recordings next to the
    * JSONL: <recording>.<camera>.mjpeg (JPEG frames back to back) and <recording>.<camera>.frames.jsonl (one
    * VideoFrameIndexEntry per line).  `recordingFile` is the .jsonl path recorder.start returned; camera names are
    * sanitized like recording names.  Laptop only; nothing leaves the laptop.
@@ -929,7 +934,7 @@ export interface KineticNativeApi {
     readFrame(recordingFile: string, camera: string, off: number, len: number): Promise<Uint8Array>;
   };
 
-  // --- powerSaveBlocker --- (CF-1 contract; SOLO-TESTING-SPEC §2.8, Phase B; built in electron/ipc/powerSave.ts)
+  // --- powerSaveBlocker --- (CF-1 contract, Phase B; built in electron/ipc/powerSave.ts)
   /**
    * Keeps the display awake while a test run view is open (Electron powerSaveBlocker 'prevent-display-sleep'), next to
    * the renderer's navigator.wakeLock.  Main process only; the renderer never picks another blocker type.  The main
@@ -1077,18 +1082,20 @@ export interface KineticNativeEvents {
   'window.moved': null;
   /** A shortcut pressed inside a robot web page (<webview>) that the app page handles. */
   'window.key': { action: WindowKeyAction };
-  // --- pedroAutoTune --- (events; item 10 S40)
+  // --- pedroAutoTune --- (events)
   /** One message from Pedro's tuning server, as received. */
   'pedroAutoTune.message': PedroServerMessage;
   /** The client's connection state changed. */
   'pedroAutoTune.state': PedroAutoTuneState;
-  // --- cad --- (events; item 8 S9)
+  // --- cad --- (events)
   /** A stage of a cad.import, cad.reprocess, cad.export, or cad.importOfficialField job. */
   'cad.progress': CadProgressEvent;
+  /** The shipped simulator started, stopped, or failed (simulator.*). */
+  'simulator.status': SimulatorStatus;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Season packs (seasons.*; PRACTICE-MATCH-SPEC 4.4).  Imported packs live in <userData>/seasons/<name>.season.json, where
+// Season packs (seasons.*).  Imported packs live in <userData>/seasons/<name>.season.json, where
 // name is the pack id (lowercase letters, digits, and dashes; SEASON_NAME_RE).  Packs shipped with Kinetic are bundled
 // with the renderer (shared/seasons) and are never written, so an edited pack is always a copy.
 // ---------------------------------------------------------------------------------------------------------------
@@ -1108,7 +1115,7 @@ export interface SeasonFileInfo {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Practice log (practice.*; PRACTICE-MATCH-SPEC 4.8).  One file per saved practice match in
+// Practice log (practice.*).  One file per saved practice match in
 // <userData>/practice/<day>/<name>.practice.json, where day is the local date (yyyy-mm-dd) of the match and name is the
 // match id (lowercase letters, digits, and dashes, like practice-20261203-140322).  The renderer builds and reads the
 // record itself (src/practice/record.ts); the main process only checks names, size, and the format string.
@@ -1137,7 +1144,7 @@ export interface PracticeFileInfo {
 // electron/ipc/pending.ts until each lane builds them).  One marked block per namespace; a lane edits only its own.
 // ---------------------------------------------------------------------------------------------------------------
 
-// --- stats --- (types; item 11 S22 to S24, PRACTICE-MATCH-SPEC §4.15)
+// --- stats --- (types)
 
 /** Where stats.fetch goes: FTCScout (no key) or the FTC Events API (the user's own key, Advanced). */
 export type StatsSource = 'ftcscout' | 'ftcEvents';
@@ -1177,7 +1184,7 @@ export interface StatsEventsKeyStatus {
   encrypted: boolean;
 }
 
-// --- pedroAutoTune --- (types; item 10 S40, DRIVE-TUNING-SPEC §5.3)
+// --- pedroAutoTune --- (types)
 
 /** Where Pedro's tuning server is reached: the tuners page port (10158) and the socket port (12649), or their USB forwards. */
 export interface PedroPorts {
@@ -1228,7 +1235,7 @@ export interface PedroAutoTuneState {
   error?: string;
 }
 
-// --- rrTuning --- (types; item 10 S42a, DRIVE-TUNING-SPEC §5.4)
+// --- rrTuning --- (types)
 
 /** The three Road Runner tuning loggers whose latest.json Kinetic reads. */
 export type RrTuningKind = 'forward-ramp' | 'lateral-ramp' | 'angular-ramp';
@@ -1243,9 +1250,9 @@ export interface RrTuningFetchResult {
   error?: string;
 }
 
-// --- cad --- (types; item 8 S9)
+// --- cad --- (types)
 
-/** Simplifier presets (item 8 S6): Low 50k, Medium 150k (default), High 400k triangles, or Original. */
+/** Simplifier presets: Low 50k, Medium 150k (default), High 400k triangles, or Original. */
 export type CadQuality = 'low' | 'medium' | 'high' | 'original';
 export interface CadImportOptions {
   /** The caller's id for this job: cad.cancel(jobId) and the 'cad.progress' events use it. */
@@ -1296,7 +1303,7 @@ export interface CadExportOptions {
    */
   keepParts?: string[];
   /**
-   * The align step's choices (item 8 S16, W16-e): the worker runs shared/cad/align.ts alignModel with them on the cached
+   * The align step's choices (W16-e): the worker runs shared/cad/align.ts alignModel with them on the cached
    * import.  Absent: the default alignment (the file's units or a guess, its up axis, +X forward, the lowest point as
    * the floor, and the frame center at the origin).
    */
@@ -1327,7 +1334,7 @@ export interface CadCacheInfo {
   capBytes: number;
   entries: CadCacheEntry[];
 }
-/** Staged progress (item 8 C3): Reading, Building parts, Simplifying (per try), Writing. */
+/** Staged progress: Reading, Building parts, Simplifying (per try), Writing. */
 export interface CadProgressEvent {
   jobId: string;
   stage: 'reading' | 'building' | 'simplifying' | 'writing' | 'done';
@@ -1409,7 +1416,7 @@ export type AdvantageScopeExportResult =
   | { status: 'confirmReplace'; folder: string }
   | { status: 'canceled' };
 
-// --- template --- (types; item 9 S14)
+// --- template --- (types)
 
 /** app/shared/templateInfo.json plus where the bundled zip is. */
 export interface TemplateInfo {
@@ -1424,7 +1431,7 @@ export interface TemplateInfo {
   /** The drive questions New project asks, read from the bundled template (absent when it has none, or it is unreadable). */
   newProject?: TemplateNewProjectChoices;
 }
-/** The drive choices of the bundled template (FTC backends design FB-L7, 2.8; electron/lib/templateCreate.ts). */
+/** The drive choices of the bundled template (2.8; electron/lib/templateCreate.ts). */
 export interface TemplateNewProjectChoices {
   /** kinetic.project.json robot.drivetrain as the template ships it. */
   drivetrain: string;
@@ -1432,6 +1439,8 @@ export interface TemplateNewProjectChoices {
   drivetrains: string[];
   /** Setup.DRIVE_MOTOR as shipped and its choices (catalog ids, then sdk and custom); null when the map has none. */
   driveMotor: { value: string; choices: string[] } | null;
+  /** Localizer.TYPE (where the robot's position comes from) as shipped and its choices; null when the map has none. */
+  localizer: { value: string; choices: string[] } | null;
   /** The chassis presets New project offers, in file order: only those whose every value the map lists. */
   chassisPresets: TemplateChassisPreset[];
 }
@@ -1454,17 +1463,19 @@ export interface TemplateCreateRequest {
   teamNumber: string;
   teamName: string;
   robotName: string;
-  /** Moves the team's Java packages (item 9 C14; the Android namespace stays); omitted: unchanged. */
+  /** Moves the team's Java packages (the Android namespace stays); omitted: unchanged. */
   javaPackage?: string;
   /**
-   * A chassis preset of the template (TemplateChassisPreset.name), written once as literals (FB-L7); drivetrain and
-   * driveMotor below win over its values.  Omitted: none.
+   * A chassis preset of the template (TemplateChassisPreset.name), written once as literals; drivetrain, driveMotor,
+   * and localizer below win over its values.  Omitted: none.
    */
   chassisPreset?: string;
   /** kinetic.project.json robot.drivetrain: mecanum, xdrive, or tank.  Omitted: as the template ships it. */
   drivetrain?: string;
   /** Setup.DRIVE_MOTOR: one of its map choices that Kinetic's motor catalog has, sdk, or custom.  Omitted: as shipped. */
   driveMotor?: string;
+  /** Localizer.TYPE: one of its map choices.  Omitted: as shipped. */
+  localizer?: string;
   /** git init, git add -A, and a first commit when git has a user identity (otherwise init only). */
   gitInit: boolean;
 }
@@ -1480,7 +1491,7 @@ export interface TemplateCreateResult {
   error?: string;
 }
 
-// --- recorderVideo --- (types; item 7c S32, VISION-TOOLS-SPEC §4.7)
+// --- recorderVideo --- (types)
 
 /** The size cap of one recording's video sidecar files, all cameras together (200 MB). */
 export const VIDEO_SIDECAR_MAX_BYTES = 200 * 1024 * 1024;
@@ -1510,6 +1521,30 @@ export interface VideoSidecarInfo {
   indexFile: string;
   bytes: number;
   frames: number;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The simulator that ships with the app (simulator.*, electron/ipc/simulator.ts): a demo robot on this laptop, for a
+// team with no robot at hand.  One at a time; it stops when Kinetic quits.  No call takes an argument, so the page can
+// never choose what runs.
+// ---------------------------------------------------------------------------------------------------------------
+
+export interface SimulatorStatus {
+  state: 'off' | 'starting' | 'running';
+  /** The port on this laptop it answers on, while it runs. */
+  port: number | null;
+  /** Why the last start failed or the last run ended by itself, in plain words. */
+  error: { kind: 'noJava' | 'portBusy' | 'failed' | 'stopped'; text: string } | null;
+}
+
+export interface KineticNativeApi {
+  simulator: {
+    /** Starts it and resolves once it answers or has failed (see `error`).  While one runs, returns that one's status. */
+    start(): Promise<SimulatorStatus>;
+    /** Stops it and resolves once its process is gone. */
+    stop(): Promise<SimulatorStatus>;
+    status(): Promise<SimulatorStatus>;
+  };
 }
 
 // --- g47-play --- (G47 Run sim on the 3D Field page; electron/ipc/simRun.ts builds it, registered in ipc/index.ts)

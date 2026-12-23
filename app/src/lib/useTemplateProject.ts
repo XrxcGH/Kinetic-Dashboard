@@ -1,4 +1,4 @@
-// React hook over lib/templateProject.ts (item 9 S16): the starter template of a project folder (the Project setting
+// React hook over lib/templateProject.ts: the starter template of a project folder (the Project setting
 // when no folder is given), read through the desktop app, with the library-version note.  In a plain browser, or for a
 // folder without kinetic.template.json, `project` is null.
 import { useEffect, useState } from 'react';

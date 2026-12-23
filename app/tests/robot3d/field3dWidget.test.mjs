@@ -1,4 +1,4 @@
-// The 3D Field card (item 8 plan S30; ROBOT3D-SPEC §3, the optional dashboard widget): widgets/special/Field3dWidget.tsx.
+// The 3D Field card (the optional dashboard widget): widgets/special/Field3dWidget.tsx.
 //   Registration  one entry in widgets/special/index.ts, a unique type, the Field & Vision category, the R704 note
 //   Size          the default and minimum sizes leave room for the toolbar and a usable view at every grid size
 //   Bundle        the card's own code pulls in no three.js (the 3D code loads on demand, with the page's chunk)

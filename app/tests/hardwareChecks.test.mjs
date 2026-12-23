@@ -3,7 +3,7 @@
 // while the monitor sends it), the paired-motor nudge (two motors, the divergence result), and the servo range finder on
 // the servo card ("commanded", fine jog, Mark min and max with the clamp, named positions, Go limp, the PWM range behind
 // a warning, feedback when an analog input is configured).  The same gates as the rest of the tester: nothing runs before
-// the tester does, a latched fault blocks the checks with the reason, and competition mode sends nothing (R704).  The
+// the tester does, a latched fault blocks the checks with the reason, and competition mode sends nothing.  The
 // page is bundled with esbuild into a fresh OS temp folder and rendered with react-dom/server, with a fake WebSocket for
 // the robot.  Generic device names only.
 // Run: npm test
@@ -101,7 +101,7 @@ before(async () => {
   await build({
     stdin: {
       contents: [
-        `export { DeviceTester } from ${src('src/pages/HardwarePage.tsx')};`,
+        `export { DeviceTester } from ${src('src/pages/hardware/DeviceTester.tsx')};`,
         `export { useRobot } from ${src('src/robot/store.ts')};`,
         `export { useHwMonitor } from ${src('src/robot/hw.ts')};`,
         `export { createElement } from 'react';`,
@@ -246,7 +246,7 @@ test('strip chart: position and velocity (dashed, right axis) from the monitor; 
 });
 
 test('the strip chart is the shared TimeChart: 10 s window, velocity on its own scale, current on its own strip, every line held', () => {
-  const src = read('pages/HardwarePage.tsx');
+  const src = read('pages/hardware/DeviceReadings.tsx');
   assert.match(src, /const STRIP_SECONDS = 10;/);
   assert.match(src, /<TimeChart series=\{series\} width=\{size\.width\} height=\{size\.height\} windowSec=\{STRIP_SECONDS\}/);
   assert.match(src, /topic: topic\('velocity'\), label: 'Velocity', color: 'var\(--series-2\)', dashed: true, stepped: true, axis: right \? 'right' : 'left'/);
@@ -293,7 +293,7 @@ test('one motor: no pair nudge', async () => {
 });
 
 test('the checks go through checked requests with the protocol helpers', () => {
-  const src = read('pages/HardwarePage.tsx');
+  const src = read('pages/hardware/TesterChecks.tsx');
   assert.match(src, /requestHw\(name, 'signCheck', SIGN_POWER, `Sign check \$\{name\}`\)/);
   assert.match(src, /requestHw\(pairNudgeName\(chosen\[0\], chosen\[1\]\), 'pairNudge', power,/);
   assert.match(src, /useTopicValue\(testerTopic\(name, 'SignCheck'\)\)/);
@@ -407,7 +407,25 @@ test('the wizard’s Servo positions step uses the range finder and asks to INIT
 });
 
 test('the new code is generic: no team numbers or names', () => {
-  for (const rel of ['pages/HardwarePage.tsx', 'pages/hardware/hardware.css', 'pages/mechanisms/CalibrateStep.tsx', 'components/ServoRangeFinder.tsx', 'components/servoRange.css']) {
+  const files = [
+    'pages/HardwarePage.tsx',
+    'pages/hardware/DeviceIdentify.tsx',
+    'pages/hardware/DeviceReadings.tsx',
+    'pages/hardware/DevicesTable.tsx',
+    'pages/hardware/DeviceTester.tsx',
+    'pages/hardware/ExpectedNames.tsx',
+    'pages/hardware/MotorCard.tsx',
+    'pages/hardware/ServoCard.tsx',
+    'pages/hardware/TesterChecks.tsx',
+    'pages/hardware/testerCommands.ts',
+    'pages/hardware/TesterGuard.tsx',
+    'pages/hardware/TesterRun.tsx',
+    'pages/hardware/hardware.css',
+    'pages/mechanisms/CalibrateStep.tsx',
+    'components/ServoRangeFinder.tsx',
+    'components/servoRange.css',
+  ];
+  for (const rel of files) {
     assert.ok(!/\b38063\b/.test(read(rel)), rel);
   }
 });

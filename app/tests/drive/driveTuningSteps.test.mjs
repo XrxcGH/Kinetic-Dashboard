@@ -59,7 +59,9 @@ import {
   writerShape,
 } from '../../src/pages/drivetuning/applyModel.ts';
 import { alignTraces, beforeAfter, compareRows, confirmChecklist, metricsSummary, validationMetrics } from '../../src/pages/drivetuning/confirmModel.ts';
-import { analyzeRun, BRAKE_ROOM_HINT, NO_TARGET_NOTE, samplesCsv } from '../../src/pages/drivetuning/analyze.ts';
+import { NO_TARGET_NOTE } from '../../src/pages/drivetuning/analysisHelpers.ts';
+import { BRAKE_ROOM_HINT } from '../../src/pages/drivetuning/analyzeMotion.ts';
+import { analyzeRun, samplesCsv } from '../../src/pages/drivetuning/analyze.ts';
 import { detectProfile, GRADLE_FILES } from '../../src/tuning/drive/detect.ts';
 import { TARGET_MAPS } from '../../src/tuning/drive/profiles/index.ts';
 import { resolveTargets, targetsFor } from '../../src/tuning/drive/targetMap.ts';
@@ -144,6 +146,18 @@ test('the hardware check names each problem in words, and the first one blocks a
   const tf = blankSetup('mecanum', 'teamFactory');
   tf.factory = 'org.example.Loc#create';
   assert.equal(hardwareCheck(tf, null).find((c) => c.label === 'Localizer factory').status, 'ok');
+});
+
+test('a tank drive with one motor on each side needs no back motors, and never one back motor alone', () => {
+  const two = [{ name: 'frontLeft', type: 'DcMotor', className: '' }, { name: 'frontRight', type: 'DcMotor', className: '' }, { name: 'imu', type: 'IMU', className: '' }];
+  const s = fillNames(blankSetup('tank', 'driveEncoders', true), two);
+  const checks = hardwareCheck(s, two);
+  assert.deepEqual(checks.map((c) => [c.label, c.status]), [['Left, front motor', 'ok'], ['Right, front motor', 'ok'], ['IMU', 'ok']]);
+  assert.equal(setupProblem(checks), null);
+  assert.deepEqual(baseParams(s).motors, { left: [{ name: 'frontLeft', direction: 'FORWARD' }], right: [{ name: 'frontRight', direction: 'FORWARD' }] });
+  const lone = { ...s, motors: { ...s.motors, bl: { name: 'backLeft', direction: 'FORWARD' } } };
+  assert.equal(hardwareCheck(lone, null).find((c) => c.label === 'Right, back motor').status, 'empty');
+  assert.equal(hardwareCheck({ ...s, drive: 'mecanum' }, two).filter((c) => c.status === 'empty').length, 2, 'mecanum needs all four');
 });
 
 test('the IMU orientation needs two different axes', () => {
@@ -555,7 +569,6 @@ test('the samples CSV has a header row and one line per sample', () => {
   assert.equal(lines.length, 3);
 });
 
-// --- d2-rr2 (item 10 S42b, Pedro 2.x setup and run wiring) ---
 
 test('Pedro 2.x: the setup keeps the sub-mode and it reaches gateSteps (Predictive Braking replaces the PIDF loops)', () => {
   const setup = blankSetup('mecanum', 'pinpoint');
@@ -612,7 +625,6 @@ test('Pedro 2.x: the robot mass in kilograms, from the project in pounds, with a
   assert.equal(massKgValue(undefined), null);
 });
 
-// ------------------------------------------------------------------------------------------------ d2-refine (item 10 W12)
 
 test('Pedro 2.x: Setup reads each builder value and its line through the writer; the builder is the chain type, enums keep their type', () => {
   const p = readProject('pedro2');

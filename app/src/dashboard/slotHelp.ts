@@ -1,4 +1,4 @@
-// The words behind the default tabs' empty states and the "Show me how" dialog (DEFAULT-TABS-SPEC §2.4 and §5): for
+// The words behind the default tabs' empty states and the "Show me how" dialog: for
 // each kind of data a card finds by itself (a BIND_CATALOG entry in roleBind.ts) and each card that lists what the
 // robot sends (buttons, sliders, choices, cameras, the drive, tunables), a label, a not-found title, a one-sentence
 // hint, a Java snippet that uses only the Kinetic library's real API, and a docs link.  SLOT_HELP says which of these
@@ -48,12 +48,12 @@ const KINETIC_IMPORT = 'import com.kinetic.Kinetic;';
 const LOOP_NOTE =
   "The Kinetic library times your OpMode's telemetry.update() by itself. For the exact loop time, call Kinetic.loop() once per loop; with an older library, the guide shows how to send it yourself.";
 
-/** Help for each kind of data the default tabs find by role (DEFAULT-TABS-SPEC §5). */
+/** Help for each kind of data the default tabs find by role. */
 export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
   battery: {
     id: 'battery',
     label: 'the battery voltage',
-    notFound: 'No battery reading yet',
+    notFound: 'No battery voltage from the robot yet',
     hint: 'If it stays empty, update the Kinetic library, or send it yourself.',
     why: 'The battery cards warn you before a low battery costs you a match.',
     snippet: 'Kinetic.battery(voltageSensor.getVoltage());',
@@ -63,7 +63,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
   loopTime: {
     id: 'loopTime',
     label: 'the loop time',
-    notFound: 'No loop time yet',
+    notFound: 'No loop time from the robot yet',
     hint: 'If it stays empty, update the Kinetic library, or send it yourself.',
     why: 'A slow loop makes the robot feel laggy, and the loop time shows it.',
     ...(KINETIC_LOOP_SHIPPED ? { snippet: 'Kinetic.loop();', imports: [KINETIC_IMPORT] } : {}),
@@ -73,7 +73,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
   status: {
     id: 'status',
     label: 'the status line',
-    notFound: 'No status line yet',
+    notFound: 'No status line from the robot yet',
     hint: 'A short line like “Ready” or “Arm not homed” from your code.',
     why: 'The status line tells the drive team, in words, whether the robot is ready.',
     snippet: 'Kinetic.status("ok", "Ready to run");',
@@ -83,7 +83,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
   heading: {
     id: 'heading',
     label: 'the heading',
-    notFound: 'No heading yet',
+    notFound: 'No heading from the robot yet',
     hint: "Send your robot's pose or its IMU heading.",
     why: 'The heading dial shows which way the robot faces on the field.',
     snippet: 'Kinetic.odometry("Drive").pose(x, y, headingRad).send();',
@@ -93,7 +93,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
   speed: {
     id: 'speed',
     label: "the robot's speed",
-    notFound: 'No speed yet',
+    notFound: 'No speed from the robot yet',
     hint: 'Send a pose, and Kinetic works out the speed.',
     why: 'The speed gauge shows how fast the robot drives and turns.',
     snippet: 'Kinetic.odometry("Drive").pose(x, y, h).velocity(vx, vy, omega).send();',
@@ -103,7 +103,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
   gamePiece: {
     id: 'gamePiece',
     label: 'the game-piece sensor',
-    notFound: 'No game-piece sensor found',
+    notFound: 'No game-piece sensor from the robot yet',
     hint: 'Send true while the robot holds a game piece.',
     why: 'The game-piece card shows at a glance whether the robot is loaded.',
     snippet: 'Kinetic.topic("Intake/HasPiece").role(KineticRoles.GAME_PIECE).put(hasPiece);',
@@ -113,7 +113,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
   vision: {
     id: 'vision',
     label: 'the camera target',
-    notFound: 'No camera target data',
+    notFound: 'No camera target from the robot yet',
     hint: 'Send whether your camera sees a target.',
     why: 'The target card shows whether the camera sees a target right now.',
     snippet: 'KineticAdapters.limelight(limelight, "Front");\n// or, from your own vision code:\nKinetic.vision("Front").valid(seen).target(tx, ty, ta).send();',
@@ -124,7 +124,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
     id: 'tagCount',
     label: 'the AprilTags in view',
     plural: true,
-    notFound: 'No tag count yet',
+    notFound: 'No tag count from the robot yet',
     hint: 'Vision adapters send how many AprilTags they see.',
     why: "The tag count shows whether the camera can check the robot's position.",
     snippet: 'Kinetic.vision("Front").tagCount(n).send();',
@@ -134,7 +134,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
   position: {
     id: 'position',
     label: "the robot's position",
-    notFound: 'No position yet',
+    notFound: 'No position from the robot yet',
     hint: "Send your robot's pose from your odometry or path follower.",
     why: 'The field and the position readout show where the robot thinks it is.',
     snippet: 'Kinetic.odometry("Drive").pose(x, y, heading).send();',
@@ -145,7 +145,7 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
     id: 'mechanism',
     label: 'your mechanisms',
     plural: true,
-    notFound: 'No mechanisms yet',
+    notFound: 'No mechanisms from the robot yet',
     hint: "Send each mechanism's target and measured value.",
     why: 'The mechanism cards show whether each mechanism reaches its target.',
     snippet: 'Kinetic.mechanism("Arm").setpoint(target).measured(arm.getCurrentPosition()).send();',
@@ -156,13 +156,13 @@ export const BIND_HELP: Readonly<Record<BindId, SlotHelpEntry>> = {
 
 const BUTTON_SNIPPET = 'if (Kinetic.button("Reset heading")) imu.resetYaw();';
 
-/** Help for the cards that list what the robot sends (DEFAULT-TABS-SPEC §5, second table). */
+/** Help for the cards that list what the robot sends (second table). */
 export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
   robotButtons: {
     id: 'robotButtons',
     label: 'robot buttons',
     plural: true,
-    notFound: 'No robot buttons yet',
+    notFound: 'No buttons from the robot yet',
     hint: 'Each Kinetic.button in your code becomes a button here.',
     why: 'Buttons run robot actions from the laptop, like resetting the heading.',
     snippet: BUTTON_SNIPPET,
@@ -173,7 +173,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
     id: 'commands',
     label: 'robot buttons',
     plural: true,
-    notFound: 'No robot buttons yet',
+    notFound: 'No buttons from the robot yet',
     hint: 'Each Kinetic.button in your code becomes a command here.',
     why: 'Commands run robot actions from the laptop while you test.',
     snippet: BUTTON_SNIPPET,
@@ -184,7 +184,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
     id: 'setpoints',
     label: 'sliders',
     plural: true,
-    notFound: 'No sliders yet',
+    notFound: 'No sliders from the robot yet',
     hint: "Send a number with a range, or set a tunable's limits.",
     why: 'Sliders change a target on the robot while it runs.',
     snippet: 'double target = Kinetic.number("Arm/Target", 0, 0, 90, 1);',
@@ -196,7 +196,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
     id: 'autoChoices',
     label: 'auto choices',
     plural: true,
-    notFound: 'No auto choices yet',
+    notFound: 'No auto choices from the robot yet',
     hint: 'Each Kinetic.chooser in your code becomes a choice here.',
     why: 'Auto choices pick the route and options before autonomous starts.',
     snippet: 'String route = Kinetic.chooser("Auto/Route", new String[]{"Left", "Right"}, "Left");',
@@ -206,7 +206,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
   camera: {
     id: 'camera',
     label: 'a camera stream',
-    notFound: 'No camera yet',
+    notFound: 'No camera from the robot yet',
     hint: "A Limelight 3A shows by itself; send any other camera's stream address.",
     why: 'The camera card shows what the robot sees.',
     snippet: 'Kinetic.camera("Front", url);',
@@ -218,7 +218,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
     id: 'drive',
     label: 'the drive motors',
     plural: true,
-    notFound: 'No drive motors found',
+    notFound: 'No drive motors from the robot yet',
     hint: 'Send the four wheel powers.',
     why: 'The drive card shows what each wheel is told to do.',
     snippet: 'Kinetic.drive("Drive").wheels(fl, fr, bl, br).send();',
@@ -228,7 +228,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
   driveMode: {
     id: 'driveMode',
     label: 'the drive mode',
-    notFound: 'No drive mode yet',
+    notFound: 'No drive mode from the robot yet',
     hint: 'Call Kinetic.driveMode() in your TeleOp loop and drive the way it returns.',
     why: 'The Drive mode card switches between field-centric and robot-centric driving and resets the heading.',
     snippet: 'double h = Kinetic.driveHeading(yawRadians);\nif (Kinetic.driveMode() == Kinetic.DriveMode.FIELD) { /* turn the stick by -h */ }',
@@ -240,7 +240,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
     id: 'tunables',
     label: 'tunables',
     plural: true,
-    notFound: 'No tunables yet',
+    notFound: 'No tunables from the robot yet',
     hint: 'Put @KineticTunable on a constant to change it here.',
     why: 'Tunables let you change constants without a new deploy.',
     snippet: '@KineticTunable(min = 0, max = 1)\npublic static double ARM_KP = 0.02;',
@@ -250,7 +250,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
   pinnedTopic: {
     id: 'pinnedTopic',
     label: "this card's topic",
-    notFound: 'No data for this card',
+    notFound: 'No data from the robot yet',
     hint: 'Send it under this name, or choose another topic for the card.',
     why: 'This card shows one topic by its exact name, and the robot sends no topic with that name.',
     snippet: 'Kinetic.topic("Arm/Angle").put(angle);',
@@ -261,7 +261,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
   megaTag: {
     id: 'megaTag',
     label: "the camera's field pose",
-    notFound: 'No MegaTag pose from the robot',
+    notFound: 'No MegaTag pose from the robot yet',
     hint: 'Send a camera pose with the Limelight adapter or KineticVision.',
     why: 'The MegaTag card draws where the camera puts the robot on the field and compares it with odometry.',
     snippet:

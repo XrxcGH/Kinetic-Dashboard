@@ -1,6 +1,6 @@
 /**
- * Season pack format `kinetic.season/1` (PRACTICE-MATCH-SPEC §4.1): types for the whole schema, the validator, the
- * metric grammar, the zone and element id grammars, and the one timing source `seasonTiming()` (§4.5).
+ * Season pack format `kinetic.season/1`: types for the whole schema, the validator, the
+ * metric grammar, the zone and element id grammars, and the one timing source `seasonTiming()`.
  *
  * Every game fact (periods, cues, points, ranking points, fouls, rules, and result words) lives in a JSON pack, never in
  * code, so Kinetic works for any FTC team and any season. With no pack, `NO_SEASON_TIMING` and `GENERIC_RESULTS` keep
@@ -9,7 +9,7 @@
  * Pure and node-importable: no runtime imports, no DOM, no I/O. Zone ids are checked here for their grammar, and against
  * the pack's `fieldPreset` when the caller passes the preset's zone ids (`validateSeason(raw, { zonesFor })`); the zones
  * themselves and `resolveZone` live in `field/presets/index.ts`, because `@shared` is the lowest layer and cannot import
- * `src/field` (item 7b plan C11).
+ * `src/field`.
  */
 
 // ------------------------------------------------------------------------------------------------ constants
@@ -44,7 +44,7 @@ export const EVENT_TIERS: readonly EventTier[] = ['default', 'regional', 'champi
 export const POINT_PARTS = ['auto', 'teleop', 'noFouls', 'foulsReceived', 'foulsCommitted', 'total'] as const;
 export type PointPart = (typeof POINT_PARTS)[number];
 
-/** Rule check kinds this version understands (§4.14). Other kinds load with a warning and are ignored. */
+/** Rule check kinds this version understands. Other kinds load with a warning and are ignored. */
 export const RULE_CHECK_KINDS = [
   'autoSide', 'timeGate', 'possession', 'forbidControl', 'startBox', 'expansionBox', 'startPose', 'preload', 'actuators',
 ] as const;
@@ -239,7 +239,7 @@ export type RuleCheck =
   | { kind: 'preload' }
   | { kind: 'actuators'; motors?: number; servos?: number; expansionHubs?: number };
 
-/** A rule. `headline` is Kinetic's own words (12 words at most); manual text is never copied (P2). */
+/** A rule. `headline` is Kinetic's own words (12 words at most); manual text is never copied. */
 export interface Rule {
   id: string;
   headline: string;
@@ -251,7 +251,7 @@ export interface Rule {
   role?: 'telemetry' | 'wireless';
 }
 
-/** A shot-log result word (§4.10). `achievement`: offers "+1 <achievement>"; `feeds`: feeds that achievement's assist. */
+/** A shot-log result word. `achievement`: offers "+1 <achievement>"; `feeds`: feeds that achievement's assist. */
 export interface ResultVocab {
   id: string;
   label: string;
@@ -444,7 +444,7 @@ export function periodKind(p: Pick<Period, 'driverControl' | 'scoring'>): Period
 
 const timingCache = new WeakMap<SeasonPack, SeasonTiming>();
 
-/** The one timing source (§4.5). `null` (no pack) returns `NO_SEASON_TIMING`. Results are cached per pack object. */
+/** The one timing source. `null` (no pack) returns `NO_SEASON_TIMING`. Results are cached per pack object. */
 export function seasonTiming(pack: SeasonPack | null | undefined): SeasonTiming {
   if (!pack) return NO_SEASON_TIMING;
   const hit = timingCache.get(pack);
@@ -546,7 +546,7 @@ export type Metric =
 export type MetricParse = { ok: true; metric: Metric } | { ok: false; error: string };
 
 /**
- * Parses the fixed metric grammar (§4.1): `count:<id>`, `count:<id>@auto`, `points:<id>+<id>`,
+ * Parses the fixed metric grammar: `count:<id>`, `count:<id>@auto`, `points:<id>+<id>`,
  * `points:auto|teleop|noFouls|foulsReceived|foulsCommitted|total`, `rankingScore`, `avg:<metric>`, `random`. Syntax only;
  * `validateSeason` checks that the ids exist.
  *
@@ -816,7 +816,7 @@ function checkZoneRef(c: Checker, ctx: Ctx, ref: unknown, path: string): void {
 }
 
 /**
- * Zone ids against the field preset's zones (7b S2). `half.own` and `half.opponent` need both `half.red` and
+ * Zone ids against the field preset's zones. `half.own` and `half.opponent` need both `half.red` and
  * `half.blue`. Only runs when the caller can list a preset's zones (`@shared` cannot import `src/field`).
  */
 function checkZonesOnPreset(c: Checker, ctx: Ctx, fieldPreset: unknown, zonesFor: ValidateOptions['zonesFor']): void {

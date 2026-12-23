@@ -25,7 +25,7 @@ The robot library opens **one TCP port, 5810**, on the Robot Controller (the sam
 
 The library also forwards TCP ports **5800** and **5801** to the Limelight (`172.29.0.1`), so its web UI opens from the laptop.
 
-Every HTTP answer carries `Access-Control-Allow-Origin: *`, so any page can read. A CORS preflight (`OPTIONS`) allows `PUT`, `DELETE`, and `POST` only for the Kinetic app's own origins: the installed app (`null` or `file://`) and a page on this laptop (`http://` or `https://` `localhost`, `127.0.0.1`, or `[::1]`, any port, such as the development server). Every other origin, and a request with no `Origin`, gets `GET` and `HEAD` only, so a web page open on a laptop on the robot's network cannot write or delete the robot's files.
+Every HTTP answer carries `Access-Control-Allow-Origin: *`, so any page can read. A CORS preflight (`OPTIONS`) allows `PUT`, `DELETE`, and `POST` only for the Kinetic app's own origins: the installed app (`file://`) and a page on this laptop (`http://` or `https://` `localhost`, `127.0.0.1`, or `[::1]`, any port, such as the development server). Every other origin, and a request with no `Origin`, gets `GET` and `HEAD` only, so a web page open on a laptop on the robot's network cannot write or delete the robot's files. The robot also answers `403` to a write (`PUT`, `DELETE`, or `POST`) that carries any other `Origin`. `null` counts as another origin, because any website can send it from a sandboxed frame; a robot library older than 1.9.16 lets `null` write, so update it. A write with no `Origin` passes: the installed app and tools that are not browsers send none.
 
 The WebSocket can start and drive the robot, so it is stricter. An upgrade request with an `Origin` is answered `403` unless it is `file://` (the installed app) or a page on this laptop, as above. `null` is refused, because any website can send it from a sandboxed frame. A request with no `Origin` connects: tools that are not browsers send none.
 
@@ -253,7 +253,7 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 |---|---|
 | `set` | Sets a writable topic (number, toggle, text, chooser, button). |
 | `tune`, `tuneSave`, `tuneRevert` | Changes a constant; saves on the robot; reverts to the code's value. |
-| `opmode` | `init` (with a name), `start`, or `stop`. A `start` with a name is refused unless that OpMode is the one in INIT; without a name it starts whichever OpMode is in INIT. |
+| `opmode` | `init` (with a name), `start`, or `stop`. A `start` with a name is refused unless that OpMode is the one in INIT; without a name it starts whichever OpMode is in INIT. See [Late INIT and START](#late-init-and-start). A `stop` that nobody pressed (the end of Autonomous, a practice match, or behind an unanswered INIT or START) carries `run`: see [Automatic STOP](#automatic-stop). |
 | `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. |
 | `hwMonitor`, `hwSet` | Live device readings; commands for the Device Tester OpMode only. See [Device Tester](#device-tester) and [Robot health](#robot-health). |
 | `gamepadMonitor` | Asks the robot to publish its real `gamepad1` and `gamepad2` (`enabled`, `hz`), renewed every 2 s. See [Gamepad monitor and controller labels](#gamepad-monitor-and-controller-labels). Only when `hello.features.gamepadMonitor` is true. |
@@ -263,6 +263,16 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 | `serverConfig` | Saves the server's port settings on the robot (`port`, `fallbackPort`, `nextFtc`, all three required) in `server.json`. The robot answers with `result`: `ok` with `data` `{restartNeeded: true, file}`, or an `error` sentence (an invalid value, or an OpMode is running). Used when the Robot Controller app next starts. See [Server port](#server-port). |
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
+
+### Late INIT and START
+
+An INIT or START can wait in a paused connection and arrive seconds later, when nobody expects the robot to move. The app sends `sentTs` with both: the robot clock when it sent them, from `hello.ts` and the `ts` of later `values` and `pong` messages (absent while unknown). A robot library newer than 1.9.16 refuses one that arrives more than 1.5 s after `sentTs`, and says how late it was. That is enough for a packet that the laptop had to send again twice (about 0.9 s) on a slow link. A time ahead of the robot's clock, as after a restart of the robot app, is never late, and STOP is never checked. An older library ignores `sentTs`.
+
+### Automatic STOP
+
+A STOP that nobody pressed says which run it is for, so one that arrives late never ends a newer run: `{"t": "opmode", "action": "stop", "run": {"name": "Left auto", "ts": 81250.5}}`. `ts` is the `ts` of the run's `opmodeState` (INIT or RUNNING); it is absent when the app does not know it. A robot library newer than 1.9.16 does not stop when it is certain that another run is in INIT or running: an OpMode with another name, or with the same name and an INIT later than `ts`. It then answers `ok` with `data` `{"otherRun": "Drive"}`, the OpMode that goes on, and the app says so. In doubt, it stops.
+
+A STOP from a person (**STOP** or **Esc**) never carries `run`, and always stops. An older library ignores `run` and stops whatever runs.
 
 ## Device Tester
 
@@ -361,7 +371,7 @@ Inside a test, positions are "up ticks": (raw − `zeroTicks`) × `encoderSign`,
 | `CHECKS` | The self-test suite; always ends with one `{id, result, message}` per check, `result` `pass`, `warn`, `fail`, or `skip`. A failed motion check skips the motion checks after it. Time cap 40 s. | `checks`: a list of ids (default all): `runMode`, `encoderAlive`, `direction`, `followerDirection`, `followerAgreement`, `softLimits`, `stall`, `homing`, `servo`, `zeroPowerFloat` (a flywheel with `bangBang` set, whose motors must be in FLOAT), and `countedVsFed` (after a `BURST`; skipped before one) |
 | `MAX_SPEED` | A flywheel or roller at the power given (default the power cap) in `RUN_WITHOUT_ENCODER` and FLOAT until the speed is steady or `durationS` passes, then a spin-down. Needs the mentor power setting (`limits.powerCap`) and `onBlocks`. Result: the peak and steady speeds (ticks/s) and the battery volts, for the hub PIDF starting point. | `power` (above 0, at most the power cap; default the cap), `durationS` (0.5 to 5, default 3), `direction` (−1 spins backward) |
 | `EXERCISE` | A flywheel's scripted pattern with the live gains: ramp up, coast, ramp down, then steps among three speeds, timing each move. Needs gains. | `speeds` (three, in units per second) or `setpoint` (then 60%, 80%, and 100% of it), `rampS` (0.5 to 10, default 2), `coastS` (0.5 to 5, default 1.5), `holdS` (0.5 to 5, default 1.5) |
-| `BURST` | A flywheel held at the shot speed while a feeder pushes game pieces through it; measures each dip and recovery, the time to the at-speed band, and shots per second. Needs gains, `limits.powerCap`, and `onBlocks`. | `setpoint` (required), `balls` (1 to 20, default 3), `intervalS` (0.3 to 5, default 1), `settleS` (0.2 to 3), `spinUpS` (1 to 10, default 5), `bandFrac` (0.01 to 0.3, default 0.05), `feeder` (`{pulseS, power, feedPosition, restPosition}`; the motor or servo comes from the mechanism, else by hand) |
+| `BURST` | A flywheel held at the shot speed while a feeder pushes game pieces through it; measures each dip and recovery, the time to the at-speed band, and shots per second. Needs gains, `limits.powerCap`, and `onBlocks`. | `setpoint` (required, not 0; negative for a wheel that shoots in reverse, which a robot library up to 1.9.16 refuses; the speeds in the result then are negative too), `balls` (1 to 20, default 3), `intervalS` (0.3 to 5, default 1), `settleS` (0.2 to 3), `spinUpS` (1 to 10, default 5), `bandFrac` (0.01 to 0.3, default 0.05), `feeder` (`{pulseS, power, feedPosition, restPosition}`; the motor or servo comes from the mechanism, else by hand) |
 | `COAST` | A flywheel or roller spins up, the power is cut with the motors floating, and the spin-down is recorded. The samples carry the spin-down. | `volts` (above 0, at most 12, default 6), `spinUpS` (0.5 to 6, default 3), `coastS` (1 to 15, default 6), `direction` |
 
 Every mechanism test streams the same eight sample columns: `tNanos`, `power` (the largest power sent this loop, signed), `batteryVolts`, `appliedVolts` (power × battery), `position` and `velocity` (the encoder motor's raw ticks and ticks/s), `aux1` (the phase, or the setpoint index), and `aux2` (per kind: the second encoder, the limit switch, the commanded volts, or the reference).

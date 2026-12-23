@@ -1,4 +1,4 @@
-// Fusion replay math (VISION-TOOLS-SPEC §3.4, §4.6, and §9 V30; item 11 S36; PS3 amendment R40): a TypeScript port of
+// Fusion replay math (PS3 amendment R40): a TypeScript port of
 // robot/src/com/kinetic/KineticPoseEstimator.java, step for step, so the Replay what-if (pages/logs/FusionReplay.tsx,
 // S37) can rerun a recording with changed std devs and gates.  It adds what the Java estimator does not publish (R40,
 // SIM-TAKEAWAYS K12-22, Queen Bee G34): each frame's innovation (the vision pose minus the fused pose at capture time),
@@ -570,7 +570,7 @@ export class PoseFusion {
       return RATE_LIMIT;
     }
 
-    // 8. the innovation and d² (R40), then JUMP against the fused pose at capture time, with recovery
+    // 8. the innovation and d², then JUMP against the fused pose at capture time, with recovery
     const a = this.a;
     this.interpolate(Math.min(capture, newest), a);
     const fx = a[0] + this.ox;

@@ -1,4 +1,4 @@
-// Contract checks for the diagnostics (item 6b T0) and tuning-test (item 7 S0) additions to shared/protocol.ts: the
+// Contract checks for the diagnostics and tuning-test additions to shared/protocol.ts: the
 // fixed topic names and helpers, the heartbeat timing, and the new HTTP endpoints.  Types are checked by tsc; this file
 // pins the runtime values other items build on.
 // Run: npm test

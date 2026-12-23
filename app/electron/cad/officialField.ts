@@ -1,4 +1,4 @@
-// FIRST's official field CAD, imported on this computer only (Robot 3D, item 8 S29, ROBOT3D-SPEC §3c, plan C9). FIRST
+// FIRST's official field CAD, imported on this computer only (Robot 3D). FIRST
 // publishes the field CAD without a license, so Kinetic never ships, bundles, commits, or copies it: the user downloads
 // it and imports it here, and the result stays in the app data folder, never in a project or a repository.
 //

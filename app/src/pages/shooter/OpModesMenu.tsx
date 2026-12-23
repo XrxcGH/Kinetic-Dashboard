@@ -1,5 +1,5 @@
-// The Shooter header's one "OpModes" menu (SOLO-TESTING-SPEC §4.8 Phase B): the shooter tuner and the vision check OpModes
-// with INIT, START, and STOP, and "Choose OpModes…" (the page's settings dialog).  START stays instant (§4.10): the
+// The Shooter header's one "OpModes" menu: the shooter tuner and the vision check OpModes
+// with INIT, START, and STOP, and "Choose OpModes…" (the page's settings dialog).  START stays instant: the
 // person presses it at the laptop, where STOP is.  Safety: while one of these OpModes is in INIT or running, its name,
 // state, and STOP stay in the header outside the menu, so STOP is never inside a closed menu.
 // The menu is a small dialog under its button: focus moves into it and stays there (Tab wraps), Esc closes it and puts
@@ -33,7 +33,7 @@ function MenuRow({ name }: { name: string }) {
         <button type="button" className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={quiet || !!busy || running} onClick={() => act('init', name)} title={quiet ? OFF_NOT_RESPONDING : `Initialize ${name}`}>
           INIT
         </button>
-        <button type="button" className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start')} title={quiet ? OFF_NOT_RESPONDING : mine ? `Start ${name}` : `INIT ${name} first`}>
+        <button type="button" className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start', name)} title={quiet ? OFF_NOT_RESPONDING : mine ? `Start ${name}` : `INIT ${name} first`}>
           <Icon name="play" size={13} /> START
         </button>
         <button type="button" className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop' || !mine} onClick={() => act('stop')} title="Stop the OpMode now">

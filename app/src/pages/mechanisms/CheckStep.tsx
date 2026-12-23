@@ -1,4 +1,4 @@
-// Mechanisms wizard, step 4 (MECHANISM-TOOLS-SPEC §4.1, §4.5, §3.6 NUDGE and CHECKS; item 7a plan A3c): confirm every
+// Mechanisms wizard, step 4 (§3.6 NUDGE and CHECKS): confirm every
 // direction before any tuning.  First the run mode the team's code left on each motor, then a NUDGE (each motor alone,
 // then all together; gravity types nudge upward only from the lower stop) with a direction question; the student's eyes
 // and the encoder must agree.  A disagreement shows both and needs a new nudge; directions are never flipped silently

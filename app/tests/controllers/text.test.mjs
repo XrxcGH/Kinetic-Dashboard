@@ -1,4 +1,4 @@
-// Text helpers (CONTROLLERS-SPEC section 4.6): joinList is listText, and listText equals Intl.ListFormat en-US.
+// Text helpers: joinList is listText, and listText equals Intl.ListFormat en-US.
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

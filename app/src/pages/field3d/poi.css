@@ -1,4 +1,4 @@
-/* 3D Field page, Points of interest panel (item 8 plan S17; PoiPanel.tsx). Theme tokens only, so both modes and custom
+/* 3D Field page, Points of interest panel (PoiPanel.tsx). Theme tokens only, so both modes and custom
    theme colors follow; long text and paths wrap (never clipped) in the 272 px side column and full width under the
    view. States are an icon and words; color is never the only sign. */
 .poi {
@@ -336,7 +336,7 @@
   margin-top: 4px;
 }
 
-/* ---------------------------------------------------------------- place on the model (item 8 S18) */
+/* ---------------------------------------------------------------- place on the model */
 /* The switch, the point it places, the snap choice, where the point is, and six nudge buttons in three columns (one
    per robot axis: forward and back, left and right, up and down). Every state is an icon and words; the switch also
    says on or off with aria-pressed. */

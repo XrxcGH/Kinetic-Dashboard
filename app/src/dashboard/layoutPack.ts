@@ -10,7 +10,7 @@ import type { RoleBind } from './roleBind.ts';
 import type { TabMode } from './types.ts';
 
 /**
- * One role bind of a slot, saved in the card's `config.roles` (DEFAULT-TABS-SPEC §2.1): RoleBind from
+ * One role bind of a slot, saved in the card's `config.roles`: RoleBind from
  * dashboard/roleBind.ts, under the name defaultTabDefs.ts uses.
  */
 export type SlotRoleBind = RoleBind;

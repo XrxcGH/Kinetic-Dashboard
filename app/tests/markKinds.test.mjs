@@ -1,4 +1,4 @@
-// Recording marks have one definition (PRACTICE-MATCH-SPEC §4.9): robot/events.ts MARK_KINDS and MARK_KIND_LABELS.
+// Recording marks have one definition: robot/events.ts MARK_KINDS and MARK_KIND_LABELS.
 // Every consumer (TimeChart marks, the recording plot, the Events list, legends) imports them; this test greps app/src
 // for stray copies: a list of mark kinds, an object keyed by mark kinds that is not typed Record<MarkKind, ...> (so it
 // is not checked against MARK_KINDS), a switch over mark kinds, a copy of a kind's label, and a second definition of

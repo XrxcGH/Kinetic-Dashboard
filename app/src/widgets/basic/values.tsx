@@ -31,6 +31,7 @@ import {
   useFontsVersion,
   useTopicState,
 } from './common';
+import { atTargetText } from '../../dashboard/atTargetCard';
 import { isOffSpeed, speedTargetFor } from './speedIdle';
 import { TimeChart } from './TimeChart';
 
@@ -307,7 +308,7 @@ function BooleanBox({ config, width, height }: WidgetProps<BoolCfg>) {
   if (b === undefined)
     return <WidgetState kind="error" title="Not a true/false value" hint={`${config.topic} holds ${formatValue(raw)}. Choose a true/false topic in the settings.`} />;
   if (config.invert) b = !b;
-  const text = b ? config.trueText || 'True' : config.falseText || 'False';
+  const text = b ? atTargetText(config, topics) || 'True' : config.falseText || 'False';
   const custom = b ? config.trueColor : config.falseColor;
   const { mode, font } = boolLayout(text, b ? '✓' : '✕', width, height);
   return (

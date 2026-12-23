@@ -1,4 +1,4 @@
-// Flywheel tools math (MECHANISM-TOOLS-SPEC §4.7.1-§4.7.3, §4.7.5, §4.5 "Counted versus fed"; plan item 10 S26).
+// Flywheel tools math (§4.5 "Counted versus fed").
 //   readBurst: a BURST testResult's values (the robot measures every burst number; the app only presents them).
 //   burstTrace / ballDips: the burst's samples (testSamples) as speed over time with the per-ball markers aux2 carries
 //     (+k when feed k starts, −k when dip k starts), and each feed's own dip measured from the samples.
@@ -61,7 +61,7 @@ export interface BandSuggestion {
 /** A BURST testResult's values (MechanismTests.Burst.addResult). */
 export interface BurstResult {
   units: string;
-  /** The shot speed (units/s) and the same in encoder ticks/s. */
+  /** The shot speed (units/s) and the same in encoder ticks/s; negative for a wheel that shoots in reverse. */
   setpoint: number;
   setpointTps: number;
   bandFrac: number;
@@ -90,7 +90,7 @@ export function readBurst(values: unknown): BurstResult | null {
   if (!v) return null;
   const spT = num(v.setpointTps);
   const sp = num(v.setpoint);
-  if (spT == null || !(spT > 0) || sp == null) return null;
+  if (!spT || sp == null) return null;
   const perBall: BurstBall[] = (Array.isArray(v.perBall) ? v.perBall : []).map((b, i) => {
     const o = obj(b) ?? {};
     return {
@@ -218,12 +218,14 @@ export interface BallDip {
 /**
  * Each feed's dip from the samples: the window from its feed to the next feed (or the spin-down), the speed at the feed, and
  * the lowest speed in the window.  A feed with no game piece (a jam) shows only the loop's ripple and `dipped` false.
+ * The shot speed counts by its size, because the trace is positive in the shot direction.
  */
 export function ballDips(trace: BurstTrace, setpointTps: number, bandFrac: number): BallDip[] {
   const out: BallDip[] = [];
-  if (!(setpointTps > 0)) return out;
-  const low = setpointTps * (1 - bandFrac);
-  const inBand = (v: number) => Math.abs(v - setpointTps) <= bandFrac * setpointTps;
+  const speed = Math.abs(setpointTps);
+  if (!(speed > 0)) return out;
+  const low = speed * (1 - bandFrac);
+  const inBand = (v: number) => Math.abs(v - speed) <= bandFrac * speed;
   for (let k = 0; k < trace.feeds.length; k++) {
     const from = trace.feeds[k];
     const to = k + 1 < trace.feeds.length ? trace.feeds[k + 1] : trace.endS;
@@ -250,7 +252,7 @@ export function ballDips(trace: BurstTrace, setpointTps: number, bandFrac: numbe
       feedS: from,
       entryTps: entry,
       minTps: min,
-      dipPct: ((setpointTps - min) / setpointTps) * 100,
+      dipPct: ((speed - min) / speed) * 100,
       dipped: Number.isFinite(below),
       recoveryS: Number.isFinite(back) ? back - below : null,
     });
@@ -285,7 +287,7 @@ export interface DipCounterSettings {
  * shot.  Returns the count and when each counted shot started (s).
  */
 export function countDips(trace: BurstTrace, setpointTps: number, s: DipCounterSettings): { count: number; times: number[] } {
-  const level = setpointTps * (1 - s.thresholdFrac);
+  const level = Math.abs(setpointTps) * (1 - s.thresholdFrac);
   const times: number[] = [];
   let last = -Infinity;
   for (let i = 1; i < trace.t.length; i++) {
@@ -318,7 +320,7 @@ export interface DipCalibration extends DipCounterSettings {
 }
 
 /**
- * The dip auto-calibration from a BURST (MECHANISM-TOOLS-SPEC §4.7.3): a threshold of about half the median per-ball
+ * The dip auto-calibration from a BURST: a threshold of about half the median per-ball
  * dip, a refractory time of about 0.7 × the feed interval, and an ignore window during spin-up of 1.5 × the time to the
  * band (at least 0.2 s, and ending before the first feed).  The per-ball dips come from the samples (one per feed that
  * made a dip, so a loop that counted one ball twice does not skew them), else from the robot's table.  Null when no
@@ -338,8 +340,8 @@ export function calibrateDips(burst: BurstResult, trace: BurstTrace | null): Dip
   let ignoreS = burst.timeToBandS != null ? ceilTo(IGNORE_OF_TIME_TO_BAND * burst.timeToBandS, 0.05) : (firstFeed ?? 1);
   if (firstFeed != null) ignoreS = Math.min(ignoreS, Math.max(0, firstFeed - 0.05));
   ignoreS = tidy(Math.max(IGNORE_MIN_S, ignoreS), 2);
-  const tpu = burst.setpoint > 0 ? burst.setpointTps / burst.setpoint : null;
-  const thresholdTps = thresholdFrac * burst.setpointTps;
+  const tpu = burst.setpoint ? Math.abs(burst.setpointTps / burst.setpoint) : null;
+  const thresholdTps = thresholdFrac * Math.abs(burst.setpointTps);
   const settings = { thresholdFrac, refractoryS, ignoreS };
   return {
     ...settings,
@@ -482,7 +484,7 @@ export interface CountedVsFed {
 }
 
 /**
- * The BURST's Counted versus fed reading, with the robot check's rule (§4.5): the team's counter decides when it moved
+ * The BURST's Counted versus fed reading, with the robot check's rule: the team's counter decides when it moved
  * (equal passes, else fails); otherwise Kinetic's dip count stands in, and a match only warns because the team's own
  * counter was not checked.
  */

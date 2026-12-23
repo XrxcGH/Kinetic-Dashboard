@@ -14,7 +14,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * OCTOQUAD (item 11 S43, D15c): each OctoQuad pod's direction and ticks per inch from a push forward and a push to the
+ * OCTOQUAD: each OctoQuad pod's direction and ticks per inch from a push forward and a push to the
  * left, read through {@link DriveIO#pods} only, with synthetic pod counts (no OctoQuad, no simulator). The fake IO is
  * written here because the shared fakes have no writer this wave. Not yet hub-tested with an OctoQuad.
  */

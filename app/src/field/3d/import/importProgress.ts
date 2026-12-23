@@ -1,9 +1,9 @@
-// The pure side of "Import CAD" (Robot 3D, item 8 plan S15, C1 and C3): which formats each runtime reads, the import
+// The pure side of "Import CAD" (Robot 3D): which formats each runtime reads, the import
 // dialog's progress reducer (stages, elapsed time, the reading estimate, cancel, and the memory question), and the
 // mapping from a thrown error to a plain message with a next step. No DOM, no IPC, and only type imports, so the node
 // tests load this file as it is (tests/robot3d/importClient.test.mjs) and the browser worker (meshWorker.ts) shares it.
 //
-// Stages (C3): Reading the file (with about 2.5 s per MB of STEP as the estimate), Building parts, Simplifying (per
+// Stages: Reading the file (with about 2.5 s per MB of STEP as the estimate), Building parts, Simplifying (per
 // try), Writing the model, and Showing it in the view. A stage only moves forward: a later job of the same import
 // (the desktop export that makes the GLB to show) repeats Building and Simplifying while the dialog stays on Writing.
 // Cancel works at any stage; progress that arrives after a cancel, or from another job, changes nothing.
@@ -23,7 +23,7 @@ export const IMPORT_EXTENSIONS: Record<ImportFormat, readonly string[]> = {
   '3mf': ['3mf'],
 };
 
-/** Formats read by OpenCascade in the desktop app's import process only (C1). */
+/** Formats read by OpenCascade in the desktop app's import process only. */
 export const DESKTOP_ONLY_FORMATS: readonly ImportFormat[] = ['step', 'iges'];
 
 /** Files that can sit next to a model (an OBJ's .mtl, a glTF's .bin and textures). */
@@ -92,7 +92,7 @@ export function pickMainFile(names: readonly string[]): { main: number; side: nu
 
 // ------------------------------------------------------------------------------------------------ estimates and units
 
-/** About 2.5 s per MB of STEP or IGES to read (the field run, item 8 C3); the other formats read in seconds. */
+/** About 2.5 s per MB of STEP or IGES to read (the field run); the other formats read in seconds. */
 export const READ_MS_PER_MB = 2500;
 
 /** The reading estimate for a file, or null when the format reads too fast to need one. */
@@ -127,7 +127,7 @@ export function formatCount(n: number): string {
 
 export const QUALITY_ORDER: readonly CadQuality[] = ['low', 'medium', 'high', 'original'];
 
-/** The quality presets as the dialog names them (ROBOT3D-SPEC §1). */
+/** The quality presets as the dialog names them. */
 export const QUALITY_TEXT: Record<CadQuality, { label: string; hint: string }> = {
   low: { label: 'Low', hint: 'Up to 50,000 triangles. The fastest view on an older laptop.' },
   medium: { label: 'Medium', hint: 'Up to 150,000 triangles. The default, and right for most robots.' },

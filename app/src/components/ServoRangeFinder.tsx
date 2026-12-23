@@ -1,4 +1,4 @@
-// Servo range finder (MECHANISM-TOOLS-SPEC §4.8 (e), item 7a A5): one positional servo through the built-in "Kinetic
+// Servo range finder: one positional servo through the built-in "Kinetic
 // Device Tester" OpMode.  The commanded position with a slider (0.005 steps) and fine jog (0.005 and 0.01), quick
 // positions, Mark min and Mark max (later commands are clamped to the marked range, here and on the robot through hwSet
 // servoMin and servoMax), named positions (uppercase Java constants, unique; Copy as Java, nothing sent), "Go limp" (PWM

@@ -1,4 +1,4 @@
-// "Open in AdvantageScope" (item 11 S11, INTEROP-SPEC §6.6 T27): the decision with fakes (open when AdvantageScope is
+// "Open in AdvantageScope": the decision with fakes (open when AdvantageScope is
 // found and the OS opens the file; otherwise show the file in its folder), the WPILOG it writes (every topic and mark,
 // poses in meters), the temporary file name, fs.writeTemp's name rules and folder, and the AdvantageScope finder on
 // Windows, macOS, and Linux with an injected file system.  Nothing here launches, downloads, or installs anything.
@@ -192,17 +192,24 @@ test('fs.writeTemp names: plain file names only', () => {
   }
 });
 
-test('fs.writeTemp folder: os.tmpdir()/kinetic, removed in one call', () => {
+test('fs.writeTemp folder: one per data folder in os.tmpdir()/kinetic, so a copy of Kinetic removes only its own', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-ascope-test-'));
   try {
-    assert.equal(tempRoot(tmp), path.join(tmp, TEMP_FOLDER));
-    const file = tempFilePath('run.wpilog', tmp);
-    assert.equal(file, path.join(tmp, 'kinetic', 'run.wpilog'));
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, 'x');
-    removeTempRoot(tmp);
-    assert.equal(fs.existsSync(tempRoot(tmp)), false);
-    assert.doesNotThrow(() => removeTempRoot(tmp), 'a second removal is quiet');
+    const [a, b] = ['C:/data/a', 'C:/data/b'].map((data) => {
+      const file = tempFilePath('run.wpilog', data, tmp);
+      assert.equal(path.dirname(file), tempRoot(data, tmp));
+      assert.equal(path.dirname(tempRoot(data, tmp)), path.join(tmp, TEMP_FOLDER));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'x');
+      return file;
+    });
+    assert.notEqual(a, b);
+    removeTempRoot('C:/data/b', tmp);
+    assert.equal(fs.existsSync(b), false);
+    assert.equal(fs.existsSync(a), true, 'the other copy still has its file');
+    removeTempRoot('C:/data/a', tmp);
+    assert.deepEqual(fs.readdirSync(tmp), [], 'the last one removes the shared folder too');
+    assert.doesNotThrow(() => removeTempRoot('C:/data/a', tmp), 'a second removal is quiet');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

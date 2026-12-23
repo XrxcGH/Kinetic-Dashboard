@@ -1,11 +1,11 @@
-// The shot table model (MECHANISM-TOOLS-SPEC §4.7.4, plan item 10 S35; T32's pure part). The robot-side runtime stays
+// The shot table model (T32's pure part). The robot-side runtime stays
 // `shotTable.ts`'s clamped straight-line interpolation (`velocityAt`, `inRange`), which matches the robot's table. Added
 // here: extra output columns (for example a hood position) interpolated the same way, per-row battery volts and evidence
 // (shots and hits near the row, from the shot log through `practice/shotStats.ts`), a hardware setup tag (compression,
 // wheel, and hood) that marks rows stale after a change, linear and quadratic fits with residuals and leave-one-out error
 // (advisory only: the robot never uses them), a warning when rows were captured at very different battery volts (the
 // threshold is stated in the warning), and an FTCLib or SolversLib InterpLUT export that keeps every lookup strictly
-// inside the first and last rows (InterpLUT refuses a value at or beyond its ends; §4.2.3).
+// inside the first and last rows (InterpLUT refuses a value at or beyond its ends).
 //
 // A table row is the robot's double[] `{distance, speed, extra outputs...}`; battery, evidence, and setup live in the app.
 // `shotTable.ts` re-exports this module, so UI code imports from there. Pure and node-importable (node --test).

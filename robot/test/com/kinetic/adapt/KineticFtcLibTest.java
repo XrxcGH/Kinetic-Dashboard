@@ -32,7 +32,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@code KineticFtcLib} (INTEROP-SPEC §4.7, item 10 S10): {@code ftclibMotor} (the motor, its setpoint, and its
+ * {@code KineticFtcLib}: {@code ftclibMotor} (the motor, its setpoint, and its
  * velocity, feedforward, and position gains), {@code pidController} (setpoint, measured, error, at-target, the goal of a
  * profiled controller, and P, I, D, and F as gain tunables written back through the controller's own setters on the
  * calling thread), and the {@code ftclib} pose in inches or meters. Every fake is synthetic (member names only).

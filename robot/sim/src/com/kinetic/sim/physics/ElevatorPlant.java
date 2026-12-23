@@ -2,7 +2,7 @@
 package com.kinetic.sim.physics;
 
 /**
- * A vertical lift (MECHANISM-TOOLS-SPEC §5.1): a carriage of {@code massKg} on a spool or pulley of radius
+ * A vertical lift: a carriage of {@code massKg} on a spool or pulley of radius
  * {@code spoolRadiusM}, constant gravity, hard stops at the bottom and top of travel (state clamped), Coulomb and viscous
  * friction on the slides, and an optional spring (surgical tubing or a constant-force spring) for HOLD PROBE's spring
  * flag. The native unit is radians of the spool shaft (the shaft the encoder counts are per revolution of);

@@ -53,7 +53,7 @@ export function openExternal(url: string, onError?: (e: unknown) => void): void 
 export type PowerSaveBlockerApi = Pick<KineticNativeApi['powerSaveBlocker'], 'start' | 'stop'>;
 
 /**
- * Keeps the display awake until the returned release is called (SOLO-TESTING-SPEC §2.8: a run view is open).  Does
+ * Keeps the display awake until the returned release is called (a run view is open).  Does
  * nothing in a plain browser.  A release before the start has answered stops the blocker as soon as it does, and a
  * second release does nothing.  Failures are ignored: the run view and the robot's own limits never depend on it.
  */

@@ -8,7 +8,7 @@
 //   - Braking curves: distance (or angle) = a·v + b·v² through the origin (quadOrigin.ts).
 //   - Foresight kP and kV: first-order ID (firstOrder.ts) with Pedro's α: heading 12; translational primary 10.2 and
 //     secondary 6.2 with the 2.5 in breakpoint; coast kV = 1/K, brake kV = 0.85 × coast kV (forward run only).  The
-//     values come from shared/followerConstants.json through resolveFollowerConstants (by the team's tuner copy, §3.6);
+//     values come from shared/followerConstants.json through resolveFollowerConstants (by the team's tuner copy);
 //     the PEDRO_* exports are the current entry's.
 //   - MOI (Kinetic, Phase 3): from linear kA, the FF_CHECK turn variant's angular kA, the mass, and the turn lever
 //     (moiEstimate).
@@ -103,7 +103,7 @@ function constText(v: number): string {
 }
 
 /**
- * The follower constants for the team's tuner copy (DRIVE-TUNING-SPEC §3.6): (1) the entry whose ALPHA values include
+ * The follower constants for the team's tuner copy: (1) the entry whose ALPHA values include
  * the copy's ALPHA, (2) the entry whose fingerprints include the copy's, (3) otherwise the current entry, with a note
  * that Kinetic could not identify the copy (the 1.9.x behavior).  Only the tuner copy counts: other fields of `tuner`
  * (a library version) are ignored.
@@ -135,7 +135,7 @@ export function resolveFollowerConstants(tuner: TunerIdentity | null | undefined
 }
 
 /**
- * The α line of a heading result, in words (§3.6): α sets how fast the heading error shrinks, and with the measured
+ * The α line of a heading result, in words: α sets how fast the heading error shrinks, and with the measured
  * τ the damping is ζ = 1/(2ατ) (the heading loop of a first-order turn rate under kP = τα²/K: ωn = α, 2ζωn = 1/τ).
  */
 export function headingAlphaText(alpha: number, tau: number, from?: string): string {
@@ -153,7 +153,7 @@ export function headingAlphaText(alpha: number, tau: number, from?: string): str
 }
 
 /**
- * The α line of a Pedro AutoTune Foresight result (§5.3 item 8), which reports no τ: the resolved heading α and the τ
+ * The α line of a Pedro AutoTune Foresight result, which reports no τ: the resolved heading α and the τ
  * above which the damping ζ = 1/(2ατ) is under 1.  When the copy was not identified it says so, since Pedro's own tuner
  * then used an α Kinetic does not know.
  */
@@ -524,7 +524,7 @@ export interface MoiResult {
 }
 
 /**
- * MOI from the two kA values (DRIVE-TUNING-SPEC §3.6, §3.12): I = m·r²·(kA angular / kA linear), lb·in².
+ * MOI from the two kA values: I = m·r²·(kA angular / kA linear), lb·in².
  *
  * Derivation.  Each wheel's motor gives a force F_i along the wheel's rolling surface, conjugate to its surface speed s_i,
  * and the motor law is the same for every wheel and both tests: V = kS·sgn(s) + kV·s + F_i/c, with c a motor-and-wheel

@@ -1,8 +1,8 @@
-// AprilTag layouts for the field presets (VISION-TOOLS-SPEC §4.4, V13; item 7c S11). One JSON file per layout in
+// AprilTag layouts for the field presets. One JSON file per layout in
 // ./tagLayouts/, in inches, in the FTC field frame, each citing its source: the FTC SDK AprilTagGameDatabase values,
-// read from the SDK. No value comes from the official field CAD (spec Q2, 7c D4): where the SDK gives no field pose
+// read from the SDK. No value comes from the official field CAD (spec Q2): where the SDK gives no field pose
 // (the DECODE obelisk, the BIOBUZZ clusters, the sample tags), the pose is null and teams add measured positions in the
-// tag map editor (V22).
+// tag map editor.
 //
 // Field presets name a layout with `FieldPreset.tagLayout` (field/presets), and a season pack may name one with its
 // optional `tagLayout` key (@shared/season); both hold an id from TAG_LAYOUT_IDS and never copy tag data.
@@ -160,7 +160,7 @@ function poseProblems(pose: unknown, at: string): string[] {
 /**
  * Problems with a layout object (an empty list means valid): the format, inches, the frame note, a source, unique
  * tag ids across single tags and cluster members, positive sizes, and poses that are null or on the field. Used by
- * the tests and by imports (V22) before a layout is trusted.
+ * the tests and by imports before a layout is trusted.
  */
 export function tagLayoutProblems(raw: unknown): string[] {
   if (!isObj(raw)) return ['layout: not an object'];
@@ -215,7 +215,7 @@ export function tagLayoutProblems(raw: unknown): string[] {
   return out;
 }
 
-// ------------------------------------------------------------------------------------------------ frames (7c S28)
+// ------------------------------------------------------------------------------------------------ frames
 // Kinetic's `ftc` frame (KineticFrames) has +X toward the audience wall, which is the DECODE frame. CENTERSTAGE and INTO
 // THE DEEP put the audience at negative X, so their SDK poses are turned 180 degrees about +Z before they are drawn,
 // compared, or exported (the W9 decision; SimCamera.turnsLayout on the vision train is the Java reference).
@@ -324,7 +324,7 @@ export function quaternionFromFacing(yawDeg: number, tiltDeg: number): { qw: num
 }
 
 // ------------------------------------------------------------------------------------------------ team-measured tags
-// Tags a team measured on its own field (V22): positions in inches and the facing in degrees, in Kinetic's FTC frame.
+// Tags a team measured on its own field: positions in inches and the facing in degrees, in Kinetic's FTC frame.
 // They are saved as an app setting (lib/storage.ts, one list per layout id); per-project storage is a later step.
 
 /** App setting (localStorage JSON): {layoutId: TeamTag[]}. */

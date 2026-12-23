@@ -21,7 +21,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The simulator's Device Tester settings snapshot (MECHANISM-TOOLS-SPEC T25, item 11 S47), mirroring
+ * The simulator's Device Tester settings snapshot, mirroring
  * {@code KineticDeviceTester}'s {@code snapshot}: a request publishes {@code Tester/Snapshot/<name>} once, on the next
  * sim step, as the library's {@link TesterSnapshot} JSON; settings the simulator does not model (PIDF, the position
  * tolerance) are left out; an unknown device is refused with the robot's text; competition mode drops a queued

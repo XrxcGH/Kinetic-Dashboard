@@ -1,4 +1,4 @@
-// Settings > Appearance > Theme (THEME-SPEC section 4): the preset gallery (each card a mini window in its own colors,
+// Settings > Appearance > Theme: the preset gallery (each card a mini window in its own colors,
 // in the current mode), Custom with a Primary and an Accent color picker and their contrast previews, the
 // adjusted-for-contrast notice, the status look-alike note, and Revert to default.
 //
@@ -282,7 +282,7 @@ function CustomSection({ setting }: { setting: ThemeColorsSetting }) {
 }
 
 /**
- * The adjusted-for-contrast notice (THEME-SPEC 4.3): a polite status region that follows the SAVED theme, so it
+ * The adjusted-for-contrast notice: a polite status region that follows the SAVED theme, so it
  * changes on a commit and never on a drag frame.  Shown for a custom theme whose title bars or primary buttons moved
  * enough to notice.
  */

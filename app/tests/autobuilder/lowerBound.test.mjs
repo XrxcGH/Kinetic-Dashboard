@@ -1,4 +1,4 @@
-// Lower-bound path time (R22): never longer than the planner's own time, over a range of made-up paths, robots, and
+// Lower-bound path time: never longer than the planner's own time, over a range of made-up paths, robots, and
 // limits; only speed is raised (the path's acceleration limits stay).
 // Run: npm test   (node --test; the .ts modules run with type stripping)
 import { test } from 'node:test';

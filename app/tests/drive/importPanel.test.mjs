@@ -1,4 +1,4 @@
-// Unit tests for src/pages/drivetuning/importModel.ts (item 10 S42b; DRIVE-TUNING-SPEC §5.4): the Road Runner import
+// Unit tests for src/pages/drivetuning/importModel.ts: the Road Runner import
 // panel's model.  Synthetic Road Runner ramp logs are built here from known plant numbers in the shape road-runner-ftc's
 // loggers save (the same shape tests/drive/rrImport.test.mjs uses), then: the kind choice, a failed fetch falling back
 // to Open a file (an echoed kind that is not an RrTuningKind is never trusted), kS and kV carried from the forward ramp

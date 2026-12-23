@@ -39,7 +39,7 @@
 }
 
 /* ---------------------------------------------------------------- menu bar (shell/MenuBar's "dashboard" variant)
-   No page uses the variant since the Dashboard's menus moved to the title bar (item 4 S7); the rules stay while
+   No page uses the variant since the Dashboard's menus moved to the title bar; the rules stay while
    shell/MenuBar.tsx still renders these classes for it. */
 .dash-menus {
   display: flex;
@@ -84,7 +84,7 @@
   transform: rotate(180deg);
 }
 
-/* ---------------------------------------------------------------- tab-strip tools (TITLEBAR-SPEC 4.3)
+/* ---------------------------------------------------------------- tab-strip tools
    They sit ON the purple strip, so they use the --tabstrip-tool-* tokens (brand.css), which follow a team-derived
    strip: text and icons -text; borders and the off switch -line; hover -hover; on / pressed -on with -on-thumb or
    -on-text; the paused icon -warn (never the only cue).  The focus ring is the tabs' own: strip gap, then
@@ -221,6 +221,10 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--tabstrip-tool-text);
+}
+/* The warning shape is the cue; the amber is for icons only (brand.css). */
+.dash-save.failed svg {
+  color: var(--tabstrip-tool-warn);
 }
 .dash-save-text {
   white-space: nowrap;
@@ -507,6 +511,17 @@
 .grid-scroll.is-fit {
   overflow: clip;
   scrollbar-gutter: auto;
+}
+/* An open message takes the bottom of the area: the cards keep their size, and what is under the edge scrolls. */
+.grid-scroll.is-fit.under-message {
+  overflow: hidden auto;
+}
+/* Narrow enough for the gap beside the last card, which it would cover otherwise. */
+.grid-scroll.under-message::-webkit-scrollbar {
+  width: 6px;
+}
+.grid-scroll.under-message::-webkit-scrollbar-thumb {
+  border-width: 0;
 }
 .grid-wrap {
   position: relative;
@@ -2125,4 +2140,27 @@
   align-items: center;
   gap: 4px;
   margin-left: auto;
+}
+/* The first-run setup card (FirstRunCard.tsx) */
+.dash-setup:focus {
+  outline: none;
+}
+.dash-setup .dash-project-offer-actions {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.dash-setup-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.dash-setup-steps .next {
+  color: var(--text);
+  font-weight: 600;
 }

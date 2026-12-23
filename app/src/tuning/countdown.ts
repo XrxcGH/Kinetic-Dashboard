@@ -1,4 +1,4 @@
-// The countdown before a powered run (SOLO-TESTING-SPEC §2.3): a pure state machine (idle, counting, fired, cancelled)
+// The countdown before a powered run: a pure state machine (idle, counting, fired, cancelled)
 // with an injected clock.  Nothing is sent to the robot while it counts; at 0 it asks the gate once more (connection,
 // OpMode, fault, battery, competition, replay, the page's own reason, and window focus) and only fires when the gate
 // says null.  useCountdown.ts wires it to the window's cancel inputs and the cues.
@@ -151,7 +151,7 @@ export function createCountdown(clock: CountdownClock): Countdown {
 // ------------------------------------------------------------------------------------------------ cancel inputs
 
 /**
- * Whether a keydown cancels a countdown (§2.3): any key except a modifier alone, and except the auto-repeat of the key
+ * Whether a keydown cancels a countdown: any key except a modifier alone, and except the auto-repeat of the key
  * that started it (a held Enter); a new press of that key does cancel.
  */
 export function isCountdownCancelKey(e: { key: string; repeat?: boolean }, startKey?: string | null): boolean {

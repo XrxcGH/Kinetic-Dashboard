@@ -1,4 +1,4 @@
-// The robot's real gamepad1 and gamepad2 through the opt-in gamepad monitor (CONTROLLERS-SPEC section 5.2).
+// The robot's real gamepad1 and gamepad2 through the opt-in gamepad monitor.
 // useGamepadMonitor sends GamepadMonitorCmd {enabled:true, hz:25} while the Controllers page shows the Robot source,
 // renews it every GAMEPAD_MONITOR_RENEW_MS (a lease: the robot stops by itself 5 s after the last renewal) and after
 // every reconnect (hello), and sends {enabled:false} on unmount and on a source change.  During a replay it sends

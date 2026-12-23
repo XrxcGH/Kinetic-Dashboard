@@ -40,6 +40,6 @@ test('the competition-mode USB confirmation is cleared whenever competition mode
   assert.match(usb, /^useRobot\.subscribe\(\(s\) => \{\s*if \(!robotRequestsBlocked\(s\)\) competitionUsbOk = false;/m);
   assert.match(usb, /okLabel: 'Use USB'/);
   assert.match(usb, /Never while queued or on the field/);
-  // Wi-Fi adb is the robot network: competition mode lists USB devices only (R704).
+  // Wi-Fi adb is the robot network: competition mode lists USB devices only.
   assert.match(usb, /competition \? found\.filter\(\(d\) => d\.transport === 'usb'\)/);
 });

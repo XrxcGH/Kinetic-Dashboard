@@ -1,5 +1,5 @@
 // The color picker's eyedropper icon (16 px grid, currentColor, decorative: its button carries the aria-label).
-// It lives here, not in components/icons.tsx, so the picker stays a self-contained folder (THEME-SPEC 3.6).
+// It lives here, not in components/icons.tsx, so the picker stays a self-contained folder.
 export function EyedropperIcon({ size = 16 }: { size?: number }) {
   return (
     <svg

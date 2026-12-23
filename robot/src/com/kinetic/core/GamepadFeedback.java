@@ -4,7 +4,7 @@ package com.kinetic.core;
 import java.lang.reflect.Field;
 
 /**
- * Gamepad input and feedback for tests run by one person (SOLO-TESTING-SPEC §5 Phase C): reads the buttons of a gamepad
+ * Gamepad input and feedback for tests run by one person: reads the buttons of a gamepad
  * the robot code passes in, and plays short rumble and light cues on the Driver Station gamepads. Pure Java, no SDK
  * imports: the FTC glue registers a {@link Platform} that reads and drives the SDK's {@code Gamepad}; without one (the
  * JVM tests, a simulator that registers none) the cues do nothing and the reads fall back to plain field reads.

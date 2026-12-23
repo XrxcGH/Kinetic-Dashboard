@@ -1,4 +1,4 @@
-// Practice Match (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6): a solo practice match with the season rules, for any team
+// Practice Match: a solo practice match with the season rules, for any team
 // and any season (everything comes from the active season pack in Settings > Project > Season rules).
 //
 //   Header      The clock (practice/ClockPanel: Setup, Ready and the countdown, Abort, and the sounds), Solo or Two robots, the alliance, the pack's
@@ -8,14 +8,14 @@
 //   Side        Totals (polite live summary every 2 s at most), ranking point bars, the reserve and tip assist, and the
 //               event list with Undo (Ctrl+Z, ignored while a text field has focus) and notes.
 //   Full window Only the clock and the total (a pit display); Escape or the button returns.
-//   Robot       practice/RobotEventChips (7b S10b): the robot's scoreCount changes as chips to confirm (applied by
+//   Robot       practice/RobotEventChips: the robot's scoreCount changes as chips to confirm (applied by
 //               themselves for the simulator), gauges at the end, the held readout, and launchCount feeding the tip
 //               assist (the larger of the robot's count and the shot log's).
-//   Log         practice/SessionView (7b S8): Save to log, Save to project (Markdown, only on request), exports, and the
+//   Log         practice/SessionView: Save to log, Save to project (Markdown, only on request), exports, and the
 //               session view of the day.  Opened from Test Day's Practice match button, a save attaches the match
 //               summary to that checklist step (testday/session.ts appendCapture).
 //   Footer      "Practice estimate. Official scores come from the referees." and the pack's source line.
-//   Sim match   (10 S53, PRACTICE-MATCH-SPEC 4.12; practice/simMatch.ts) Offered only while the robot link is the
+//   Sim match   (practice/simMatch.ts) Offered only while the robot link is the
 //               simulator and competition mode is off.  The simulator's autonomous START starts the clock (Follow the
 //               robot), its tips apply by themselves (source "simulator", RobotEventChips), LEAVE and AUTO PARK are set
 //               from its pose when AUTO ends (the Auto Builder estimate's judge), and its gauges fill the Review's
@@ -396,7 +396,7 @@ export default function PracticePage() {
       <h1>Practice Match</h1>
       <span className="page-sub">{pack ? `${pack.name} ${pack.years}: the clock, scoring, and ranking points from your season rules.` : 'A match clock for practice.'}</span>
       <div className="toolbar">
-        <button className="btn" onClick={() => setFullWindow(true)} title="Show only the clock and the total (for a pit display). Escape returns.">
+        <button className="btn" onClick={() => setFullWindow(true)} title="Show only the clock and the total (for a pit display). Escape returns, and stops a running OpMode.">
           <Icon name="desktop" /> Full window
         </button>
       </div>

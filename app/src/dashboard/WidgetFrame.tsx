@@ -32,9 +32,11 @@ import { contact, useRobot } from '../robot/store';
 import { useNotResponding } from '../robot/reach';
 import { effectiveConfig, readRoles, settleRoles, type EffectiveConfig, type Resolution, type RoleKey } from './roleBind';
 import { SlotState } from './SlotState';
-import { replaceTopicIn } from './topicAlias';
+import { atTargetTitle } from './atTargetCard';
+import { pointCardAt } from './topicAlias';
 import { cardOldSince, colorIsData } from './staleCard';
 import { widgetTopics } from './widgetFactory';
+import { watchMoreBelow } from './moreBelow';
 import { notify } from '../components/toast';
 import { Age } from '../components/Age';
 
@@ -116,48 +118,16 @@ function useContentBoxSize<T extends HTMLElement>(): [React.RefObject<T>, { widt
   return [ref, size];
 }
 
-/**
- * true while a card that scrolls as a whole (a .sp-bleed root, components/panelKit.css) has more below its bottom edge.
- * Watched with observers and the scroll event, so a card that fits costs nothing after it mounts.
- */
+/** true while a part of the card that scrolls has more below its bottom edge (moreBelow.ts). */
 function useMoreBelow(content: React.RefObject<HTMLElement>, on: boolean): boolean {
   const [more, setMore] = useState(false);
   useEffect(() => {
-    const host = content.current;
-    if (!host || !on) {
-      setMore(false);
-      return;
-    }
-    let box: HTMLElement | null = null;
-    const check = () => setMore(!!box && box.scrollHeight - box.clientHeight - box.scrollTop > MORE_BELOW_PX);
-    const ro = new ResizeObserver(check);
-    // The widget mounts after its first measurement, and may swap its root (an empty state for the values).
-    const attach = () => {
-      const next = host.querySelector<HTMLElement>(':scope > .sp-bleed, :scope > * > .sp-bleed');
-      if (next !== box) box?.removeEventListener('scroll', check);
-      box = next;
-      ro.disconnect();
-      if (box) {
-        box.addEventListener('scroll', check, { passive: true });
-        ro.observe(box);
-        for (const c of box.children) ro.observe(c);
-      }
-      check();
-    };
-    const mo = new MutationObserver(attach);
-    mo.observe(host, { childList: true });
-    attach();
-    return () => {
-      mo.disconnect();
-      ro.disconnect();
-      box?.removeEventListener('scroll', check);
-    };
+    const card = content.current;
+    if (card && on) return watchMoreBelow(card, setMore);
+    setMore(false);
   }, [content, on]);
   return more;
 }
-
-/** Less than this below the edge is padding, not content. */
-const MORE_BELOW_PX = 6;
 
 // ------------------------------------------------------------------------------------------------ old values
 
@@ -202,7 +172,7 @@ function useOldSince(inst: WidgetInstance, config: Record<string, unknown> | und
 const NO_TOPICS: Record<string, never> = {};
 
 /**
- * The config a card renders with (DEFAULT-TABS-SPEC §2.2): its empty role-bound keys filled from the robot's topics
+ * The config a card renders with: its empty role-bound keys filled from the robot's topics
  * (effectiveConfig in roleBind.ts), memoized on the store's topics (and tunables, only when a bind reads them) and the
  * saved config.  null for a card without binds, which costs one Array.isArray check and no store subscription.
  */
@@ -368,18 +338,23 @@ function WidgetFrameImpl({
   const period = inst.updatePeriodMs ?? defaultPeriod;
   // "Use Drive/HeadingDeg" on a card whose topic the robot does not send: one undoable change, only while unlocked.
   const replaceTopic = useStableCallback((from: string, to: string) => {
-    const config = replaceTopicIn(inst.config ?? {}, from, to);
-    if (config === inst.config) return;
-    updateWidget(tabId, inst.id, { config });
+    const topic = useRobot.getState().topics[to];
+    if (!topic) return;
+    const next = pointCardAt({ title: inst.title, config: inst.config ?? {} }, from, topic, def?.defaultConfig(topic) ?? {});
+    if (!next) return;
+    updateWidget(tabId, inst.id, next);
     notify(`${inst.title || def?.name || 'The card'} now shows ${to}.`, 'ok', { action: { label: 'Undo', onClick: () => undo() } });
   });
+  // A title nobody chose ("Number") says nothing about the data, so an empty card names its topic instead.
+  const ownTitle = inst.title === def?.name ? undefined : inst.title;
   const env = useMemo<WidgetEnv>(
-    () => ({ id: inst.id, updatePeriodMs: period, editing, connected: live, openSettings, title: inst.title, ...(editing ? { replaceTopic } : {}) }),
-    [inst.id, period, editing, live, openSettings, inst.title, replaceTopic],
+    () => ({ id: inst.id, updatePeriodMs: period, editing, connected: live, openSettings, title: ownTitle, ...(editing ? { replaceTopic } : {}) }),
+    [inst.id, period, editing, live, openSettings, ownTitle, replaceTopic],
   );
 
   const Comp = def?.component;
-  const title = inst.title || def?.name || (isList ? 'List' : inst.type);
+  const foundTitle = useRobot((s) => atTargetTitle(inst, s.topics, shownConfig?.topic));
+  const title = foundTitle || inst.title || def?.name || (isList ? 'List' : inst.type);
   const pad = isList ? 0 : Math.max(0, def?.bodyPadding ?? DEFAULT_BODY_PADDING);
 
   const remove = () => removeWidgetsAnimated(tabId, [inst.id]);
@@ -634,7 +609,7 @@ function WidgetFrameImpl({
         </span>
       </div>
       <div className={`wf-body${isList ? ' wf-list-body' : ''}`} style={pad ? { padding: nested ? Math.min(pad, 8) : pad } : undefined}>
-        <div className={`wf-content${moreBelow ? ' wf-more' : ''}`} ref={contentRef}>
+        <div className="wf-content" ref={contentRef}>
           {body}
         </div>
         {moreBelow && editing && <div className="wf-more-hint">More below: make the card taller</div>}

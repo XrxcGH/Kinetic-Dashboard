@@ -1,4 +1,4 @@
-/* Settings > Appearance > Theme (ThemeCard.tsx, THEME-SPEC section 4): the preset gallery, the Custom colors with two
+/* Settings > Appearance > Theme (ThemeCard.tsx): the preset gallery, the Custom colors with two
    color pickers, the notices, and Revert to default.  The gallery's mini windows take their colors from inline styles
    (each card in its own theme); everything else uses the app's tokens.  The pickers sit side by side when the card is
    640 px or wider (container query) and stack below that. */

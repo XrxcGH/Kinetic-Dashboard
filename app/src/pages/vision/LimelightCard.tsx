@@ -1,4 +1,4 @@
-// The Vision page's Limelight card (VISION-TOOLS-SPEC §4.5; item 7c plan S13): status (temperature, CPU, fps, and the
+// The Vision page's Limelight card: status (temperature, CPU, fps, and the
 // pipeline), the pipeline list from pipeline-atindex with Switch (practice only, confirmed first; while an OpMode is in
 // INIT or running the question names the pipeline it may expect, and the card switches back when the user leaves the
 // page or the OpMode stops: pipelineGuard.ts), Capture snapshot,

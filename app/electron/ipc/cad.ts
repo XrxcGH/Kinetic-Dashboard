@@ -1,16 +1,16 @@
-// cad.* : the desktop CAD import engine (Robot 3D, item 8 S9, C1 and C3).  Every job runs in its own Electron
+// cad.* : the desktop CAD import engine (Robot 3D).  Every job runs in its own Electron
 // utilityProcess (dist-electron/cadWorker.js, built from electron/cad/cadWorker.ts), so a heavy STEP read never takes the
 // window down and cancel kills the process at any stage.  The worker reads the file, keeps the raw mesh in
 // <userData>/cad-cache/<key>/ (electron/cad/cadCache.ts), and writes exports itself: bytes never cross IPC, only paths,
 // summaries, and progress.  Progress goes to every window as 'cad.progress' events (events.ts broadcast) with the
-// caller's jobId.  The import dialog that calls these is item 8 S15.
+// caller's jobId.  The import dialog that calls these is separate.
 //
-// The official field CAD (item 8 S29, ROBOT3D-SPEC §3c): cad.importOfficialField runs electron/cad/officialField.ts,
+// The official field CAD: cad.importOfficialField runs electron/cad/officialField.ts,
 // which takes the STEP file out of FIRST's zip and sends it through the same worker (an import, then an export) into
 // <userData>/field-cad, never into a project or a repository; cad.officialFieldInfo and cad.officialFieldClear list
 // and delete it.  Kinetic never ships that CAD.
 //
-// AdvantageScope robot folders (item 8 S25): cad.importAdvantageScope reads a Robot_<Name>/ folder in the same worker
+// AdvantageScope robot folders: cad.importAdvantageScope reads a Robot_<Name>/ folder in the same worker
 // (into the cache, like cad.import), and cad.exportAdvantageScope writes the saved model as such a folder.  The same
 // jobId, path, progress, and cancel rules hold; a canceled export's temporary folder goes once its worker is gone.
 import { app, utilityProcess, type UtilityProcess } from 'electron';

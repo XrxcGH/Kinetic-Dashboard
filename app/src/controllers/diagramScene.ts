@@ -1,4 +1,4 @@
-// The controller diagram as a flat list of drawing primitives (CONTROLLERS-SPEC sections 4.2 to 4.5), shared by the
+// The controller diagram as a flat list of drawing primitives, shared by the
 // on-screen SVG (ui/ControllerDiagram.tsx) and the PNG sheet (renderSheet.ts).  Text arrives already wrapped; neither
 // renderer wraps or measures again.  Live layers (pressed ring, stick dot, deadzone ring, trigger fill, value text) are
 // screen only and found by each primitive's control and part.  Pure: node --test loads it with a fake measure.

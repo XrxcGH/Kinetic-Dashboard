@@ -1,5 +1,5 @@
-// FTCScout import (PRACTICE-MATCH-SPEC §4.15, §3 P8; item 11 S23, T20b): optional, read-only public stats for the team
-// number the user types.  Every request goes through the main process's stats.fetch (electron/ipc/stats.ts, S22): the
+// FTCScout import: optional, read-only public stats for the team
+// number the user types.  Every request goes through the main process's stats.fetch (electron/ipc/stats.ts): the
 // renderer never calls FTCScout itself.  This module only builds the requests and maps the answers.
 //
 //   REST     GET /rest/v1/teams/<n>/events/<season>      one entry per event, with the OPR per component (`stats.opr`)

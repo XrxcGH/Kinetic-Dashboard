@@ -27,6 +27,12 @@ export function parseDecimal(text: string): number {
   return t ? Number(t) : NaN;
 }
 
+/** Typed number text one step up or down, within the limits (empty counts as 0); null when the text is no clear number. */
+export function stepText(text: string, dir: 1 | -1, { step = 1, min = -Infinity, max = Infinity }: { step?: number; min?: number; max?: number }): string | null {
+  const from = text.trim() === '' ? 0 : parseDecimal(text);
+  return Number.isFinite(from) ? String(roundSig(clamp(from + dir * step, min, max))) : null;
+}
+
 /** Fixed-digit text for a number, '—' when missing. */
 export function fx(v: number | undefined | null, digits = 1): string {
   return v == null || !Number.isFinite(v) ? '—' : v.toFixed(digits);

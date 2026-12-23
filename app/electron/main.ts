@@ -6,11 +6,12 @@ import { registerIpc } from './ipc';
 import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from './lib/localUrl';
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
+import { killSimulator } from './ipc/simulator';
 import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
 import { claimSingleInstance } from './lib/singleInstance';
 import { removeTempRoot } from './lib/tempFiles';
-import { getSettings, setSettings } from './ipc/settings';
+import { flushSettings, getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, cancelPendingRelaunch, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
@@ -29,6 +30,11 @@ const mayRun = claimSingleInstance(app, {
   skip: isSmokeRun() || !app.isPackaged,
   window: getMainWindow,
   log: (line) => logLine(app.getPath('userData'), line),
+  frozen: () =>
+    dialog.showErrorBox(
+      'Kinetic is open but not responding',
+      `If the robot is running, press STOP on the Driver Station.\n\nIf the Kinetic window does not come back, end Kinetic in ${process.platform === 'darwin' ? 'Force Quit (⌥⌘Esc)' : 'Task Manager (Ctrl+Shift+Esc)'}, then start it again.`,
+    ),
 });
 
 /*
@@ -100,7 +106,7 @@ function rememberBounds(win: BrowserWindow) {
       if (win.isDestroyed() || getSettings().rememberWindow === false) return;
       const maximized = win.isMaximized();
       const b = maximized || win.isMinimized() || win.isFullScreen() ? win.getNormalBounds() : win.getBounds();
-      setSettings({ windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height, maximized } });
+      setSettings({ windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height, maximized } }).catch(() => undefined);
     } catch {
       /* the settings file is a convenience: never block the window on it */
     }
@@ -133,7 +139,7 @@ function savedTheme(): TitleBarTheme {
   return setting('theme') === 'light' ? 'light' : 'dark';
 }
 
-/** The first-paint colors of the saved theme colors (THEME-SPEC 2.8, `themePaint`, validated), or null for Iris. */
+/** The first-paint colors of the saved theme colors (`themePaint`, validated), or null for Iris. */
 function savedThemePaint() {
   return sanitizeThemePaint(setting('themePaint'));
 }
@@ -210,7 +216,7 @@ function setAppMenu() {
 function createWindow() {
   const icon = path.join(__dirname, '..', 'build', 'icon.png');
   const saved = savedBounds();
-  // The custom title bar ('overlay') or the system frame (TITLEBAR-SPEC section 6.1).
+  // The custom title bar ('overlay') or the system frame.
   let highContrast = false;
   try {
     highContrast = nativeTheme.shouldUseHighContrastColors;
@@ -336,7 +342,7 @@ function createWindow() {
   setTimeout(reveal, 3000);
   rememberBounds(win);
 
-  // Window state for the title bar (TITLEBAR-SPEC section 6.4).  Electron does not dim the caption symbols on blur,
+  // Window state for the title bar.  Electron does not dim the caption symbols on blur,
   // so focus and blur also recolor the overlay.
   win.on('maximize', () => broadcastWindowState({ maximized: true }));
   win.on('unmaximize', () => broadcastWindowState({ maximized: false }));
@@ -418,14 +424,15 @@ app.whenReady().then(() => {
 // will-quit, not before-quit: before-quit comes before the windows close, and the Code Editor's unsaved-changes
 // question (will-prevent-unload above) can still cancel the quit then, which would leave Kinetic open with its builds
 // killed and its recording stopped.  will-quit comes only once every window has closed.  The quit waits (once) for the
-// recording file to be closed, then goes on.
+// recording file to be closed and the last settings to be written, then goes on.
 holdQuitFor(
   app,
   () => {
     killAll(); // builds, installs, clones
-    removeTempRoot(); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
+    killSimulator();
+    removeTempRoot(app.getPath('userData')); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
   },
-  shutdownRecorder,
+  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettings()])),
 );
 
 // Kinetic is a single-window tool, so closing its window quits it on macOS too (as System Settings and Calculator do):

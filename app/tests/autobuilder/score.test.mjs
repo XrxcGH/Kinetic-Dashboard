@@ -1,4 +1,4 @@
-// Auto estimate and Rules rows (item 10 S50, PRACTICE-MATCH-SPEC §4.11): the held-count walk with "fill", LEAVE and
+// Auto estimate and Rules rows: the held-count walk with "fill", LEAVE and
 // PARK edges, assumed versus measured make rates, both tip counts as measured, time past AUTO, and each Rules row on
 // synthetic projects. Generic data only: made-up command names, poses, and shot logs.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

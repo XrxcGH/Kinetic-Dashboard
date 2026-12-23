@@ -265,7 +265,7 @@ export function compareValidation(
   };
 }
 
-/** Relative disagreement of two estimates (e.g. RR track width vs a 180° spin) and the 5% flag (§3.6). */
+/** Relative disagreement of two estimates (e.g. RR track width vs a 180° spin) and the 5% flag. */
 export function agreement(a: number, b: number, tolerance: number = 0.05): { diff: number; flag: boolean } {
   const ref = (Math.abs(a) + Math.abs(b)) / 2;
   if (!Number.isFinite(a) || !Number.isFinite(b) || ref === 0) return { diff: NaN, flag: false };

@@ -1,4 +1,4 @@
-// The synthetic Drive Tuning projects and the simulator's fakes stay the same Java (plan item 7 S10, P8 and R6). The
+// The synthetic Drive Tuning projects and the simulator's fakes stay the same Java. The
 // team-shaped classes live once under robot/sim/test/com/kinetic/sim/fakes/<profile>/, which run-sim compiles so a drive
 // test's testRebuild and testApply reach them; tests/fixtures/drive/projects/<profile>/ holds byte-identical copies at
 // TeamCode/src/main/java/com/kinetic/sim/fakes/<profile>/, which the app reads as a team's project folder. Change both
@@ -51,7 +51,7 @@ for (const profile of PROFILES) {
       const text = readFileSync(join(simFolder(profile), name), 'utf8');
       const pkg = /^package\s+([\w.]+)\s*;/m.exec(text);
       assert.equal(pkg?.[1], `com.kinetic.sim.fakes.${profile}`, `${profile}/${name} package`);
-      // R6: the fakes compile with the run-sim scripts, so no JUnit (imported, wildcard, or fully qualified).
+      // The fakes compile with the run-sim scripts, so no JUnit (imported, wildcard, or fully qualified).
       assert.ok(!/\b(?:org\.junit|junit\.framework)\b/.test(text), `${profile}/${name} uses JUnit`);
       for (const [, isStatic, imp] of text.matchAll(/^import\s+(static\s+)?([\w.]+(?:\.\*)?)\s*;/gm)) {
         // Library stand-ins live in com.kinetic.sim.fakes, one top-level class each (a static import names a member).

@@ -1,4 +1,4 @@
-// Robot status ('robot-status', DEFAULT-TABS-SPEC §6.8): the robot's connection, its OpMode, the loop time, Kinetic's own
+// Robot status ('robot-status'): the robot's connection, its OpMode, the loop time, Kinetic's own
 // link to this laptop, the robot's status line, and how much of the dashboard has found its data, ending in ONE next
 // step ("Join the robot's Wi-Fi, then press Connect at the top.").  The card is store-based, so it is never
 // "unresolved": its three optional role binds (items.0 status, items.1 statusLevel, items.2 loopTime) only fill rows.
@@ -26,6 +26,8 @@ import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
 import { UNKNOWN_OPMODE_TIP, useUnknownOpMode } from '../../robot/lastOpMode';
 import { notify } from '../../components/toast';
+import { SimulatorButton } from '../../components/SimulatorButton';
+import { useFirstRunCard } from '../../lib/firstRun';
 import { formatNumber } from '../../lib/format';
 import { plural } from '../../lib/text';
 import { StateIcon, STATUS_GLYPH, useOpModeSeen, type StateIconName } from './common';
@@ -42,7 +44,7 @@ export interface RobotStatusConfig {
   slot?: string;
 }
 
-/** The saved form: three automatic rows, each with an optional bind (§6.8). */
+/** The saved form: three automatic rows, each with an optional bind. */
 export function robotStatusDefaults(): RobotStatusConfig {
   return {
     items: [
@@ -185,7 +187,7 @@ export interface NextStep {
 }
 
 /**
- * The one next step (§6.8), from the first rule that applies: competition mode; not connected (or, when the robot
+ * The one next step, from the first rule that applies: competition mode; not connected (or, when the robot
  * answers without the Kinetic library, add the library; the simulator's address, start it; an attempt under way, say so);
  * no OpMode run yet; cards waiting for data; else ready.
  */
@@ -417,15 +419,16 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
           })}
         </dl>
       </div>
-      <NextStepView step={step} mode={tier.footer} onMissing={editing ? showMissing : undefined} />
+      <NextStepView step={step} mode={tier.footer} live={live} onMissing={editing ? showMissing : undefined} />
       {missingOpen && <SlotHelpDialog list onClose={() => setMissingOpen(false)} />}
     </div>
   );
 }
 
 /** `onMissing` opens What's missing?; without it (the layout is locked) the step shows no button for it. */
-function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' | 'line' | 'icon'; onMissing?: () => void }) {
+function NextStepView({ step, mode, live, onMissing }: { step: NextStep; mode: 'full' | 'line' | 'icon'; live: boolean; onMissing?: () => void }) {
   const ready = step.kind === 'ready';
+  const settingUp = useFirstRunCard();
   const tone = ready ? 'ok' : step.kind === 'library' ? 'warn' : 'info';
   if (mode === 'icon')
     return (
@@ -450,6 +453,8 @@ function NextStepView({ step, mode, onMissing }: { step: NextStep; mode: 'full' 
           What's missing?
         </button>
       )}
+      {/* The first-run card has the same button. */}
+      {mode === 'full' && step.kind === 'connect' && !live && !settingUp && <SimulatorButton className="small ghost rstat-link" />}
     </div>
   );
 }

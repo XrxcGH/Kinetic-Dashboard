@@ -1,4 +1,4 @@
-// WPILOG in the Recording viewer (INTEROP-SPEC §6.6, item 10 S16): "Export to WPILOG…" beside Export CSV, which writes
+// WPILOG in the Recording viewer: "Export to WPILOG…" beside Export CSV, which writes
 // every topic and mark of the recording to a .wpilog file (lib/wpilogMap.ts recordingToWpilog) with the pose units
 // picked in its dialog, and, for a recording imported from a WPILOG file (recording.ts wpilogToRecording), a button
 // with what the import kept and skipped that opens the full list. Mounted with one line in RecordingViewer.tsx.

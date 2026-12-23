@@ -1,4 +1,4 @@
-// Wheel vectors widget (DRIVE-TUNING-SPEC §5.1, item 10 S48; the AdvantageScope Swerve tab idea for FTC drives): what
+// Wheel vectors widget (the AdvantageScope Swerve tab idea for FTC drives): what
 // the code asks each drive wheel for (commanded, role wheelPower) against what each wheel really does (measured, role
 // wheelVelocity), drawn on a robot outline from the KineticDrive leaves (API-DESIGN §6.8).  Mecanum: each wheel's arrow
 // points along the direction its 45 degree rollers push the robot; tank: one arrow per side.  The chassis resultant
@@ -9,7 +9,7 @@
 // alone, centered on each wheel, one legend row, the Commanded column only, and a note that says why (vectorMode); the
 // card switches back as soon as a measured value arrives.  Wheels are found by role first and then through the hardware monitor, like the Mecanum card
 // (wheelVectors.ts, which uses mecanumTopics.ts read-only).  Reduced motion: nothing here animates; the drawing only
-// redraws at the widget's update period.  It sends nothing to the robot (competition mode, R704).
+// redraws at the widget's update period.  It sends nothing to the robot (competition mode).
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { roleMetaOf } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';

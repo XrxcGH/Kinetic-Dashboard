@@ -1,4 +1,4 @@
-// Bindings data (CONTROLLERS-SPEC sections 3.4, 6.1 to 6.3, and 6.6): migration, which profile and map are shown,
+// Bindings data (6.1 to 6.3, and 6.6): migration, which profile and map are shown,
 // edits, merge precedence (user > robot > guesses), the tunable heuristic on a neutral constants enum, ControlMapValue
 // import, JSON round trip, CSV quoting and BOM, Java escaping, and the action autocomplete.  Run: npm test.
 import { test } from 'node:test';

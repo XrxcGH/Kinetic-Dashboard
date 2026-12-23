@@ -1,9 +1,9 @@
-// The 3D Field page's UI audit states (item 8 plan S14, C14). While the UI audit runs (`lib/canvasAudit.ts`
+// The 3D Field page's UI audit states. While the UI audit runs (`lib/canvasAudit.ts`
 // canvasAuditOn(), set only by scripts/ui-audit), the page puts `window.__kinetic3d = { listStates, enter, sample }`
 // on the window; the audit's one visitField3d walks the states in order, enters each, and captures the page. Outside
 // the audit nothing is installed.
 //
-// The states of this step (S14) are made by the view (`Field3dView.tsx` `field3dAuditStates`): the box robot, the demo
+// The states of this step are made by the view (`Field3dView.tsx` `field3dAuditStates`): the box robot, the demo
 // robot, each camera view, and the layers panel. A later ROBOT3D step adds its states in its own file through
 // `addField3dAuditStates` (an import dialog, the POI editor, ...); scripts/ui-audit/audit.mjs never changes for them.
 //

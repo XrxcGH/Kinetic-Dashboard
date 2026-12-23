@@ -1,17 +1,19 @@
 // Settings > Project: the FTC project folder, the field and robot defaults, and the Season rules (the season pack
 // that sets match timing and scoring everywhere in the app; lib/season.ts).  The Project folder card also holds the
-// project's sim command and log folder for Run sim on the 3D Field page (G47; field3d/SourceBar.tsx SimCommandSetting).
+// project's sim command and log folder for Run sim on the 3D Field page (field3d/SourceBar.tsx SimCommandSetting).
 import { useEffect, useState } from 'react';
 import type { SeasonError, SeasonPack } from '@shared/season';
 import { seasonTiming, sourceLine } from '../../../shared/season.ts';
 import { isElectron, native, openExternal } from '../../lib/ipc';
 import { notify, notifyError } from '../../components/toast';
 import { askConfirm } from '../../components/Modal';
+import { NumberBox } from '../../components/NumberBox';
 import { Callout } from '../../components/pageKit';
 import { chooseProjectDir, DEFAULT_ROBOT_SIZE_IN, useAppSetting, useFieldAppDefaults, useProjectDir, type FieldFrameSetting } from '../../lib/appSettings';
 import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { openTextFile, saveTextFile } from '../../lib/files';
+import { parseDecimal } from '../../lib/num';
 import { listText, plural } from '../../lib/text';
 import {
   SEASON_CHOICE_KEY, SEASON_NONE, checkSeasonImport, defaultPackId, isSeasonStale, loadImportedSeasons, refreshProjectSeason,
@@ -27,10 +29,9 @@ import { PublicStatsCard } from './PublicStatsCard';
 import { useTemplateProject } from '../../lib/useTemplateProject';
 import type { TemplateMeta } from '../../lib/templateProject';
 
-/** "Kinetic starter template 1.0.0, built for Kinetic 1.9.8." (the parts the map's template block names). */
+/** "Kinetic starter template 1.0.0."  Not the Kinetic version it was made with: a new project gets this app's library. */
 function templateLine(t: TemplateMeta): string {
-  const name = `Kinetic starter template${t.version ? ` ${t.version}` : ''}`;
-  return `${name}${t.kineticVersion ? `, built for Kinetic ${t.kineticVersion}` : ''}.`;
+  return `Kinetic starter template${t.version ? ` ${t.version}` : ''}.`;
 }
 
 export function ProjectTab() {
@@ -114,23 +115,22 @@ function InchInput({ id, value, onCommit, label, labelledBy, min = 1, max = 40, 
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
   const commit = () => {
-    const v = Math.round(parseFloat(text) * 1000) / 1000;
+    const v = Math.round(parseDecimal(text) * 1000) / 1000;
     if (Number.isFinite(v) && v >= min && v <= max && (!ok || ok(v))) onCommit(v);
     else setText(String(value));
   };
   return (
-    <input
+    <NumberBox
       id={id}
       className="input mono"
-      type="number"
       min={min}
       max={max}
       step={0.1}
-      value={text}
+      text={text}
       aria-label={labelledBy ? undefined : label}
       aria-labelledby={labelledBy}
       style={{ width: 88 }}
-      onChange={(e) => setText(e.target.value)}
+      onText={setText}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();
@@ -345,22 +345,20 @@ function ParamInput({ id, value, label, onCommit }: { id: string; value: number 
   const commit = () => {
     const t = text.trim();
     if (t === '') return onCommit(null);
-    const v = Number(t);
+    const v = parseDecimal(t);
     if (Number.isFinite(v) && v >= 0) onCommit(v);
     else setText(shown);
   };
   return (
-    <input
+    <NumberBox
       id={id}
       className="input mono"
-      type="number"
       min={0}
-      step="any"
-      value={text}
+      text={text}
       placeholder="Not set"
       aria-label={label}
       style={{ width: 96 }}
-      onChange={(e) => setText(e.target.value)}
+      onText={setText}
       onBlur={commit}
       onKeyDown={(e) => {
         if (e.key === 'Enter') e.currentTarget.blur();

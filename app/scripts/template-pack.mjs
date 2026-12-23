@@ -1,9 +1,9 @@
 // npm run template:pack [-- --commit <hash>] [--repo <template repo folder>]
 //
-// Builds the robot template the app bundles for New project (item 9 S13, TEMPLATE-SPEC C5, C6, C14, and D1) from one
+// Builds the robot template the app bundles for New project from one
 // pinned commit of the Kinetic FTC Template repo.  It only reads that repo (git archive, git show, git rev-parse): it
 // never reads or changes its working tree.
-//   app/resources/template/kinetic-ftc-template.zip   git archive of the commit, minus the library (C5):
+//   app/resources/template/kinetic-ftc-template.zip   git archive of the commit, minus the library:
 //                                                      TeamCode/src/main/java/com/kinetic/ and TeamCode/kinetic.gradle,
 //                                                      and the repository's contributor files (EXCLUDED)
 //   app/resources/template/templateInfo.json           {name, version, commit, kineticVersion, sha256}; packaged builds
@@ -16,7 +16,7 @@
 //
 // The template repo: --repo, else KINETIC_TEMPLATE_REPO, else Kinetic-FTC-Template next to this repository's main
 // checkout (found through git, so it also works from a worktree).  The commit: --commit, else PINNED_COMMIT below.
-// Re-pin for a template release (item 9 S22): npm run template:pack -- --commit <hash>, then set PINNED_COMMIT to it.
+// Re-pin for a template release: npm run template:pack -- --commit <hash>, then set PINNED_COMMIT to it.
 // It does not commit, tag, or push.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -26,14 +26,14 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readZip } from '../electron/lib/zip.ts';
 
-/** The template commit the app ships (Kinetic-FTC-Template v1.0.0, B1 competition defaults; item 9 S13). */
-export const PINNED_COMMIT = 'f79077c6ab1197e6df1aab822119a18b7ffe5e75';
+/** The template commit the app ships (Kinetic-FTC-Template after v1.0.0, with the drive encoder localizer). */
+export const PINNED_COMMIT = 'c8bc5c6be5109c2728615c4f003956fd8ae1fc02';
 export const TEMPLATE_REPO_NAME = 'Kinetic-FTC-Template';
 export const TEMPLATE_ZIP = 'kinetic-ftc-template.zip';
 export const TEMPLATE_INFO_FILE = 'templateInfo.json';
 export const MAX_ZIP_BYTES = 5 * 1024 * 1024;
 /**
- * Left out of the zip.  The library (C5): New project runs installLib, so the library always equals the app's.  The
+ * Left out of the zip.  The library: New project runs installLib, so the library always equals the app's.  The
  * template repository's contributor files and its DCO check: they are about contributing to Kinetic, not a team's robot.
  */
 export const EXCLUDED = [

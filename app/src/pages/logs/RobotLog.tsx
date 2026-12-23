@@ -1,5 +1,5 @@
 // The Robot log tab: the robot controller log (robotControllerLog.txt on the Control Hub) over Wi-Fi, its last 512 KB or
-// the whole file, with saved searches, previous and next match (F3, Shift+F3), a severity filter, a time window, and the
+// the whole file, with saved searches, previous and next match (Shift+F3), a severity filter, a time window, and the
 // OpMode runs found from Kinetic's [opmode] lines. navigate('logs', {tab: 'robot', at: wallMs}) opens it at a robot time
 // (a recording's "Show in robot log"); navigate('logs', {tab: 'robot', source: 'usb', replayOn: 'field3d'}) opens the USB
 // list, whose data logs then play on that page. The parsing is in robotLogParse.ts, the saved-search rules in savedSearches.ts.
@@ -8,7 +8,7 @@
 // the loaded log, filters, and search survive a tab switch; `active` is false then.
 // Competition mode (`competition`, desktop app only; the browser shows LogsPage's notice instead): USB is the only
 // source, after UsbLogs' confirmation; no robot request is ever made, and every request checks robotRequestsBlocked()
-// again (R704).
+// again.
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HTTP_ENDPOINTS } from '@shared/protocol';
 import { robotHttpUrl, robotRequestsBlocked, robotServerEndpoint, useRobot } from '../../robot/store';

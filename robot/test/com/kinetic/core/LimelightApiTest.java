@@ -238,10 +238,12 @@ public class LimelightApiTest {
                 "Origin: http://example.com" + CRLF);
         assertEquals("403", r[0]);
         assertTrue(r[2], r[2].contains("Only the Kinetic app"));
+        assertEquals("a sandboxed frame", "403", http(core.port(), "POST", "/limelight/api/pipeline-switch?index=1", "",
+                "Origin: null" + CRLF)[0]);
         assertEquals(0, fake.requests.size());
         // the app's own origins pass
         assertEquals("200", http(core.port(), "POST", "/limelight/api/pipeline-switch?index=1", "",
-                "Origin: null" + CRLF)[0]);
+                "Origin: file://" + CRLF)[0]);
         assertEquals("200", http(core.port(), "POST", "/limelight/api/capture-snapshot", "",
                 "Origin: http://localhost:5191" + CRLF)[0]);
         assertEquals("200", http(core.port(), "GET", "/limelight/api/status", null,

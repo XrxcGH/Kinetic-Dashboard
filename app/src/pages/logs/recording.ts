@@ -1,10 +1,10 @@
 // Recording files: JSONL. Message lines are {"lt": localMs, "m": ServerMsg} (see robot/recorder.ts); mark lines are
-// {"lt": localMs, "mark": {"kind", "label", "data"?}} (PRACTICE-MATCH-SPEC §4.9, the mark model in robot/events.ts);
+// {"lt": localMs, "mark": {"kind", "label", "data"?}} (the mark model in robot/events.ts);
 // laptop-side lines are {"lt": localMs, "app": {"latencyMs": n}} (DIAGNOSTICS-SPEC §4.1: the laptop link round trip, read
 // into `appSeries` as "Laptop link (ms)"; link lost and back, and latched faults, are `diag` marks).
 // Lines of any other kind (a newer Kinetic's) are skipped without counting as unreadable, so files from older and newer
 // versions load.
-// WPILOG files (INTEROP-SPEC §6.6, item 10 S16) are read into the same in-memory recording by wpilogToRecording.
+// WPILOG files are read into the same in-memory recording by wpilogToRecording.
 // Node-importable (node --test): type-only imports from @shared and the robot store, runtime imports with the .ts suffix.
 import type { ServerMsg, TopicInfo, BuildInfo, TopicValue, ValuesMsg } from '@shared/protocol';
 import { DIAG_TOPICS, roleMetaOf } from '../../../shared/protocol.ts';
@@ -69,7 +69,7 @@ export interface WpilogImportInfo {
   skippedRecords: number;
   /** The file ends in the middle of a record (a log cut off by a power loss, for example). */
   truncated: boolean;
-  /** The robot code build a Kinetic export names in its extra header (i3-prov, R35), when it names one. */
+  /** The robot code build a Kinetic export names in its extra header (i3-prov), when it names one. */
   build?: WpilogBuild;
 }
 
@@ -188,7 +188,7 @@ export function wpilogToRecording(name: string, data: Uint8Array | ArrayBuffer):
   const t0 = entries.length ? entries[0].lt : t0Us / 1000;
   const marks: RecordingMark[] = imp.marks.map(({ us, ...mark }) => ({ ...mark, lt: us / 1000, t: (us / 1000 - t0) / 1000 }));
   const durationMs = entries.length ? entries[entries.length - 1].lt - entries[0].lt : 0;
-  const build = readKineticBuild(imp.extraHeader); // i3-prov (R35)
+  const build = readKineticBuild(imp.extraHeader); // i3-prov
   return {
     name,
     entries,
@@ -207,7 +207,7 @@ export function wpilogToRecording(name: string, data: Uint8Array | ArrayBuffer):
   };
 }
 
-// --- i3-prov (R35, QB-F16) --- the robot code build, for the WPILOG extra header and the import summary
+// --- the robot code build, for the WPILOG extra header and the import summary
 /**
  * The build the recording's last `hello` with a commit names (the robot's `kinetic/build.json`), else the build an
  * imported Kinetic WPILOG's header names (`wpilog`, so exporting an import again keeps it), or null.
@@ -223,7 +223,6 @@ export function buildText(build: { commit?: string; branch?: string; dirty?: boo
   const label = `${build.branch ? `${build.branch}@` : ''}${(build.commit ?? '').slice(0, 7)}`;
   return build.dirty ? `${label}, with uncommitted changes` : label;
 }
-// --- end i3-prov ---
 
 // robot/selectors.ts buildLabel, repeated here because selectors.ts imports the robot store (not node-importable).
 // Keep the two identical.
@@ -336,7 +335,7 @@ export function summarize(rec: ParsedRecording): RecordingSummary {
   for (const a of rec.appSeries ?? []) {
     topics.push({ name: a.name, type: 'double', units: a.units, samples: a.v.length, numeric: a.v.length, label: a.label });
   }
-  // An imported WPILOG has no hello: the build its Kinetic header names (i3-prov, R35).
+  // An imported WPILOG has no hello: the build its Kinetic header names (i3-prov).
   if (!build && rec.wpilog?.build) build = buildLabel(rec.wpilog.build) ?? undefined;
   return { messages: rec.entries.length, durationMs: rec.durationMs, byType, topics, opModes: Array.from(opModes), logs, robotName, sim, build };
 }
@@ -433,7 +432,7 @@ export function marksToCsv(marks: readonly RecordingMark[]): string {
 }
 
 /**
- * The diagnostics events read from a recording's robot topics (DIAGNOSTICS-SPEC §3.2, plan T7b): a new SDK hub warning
+ * The diagnostics events read from a recording's robot topics: a new SDK hub warning
  * (`Robot/HubWarnings`, or any topic with role `hubWarnings`), a hub's minimum input falling to 9 V or lower
  * (`HW/<hub>/minInputV`, the same rule as the Hubs card's possible brownout), and a Device Tester trip (`Tester/Fault`).
  */

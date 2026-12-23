@@ -167,7 +167,7 @@ public class KineticModelTest {
         assertFalse(j.containsKey("namedCommands"));
     }
 
-    // ------------------------------------------------------------------------------------------------ lossless (T2, S3)
+    // ------------------------------------------------------------------------------------------------ lossless
 
     /** Same key order and values as the file (Json.write of the parsed text and of toJson). */
     private static void assertSameJson(String where, String text, Map<String, Object> json) {
@@ -210,7 +210,7 @@ public class KineticModelTest {
             KineticProject p = KineticProject.parse(text);
             assertSameJson("old file", text, p.toJson());
             assertTrue(p.extras.isEmpty());
-            assertEquals(text == texts[0] ? "[]" : "[envelope]", p.robot.extras.keySet().toString()); // sim: S56's envelope
+            assertEquals(text == texts[0] ? "[]" : "[envelope]", p.robot.extras.keySet().toString()); // sim: the envelope key
             assertTrue(p.controller.extras.isEmpty());
             assertNull(p.robot.provenance);
             assertTrue(Double.isNaN(p.robot.strafeMultiplier));
@@ -251,7 +251,7 @@ public class KineticModelTest {
 
     @Test
     public void practiceKeysLoadWithNoWarning() {
-        // item 10 S49 (PRACTICE-MATCH-SPEC 4.11 and 4.14): the app's TypeScript-only keys, named-command pieces, scores,
+        // the app's TypeScript-only keys, named-command pieces, scores,
         // and mechanismGoal, robot.preload, and robot.envelope, load with no warning (app/tests/autobuilder/
         // practiceKeys.test.mjs has the same synthetic keys).  The robot reads previewSeconds and description only.
         String json = "{\"version\":1,"

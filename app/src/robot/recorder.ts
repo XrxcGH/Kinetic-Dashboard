@@ -1,5 +1,5 @@
 // Session recorder: captures every message the robot sends as JSONL lines {"lt": localMs, "m": msg}, plus recording
-// marks from addMark() as {"lt": localMs, "mark": {"kind", "label", "data"?}} lines (PRACTICE-MATCH-SPEC §4.9), plus one
+// marks from addMark() as {"lt": localMs, "mark": {"kind", "label", "data"?}} lines, plus one
 // laptop-side line per round trip of the 1 Hz ping, {"lt": localMs, "app": {"latencyMs": n}} (DIAGNOSTICS-SPEC §4.1: the
 // laptop link, a series in the recording viewer; robot/linkStats.ts).
 // It lives at module level, so recording continues while the user switches pages.
@@ -7,7 +7,7 @@
 // process cannot record) they are kept in memory, downloaded on stop, and listed for this session.
 //   const recording = useRecorder((s) => s.recording);  startRecording();  stopRecording();  useRecordToggle()
 //   addMark({ kind: 'note', label: 'Swapped the left battery' })
-// Camera video (item 7c S32, VISION-TOOLS-SPEC §4.7): off by default (Q4).  startRecording(name, { video: true }) also
+// Camera video: off by default.  startRecording(name, { video: true }) also
 // records each robot camera into a sidecar next to the JSONL (robot/videoSidecar.ts); the Recordings tab's switch sets
 // videoOption, which useRecordToggle passes.  The JSONL format does not change (one note line when the video stops early).
 import { useState } from 'react';
@@ -176,7 +176,7 @@ function captureApp(lt: number, latencyMs: number) {
 }
 
 /**
- * Writes one recording mark (PRACTICE-MATCH-SPEC §4.9) as its own line, `{"lt": <ms>, "mark": {"kind", "label",
+ * Writes one recording mark as its own line, `{"lt": <ms>, "mark": {"kind", "label",
  * "data"?}}`, in the same file as the messages. `lt` defaults to now on the recorder's clock (`performance.now()`, the
  * same clock as the message lines). A no-op when no recording is running, so writers call it freely. Returns true when
  * the mark was written. The kinds and the mark model live in `robot/events.ts`.
@@ -407,6 +407,33 @@ export async function stopRecording(): Promise<void> {
     savedCount: s.savedCount + 1,
     video: null,
   }));
+}
+
+/**
+ * Called once when the page starts.  A page that starts records nothing, so a file the desktop app still has open was
+ * left by the page before it, which crashed or was reloaded: it is closed, and the person is told.
+ */
+export async function finishLeftRecording(): Promise<void> {
+  if (!isElectron) return;
+  const r = await native.recorder.stop().catch(() => null);
+  if (!r) return;
+  await native.recorderVideo.close(r.file).catch(() => undefined);
+  useRecorder.setState((s) => ({ savedCount: s.savedCount + 1 }));
+  notify(`Kinetic restarted its page, and that ended the recording. What was recorded until then is saved in ${baseName(r.file)}. Press Record to start a new one.`, 'warn', {
+    title: 'Recording ended early',
+    timeoutMs: 0,
+    action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(r.file) },
+  });
+}
+
+// In a browser the recording is only in memory: leaving or reloading the page asks first.  Not in the desktop app, whose
+// question before closing (electron/main.ts) is about the Code Editor.
+if (!isElectron && typeof window !== 'undefined') {
+  window.addEventListener('beforeunload', (e) => {
+    if (!useRecorder.getState().recording) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 }
 
 /**

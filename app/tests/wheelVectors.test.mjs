@@ -1,4 +1,4 @@
-// Unit tests for src/widgets/special/wheelVectors.ts (the Wheel vectors widget, DRIVE-TUNING-SPEC §5.1, item 10 S48):
+// Unit tests for src/widgets/special/wheelVectors.ts (the Wheel vectors widget):
 // topics by role and the hardware monitor fallback, mecanum and tank vectors, the chassis resultant, the scaling rule,
 // the reversed-wheel hint, and missing wheels.  Fixtures are generic and simulator-shaped; no team's names.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
@@ -117,6 +117,16 @@ test('no roles: the hardware monitor topics by motor name, published ones only',
   assert.equal(f.kind, 'mecanum');
   assert.deepEqual(f.commanded, { fl: 'HW/leftFront/power', fr: 'HW/rightFront/power', bl: 'HW/leftBack/power', br: 'HW/rightBack/power' });
   assert.deepEqual(f.measured, { fl: 'HW/leftFront/velocity' });
+});
+
+test('no roles and no corner motors: a left and right pair is a tank drive', () => {
+  const hwNames = ['HW/left_drive/power', 'HW/right_drive/power', 'HW/left_drive/velocity', 'HW/arm/power'];
+  const groups = new Map([['left_drive', ['power', 'velocity']], ['right_drive', ['power']], ['arm', ['power']]]);
+  const f = wheelVectorTopics(topics(hwNames.map((n) => [n, 'double'])), hwNames, groups);
+  assert.equal(f?.kind, 'tank');
+  assert.equal(f.via, 'monitor');
+  assert.deepEqual(f.commanded, { l: 'HW/left_drive/power', r: 'HW/right_drive/power' });
+  assert.deepEqual(f.measured, { l: 'HW/left_drive/velocity' });
 });
 
 test('nothing by role or by motor name: null', () => {

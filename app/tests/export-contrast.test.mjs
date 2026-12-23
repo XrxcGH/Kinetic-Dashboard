@@ -1,4 +1,4 @@
-// Export colors (CONTROLLERS-SPEC sections 8.5 and 9.8, THEME-SPEC 2.9): src/lib/exportTokens.ts and src/lib/accent.ts.
+// Export colors: src/lib/exportTokens.ts and src/lib/accent.ts.
 //   drift guard    the ink and paper tables equal the brand.css (and theme.css) defaults; the series arrays equal
 //                  lib/theme.ts, parsed as text (theme.ts imports zustand, so node cannot load it)
 //   coverage       every token read by paletteFrom (lib/canvas.ts), routeColors (field/routeDraw.ts), and
@@ -238,7 +238,7 @@ test('meaning-carrying diagram roles never use the title-bar color (not 3:1 on t
   }
 });
 
-// ------------------------------------------------------------------------------------------------ theme sweep (Q13)
+// ------------------------------------------------------------------------------------------------ theme sweep
 
 function hsv(h, sat, v) {
   const f = (n) => {

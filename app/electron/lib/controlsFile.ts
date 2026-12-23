@@ -1,5 +1,5 @@
-// The Controllers page's project copy of the control profiles: <projectDir>/TeamCode/src/main/assets/kinetic/controls.json
-// (CONTROLLERS-SPEC §3.4 and §9.5).  electron/ipc/controls.ts routes the controls.* channels here.  Node-only (no
+// The Controllers page's project copy of the control profiles: <projectDir>/TeamCode/src/main/assets/kinetic/controls.json.
+// electron/ipc/controls.ts routes the controls.* channels here.  Node-only (no
 // electron import), so `node --test` can load it (tests/controlsFile.test.mjs).
 //
 // Safety: projectDir must be an absolute FTC project folder (TeamCode/src/main exists); the file must stay inside the

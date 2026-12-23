@@ -1,17 +1,17 @@
-// The pure 3D field model (ROBOT3D-SPEC §3; item 8 plan S4, C6, C7, C15). `fieldScene3d(presetId, frame)` turns a
+// The pure 3D field model. `fieldScene3d(presetId, frame)` turns a
 // preset's 3D data (`field/presets/<id>.3d.ts`) into a flat list of primitives (box, prism, cylinder, plate, tag) that
-// the renderer (item 8 S10, `fieldMesh.ts`) draws. A preset without 3D data, and the plain field, get tiles and walls only.
+// the renderer (`fieldMesh.ts`) draws. A preset without 3D data, and the plain field, get tiles and walls only.
 //
 // Units are inches. Coordinates are in the frame asked for: 'pedro' (the drawing frame, origin at the red / audience
 // inside corner of the perimeter, z up from the tile top) or 'ftc' (the official FTC field frame, centered); both use
 // `field/routePlan.ts`'s conversion, with z unchanged.
 //
-// AprilTags (C6): tag poses come from the four sticker plates (center, normal, 17 x 5 in) plus the SDK offsets along the
+// AprilTags: tag poses come from the four sticker plates (center, normal, 17 x 5 in) plus the SDK offsets along the
 // sticker, ids ascending from left to right as seen by someone facing the cell's opening (audience cells from the
 // audience, far cells from the far wall): +x for the audience cells, -x for the far ones. That rule does not change when
 // a cell tips. The real order is not in the CAD, so every tag carries the note "The tag order on the sticker has not
-// been checked on a real field yet". When `field/tagLayouts.ts` (VISION V13) gives tag poses, they should come from it
-// instead. Tags are drawn as bordered squares with the id (C15), not patterns.
+// been checked on a real field yet". When `field/tagLayouts.ts` gives tag poses, they should come from it
+// instead. Tags are drawn as bordered squares with the id, not patterns.
 //
 // Pure and framework-free: no DOM, no React; relative runtime imports carry the .ts suffix so node --test imports it.
 import { FIELD_PRESETS, fieldPreset } from '../presets/index.ts';
@@ -81,7 +81,7 @@ export interface Plate3d extends PrimitiveBase {
   thicknessIn: number;
 }
 
-/** One AprilTag: a square of side `sizeIn` on its sticker, drawn with a border and its id (C15). */
+/** One AprilTag: a square of side `sizeIn` on its sticker, drawn with a border and its id. */
 export interface Tag3d extends PrimitiveBase {
   kind: 'tag';
   tagId: number;
@@ -248,7 +248,7 @@ function tileSlab(S: number, tiles: Field3dPreset['tiles']): Box3d {
     min: [tiles.inset, tiles.inset, tiles.topZ - tiles.thickness], max: [S - tiles.inset, S - tiles.inset, tiles.topZ] };
 }
 
-/** The tag primitives for one cell's sticker (C6): plate center + SDK offsets along the sticker's right axis. */
+/** The tag primitives for one cell's sticker: plate center + SDK offsets along the sticker's right axis. */
 export function stickerTags(preset: Field3dPreset, cellId: string): Tag3d[] {
   const cell = preset.cells.find((c) => c.id === cellId);
   if (!cell) return [];

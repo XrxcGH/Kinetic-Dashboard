@@ -20,7 +20,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Competition mode and {@code KineticFtcLib} (INTEROP-SPEC §4.7, item 10 S10): {@code ftclibMotor},
+ * Competition mode and {@code KineticFtcLib}: {@code ftclibMotor},
  * {@code pidController}, and {@code ftclib} publish nothing, write no gain, and allocate nothing per call.
  */
 public class KineticFtcLibCompetitionTest {

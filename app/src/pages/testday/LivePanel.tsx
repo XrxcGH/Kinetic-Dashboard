@@ -43,7 +43,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action, action === 'init' ? op.name : undefined);
+      const r = await useRobot.getState().opMode(action, action === 'stop' ? undefined : op.name);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
       notifyOpModeFailed(action, e);
@@ -108,7 +108,7 @@ export function LivePanel() {
   const act = async (action: 'start' | 'stop') => {
     setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action);
+      const r = await useRobot.getState().opMode(action, action === 'start' ? active?.name ?? undefined : undefined);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
       notifyOpModeFailed(action, e);
@@ -128,7 +128,7 @@ export function LivePanel() {
         </span>
         {battery && (
           // The app's one battery level (the status bar and the Battery card agree); while an OpMode runs, a neutral
-          // "under load" badge, red only at a brownout.
+          // "under load" badge (a battery that was low at rest keeps its word), red at a brownout.
           <span className={`badge ${BATTERY_TEXT[battery.status].tone}`} title={`Battery ${formatVolts(battery.volts)} (${BATTERY_TEXT[battery.status].word})`}>
             <span aria-hidden>{BATTERY_TEXT[battery.status].icon}</span> <span className="mono">{formatVolts(battery.volts)}</span>
             {battery.status === 'load' ? ' under load' : ''}

@@ -10,7 +10,7 @@
 //                   grace was over), are each marked once.
 //   After 0:00      `AFTER_END_S` after the end, an OpMode still running is marked.
 //   Late wake-up    A step more than `ACT_WINDOW_S` after AUTO's end or 0:00 (a laptop that slept) sends nothing.
-//   Competition     Competition mode (R704) sends nothing and reads nothing: no step acts unless the link is a live,
+//   Competition     Competition mode sends nothing and reads nothing: no step acts unless the link is a live,
 //                   connected robot with competition mode off (`allowed`).
 //
 // The START offsets (early or late Autonomous and TeleOp STARTs) are practice/clock.ts.  Pure and node-importable.

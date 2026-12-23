@@ -1,4 +1,4 @@
-// One-person setup flows (SOLO-TESTING-SPEC §4.3, §4.4 item 7 Phase B, §4.5 Phase B, §4.8 header): Drive Tuning Setup in
+// One-person setup flows (§4.4 item 7 Phase B, §4.5 Phase B, §4.8 header): Drive Tuning Setup in
 // one screen (the clear floor answer and laneDistanceFor, the names that need a fix, at most five decisions), Calibrate's
 // automatic marks after 1.5 s of stillness and gamepad A (only during a live sweep, from a real pad), the Test Day starter
 // wording and the next open step, Test Day's "Start in 5 s" for Autonomous OpModes only, and the Shooter header's OpModes
@@ -271,16 +271,16 @@ test('"Start in 5 s" is offered only for an Autonomous with a season period, and
 
 test('"Start in 5 s" sends nothing before 0, stops on every input and at the period, and START stays instant', () => {
   const host = read('src/pages/testday/AutoCountdown.tsx');
-  assert.equal((host.match(/act\('start'\)/g) ?? []).length, 1, 'START is sent in one place');
+  assert.equal((host.match(/act\('start', name\)/g) ?? []).length, 1, 'START is sent in one place');
   const fire = host.slice(host.indexOf('onFire: () => {'), host.indexOf('onInputAfterFire'));
-  assert.match(fire, /act\('start'\)/, 'only when the countdown fires at 0');
+  assert.match(fire, /act\('start', name\)/, 'only when the countdown fires at 0');
   assert.match(host, /seconds: TIMED_START_S,/);
   assert.match(host, /useCancelInputs\(timedLive, \(i\) => stopTimed\(opModeStopReason\(i\)\)\);/);
   assert.match(host, /legend="opmode"/);
   assert.match(host, /autoPeriodOver\(elapsed, t\.autoS\)/);
   assert.match(host, /const autoS = useSeasonTiming\(\)\.autoS;/);
   assert.doesNotMatch(host, /\b30\b/, 'the period comes from the season pack');
-  assert.match(host, /if \(!stopInFlight\.current\) void sendAppStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: stopTimedRuns.test.mjs)');
+  assert.match(host, /if \(stopInFlight\.current !== 'any'\) void sendAppStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: stopTimedRuns.test.mjs)');
   assert.doesNotMatch(read('src/components/OpModeRunner.tsx'), /AutoCountdown/, 'the runner is not edited');
   const panel = read('src/pages/testday/LivePanel.tsx');
   assert.match(panel, /\{active && state\?\.state === 'INIT' && <StartIn5 op=\{op\} small \/>\}/);

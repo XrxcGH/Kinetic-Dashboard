@@ -1,4 +1,4 @@
-// Camera overlays (VISION-TOOLS-SPEC §4.3; item 7c plan S16): AprilTag outlines and ids from "<name>/det/*", color-blob
+// Camera overlays: AprilTag outlines and ids from "<name>/det/*", color-blob
 // boxes from "<name>/box/*", the crosshair, and an optional region of interest (ROI), drawn over a camera picture.  The
 // Camera widget (widgets/special/CameraWidget.tsx) reads the topics and draws the shapes this file builds, both on screen
 // (an SVG layer) and into its PNG snapshot (a 2D canvas), so the two always match.

@@ -1,4 +1,4 @@
-// Unit tests for the title bar's renderer helpers (item 4 S6; TITLEBAR-SPEC section 14): the narrow-width ladder
+// Unit tests for the title bar's renderer helpers: the narrow-width ladder
 // (titlebarLayout), the center text and window title (titleText), the menu merge (mergeMenu), the keyboard zoom
 // (uiScaleMath), and the brand.css copies of the title bar colors.  Imports only pure modules with .ts-suffixed
 // relative paths; never uiScale.ts, appearance.ts, or anything that reaches src/lib/ipc.ts.

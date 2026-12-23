@@ -1,4 +1,4 @@
-// Flywheel tools (plan item 10 S26; MECHANISM-TOOLS-SPEC §4.7.1-§4.7.3, §4.7.5, §4.5 "Counted versus fed"):
+// Flywheel tools (§4.5 "Counted versus fed"):
 // tuning/burst.ts on the simulator's known-truth flywheel fixtures (S21: BURST at 5, 20, and 50 ms, the feed jam, MAX
 // SPEED, and EXERCISE), then pages/mechanisms/FlywheelTools.tsx bundled with esbuild into a fresh OS temp folder and
 // rendered with react-dom/server (the five cards in order, the burst results card, Counted versus fed as icon plus
@@ -117,6 +117,23 @@ test("ballDips: one dip per fed piece, near the plant's truth; a jammed feed sho
     [true, false, false],
   );
   assert.ok(dips[1].dipPct < b.bandFrac * 100 && dips[2].recoveryS === null);
+});
+
+test('a flywheel that shoots in reverse has the same dips, time in band, and calibration', () => {
+  for (const file of [...BURSTS, JAM]) {
+    const f = fixture(file);
+    const v = f.result.values;
+    const iv = f.columns.indexOf('velocity');
+    const b = readBurst(v);
+    const trace = burstTrace(f);
+    const back = readBurst({ ...v, setpoint: -v.setpoint, setpointTps: -v.setpointTps });
+    assert.equal(back?.setpoint, -40, `${file}: a negative shot speed is a burst`);
+    const backTrace = burstTrace({ columns: f.columns, rows: f.rows.map((r) => r.map((x, i) => (i === iv ? -x : x))) });
+    const dips = ballDips(backTrace, back.setpointTps, back.bandFrac);
+    assert.equal(dips.length, 3);
+    assert.deepEqual(dips, ballDips(trace, b.setpointTps, b.bandFrac), file);
+    assert.deepEqual(calibrateDips(back, backTrace), calibrateDips(b, trace), file);
+  }
 });
 
 test('countDips with the band as the threshold and no refractory time counts what the robot counted (5 for 3 fed at 5 ms)', () => {

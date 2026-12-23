@@ -38,6 +38,7 @@ import { WidgetState as BaseWidgetState } from '../../components/WidgetState';
 import { useRobot } from '../../robot/store';
 import { useOpModeRan } from '../../robot/opModeRan';
 import { useRobotLive } from '../../robot/selectors';
+import { useEscStops } from '../../robot/autoStop';
 import { isIdleOpMode } from '../../robot/opMode';
 import { aliasFor } from '../../dashboard/topicAlias';
 import { useOpenSettings, useWidgetEnv } from '../../dashboard/widgetEnv';
@@ -153,16 +154,18 @@ const quoted = (topic: string | readonly string[] | undefined): string[] =>
   (typeof topic === 'string' ? [topic] : (topic ?? [])).filter(Boolean).map((n) => `"${n}"`);
 
 /**
- * The title for data the robot does not send, one wording everywhere: "Appears when an OpMode runs" until an OpMode has
- * run on this connection, then "No Loop time from the robot yet".  `name` is what the user calls it (the card's title,
- * a row's or a line's label); without one, the full topic path in quotes.  `row`: one of several rows on a card, so the
- * first form names it too ("Speed: appears when an OpMode runs").
+ * The title for data the robot does not send, one wording everywhere: "LoopMs" isn't sent yet until an OpMode has run on
+ * this connection, then "No Loop time from the robot yet".  The first names the topic (its last part), never says that
+ * it will come: the name may be mistyped.  `name` is what the user calls it (the card's title, a row's or a line's
+ * label); without one, the full topic path in quotes.  `row`: one of several rows on a card, so the first form uses the
+ * row's own label.
  */
 export function missingTitle(topic: string | readonly string[] | undefined, opModeSeen: boolean, name?: string, row = false): string {
   const names = quoted(topic);
   const what = name?.trim() || (names.length > 1 ? 'data' : (names[0] ?? 'data'));
   if (opModeSeen) return `No ${what} from the robot yet`;
-  return row ? `${what}: appears when an OpMode runs` : 'Appears when an OpMode runs';
+  if (row) return `${what} isn't sent yet`;
+  return names.length === 1 ? `"${shortName(names[0].slice(1, -1))}" isn't sent yet` : "This data isn't sent yet";
 }
 
 /** The sentence that goes with missingTitle (the tooltip on a small card): the full topic path, and what to do. */
@@ -176,7 +179,7 @@ export function missingHint(topic: string | readonly string[] | undefined, opMod
 /**
  * The one-click "Use Drive/HeadingDeg" for a missing topic: only on an unlocked dashboard card, once an OpMode has run
  * (before that the topic itself may still come), and when exactly one topic stands in for it (topicAlias.ts).
- * `writable`: the card sends its value, so only a topic that takes one is offered.  null = nothing to offer.
+ * `writable`: the card sends its value, so only an input of the same mechanism is offered.  null = nothing to offer.
  */
 export function useAliasAction(topic: string | undefined, writable = false): WidgetStateAction | null {
   const { replaceTopic } = useWidgetEnv();
@@ -186,13 +189,13 @@ export function useAliasAction(topic: string | undefined, writable = false): Wid
   const wanted = replaceTopic && opModeSeen ? topic : undefined;
   const alias = useMemo(() => (wanted && topics ? aliasFor(wanted, topics, writable) : null), [wanted, topics, writable]);
   if (!alias || !topic || !replaceTopic) return null;
-  return { label: `Use ${alias}`, icon: 'refresh', setup: true, onClick: () => replaceTopic(topic, alias) };
+  return { label: `Use ${alias}`, icon: 'link', setup: true, named: true, onClick: () => replaceTopic(topic, alias) };
 }
 
 /**
  * The state of a card whose topic (or topics) the robot does not send: neutral until an OpMode has run on this
- * connection, then amber.  `name` defaults to the card's title.  The button is the alias when there is one, else the
- * `action` given, else Choose topic.
+ * connection, then amber.  `name` defaults to the card's title.  The button is the alias when there is one and the card has
+ * room for its name, else the `action` given, else Choose topic.
  */
 export function MissingState({
   topic,
@@ -207,6 +210,7 @@ export function MissingState({
   const single = typeof topic === 'string' ? topic : topic?.length === 1 ? topic[0] : undefined;
   const alias = useAliasAction(single, writable);
   const choose: WidgetStateAction | null = openSettings ? { label: 'Choose topic', onClick: openSettings, icon: 'gear' } : null;
+  const other = action === undefined ? choose : action;
   return (
     <WidgetState
       kind={opModeSeen ? 'missing' : 'waiting'}
@@ -214,7 +218,7 @@ export function MissingState({
       hint={missingHint(topic, opModeSeen)}
       {...rest}
       className={['ws-absent', rest.className].filter(Boolean).join(' ')}
-      action={alias ?? (action === undefined ? choose : action)}
+      action={alias ? { ...alias, small: other } : other}
     />
   );
 }
@@ -290,3 +294,12 @@ export function readableOn(color: string | undefined): string | undefined {
 
 // The scale's numbers and label geometry live in ticks.ts (pure, unit-tested); TickScale draws from them.
 export { SCALE_H, SCALE_H_TICKS, scaleWidth, tickLabel, tickLabels } from './ticks';
+
+/**
+ * What Enter and Esc do in a field that sends its value to the robot: Esc drops the draft, and also stops the robot
+ * while an OpMode may be running.  A narrow card keeps the part that matters.
+ */
+export function useEnterEscHint(width = Infinity): { text: string; stops: boolean } {
+  const stops = useEscStops();
+  return { stops, text: !stops ? 'Enter sends, Esc cancels' : width < 210 ? 'Esc stops the robot' : 'Enter sends, Esc stops the robot' };
+}

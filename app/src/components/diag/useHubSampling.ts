@@ -1,8 +1,8 @@
-// Hub readings while a Robot health view is on screen (DIAGNOSTICS-SPEC §4.2, §4.10, Q2): a visible Hubs card or Hub
+// Hub readings while a Robot health view is on screen: a visible Hubs card or Hub
 // health widget asks the robot for hub-only readings (hwMonitor scope 'hubs') at 1 Hz, merged with every other monitor
 // request by robot/hw.ts.  "Live hub readings" follows the setting diag.autoHubSampling until the user flips the
 // switch on a card or widget; that choice lasts for this app session and is shared by every card and widget.  No
-// request while the app is in competition mode (it makes no robot connection then, R704), during a replay, or while
+// request while the app is in competition mode (it makes no robot connection then), during a replay, or while
 // the window is hidden.
 import { useEffect, useState, type RefObject } from 'react';
 import { create } from 'zustand';

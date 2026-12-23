@@ -1,4 +1,4 @@
-// Version warnings and the REV Hardware Client 2 hand-off (DIAGNOSTICS-SPEC §4.9; item 11 S17, T21):
+// Version warnings and the REV Hardware Client 2 hand-off:
 // components/diag/diagSample.ts firmwareWarnings (below the SDK's 1.8.2 floor, and hubs on different firmware) and
 // packMinimums (one row per version the season pack's minVersions names, with the pack's source; none without the key),
 // lib/revClient.ts (launch REV Hardware Client 2 when it is found, otherwise open REV's download page; one copy of the

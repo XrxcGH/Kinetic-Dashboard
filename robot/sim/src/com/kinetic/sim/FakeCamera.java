@@ -36,7 +36,6 @@ final class FakeCamera implements HttpHandler {
         this.sim = sim;
     }
 
-    // --- v2-simest ---
     /** The "Webcam" variant's color target, or null for the Limelight stream. */
     private SimColorTarget color;
 
@@ -48,7 +47,6 @@ final class FakeCamera implements HttpHandler {
         this.sim = sim;
         this.color = color;
     }
-    // --- end v2-simest ---
 
     @Override
     public void handle(HttpUtil.Request req, OutputStream out) throws IOException {
@@ -80,12 +78,10 @@ final class FakeCamera implements HttpHandler {
 
     /** Draws one frame into {@code img} (320 x 240), with {@code clock} in the top line. */
     void paint(BufferedImage img, String clock) {
-        // --- v2-simest ---
         if (color != null) {
             paintWebcam(img, clock);
             return;
         }
-        // --- end v2-simest ---
         Graphics2D g = img.createGraphics();
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -100,12 +96,10 @@ final class FakeCamera implements HttpHandler {
             }
             double tx = sim.llTx, ty = sim.llTy, ta = sim.llTa;
             int[] ids = sim.llTagIds;
-            // --- v1-simll ---
             FakeLimelightApi.Snapshot view = sim.llView;
-            if (view != null) { // sim-ll: every Limelight frame comes from the camera geometry
+            if (view != null) { // every Limelight frame comes from the camera geometry
                 if (view.valid) drawTags(g, view, sim.limelightCamera());
             } else
-            // --- end v1-simll ---
             if (sim.llValid && ids.length > 0) {
                 int cx = (int) (160 + tx / 29.8 * 160);
                 int cy = (int) (120 - ty / 24.85 * 120);
@@ -145,7 +139,6 @@ final class FakeCamera implements HttpHandler {
         }
     }
 
-    // --- v1-simll ---
     /**
      * Draws each reported tag the camera measured: a dark square with a light center where the camera projects it, and
      * its outline; then each id above its tag, or below it when another tag is in the way (kept inside the frame and
@@ -212,9 +205,7 @@ final class FakeCamera implements HttpHandler {
     private static int max(int[] v) {
         return Math.max(Math.max(v[0], v[1]), Math.max(v[2], v[3]));
     }
-    // --- end v1-simll ---
 
-    // --- v2-simest ---
     /** Draws one "Webcam" frame into {@code img} (320 x 240): the scene, then {@code clock} and the blob count. */
     void paintWebcam(BufferedImage img, String clock) {
         Graphics2D g = img.createGraphics();
@@ -253,5 +244,4 @@ final class FakeCamera implements HttpHandler {
                     (int) Math.round(r[2] * scale), (int) Math.round(r[3] * scale));
         }
     }
-    // --- end v2-simest ---
 }

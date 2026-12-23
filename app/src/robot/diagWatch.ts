@@ -1,14 +1,14 @@
-// The app-side robot health watcher (DIAGNOSTICS-SPEC §4.2, plan P2): on every new batch of hub readings or motor
+// The app-side robot health watcher: on every new batch of hub readings or motor
 // currents, robot/hubs.ts detectFaults looks for a possible brownout (a hub's minimum input at or below 9 V), a hub
 // that stopped responding, and a motor above the "Warn above" setting on two readings in a row, and each new fault is
 // latched in robot/diagFaults.ts (the Hubs card, the status bar, and Test Day read it there).  Display only: the
 // robot's own PowerGuard does any stopping.  Imported once for its side effect by shell/StatusBar.tsx (always mounted),
 // so it runs on every page.  It never sends anything to the robot, and it ignores replays (a recording's faults are
 // not this robot's).
-// It also marks a running recording (robot/recorder.ts addMark, kind `diag`, PRACTICE-MATCH-SPEC §4.9): each newly
+// It also marks a running recording (robot/recorder.ts addMark, kind `diag`): each newly
 // latched fault, and each time the laptop link is lost and back (robot/linkStats.ts).  addMark does nothing while no
 // recording runs.
-// The SDK's hub warnings (Robot/HubWarnings, DIAGNOSTICS-SPEC §4.4, plan T7a): each warning that is new on this
+// The SDK's hub warnings (Robot/HubWarnings): each warning that is new on this
 // connection makes one warn toast through the toast lane (the plain-language fix from robot/hubWarnings.ts plus the SDK's
 // own words, because the exact SDK strings are unverified) and one line in the Kinetic log; a warning that clears and
 // comes back counts as new again.  The Device Tester's latched trip (Tester/Fault, non-empty) latches a testFault, so
@@ -26,7 +26,7 @@ import { freshHealthSample } from '../components/diag/diagSample';
 import { matchWarning, newWarnings } from './hubWarnings';
 import { notify } from '../components/toast';
 
-/** The fastest monitor rate at which the robot reads every motor's current (DIAGNOSTICS-SPEC §3.2). */
+/** The fastest monitor rate at which the robot reads every motor's current. */
 const MOTOR_CURRENT_MAX_HZ = 5;
 
 let scan: FaultScanState | null = null;

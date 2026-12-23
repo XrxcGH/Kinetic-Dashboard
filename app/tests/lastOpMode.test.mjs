@@ -11,6 +11,7 @@ let M;
 before(async () => {
   D = await setupDom('lastop', [
     `export * from './src/robot/lastOpMode.ts';`,
+    `export { useBatteryStatus } from './src/robot/selectors.ts';`,
     `export { basicWidgets } from './src/widgets/basic/index.ts';`,
     `export { LivePanel } from './src/pages/testday/LivePanel.tsx';`,
     `export { OpModeRunner } from './src/components/OpModeRunner.tsx';`,
@@ -83,14 +84,30 @@ test('a link lost mid-run: every place says unknown, and none says that nothing 
   for (const p of Object.values(places)) await p.unmount();
 });
 
-test('Disconnect mid-run: the status card and the match timer stop, and say unknown', async () => {
-  await M.act(async () => connect().deliver(state('Drive', 'RUNNING')));
+test('Disconnect mid-run: the status card and the match timer stop and say unknown, and the battery keeps its word from rest', async () => {
+  let sock;
+  const battery = await D.mount(M.createElement(() => M.useBatteryStatus()?.status ?? 'none'));
+  await M.act(async () => {
+    sock = connect();
+    sock.deliver({ t: 'topics', topics: [{ name: 'Robot/Battery', type: 'double', writable: false }] });
+    sock.deliver({ t: 'values', ts: 2000, v: { 'Robot/Battery': 12.9 } });
+  });
+  await wait(150);
+  assert.equal(battery.host.textContent, 'good');
+  await M.act(async () => {
+    sock.deliver(state('Drive', 'RUNNING'));
+    sock.deliver({ t: 'values', ts: 3000, v: { 'Robot/Battery': 11.2 } });
+  });
+  await wait(150);
+  assert.equal(battery.host.textContent, 'load');
   const status = await D.mount(card('robot-status'));
   const timer = await D.mount(card('match-timer', { mode: 'robot' }));
   await M.act(async () => M.useRobot.getState().disconnect());
   assert.match(status.host.textContent, /last seen: Drive \(running\)/);
   assert.match(timer.host.textContent, /unknown/i);
   assert.match(timer.host.textContent, /0:00/);
+  assert.equal(battery.host.textContent, 'good', 'the last reading was under load, so it is not judged as one at rest');
+  await battery.unmount();
   await status.unmount();
   await timer.unmount();
 });

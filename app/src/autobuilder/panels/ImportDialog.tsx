@@ -1,11 +1,11 @@
-// Import from PathPlanner and Choreo (INTEROP-SPEC §6.7, item 11 S4 and S5): the dialog io.ts importFile opens for
+// Import from PathPlanner and Choreo: the dialog io.ts importFile opens for
 // PathPlanner and Choreo files.  First the source field (its size and the corner its origin sits on; the project's frame
 // and field size are used for the result), then what each file becomes with its report (converted, approximated, and
 // dropped), then Import, which adds the files to the editor unsaved and changes the project in one undoable edit.
 // Choreo trajectories come in "Sampled, read-only" or "Re-fit to editable anchors", chosen on the report step with the
 // largest distance from Choreo's samples shown.  Nothing changes before Import.
 //
-// Export for PathPlanner (item 11 S7, ExportHost below): the same field questions plus which files to write (robot
+// Export for PathPlanner (ExportHost below): the same field questions plus which files to write (robot
 // settings, paths, and the no-go areas as a navgrid), then each file's report, then a folder; io.ts asks before it
 // replaces a file that is already there.  Import and export share the session's field answers.
 import { useMemo, useState, type ReactNode } from 'react';

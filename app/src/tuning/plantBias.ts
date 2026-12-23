@@ -1,4 +1,4 @@
-// "Show why" of the Model check (PS3-AMENDMENT R24, triage K12-11; MECHANISM-TOOLS-SPEC §4.4.6): an offline fit of how
+// "Show why" of the Model check (triage K12-11): an offline fit of how
 // far each measured gain is off, from the same aligned, gap-free stretches the Model check compares (plant.ts
 // alignSeries, linkGaps, segments). It turns "R² fell" into "kV looks about 8% high", and it names a gain only when the
 // recording can tell that gain apart from the others.
@@ -29,6 +29,7 @@ import { olsFit } from './characterize/fit.ts';
 import { MIN_VELOCITY_WINDOW_S, differenceWindow, velocityFromPosition } from './characterize/derivative.ts';
 import { noiseFloor, windowAverage } from './characterize/preprocess.ts';
 import { MIN_FIT_ROWS } from './characterize/diagnostics.ts';
+import { listText } from '../lib/text.ts';
 import {
   ACTIVE_FLOOR_MULT,
   MAX_SAMPLE_GAP_S,
@@ -37,6 +38,7 @@ import {
   plantProblem,
   segments,
   type ModelGainName,
+  type ModelVerdict,
   type PlantKind,
   type PlantModel,
   type PlantSeries,
@@ -62,6 +64,9 @@ export const MIN_ARM_ANGLE_DEG = 45;
 export const MAX_VIF = 10;
 /** Variance inflation this large is a singular fit: the column is dropped (Kinetic design value). */
 const SINGULAR_VIF = 1e8;
+/** A gain whose error is at least this share of the volts the mechanism used changes the verdict: the same tenth that
+ *  GOOD_R2 leaves unexplained. A smaller one, such as kS a little off, hardly changes the motion (design value). */
+export const MATTERS_SHARE = 0.1;
 
 // ------------------------------------------------------------------------------------------------- types
 
@@ -79,6 +84,8 @@ export interface BiasNamed {
   suggested: number;
   /** Standard error of the correction. */
   stdErr: number;
+  /** The volts this error makes, as a share of the volts the mechanism used (both RMS over the windows fit). */
+  voltsShare: number;
 }
 
 /** A gain this recording cannot check, why, and what would let it. */
@@ -214,6 +221,10 @@ function std(xs: readonly number[]): number {
   return Math.sqrt(xs.reduce((s, v) => s + (v - m) ** 2, 0) / (xs.length - 1));
 }
 
+function rms(xs: readonly number[]): number {
+  return Math.sqrt(xs.reduce((s, v) => s + v * v, 0) / Math.max(1, xs.length));
+}
+
 /**
  * Measurement noise residuals of one gap-free stretch, pushed to `out`: each sample less the cubic through its two
  * neighbors on each side (exact for any smooth motion up to a cubic, on uneven sample times), divided by the residual's
@@ -338,6 +349,7 @@ export function plantBias(series: PlantSeries, kind: PlantKind, m: PlantModel, o
 
   // Non-overlapping windows, moving one way from the first sample of the start's speed window to the last of the end's.
   const y: number[] = [];
+  const used: number[] = [];
   const cS: number[] = [];
   const cV: number[] = [];
   const cA: number[] = [];
@@ -376,6 +388,7 @@ export function plantBias(series: PlantSeries, kind: PlantKind, m: PlantModel, o
       const mb = (s.FB[j] - s.FB[i]) / d;
       const mV = (s.FV[j] - s.FV[i]) / d;
       y.push(mV - (m.kS * sgn + m.kV * mv + m.kA * ma + m.kG * mb * (m.model === 'simple' ? 0 : 1)));
+      used.push(mV);
       cS.push(sgn);
       cV.push(mv);
       cA.push(ma);
@@ -482,7 +495,8 @@ export function plantBias(series: PlantSeries, kind: PlantKind, m: PlantModel, o
     const clear = Number.isFinite(se) ? Math.abs(delta) >= SIGN_Z * se : false;
     if (rel >= MIN_NAME_PERCENT && clear) {
       const percent = k > 0 && suggested > 0 ? (100 * (k - suggested)) / suggested : null;
-      named.push({ gain: c.key, percent, direction: delta < 0 ? 'high' : 'low', suggested, stdErr: se });
+      const voltsShare = (Math.abs(delta) * rms(c.x)) / rms(used);
+      named.push({ gain: c.key, percent, direction: delta < 0 ? 'high' : 'low', suggested, stdErr: se, voltsShare });
     } else if (rel >= MIN_NAME_PERCENT) {
       // Off by more than MIN_NAME_PERCENT, but its sign is not clear: not "within" it (ALL_AGREE), so not checked.
       mark(c.key, `The recording is too noisy to tell whether ${c.key} is off.`, `Record a longer run to check ${c.key}.`);
@@ -504,6 +518,26 @@ export function biasLine(b: BiasNamed): string {
   if (b.percent != null && Number.isFinite(b.percent)) return `${b.gain} looks about ${Math.round(Math.abs(b.percent))}% ${b.direction}.`;
   const s = Number.isFinite(b.suggested) ? String(Number(b.suggested.toPrecision(2))) : 'another value';
   return `${b.gain} looks ${b.direction}: the data suggests about ${s}.`;
+}
+
+/**
+ * The Model check's verdict with what "Show why" found. R² alone stays high when a steady voltage such as kG is far off,
+ * so a good R² with a gain off by MATTERS_SHARE or more is a warning that names the gain. A smaller error is said, and
+ * the model still matches.
+ */
+export function verdictWithGains(v: ModelVerdict, bias: PlantBiasResult): ModelVerdict {
+  if (v.level !== 'ok') return v;
+  if (!bias.ok) return { ...v, detail: `${v.detail} ${bias.reason}` };
+  if (!bias.named.length) return v;
+  const big = bias.named.filter((b) => b.voltsShare >= MATTERS_SHARE);
+  const lines = (list: readonly BiasNamed[]) => list.map(biasLine).join(' ');
+  if (!big.length) return { ...v, detail: `${v.detail} ${lines(bias.named)} That changes the motion only a little.` };
+  return {
+    ...v,
+    level: 'warn',
+    title: `${listText(big.map((b) => b.gain))} look${big.length === 1 ? 's' : ''} off`,
+    detail: `${lines(big)} The speeds still line up, but the volts do not. If the mechanism moved freely, run Measure automatically again.`,
+  };
 }
 
 /** The words when no gain is named: the data can't tell (with fixes to follow), or every checked gain agrees. */

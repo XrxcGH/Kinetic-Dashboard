@@ -1,15 +1,15 @@
-// Tune recipes (MECHANISM-TOOLS-SPEC §4.3): the cards of the Tune step per mechanism type, in the order the student
+// Tune recipes: the cards of the Tune step per mechanism type, in the order the student
 // PIDF guides teach (feedforward first, then P, then D, then I only if needed), each with the graph preset it opens,
 // plus gain labels and units, the feedforward form a gain set uses, and how the robot's HOLD PROBE result is shown.
-// The HOLD PROBE math runs on the robot (§3.6); this module only presents it.  Pure and test-importable (node --test).
+// The HOLD PROBE math runs on the robot; this module only presents it.  Pure and test-importable (node --test).
 // Phase 2 cards (BURST, dip calibration, bang-bang, Measure automatically) are added with those features.
 import { suggestProfile } from './validate.ts';
 import type { AnyKineticMechanism, GainKey, GravityKind, HoldProbeResult, MechGains, MechanismType, MechanismUnits } from './types.ts';
 
-/** Graph presets from widgets/basic/graphPresets.ts (7a A2b), by name. */
+/** Graph presets from widgets/basic/graphPresets.ts, by name. */
 export type GraphPresetId = 'mechanismResponse' | 'errorAndOutput' | 'flywheelResponse' | 'velocityAndCurrent' | 'characterization';
 
-/** Robot test kinds a card runs (§3.6). */
+/** Robot test kinds a card runs. */
 export type RecipeTest = 'holdProbe' | 'step' | 'setpointRun' | 'ramp' | 'checks' | 'servoRange';
 
 export interface RecipeCard {
@@ -219,7 +219,7 @@ export function gainLabel(gain: GainKey, type: MechanismType): string {
 }
 
 /**
- * Units of a volt gain for a mechanism unit (§3.1).  A flywheel or roller (`type`) controls speed, not position, so its
+ * Units of a volt gain for a mechanism unit.  A flywheel or roller (`type`) controls speed, not position, so its
  * kP acts on a speed error, kD on an acceleration, and kI on a position (as the generated code labels them).
  */
 export function gainUnits(gain: GainKey, units: MechanismUnits, type?: MechanismType): string {

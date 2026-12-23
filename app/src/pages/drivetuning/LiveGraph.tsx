@@ -1,4 +1,4 @@
-// A small time graph for drive test samples (item 7 plan S11c; DRIVE-TUNING-SPEC §5.5): speeds on the left axis, power
+// A small time graph for drive test samples: speeds on the left axis, power
 // on a second axis at the right and the battery voltage on a third (outer right), drawn with the same chart stack and
 // palette as the other graphs (uPlot).  The legend is text with a line sample beside each name (solid, dashed, or
 // dotted), so no series is told apart by color alone.

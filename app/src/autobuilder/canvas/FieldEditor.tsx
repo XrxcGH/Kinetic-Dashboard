@@ -9,7 +9,9 @@ import { shortcutLabel } from '../../lib/platform';
 import { plural } from '../../lib/text';
 import { pathIssues, pathTrajectory, autoTimeline } from '../derived';
 import { activeEntry, allPaths, useAutoBuilder, type AutoBuilderState } from '../store';
-import { describeSelection, FieldEditorController, FIELD_EDITOR_HELP, fmt } from './editorController';
+import { describeSelection } from './editCommands';
+import { FieldEditorController, FIELD_EDITOR_HELP } from './editorController';
+import { fmt } from './editorModel';
 import './canvas.css';
 
 export interface FieldEditorProps {

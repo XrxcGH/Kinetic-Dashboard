@@ -1,4 +1,4 @@
-// Channels of shared/ipc.ts that are typed but not built yet (PARALLEL-SCHEDULE-3 A5).  electron/ipc/index.ts's
+// Channels of shared/ipc.ts that are typed but not built yet.  electron/ipc/index.ts's
 // `Channel` type fails tsc for a channel with no handler, so each one has a stub here that rejects with
 // PENDING_MESSAGE.  No page calls them before they are built (app/tests/ipcPending.test.mjs checks it).
 //
@@ -7,8 +7,8 @@
 // block in shared/ipc.ts (the one marked "// --- <namespace> ---").  Never leave a channel both here and in a real
 // handler file (the test fails), and never call a channel from app/src while it is still listed here.
 //
-// Built by:  stats.eventsKey* -> item 11 S24 (stats.ts)
-//            cad.* -> item 8 S9 (cad.ts)
+// Built by:  stats.eventsKey* -> stats.ts
+//            cad.* -> cad.ts
 import type { Handler } from './util';
 
 /** What every pending channel rejects with. */

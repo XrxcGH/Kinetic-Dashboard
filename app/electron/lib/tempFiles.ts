@@ -1,6 +1,8 @@
-// Kinetic's temporary files (fs.writeTemp, item 11 S11): plain file names under os.tmpdir()/kinetic, a folder
-// Kinetic removes when it quits (electron/main.ts will-quit).  "Open in AdvantageScope" writes its .wpilog there.
+// Kinetic's temporary files (fs.writeTemp): plain file names in a folder under os.tmpdir()/kinetic that Kinetic removes
+// when it quits (electron/main.ts will-quit).  "Open in AdvantageScope" writes its .wpilog there.  Each user data folder
+// has its own, because copies of Kinetic with different ones run side by side.
 // Node-only (no electron import), so `node --test` can load it (tests/interop/advantageScopeOpen.test.mjs).
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,9 +13,9 @@ export const TEMP_FOLDER = 'kinetic';
 /** The longest temporary file name accepted (well under every platform's 255-character limit). */
 export const TEMP_NAME_MAX = 120;
 
-/** Kinetic's temporary folder. */
-export function tempRoot(tmpdir = os.tmpdir()): string {
-  return path.join(tmpdir, TEMP_FOLDER);
+/** The temporary folder of the copy of Kinetic with this user data folder. */
+export function tempRoot(userData: string, tmpdir = os.tmpdir()): string {
+  return path.join(tmpdir, TEMP_FOLDER, createHash('sha256').update(userData).digest('hex').slice(0, 12));
 }
 
 /**
@@ -31,14 +33,15 @@ export function tempFileName(v: unknown): string {
 }
 
 /** Where fs.writeTemp puts `name`. */
-export function tempFilePath(name: unknown, tmpdir = os.tmpdir()): string {
-  return path.join(tempRoot(tmpdir), tempFileName(name));
+export function tempFilePath(name: unknown, userData: string, tmpdir = os.tmpdir()): string {
+  return path.join(tempRoot(userData, tmpdir), tempFileName(name));
 }
 
-/** Removes Kinetic's temporary folder and everything in it; never throws (a file another program holds stays). */
-export function removeTempRoot(tmpdir = os.tmpdir()): void {
+/** Removes this copy's temporary folder and everything in it; never throws (a file another program holds stays). */
+export function removeTempRoot(userData: string, tmpdir = os.tmpdir()): void {
   try {
-    fs.rmSync(tempRoot(tmpdir), { recursive: true, force: true });
+    fs.rmSync(tempRoot(userData, tmpdir), { recursive: true, force: true });
+    fs.rmdirSync(path.join(tmpdir, TEMP_FOLDER)); // only when no other copy has files in it
   } catch {
     /* a file still open in another program; the system cleans its temporary folder later */
   }

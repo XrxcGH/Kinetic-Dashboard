@@ -1,4 +1,4 @@
-// Color tuner (VISION-TOOLS-SPEC V23; item 7c plan S30): a Vision tool dialog for color-threshold vision code.  Pick a
+// Color tuner: a Vision tool dialog for color-threshold vision code.  Pick a
 // robot camera's stream, click the picture to pick colors, and the tuner sets the min and max bounds (HSV with hue 0 to
 // 180 on OpenCV's scale, or YCrCb; red's hues wrap around 0, so it offers two ranges), draw the region of interest on
 // the picture, and send the bounds and the region to the tunables the robot publishes (a Scalar or a double[3] for a
@@ -11,7 +11,7 @@
 // builds, registered only while globalThis.__kineticAudit is set): its writes change the made-up tunables only, and
 // nothing is sent to a robot.
 //
-// One person (SOLO-TESTING-SPEC §4.7): "Freeze in 3 s" beside Freeze counts down (useCountdown: ticks, and any key or
+// One person: "Freeze in 3 s" beside Freeze counts down (useCountdown: ticks, and any key or
 // click cancels it) and freezes the picture at 0, so the person can hold the sample in front of the camera.  The run view
 // (RunOverlay) is a band at the top, so the picture stays in view while they aim; while it is open, Esc cancels it
 // instead of closing the dialog.
@@ -62,7 +62,7 @@ import {
 import './vision.css';
 import './colorTuner.css';
 
-/** "Freeze in 3 s": the countdown before the picture freezes (SOLO-TESTING-SPEC §4.7). */
+/** "Freeze in 3 s": the countdown before the picture freezes. */
 export const FREEZE_COUNTDOWN_S = 3;
 /** The ended run view closes by itself after this long (any key or click closes it sooner). */
 const FREEZE_LINGER_MS = 2500;

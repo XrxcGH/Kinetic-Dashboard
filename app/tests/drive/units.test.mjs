@@ -1,4 +1,4 @@
-// Unit tests for src/tuning/drive/units.ts (DRIVE-TUNING-SPEC §3.13 units and conversions). Run: npm test
+// Unit tests for src/tuning/drive/units.ts. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {

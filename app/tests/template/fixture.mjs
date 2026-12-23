@@ -1,5 +1,5 @@
 // A small synthetic robot template for the item 9 S14 tests (generic names only, no team data): the shape of the
-// bundled zip (item 9 S13) as an in-memory file map {path: bytes}.  The real zip and its fixtures come from item 9 S13.
+// bundled zip as an in-memory file map {path: bytes}.  The real zip and its fixtures come from item 9 S13.
 const enc = new TextEncoder();
 
 export const PKG_DIR = 'org/firstinspires/ftc/teamcode';

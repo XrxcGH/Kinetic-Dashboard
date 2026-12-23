@@ -22,7 +22,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The mechanism side of the tuning engine (MECHANISM-TOOLS-SPEC §3.6, §4.5, §8.2): builds one {@link TestProcedure} per
+ * The mechanism side of the tuning engine: builds one {@link TestProcedure} per
  * mechanism test kind over a {@link TuneIO}, and answers the mechanism {@code testApply} and {@code testRead} commands
  * (live gains for SETPOINT RUN). The runner ({@code KineticTestRunner.forMechanism}) owns the guards that are the same for
  * every test (STOP, heartbeat, hold-to-run, its own time cap, the {@code PowerGuard}, the battery block, and the
@@ -31,11 +31,11 @@ import java.util.Map;
  * a condition that may never come. Fitting happens in the app; HOLD PROBE's kG and kS are computed here. Internal: not a
  * team API. Java 8, no lambdas.
  *
- * <p><b>Kinds</b>: SWEEP, JOG, NUDGE, HOLD_PROBE, RAMP, STEP, SETPOINT_RUN, and CHECKS (Phase 1), and the flywheel and
- * roller tests MAX_SPEED, EXERCISE, BURST, and COAST (Phase 2, §3.6 and §4.7). None is reserved now.
+ * <p><b>Kinds</b>: SWEEP, JOG, NUDGE, HOLD_PROBE, RAMP, STEP, SETPOINT_RUN, and CHECKS, and the flywheel and
+ * roller tests MAX_SPEED, EXERCISE, BURST, and COAST. None is reserved now.
  *
  * <p><b>Params</b> ({@code testStart.params}): the mechanism's {@code kinetic} object as {@code kinetic.project.json}
- * stores it (§3.8), with test limits merged into {@code limits}:
+ * stores it, with test limits merged into {@code limits}:
  * <ul>
  *   <li>{@code type}: lift, arm, turret, flywheel, roller, or servo (servo: CHECKS only); {@code name}: the mechanism
  *       name (live gains and published topics use it).</li>
@@ -50,8 +50,8 @@ import java.util.Map;
  *       unit; {@code kCos} is accepted for kG), {@code profile: {maxVelocity, maxAcceleration}}, {@code homing}
  *       (limitSwitch, stall, zeroHere), {@code servo} and {@code servoRange: {min, max}}, and {@code applies}
  *       ({@code "immediate"} default, or {@code "nextInit"}) for the apply answers.</li>
- *   <li>Phase 2: {@code bangBang} (the team's flywheel runs bang-bang control, for CHECKS), {@code onBlocks} (the
- *       student confirmed "on blocks or into a net", for MAX_SPEED and BURST), and BURST's {@code feeder} (a motor,
+ *   <li>Flywheel and roller: {@code bangBang} (the team's flywheel runs bang-bang control, for CHECKS),
+ *       {@code onBlocks} (the student confirmed "on blocks or into a net", for MAX_SPEED and BURST), and BURST's {@code feeder} (a motor,
  *       bound as the last channel, or a servo) and {@code shotCounter}.</li>
  *   <li>Per kind: see each class (for example {@code direction}, {@code power}, {@code voltsPerS}, {@code volts},
  *       {@code setpoints}, {@code checks}).</li>
@@ -74,7 +74,7 @@ import java.util.Map;
  * params' directions); the end of a test (done, fault, or {@code stopOutputs}) zeroes the motors and calls
  * {@link TuneIO#restore} exactly once.
  *
- * <p><b>Solo runs</b> (SOLO-TESTING-SPEC §5 Phase C, lane solo-c2b; only when the testStart params carry {@code run},
+ * <p><b>Solo runs</b> (only when the testStart params carry {@code run},
  * which the app sends to a robot with {@code hello.features.soloRun}). Without {@code run} nothing below applies.
  * <ul>
  *   <li>Each procedure reports its power and encoder speed to the runner's {@link KineticTestGuard}
@@ -100,16 +100,16 @@ import java.util.Map;
  * None of this allocates per loop, and none of it acts in competition mode (a solo run stops).
  */
 public final class MechanismTests {
-    /** Test kinds this robot runs: Phase 1, then the Phase 2 flywheel and roller tests. */
+    /** Test kinds this robot runs: the general kinds, then the flywheel and roller tests. */
     public static final List<String> KINDS = Collections.unmodifiableList(Arrays.asList(
             "SWEEP", "JOG", "NUDGE", "HOLD_PROBE", "RAMP", "STEP", "SETPOINT_RUN", "CHECKS",
             "MAX_SPEED", "EXERCISE", "BURST", "COAST"));
-    /** Reserved names, refused with a message: none now (Phase 2 moved MAX_SPEED, EXERCISE, BURST, and COAST to KINDS). */
+    /** Reserved names, refused with a message: none now. */
     public static final List<String> RESERVED = Collections.unmodifiableList(Arrays.<String>asList());
-    /** The sample columns of every mechanism test (MECHANISM-TOOLS-SPEC §3.6). */
+    /** The sample columns of every mechanism test. */
     static final String[] COLUMNS = {"tNanos", "power", "batteryVolts", "appliedVolts", "position", "velocity", "aux1",
         "aux2"};
-    /** Check ids of CHECKS, in run order (MECHANISM-TOOLS-SPEC §4.5): Phase 1, then the Phase 2 ids at the end. */
+    /** Check ids of CHECKS, in run order; the flywheel and roller ids are at the end. */
     public static final List<String> CHECK_IDS = Collections.unmodifiableList(Arrays.asList(
             "runMode", "encoderAlive", "direction", "followerDirection", "followerAgreement", "softLimits", "stall",
             "homing", "servo", "zeroPowerFloat", "countedVsFed"));
@@ -150,7 +150,7 @@ public final class MechanismTests {
         return Math.min(HOME_TIMEOUT_MAX_S, Math.max(HOME_TIMEOUT_S, s));
     }
 
-    // ---------------------------------------------------------------- guards and test constants (§3.6, §8.2)
+    // ---------------------------------------------------------------- guards and test constants
 
     /** NUDGE never goes above this power. */
     public static final double NUDGE_POWER_CAP = 0.35;
@@ -200,7 +200,7 @@ public final class MechanismTests {
     /** A full FTC battery's volts (sizes the time a volts ramp needs to reach the power cap). */
     static final double FULL_BATTERY_V = 14.0;
 
-    // ---------------------------------------------------------------- flywheel and roller tests (§3.6 Phase 2, §4.7)
+    // ---------------------------------------------------------------- flywheel and roller tests
 
     /** MAX SPEED runs at most this long at full power (s); default {@link #MAX_SPEED_DEFAULT_S}. */
     public static final double MAX_SPEED_MAX_S = 5;
@@ -218,7 +218,7 @@ public final class MechanismTests {
     public static final double BURST_BAND_FRAC = 0.05;
     /** BURST: at most this many game pieces per run. */
     public static final int BURST_MAX_BALLS = 20;
-    /** BURST: the time cap past the spin-up and the feeds (§8.2: the ball count plus 3 s). */
+    /** BURST: the time cap past the spin-up and the feeds (the ball count plus 3 s). */
     public static final double BURST_TAIL_S = 3;
     /** BURST: the wheel holds the band this long (s, default) before the first feed and after the last dip. */
     public static final double BURST_SETTLE_S = 0.5;
@@ -229,7 +229,7 @@ public final class MechanismTests {
     /** The current alert must be flagged on this many reads in a row (read every {@link #BATTERY_EVERY} loops). */
     static final int ALERT_READS = 2;
 
-    // ---------------------------------------------------------------- solo rules (SOLO-TESTING-SPEC §5 Phase C)
+    // ---------------------------------------------------------------- solo rules
 
     /** {@code limits.topTps}: the motor's top encoder speed (ticks/s at the encoder motor) for the solo stall rule. */
     public static final String TOP_TPS = "topTps";
@@ -900,7 +900,7 @@ public final class MechanismTests {
             }
             c.applies = a;
 
-            // Phase 2: feeder, bang-bang, on blocks, and the mentor's power cap
+            // feeder, bang-bang, on blocks, and the mentor's power cap
             c.capGiven = c.limits.get("powerCap") instanceof Number;
             c.bangBang = bool(c.params, "bangBang", bool(g, "bangBang", false));
             c.onBlocks = bool(c.params, "onBlocks", false);
@@ -977,9 +977,9 @@ public final class MechanismTests {
         int n;
         /** BURST's feeder motor channel (after the mechanism's motors), or -1. */
         int feedCh = -1;
-        /** The IO's Phase 2 readings and settings, or null when it has none. */
+        /** The IO's extra readings and settings, or null when it has none. */
         TuneIO.Extras ext;
-        /** The Stall rule's second signal (§4.5, §8.2): the hub's current alert, set when {@code limits.currentCheck}. */
+        /** The Stall rule's second signal: the hub's current alert, set when {@code limits.currentCheck}. */
         boolean currentOn;
         double alertAmps = Double.NaN;
         private final int[] alertRun = new int[MAX_MOTORS];
@@ -1085,7 +1085,7 @@ public final class MechanismTests {
             }
         }
 
-        /** True when a powered lift, arm, or turret needs soft limits before this test (§8.2). */
+        /** True when a powered lift, arm, or turret needs soft limits before this test. */
         boolean needsSoftLimits() {
             return true;
         }
@@ -1122,7 +1122,7 @@ public final class MechanismTests {
             return FAULT;
         }
 
-        /** A stall (§8.2) during commanded motion; default: the test stops with {@code msg}. */
+        /** A stall during commanded motion; default: the test stops with {@code msg}. */
         int onStall(String msg) {
             return fail(msg);
         }
@@ -1370,7 +1370,7 @@ public final class MechanismTests {
             return started && state == RUNNING;
         }
 
-        // ---------------------------------------------------------------- solo rules (SOLO-TESTING-SPEC §5 Phase C)
+        // ---------------------------------------------------------------- solo rules
 
         @Override
         public double guardPower() {
@@ -1616,7 +1616,7 @@ public final class MechanismTests {
         /**
          * With {@code limits.currentCheck} on, sets each motor's hub current alert to {@code limits.currentLimitA}
          * (default {@link #DEFAULT_ALERT_AMPS}); {@link TuneIO#restore} puts the team's alerts back. Only Kinetic
-         * Mechanism Tuning runs these tests, so the alert is set only there (DIAGNOSTICS-SPEC G2).
+         * Mechanism Tuning runs these tests, so the alert is set only there.
          */
         private void setCurrentAlerts() {
             currentOn = n > 0 && ext != null && Boolean.TRUE.equals(cfg.limits.get("currentCheck"));
@@ -1707,7 +1707,7 @@ public final class MechanismTests {
         }
 
         /**
-         * The stall rule (§8.2): a message when it trips, else null. With the current check on, the hub's current alert
+         * The stall rule: a message when it trips, else null. With the current check on, the hub's current alert
          * is a second signal: flagged on {@link #ALERT_READS} reads in a row (read every {@link #BATTERY_EVERY} loops)
          * during commanded motion stops the test too.
          */
@@ -1804,7 +1804,7 @@ public final class MechanismTests {
     // ================================================================================================ shared moves
 
     /**
-     * The nudge sequence (§3.6 NUDGE, §4.5): each motor alone (the others FLOAT), then all together; each run ramps
+     * The nudge sequence: each motor alone (the others FLOAT), then all together; each run ramps
      * power from 0 at {@link #NUDGE_RAMP_PER_S} until the encoder moves past the threshold, at most the cap
      * ({@link #NUDGE_POWER_CAP}) and {@link #NUDGE_MAX_TRAVEL_FRAC} of travel. Gravity types first record
      * {@link #DRIFT_S} of drift at zero power and only nudge upward. The paired run stops when the encoders diverge past
@@ -2109,7 +2109,7 @@ public final class MechanismTests {
     }
 
     /**
-     * Homing with the stall-homing contract (§3 L3 contract, the generated {@code home()}): toward the bottom at
+     * Homing with the stall-homing contract (the generated {@code home()}): toward the bottom at
      * {@link #HOME_VOLTS} until |velocity| ≤ {@link #HOME_STALL_TPS} for {@link #HOME_STALL_S} (stall), or until the
      * limit switch reads pressed (limitSwitch; a top switch adds kG for a lift); gives up after
      * {@link #homeTimeoutS} (at least {@link #HOME_TIMEOUT_S}; longer for a tall or slow mechanism, from the calibrated
@@ -2399,7 +2399,7 @@ public final class MechanismTests {
     // ================================================================================================ NUDGE
 
     /**
-     * NUDGE: the encoder-and-direction test (§3.6). Each motor alone, then all together ({@code sequence}: "alone",
+     * NUDGE: the encoder-and-direction test. Each motor alone, then all together ({@code sequence}: "alone",
      * "together", or "both", the default); gravity types record 0.5 s of drift and nudge upward only, others nudge in
      * {@code direction} (+1 default). The paired run stopping on divergence ends the test with a fault. aux2 = the
      * second encoder's raw ticks. Result: per run the motors, breakaway power, and moves; drift; encoder alive; and the
@@ -2467,7 +2467,7 @@ public final class MechanismTests {
     // ================================================================================================ HOLD PROBE
 
     /**
-     * HOLD PROBE (§3.6): at mid-travel (lift) or near horizontal (arm), raises open-loop volts until upward motion, then
+     * HOLD PROBE: at mid-travel (lift) or near horizontal (arm), raises open-loop volts until upward motion, then
      * lowers them until downward motion; kG = the midpoint and kS = half the band, computed here. "Never falls" when the
      * volts reach 0 without downward motion. With {@code repeat} (default true) it repeats at 25% and 75% of travel and
      * flags a spring or surgical tubing when kG changes with position (arms compare kG / cos θ). Motors FLOAT while the
@@ -2924,7 +2924,7 @@ public final class MechanismTests {
     // ================================================================================================ RAMP
 
     /**
-     * RAMP (quasistatic, §3.6): volts ramp at {@code voltsPerS} (default 1.5; 0.25 to 4) forward to the power cap or until
+     * RAMP (quasistatic): volts ramp at {@code voltsPerS} (default 1.5; 0.25 to 4) forward to the power cap or until
      * the soft limit is near, coast 0.5 s, then the same in reverse ({@code reverse}, default true). aux1 = the phase
      * (1 forward, 2 coast, 3 reverse, 4 coast), aux2 = the commanded volts. The default time cap fits the ramps at
      * this rate (at least 10 s). Rows feed the app's fit.
@@ -3041,7 +3041,7 @@ public final class MechanismTests {
     // ================================================================================================ STEP
 
     /**
-     * STEP (dynamic, §3.6): constant {@code volts} (default 2 V for a lift, arm, or turret, 4 V for a flywheel or roller;
+     * STEP (dynamic): constant {@code volts} (default 2 V for a lift, arm, or turret, 4 V for a flywheel or roller;
      * at most 4 V and 6 V) in {@code direction} for {@code durationS} (default 1 s, 2 s spinning), then 0.5 s of coast.
      * On a lift, arm, or turret the volts are lowered so the predicted 0.5 s travel (from the params' kS, kV, and kG)
      * stays under 40% of the distance to the soft limit, and the step ends early near the limit. Time cap 4 s on
@@ -3148,10 +3148,10 @@ public final class MechanismTests {
     // ================================================================================================ SETPOINT RUN
 
     /**
-     * SETPOINT RUN (§3.6): closed loop through a {@link KineticMechanismControl} with the live session gains (the
+     * SETPOINT RUN: closed loop through a {@link KineticMechanismControl} with the live session gains (the
      * params' {@code gains} at the start, then every {@code testApply}), robot-timed: each of {@code setpoints} (units;
      * units/s for a flywheel or roller; or one {@code setpoint}) until at target, then {@code holdS} (default 1 s).
-     * {@code tolerance} (units; default 1% of travel, or 5% of the speed). Tracking guard (§8.2): stops when
+     * {@code tolerance} (units; default 1% of travel, or 5% of the speed). Tracking guard: stops when
      * |reference − measured| passes max(3 × the starting error, max(10% of the move, 3 × tolerance)) and keeps growing
      * for 0.5 s, or the measured velocity opposes the reference's for 0.3 s. aux1 = the setpoint index, aux2 = the
      * reference (raw ticks, or raw ticks/s). Result per setpoint: time to target, overshoot, and final error.
@@ -3359,8 +3359,8 @@ public final class MechanismTests {
     // ================================================================================================ flywheel tests
 
     /**
-     * Shared machinery of the flywheel and roller tests (§3.6 Phase 2, §4.7): FLOAT from the start (a spinning wheel
-     * coasts instead of braking, and COAST and bang-bang need FLOAT, §3.6), the steady-speed detector, the closed loop
+     * Shared machinery of the flywheel and roller tests: FLOAT from the start (a spinning wheel
+     * coasts instead of braking, and COAST and bang-bang need FLOAT), the steady-speed detector, the closed loop
      * with the live session gains (EXERCISE, BURST), and the spin-down at zero power after the test. Speeds inside are
      * up ticks/s ({@link #vel}); params give them in units per second.
      */
@@ -3415,7 +3415,7 @@ public final class MechanismTests {
             return true;
         }
 
-        /** MAX SPEED and BURST (§8.2): the mentor's power setting and "on blocks or into a net" confirmed. */
+        /** MAX SPEED and BURST: the mentor's power setting and "on blocks or into a net" confirmed. */
         void requireMentorAndBlocks() {
             if (!cfg.capGiven) {
                 throw new IllegalArgumentException(shown() + " needs the mentor power setting (limits.powerCap): a mentor "
@@ -3538,11 +3538,11 @@ public final class MechanismTests {
     // ================================================================================================ MAX SPEED
 
     /**
-     * MAX SPEED (§3.6, flywheel and roller, on blocks or into a net): {@code power} (default the power cap, which the
+     * MAX SPEED (flywheel and roller, on blocks or into a net): {@code power} (default the power cap, which the
      * mentor setting raises; {@code limits.powerCap} is required, as is {@code onBlocks}) in RUN_WITHOUT_ENCODER and FLOAT
      * until the speed is steady or {@code durationS} (default 3 s, at most 5 s) passes, then a spin-down at zero power.
      * Records the peak and steady speeds (ticks/s) and the battery volts, for the advisory hub-PIDF helper and the kV
-     * check (§4.7.5). {@code direction} -1 spins backward. aux2 = the commanded volts.
+     * check. {@code direction} -1 spins backward. aux2 = the commanded volts.
      */
     static final class MaxSpeed extends SpinProc {
         static final int SPIN = 1, SPIN_DOWN = 2;
@@ -3645,9 +3645,9 @@ public final class MechanismTests {
     // ================================================================================================ COAST
 
     /**
-     * COAST (§3.6, flywheel and roller): spins up at {@code volts} (default 6 V, at most 12 V and the power cap) until
+     * COAST (flywheel and roller): spins up at {@code volts} (default 6 V, at most 12 V and the power cap) until
      * the speed is steady or {@code spinUpS} (default 3 s) passes, then cuts the power in FLOAT and records the spin-down
-     * until the wheel stops or {@code coastS} (default 6 s) passes: rows for the coast-down fit (§4.4.4). FLOAT is set
+     * until the wheel stops or {@code coastS} (default 6 s) passes: rows for the coast-down fit. FLOAT is set
      * from the start; the restore at the end puts back the zero-power behavior the team's code left (the result's
      * {@code zeroPowerAfter}). {@code direction} -1 spins backward. aux2 = the commanded volts.
      */
@@ -3748,7 +3748,7 @@ public final class MechanismTests {
     // ================================================================================================ EXERCISE
 
     /**
-     * EXERCISE (§3.6, §4.7.2, flywheel): the scripted pattern, robot-timed, with the live session gains: the target
+     * EXERCISE (flywheel): the scripted pattern, robot-timed, with the live session gains: the target
      * ramps from 0 to the top speed over {@code rampS} (default 2 s), the wheel coasts at zero power for {@code coastS}
      * (default 1.5 s), the target ramps down from where the coast left it to 0, then steps among the three
      * {@code speeds} (units/s; or 60%, 80%, and 100% of {@code setpoint}) in the order low, mid, high, low, high, mid,
@@ -3910,8 +3910,8 @@ public final class MechanismTests {
     // ================================================================================================ BURST
 
     /**
-     * BURST (§3.6, §4.7.1, flywheel, on blocks or into a net; {@code limits.powerCap} and {@code onBlocks} are
-     * required): holds {@code setpoint} (units/s) with the live session gains; once the wheel has held the at-speed band
+     * BURST (flywheel, on blocks or into a net; {@code limits.powerCap} and {@code onBlocks} are
+     * required): holds {@code setpoint} (units/s, negative for a wheel that shoots in reverse) with the live session gains; once the wheel has held the at-speed band
      * (the target ± {@code bandFrac}, default 5%) for {@code settleS} (default 0.5 s; within {@code spinUpS}, default 5
      * s), it feeds {@code balls} game pieces (default 3, at most 20) every {@code intervalS} (default 1 s) and counts the
      * dips on the encoder: a dip starts when the speed falls below the band and ends back inside it. The feeder is
@@ -3920,7 +3920,7 @@ public final class MechanismTests {
      * none or {@code {kind: "hand"}} (the student feeds by hand when the progress card says so). After the last feed it
      * waits about one interval and until the wheel is back in the band (at most the interval plus 2 s), then spins down.
      * Time cap: the spin-up
-     * and settle, the feeds, plus 3 s (§8.2), plus the spin-down. Results per ball (entry speed, minimum speed, dip %,
+     * and settle, the feeds, plus 3 s, plus the spin-down. Results per ball (entry speed, minimum speed, dip %,
      * time back in band, interval) and for the burst (time to the band, time to the first shot, mean and worst dip, shots
      * per second, first-shot overshoot, and a suggested at-speed band). aux2 marks each ball: +k on the loop feed k
      * starts, −k on the loop dip k starts (NaN otherwise). The team's shot counter (role launchCount, or
@@ -3930,6 +3930,7 @@ public final class MechanismTests {
         static final int SPIN_UP = 1, FEED = 2, RECOVER = 3, SPIN_DOWN = 4;
         static final double RECOVER_EXTRA_S = 2;
         static final int TABLE = 2 * BURST_MAX_BALLS;
+        /** The Shot speed: sp (units/s) can be negative; spT is its size in ticks/s, along {@link #dir}. */
         double sp, spT, band, intervalS, settleS, spinUpS, pulseS, feedPower, feedPos, restPos;
         int balls, fed, dips;
         String feederKind;
@@ -3955,10 +3956,11 @@ public final class MechanismTests {
         void parse() {
             requireMentorAndBlocks();
             sp = num(params, "setpoint", Double.NaN);
-            if (!(sp > 0) || !finite(sp)) {
+            if (sp == 0 || !finite(sp)) {
                 throw new IllegalArgumentException("Burst needs setpoint, its Shot speed (in " + cfg.units
-                        + " per second).");
+                        + " per second, not 0).");
             }
+            dir = sp < 0 ? -1 : 1;
             double b = num(params, "balls", 3);
             if (!(b >= 1) || b > BURST_MAX_BALLS || b != Math.floor(b)) {
                 throw new IllegalArgumentException("balls must be a whole number from 1 to " + BURST_MAX_BALLS + ".");
@@ -4004,7 +4006,7 @@ public final class MechanismTests {
                         + "its name on the Driver Station's Configure Robot screen.");
             }
             buildControl();
-            spT = sp * cfg.tpu;
+            spT = Math.abs(sp) * cfg.tpu;
             counter = findShotCounter(cfg);
             counterStart = counter == null ? Double.NaN : counterValue(counter);
             enter(SPIN_UP);
@@ -4026,17 +4028,17 @@ public final class MechanismTests {
         }
 
         /** The dip counter (FEED and RECOVER): a dip starts below the band and ends back inside it. */
-        private void dipTrack(boolean inBand) {
+        private void dipTrack(double v, boolean inBand) {
             if (!inDip) {
-                if (inBand) lastInBand = vel;
-                if (vel < spT * (1 - band)) {
+                if (inBand) lastInBand = v;
+                if (v < spT * (1 - band)) {
                     inDip = true;
                     dipStart = t;
-                    dipMin = vel;
+                    dipMin = v;
                     if (dips < TABLE) {
                         dStart[dips] = t - feedT0;
-                        dEntry[dips] = finite(lastInBand) ? lastInBand : vel;
-                        dMin[dips] = vel;
+                        dEntry[dips] = finite(lastInBand) ? lastInBand : v;
+                        dMin[dips] = v;
                         dRec[dips] = Double.NaN;
                     }
                     dips++;
@@ -4044,12 +4046,12 @@ public final class MechanismTests {
                 }
                 return;
             }
-            dipMin = Math.min(dipMin, vel);
+            dipMin = Math.min(dipMin, v);
             if (dips <= TABLE) dMin[dips - 1] = dipMin;
             if (inBand) {
                 inDip = false;
                 if (dips <= TABLE) dRec[dips - 1] = t - dipStart;
-                lastInBand = vel;
+                lastInBand = v;
             }
         }
 
@@ -4062,14 +4064,15 @@ public final class MechanismTests {
             }
             all(hold(sp));
             motion = true;
-            boolean inBand = Math.abs(vel - spT) <= band * spT;
+            double v = dir * vel; // the speed in the shot direction: a wheel that spins the wrong way is never at speed
+            boolean inBand = Math.abs(v - spT) <= band * spT;
             if (phase == SPIN_UP) {
-                preFeedPeak = Math.max(preFeedPeak, vel);
+                preFeedPeak = Math.max(preFeedPeak, v);
                 if (inBand) {
                     if (!finite(inBandSince)) inBandSince = t;
                     if (!finite(timeToBand)) timeToBand = t;
-                    rippleAbove = Math.max(rippleAbove, vel - spT);
-                    rippleBelow = Math.max(rippleBelow, spT - vel);
+                    rippleAbove = Math.max(rippleAbove, v - spT);
+                    rippleBelow = Math.max(rippleBelow, spT - v);
                 } else {
                     inBandSince = Double.NaN;
                 }
@@ -4091,12 +4094,12 @@ public final class MechanismTests {
                     if (!"hand".equals(feederKind)) pulse(true);
                 }
                 if ("motor".equals(feederKind)) feeder(pulsing() ? feedPower : 0);
-                dipTrack(inBand);
+                dipTrack(v, inBand);
                 if (fed >= balls && !pulsing()) enter(RECOVER);
                 return RUNNING;
             }
             // RECOVER
-            dipTrack(inBand);
+            dipTrack(v, inBand);
             boolean settled = !inDip && inBand && inPhase() >= intervalS - pulseS;
             if (settled || inPhase() >= intervalS + RECOVER_EXTRA_S) {
                 record();
@@ -4136,14 +4139,14 @@ public final class MechanismTests {
         void addProgress(Map<String, Object> m) {
             m.put("fed", (double) fed);
             m.put("counted", (double) dips);
-            m.put("setpointTps", spT);
+            m.put("setpointTps", dir * spT);
         }
 
         @Override
         void addResult(Map<String, Object> r) {
             r.put("units", cfg.units);
             r.put("setpoint", sp);
-            r.put("setpointTps", spT);
+            r.put("setpointTps", dir * spT);
             r.put("bandFrac", band);
             r.put("balls", (double) balls);
             r.put("fed", (double) fed);
@@ -4158,8 +4161,8 @@ public final class MechanismTests {
                 double dip = spT > 0 ? (spT - dMin[i]) / spT * 100 : Double.NaN;
                 sum += finite(dip) ? dip : 0;
                 if (finite(dip) && !(dip <= worst)) worst = dip;
-                table.add(Json.obj("ball", (double) (i + 1), "startS", dStart[i], "entryTps", dEntry[i], "minTps",
-                        dMin[i], "dipPct", d(dip), "recoveryS", d(dRec[i]), "intervalS",
+                table.add(Json.obj("ball", (double) (i + 1), "startS", dStart[i], "entryTps", dir * dEntry[i], "minTps",
+                        dir * dMin[i], "dipPct", d(dip), "recoveryS", d(dRec[i]), "intervalS",
                         i == 0 ? null : d(dStart[i] - dStart[i - 1])));
             }
             r.put("perBall", table);
@@ -4222,11 +4225,11 @@ public final class MechanismTests {
     // ================================================================================================ CHECKS
 
     /**
-     * CHECKS, the self-test suite (§4.5): Run mode, Encoder alive, Direction, Follower direction, Follower agreement
+     * CHECKS, the self-test suite: Run mode, Encoder alive, Direction, Follower direction, Follower agreement
      * (one nudge sequence), Soft limits (a slow move toward each limit stops inside it), Stall (velocity rule, plus the
      * hub's current alert as a second signal when {@code limits.currentCheck} is on; no stall during the powered moves,
      * or a 1 s move for a flywheel or roller), Homing (the limit switch trips at the expected end, or stall homing with
-     * the contract constants stops within 2% of Zero), Servo (the range finder's endpoints in params), and Phase 2's
+     * the contract constants stops within 2% of Zero), Servo (the range finder's endpoints in params), and the flywheel checks:
      * Zero-power FLOAT (a bang-bang flywheel, {@code bangBang}: the team's code left every motor in FLOAT) and Counted
      * versus fed (a flywheel after a BURST this session: the team's shot counter matches the pieces fed; without a
      * counter that moved, Kinetic's dip count stands in and a match only warns). {@code checks} (a list of ids, default all) picks some. A failed motion check skips
@@ -4263,7 +4266,7 @@ public final class MechanismTests {
             // every type: a servo runs only the Servo check
         }
 
-        /** Bang-bang flywheels and rollers are checked in FLOAT (§3.6: braking fights bang-bang); others in BRAKE. */
+        /** Bang-bang flywheels and rollers are checked in FLOAT (braking fights bang-bang); others in BRAKE. */
         private boolean checkFloat() {
             return cfg.bangBang && cfg.spins();
         }
@@ -4516,7 +4519,7 @@ public final class MechanismTests {
                 creeper.speed = Math.max((dist > SOFT_NEAR * span ? SOFT_FAST : SOFT_SLOW) * span, 50);
                 creeper.tick();
             } else if (!upward) {
-                // stopped by the guard: power toward the limit is zero (§8.2), but a lift or arm that back-drives would
+                // stopped by the guard: power toward the limit is zero, but a lift or arm that back-drives would
                 // sink on past the lower limit at zero power, so it holds its gravity volts (up, away from the limit)
                 // while the overshoot is judged. At the upper limit power stays zero: sinking moves away from it.
                 all(pw(holdHere()));
@@ -4631,7 +4634,7 @@ public final class MechanismTests {
         }
 
         /**
-         * Zero-power FLOAT (bang-bang only, §4.5): the zero-power behavior the team's code left on every motor must be
+         * Zero-power FLOAT (bang-bang only): the zero-power behavior the team's code left on every motor must be
          * FLOAT, because braking fights bang-bang control.
          */
         private void zeroPowerFloatCheck() {
@@ -4680,7 +4683,7 @@ public final class MechanismTests {
         }
 
         /**
-         * Counted versus fed (flywheel, §4.5): after a BURST this session, the team's shot counter (role launchCount)
+         * Counted versus fed (flywheel): after a BURST this session, the team's shot counter (role launchCount)
          * counted every piece fed. When the counter is missing or did not move during the BURST (it may count only in
          * the team's own OpMode), Kinetic's dip count on the encoder stands in: a match warns (the counter was not
          * checked), a mismatch fails (a feed jam).

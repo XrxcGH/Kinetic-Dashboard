@@ -1,11 +1,12 @@
-// FF_CHECK's turn variant (item 11 S44; DRIVE-TUNING-SPEC §3.4, §3.6 "Angular kA, MOI", §3.12): the angular kA and the
+// FF_CHECK's turn variant (§3.6 "Angular kA, MOI"): the angular kA and the
 // moment of inertia from the simulator's turn fixtures (DriveFixtures "drive-ff-check-turn-*", DrivePlant with a known
 // kAAngular), the Kinetic-only order variant, its params and gate, and the robot.moiLbIn2 project write with its
 // provenance.  The linear FF_CHECK stays as it was.  Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { driveIndex, loadDriveFixture, relErr } from './driveFixtures.mjs';
-import { analyzeRun, isFfTurn } from '../../src/pages/drivetuning/analyze.ts';
+import { isFfTurn } from '../../src/pages/drivetuning/analyzeFfCheck.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { FF_TURN, FF_TURN_TOO_OLD, ffTurnBlocked, isFfTurnVariant, spaceArea, spaceText, testParams, variantsFor } from '../../src/pages/drivetuning/testPlan.ts';
 import { FF_TURN_VARIANT, RESULT_LABELS, stepVariants, testOrder } from '../../src/tuning/drive/order.ts';
 import { moiEstimate, turnLeverIn } from '../../src/tuning/drive/estimators.ts';

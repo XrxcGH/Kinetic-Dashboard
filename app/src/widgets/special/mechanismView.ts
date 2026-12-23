@@ -1,4 +1,4 @@
-// Mechanism view widget, the pure part (MECHANISM-TOOLS-SPEC §4.9.1; plan item 10 S32): which mechanisms a card shows,
+// Mechanism view widget, the pure part: which mechanisms a card shows,
 // the drawing of each one as plain shapes in a pixel box, error statistics over a time window, and "Copy as Java"
 // (KineticMechanismView builder code).  MechanismViewWidget.tsx draws the shapes and holds the React state.
 //
@@ -637,8 +637,8 @@ export function ageWords(seconds: number): string {
 /**
  * The status of one mechanism (not a tree), in this order:
  *   stale: its values claimed motion and have not changed for STALE_AFTER_S ("No new values for 12 s");
- *   idle: no target, or a wheel with a zero target that is stopped (under 2% of `hi`, the roller rule), whatever AtTarget
- *     says (many robots send AtTarget false while idle);
+ *   idle: no target ("Idle"), or a wheel with a zero target that is stopped ("Off", as At speed and the tuner say; under
+ *     2% of `hi`, the roller rule), whatever AtTarget says (many robots send AtTarget false while idle);
  *   at target or moving: from AtTarget; null when the robot sends no AtTarget and there is no target.
  * `ageS` is the seconds since any of its topics last changed (null: not known); `hi` the largest speed seen.
  */
@@ -648,7 +648,7 @@ export function mechStatus(o: { kind: ViewKind | 'tree'; at: boolean | null; val
   const claimsMotion = o.value != null && (speed ? !stopped : o.at === false && o.target != null);
   if (claimsMotion && o.ageS != null && o.ageS >= STALE_AFTER_S) return { kind: 'stale', icon: '⏸', text: `No new values for ${ageWords(o.ageS)}` };
   if (o.target == null) return o.at == null ? null : { kind: 'idle', icon: '–', text: 'Idle' };
-  if (speed && stopped && rollerDirection(o.target, o.hi) === 0) return { kind: 'idle', icon: '–', text: 'Idle' };
+  if (speed && stopped && rollerDirection(o.target, o.hi) === 0) return { kind: 'idle', icon: '–', text: 'Off' };
   if (o.at == null) return null;
   return o.at ? { kind: 'at', icon: '✓', text: 'At target' } : { kind: 'moving', icon: '…', text: 'Moving' };
 }

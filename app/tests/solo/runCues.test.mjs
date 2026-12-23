@@ -1,4 +1,4 @@
-// Unit tests for the run cues (app/src/tuning/runCues.ts; SOLO-TESTING-SPEC §2.9): every event has its own rhythm (not
+// Unit tests for the run cues (app/src/tuning/runCues.ts): every event has its own rhythm (not
 // only its own pitch), the table matches the spec (660 Hz ticks, a higher last tick, two rising notes for go, three low
 // 330 Hz pulses for a fault, one falling note for stopped), the spoken phrases pass the copy rules, nothing touches audio
 // at import, and practice/tones.ts is not used.  Pure; no team's names.

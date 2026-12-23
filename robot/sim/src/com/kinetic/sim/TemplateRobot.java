@@ -37,7 +37,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * {@code --profile template} (plan item 9 S18, TPL-11): the Kinetic starter template's robot in the simulator. A
+ * {@code --profile template}: the Kinetic starter template's robot in the simulator. A
  * generic mecanum drive on the drive profile's plant ({@link KineticSim.DriveRig}: {@link DrivePlant} behind
  * {@link SimDriveIO}) with no game mechanisms, so the app sees what a freshly made template project sends:
  * <ul>
@@ -46,7 +46,7 @@ import java.util.TreeSet;
  *   {@code Robot/Velocity}, and {@code Robot/HeadingDeg} ({@code Kinetic.odometry("Robot")}), the camera's
  *   {@code Vision/*} and {@code Field/Vision} ({@code Kinetic.vision("Vision")}, FTC frame), and the loop time from
  *   {@code Kinetic.loop()} once per OpMode loop.</li>
- *   <li>Tunables from the template's own {@code RobotConstants} (decision C11): the run-sim scripts compile the
+ *   <li>Tunables from the template's own {@code RobotConstants}: the run-sim scripts compile the
  *   fixture copy {@code app/tests/fixtures/template/RobotConstants.java} against {@code robot/sdkstubs} for this
  *   profile, and it is read by name, so the simulator also builds without it. The simulated robot has a camera, so
  *   {@code Vision.ENABLED} starts true here.</li>
@@ -56,12 +56,12 @@ import java.util.TreeSet;
  *   and "Vision check" (nothing moves; the camera's lines, with {@link FakeCamera} as the stream), plus
  *   "Kinetic Drive Tuning" exactly as in {@code --profile drive} and "Kinetic Device Tester" (the simulator's tester
  *   on the four drive motors, which move the plant).</li>
- *   <li>The resolved hardware selection (TEMPLATE-SPEC Amendment FB-L6), as the template's {@code SetupTopics}
+ *   <li>The resolved hardware selection, as the template's {@code SetupTopics}
  *   publishes it at INIT of its own OpModes: {@code Setup/<target id>} for the four selectors (the resolved id, never
  *   {@code auto}: {@code auto} resolves against this robot's configured devices) and the seven ticks fields where 0
  *   means derive (a typed non-zero value, else the value derived from the motor catalog or the SDK's pod
  *   resolution).</li>
- *   <li>The template's INIT check on this robot's configured devices (user answer U8): a drive motor, localizer
+ *   <li>The template's INIT check on this robot's configured devices: a drive motor, localizer
  *   device, encoder port, or hub IMU that the selection needs and the configuration lacks stops INIT, with the
  *   template's error logged under "Setup" ({@link #initError()}).</li>
  *   <li>A generic low tag set ({@link #lowTags()}) beside the demo tags, so the template's level camera sees a tag
@@ -90,7 +90,7 @@ final class TemplateRobot {
     static final String ROBOT_CHECK = "To check the rest of the robot, open Hardware > Robot health in the Kinetic "
             + "app, and test each device with the Device Tester.";
 
-    // ---- the resolved selection (TEMPLATE-SPEC Amendment FB-L6; the template's hardware/SetupTopics.java)
+    // ---- the resolved selection (the template's hardware/SetupTopics.java)
     /** Every topic's name starts with this, then the target id ({@code SETUP_TOPIC_PREFIX} in templateSetup.ts). */
     static final String SETUP_PREFIX = "Setup/";
     /** The selectors the template publishes, in its order (target ids). */

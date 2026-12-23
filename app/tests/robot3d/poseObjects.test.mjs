@@ -1,4 +1,4 @@
-// The robot, pose objects, and layer registry of the 3D field (item 8 S12; ROBOT3D-SPEC §3; plan C11, C12):
+// The robot, pose objects, and layer registry of the 3D field:
 // src/field/3d/{robotMesh, poseObjects, layers}.ts. The box size from the robot configuration with and without
 // bumpers, the model placement matrix, a meshopt-compressed GLB read through GLTFLoader (and the box fallback), the
 // ghost transforms per frame against hand values, the trail, the layer ids with the reserved expansion box, and

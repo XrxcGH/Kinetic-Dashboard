@@ -1,4 +1,4 @@
-/* 3D Field page (item 8 plan S14). The view card takes the room the window leaves beside the side panels (under them
+/* 3D Field page. The view card takes the room the window leaves beside the side panels (under them
    on a narrow page area); the 3D canvas fills its box, and the labels are DOM chips over it (field/3d/labels.ts). Theme
    tokens only, so both modes and custom theme colors follow. */
 .f3-page {

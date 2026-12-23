@@ -1,4 +1,4 @@
-// Robot health, the top of the Hardware page (DIAGNOSTICS-SPEC §4.2): the Hubs card (configuration and versions, the
+// Robot health, the top of the Hardware page: the Hubs card (configuration and versions, the
 // "Live hub readings" switch, the Robot Controller console, Hub LED codes, the "Update with REV Hardware Client 2"
 // hand-off, the version warnings of §4.9 (hub firmware below 1.8.2 or different between hubs, and the season pack's
 // minimum versions with its source), latched faults, the SDK's hub warnings, the voltage gap between hubs, one row per
@@ -7,7 +7,7 @@
 // 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  C8 (user, 2026-12-17): the
 // Hubs card's switch turns on hub readings only (1 Hz); the page's Live readings (top right) turns on every device at
 // its rate.  The slot
-// data-slot="r503" holds PRACTICE-MATCH-SPEC's R503 actuator heads-up (./ActuatorHeadsUp.tsx, plan C10).
+// data-slot="r503" holds PRACTICE-MATCH-SPEC's R503 actuator heads-up (./ActuatorHeadsUp.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DIAG_TOPICS, type DeviceInfo, type HelloMsg } from '@shared/protocol';
 import { RC_CONSOLE_PORT, robotUrl, useRobot } from '../../robot/store';
@@ -106,7 +106,7 @@ function HubWarnings() {
 }
 
 /**
- * The version warnings under the Hubs card header (§4.9): hub firmware older than 1.8.2 or different between hubs, then
+ * The version warnings under the Hubs card header: hub firmware older than 1.8.2 or different between hubs, then
  * one row per version the loaded season pack's minVersions names, with the pack's source (no rows without the key).
  */
 function VersionWarnings({ devices, hello }: { devices: readonly DeviceInfo[] | undefined; hello: HelloMsg | null }) {

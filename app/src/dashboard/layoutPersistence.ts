@@ -13,9 +13,9 @@ import { mergeLayoutAutoRecord, parseLayoutAutoRecord, type LayoutAutoRecord } f
  */
 export const TAB_MODES: { mode: TabMode; label: string; hint: string }[] = [
   { mode: 'none', label: 'Never', hint: 'This tab is only opened by hand' },
-  { mode: 'auto', label: 'Autonomous', hint: 'Opens when an Autonomous OpMode is in INIT or running' },
-  { mode: 'teleop', label: 'TeleOp', hint: 'Opens when a TeleOp OpMode is in INIT or running' },
-  { mode: 'testing', label: 'Testing', hint: 'Opens when a test, tuner, or diagnostic OpMode is in INIT or running' },
+  { mode: 'auto', label: 'Autonomous', hint: 'Opens when an Autonomous OpMode starts' },
+  { mode: 'teleop', label: 'TeleOp', hint: 'Opens when a TeleOp OpMode starts' },
+  { mode: 'testing', label: 'Testing', hint: 'Opens when a test, tuner, or diagnostic OpMode starts' },
   { mode: 'disabled', label: 'Setup (no OpMode)', hint: 'Opens when no OpMode is running (before a match, between runs)' },
 ];
 
@@ -107,6 +107,7 @@ const LS_AUTO = 'kinetic.layoutAuto.';
 export async function writeLayout(name: string, layout: DashboardLayout): Promise<void> {
   if (isElectron) {
     await native.layouts.save(name, layout);
+    clearPending(name);
     return;
   }
   writeLS(LS_PREFIX + name, JSON.stringify(layout));
@@ -136,6 +137,22 @@ export function writePending(name: string, layout: DashboardLayout) {
 
 export function clearPending(name: string) {
   removeLS(LS_PENDING + name);
+}
+
+/** A copy of `name` waits that is not on disk yet. */
+export function hasPending(name: string): boolean {
+  return isElectron && readPending(name) != null;
+}
+
+/** The layouts with a waiting copy. */
+function pendingNames(): string[] {
+  try {
+    return Object.keys(localStorage)
+      .filter((k) => k.startsWith(LS_PENDING))
+      .map((k) => k.slice(LS_PENDING.length));
+  } catch {
+    return [];
+  }
 }
 
 function readPending(name: string): DashboardLayout | null {
@@ -198,7 +215,11 @@ export async function listLayouts(): Promise<{ name: string; modified: number }[
   if (isElectron) {
     try {
       const list = await native.layouts.list();
-      return list.map((l) => ({ name: l.name, modified: l.modified }));
+      const out = list.map((l) => ({ name: l.name, modified: l.modified }));
+      // A layout whose first save failed is not on disk yet, and must still be found.
+      const onDisk = new Set(out.map((l) => l.name.toLowerCase()));
+      for (const name of pendingNames()) if (!onDisk.has(name.toLowerCase())) out.push({ name, modified: Date.now() });
+      return out;
     } catch {
       /* fall back */
     }

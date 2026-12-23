@@ -1,6 +1,6 @@
-// Shot legality (7b S9, PRACTICE-MATCH-SPEC §4.10 and §7): full vs partial containment at zone edges, null without
+// Shot legality: full vs partial containment at zone edges, null without
 // rules, pose, or robot size, pedro <-> ftc frames, own/opponent areas, the robot size sources, and the status column
-// ("Scored but penalized" with the rule and foul from the Ultimate Goal fixture). envelopeCheck (item 10 S54, §4.14):
+// ("Scored but penalized" with the rule and foul from the Ultimate Goal fixture). envelopeCheck:
 // inside, at, and past each limit, longAxis, height, opposite-side sums, reach from ticks and from limits.max, the
 // software stop warning, and a missing mechanism named in words (synthetic robots and mechanisms only).
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
@@ -182,7 +182,7 @@ test('robot size: pose topic meta first, then the project, then the app settings
   assert.equal(robotForLegality(undefined, undefined, { widthIn: -1, lengthIn: 18 }), null);
 });
 
-// ---- envelopeCheck (item 10 S54) ----
+// ---- envelopeCheck ----
 
 /** A 16 x 16 in frame with 1 in bumpers: an 18 x 18 in footprint. */
 const FRAME = { widthIn: 16, lengthIn: 16, bumperIn: 1 };
@@ -342,9 +342,17 @@ test('envelope: an unknown reach is named in words and never hides a breach', ()
   noLegalWord(three);
 });
 
-test('envelope box: from the season pack, else the R105 default', () => {
+test('envelope box: from the season pack, and no box (nothing checked) for a season without a size limit', () => {
   assert.deepEqual(envelopeBoxFor(shipped), { shortIn: 18, longIn: 24, heightIn: 29, rule: 'R105', softwareLimitsCount: false });
-  assert.deepEqual(envelopeBoxFor(null), DEFAULT_ENVELOPE_BOX);
+  // Another season's rules, or none, must not be judged by R105: the sizes are added up, and nothing is called over.
+  const other = { rules: [{ id: 'X1', headline: 'x', penalty: 'x', check: { kind: 'preload' } }] };
+  for (const pack of [null, undefined, other]) assert.equal(envelopeBoxFor(pack), null);
+  const big = envelopeCheck(env([front(20), { name: 'Lift', side: 'up', softwareMaxIn: 60 }]), FRAME, [], envelopeBoxFor(other));
+  assert.equal(big.status, 'none');
+  assert.equal(big.text, 'Not checked: the season rules have no size limit');
+  assert.deepEqual([big.lengthIn, big.heightIn, big.box, big.limits], [38, 60, null, null]);
+  assert.deepEqual(big.over, { length: false, width: false, height: false });
+  assert.deepEqual(big.issues, []);
   // A pack limit with a fraction is shown as it is, so a size past it never reads as equal to it.
   const fine = { shortIn: 18.25, longIn: 24, heightIn: 29, rule: 'X2', softwareLimitsCount: false };
   const fineR = envelopeCheck(env([{ name: 'Arm', side: 'left', mechanicalMaxIn: 0.26 }]), FRAME, [], fine);

@@ -207,3 +207,31 @@ test('fs.writeText keeps the file permissions', { skip: process.platform === 'wi
   await F['fs.writeText'](f, 'new');
   assert.equal(fs.statSync(f).mode & 0o777, 0o755);
 });
+
+test('an edit saved from the editor keeps the bytes of a file that is not UTF-8, or is refused', async () => {
+  const f = path.join(dir, 'Arm.java');
+  // Windows-1252: ñ, é, a curly quote, and the euro sign; CRLF line ends.
+  const old = Buffer.from('// Ma\xf1ana: \xe9l\xe9vation \x93x\x94 \x80\r\ndouble kP = 0.5;\r\n', 'latin1');
+  fs.writeFileSync(f, old);
+  const text = await F['fs.readText'](f);
+  assert.equal(text, '// Mañana: élévation “x” €\r\ndouble kP = 0.5;\r\n');
+  await F['fs.writeText'](f, text.replace('0.5', '0.75').replace('élé', 'él'), true);
+  assert.equal(fs.readFileSync(f, 'latin1'), old.toString('latin1').replace('0.5', '0.75').replace('\xe9l\xe9', '\xe9l'));
+  const before = fs.readFileSync(f);
+  await assert.rejects(F['fs.writeText'](f, `${await F['fs.readText'](f)}// ²`, true), /^Error: Arm\.java is not saved as UTF-8, so Kinetic cannot add “²” to it safely\. In Android Studio, .*Convert/);
+  assert.deepEqual(fs.readFileSync(f), before, 'a refused save leaves the file alone');
+  assert.match(fs.readFileSync(path.join(APP, 'src/pages/editor/editorStore.ts'), 'utf8'), /native\.fs\.writeText\(path, .*, true\)/);
+});
+
+test('an edit saved from the editor: UTF-16 is refused, UTF-8 keeps its byte order mark, and a new file is UTF-8', async () => {
+  const f = path.join(dir, 'Wide.java');
+  const wide = Buffer.from('\ufeffclass A {}', 'utf16le');
+  fs.writeFileSync(f, wide);
+  await assert.rejects(F['fs.writeText'](f, `${await F['fs.readText'](f)} `, true), /Wide\.java is not saved as UTF-8/);
+  assert.deepEqual(fs.readFileSync(f), wide);
+  fs.writeFileSync(f, '\ufeff// é\r\n');
+  await F['fs.writeText'](f, `${await F['fs.readText'](f)}// ²\r\n`, true);
+  assert.equal(fs.readFileSync(f, 'utf8'), '\ufeff// é\r\n// ²\r\n');
+  await F['fs.writeText'](path.join(dir, 'New.java'), '// é', true);
+  assert.equal(fs.readFileSync(path.join(dir, 'New.java'), 'utf8'), '// é');
+});

@@ -36,7 +36,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: 'Esc', what: 'Clear the selection' },
   { keys: '?', what: 'Show this list' },
   { keys: 'Alt+drop', what: 'Drop a topic with the best-fitting widget (no menu)' },
-  { keys: 'Esc (Drive Station)', what: 'STOP the OpMode' },
+  { keys: 'Esc (every page)', what: 'STOP the OpMode' },
 ];
 
 /** The Dashboard's modifier shortcuts (the Ctrl rows of SHORTCUTS). */

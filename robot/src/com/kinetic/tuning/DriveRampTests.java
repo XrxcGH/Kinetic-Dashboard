@@ -4,7 +4,7 @@ package com.kinetic.tuning;
 import java.util.Map;
 
 /**
- * Quasistatic ramps (DRIVE-TUNING-SPEC §3.5): RAMP_FORWARD, RAMP_LATERAL (strafe LEFT: front left −, front right +,
+ * Quasistatic ramps: RAMP_FORWARD, RAMP_LATERAL (strafe LEFT: front left −, front right +,
  * back left +, back right −), and RAMP_ANGULAR (left side −, right side +). Every motor's power is
  * {@code min(rampRate × t, rampMax)} (defaults 0.1 per s and 0.9, RR's), capped by {@code limits.powerCap}. The
  * linear ramps stop at the lane's distance (default 72 in; a partial ramp is accepted) and refuse to keep going the

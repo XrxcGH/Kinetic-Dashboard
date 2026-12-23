@@ -55,10 +55,11 @@ import {
   widgetTopics,
 } from '../dashboard/widgetFactory';
 import { carryRoles } from '../dashboard/roleBind';
-import { autoTabMode } from '../dashboard/robotEvents';
-import { dashMenuContribution } from '../dashboard/dashMenus';
+import { autoTabMode, waitsForStart } from '../dashboard/robotEvents';
+import { dashMenuContribution, saveStateText } from '../dashboard/dashMenus';
 import { NewDefaultsOffer, openDefaultsAsNewLayout } from '../dashboard/NewDefaultsDialog';
 import { ProjectLayoutOffer } from '../dashboard/ProjectLayoutOffer';
+import { FirstRunCard } from '../dashboard/FirstRunCard';
 import { useDashShortcuts, type DashShortcutActions } from '../dashboard/useDashShortcuts';
 import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
@@ -67,6 +68,7 @@ import { askConfirm } from '../components/Modal';
 import { closePageToasts, dismissToast, notify, notifyError } from '../components/toast';
 import { openTextFile } from '../lib/files';
 import { shortcutLabel } from '../lib/platform';
+import { useFirstRunCard } from '../lib/firstRun';
 import { useNav } from '../lib/nav';
 import { plural } from '../lib/text';
 import { useUiScale } from '../lib/uiScale';
@@ -176,6 +178,7 @@ function DashTools(p: {
   selection?: ReactNode;
   locked: boolean;
   dirty: boolean;
+  saveFailed: boolean;
   autoSwitch: boolean;
   autoPaused: boolean;
   autoTitle: string;
@@ -188,7 +191,8 @@ function DashTools(p: {
   const lockIconOnly = level >= 1;
   const saveIconOnly = level >= 2;
   const autoLabel = level < 3;
-  const saveText = p.dirty ? 'Saving…' : 'Saved';
+  const saveText = saveStateText(p.dirty, p.saveFailed);
+  const notSaved = p.dirty && p.saveFailed;
   const autoRef = useRef<HTMLSpanElement>(null);
   const resume = () => {
     p.onResumeAuto();
@@ -243,11 +247,11 @@ function DashTools(p: {
       {/* Screen readers hear the save state from the page's own status line (DashboardPage), so this copy is hidden
           from them and, at level 2, has no text at all (a visually hidden word here would sit off-center in the row). */}
       <span
-        className="dash-save"
+        className={`dash-save${notSaved ? ' failed' : ''}`}
         aria-hidden
-        title={p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
+        title={notSaved ? 'Kinetic could not write your changes to disk. It keeps them on this laptop and tries again.' : p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
       >
-        {p.dirty ? <span className="spinner" /> : <DashIcon name="check" size={13} />}
+        {notSaved ? <DashIcon name="warning" size={13} /> : p.dirty ? <span className="spinner" /> : <DashIcon name="check" size={13} />}
         {!saveIconOnly && <span className="dash-save-text">{saveText}</span>}
       </span>
       <button
@@ -273,6 +277,7 @@ export default function DashboardPage() {
   const autoSwitch = useLayout((s) => s.autoSwitch);
   const pausedKey = useLayout((s) => s.autoSwitchPausedKey);
   const dirty = useLayout((s) => s.dirty);
+  const saveFailed = useLayout((s) => s.saveFailed);
   const canUndo = useLayout((s) => s.undoStack.length > 0);
   const canRedo = useLayout((s) => s.redoStack.length > 0);
   const hasClipboard = useLayout((s) => !!s.clipboard?.length);
@@ -299,9 +304,11 @@ export default function DashboardPage() {
   // exactly as it came from the robot or a file gets no tip until the user edits it, and a tip still on screen when such
   // a layout arrives goes away (and comes back after the first edit).  Checked after every layout change: the
   // origin is recorded right after the layout is applied.
+  // It waits while the setup card shows: one first-run hint at a time.
   const layoutNow = useLayout((s) => s.layout);
+  const settingUp = useFirstRunCard();
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || settingUp) return;
     const onScreen = !!tipShown && Date.now() - tipShown.at < DASH_TIP_MS;
     const unseen = readLS(DASH_TIP_KEY) !== '1';
     if (!onScreen && !(unseen && !locked)) return;
@@ -314,7 +321,7 @@ export default function DashboardPage() {
       return;
     }
     if (unseen && !locked) showGettingStartedTip();
-  }, [loaded, locked, layoutNow]);
+  }, [loaded, locked, layoutNow, settingUp]);
 
   // The Dashboard's tips stay on the Dashboard.  (Checked, because React's development mode also runs this cleanup once
   // while the page stays open.)
@@ -515,6 +522,7 @@ export default function DashboardPage() {
   const menus = dashMenuContribution({
     layoutName,
     dirty,
+    saveFailed,
     tab,
     layoutWidgets,
     selection,
@@ -562,11 +570,14 @@ export default function DashboardPage() {
 
   // ---------------------------------------------------------------------------------------- auto switch status
   const wantMode = useRobot(autoTabMode);
+  const inInit = useRobot(waitsForStart);
   const autoTarget = tabs.find((t) => t.mode === wantMode);
   const autoTitle = !autoSwitch
     ? 'Off: tabs change only when you pick one.'
     : pausedKey
       ? 'Paused: you picked a tab by hand. Tabs follow the robot again with Resume, or when the next OpMode starts or stops.'
+      : inInit
+        ? 'On: this tab stays open until the OpMode starts.'
       : wantMode == null
         ? 'On: this tab stays open until the robot reports its OpMode again.'
       : autoTarget
@@ -600,12 +611,12 @@ export default function DashboardPage() {
     <div className="dash">
       {/* The save state for screen readers at every tools level (the strip's own copy is visual only). */}
       <span className="sr-only" role="status">
-        {dirty ? 'Saving…' : 'Saved'}
+        {saveStateText(dirty, saveFailed)}
       </span>
       <div className="dash-body" style={panelShown ? ({ '--dash-panel-w': `${panelWidth}px` } as CSSProperties) : undefined}>
         <div className={`dash-canvas${locked ? ' locked' : ''}`}>
           <TabBar
-            toolsKey={`${locked}|${dirty}|${autoSwitch}|${autoPaused}|${panelShown}|${showSelection ? selection.length : 0}`}
+            toolsKey={`${locked}|${dirty}|${saveFailed}|${autoSwitch}|${autoPaused}|${panelShown}|${showSelection ? selection.length : 0}`}
             tools={
               <DashTools
                 selection={
@@ -621,6 +632,7 @@ export default function DashboardPage() {
                 }
                 locked={locked}
                 dirty={dirty}
+                saveFailed={saveFailed}
                 autoSwitch={autoSwitch}
                 autoPaused={autoPaused}
                 autoTitle={autoTitle}
@@ -631,6 +643,7 @@ export default function DashboardPage() {
               />
             }
           />
+          <FirstRunCard />
           <ProjectLayoutOffer />
           {tab ? (
             <div className="dash-grid-area" key={tab.id} id={DASH_GRID_PANEL_ID} role="tabpanel" aria-labelledby={dashTabId(tab.id)}>
@@ -679,7 +692,7 @@ export default function DashboardPage() {
         )}
       </div>
 
-      {/* The one-time "New default tabs" offer for a layout an older Kinetic made (DEFAULT-TABS-SPEC §8). */}
+      {/* The one-time "New default tabs" offer for a layout an older Kinetic made. */}
       <NewDefaultsOffer onReset={resetDefault} />
       {settingsFor && (
         <WidgetSettingsModal tabId={settingsFor.tabId} widgetId={settingsFor.id} onClose={() => setSettingsFor(null)} onCancel={cancelSettings} />

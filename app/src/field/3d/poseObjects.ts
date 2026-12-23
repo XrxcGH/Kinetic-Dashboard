@@ -1,4 +1,4 @@
-// Pose objects in the 3D field (ROBOT3D-SPEC §3, the robot row; item 8 plan S12): the robot at the main pose, the
+// Pose objects in the 3D field (the robot row): the robot at the main pose, the
 // vision, target, and start ghosts, and the trail.
 //
 // - Main pose: `robot/poseRank.ts` `mainPoseTopic` (the Field widget's rule). Vision ghost: `autoCompareTopic` (the
@@ -12,7 +12,7 @@
 //   "Target pose", "Start pose") and color, so a ghost is never told apart by color alone. The vision ghost fades and
 //   hides as the caller says (`ghostState`: pass the Field widget's rule from a page; `field/` never imports widgets).
 // - The robot itself is a `robotMesh.ts` `RobotMesh` (model or box) owned by `PoseObjects`.
-// - The 3D pose source (r3-posesrc, QB-G46 and G47): `poseRank.ts` `poseSource3d` may name another main pose and a
+// - The 3D pose source (r3-posesrc): `poseRank.ts` `poseSource3d` may name another main pose and a
 //   second pose (the ghost: G47's estimate when the truth is the main robot). The ghost is a dimmed copy of the robot
 //   shown (the imported model, else the box), so it reads as the same robot at another pose; the legend on the page
 //   says which is which. The copy shares the robot's geometry and holds its own see-through materials.

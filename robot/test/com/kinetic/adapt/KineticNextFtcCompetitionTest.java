@@ -24,7 +24,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Competition mode and {@code KineticNextFtc} (INTEROP-SPEC §4.8 and §8, item 10 S13, C12): {@code telemetry()} and
+ * Competition mode and {@code KineticNextFtc}: {@code telemetry()} and
  * {@code hook()} register nothing, a backend registered earlier drops every line at once, the hook runs no source, and
  * every entry point allocates nothing per call.
  */

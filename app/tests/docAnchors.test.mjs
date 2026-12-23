@@ -1,8 +1,8 @@
-// Help links from the app land on a guide and a heading (item 6 C7; plan .claude/handoff/plans/item6-copy.md §3 S2):
+// Help links from the app land on a guide and a heading (plan .claude/handoff/plans/item6-copy.md §3 S2):
 // every literal openDoc(page, anchor) in app/src (a string or a string constant) and every slotHelp `doc` entry names
 // a guide that exists in docs/ and, when it has an anchor, a heading (or an explicit <a id>) of that guide. Anchors use
 // the Help page's own slugify, read from app/src/pages/docs/markdown.ts, with its "-1", "-2" suffixes for repeats.
-// A docs lane that renames a heading changes its slug: it reports the rename and lane 6-fixups (6 S19) updates every
+// A docs lane that renames a heading changes its slug: it reports the rename and lane 6-fixups updates every
 // link; KNOWN_BROKEN below lists the links that were already broken when this test was written, for 6 S19 to fix.
 // Run: npm test
 import { test } from 'node:test';

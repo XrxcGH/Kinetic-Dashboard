@@ -1,4 +1,4 @@
-// The 3D Field page's Objects list (ROBOT3D-SPEC §3b "Object list UX"; item 8 plan S26): AdvantageScope-style objects
+// The 3D Field page's Objects list (ROBOT3D-SPEC §3b "Object list UX"): AdvantageScope-style objects
 // drawn on top of the built-in layers, each one a type from `objectTypes.ts` and a robot topic.
 //
 // - A zustand store with the list (type, topic, label, color, icon, shown, and a component set's robot), kept on this

@@ -1,4 +1,4 @@
-// Lower-bound path time (R22): the fastest a path could run on this robot.  Pure and test-importable.
+// Lower-bound path time: the fastest a path could run on this robot.  Pure and test-importable.
 //
 // The path keeps its shape, rotation, stops, start and end speeds, and its own acceleration limits (speeding up,
 // braking, sideways, and turn acceleration, per constraint zone).  Only speed is raised: the speed and turn-speed

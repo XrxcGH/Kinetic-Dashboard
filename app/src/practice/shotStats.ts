@@ -1,14 +1,14 @@
 /**
- * Shot statistics (PRACTICE-MATCH-SPEC §4.10, item 7b plan S9): `makeRates(shots, {binIn: 6, bandV: 0.5})` gives the
+ * Shot statistics: `makeRates(shots, {binIn: 6, bandV: 0.5})` gives the
  * overall make rate, rates per distance bin and per battery band, and counts per result word. Used by the shot log
- * (overall rate only), the analytics view (T25), the game value card (§4.13), and MECHANISM-TOOLS-SPEC T32 (the shot
+ * (overall rate only), the analytics view, the game value card, and MECHANISM-TOOLS-SPEC T32 (the shot
  * table's evidence column and "promote this bin to a row").
  *
  * Result ids resolve in the pack's vocabulary first, then in the generic one (score, high, low, and miss), so shots
  * stored before season packs keep counting. A hit from outside the launch area is still a hit (never a miss); it is also
  * counted in `penalized`.
  *
- * The analytics view (item 11 S27, PRACTICE-MATCH-SPEC T25) builds on `makeRates`: `rateGrid` crosses the distance bins
+ * The analytics view builds on `makeRates`: `rateGrid` crosses the distance bins
  * with the battery bands, `ratesByPiece` gives the same rates for each game piece (Queen Bee G6, the piece column filled
  * from the per-element launch count), and `shotAnalytics` returns all three in one call.
  *

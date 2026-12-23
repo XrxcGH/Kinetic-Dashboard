@@ -1,4 +1,4 @@
-// Mechanism goals in autos (MECHANISM-TOOLS-SPEC §4.11; item 10 plan S38): validation, the estimates against the
+// Mechanism goals in autos: validation, the estimates against the
 // simulator's plant physics, the provenance labels, the unreachable cases, and the Issues panel's goal rows.
 // Run: npm test.
 //

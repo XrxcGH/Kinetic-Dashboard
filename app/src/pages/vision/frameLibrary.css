@@ -1,4 +1,4 @@
-/* Frame library dialog (pages/vision/FrameLibrary.tsx, item 7c S33).  Two groups of ways to add frames side by side
+/* Frame library dialog (pages/vision/FrameLibrary.tsx).  Two groups of ways to add frames side by side
    (stacked when narrow), then the index (thumbnails in time order, scrolls) beside the selected frame (picture, facts,
    telemetry).  Text wraps instead of clipping; every state has an icon and words. */
 .vp-fl {

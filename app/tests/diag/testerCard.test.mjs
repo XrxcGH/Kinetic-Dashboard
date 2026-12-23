@@ -1,7 +1,7 @@
 // The Device tester card (DIAGNOSTICS plan T13, spec §4.5): the current limit (default from Settings, the low-limit hint,
 // Off only after a confirmation that names the risk), the fault banner bound to Tester/Fault with Clear (hwSet
 // clearFault), the Run buttons blocked with the reason while a fault shows, each motor's last-run statistics, nothing
-// sent in competition mode (R704), and the Settings "Device tester current limit (A)" row.  The page is bundled with
+// sent in competition mode, and the Settings "Device tester current limit (A)" row.  The page is bundled with
 // esbuild into a fresh OS temp folder and rendered with react-dom/server; a fake WebSocket stands in for the robot.
 // Nothing is written inside the repository.  Fixtures are generic device names; no team's names.
 // Run: npm test
@@ -103,7 +103,7 @@ before(async () => {
   await build({
     stdin: {
       contents: [
-        `export { DeviceTester } from ${src('src/pages/HardwarePage.tsx')};`,
+        `export { DeviceTester } from ${src('src/pages/hardware/DeviceTester.tsx')};`,
         `export { useRobot } from ${src('src/robot/store.ts')};`,
         `export { DIAG_SETTING_DEFAULTS } from ${src('src/robot/powerLimits.ts')};`,
         `export { useRunSession } from ${src('src/tuning/runSettings.ts')};`,
@@ -226,7 +226,7 @@ test('Current checks can be turned off only while the tester runs; the limit fie
 });
 
 test('Esc in the limit field restores it and still reaches the card-wide STOP ALL', () => {
-  const src = read('pages/HardwarePage.tsx');
+  const src = read('pages/hardware/TesterGuard.tsx');
   const field = src.slice(src.indexOf('className="input mono sp-limit-input"'), src.indexOf('className="sp-limit-unit"'));
   assert.match(field, /else if \(e\.key === 'Escape'\) setText\(String\(amps\)\);/);
   assert.doesNotMatch(field, /stopPropagation|stopImmediatePropagation/);
@@ -253,19 +253,20 @@ test('competition mode: the tester cannot start and nothing is sent', async () =
 // ------------------------------------------------------------------------------------------------ source wiring
 
 test('the limit is sent as hwSet currentLimit (0 when Off) and Clear as hwSet clearFault, through a checked request', () => {
-  const src = read('pages/HardwarePage.tsx');
-  assert.match(src, /type TesterProp = 'power' \| 'position' \| 'velocity' \| 'stop' \| 'currentLimit' \| 'clearFault';/);
-  assert.match(src, /request\(\{ t: 'hwSet', name: '\*', prop, value \}, 2000\)/);
+  const commands = read('pages/hardware/testerCommands.ts');
+  assert.match(commands, /type TesterProp = 'power' \| 'position' \| 'velocity' \| 'stop' \| 'currentLimit' \| 'clearFault';/);
+  assert.match(commands, /request\(\{ t: 'hwSet', name: '\*', prop, value \}, 2000\)/);
+  const src = read('pages/hardware/TesterGuard.tsx');
   assert.match(src, /requestSet\('Current limit', 'currentLimit', value, left > 0\)/, 'quiet while a retry is left');
   assert.match(src, /attempt\(2\);/, 'a refusal right at INIT is tried again before it shows as an error');
   assert.match(src, /const value = off \? 0 : amps;/);
   assert.match(src, /if \(!active \|\| !canSend \|\| !supported\)/, 'sent only while the tester runs, live, outside competition mode, to a robot with the guard');
   assert.match(src, /requestSet\('Clear', 'clearFault'\)/);
-  assert.match(src, /const canSend = connected && live && !competitionOff;/);
+  assert.match(read('pages/hardware/DeviceTester.tsx'), /const canSend = connected && live && !competitionOff;/);
 });
 
 test('Off needs a confirmation that names the risk; the limit range and the low-limit hint come from the spec', () => {
-  const src = read('pages/HardwarePage.tsx');
+  const src = read('pages/hardware/TesterGuard.tsx');
   const confirm = src.indexOf('await askConfirm({');
   assert.ok(confirm > 0 && confirm < src.indexOf('if (ok) setOff(true);'));
   assert.match(src, /title: 'Turn off the current limit\?'/);
@@ -286,5 +287,5 @@ test('Settings > Network > Robot health has the Device tester current limit with
 });
 
 test('the tester text is generic: no team numbers or names', () => {
-  for (const rel of ['pages/HardwarePage.tsx', 'pages/settings/NetworkTab.tsx']) assert.ok(!/\b38063\b/.test(read(rel)), rel);
+  for (const rel of ['pages/hardware/DeviceTester.tsx', 'pages/hardware/TesterGuard.tsx', 'pages/settings/NetworkTab.tsx']) assert.ok(!/\b38063\b/.test(read(rel)), rel);
 });

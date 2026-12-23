@@ -1,4 +1,4 @@
-// The Practice Match page's event list (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6): every change with its match time,
+// The Practice Match page's event list: every change with its match time,
 // period, achievement, change, and source (you, the robot, the simulator, or the shot log), newest first; Undo for the
 // last change (also Ctrl+Z, Command+Z on macOS, ignored while a text field has focus); a notes field; and Clear (with a
 // confirmation).  The clock's own marks (START offsets, a STOP Kinetic sent, hands-off checks) are listed with the

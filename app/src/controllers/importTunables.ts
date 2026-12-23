@@ -1,4 +1,4 @@
-// Suggested labels from tunables (CONTROLLERS-SPEC section 6.3): zero robot changes, for a team whose constants hold a
+// Suggested labels from tunables: zero robot changes, for a team whose constants hold a
 // gamepad-button enum (for example a field SHOOT_BUTTON = DPAD_UP in a constants class).  Every suggestion is an
 // unconfirmed guess (source tunable) until the user confirms or edits it.  Teams without such enums get none.
 // Pure: node --test loads it.

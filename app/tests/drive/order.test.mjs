@@ -1,4 +1,4 @@
-// Tests for src/tuning/drive/order.ts (DRIVE-TUNING-SPEC §3.4 test order and gating, §3.7 validation runs).
+// Tests for src/tuning/drive/order.ts (§3.7 validation runs).
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -56,6 +56,12 @@ test('Kinetic follower follows §3.4', () => {
   const o = testOrder({ profile: 'kinetic', drive: 'mecanum', localizer: 'pinpoint', usesImu: true });
   assert.deepEqual(kinds(o), ['IMU', 'DIRECTIONS', 'PUSH_FORWARD', 'PUSH_LATERAL', 'SPIN_OFFSETS', 'RAMP_FORWARD', 'FF_CHECK', 'VMAX', 'FEEDBACK', 'VALIDATE']);
   assert.equal(testOrder({ profile: 'kinetic', drive: 'mecanum', localizer: 'otos' })[0].test, 'DIRECTIONS', 'IMU only when used');
+  // Drive encoders have no pods: no Spin for offsets, and no later test waits for pod offsets.
+  for (const profile of ['kinetic', 'template']) {
+    const d = testOrder({ profile, drive: 'tank', localizer: 'driveEncoders', usesImu: true });
+    assert.deepEqual(kinds(d), ['IMU', 'DIRECTIONS', 'PUSH_FORWARD', 'RAMP_FORWARD', 'FF_CHECK', 'VMAX', 'FEEDBACK', 'VALIDATE']);
+    assert.ok(d.every((x) => !x.needs.includes('podOffsets')), profile);
+  }
 });
 
 test('Measure only: every test, any order, all ready', () => {

@@ -1,4 +1,4 @@
-// The robot model being aligned and saved on the 3D Field page (ROBOT3D-SPEC §1 "Output"; item 8 plan S16, C8): a
+// The robot model being aligned and saved on the 3D Field page (ROBOT3D-SPEC §1 "Output"): a
 // zustand store with the current model (its GLB bytes, its name, and its CAD cache key in the desktop app), its sidecar
 // robot3d.json (alignment, quality, the part list with hidden parts, and the points of interest), the align step's
 // choices, whether anything is not saved yet (`dirty`), and Save.
@@ -51,7 +51,7 @@ export const MODEL_APP_FOLDER = 'robot3d';
 /** Where the desktop import exports the model it shows (importClient.ts PREVIEW_FOLDER and PREVIEW_GLB). */
 export const MODEL_PREVIEW_FOLDER = 'cad-preview';
 export const MODEL_PREVIEW_GLB = 'preview.glb';
-/** The GLB size above which the align step warns (C8; shared/cad/glbWrite.ts GLB_WARN_BYTES). */
+/** The GLB size above which the align step warns (shared/cad/glbWrite.ts GLB_WARN_BYTES). */
 export const MODEL_WARN_BYTES = 5 * 1024 * 1024;
 /** "Hide parts smaller than" starts at this size (inches). */
 export const TINY_PART_DEFAULT_IN = 1;

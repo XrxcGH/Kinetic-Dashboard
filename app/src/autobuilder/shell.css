@@ -878,7 +878,7 @@
 .ab-tl-range:focus-visible::-webkit-slider-thumb {
   box-shadow: var(--focus-ring);
 }
-/* The curvature strip of a path (R23, CurvatureStrip.tsx): sideways acceleration as a line, curvature as a soft area
+/* The curvature strip of a path (CurvatureStrip.tsx): sideways acceleration as a line, curvature as a soft area
    behind it, the sideways limit dashed, and a warning sign at each sudden join (its words are in the head). */
 .ab-curv {
   display: flex;
@@ -1201,6 +1201,19 @@
   margin: 0;
   color: var(--text-2);
   font-size: 13px;
+}
+.ab-sendcheck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.ab-sendcheck strong {
+  color: var(--text);
+}
+.ab-sendcheck-list {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
 }
 .ab-conflict-loading {
   color: var(--muted);

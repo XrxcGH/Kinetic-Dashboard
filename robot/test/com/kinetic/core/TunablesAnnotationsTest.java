@@ -30,7 +30,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@code Kinetic.tunablesFromAnnotations} (INTEROP-SPEC §4.5, item 10 S7): only classes with FTC Dashboard's
+ * {@code Kinetic.tunablesFromAnnotations}: only classes with FTC Dashboard's
  * {@code @Config} (matched by full name; the synthetic {@code fakes.dash.Config} stands in through the test seam) are
  * registered, with source {@code ftcDashboard}; {@code @Disabled} classes, other annotations named {@code Config}, and
  * Panels-style {@code @Configurable} classes are not; a field reached twice registers once; and the one search runs on

@@ -1,4 +1,4 @@
-// TimeChart's optional overlays (DIAGNOSTICS plan P9, T8; src/widgets/basic/TimeChart.tsx): with no guides and no
+// TimeChart's optional overlays (DIAGNOSTICS plan P9; src/widgets/basic/TimeChart.tsx): with no guides and no
 // xMarks a chart draws exactly what it drew before (the same canvas calls as with empty lists, and no overlay calls);
 // guides draw dashed lines with labels at the right end, widen the y range only when asked, and drop a colliding
 // label instead of overlapping it; xMarks draw ticks and shaded spans in robot seconds (an open span runs to the right

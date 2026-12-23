@@ -1,4 +1,4 @@
-// The gamepad remote (SOLO-TESTING-SPEC §2.7): LB and RB together on the robot's gamepad 1 or 2 start the test the person
+// The gamepad remote: LB and RB together on the robot's gamepad 1 or 2 start the test the person
 // last picked at the laptop (the chord target), and X (or LB+RB again) stops a running test.  It reads the robot's real
 // gamepads through the existing gamepad monitor (hello.features.gamepadMonitor; controllers/robotInput.ts), so it works
 // with the released library.  Latency is about 100 to 200 ms: it is an extra stop, never the main guard.
@@ -118,7 +118,7 @@ export interface ChordTarget {
 }
 
 /**
- * Why a chord may not start a test (§2.7), or null to hand it to the chord target (which then checks its own
+ * Why a chord may not start a test, or null to hand it to the chord target (which then checks its own
  * acknowledgment, Practice stop, the start gate, and focus again).
  */
 export function chordStartRefusal(f: { virtual: boolean; target: ChordTarget | null; focusOk: boolean; real?: boolean }): string | null {

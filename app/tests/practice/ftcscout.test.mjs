@@ -1,4 +1,4 @@
-// FTCScout import tests (item 11 S23, PRACTICE-MATCH-SPEC §4.15, T20b): requests and mapping through the season pack's
+// FTCScout import tests: requests and mapping through the season pack's
 // importMap.ftcScout and seasonIds.ftcScout, on hand-made responses shaped like FTCScout's documented REST and GraphQL
 // schemas (synthetic team numbers and values; nothing copied from FTCScout).  Covers GraphQL `errors` arriving with
 // ok: true, missing and odd fields ("Not available"), an unknown season, QuickStats `eg` never read, offline and failed

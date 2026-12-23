@@ -1,4 +1,4 @@
-// Drive Tuning follow-ups (DRIVE-TUNING-SPEC §3.5, §3.6; S2W7 drive lane): the lengths the robot turns wheel or pod
+// Drive Tuning follow-ups (S2W7 drive lane): the lengths the robot turns wheel or pod
 // travel into a heading with when the IMU cannot be read (setupModel.headingLengths, baseParams, FtcDriveIO odometry),
 // the validation run's turn geometry for profiles whose track width means something else (confirmModel), RAMP_FORWARD
 // leaving out the points before the robot moved (Kinetic follower, Pedro, Measure only; Road Runner keeps them as its
@@ -7,7 +7,9 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeRun, column, standstillLimit, standstillMask } from '../../src/pages/drivetuning/analyze.ts';
+import { column } from '../../src/pages/drivetuning/analysisHelpers.ts';
+import { standstillLimit, standstillMask } from '../../src/pages/drivetuning/analyzeRamp.ts';
+import { analyzeRun } from '../../src/pages/drivetuning/analyze.ts';
 import { validationTurnGeometry, KINETIC_DEFAULT_WHEELBASE_IN } from '../../src/pages/drivetuning/confirmModel.ts';
 import { baseParams, blankSetup, headingLengths, localizerKnowns } from '../../src/pages/drivetuning/setupModel.ts';
 import { driveIndex, loadDriveFixture, relErr } from './driveFixtures.mjs';

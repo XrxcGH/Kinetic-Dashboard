@@ -14,7 +14,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * KineticCore's hwSet pass-through (DIAGNOSTICS-SPEC §3.4, plan item 6b T12): what the core checks before the Device
+ * KineticCore's hwSet pass-through: what the core checks before the Device
  * Tester's {@link HwSetHandler} sees a command (competition mode, the tester OpMode, prop, name, and value), the new
  * {@code currentLimit} and {@code clearFault} props, and that the handler's own validation errors reach the app as they
  * are. Runs through {@link CoreTestAccess#hwSet} with a fake handler; no server.
@@ -129,7 +129,7 @@ public class HwSetPassThroughTest {
 
     @Test
     public void theCheckAndServoPropsPassThroughWithANameAndAValue() {
-        // MECHANISM-TOOLS-SPEC §4.8 (T28): the core checks only the name and the value; the tester validates the rest
+        // the core checks only the name and the value; the tester validates the rest
         String[] props = {"signCheck", "servoMin", "servoMax", "pwmLow", "pwmHigh", "pwmEnable"};
         for (String p : props) {
             assertEquals("hwSet needs a device name", refusal("t", "hwSet", "prop", p, "value", 1));

@@ -1,5 +1,5 @@
 // Layout files and the robot's copy: start a new layout, save a copy as a JSON file, open one, open the robot
-// project's own layout (item 9 S17b), and download or upload the layout stored on the robot (GET /api/layout,
+// project's own layout, and download or upload the layout stored on the robot (GET /api/layout,
 // {t:'layoutPut'}).
 import type { DashboardLayout } from './types';
 import { exportLayoutJson, listLayouts, newLayout, parseLayoutJson, replaceLayout, useLayout, validateLayout } from './layoutStore';

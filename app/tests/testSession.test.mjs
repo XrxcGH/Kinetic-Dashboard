@@ -1,4 +1,4 @@
-// Unit tests for the tuning-test client core (app/src/robot/testSessionCore.ts; item 7 plan P5, S8a): heartbeat cadence
+// Unit tests for the tuning-test client core (app/src/robot/testSessionCore.ts): heartbeat cadence
 // and the held flag, hold-to-run release stops, STOP always sent, sample chunk reassembly with testAck and testResend
 // (and "samples lost"), apply and read bookkeeping, rebuild refusal, the fault latch mirror with Clear, competition mode
 // blocking every command, and the key map (Esc stops, Space is not mapped).  A fake transport records what would go to
@@ -474,6 +474,19 @@ test('done keeps the result and values; reset goes back to idle', async () => {
   assert.equal(s.getState().result, null);
 });
 
+test('a finished test leaves no question of the robot on screen: the last prompt goes with the run', async () => {
+  const prompt = 'press A to keep the result, X to run again, or B to discard it';
+  for (const end of [progress('done'), result(true, { values: {} })]) {
+    const { s } = setup();
+    await s.start(SPEC);
+    s.handleMessage(progress('running', { message: prompt }));
+    assert.equal(testStatusText(s.getState()).detail, prompt);
+    s.handleMessage(end);
+    assert.equal(testStatusText(s.getState()).word, 'Finished');
+    assert.equal(testStatusText(s.getState()).detail, '');
+  }
+});
+
 // ------------------------------------------------------------------------------------------------ apply, read, rebuild
 
 test('apply: resolves with the robot\'s testResult apply answer and records it', async () => {
@@ -545,7 +558,7 @@ test('subscribe sees every change; dispose stops all timers', async () => {
   assert.equal(clock.pending(), 0);
 });
 
-// ------------------------------------------------------------------------------------------------ latched runs (SOLO-TESTING-SPEC §2.4, §3)
+// ------------------------------------------------------------------------------------------------ latched runs
 
 test('latch: held stays true until the end; setHeld(false) and release() do nothing while latched', async () => {
   const { clock, tr, s } = setup();

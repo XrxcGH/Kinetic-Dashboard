@@ -1,4 +1,4 @@
-// Text checks of the Mechanisms page shell (item 7a plan A3b; MECHANISM-TOOLS-SPEC §4.1, §3.8): its navigation entry right
+// Text checks of the Mechanisms page shell: its navigation entry right
 // after Tunables, its nav icon, the Test Day links, the UI audit's scenario, the one project writer (the Auto Builder's
 // editProject and io.ts save), and the GainEditor sources.  No TSX imports (node runs .ts only).
 // Run: npm test
@@ -170,4 +170,12 @@ test('1.9.13: the project bar offers no Save while there is nothing to save, and
   assert.match(page, /title=\{nothing \? 'Nothing to save yet: add a mechanism first'/);
   assert.match(page, /Mechanisms are saved in kinetic\.project\.json with your autos\./);
   assert.match(page, /onClick=\{\(\) => navigate\('autobuilder'\)\}/);
+});
+
+test('the hand calibration steps are a numbered list, with a rule of their own', () => {
+  const css = read('pages/mechanisms/mechanisms.css');
+  const rules = [...css.matchAll(/^\.mx-steps \{([^}]*)\}/gm)].map((m) => m[1]);
+  assert.equal(rules.length, 1, 'one rule for the class');
+  assert.match(rules[0], /list-style: decimal;/);
+  assert.match(read('pages/MechanismsPage.tsx'), /<ol className="mx-steps-row"/, 'the setup steps row has its own class');
 });

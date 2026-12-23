@@ -20,7 +20,7 @@ export function formatNumber(n: number, precision?: number): string {
 }
 
 /**
- * Decimal places for a chart legend's live value by its units (audit L43, Q7d), so a legend matches the readouts and
+ * Decimal places for a chart legend's live value by its units (audit L43), so a legend matches the readouts and
  * does not change width with magnitude: counts, ticks/s, and rpm get 0; deg, in, ms, and % get 1; V, A, and s get 2.
  * Other or no units: undefined (formatNumber's automatic decimals).
  */

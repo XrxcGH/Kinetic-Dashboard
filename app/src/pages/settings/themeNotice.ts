@@ -1,4 +1,4 @@
-// The sentences of the Settings Theme card (THEME-SPEC sections 4.3 and 4.4): the adjusted-for-contrast notice of a
+// The sentences of the Settings Theme card: the adjusted-for-contrast notice of a
 // custom theme, and the status look-alike note.  Pure (no React, no DOM), so a node test checks the wording.
 import { parseHex, toOklch, type Rgb } from '../../../shared/colorMath.ts';
 
@@ -75,7 +75,7 @@ export function lookalikeNotes(mode: NoticeMode, lookalike: readonly Lookalike[]
   return (['go', 'stop', 'warn'] as const).filter((s) => lookalike.includes(s)).map((s) => lookalikeSentence(mode, s));
 }
 
-/** The gallery card's accessible name (THEME-SPEC 4.2). */
+/** The gallery card's accessible name. */
 export function presetCardName(p: { id: string; name: string; primaryName: string; accentName: string }): string {
   const name = p.id === 'iris' ? `${p.name}, the default` : p.name;
   return `${name}: ${p.primaryName} primary and ${p.accentName} accent`;

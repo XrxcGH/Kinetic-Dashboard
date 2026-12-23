@@ -1,4 +1,4 @@
-// Custom season editor tests (item 11 S25, PRACTICE-MATCH-SPEC T22): edit a copy of the shipped BIOBUZZ pack, change a
+// Custom season editor tests: edit a copy of the shipped BIOBUZZ pack, change a
 // ranking point threshold, validation errors carry their paths (and land on the editor's fields), and the shipped pack
 // is untouched (the file on disk, the store's shipped entry, and the source object).  Paths, the copy id, and the
 // threshold values are pinned.  src/lib/season.ts is loaded as it is through ./seasonHooks.mjs (browser fallback:

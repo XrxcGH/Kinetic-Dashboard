@@ -9,7 +9,7 @@
    gray.  Moss green = go / OK, Ember red = stop / fail, Gold = warning.  No pure black, no pure white, no tech
    blue.  Text: American English, Oxford comma, no exclamation points.
 
-   THEMES (THEME-SPEC): the values below are the default theme, Iris (primary and accent #6b4a94), in each MODE (dark
+   THEMES: the values below are the default theme, Iris (primary and accent #6b4a94), in each MODE (dark
    and light).  Graphite (preset id 'graphite') is not derived: its blocks below (:root[data-theme-colors='graphite'])
    are the Groundwork product tokens (Specs/GROUNDWORK-PRODUCT-UI-GUIDE.md section 1): neutral Graphite and Paper
    surfaces, Iris Deep chrome, flat cards, and no glow; lib/themeTokens.ts GRAPHITE_TOKENS is a copy (a test compares).
@@ -170,7 +170,7 @@
   --tab-active-text: #2a1b45;
   --tab-chip-bg: rgba(10, 6, 18, 0.28);
 
-  /* Title bar (TITLEBAR-SPEC 3.1): copies of TITLEBAR_COLORS.dark in shared/titlebar.ts. */
+  /* Title bar: copies of TITLEBAR_COLORS.dark in shared/titlebar.ts. */
   --titlebar-bg: #0d0914;
   --titlebar-text: #f5f1fb;
   --titlebar-muted: #d2c8e4;
@@ -259,7 +259,7 @@
   --tab-active-text: #4e356e;
   --tab-chip-bg: rgba(10, 6, 18, 0.28);
 
-  /* Title bar (TITLEBAR-SPEC 3.1): copies of TITLEBAR_COLORS.light in shared/titlebar.ts. */
+  /* Title bar: copies of TITLEBAR_COLORS.light in shared/titlebar.ts. */
   --titlebar-bg: #e7def3;
   --titlebar-text: #1e1530;
   --titlebar-muted: #3d3154;
@@ -358,7 +358,7 @@
   --tab-active-text: #4e356e;
   --tab-chip-bg: rgba(10, 12, 14, 0.28);
 
-  /* Title bar (TITLEBAR-SPEC 3.1) */
+  /* Title bar */
   --titlebar-bg: #111418;
   --titlebar-text: #f7f4ef;
   --titlebar-muted: #d6d1c8;
@@ -433,7 +433,7 @@
   --tab-active-text: #4e356e;
   --tab-chip-bg: rgba(10, 12, 14, 0.28);
 
-  /* Title bar (TITLEBAR-SPEC 3.1) */
+  /* Title bar */
   --titlebar-bg: #eae5dc;
   --titlebar-text: #1c2126;
   --titlebar-muted: #3a4047;
@@ -542,7 +542,7 @@
   --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
   --focus-ring-head: inset 0 0 0 2px var(--card-head-text);
 
-  /* Controls placed ON the tab strip (the Dashboard's tools slot, TITLEBAR-SPEC 4.3).  They reuse the tab tokens, so
+  /* Controls placed ON the tab strip (the Dashboard's tools slot).  They reuse the tab tokens, so
      they follow a team-derived strip.  Text and icons: -text; borders, the off switch track, and icons that are not
      text: -line; hover fill: -hover; a switch that is on and a pressed button: -on with -on-thumb (or -on-text) on it;
      the amber "paused" icon (never the only cue): -warn; the focus ring color (after a 2 px gap of the strip): -ring.

@@ -1,4 +1,4 @@
-// The 3D Field page's view (ROBOT3D-SPEC §3, §3b; item 8 plan S14, C11, C12, C14). Loaded on demand by
+// The 3D Field page's view (§3b). Loaded on demand by
 // Field3dPage.tsx (three.js stays out of the app's first chunk).
 //
 // - The scene: `field/3d/renderer.ts` (WebGL2, renders on demand), the field of the app's Field preset
@@ -10,16 +10,16 @@
 //   `poseColorsFrom(palette())`) and follow a theme change (`useStyleVersion`).
 // - The store binding is `field/3d/useScene.ts` (live or replay); the frame callback refreshes the layers only when the
 //   store changed. With no pose yet, the robot is shown at the field center and its label says so.
-// - Labels are DOM chips over the canvas (`field/3d/labels.ts`: projection, the fieldView.ts Placer, readableInk),
+// - Labels are DOM chips over the canvas (`field/3d/labels.ts`: projection, the placer.ts Placer, readableInk),
 //   written only when they change, and hidden behind the camera.
 // - The camera is `cameraControls.ts`; the toolbar is ViewToolbar.tsx; the side panels are panels.ts's registry after
 //   the Robot model card. Saved views, the layer switches, and the robot choice are kept on this computer.
-// - The official field CAD (item 8 S29): when the user imported it on this computer and turned it on for the preset,
+// - The official field CAD: when the user imported it on this computer and turned it on for the preset,
 //   `field/3d/officialFieldMesh.ts` hands the scene its GLB, drawn by the Field layer in place of the field meshes;
 //   when it is off or fails to load, the field meshes come back (the dialog says why).
 // - Everything is freed on unmount: the controls, the layers, the meshes, the renderer and its context.
 // - While the UI audit runs, auditStates.ts gets this step's states and a frame sampler.
-// - Points of interest (item 8 S18, amendment W17-e): the reserved 'pois' layer draws them (`field/3d/poiObjects.ts`:
+// - Points of interest (amendment W17-e): the reserved 'pois' layer draws them (`field/3d/poiObjects.ts`:
 //   markers by type, rays, camera view cones, DOM labels) from `usePoiStore` while the store holds the POIs of the robot
 //   shown, else from the model's robot3d.json; the page's scene seeds the store with those (the panel's edits then show
 //   at once, and the Robot camera view and the shot arc read the same list). While the panel's "Place on the model" is on,
@@ -49,7 +49,8 @@ import { transformPoint } from '../../field/3d/sceneFrame';
 import { SceneBinding, useScene, type Field3dCtx, type SceneSettings, type SceneStatus } from '../../field/3d/useScene';
 import { parseSavedViews, savedViewsToJson, VIEW_PRESETS, type DriverStationChoice, type SavedView, type ViewKind } from '../../field/3d/views';
 import type { FieldFrame } from '../../field/3d/sceneFrame';
-import { Placer, readableInk } from '../../field/fieldView';
+import { readableInk } from '../../field/fieldInk';
+import { Placer } from '../../field/placer';
 import { DEFAULT_FIELD_PRESET } from '../../field/presets';
 import { requestFieldProject, useFieldProject, type FieldProject } from '../../field/projectInfo';
 import { routeColors } from '../../field/routeDraw';
@@ -198,7 +199,7 @@ export class Field3dScene {
   private readonly resizeObs: ResizeObserver | null;
   private readonly offFrame: () => void;
   private disposed = false;
-  // --- points of interest (8 S18, W17-e) ---
+  // --- points of interest (W17-e) ---
   /** The page's scene: it seeds usePoiStore with the model's POIs and places points on the model. */
   private readonly page: boolean;
   /** The POIs of the robot's robot3d.json, and which model they belong to (poiStore's key). */
@@ -254,7 +255,7 @@ export class Field3dScene {
         colors: () => this.poiColors,
       }),
     );
-    // Labels are DOM chips (C14): the layer draws nothing in WebGL; its switch shows or hides the chips.
+    // Labels are DOM chips: the layer draws nothing in WebGL; its switch shows or hides the chips.
     this.registry.register('labels', { build: () => Object.assign(new Group(), { name: 'field3d.labels' }) });
     renderer.scene.add(this.registry.root);
     this.officialBinding = bindOfficialField({
@@ -602,7 +603,7 @@ export class Field3dScene {
     writeLabels(this.labelsEl, placed);
   }
 
-  // --- points of interest (8 S18, W17-e) -------------------------------------------------------------------------
+  // --- points of interest (W17-e) -------------------------------------------------------------------------
 
   /** The POIs drawn: the store's while it holds this robot's (the panel edits them), else the robot3d.json ones. */
   private currentPois(): readonly Poi[] {
@@ -1106,12 +1107,10 @@ export default function Field3dView() {
   // only, outside the layer registry, updated with the live or replayed values, and freed with the view
   useObjectsInScene(scene, viewRef);
   // --- end r3-objects ---
-  // --- r3-comp --- (item 8 S24): the robot model's components move with their robot values in this page's scene
+  // The robot model's components move with their robot values in this page's scene
   useComponentsInScene(scene);
-  // --- end r3-comp ---
-  // --- r3-measure --- (item 8 S19): the Measure panel's dimension line and manual pose in this page's scene
+  // The Measure panel's dimension line and manual pose in this page's scene
   useMeasureInScene(scene, viewRef);
-  // --- end r3-measure ---
 
   useEffect(() => {
     if (!scene) return;

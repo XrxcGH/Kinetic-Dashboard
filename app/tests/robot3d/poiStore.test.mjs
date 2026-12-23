@@ -1,9 +1,9 @@
-// The 3D Field page's points of interest (item 8 plan S17): app/src/field/3d/poiStore.ts. Add, edit, delete, undo,
-// updatePoi (for the camera-pose helper, VISION V21), the checks that refuse a bad value, the localStorage round trip
+// The 3D Field page's points of interest: app/src/field/3d/poiStore.ts. Add, edit, delete, undo,
+// updatePoi (for the camera-pose helper), the checks that refuse a bad value, the localStorage round trip
 // per robot model, the robot3d.json export read back by shared/robot3d.ts's parser with the same POIs (and in the shape
 // of robot/test/fixtures/robot3d/robot3d.json, which KineticRobot's tests read), the export paths against
-// KineticRobot.java's constants, and the label ink in the light and dark themes with the real field/fieldView.ts
-// readableInk (taken from the file's text, since fieldView.ts cannot load in node; the labels.test.mjs way). Also the
+// KineticRobot.java's constants, and the label ink in the light and dark themes with the real field/fieldInk.ts
+// readableInk. Also the
 // POI audit states (auditStates.ts, run with its types stripped) and the one registry line in panels.ts.
 // Run: npm test
 import { test, beforeEach } from 'node:test';
@@ -14,6 +14,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { contrast, parseHex } from '../../shared/colorMath.ts';
 import { LIMELIGHT_3A, POI_TYPES, parseRobot3d } from '../../shared/robot3d.ts';
+import { readableInk } from '../../src/field/fieldInk.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const APP = join(here, '..', '..');
@@ -287,15 +288,6 @@ test('the export paths match KineticRobot.java (ASSET_PATH, STORAGE_SUBDIR, FILE
 
 // ------------------------------------------------------------------------------------------------ label ink
 
-const VIEW = read('src/field/fieldView.ts');
-function loadReadableInk() {
-  const a = VIEW.indexOf('export function rgbOf(');
-  const b = VIEW.indexOf('// ----', a);
-  assert.ok(a >= 0 && b > a, 'fieldView.ts has rgbOf and readableInk');
-  const js = stripTypeScriptTypes(VIEW.slice(a, b)).replace(/^export /gm, '');
-  return new Function(`${js}\nreturn readableInk;`)();
-}
-
 test('the label themes are brand.css --panel and --text', () => {
   const css = read('src/styles/brand.css');
   const block = (sel) => {
@@ -310,7 +302,6 @@ test('the label themes are brand.css --panel and --text', () => {
 });
 
 test('label ink: readable (4.5:1) on the panel in both themes, for every palette color and the extremes', () => {
-  const readableInk = loadReadableInk();
   const colors = [...S.POI_PALETTE.map((c) => c.hex), '#ffffff', '#000000', '#777777', '#ffff00', '#00ffff', '#1d4ed8'];
   for (const c of colors) {
     const inks = S.poiLabelInks(c, readableInk);

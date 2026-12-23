@@ -1,6 +1,6 @@
-// The Mechanisms card (DEFAULT-TABS-SPEC §6.5): one dial per mechanism the robot sends (role measured or setpoint, by
+// The Mechanisms card: one dial per mechanism the robot sends (role measured or setpoint, by
 // meta.group, then the older Shooter/... names), with the measured value, a notch at the setpoint, and the status the
-// Mechanism view card shows (mechanismView.ts mechStatus: "✓ At target", "… Moving", "– Idle", or "⏸ No new values for
+// Mechanism view card shows (mechanismView.ts mechStatus: "✓ At target", "… Moving", "– Off", "– Idle", or "⏸ No new values for
 // 12 s"), on the range it uses (groupRange: meta.min and meta.max, else the soft limits in meta.mech).  As many dials as
 // fit at about 150 px each; a pager for the rest.  Also the growing nice range that the Robot speed card
 // (DriveWidgets.tsx) shares.
@@ -149,7 +149,7 @@ export function dialRange(m: Pick<MechanismTopics, 'range'>, prev: GrowingRange 
 }
 
 /**
- * A dial's status, the same one the Mechanism view card shows (mechStatus): "At target", "Moving", "Idle", or "No new
+ * A dial's status, the same one the Mechanism view card shows (mechStatus): "At target", "Moving", "Off", "Idle", or "No new
  * values for 12 s"; null when there is nothing to say.  `seen` is the range the values have grown (mechanismView.ts
  * growRange, as that card keeps it: a wheel under 2% of it is stopped); `ageS` the seconds since any of its topics
  * changed (null: not known, as in a replay).

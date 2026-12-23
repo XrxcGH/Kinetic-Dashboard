@@ -1,4 +1,4 @@
-// One-person timed tools (SOLO-TESTING-SPEC §4.7 to §4.9): the Vision accuracy test's "Record in 5 s" and its steady-pose
+// One-person timed tools: the Vision accuracy test's "Record in 5 s" and its steady-pose
 // record rule, the 4 default marks in floor words, the Color tuner's "Freeze in 3 s", the OpMode runner's "Start in 5 s"
 // (offered only with `countdownSec`, the STOP at 0 forced on, every run view stop sends OpMode STOP, nothing sent
 // before 0), the shot session's Distances list and Made and Missed, and the Vision Tools card at the top of the page.
@@ -268,27 +268,27 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   const stop = src.slice(src.indexOf('const stopTimed = '), src.indexOf('// Every stop input'));
   assert.match(stop, /sendTimedStop\(\);/, 'a stop sends OpMode STOP');
   assert.doesNotMatch(stop, /t\.stopReason\) return;/, 'every later stop input sends it again (only the first reason is kept)');
-  const send = src.slice(src.indexOf('const sendTimedStop = '), src.indexOf('const sendTimedStop = ') + 400);
-  assert.match(send, /void act\('stop'\)\.then\(\(ok\) => \{/);
+  const send = src.slice(src.indexOf('const sendTimedStop = '), src.indexOf('const sendTimedStop = ') + 700);
+  assert.match(send, /void act\('stop', undefined, auto && t \? \{ name: t\.name, ts: t\.ts \} : undefined\)\.then\(\(ok\) => \{/, 'only a STOP nobody pressed names its run');
   assert.match(send, /setStopFailed\(!ok\)/, 'an unconfirmed STOP is shown');
   assert.equal(OPM.OPMODE_STOP_FAILED, 'The robot did not confirm STOP. Use STOP on the Driver Hub.');
   // a lost connection never reads as "Stopped", and STOP is sent again on reconnect while that OpMode runs
   assert.match(src, /if \(live && !connected\) \{\s*\/\/[^\n]*\n\s*oweStop\(t\.name, t\.ts \?\? null, false\);\s*endTimed\('fault', OPMODE_CONNECTION_LOST\);/);
   // a failed START response sends STOP unless the run already counts as running
-  assert.match(src, /if \(ok \|\| timedRef\.current\?\.phase !== 'starting'\) return;\s*void act\('stop'\);\s*oweStop\(name, null, true\);\s*endTimed\('fault', OPMODE_START_FAILED\);/);
+  assert.match(src, /if \(ok \|\| timedRef\.current\?\.phase !== 'starting'\) return;\s*void act\('stop', undefined, \{ name \}\);\s*oweStop\(name, null, true\);\s*endTimed\('fault', OPMODE_START_FAILED\);/);
   // a backup to the robot clock
   assert.match(src, /\(countdownSec \+ TIMED_BACKUP_S\) \* 1000/);
   // a canceled countdown plays no second cue, and the reason stays under the runner after the view closes
   assert.match(src, /if \(end !== 'cancelled'\) playCue\(/);
   assert.match(src, /\{lastEnd && !timed && \(/);
   assert.match(src, /onInputAfterFire: \(i\) => stopTimed\(opModeStopReason\(i\)\)/, 'a stop pressed at 0 is not lost');
-  assert.match(src, /if \(!stopInFlight\.current\) void sendStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: tests/solo/stopTimedRuns.test.mjs)');
+  assert.match(src, /if \(stopInFlight\.current !== 'any'\) void sendStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: tests/solo/stopTimedRuns.test.mjs)');
   assert.match(src, /legend="opmode"/);
   // In the runner, START goes out from two places only: the START button and the countdown's onFire
   const runner = src.slice(src.indexOf('export function OpModeRunner('), src.indexOf('export function OpModeQuick('));
-  assert.equal((runner.match(/act\('start'\)/g) ?? []).length, 2);
+  assert.equal((runner.match(/act\('start', (sel|name)\)/g) ?? []).length, 2);
   const fire = src.slice(src.indexOf('onFire: () => {', src.indexOf('seconds: TIMED_START_S')));
-  assert.ok(fire.indexOf("act('start')") > 0 && fire.indexOf("act('start')") < 400, 'START is sent in onFire, at 0');
+  assert.ok(fire.indexOf("act('start', name)") > 0 && fire.indexOf("act('start', name)") < 400, 'START is sent in onFire, at 0');
 });
 
 // ------------------------------------------------------------------------------------------------ Shooter: shot session

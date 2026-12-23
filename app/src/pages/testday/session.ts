@@ -88,7 +88,7 @@ export function appendCapture(file: string, itemId: string, text: string, at: st
   }
 }
 
-/** The first line of the capture Accept saves (DIAGNOSTICS-SPEC §4.8). */
+/** The first line of the capture Accept saves. */
 export const SUGGESTION_CAPTURE_TITLE = 'Kinetic suggestion';
 
 /** The capture Accept saves: "Kinetic suggestion: Pass" (or Fail), then the checks' evidence lines. */
@@ -98,7 +98,7 @@ export function suggestionCaptureText(status: 'pass' | 'fail', evidence: string)
 }
 
 /**
- * Accepts a Test Day suggestion (DIAGNOSTICS-SPEC §4.8; only ever after a click, Q6): sets the step's status in the
+ * Accepts a Test Day suggestion (only ever after a click): sets the step's status in the
  * saved session (with its done time) and adds the evidence through appendCapture, under the title "Kinetic
  * suggestion".  `file` and `title` are appendCapture's.  Returns false when the browser storage could not be written
  * (the page then keeps the result in its open session only).

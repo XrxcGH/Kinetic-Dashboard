@@ -1,9 +1,9 @@
-// The Vision page (VISION-TOOLS-SPEC §4.5; item 7c plan S13): an optional page, listed when the robot has a camera or
+// The Vision page: an optional page, listed when the robot has a camera or
 // vision topics (pages/vision/visionSources.ts).  Its cards are panelKit panels in one column below 1280 px and two
 // above (vision.css).  The card list is the CARDS array: each later card adds one import and one line there.  The
 // Tools card lists pages/vision/tools.ts and hides while that list is empty.  It sits at the top of the page, across
-// both columns, so the tools a person runs alone (Accuracy test, Color tuner) are in the first screen
-// (SOLO-TESTING-SPEC §4.7).  With no card for this robot, the page shows its state panel (not connected, or no camera
+// both columns, so the tools a person runs alone (Accuracy test, Color tuner) are in the first screen.
+// With no card for this robot, the page shows its state panel (not connected, or no camera
 // or vision) under the Tools card, since the tools work offline (visionPageLayout in pages/vision/fusionTopics.ts,
 // amendment W14-b).
 import type { ComponentType } from 'react';

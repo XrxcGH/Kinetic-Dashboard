@@ -1,10 +1,10 @@
-// Choreo import converters (INTEROP-SPEC §6.7, item 11 S3): a Choreo project (`.chor`) to Kinetic's `robot` block, and a
+// Choreo import converters: a Choreo project (`.chor`) to Kinetic's `robot` block, and a
 // Choreo trajectory (`.traj`) to `.kpath` files (one per split) plus, for a split trajectory, a sequential `.kauto`.  Each
 // comes with a report of what was converted, approximated, and dropped.  Import only (Choreo solves its own
 // trajectories, so there is no export: INTEROP-SPEC §2.2).  Pure: no DOM, no I/O (node --test runs it by type stripping,
 // so erasable TypeScript only).
 //
-// File-format facts only (INTEROP-SPEC D10): member names and units from Choreo's published file format and docs
+// File-format facts only: member names and units from Choreo's published file format and docs
 // (https://choreo.autos/document-settings/robot-configuration/, https://github.com/SleipnirGroup/Choreo).  No Choreo
 // file or code is copied; the tests use Kinetic's own synthetic files.
 //
@@ -14,13 +14,13 @@
 //  - Choreo positions are meters from its field origin with headings in radians counterclockwise from +x; the field
 //    mapping (source field size, origin corner) is PathPlanner's (pathplanner.ts fieldMap), so the dialog asks the
 //    same two questions for both tools.
-//  - A `.traj` becomes either a read-only sampled path (item 11 plan C2: the samples, thinned to the tolerance, as
+//  - A `.traj` becomes either a read-only sampled path (the samples, thinned to the tolerance, as
 //    waypoints, every waypoint locked, plus `source: {tool: 'choreo', file, sampled: true}`) or a path re-fitted to as few
 //    editable anchors as the tolerance allows (refit.ts).  Either way the report states the largest distance between a
 //    Choreo sample and the Kinetic path.
 //  - Kinetic times every path again with its own generator, so the speed limits come from Choreo's fastest sample.
 //  - Choreo models swerve and differential drives.  Whether its swerve model fits a mecanum or X-drive robot is
-//    UNVERIFIED (INTEROP-SPEC §6.7), so a mecanum or X-drive project gets a warning.
+//    UNVERIFIED, so a mecanum or X-drive project gets a warning.
 //  - The file version is checked: versions 1 and 2 are read, anything else is refused with a plain message (the NullFTC
 //    fork's version is UNVERIFIED).
 import type { DrivetrainType, KAuto, KCommandNode, KConstraints, KEventMarker, KPoint, KRobotConfig, KRotationTarget, Provenance } from '@shared/protocol';
@@ -37,7 +37,7 @@ export type { PathSource } from './refit.ts';
 
 // ------------------------------------------------------------------------------------------------ facts
 
-/** The Choreo file versions Kinetic reads (INTEROP-SPEC §6.7). */
+/** The Choreo file versions Kinetic reads. */
 export const CHOREO_VERSIONS: readonly number[] = [1, 2];
 /** rad/s to rpm: × 60 / 2π. */
 export const RPM_PER_RAD_S = 60 / (2 * Math.PI);
@@ -45,7 +45,7 @@ export const RPM_PER_RAD_S = 60 / (2 * Math.PI);
 export const SAMPLED_TOLERANCE_IN = 0.1;
 /** Re-fit mode: the largest distance between a sample and the re-fitted path, inches. */
 export const REFIT_TOLERANCE_IN = DEFAULT_REFIT_TOLERANCE_IN;
-/** A sampled path keeps at most this many waypoints (item 11 plan risk 3); the tolerance grows until it fits. */
+/** A sampled path keeps at most this many waypoints; the tolerance grows until it fits. */
 export const MAX_SAMPLED_WAYPOINTS = 100;
 /** A re-fitted path keeps at most this many waypoints (the same cap); past it the report gives the larger deviation. */
 export const MAX_REFIT_WAYPOINTS = DEFAULT_MAX_REFIT_WAYPOINTS;
@@ -265,7 +265,7 @@ export function importChor(json: unknown, opts: ChorImportOptions = {}): ChorImp
   }
   if (type === null) type = 'Swerve';
 
-  // no Kinetic home for these yet (the proposed physics block, AUTO-BUILDER-SPEC)
+  // no Kinetic home for these yet (the proposed physics block)
   if (config.tmax !== undefined) report.dropped.push('tmax (motor torque): Kinetic projects have no physics block yet.');
   if (config.cof !== undefined) report.dropped.push('cof (wheel friction): Kinetic projects have no physics block yet.');
   for (const k of unknownKeys(config, CONFIG_KEYS)) report.dropped.push(`config "${k}" has no Kinetic equivalent.`);
@@ -298,7 +298,7 @@ export interface ChoreoTrajOptions extends PPFieldOptions {
   drivetrain?: DrivetrainType;
 }
 
-/** A path imported from Choreo: a .kpath with `source` (item 11 plan C2). */
+/** A path imported from Choreo: a .kpath with `source`. */
 export type ChoreoKPath = KPathWithSource & { source: PathSource };
 
 export interface ChoreoTrajImport {

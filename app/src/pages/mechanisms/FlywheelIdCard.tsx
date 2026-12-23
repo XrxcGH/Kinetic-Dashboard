@@ -1,4 +1,4 @@
-// Flywheel extras of Measure automatically (MECHANISM-TOOLS-SPEC §4.4.4; plan item 10 S24), shown under the panel for a
+// Flywheel extras of Measure automatically, shown under the panel for a
 // flywheel:
 //   Speed-up (first-order ID): from a finished STEP (the panel's quick step) or MAX_SPEED run of this flywheel, whichever
 //     card ran it: K, τ, kV = 1/K, and kA = τ/K (tuning/characterize/flywheelId.ts over firstOrder.ts), the guards' refusals
@@ -12,6 +12,8 @@ import { useId, useMemo, useState } from 'react';
 import { motorById, parseMotorCatalog } from '@shared/motorCatalog';
 import catalogJson from '@shared/motorCatalog.json';
 import { Icon } from '../../components/icons';
+import { NumberBox } from '../../components/NumberBox';
+import { parseDecimal } from '../../lib/num';
 import { listText } from '../../lib/text';
 import { MECHANISM_TYPE_LABELS, type KineticMechanism, type MechGains } from '../../mechanisms/types';
 import { gainUnits } from '../../mechanisms/recipes';
@@ -168,8 +170,8 @@ export function FlywheelIdCard(p: FlywheelIdCardProps) {
   const fo = source?.fo ?? null;
 
   const [alphaText, setAlphaText] = useState(String(KP_ALPHA.default));
-  const alpha = Number(alphaText);
-  const alphaOk = alphaText.trim() !== '' && alpha >= KP_ALPHA.min && alpha <= KP_ALPHA.max;
+  const alpha = parseDecimal(alphaText);
+  const alphaOk = alpha >= KP_ALPHA.min && alpha <= KP_ALPHA.max;
   const kP = fo && alphaOk ? flywheelKp(fo, alpha) : NaN;
 
   const tpu = mechanismTpu(k);
@@ -285,15 +287,13 @@ export function FlywheelIdCard(p: FlywheelIdCardProps) {
             <div className="mx-form-grid">
               <label className="mx-field">
                 <span>Speed-up α</span>
-                <input
+                <NumberBox
                   className="input small mono"
-                  type="number"
-                  inputMode="decimal"
                   min={KP_ALPHA.min}
                   max={KP_ALPHA.max}
                   step={KP_ALPHA.step}
-                  value={alphaText}
-                  onChange={(e) => setAlphaText(e.target.value)}
+                  text={alphaText}
+                  onText={setAlphaText}
                   aria-describedby={`${id}-alpha`}
                   data-mech-flyid-alpha
                 />

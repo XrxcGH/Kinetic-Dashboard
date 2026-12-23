@@ -1,4 +1,4 @@
-// Theme presets (THEME-SPEC section 1.3): a primary and an accent color per preset.  Pure data with no runtime imports,
+// Theme presets: a primary and an accent color per preset.  Pure data with no runtime imports,
 // so node tests and the UI audit can load it.  The accents are the team-color presets of ./accentPresets.ts (same
 // names and hexes, same order); each primary is that accent's OKLCH hue at Iris's lightness (L 0.4789) with chroma
 // min(accent chroma, Iris chroma 0.1192), gamut-mapped, so every title bar sits at Iris's depth and keeps white text.

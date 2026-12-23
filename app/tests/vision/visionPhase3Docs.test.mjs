@@ -1,10 +1,10 @@
-// VISION Phase 3 docs (item 11 S39, V33; PS3 amendment R40, R41, R42): docs/vision.md, docs/logs-replay.md,
+// VISION Phase 3 docs (PS3 amendment R40): docs/vision.md, docs/logs-replay.md,
 // docs/changelog.md, and robot/README.md describe what the vision train ships, in the words and numbers the code uses.
 // - The links themselves (files and headings) are docsRelativeLinks.test.mjs's check.
 // - The Tools card order, the calibration file name, the Accuracy test's kd default, span, and CSV columns, the
 //   what-if's chi-square choices, and the simulator's --odometry-error presets match the code.
 // - No typical fitted kd is promised (no bench check yet), and S35 (reading a Limelight's calibration) is a
-//   "Not in this version" note, since the V2(e) hardware step is open (plan S63).
+//   "Not in this version" note, since the V2(e) hardware step is open.
 // Run: npm test   (node --test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

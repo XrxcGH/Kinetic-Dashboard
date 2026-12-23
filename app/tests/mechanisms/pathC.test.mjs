@@ -1,4 +1,4 @@
-// Path C library forms (MECHANISM-TOOLS-SPEC §4.2.3, T34; item 10 plan S37): which argument holds which gain in each
+// Path C library forms: which argument holds which gain in each
 // SolversLib and FTCLib form, ArmFeedforward in radians with kCos, the Motor coefficients from a typed max ticks/s,
 // the MotorEx max ticks/s read from source, the InterpLUT note, the NextFTC v2 gate (off by default), and the path C
 // target definitions in codegen.ts written through the shared writer (electron/lib/javaPatterns.ts).  Synthetic setups.
@@ -19,7 +19,8 @@ import {
   presetMaxTicks,
 } from '../../src/mechanisms/pathC.ts';
 import { pathCTargetEdits } from '../../src/mechanisms/codegen.ts';
-import { applyTargetEdits, checkTargetEdits } from '../../electron/lib/javaPatterns.ts';
+import { checkTargetEdits } from '../../electron/lib/javaPatternShapes.ts';
+import { applyTargetEdits } from '../../electron/lib/javaPatterns.ts';
 import { exampleArm, exampleFlywheel, exampleLift } from './codegenExamples.mjs';
 
 const names = (form, i = 0) => form.calls[i].args.map((a) => a.name);

@@ -1,4 +1,4 @@
-// The Dashboard page's items in the title bar menus (TITLEBAR-SPEC section 4.3): File (the layout), Edit, View, and
+// The Dashboard page's items in the title bar menus: File (the layout), Edit, View, and
 // Help.  The page registers them with useTitleBarContribution; each menu builds its items when it opens, from the
 // page's state on its latest render.  The title bar puts them first, under their heading, above the app-wide items.
 import type { DashboardTab } from './types';
@@ -18,6 +18,7 @@ export interface DashMenuContext {
   layoutName: string;
   /** Unsaved changes are being written (the File heading says "Saving…"). */
   dirty: boolean;
+  saveFailed: boolean;
   /** The tab on screen. */
   tab: DashboardTab | undefined;
   /** Widgets in the whole layout (Clear layout… is disabled at 0). */
@@ -138,7 +139,7 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
         {
           label: 'Fit to window',
           text: 'Fit to window',
-          desc: 'Every layout is scaled to fill the window, with no scrolling',
+          desc: 'Scales every layout to fit the window, up to 1.35 times',
           checked: c.fitToWindow,
           onSelect: () => c.setFitToWindow(!c.fitToWindow),
         },
@@ -173,10 +174,13 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
   ];
 }
 
+/** The save state in the tab strip, the File menu, and the screen reader line. */
+export const saveStateText = (dirty: boolean, failed: boolean) => (!dirty ? 'Saved' : failed ? 'Not saved' : 'Saving…');
+
 /** The title line above the Dashboard's items in each menu: the layout and its save state in File, else "Dashboard". */
-export function dashMenuHeadings(layoutName: string, dirty: boolean): Partial<Record<MenuId, string>> {
+export function dashMenuHeadings(layoutName: string, dirty: boolean, failed: boolean): Partial<Record<MenuId, string>> {
   return {
-    file: `Layout "${layoutName}" · ${dirty ? 'Saving…' : 'Saved'}`,
+    file: `Layout "${layoutName}" · ${saveStateText(dirty, failed)}`,
     edit: 'Dashboard',
     view: 'Dashboard',
     help: 'Dashboard',
@@ -187,5 +191,5 @@ export function dashMenuHeadings(layoutName: string, dirty: boolean): Partial<Re
 export function dashMenuContribution(c: DashMenuContext): Pick<PageContribution, 'menus' | 'heading'> {
   const menus: NonNullable<PageContribution['menus']> = {};
   for (const m of buildDashMenus(c)) menus[m.id] = m.items;
-  return { menus, heading: dashMenuHeadings(c.layoutName, c.dirty) };
+  return { menus, heading: dashMenuHeadings(c.layoutName, c.dirty, c.saveFailed) };
 }

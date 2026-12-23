@@ -4,7 +4,7 @@ package com.kinetic.sim.physics;
 import java.util.ArrayDeque;
 
 /**
- * Game pieces taking energy from a flywheel (MECHANISM-TOOLS-SPEC §5.1 {@code FlywheelLoad}, plan item 10 S20): each ball
+ * Game pieces taking energy from a flywheel ({@code FlywheelLoad}): each ball
  * fed into the wheel is one energy and momentum exchange, so a BURST shows real speed dips and the wheel's recovery
  * depends on the motor, the gains, and the battery.
  *

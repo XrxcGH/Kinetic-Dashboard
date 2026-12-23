@@ -1,4 +1,4 @@
-// Diagnostics and plain-language verdicts for "Measure automatically" (MECHANISM-TOOLS-SPEC §4.4.3 and §4.4.5): the
+// Diagnostics and plain-language verdicts for "Measure automatically": the
 // refusals (a run that did not finish, an encoder that did not move, an encoder that counts against the volts), the
 // simulated-velocity R² (the fitted model replays the measured volts), the hub velocity cross-check, per-gain verdicts
 // (kA unreliable when the acceleration fit is weak, uncertain, or faster than the velocity window can follow), the

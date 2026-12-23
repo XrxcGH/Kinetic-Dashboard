@@ -1,4 +1,4 @@
-// The empty state of a card that finds its data by itself and found nothing (DEFAULT-TABS-SPEC §2.4), built on the
+// The empty state of a card that finds its data by itself and found nothing, built on the
 // widgets' WidgetState (widgets/basic/common.tsx).  The words depend on what the app knows so far:
 //   not connected (no replay)                 offline   "Waiting for the robot"      Connect to the robot to see {label}.
 //   connected, topic list not complete yet    waiting   "No value yet"               Connected. Looking for {label}.

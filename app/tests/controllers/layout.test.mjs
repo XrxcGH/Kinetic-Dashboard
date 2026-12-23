@@ -1,4 +1,4 @@
-// Callout layout contract (CONTROLLERS-SPEC section 4.4) for every family x {all bound, none bound, maximum callout}:
+// Callout layout contract for every family x {all bound, none bound, maximum callout}:
 // no two boxes overlap (gap included), no leader crosses another leader or a box other than its own, every box is
 // inside the diagram, and the result is deterministic.  Run: npm test.
 import { test } from 'node:test';

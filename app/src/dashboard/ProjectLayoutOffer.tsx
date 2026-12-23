@@ -1,4 +1,4 @@
-// The one-time "Use this project's dashboard layout" card (item 9 S17b).  When the Project folder (Settings > Project)
+// The one-time "Use this project's dashboard layout" card.  When the Project folder (Settings > Project)
 // holds TeamCode/src/main/assets/kinetic/layout.json and that layout differs from the one on screen, a slim card above
 // the grid offers it.  "Use this layout…" asks first (layoutFiles.openProjectLayout: Ctrl+Z undoes it); using it or
 // dismissing it is remembered per project folder, so the card never comes back for that project.  A starter template

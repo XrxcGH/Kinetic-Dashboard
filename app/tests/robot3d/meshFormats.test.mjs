@@ -1,4 +1,4 @@
-// Unit tests for the mesh document and the mesh formats (item 8 S5): shared/cad/meshDoc.ts and shared/cad/formats/
+// Unit tests for the mesh document and the mesh formats: shared/cad/meshDoc.ts and shared/cad/formats/
 // {stl, obj, gltf, threemf}.ts. Every fixture is Kinetic-made and generated here (tests/fixtures/cad/makeMeshes.mjs, a
 // tessellated cylinder): counts, bounding boxes, colors, weld, tiny-part drop, merge by color, and the NOSIMPLIFY flag.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)

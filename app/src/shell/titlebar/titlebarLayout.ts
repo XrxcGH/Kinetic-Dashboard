@@ -1,4 +1,4 @@
-// The title bar's narrow-width ladder (TITLEBAR-SPEC section 9): one pure function decides which form the bar shows,
+// The title bar's narrow-width ladder: one pure function decides which form the bar shows,
 // from intrinsic widths that TitleBar.tsx measures on an off-screen copy (so the result never depends on the form on
 // screen and cannot oscillate).  No imports, no DOM: `node --test` loads it.
 //

@@ -1,10 +1,12 @@
-// "Show why" of the Model check (PS3-AMENDMENT R24, triage K12-11; src/tuning/plantBias.ts): an offline fit names the
+// "Show why" of the Model check (triage K12-11; src/tuning/plantBias.ts): an offline fit names the
 // gain that looks off, and only the gains the recording can identify. Truth is synthetic: a known plant simulated here
 // (the same model as the Model check), with one gain of the checked model off by 10%. No team's data. Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { plantFromGains, stepSpeed } from '../../src/tuning/plant.ts';
-import { ALL_AGREE, CANT_TELL, MIN_ARM_ANGLE_DEG, biasLine, plantBias } from '../../src/tuning/plantBias.ts';
+import { readFileSync } from 'node:fs';
+import { checkModel, modelVerdict, plantFromGains, stepSpeed } from '../../src/tuning/plant.ts';
+import { ALL_AGREE, CANT_TELL, MIN_ARM_ANGLE_DEG, biasLine, plantBias, verdictWithGains } from '../../src/tuning/plantBias.ts';
+import { bundle } from '../fix19/bundle.mjs';
 
 /** A small deterministic random source. */
 function rng(seed) {
@@ -197,4 +199,72 @@ test('words: a percent when both gains are above zero, else the suggested value'
   assert.equal(biasLine({ gain: 'kS', percent: null, direction: 'low', suggested: 0.2134, stdErr: 0 }), 'kS looks low: the data suggests about 0.21.');
   assert.equal(CANT_TELL, "The data can't tell which gain is off.");
   assert.match(ALL_AGREE, /within 5%/);
+});
+
+const verdictOf = (series, kind, model) => {
+  const r = checkModel(series, kind, model);
+  assert.equal(r.ok, true, r.reason ?? '');
+  return { r2: r.r2, v: verdictWithGains(modelVerdict(r.r2), plantBias(series, kind, model)) };
+};
+
+test('verdict: a gain far off is a warning that names it, also when R² is good', () => {
+  const s = simulate(lift(LIFT), 'position', liftVolts(11), { seed: 3, noise: 0.004 });
+  const { r2, v } = verdictOf(s, 'position', lift(off(LIFT, 'kG', 2.35)));
+  assert.ok(r2 >= 0.9, `R² alone says it matches: ${r2}`);
+  assert.equal(v.level, 'warn');
+  assert.equal(v.title, 'kG looks off');
+  assert.match(v.detail, /^kG looks about 13\d% high\. /);
+});
+
+test('verdict: noisy recordings of the right gains still match', () => {
+  for (const c of CASES) {
+    for (const seed of [1, 2, 3, 5, 8, 13]) {
+      for (const k of [1, 2, 4]) {
+        const s = simulate(c.make(c.gains), c.kind, c.volts, { seed, noise: c.noise * k });
+        const { v } = verdictOf(s, c.kind, c.make(c.gains));
+        assert.equal(v.title, 'The model matches', `${c.name}, seed ${seed}, noise x${k}: ${v.title} ${v.detail}`);
+      }
+    }
+  }
+});
+
+test('verdict: a small error is said, and the model still matches', () => {
+  for (const c of CASES) {
+    const s = simulate(c.make(c.gains), c.kind, c.volts, { seed: 3, noise: c.noise });
+    const { v } = verdictOf(s, c.kind, c.make(off(c.gains, 'kS', 1.1)));
+    assert.equal(v.level, 'ok');
+    assert.match(v.detail, /kS looks about \d+% high\. That changes the motion only a little\.$/);
+  }
+});
+
+test('verdict: a worse verdict from R² stays as it is', () => {
+  const s = simulate(lift(LIFT), 'position', liftVolts(11), { seed: 3, noise: 0.004 });
+  const bias = plantBias(s, 'position', lift(off(LIFT, 'kG', 2.35)));
+  for (const v of [modelVerdict(0.7), modelVerdict(0.2)]) assert.equal(verdictWithGains(v, bias), v);
+});
+
+test('the row says it without opening Show why', async () => {
+  const { mod: M, cleanup } = await bundle('model-verdict', [
+    `export { ModelCheck } from './src/pages/logs/ModelCheck.tsx';`,
+    `export { parseRecording } from './src/pages/logs/recording.ts';`,
+    `export { createElement } from 'react';`,
+    `export { renderToStaticMarkup } from 'react-dom/server';`,
+  ]);
+  try {
+    const raw = readFileSync(new URL('../fixtures/logs/model-check-recording.jsonl', import.meta.url), 'utf8');
+    const html = (text) => M.renderToStaticMarkup(M.createElement(M.ModelCheck, { rec: M.parseRecording('a.jsonl', text) }));
+    assert.match(html(raw), /still describe how the mechanism moved\. Too little steady motion to check the gains/, 'a short recording');
+    const topics = raw.split('\n').find((l) => l.includes('"t":"topics"'));
+    const lt = JSON.parse(topics).lt;
+    const s = simulate(lift(LIFT), 'position', liftVolts(11), { seed: 3, noise: 0.004 });
+    const recording = (kG) =>
+      [topics, ...s.t.map((t, i) => JSON.stringify({ lt: lt + t * 1000, m: { t: 'values', ts: t * 1000, v: { 'Lift/Measured': s.measured[i], 'Lift/AppliedVolts': s.volts[i], ...(i ? {} : { ...Object.fromEntries(Object.entries({ ...LIFT, kG }).map(([g, x]) => [`Lift/${g}`, x])) }) } } }))].join('\n');
+    assert.match(html(recording(LIFT.kG)), /The model matches/);
+    const off = html(recording(LIFT.kG * 2.35));
+    assert.doesNotMatch(off, /The model matches/);
+    assert.match(off, /kG looks off/);
+    assert.match(off, /kG looks about 1\d\d% high\./);
+  } finally {
+    cleanup();
+  }
 });

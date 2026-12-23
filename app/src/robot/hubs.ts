@@ -1,4 +1,4 @@
-// Robot health from the hub readings (DIAGNOSTICS-SPEC §4.2, §4.3, §4.9): one row per REV hub from the `devices`
+// Robot health from the hub readings: one row per REV hub from the `devices`
 // message plus the HW/<hub>/* topics, the input-voltage verdicts, hub firmware parsing and checks, the voltage gap
 // between hubs, the LED address blink text, the motor current bars, and the app-side fault detector.  Pure: the only
 // runtime imports are shared/protocol.ts, powerLimits.ts, and lib/format.ts (with their .ts suffix, so node tests can
@@ -125,7 +125,7 @@ export function hasHubReadings(rows: readonly HubRow[]): boolean {
   return rows.some((r) => r.inputV != null || r.currentA != null || r.notResponding != null || r.bulkMode != null);
 }
 
-// ------------------------------------------------------------------------------------------------ verdicts (§4.3)
+// ------------------------------------------------------------------------------------------------ verdicts
 
 export type VerdictId =
   | 'good'
@@ -154,7 +154,7 @@ export function isBrownoutMin(volts: number | null | undefined): boolean {
 }
 
 /**
- * The input-voltage verdict of one hub (§4.3), worst first: not responding; no battery (a reading at or below 0.5 V,
+ * The input-voltage verdict of one hub, worst first: not responding; no battery (a reading at or below 0.5 V,
  * USB power only, like PowerGuard's noBattery); below 7 V (the LED blinks orange); below
  * 8 V (the hub's minimum input); minimum since INIT at or below 9 V (possible brownout, with its time when the fault
  * was latched); then, only while no OpMode runs, the battery's resting levels (below 12.0 V low, below 12.6 V getting
@@ -205,7 +205,7 @@ export function voltageGap(rows: readonly HubRow[]): VoltageGap | null {
   return { gapV, lowHub: low.name, highHub: high.name, over: gapV > HUB_GAP_V };
 }
 
-/** The gap warning (§4.3): two hubs more than 0.5 V apart while no OpMode runs; null otherwise. */
+/** The gap warning: two hubs more than 0.5 V apart while no OpMode runs; null otherwise. */
 export function gapVerdict(rows: readonly HubRow[], opRunning: boolean): HubVerdict | null {
   const g = voltageGap(rows);
   if (!g || !g.over || opRunning) return null;
@@ -228,7 +228,7 @@ export function blinkText(address: number | null | undefined, parent: boolean | 
   return `LED: ${plural(address, 'blue blink')}`;
 }
 
-// ------------------------------------------------------------------------------------------------ firmware (§4.9)
+// ------------------------------------------------------------------------------------------------ firmware
 
 export interface FirmwareVersion {
   major: number;

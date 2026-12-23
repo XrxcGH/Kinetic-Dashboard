@@ -53,7 +53,7 @@ export function useLibraryVersions(projectDir: string, refresh: unknown): Librar
 export async function updateLibraryInProject(projectDir: string): Promise<boolean> {
   const ok = await askConfirm({
     title: 'Update Kinetic in this project?',
-    message: `Copies this app's robot library into ${projectDir} (TeamCode/src/main/java/com/kinetic and TeamCode/kinetic.gradle), replacing the older copy. Your own code is not touched. Build and deploy afterward so the robot runs the new library, and commit the change like any other.`,
+    message: `Copies this app's robot library into ${projectDir} (TeamCode/src/main/java/com/kinetic and TeamCode/kinetic.gradle), replacing the older copy and any change your team made to it. Your code outside com/kinetic is not touched. Build and deploy afterward so the robot runs the new library, and commit the change like any other.`,
     okLabel: 'Update Kinetic',
   });
   if (!ok) return false;

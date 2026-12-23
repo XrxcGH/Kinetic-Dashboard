@@ -1,7 +1,7 @@
-// Unit test for field/fieldView.ts's label placer: a label that is never dropped (keep) and finds no free spot goes
+// Unit test for field/placer.ts's label placer: a label that is never dropped (keep) and finds no free spot goes
 // where it covers only marks or lines, not onto a label placed before it.  The audit's recurring "Field/Robot · tags 4"
 // finding (canvas-label-hidden, canvas-label-on-line) was the vision pose's "Limelight" chip forced onto the robot's own
-// label next to it.  fieldView.ts imports extensionless modules, so it is bundled with esbuild into a fresh OS temp
+// label next to it.  placer.ts reads import.meta.env, so it is bundled with esbuild into a fresh OS temp
 // folder first (as the camera overlay test does); nothing is written inside the repository.
 // Run: npm test
 import { test, before, after } from 'node:test';
@@ -18,9 +18,9 @@ let tmp;
 
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-placer-'));
-  const out = path.join(tmp, 'fieldView.mjs');
+  const out = path.join(tmp, 'placer.mjs');
   await build({
-    entryPoints: [path.join(APP, 'src/field/fieldView.ts')],
+    entryPoints: [path.join(APP, 'src/field/placer.ts')],
     bundle: true,
     format: 'esm',
     platform: 'node',
@@ -66,4 +66,12 @@ test('with only spots that cover labels, a kept label is still shown (the least 
   pl.label(spec('c', 80, [[100, 60], [100, 105]]));
   pl.flush();
   assert.ok(boxes.c, 'never dropped');
+});
+
+test('a legend corner with a name under it is more crowded than one with four dots', () => {
+  const pl = new M.Placer(400, 300, { deferred: true });
+  pl.label({ prio: 1, w: 40, h: 14, cands: [[10, 10]], keep: true, draw: () => {} });
+  for (const y of [10, 20, 30, 40]) pl.block(350, y, 3);
+  pl.flush();
+  assert.ok(pl.areaCost({ x: 0, y: 0, w: 80, h: 100 }) > pl.areaCost({ x: 320, y: 0, w: 80, h: 100 }));
 });

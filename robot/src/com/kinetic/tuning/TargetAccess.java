@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Reflective live apply and read-back for target-map entries (DRIVE-TUNING-SPEC §4.3, §3.14). Never throws: every
+ * Reflective live apply and read-back for target-map entries. Never throws: every
  * call returns a {@link Result} whose {@code error} is a readable sentence (or null). Lookups of classes, fields, and
  * methods are cached. Class names come from the team's own code (the target map), never hard-coded here. Internal:
  * not a team API. Java 8, no lambdas.

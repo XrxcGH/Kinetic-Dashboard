@@ -6,7 +6,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * The limits every tuning test shares (MECHANISM-TOOLS-SPEC §8.2, DRIVE-TUNING-SPEC §9): the power cap, the time cap,
+ * The limits every tuning test shares: the power cap, the time cap,
  * the battery block and warning, the NaN guard, and the geofence helpers (lane distance plus 24 in, 48 in of cross-drift,
  * and a heading-count limit for spins). Plain static helpers with no allocation on the per-loop paths, and one piece of
  * state: the team's output cap ({@code Kinetic.tuning.maxPower}). Internal: not a team API. Java 8, no lambdas.
@@ -16,7 +16,7 @@ public final class TuneLimits {
     public static final double BATTERY_BLOCK_VOLTS = 12.0;
     /** A run starts with a warning below this battery voltage (volts). */
     public static final double BATTERY_WARN_VOLTS = 12.5;
-    /** Default power cap of a mechanism test (MECHANISM-TOOLS-SPEC §8.2); drive tests set their own per kind. */
+    /** Default power cap of a mechanism test; drive tests set their own per kind. */
     public static final double DEFAULT_POWER_CAP = 0.4;
     /** Never above full power. */
     public static final double MAX_POWER_CAP = 1.0;
@@ -34,12 +34,11 @@ public final class TuneLimits {
     /** Cross-drift abort (upstream Pedro DRIFT). */
     public static final double CROSS_DRIFT_IN = 48;
     /**
-     * The output cap of every library test when the team's code sets none ({@code Kinetic.tuning.maxPower};
-     * SOLO-TESTING-SPEC §5 Phase C, decision S3): per-test caps can only go lower. The flywheel and roller Max speed
-     * test is exempt ({@link #teamMax(boolean)}).
+     * The output cap of every library test when the team's code sets none ({@code Kinetic.tuning.maxPower}):
+     * per-test caps can only go lower. The flywheel and roller Max speed test is exempt ({@link #teamMax(boolean)}).
      */
     public static final double KINETIC_DEFAULT_MAX_POWER = 0.6;
-    /** The range {@code Kinetic.tuning.maxPower} accepts (decision S3); values outside it are clamped into it. */
+    /** The range {@code Kinetic.tuning.maxPower} accepts; values outside it are clamped into it. */
     public static final double TEAM_MAX_MIN = 0.1, TEAM_MAX_MAX = 1.0;
 
     /** The team's output cap from {@code Kinetic.tuning.maxPower}, or NaN when the team's code set none. */

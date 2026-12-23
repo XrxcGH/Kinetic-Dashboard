@@ -1,23 +1,22 @@
 // The update pop-up, mounted once in App:
 //   - "Kinetic X is ready" when an update is downloaded: release date, release notes, "Restart and update" and "Later"
-//     (Later = it installs when Kinetic quits).  Never mid-run: while the robot is in INIT or running an OpMode, only
+//     (Later = nothing installs, and Kinetic asks again the next time it starts).  Never mid-run: while the robot is in INIT or running an OpMode, only
 //     the status-bar chip shows, and the prompt appears after the OpMode stops.  Opened from the chip during a run, it
 //     warns that the robot keeps running its OpMode while Kinetic restarts.
 //   - "Kinetic X is available" on a Mac app that cannot install updates itself (status.manualInstall: no Developer ID
 //     signature, or running from the disk image): release notes, "Download" (opens the new DMG in the browser), and
 //     "Later".  Same timing rules as the ready prompt; there is no restart.
 //   - the one-time "Updated to X" toast after the restart, with the release notes.
-//   - the robot-library notice after an update, when the robot's code or the project has an older Kinetic library.
+//   - the robot-library notice (libraryNotice.ts).
 // Keyboard: the dialog traps Tab, Escape = Later (components/Modal).
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { native, openExternal } from '../../lib/ipc';
-import { navigate } from '../../lib/nav';
 import { useRobot } from '../../robot/store';
-import { flushAppSettings, useProjectDir } from '../../lib/appSettings';
+import { flushAppSettings } from '../../lib/appSettings';
 import { Modal } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
 import { confirmUnsavedBeforeQuit, keepUnsavedGuard } from '../../pages/editor/unsavedGuard';
-import { compareLibrary, updateLibraryInProject } from './libraryCheck';
+import { useLibraryNotice } from './libraryNotice';
 import { promptOffer, type AvailableState } from './promptOffer';
 import { renderReleaseNotes } from './releaseNotes';
 import { deferUpdate, formatReleaseDate, showNotes, startUpdateWatch, useRobotBusy, useUpdate } from './updateStore';
@@ -90,7 +89,7 @@ function ReadyDialog({ version, notes, date, current, busy }: { version: string;
             View on GitHub
           </button>
           <span style={{ flex: 1 }} />
-          <button type="button" className="btn" onClick={() => deferUpdate(version)} disabled={restarting} title="Installs when you quit Kinetic (Esc)">
+          <button type="button" className="btn" onClick={() => deferUpdate(version)} disabled={restarting} title="Reminds you the next time Kinetic starts (Esc)">
             Later
           </button>
           <button ref={primary} type="button" className="btn primary" onClick={() => void restart()} disabled={restarting}>
@@ -113,7 +112,7 @@ function ReadyDialog({ version, notes, date, current, busy }: { version: string;
         )}
         <h3 className="update-notes-title">What&apos;s new</h3>
         <ReleaseNotes notes={notes} version={version} />
-        <p className="update-meta small">“Later” installs the update the next time you quit Kinetic.</p>
+        <p className="update-meta small">“Later” installs nothing. Kinetic asks again the next time it starts.</p>
       </div>
     </Modal>
   );
@@ -222,39 +221,6 @@ function useWhatsNew(): boolean {
     void native.update.ackWhatsNew().catch(() => {});
   }, [whatsNew, shown]);
   return shown;
-}
-
-/** After an update: tells the user when the robot's code or the project has an older robot library. */
-function useLibraryNotice(active: boolean) {
-  const server = useRobot((s) => s.hello?.server ?? null);
-  const [projectDir] = useProjectDir();
-  const told = useRef(new Set<string>());
-  useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    void (async () => {
-      try {
-        const v = await native.update.libraryVersions(projectDir || undefined);
-        if (!alive) return;
-        const hello = useRobot.getState().hello;
-        const c = compareLibrary(v.bundled, v.project, hello);
-        if (!c.message || told.current.has(c.message)) return;
-        told.current.add(c.message);
-        const action =
-          projectDir && c.projectOutdated
-            ? { label: 'Update Kinetic in this project', onClick: () => void updateLibraryInProject(projectDir) }
-            : !projectDir
-              ? { label: 'Open Code & Deploy', onClick: () => navigate('code') }
-              : undefined;
-        notify(c.message, 'warn', { title: 'Robot library', action, timeoutMs: 15000 });
-      } catch {
-        /* the notice is a convenience */
-      }
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [active, server, projectDir]);
 }
 
 export function UpdatePrompt() {

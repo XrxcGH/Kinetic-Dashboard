@@ -1,4 +1,4 @@
-// Shape helpers and builders shared by the controller geometry tables (CONTROLLERS-SPEC section 3.2).  Pure data: SVG
+// Shape helpers and builders shared by the controller geometry tables.  Pure data: SVG
 // path strings in diagram units (also fed to Path2D for the PNG), no JSX and no DOM, so node --test loads them.
 import type { ControlId } from '@shared/protocol';
 

@@ -1,8 +1,8 @@
-// Keeps every drive test the page started (item 7 plan S11c): when a test the safety column started ends (done,
+// Keeps every drive test the page started: when a test the safety column started ends (done,
 // stopped, or faulted), its testResult values and sample rows are kept with the card's variant and params, and kept up
 // to date while late sample chunks or the result arrive.  A validation run (VALIDATE) also adds its tracking errors to
 // the Confirm step.  Mounted once by the page, so runs started from any step are kept.
-// The robot's review (SOLO-TESTING-SPEC §5 Phase C; testResult values.review, never for a held run): "discard" drops the
+// The robot's review (testResult values.review, never for a held run): "discard" drops the
 // run (and its validation) with an Undo toast; "keep" lets the result be accepted as today and, once the test is done,
 // makes the next ready test the selected test and the gamepad chord target; "again" changes nothing (the same test
 // stays the chord target, and nothing is dropped).  No review: the result stands.
@@ -13,7 +13,7 @@ import { testSession } from '../../robot/testSession';
 import type { TestSessionState } from '../../robot/testSessionCore';
 import { gateSteps } from '../../tuning/drive/order';
 import { DISCARDED_TEXT, reviewOf } from '../../tuning/soloRun';
-import type { TestRun } from './analyze';
+import type { TestRun } from './analysisTypes';
 import { validationMetrics } from './confirmModel';
 import { drivePage, useDrivePage, type ArmedTest } from './pageStore';
 import { orderContextFor } from './setupModel';

@@ -1,5 +1,5 @@
 // Auto Builder store (src/autobuilder/store.ts): uniqueName keeps "Name N" a valid name when the base is long (names are
-// at most 64 characters, model.ts isValidName), and a read-only sampled path (item 11 plan C2, S5) refuses edits except
+// at most 64 characters, model.ts isValidName), and a read-only sampled path refuses edits except
 // a folder move, "Make editable (re-fit)", and a whole-document replace (the robot's copy, a draft).
 // Run: npm test
 //
@@ -31,7 +31,7 @@ const out = await build({
 });
 const { fileKey, refusedSampledEdit, uniqueName, useAutoBuilder } = await import('data:text/javascript;base64,' + Buffer.from(out.outputFiles[0].text).toString('base64'));
 
-const stateWith = (kind, names) => ({ files: Object.fromEntries(names.map((n) => [fileKey(kind, n), {}])) });
+const stateWith = (kind, names) => ({ files: Object.fromEntries(names.map((n) => [fileKey(kind, n), {}])), loadErrors: [] });
 
 test('uniqueName: a free name is kept, a taken one gets the next number', () => {
   assert.equal(uniqueName(stateWith('path', []), 'path', 'Left'), 'Left');

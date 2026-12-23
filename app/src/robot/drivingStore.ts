@@ -1,7 +1,7 @@
 // Whether the laptop keyboard is driving the robot right now (the Drive Station's virtual gamepad, source "Keyboard",
 // turned on).  Written only by pages/driver/gamepad/GamepadPanel.tsx; read by the title bar, which then ignores Alt
 // alone, F10, the Alt+letter menu keys, and the 'window.key' menus action, so a key pressed while driving can never move
-// the focus into the menus (TITLEBAR-SPEC section 10).
+// the focus into the menus.
 import { create } from 'zustand';
 
 export const useDriving = create<{ keyboardDriving: boolean }>(() => ({ keyboardDriving: false }));

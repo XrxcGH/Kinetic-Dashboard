@@ -1,4 +1,4 @@
-// The CAD import worker (Robot 3D, item 8 C1 and C3). It runs in an Electron utilityProcess, so a heavy STEP read never
+// The CAD import worker (Robot 3D). It runs in an Electron utilityProcess, so a heavy STEP read never
 // takes the window down and cancel means killing the process (electron/ipc/cad.ts kills it; nothing here listens for a
 // cancel). occt-import-js (LGPL-2.1) stays a separate, replaceable module: external in scripts/build-main.mjs, its wasm
 // unpacked from app.asar and read straight from disk here.
@@ -23,13 +23,13 @@
 // summary. Reprocess simplifies a cached raw mesh again. Export simplifies it, writes the GLB (shared/cad/glbWrite.ts)
 // and robot3d.json into destDir (an existing robot3d.json keeps its POIs and components), and answers the paths. Its
 // alignment is alignModel's (shared/cad/align.ts) on the cached model: with the align step's choices when the options
-// carry them (CadExportOptions.alignment, item 8 S16), else the default (exportAlignInput). The
+// carry them (CadExportOptions.alignment), else the default (exportAlignInput). The
 // alignment and GLB modules load only for an export: glTF Transform's functions pull in sharp (through ndarray-pixels),
 // whose node build cannot load in this CommonJS bundle, so import and reprocess must never evaluate them. Export keeps
 // the components' parts as their own nodes (an existing robot3d.json's components, and CadExportOptions.keepParts), so
 // a moving part never joins a static color node.
 //
-// AdvantageScope folders (item 8 S25, advantageScopeFolder.ts): ascopeImport reads a Robot_<Name>/ folder into the cache
+// AdvantageScope folders (advantageScopeFolder.ts): ascopeImport reads a Robot_<Name>/ folder into the cache
 // like an import (its answer adds the camera points and components); ascopeExport writes the saved model as such a
 // folder (the GLB writer loads only for it, as for an export).
 //
@@ -107,13 +107,13 @@ export const OCCT_FUNCTIONS = ['ReadStepFile', 'ReadIgesFile', 'ReadBrepFile'] a
 
 /** The importer version in every cache key: the STEP reader, occt, and the other readers' layout. */
 export const CAD_IMPORTER_VERSION = `${STEP_READER_VERSION}+occt-${OCCT_VERSION}+mesh-1`;
-/** The largest STEP or IGES file Kinetic reads (C1): 200 MB. */
+/** The largest STEP or IGES file Kinetic reads: 200 MB. */
 export const STEP_MAX_BYTES = 200 * 1024 * 1024;
 /** Peak memory of a STEP read, as a multiple of the file size (the field STEP: about 60). */
 export const MEMORY_FACTOR = 60;
 /** Ask first when the estimate is above this share of the free memory. */
 export const MEMORY_SHARE = 0.7;
-/** About 2.5 s per MB of STEP to read (the field run, item 8 C3). */
+/** About 2.5 s per MB of STEP to read (the field run). */
 export const READ_MS_PER_MB = 2500;
 /** The smallest triangle budget a caller may ask for. */
 export const MIN_TRIANGLES = 1000;

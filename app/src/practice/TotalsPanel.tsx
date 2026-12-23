@@ -1,4 +1,4 @@
-// The Practice Match page's totals and ranking point progress (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6).
+// The Practice Match page's totals and ranking point progress.
 //
 //   Totals  The live total (points without fouls plus fouls credited to us), split AUTO, TELEOP, and fouls credited,
 //           with the fouls we gave away shown apart.  Screen readers get one polite summary at most every 2 s.

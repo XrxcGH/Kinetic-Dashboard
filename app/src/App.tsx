@@ -6,7 +6,7 @@ import { documentTitle } from './shell/titlebar/titleText';
 import { useNarrowWindow, useNavCollapse } from './shell/navCollapse';
 import { ConnectionBar } from './shell/ConnectionBar';
 import { CompetitionBanner } from './shell/CompetitionBanner';
-import { ToastHost } from './components/toast';
+import { notify, ToastHost } from './components/toast';
 import { DialogHost } from './components/Modal';
 import { UpdatePrompt } from './shell/update/UpdatePrompt';
 import { ReplayBar } from './shell/ReplayBar';
@@ -16,7 +16,10 @@ import { useUiScale } from './lib/uiScale';
 import { AppearanceSync } from './lib/appearance';
 import { useRobot } from './robot/store';
 import { loadCompetitionSetting } from './robot/competition';
+import { resumeSimulator } from './robot/simulator';
+import { finishLeftRecording } from './robot/recorder';
 import { navigate, useNav } from './lib/nav';
+import { isElectron, native } from './lib/ipc';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
@@ -40,9 +43,19 @@ export default function App() {
   const toggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    void finishLeftRecording(); // first, before anything can start a recording
+    if (isElectron)
+      native.app.settingsProblem().then(
+        (problem) => problem && notify(problem, 'warn', { title: 'Settings', timeoutMs: 0, once: true }),
+        () => undefined,
+      );
     // Connect on start-up (auto-reconnects until the user presses Disconnect), once the competition mode setting is
     // known: while it is on, connect() makes no robot connection.
-    void loadCompetitionSetting().then(() => useRobot.getState().connect());
+    void loadCompetitionSetting()
+      .then(resumeSimulator)
+      .then((connecting) => {
+        if (!connecting) useRobot.getState().connect();
+      });
     startRobotEvents();
     startFieldBridge();
     void ensureLayoutLoaded(makeDefaultLayout);

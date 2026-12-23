@@ -30,7 +30,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The robot library's solo rules in the simulator (SOLO-TESTING-SPEC §5 Phase C, lane solo-c3): the simulator's gamepad
+ * The robot library's solo rules in the simulator: the simulator's gamepad
  * platform ({@link SimSoloPads}) gives the tests the injected gamepads, so a Max speed run with {@code params.run} waits
  * at "press A to start", goes on A, and stops on B; the review's keep, again, and discard arrive in
  * {@code values.review}; a mechanism run that turns slower than 2% of its top speed stops as a stall; the simulator's

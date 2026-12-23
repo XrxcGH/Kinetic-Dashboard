@@ -1,4 +1,4 @@
-// Role binding for dashboard cards (DEFAULT-TABS-SPEC §2.1-§2.3).  A card that should find its data by itself saves
+// Role binding for dashboard cards.  A card that should find its data by itself saves
 // its topic keys EMPTY and carries `config.roles`: one bind per key, naming a BIND_CATALOG entry.  At render the host
 // (WidgetFrame) calls effectiveConfig(), which fills each empty key from the robot's topics (by role, then by the
 // older names, then by a narrow name pattern or the robot's main pose) and returns a NEW config.  Nothing resolved is
@@ -20,7 +20,7 @@ import {
   type TopicType,
   type TunableField,
 } from '../../shared/protocol.ts';
-import { VISION_ROLES, topicGroup } from '../robot/roles.ts';
+import { VISION_ROLES, atTargetGroup, topicGroup } from '../robot/roles.ts';
 import { mainPoseTopic } from '../robot/poseRank.ts';
 import type { Binding as WidgetBinding } from '../widgets/basic/binding.tsx';
 
@@ -50,7 +50,8 @@ export interface RoleBind {
   bind: BindId;
   /** Picks one role of a multi-role entry: mechanism 'measured' | 'setpoint' | 'atTarget'; status 'status' | 'statusLevel'. */
   role?: string;
-  /** meta.group to match (case-insensitive); '$first' = the first group (sorted) that has the bind's roles. */
+  /** meta.group to match (case-insensitive); '$first' = the first group (sorted) that has the bind's roles
+   *  (for 'atTarget', the shooter's group first). */
   group?: string;
   /** Use the group of the topic found (or chosen) for that key; resolved after the key it names. */
   sameGroupAs?: RoleKey;
@@ -105,7 +106,7 @@ export interface EffectiveConfig {
 
 // ------------------------------------------------------------------------------------------------ catalog
 
-/** How one kind of data is found (DEFAULT-TABS-SPEC §5).  The words for each entry live in slotHelp.ts. */
+/** How one kind of data is found.  The words for each entry live in slotHelp.ts. */
 export interface BindEntry {
   id: BindId;
   /** Roles tried in order (a bind's `role` picks one). */
@@ -395,10 +396,11 @@ function groupOfValue(src: RoleSource, v: unknown): string | undefined {
 
 /**
  * The first group for '$first': the first (sorted) meta.group of a topic with one of `roles`, else the name folder
- * of the first published older name of those roles ("Shooter" when Shooter/VelocityTps is published).
+ * of the first published older name of those roles ("Shooter" when Shooter/VelocityTps is published).  For 'atTarget'
+ * alone the shooter's group comes first: beside a flywheel tuner, "at speed" means the shooter.
  */
 function firstGroup(topics: TopicMap, entry: BindEntry, roles: readonly string[]): string | undefined {
-  const g = roleGroups(topics, roles)[0];
+  const g = roles.length === 1 && roles[0] === 'atTarget' ? atTargetGroup(topics) : roleGroups(topics, roles)[0];
   if (g) return g;
   const fallbacks = ROLE_FALLBACK_NAMES as Record<string, readonly string[] | undefined>;
   for (const role of roles) {
@@ -435,7 +437,7 @@ function fromTunable(src: RoleSource, roles: readonly string[], group: string | 
 }
 
 /**
- * Resolves one bind (DEFAULT-TABS-SPEC §2.1 rule 2): (1) a topic with the role (within the group); (2) the entry's
+ * Resolves one bind: (1) a topic with the role (within the group); (2) the entry's
  * older names, then ROLE_FALLBACK_NAMES, kept only if published (and in the group); (3) the entry's name pattern;
  * (4) the robot's main pose.  The entry's types (and kinds) and `writable` filter every step.  `done` holds the keys
  * resolved before (for `sameGroupAs`); `chosen` holds keys the user set, which `sameGroupAs` may also follow.
@@ -546,7 +548,7 @@ export function resolveRoles(src: RoleSource, roles: readonly RoleBind[]): Map<R
 }
 
 /**
- * The config a card renders with: every empty bound key filled from the robot's topics (§2.1).  The input is never
+ * The config a card renders with: every empty bound key filled from the robot's topics.  The input is never
  * changed.  State 'user' when every bound key is set (or the card has no binds), 'unresolved' when a bind without
  * `optional` found nothing, else 'resolved'.
  */
@@ -613,7 +615,7 @@ export function configTopics(config: Record<string, unknown> | null | undefined)
   return out;
 }
 
-// ------------------------------------------------------------------------------------------------ edit lifecycle (§2.3)
+// ------------------------------------------------------------------------------------------------ edit lifecycle
 
 /**
  * Drops every bind whose key changed between the old and the new config (the user took that key over; a change back

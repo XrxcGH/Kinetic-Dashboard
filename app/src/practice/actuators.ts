@@ -1,7 +1,7 @@
 /**
- * Actuator heads-up (item 11 S26, PRACTICE-MATCH-SPEC T23): the active configuration's motors, servos, and Expansion
- * Hubs counted against the season pack's `actuators` rule (R503 in BIOBUZZ), for one line in the Hubs card header
- * (DIAGNOSTICS-SPEC §4.2 slot, plan C10). The line states counts only ("Motors 6 of 8, servos 9 of 8 (R503)") and never
+ * Actuator heads-up: the active configuration's motors, servos, and Expansion
+ * Hubs counted against the season pack's `actuators` rule (R503 in BIOBUZZ), for one line in the Hubs card header.
+ * The line states counts only ("Motors 6 of 8, servos 9 of 8") and never
  * says "legal": the configuration lists what the Robot Controller was told about, so unconfigured hardware is not seen.
  *
  * Counting: `DcMotor` entries are motors; `Servo` and `CRServo` entries are servos. Expansion Hubs are the LynxModule
@@ -67,7 +67,7 @@ export interface ActuatorHeadsUp {
   parts: ActuatorPart[];
   /** true when any count is above its limit. */
   over: boolean;
-  /** "Motors 6 of 8, servos 9 of 8 (R503)". */
+  /** "Motors 6 of 8, servos 9 of 8". */
   text: string;
 }
 

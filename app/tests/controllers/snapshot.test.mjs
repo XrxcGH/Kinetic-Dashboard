@@ -1,4 +1,4 @@
-// Robot gamepad snapshot decoding (CONTROLLERS-SPEC section 9.1) against the fixture shared with the Java
+// Robot gamepad snapshot decoding against the fixture shared with the Java
 // GamepadSnapshot test, plus the status chip.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

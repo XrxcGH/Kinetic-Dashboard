@@ -53,7 +53,7 @@ export interface FieldProject {
   defaultAlliance: 'red' | 'blue';
   /** The field the project is for (the widget skips the areas on a field of another size). */
   fieldSizeIn: number;
-  // The robot configuration in more detail, for the 3D field (item 8 C11).  Optional: a publisher that does not fill
+  // The robot configuration in more detail, for the 3D field.  Optional: a publisher that does not fill
   // them leaves them out, and every reader of `robot` above is unchanged.
   /** The frame without bumpers (in): w side to side, l front to back.  `robot` = frameIn + 2 * bumperIn on each axis. */
   frameIn?: { w: number; l: number };
@@ -64,7 +64,7 @@ export interface FieldProject {
   /** The robot's mechanism points (frame center; x forward, y left). */
   mechanisms?: FieldMechanism[];
   /**
-   * The expansion check of the project's robot (PRACTICE-MATCH-SPEC §4.14; item 10 plan S55): practice/legality.ts
+   * The expansion check of the project's robot: practice/legality.ts
    * envelopeCheck's status, its words ("risk of", never "legal"), the same in a few words, and how far the extensions
    * reach past the bumpers on each side (in), for the Field widget's extension outline.  Left out when the project has
    * no envelope.

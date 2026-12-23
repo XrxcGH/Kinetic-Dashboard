@@ -1,4 +1,4 @@
-// Unit tests for src/tuning/characterize/fit.ts (shared least-squares fitter, MECHANISM-TOOLS-SPEC §4.4.3).
+// Unit tests for src/tuning/characterize/fit.ts (shared least-squares fitter).
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

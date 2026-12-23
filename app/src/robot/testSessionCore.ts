@@ -1,4 +1,4 @@
-// The tuning-test client (item 7 plan P5; MECHANISM-TOOLS-SPEC §3.6, §3.7, §8; DRIVE-TUNING-SPEC §4.4, §5.5, §5.8): one
+// The tuning-test client: one
 // session at a time for Drive Tuning now and the mechanism tools later.  It sends testStart, the 100 ms testHeartbeat
 // with the hold-to-run state, testStop (STOP always wins), and testApply, testRead, testRebuild, and testClearFault; it
 // reassembles testSamples chunks in order, acknowledges them (testAck), asks again for missing ones (testResend), and
@@ -13,7 +13,7 @@ import type {
 import { DRIVE_TUNING_OPMODE, MECHANISM_TUNING_OPMODE, TEST_HEARTBEAT_MS } from '../../shared/protocol.ts';
 import { soloStartParams, type SoloRunLevel } from '../tuning/soloRun.ts';
 
-/** Name of the mechanism tuning OpMode (MECHANISM-TOOLS-SPEC §3.6); the robot library registers it in step 12. */
+/** Name of the mechanism tuning OpMode; the robot library registers it in step 12. */
 export { MECHANISM_TUNING_OPMODE };
 
 /** A missing sample chunk is asked for again this often, at most RESEND_MAX_TRIES times, then counted as lost. */
@@ -56,7 +56,7 @@ export function initFirstText(kind: TestTarget['kind']): string {
 /**
  * Why test commands cannot go to the robot now, or null when they can.  Without `kind` only the connection rules apply
  * (STOP, heartbeat, ack); with it, the robot must also list that kind in hello.features.tuning (docs/protocol.md).
- * Competition mode comes first: it blocks every robot request (API-DESIGN 8.6, R704, R904).
+ * Competition mode comes first: it blocks every robot request (API-DESIGN 8.6).
  */
 export function testBlockedReason(f: TestGateFacts, kind?: TestTarget['kind']): string | null {
   if (f.competition) return BLOCKED_COMPETITION;
@@ -71,7 +71,7 @@ export function testBlockedReason(f: TestGateFacts, kind?: TestTarget['kind']): 
 // ------------------------------------------------------------------------------------------------ keys
 
 /**
- * What a key does on a test page (MECHANISM-TOOLS-SPEC D14, DRIVE-TUNING-SPEC §5.5): Esc stops.  Space is NOT a stop
+ * What a key does on a test page: Esc stops.  Space is NOT a stop
  * key (it plays and pauses the replay bar app-wide, and TITLEBAR-SPEC forbids intercepting it), so it maps to nothing.
  */
 export function testKeyAction(key: string): 'stop' | null {
@@ -118,12 +118,12 @@ export interface TestStartOptions {
   /** A powered test: it runs only while the hold-to-run control is held, and releasing it stops the test. */
   holdToRun?: boolean;
   /**
-   * An attended click-mode run (SOLO-TESTING-SPEC §2.4, §3): `held` stays true until the run ends, and setHeld(false) and
+   * An attended click-mode run: `held` stays true until the run ends, and setHeld(false) and
    * release() do nothing while it is active.  Only stop(reason) ends it (or the robot, or the connection).
    */
   latch?: boolean;
   /**
-   * How the run was started (SOLO-TESTING-SPEC §5 Phase C): sent as testStart params.run when the robot's library reads
+   * How the run was started: sent as testStart params.run when the robot's library reads
    * it (transport.soloLevel above 'none'); otherwise nothing is added and testStart is byte for byte as before.
    */
   run?: TestRunParams | null;
@@ -161,7 +161,7 @@ export interface TestSessionState {
   holdToRun: boolean;
   /** The hold-to-run control is held (sent as testHeartbeat.held). */
   held: boolean;
-  /** A latched (click-mode) run is active: held stays true until it ends (SOLO-TESTING-SPEC §2.4). */
+  /** A latched (click-mode) run is active: held stays true until it ends. */
   latched: boolean;
   /** Clock ms when the test was started from here; null when idle. */
   startedAt: number | null;
@@ -274,7 +274,7 @@ export function testStatusText(s: TestSessionState): TestStatusText {
   const elapsed = '';
   switch (s.phase) {
     case 'idle':
-      return { icon: 'idle', word: 'Ready', detail: s.error ?? '', elapsed };
+      return { icon: 'idle', word: 'No test running', detail: s.error ?? '', elapsed };
     case 'starting':
       return { icon: 'run', word: 'Starting', detail: s.message ?? '', elapsed };
     case 'running':
@@ -288,7 +288,7 @@ export function testStatusText(s: TestSessionState): TestStatusText {
     case 'fault':
       return { icon: 'fault', word: 'Stopped by a fault', detail: s.fault?.message ?? s.stopReason ?? '', elapsed };
     default:
-      return { icon: 'idle', word: 'Ready', detail: '', elapsed };
+      return { icon: 'idle', word: 'No test running', detail: '', elapsed };
   }
 }
 
@@ -597,13 +597,14 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
       if (fault !== state.fault) set({ fault });
       return;
     }
+    const st = msg.state;
     const patch: Partial<TestSessionState> = {
       elapsedS: Number.isFinite(msg.elapsedS) ? msg.elapsedS : state.elapsedS,
-      message: msg.message ?? state.message,
+      // The last phase or question ("press A to keep the result") is over once the run is done.
+      message: msg.message ?? (st === 'done' ? null : state.message),
       values: msg.values ?? state.values,
       fault,
     };
-    const st = msg.state;
     if (st === 'done' || st === 'stopped' || st === 'fault') {
       endRun({
         ...patch,
@@ -634,7 +635,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
       phase,
       result: msg,
       fault,
-      message: msg.message ?? state.message,
+      message: msg.message ?? (phase === 'done' ? null : state.message),
       stopReason: msg.ok && !msg.fault ? null : state.stopReason ?? msg.fault?.message ?? msg.message ?? null,
     });
   }

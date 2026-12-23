@@ -1,4 +1,4 @@
-// Flywheel tools in the Tune step (MECHANISM-TOOLS-SPEC §4.7.1-§4.7.3, §4.7.5, §4.5; plan item 10 S26, T31 app part):
+// Flywheel tools in the Tune step (T31 app part):
 //   BURST (on blocks or into a net, at the power limit you type; start low): the results card (time to the at-speed band, time
 //     to the first shot, each ball's dip and recovery, the mean and worst dip, shots per second, the first-shot
 //     overshoot, and the suggested at-speed band as the line to paste), Counted versus fed for the burst, and the dip
@@ -11,7 +11,7 @@
 //   MAX SPEED and the "F from max speed" card: FIRST Global's hub PIDF starting values in hub units, labeled "Hub PIDF
 //     starting point (hub units, not Kinetic volts gains)", with the battery volts and the notes the spec asks for.
 // The math is tuning/burst.ts (pure).  Every result line is an icon plus words (TestCard's Verdict).
-// One person (SOLO-TESTING-SPEC §4.4.4, §4.4.5): a Burst fed by hand is a Walk-up run (a longer countdown, then "feed
+// One person: a Burst fed by hand is a Walk-up run (a longer countdown, then "feed
 // ball 1 of 3 now", one blip and "1 of 3" per counted piece); only the shot speed and the number of game pieces show,
 // the rest is under More; a run above the test power cap asks "Allow full power: start" once per app session.
 // UI audit: while the audit runs (canvasAuditOn), window.__kineticFlywheelTools.load(runs) shows sample runs in the
@@ -67,6 +67,12 @@ export function defaultShotSpeed(k: MechStepProps['kinetic']): number {
   const named = k.setpoints.find((s) => s.value > 0)?.value;
   if (named) return named;
   return defaultStepPair(k)?.[1] ?? (k.units === 'ticks' ? 1500 : 20);
+}
+
+/** The Burst's shot speed: as above, or the first negative named speed of a wheel that shoots in reverse. */
+export function burstShotSpeed(k: MechStepProps['kinetic']): number {
+  const reverse = k.setpoints.some((s) => s.value > 0) ? undefined : k.setpoints.find((s) => s.value < 0);
+  return reverse?.value ?? defaultShotSpeed(k);
 }
 
 type FeederKind = 'motor' | 'servo' | 'hand';
@@ -185,7 +191,7 @@ export function FlywheelTools(p: MechStepProps) {
         startLabel="Run the burst"
         blockedReason={noDevices ?? noGains ?? noFeeder}
         inputs={[
-          { key: 'setpoint', label: 'Shot speed', unit: units, default: shot, min: 0.01, max: 1e6 },
+          { key: 'setpoint', label: 'Shot speed', unit: units, default: burstShotSpeed(k), min: -1e6, max: 1e6, notZero: true },
           { key: 'balls', label: 'Game pieces', default: 3, min: 1, max: 20, step: 1 },
           { key: 'intervalS', label: 'Time between feeds', unit: 's', default: 1, min: 0.3, max: 5, step: 0.1, more: true },
           { key: 'bandPct', label: 'At-speed band', unit: '±%', default: 5, min: 1, max: 30, step: 0.5, more: true },
@@ -356,7 +362,7 @@ function BurstResults({ run }: { run: CardRun }) {
     );
   }
   const units = `${b.units}/s`;
-  const tpu = b.setpoint > 0 ? b.setpointTps / b.setpoint : null;
+  const tpu = b.setpoint ? Math.abs(b.setpointTps / b.setpoint) : null;
   const inUnits = (tps: number | null) => (tps == null || !tpu ? null : tps / tpu);
   const cvf = countedVsFed(b);
   const recovery = meanRecoveryS(b);

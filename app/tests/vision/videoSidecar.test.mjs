@@ -1,4 +1,4 @@
-// Camera video sidecar tests (item 7c S32, VISION-TOOLS-SPEC §4.7): the pure parts of src/robot/videoSidecar.ts (camera
+// Camera video sidecar tests: the pure parts of src/robot/videoSidecar.ts (camera
 // file-name parts, the fps and width limits, the capture loop with fake sources and a fake clock, the capped note) and
 // the loop writing through the real recorderVideo handlers (electron/ipc/video.ts, loaded through
 // ../practice/seasonHooks.mjs with its stub 'electron'): index lines and offsets, and the cap across two cameras.

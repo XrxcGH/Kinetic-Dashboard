@@ -1,4 +1,4 @@
-// One person on the Mechanisms page and Test Day's mechanism checks (SOLO-TESTING-SPEC §4.4, §4.5, §9.2 soloMech):
+// One person on the Mechanisms page and Test Day's mechanism checks (§9.2 soloMech):
 // TestCard's start kind derived from the spec it would send (JOG Hold, a read-only CHECKS Read, any other CHECKS
 // Stand-back even when a card claims Read, SWEEP and unpowered cards Hand, a Burst fed by hand Walk-up), the
 // acknowledgments ("Allow full power: start" above the test power cap, "Free to move: start" for an unticked tick, the
@@ -24,6 +24,7 @@ let D;
 before(async () => {
   ({ mod: M, cleanup } = await bundle('solomech', [
     `export { mechStartKind, mechFullPower, mechPower, mechAck, mechBudgetS, mechLiveEdit, mechHoldLabel, useMechCards, cardKey } from './src/pages/mechanisms/TestCard.tsx';`,
+    `export { readInputs } from './src/pages/mechanisms/TestCard.tsx';`,
     `export { FlywheelTools, burstKeyNumber } from './src/pages/mechanisms/FlywheelTools.tsx';`,
     `export { charRunLabels } from './src/pages/mechanisms/CharacterizePanel.tsx';`,
     `export { checksDuration } from './src/pages/mechanisms/CheckStep.tsx';`,
@@ -206,7 +207,7 @@ test('the Burst: two inputs in view and the rest under More with plain names; Wa
   assert.ok(cut > 0, 'a More disclosure');
   const shown = html.slice(0, cut);
   const more = html.slice(cut);
-  assert.equal((shown.match(/<input class="input small mono" type="number"/g) ?? []).length, 2, 'Shot speed and Game pieces');
+  assert.equal((shown.match(/<input [^>]*role="spinbutton"/g) ?? []).length, 2, 'Shot speed and Game pieces');
   assert.match(shown, /Shot speed/);
   assert.match(shown, /Game pieces/);
   for (const l of ['Time between feeds', 'At-speed band', 'Feeder push', 'Power limit \\(start low\\)']) assert.match(more, new RegExp(l), l);
@@ -218,6 +219,21 @@ test('the Burst: two inputs in view and the rest under More with plain names; Wa
   assert.match(tools, /Feed from behind the hopper\. Keep fingers clear of the wheel\./);
   assert.match(tools, /<fieldset className="mx-inline-choice" disabled=\{runBusy\}>\s*<legend>Feeder<\/legend>/, 'the feeder choice is locked during a run');
   M.useMechCards.setState({ open: null, runs: {}, owner: null });
+});
+
+test('the Burst takes a negative shot speed, not 0, and starts from a negative named speed when there is no other', () => {
+  const field = (k) => {
+    const html = renderTools(M.cardKey(NAME, 'ftBurst'), { k });
+    M.useMechCards.setState({ open: null, runs: {}, owner: null });
+    return html.match(/<input [^>]*role="spinbutton"[^>]*>/)[0];
+  };
+  assert.match(field(wheel()), /min="-1000000"/);
+  assert.match(field(wheel()), /value="40"/);
+  assert.match(field(wheel({ setpoints: [{ name: 'SHOT', value: -40 }] })), /value="-40"/);
+  assert.match(field(wheel({ setpoints: [{ name: 'IDLE', value: -10 }, { name: 'SHOT', value: 40 }] })), /value="40"/);
+  const speed = [{ key: 'setpoint', label: 'Shot speed', default: 40, min: -1e6, max: 1e6, notZero: true }];
+  assert.deepEqual(M.readInputs(speed, { setpoint: '-40' }), { values: { setpoint: -40 }, problem: null });
+  assert.equal(M.readInputs(speed, { setpoint: '0' }).problem, 'Shot speed cannot be 0.');
 });
 
 // ------------------------------------------------------------------------------------------------ words

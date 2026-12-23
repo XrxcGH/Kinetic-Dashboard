@@ -3,7 +3,7 @@
 //                  .truncate: the chip is a flex box, so text-overflow on the chip itself clipped without one), may
 //                  take the header's whole row first, and keeps the full name in its tooltip and for screen readers
 //   Dashboard      a widget title longer than its card is an intended ellipsis with the full title in the tooltip;
-//                  the title is centered on the card with the buttons over its end, and locking hides them (1.9.1 B2, B3)
+//                  the title is centered on the card with the buttons over its end, and locking hides them (1.9.1 B2)
 //   Logs           the info pill on a hovered row has no accent tint, so its text reads at 4.5:1 for every theme in
 //                  both modes (the tint over --panel-hover gave 4.46:1)
 //   Settings       the Developer tab's banner text fills the banner's row (even left and right padding)

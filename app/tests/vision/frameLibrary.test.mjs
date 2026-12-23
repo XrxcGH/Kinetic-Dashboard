@@ -1,4 +1,4 @@
-// Frame library and sidecar playback tests (item 7c S33, VISION-TOOLS-SPEC §4.7): the pure parts in
+// Frame library and sidecar playback tests: the pure parts in
 // src/pages/vision/frameLibraryModel.ts.  The nearest frame with the sync offset (clamped to ±500 ms), an index of mixed
 // sources in time order, the telemetry snapshot at a time in a recording, no frames, the replay's start time, the
 // recording file of a replay, which recorded camera a view plays, evenly spaced frames, the store's cap, and the JSON

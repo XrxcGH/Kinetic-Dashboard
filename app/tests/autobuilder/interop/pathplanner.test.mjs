@@ -1,4 +1,4 @@
-// PathPlanner import converters (INTEROP-SPEC §6.7, item 11 S2): every import row on Kinetic's own synthetic files
+// PathPlanner import converters: every import row on Kinetic's own synthetic files
 // (tests/fixtures/interop/pathplanner; hand-written, nothing copied from PathPlanner), the report's three lists, the
 // field mapping options, and that every result passes normalizePath, normalizeAuto, and normalizeProject unchanged.
 // Run: npm test (node --test; the .ts modules run with type stripping).
@@ -434,7 +434,7 @@ test('report helpers: merge keeps order and drops repeated lines; lossless means
   assert.equal(isLossless(b), false);
 });
 
-// ------------------------------------------------------------------------------------------------ io dispatch (S4)
+// ------------------------------------------------------------------------------------------------ io dispatch
 
 test('io dispatch: detectImportKind sorts Kinetic, PathPlanner, Choreo, and unknown files by name and content', () => {
   const project = JSON.parse(serializeProject(defaultProject()));
@@ -507,7 +507,7 @@ test('io dispatch: a synthetic PathPlanner project plans paths, autos, and proje
   assert.ok(byName['Two Piece.auto'].notes.some((n) => n.level === 'warn' && /“Park near side”/.test(n.text)), 'missing path note');
   normalizedSame('auto', auto);
 
-  // an unreadable .traj, and a Choreo auto with no readable .traj in the import, are refused with a plain sentence (S5)
+  // an unreadable .traj, and a Choreo auto with no readable .traj in the import, are refused with a plain sentence
   assert.match(byName['Choreo Run.auto'].error, /Choreo/);
   assert.match(byName['Swoop.traj'].error, /Choreo/);
   assert.equal(byName['Choreo Run.auto'].target, null);
@@ -580,4 +580,16 @@ test('io dispatch: two files with the same name, an unreadable file, and nothing
   assert.equal(none.summary, '');
   assert.equal(none.project, null);
   assert.match(none.files[0].error, /does not recognize/);
+});
+
+test('io dispatch: names of one import that differ only by capitals get a number, and a path is known by its exact name', () => {
+  const base = defaultProject();
+  const choice = { sourceFieldSizeIn: base.fieldSizeIn, originCorner: 'redAudience' };
+  const json = read('paths/Sample Curve.path');
+  const two = [{ fileName: 'Lane.path', kind: 'pp-path', json }, { fileName: 'lane.path', kind: 'pp-path', json }];
+  assert.deepEqual(planPathPlannerImport(two, choice, { project: base, taken: () => false }).paths.map((x) => x.name), ['Lane', 'lane 2']);
+  // The project has "sample curve": the auto's "Sample Curve" is taken as a new name, but it is not that path.
+  const auto = [{ fileName: 'Two Piece.auto', kind: 'pp-auto', json: read('autos/Two Piece.auto') }];
+  const plan = planPathPlannerImport(auto, choice, { project: base, taken: (kind) => kind === 'path', hasPath: () => false });
+  assert.ok(plan.files[0].notes.some((n) => /not in this import or the project/.test(n.text)));
 });

@@ -1,4 +1,4 @@
-/* 3D Field page, Import CAD panel and dialog (item 8 plan S15; ImportDialog.tsx). Theme tokens only, so both modes and
+/* 3D Field page, Import CAD panel and dialog (ImportDialog.tsx). Theme tokens only, so both modes and
    custom theme colors follow; long file names and messages wrap (never clipped) in the side column and the dialog.
    States are an icon and words; color is never the only sign. The spinner is the theme's (it stops under reduced
    motion). */

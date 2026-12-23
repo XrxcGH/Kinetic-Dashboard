@@ -329,7 +329,7 @@ async function doSave(path: string, auto: boolean): Promise<boolean> {
       }
     }
     // The file's own line ends go back on disk, so a CRLF checkout is not rewritten to LF line by line.
-    await native.fs.writeText(path, d.eol === '\n' ? text : text.replace(/\n/g, d.eol));
+    await native.fs.writeText(path, d.eol === '\n' ? text : text.replace(/\n/g, d.eol), true);
     d.saved = text;
     const after = await native.fs.stat(path);
     // Clean only when the editor still holds what was written: keys typed during the save are not on disk yet.

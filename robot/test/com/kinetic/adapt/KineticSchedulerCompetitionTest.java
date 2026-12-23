@@ -18,7 +18,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Competition mode and {@code KineticFtcLib.commandScheduler} (INTEROP-SPEC §4.7, item 10 S11): no hook is registered,
+ * Competition mode and {@code KineticFtcLib.commandScheduler}: no hook is registered,
  * nothing is published, hooks added before do nothing, and a call allocates nothing.
  */
 public class KineticSchedulerCompetitionTest {

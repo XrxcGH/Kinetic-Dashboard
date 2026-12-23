@@ -1,4 +1,4 @@
-// The built-in tuning OpMode names (7a L4, MECHANISM-TOOLS-SPEC §3.6, T6): protocol.ts and the robot library's
+// The built-in tuning OpMode names: protocol.ts and the robot library's
 // KineticCore.java name the same OpModes, the mechanism tuning OpMode registers under that constant, and the test
 // session's "Init ... first" text uses it.
 // Run: npm test

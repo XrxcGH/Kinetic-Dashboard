@@ -1,4 +1,4 @@
-// robot/wiringHints.ts (DIAGNOSTICS-SPEC T22; item 11 phase 3 S18): each wiring rule with synthetic devices (it fires,
+// robot/wiringHints.ts (item 11 phase 3 S18): each wiring rule with synthetic devices (it fires,
 // it stays silent without its input, no duplicate hints, its words and links), the grouping by hub, and the Wiring hints
 // card (pages/hardware/WiringHints.tsx) bundled with esbuild into a fresh OS temp folder and rendered with
 // react-dom/server: not connected, waiting for the configuration, the empty state, and a hint.  Nothing is written inside

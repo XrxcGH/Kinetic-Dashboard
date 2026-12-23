@@ -1,7 +1,7 @@
 package com.kinetic.core;
 
 /**
- * Nested-object tunables test fixture (INTEROP-SPEC §4.5): a {@code PARAMS}-style object with three object levels and a
+ * Nested-object tunables test fixture: a {@code PARAMS}-style object with three object levels and a
  * fourth that is too deep, a cycle, final and null object fields, and fields for {@code registerField}.
  */
 public class TunNestedFixture {

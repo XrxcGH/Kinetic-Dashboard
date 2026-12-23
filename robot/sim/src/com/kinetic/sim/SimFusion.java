@@ -4,7 +4,7 @@ package com.kinetic.sim;
 import com.kinetic.KineticPoseEstimator;
 
 /**
- * The simulator's pose estimator (VISION plan item 7c S24): a {@link KineticPoseEstimator} named {@value #NAME}, in
+ * The simulator's pose estimator: a {@link KineticPoseEstimator} named {@value #NAME}, in
  * SHADOW (its default), with odometry in the Pedro frame and vision in the FTC frame, fed once per sim loop the way team
  * code feeds it: first the odometry pose the sim publishes on "Field/Robot" (the drifted one while "Sim/odometryDrift"
  * is above 0), then, on a loop with a new vision frame, the pose the sim publishes on "Field/Limelight" (FTC frame,

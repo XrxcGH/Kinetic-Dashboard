@@ -6,8 +6,8 @@
 // with latest.yml, the installer, and its .blockmap).
 //
 // Schedule: a check 10 s after start and every 4 hours.  Offline, rate-limited, and "no release yet" checks are
-// logged only.  The download starts by itself (setting updateAutoDownload, on by default); the update installs on
-// "Restart and update" or when Kinetic quits.  Beta updates (setting updateBeta) also accept GitHub pre-releases.
+// logged only.  The download starts by itself (setting updateAutoDownload, on by default); the update installs only
+// on "Restart and update", never when Kinetic quits (a laptop may be closed between matches).  Beta updates (setting updateBeta) also accept GitHub pre-releases.
 // Downgrades never happen.  Everything is logged to <userData>/logs/updater.log.
 //
 // Code signing: builds are unsigned today, so Windows SmartScreen asks once per new installer.  electron-updater
@@ -85,11 +85,7 @@ function settingBool(key: string, fallback: boolean): boolean {
 }
 
 function saveSettings(patch: Record<string, unknown>) {
-  try {
-    setSettings(patch);
-  } catch (e) {
-    writeLog('warn', `Could not save update settings: ${errText(e)}`);
-  }
+  setSettings(patch).catch((e) => writeLog('warn', `Could not save update settings: ${errText(e)}`));
 }
 
 /** The override feed (an http(s) URL), or null. */

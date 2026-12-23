@@ -1,4 +1,4 @@
-// Nintendo Switch Pro-style geometry (CONTROLLERS-SPEC section 3.2): Xbox-like offset sticks.  The glyphs sit at their
+// Nintendo Switch Pro-style geometry: Xbox-like offset sticks.  The glyphs sit at their
 // physical positions, so the bottom button reads "B" although its SDK field is a (browsers map by position).  The
 // Capture button has no SDK field, so it is decoration only.
 import type { FamilyGeom } from './shapes.ts';

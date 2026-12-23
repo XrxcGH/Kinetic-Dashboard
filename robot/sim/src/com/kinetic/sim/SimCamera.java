@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.Random;
 
 /**
- * A simulated camera for the demo robot (VISION-TOOLS-SPEC §5): a pinhole model with a resolution, a field of view (or
+ * A simulated camera for the demo robot: a pinhole model with a resolution, a field of view (or
  * intrinsics), pixel noise, a frame rate, an exposure, a latency, a maximum range, and a minimum tag area. It decides
  * which AprilTags it can see and measures them; {@link KineticSim} publishes what it measures through its Limelight
  * handle.
@@ -315,7 +315,6 @@ public final class SimCamera {
         return Math.abs(a) / 2;
     }
 
-    // --- v1-simll ---
     /** The format of a tag layout file ({@code app/src/field/tagLayouts/*.json}). */
     public static final String TAG_LAYOUT_FORMAT = "kinetic.tagLayout/1";
     /** A layout's {@code frame.convention} for the DECODE frame, which Kinetic's {@code ftc} frame already is. */
@@ -496,7 +495,6 @@ public final class SimCamera {
         }
         return maxX >= 0 && minX < frameW && maxY >= 0 && minY < frameH;
     }
-    // --- end v1-simll ---
 
     @Override
     public String toString() {

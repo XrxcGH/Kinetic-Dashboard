@@ -1,4 +1,4 @@
-/* 3D Field page, Objects panel (item 8 plan S26; ObjectsPanel.tsx). Theme tokens only, so both modes and custom theme
+/* 3D Field page, Objects panel (ObjectsPanel.tsx). Theme tokens only, so both modes and custom theme
    colors follow; names, topics, and help text wrap (never clipped) in the side column and full width under the view.
    States are an icon and words; color is never the only sign. */
 .obj {
@@ -341,7 +341,7 @@
   border-top: 1px solid var(--border);
 }
 
-/* ---------------------------------------------------------------- labels over the 3D view (C14) */
+/* ---------------------------------------------------------------- labels over the 3D view */
 .f3-obj-label {
   gap: 4px;
 }

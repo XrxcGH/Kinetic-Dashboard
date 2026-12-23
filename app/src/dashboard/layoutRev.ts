@@ -1,4 +1,4 @@
-// The generation record of the default layout (DEFAULT-TABS-SPEC §8): which generator generation drew a layout, and
+// The generation record of the default layout: which generator generation drew a layout, and
 // whether the one-time "New default tabs" offer was already shown for it.  A layout the user changed is never redrawn,
 // and a layout from an older generation (even an untouched one) is never redrawn by the new generator: it only gets
 // the offer, once per layout name.
@@ -9,7 +9,7 @@ import type { DashboardLayout, WidgetInstance } from './types.ts';
 
 /**
  * The generation of the default layout generator.  1: the feature-driven tabs (before v1.4.0).  2: the slot tabs,
- * whose cards find their data by role (DEFAULT-TABS-SPEC).  Raise it only when the generated tabs change in a way an
+ * whose cards find their data by role.  Raise it only when the generated tabs change in a way an
  * existing user should be offered; never lower it.
  */
 export const DEFAULT_LAYOUT_GEN = 4; // 3: one Battery card on every default tab (1.9.1).  4: one 24 x 13 grid, scaled to fit.
@@ -81,7 +81,7 @@ export function parseLayoutAutoRecord(raw: string | null | undefined): LayoutAut
 }
 
 /**
- * What the app may do with a layout, from its record and its current signature (DEFAULT-TABS-SPEC §8):
+ * What the app may do with a layout, from its record and its current signature:
  * - 'follow': the untouched current default.  It may be drawn again for the robot's features.
  * - 'user': the user's layout (a current-generation layout they changed, or one from a newer app version).  Only the
  *   per-feature "Cards for this robot" offer.
@@ -218,7 +218,7 @@ export function layoutHasSlots(layout: DashboardLayout): boolean {
 }
 
 /**
- * Which "New default tabs" offer a layout gets (DEFAULT-TABS-SPEC §8), once layoutRevAction says 'offer' and the
+ * Which "New default tabs" offer a layout gets, once layoutRevAction says 'offer' and the
  * layout is not exactly as it came from the robot or a file (loadedUntouched):
  * - 2: the layout has no cards of the slot tabs (made before them, imported, or from the robot): offer the slot tabs,
  *   unless that offer was already shown (`offeredRev` 2 or more: the user saw the slot tabs and kept their own).

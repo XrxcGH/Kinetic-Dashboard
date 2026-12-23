@@ -2,6 +2,7 @@
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   FIT_MAX_SCALE,
   FIT_MIN_EXTENTS,
@@ -11,6 +12,7 @@ import {
   fitOffset,
   fitScale,
   fitToMinSizes,
+  heightWithoutLane,
   isFree,
   layoutExtents,
   layoutWidgetCount,
@@ -259,4 +261,18 @@ test('fitOffset: the scaled layout is centered across and top-aligned (user 2026
   assert.equal(ob.y, 0);
   assert.deepEqual(fitOffset(DESIGN, { w: 0, h: 0 }, 64, 10, 1), { x: 0, y: 0 });
   assert.deepEqual(fitOffset(DESIGN, { w: 500, h: 300 }, 64, 10, 1), { x: 0, y: 0 }, 'never negative');
+});
+
+test('the View menu and Settings name the limit of Fit to window', () => {
+  const read = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+  assert.ok(read('dashboard/dashMenus.tsx').includes(`fit the window, up to ${FIT_MAX_SCALE} times`));
+  assert.ok(read('pages/settings/AppearanceTab.tsx').includes(`scaled up (at most ${FIT_MAX_SCALE} times) or down`));
+});
+
+test('heightWithoutLane: an open message leaves the height the cards are scaled to alone', () => {
+  assert.equal(heightWithoutLane(600, 0, 0), 600);
+  assert.equal(heightWithoutLane(520, 80, 600), 600);
+  assert.equal(heightWithoutLane(560, 41, 600), 600, 'rounding while the lane slides');
+  assert.equal(heightWithoutLane(420, 80, 600), 500, 'the window got smaller meanwhile');
+  assert.equal(heightWithoutLane(599, 0, 600), 599, 'no message: the real height');
 });

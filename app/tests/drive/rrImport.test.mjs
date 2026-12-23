@@ -1,4 +1,4 @@
-// Unit tests for src/tuning/drive/rrImport.ts (item 10 S42a; DRIVE-TUNING-SPEC §5.4): synthetic Road Runner ramp logs,
+// Unit tests for src/tuning/drive/rrImport.ts: synthetic Road Runner ramp logs,
 // built here from known plant numbers in the shape road-runner-ftc's loggers save (signals of times and values), parse
 // into the inputs rrFits.ts takes and give the same fits as the native rrFits tests: the parsed inputs give exactly the
 // values of a direct rrFits call on the same arrays, and the plant within the native tolerances (kV 1%, kS 3%,

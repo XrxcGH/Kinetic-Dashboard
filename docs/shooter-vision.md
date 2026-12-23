@@ -22,7 +22,7 @@ The panel is titled **Limelight** when the robot has one, and **Vision** otherwi
 
 ## Shot table
 
-The shot table is the list of flywheel speeds per distance that the robot interpolates between: a tunable `double[][]` of `{distance, speed}` rows. Kinetic finds it by itself when it is named `SHOT_TABLE`, when another `double[][]` has SHOT, SHOOT, FLYWHEEL, or LAUNCH in its name, or when a TABLE or LOOKUP `double[][]` sits in a shooter group (such as `Constants.Shooter`). An arm's or a lift's lookup table does not count. Otherwise choose it in the panel's settings. Other columns, such as a hood angle, are kept unchanged: a new row gets values between its neighbors, and you edit them in your code.
+The shot table is the list of flywheel speeds per distance that the robot interpolates between: a tunable `double[][]` of `{distance, speed}` rows. Kinetic finds it by itself when it is named `SHOT_TABLE`, when another `double[][]` has SHOT, SHOOT, FLYWHEEL, or LAUNCH in its name, or when a TABLE or LOOKUP `double[][]` sits in a shooter group (such as `Constants.Shooter`). An arm's or a lift's lookup table does not count. Otherwise choose it in the panel's settings. Other columns, such as a hood angle, are kept unchanged. A new row gets values between its neighbors, which follow its distance until you send the table; past the ends it gets the nearest row's. You edit these columns in your code.
 
 | You can | How |
 |---|---|
@@ -31,6 +31,7 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 | Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live goal distance and target speed. |
 | Try it live | **Try (live)**. Most code reads the table at INIT, so INIT again. |
 | Keep it | **Keep on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
+| Go back | **Restore rows** shows when the robot uses other rows than its code. It removes the rows you tried live or kept on the robot. **Revert** only throws away rows you have not sent. |
 | Check a row | The **Shots** column shows how many shots near the row scored, such as 8/10, from the [shot session](#shot-session) (each shot counts for the nearest row within 3 in). It is a dash when no shot with a result is near the row. |
 | Name the setup | **Hardware** opens **Hardware setup**: the compression, the wheel, and the hood the rows were captured on. See [Rows from an older setup](#rows-from-an-older-setup). |
 | See the trend | **Fit** draws a straight line (**Line**) or a **Curve** over the rows. It is a guide only: the robot follows the rows, not the fit. See [Fit](#fit). |
@@ -107,4 +108,4 @@ To measure a flywheel with guided robot tests (a first-order speed-up and spin-d
 
 ## Trajectory estimate
 
-Enter the wheel size, encoder ticks per turn, a slip factor, the launch angle, and the exit and target heights. Kinetic draws the ball's path for the current speed and finds the speed needed for a distance. Use it to pick starting speeds; the shot table measured on the field is the truth.
+Enter the wheel size, encoder ticks per turn, a slip factor, the launch angle, and the exit and target heights. Kinetic draws the ball's path for the current speed and finds the speed needed for a distance. **Needed** says **Not reachable** when no speed works at that launch angle: a **Basket** opening needs a ball that comes down into it, so it also shows when the robot is too close. Use it to pick starting speeds; the shot table measured on the field is the truth.

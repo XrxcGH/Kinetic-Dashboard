@@ -1,4 +1,4 @@
-// Text helpers for the Controllers page and its exports (CONTROLLERS-SPEC section 4.6).  joinList is the app's one
+// Text helpers for the Controllers page and its exports.  joinList is the app's one
 // Oxford-comma join (lib/text.ts listText; tests/controllers/text.test.mjs proves it equals Intl.ListFormat en-US).
 // Pure: node --test loads it.
 import type { PadInput } from './types';

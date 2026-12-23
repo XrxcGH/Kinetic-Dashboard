@@ -1,6 +1,6 @@
-// The Bindings card of the Controllers page (CONTROLLERS-SPEC sections 4.1 item 5, 6.1 to 6.4, and 6.6): a table per
+// The Bindings card of the Controllers page (6.1 to 6.4, and 6.6): a table per
 // pad (control with its physical and SDK names, action, mode, INIT only, note, and source badge; edit, confirm, and
-// delete per row), the project chip (Q4), and the card actions: Add binding, Import from robot (a picker when no robot
+// delete per row), the project chip, and the card actions: Add binding, Import from robot (a picker when no robot
 // map matches the shown OpMode), Suggest from tunables, Scan TeleOp source… (desktop app with a project folder), and
 // Export CSV, Export JSON, and Copy as Java.  Narrow cards stack each row (a container query), so nothing clips.
 import { useRef, useState, type RefObject } from 'react';

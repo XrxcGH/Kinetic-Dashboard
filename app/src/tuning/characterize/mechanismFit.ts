@@ -1,4 +1,4 @@
-// The mechanism fit of "Measure automatically" (MECHANISM-TOOLS-SPEC §4.4.3): ordinary least squares of acceleration on
+// The mechanism fit of "Measure automatically": ordinary least squares of acceleration on
 // [v, V, sgn(v)], plus a constant 1 for a lift (elevator) or [cos θ, sin θ] for an arm, through the shared fitter
 // (`fit.ts`: centered and scaled columns, compensated sums, and the eigenvalue data-sufficiency check), then SysId's
 // mapping from the fitted coefficients a = α·v + β·V + γ·sgn(v) + δ (+ ε·sin θ) to the feedforward gains:

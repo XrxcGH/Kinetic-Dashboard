@@ -7,7 +7,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The battery solve inside {@link SimpleMotorPlant#advanceAll} (plan item 7a S3): one voltage for every motor, found
+ * The battery solve inside {@link SimpleMotorPlant#advanceAll}: one voltage for every motor, found
  * with {@link BatteryModel#solve(BatteryModel.Load, double)}'s Newton step, and the load it sets is the current drawn at
  * that voltage. At a high {@code batterySag} the battery's resistance times the motors' current slope passes 1, where a
  * plain fixed point swings between zero and the open-circuit volts; the answer must still match the Newton solve.

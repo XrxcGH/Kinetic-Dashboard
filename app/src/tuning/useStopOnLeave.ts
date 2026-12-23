@@ -1,4 +1,4 @@
-// Leaving a test page stops its running test (SOLO-TESTING-SPEC §2.12, §4.4.9): mounted once by a page that has no leave
+// Leaving a test page stops its running test: mounted once by a page that has no leave
 // guard of its own (Mechanisms, Test Day's mechanism checks).  Any navigation away (lib/nav.ts navigate()) or the page's
 // unmount sends testStop with the leave reason when a test of that target kind is starting, running, or stopping.
 import { useEffect } from 'react';

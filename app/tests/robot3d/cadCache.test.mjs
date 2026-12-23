@@ -1,4 +1,4 @@
-// Unit tests for the CAD import cache (item 8 S9): electron/cad/cadCache.ts. Key stability (the same across runs and
+// Unit tests for the CAD import cache: electron/cad/cadCache.ts. Key stability (the same across runs and
 // processes, changed by the bytes, the importer version, and the read options, never by option order), entries written
 // and read back like fieldcad/tool/convert.mjs (pos.f32, idx.u32, meshes.json), the 2 GB cap evicting the entries used
 // longest ago first (a small cap here), the size listing, clear, and leftovers of killed jobs. Temp folders only.

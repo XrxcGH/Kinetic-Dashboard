@@ -1,4 +1,4 @@
-// Drive Tuning: the Road Runner import panel (item 10 S42b; DRIVE-TUNING-SPEC §5.4).  For the "Road Runner 1.0" profile
+// Drive Tuning: the Road Runner import panel.  For the "Road Runner 1.0" profile
 // (rr1) only, and only when the student opens it from Run tests: Kinetic's own tests stay the default path (ImportOffer
 // in RunStep.tsx).  For teams who ran Road Runner's own ramp loggers:
 //
@@ -24,7 +24,8 @@ import { errorText } from '../../lib/text';
 import { RC_CONSOLE_PORT, robotEndpointAt, robotRequestsBlocked, useRobot } from '../../robot/store';
 import { ScatterFit } from '../../tuning/ScatterFit';
 import type { RrAngularRampFile, RrForwardRampFile, RrLateralRampFile } from '../../tuning/drive/rrImport';
-import { fmtValue, type TestAnalysis } from './analyze';
+import type { TestAnalysis } from './analysisTypes';
+import { fmtValue } from './analysisHelpers';
 import { changeText, targetKey, valueText } from './applyModel';
 import { knownFromCode, useTargets } from './driveData';
 import {

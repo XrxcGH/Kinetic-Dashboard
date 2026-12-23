@@ -1,4 +1,4 @@
-// The practice match at run time (PRACTICE-MATCH-SPEC 4.7, item 7b plan S6): one sheet for the whole app, so the
+// The practice match at run time: one sheet for the whole app, so the
 // Practice Match page, the shot log's "+1" (Shooter & Vision), and a match that Follow the robot started from a
 // Dashboard Match timer all write to the same match.  The pure sheet, undo, and views live in practice/match.ts.
 //

@@ -1,4 +1,4 @@
-// Unit tests for the Robot inputs card (widgets/special/InputGroupWidget.tsx, DEFAULT-TABS-SPEC §6.3) and the slider
+// Unit tests for the Robot inputs card (widgets/special/InputGroupWidget.tsx) and the slider
 // ranges of §6.11 (resolveSliderRange, RangeSlider, and RobotButton in widgets/basic/inputs.tsx).  The widgets are .tsx
 // (no JSX in node --test), so this bundles InputGroupWidget.tsx, React, and the robot store with esbuild (the app's own
 // build tool) into one CommonJS file in a fresh OS temp folder, loads it, and renders the widget with react-dom/server
@@ -238,18 +238,18 @@ test('inputGroupRows: pinned items replace the automatic list, with their labels
 });
 
 test('emptyCopy: the §5 titles for buttons and sliders, and an OpMode note before one has run', () => {
-  assert.equal(M.emptyCopy({ kinds: ['button'] }, true).title, 'No robot buttons yet');
+  assert.equal(M.emptyCopy({ kinds: ['button'] }, true).title, 'No buttons from the robot yet');
   // Setup's Robot buttons card (buttons and toggles) keeps the §5 title, and its hint names both calls.
   const setup = M.emptyCopy({ kinds: ['button', 'toggle'] }, true);
-  assert.equal(setup.title, 'No robot buttons yet');
+  assert.equal(setup.title, 'No buttons from the robot yet');
   assert.match(setup.hint, /Kinetic\.button.*Kinetic\.toggle/);
-  assert.equal(M.emptyCopy({ kinds: ['number'], tunableRoles: ['setpoint'] }, true).title, 'No sliders yet');
+  assert.equal(M.emptyCopy({ kinds: ['number'], tunableRoles: ['setpoint'] }, true).title, 'No sliders from the robot yet');
   assert.match(M.emptyCopy({ kinds: ['number'], tunableRoles: ['setpoint'] }, true).hint, /@KineticTunable/);
-  assert.equal(M.emptyCopy({ kinds: ['number'] }, true).title, 'No sliders yet');
+  assert.equal(M.emptyCopy({ kinds: ['number'] }, true).title, 'No sliders from the robot yet');
   // Without tunableRoles a tunable never shows here, so the hint does not suggest one.
   assert.doesNotMatch(M.emptyCopy({ kinds: ['number'] }, true).hint, /@KineticTunable/);
-  assert.equal(M.emptyCopy({ kinds: ['toggle'] }, true).title, 'No robot toggles yet');
-  assert.equal(M.emptyCopy({ kinds: ['button', 'toggle', 'number'] }, true).title, 'No robot inputs yet');
+  assert.equal(M.emptyCopy({ kinds: ['toggle'] }, true).title, 'No toggles from the robot yet');
+  assert.equal(M.emptyCopy({ kinds: ['button', 'toggle', 'number'] }, true).title, 'No inputs from the robot yet');
   assert.match(M.emptyCopy({ kinds: ['button'] }, false).hint, /INIT one first/);
   assert.doesNotMatch(M.emptyCopy({ kinds: ['button'] }, true).hint, /INIT/);
   // Only library calls that exist (Kinetic.button, toggle, number; @KineticTunable).
@@ -312,10 +312,10 @@ test('render: offline, waiting, competition mode, and the empty states', () => {
   assert.match(render(cfg, { ...connected(), topicsListed: false, topics: {} }), /ws-waiting/);
   assert.match(render(cfg, { ...connected(), competitionLocal: true }), /Competition mode is on/);
   const empty = render(cfg, connected({ topics: {} }));
-  assert.match(empty, /No robot buttons yet/);
+  assert.match(empty, /No buttons from the robot yet/);
   assert.match(empty, /ws-empty/);
-  assert.match(render({ kinds: ['number'], topics: null, tunableRoles: ['setpoint'] }, connected({ topics: {} })), /No sliders yet/);
-  assert.match(render({ kinds: ['button', 'toggle'], topics: null }, connected({ topics: {} })), /No robot buttons yet/);
+  assert.match(render({ kinds: ['number'], topics: null, tunableRoles: ['setpoint'] }, connected({ topics: {} })), /No sliders from the robot yet/);
+  assert.match(render({ kinds: ['button', 'toggle'], topics: null }, connected({ topics: {} })), /No buttons from the robot yet/);
 });
 
 test('render: buttons in a grid (40 px targets), a switch with its word, a slider, and a number input', () => {
@@ -352,7 +352,7 @@ test('render: the Button and Number slider widgets keep their output after the e
     );
     const s = M.renderToStaticMarkup(M.createElement(slider.component, props({ binding: { kind: 'topic', name: 'Arm/Target' }, min: 0, max: 90 })));
     assert.match(s, /^<div class="bw-slider "><div class="bw-slider-head"/);
-    // The config's range, and the topic's step (§6.11: config, then tunable, then meta).
+    // The config's range, and the topic's step (config, then tunable, then meta).
     assert.match(s, /type="range" class="bw-range"[^>]*min="0" max="90" step="1" aria-label="Arm\/Target" aria-valuetext="45" value="45"/);
     assert.match(s, /<svg class="bw-ticks"/);
     const coarse = M.renderToStaticMarkup(M.createElement(slider.component, props({ binding: { kind: 'topic', name: 'Arm/Target' }, min: 0, max: 90, step: 10 })));
@@ -380,4 +380,17 @@ test('offlineHint: built from the kinds the card holds, with the Oxford comma (L
   assert.equal(M.offlineHint({}), 'Connect to the robot to use its buttons, toggles, and sliders.');
   assert.equal(M.offlineHint({ kinds: [] }), 'Connect to the robot to use its buttons, toggles, and sliders.');
   assert.equal(M.offlineHint({ kinds: ['color'] }), 'Connect to the robot to use its buttons, toggles, and sliders.');
+});
+
+test('rows in two columns: a wide card with more than a few rows and short names; else one', () => {
+  const toggle = (label) => ({ kind: 'toggle', key: label, topic: label, label });
+  const slider = (label, units) => ({ kind: 'number', key: label, topic: label, label, units, range: { min: 0, max: 1, step: 0.1 } });
+  const five = ['a', 'b', 'c', 'd', 'e'].map(toggle);
+  assert.equal(M.rowColumns(five, 408), 2);
+  assert.equal(M.rowColumns(five, 300), 1, 'a narrow card');
+  assert.equal(M.rowColumns(five.slice(1), 408), 1, 'four rows');
+  assert.equal(M.rowColumns([...five, toggle('Reverse the intake')], 408), 1, 'a name that would be cut');
+  assert.equal(M.rowColumns([...five, slider('Manual shot speed', 'ticks/s')], 408), 2);
+  assert.equal(M.rowColumns([...five, slider('Manual shooter speed', 'ticks/s')], 408), 1);
+  assert.equal(M.rowColumns([...five, { kind: 'missing', key: 'x', topic: 'x', label: 'x', reason: 'absent' }], 408), 1);
 });

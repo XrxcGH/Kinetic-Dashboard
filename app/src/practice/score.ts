@@ -1,6 +1,6 @@
 /**
- * The one scoring engine (PRACTICE-MATCH-SPEC P3, §4.8): turns practice inputs into points with a season pack's rules.
- * Used by the Practice Match page, the Auto Builder estimate (§4.11), and simulator runs (§4.12). There is no Java twin;
+ * The one scoring engine: turns practice inputs into points with a season pack's rules.
+ * Used by the Practice Match page, the Auto Builder estimate, and simulator runs. There is no Java twin;
  * the robot and the simulator publish raw facts and the app scores them here.
  *
  * Pure and node-importable (node --test): type-only imports from @shared, runtime imports with the .ts extension. No
@@ -200,7 +200,7 @@ export interface ReserveState {
 }
 
 /**
- * The human-player reserve counter (§4.2, BIOBUZZ G426; marked derived). Before `allAt`: may enter
+ * The human-player reserve counter (BIOBUZZ G426; marked derived). Before `allAt`: may enter
  * min(staged, ownTips) − entered, minimum out of play max(0, staged − ownTips). From `allAt`: staged − entered, minimum 0.
  * `remainingS` is the time left in the match. Null when the pack has no reserve.
  */

@@ -6,7 +6,7 @@
 // While a robot health fault is latched (robot/diagFaults.ts: a possible brownout, a hub not responding, an over-current
 // motor, or a Device Tester trip), the right side starts with one fault chip ("Possible brownout 14:02", the newest
 // fault): a button that opens the Hubs card on the Hardware page.  It only reads app state, so it shows in competition
-// mode too (R704: no robot request).  It is the last part to shorten: icon plus "Fault", full text in title and label.
+// mode too (no robot request).  It is the last part to shorten: icon plus "Fault", full text in title and label.
 import { useRef } from 'react';
 import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
 import { isConnecting, useRobot } from '../robot/store';

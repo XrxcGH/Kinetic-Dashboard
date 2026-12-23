@@ -1,4 +1,4 @@
-// WPILOG import into a recording (pages/logs/recording.ts wpilogToRecording; INTEROP-SPEC §6.6, item 10 S16): the round
+// WPILOG import into a recording (pages/logs/recording.ts wpilogToRecording): the round
 // trip recording -> WPILOG -> recording keeps every mapped entry (topics with their type and metadata, every sample at
 // its time, poses in inches, and the marks), the in-memory recording is one Replay and the viewer can use, another tool's
 // file keeps what Kinetic reads and lists the rest as skipped, and files that are not WPILOG are refused in words.
@@ -297,7 +297,7 @@ test("another tool's file: the entries Kinetic reads are kept, the rest skipped 
     startRecord(42, '/RealOutputs/Modules', 'struct:SwerveModuleState[]', ''),
   );
   const rec = wpilogToRecording('other.wpilog', bytes);
-  // a WPILib Pose2d struct is imported as a Kinetic pose (G47); other structs and raw are still skipped
+  // a WPILib Pose2d struct is imported as a Kinetic pose; other structs and raw are still skipped
   assert.deepEqual(rec.wpilog.kept, ['/RealOutputs/Flywheel/RPM', 'DS:enabled', '/RealOutputs/Odometry/Robot']);
   assert.deepEqual(
     rec.wpilog.skipped.map((x) => x.name),

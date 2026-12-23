@@ -30,7 +30,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** KineticRobot.parse: robot3d.json text read with no robot, storage folder, or APK asset (QB-G27). */
+/** KineticRobot.parse: robot3d.json text read with no robot, storage folder, or APK asset. */
 public class KineticRobotParseTest {
     private static final Charset UTF8 = Charset.forName("UTF-8");
     private static final double EPS = 0;

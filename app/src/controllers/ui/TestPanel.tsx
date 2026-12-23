@@ -1,4 +1,4 @@
-// The per-pad tests inside a pad card (CONTROLLERS-SPEC section 5.4): the "press every button" checklist, the stick
+// The per-pad tests inside a pad card: the "press every button" checklist, the stick
 // drift and deadzone check, and the stick and trigger range check.  The state machines are the pure checks.ts; this
 // component feeds them the live samples the card receives (feed() on the handle: refs only, a React render only when
 // a state changes) and says every result in words plus an icon, never color alone.  Checklist milestones and the drift

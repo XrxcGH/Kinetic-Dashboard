@@ -1,5 +1,5 @@
 /**
- * The GLB writer for imported robot models (ROBOT3D-SPEC §1, item 8 C8 and S6).
+ * The GLB writer for imported robot models.
  *
  * Writes a `MeshDoc` (after `prepareMeshDoc` and `simplifyDoc`) as one binary glTF file:
  *
@@ -9,7 +9,7 @@
  *   back and AdvantageScope's convention still holds.
  * - Every component part (`components`: the parts that move, for articulation) as its own node at the scene's top level,
  *   under its own name.
- * - Every component of `componentGroups` (item 8 S24, K12-04) as ONE node at the scene's top level, named after the
+ * - Every component of `componentGroups` as ONE node at the scene's top level, named after the
  *   component, with its parts joined: one mesh whose parts keep their colors as vertex colors (`COLOR_0`, linear, on a
  *   white material), or with `componentColors: 'perColor'` one primitive per color with that color's material (the
  *   AdvantageScope export, S25). The node's extras carry `kineticComponent` (the name) and `parts`, so the 3D view finds
@@ -19,8 +19,8 @@
  * - Positions scaled to meters (glTF's unit) from `MeshDoc.units` unless `scale` is given. Normals are written for every
  *   node when any part carries them (or `normals: true`); a node without its own (a joined color, since `mergeByColor`
  *   drops them) gets computed ones, so the model never shades half smooth and half flat.
- * - `compress` (default true, C8): positions quantized (`KHR_mesh_quantization`) and buffers packed with
- *   `EXT_meshopt_compression`; three's `GLTFLoader` with `MeshoptDecoder` reads it. The AdvantageScope export (S25) passes
+ * - `compress` (default true): positions quantized (`KHR_mesh_quantization`) and buffers packed with
+ *   `EXT_meshopt_compression`; three's `GLTFLoader` with `MeshoptDecoder` reads it. The AdvantageScope export passes
  *   `compress: false` for a plain GLB.
  *
  * Returns the bytes, their size, and whether the size is above the 5 MB warning (`GLB_WARN_BYTES`). The robot code
@@ -38,7 +38,7 @@ import type { LengthUnits } from '../robot3d.ts';
 import { colorKey, colorSrgbToLinear, colorToHex, computeNormals, mergeByColor, partTriangles } from './meshDoc.ts';
 import type { Color3, MeshDoc, MeshPart } from './meshDoc.ts';
 
-/** The GLB size above which the app warns (C8): 5 MB. */
+/** The GLB size above which the app warns: 5 MB. */
 export const GLB_WARN_BYTES = 5 * 1024 * 1024;
 /** The name of the group node that holds the parts that never move. */
 export const STATIC_GROUP = 'Static parts';
@@ -65,7 +65,7 @@ export interface GlbWriteOptions {
   componentGroups?: readonly GlbComponentGroup[];
   /** How a component group keeps its parts' colors: vertex colors (default) or one primitive per color. */
   componentColors?: 'vertex' | 'perColor';
-  /** Quantize and meshopt-compress (C8). Default true. */
+  /** Quantize and meshopt-compress. Default true. */
   compress?: boolean;
   /** Factor applied to every position. Default `metersPerUnit(doc.units)`. */
   scale?: number;

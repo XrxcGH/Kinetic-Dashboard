@@ -1,4 +1,4 @@
-// The Timeline's "Estimated AUTO" chip (PRACTICE-MATCH-SPEC §4.11; item 10 plan S51): the estimate of the open auto
+// The Timeline's "Estimated AUTO" chip: the estimate of the open auto
 // in one line ("Estimated AUTO: LEAVE 3 + PARK 5 + 1 HIVE TIP 20 = 28", math/score.ts estimateText), and a popover with
 // each part, every assumption, and the team's counts the estimate reads (editable; stored with the season's params in
 // app settings, season.params.<packId>, so the Season rules card and the Practice page's tip assist read the same

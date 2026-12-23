@@ -5,8 +5,8 @@ import java.util.Collections;
 import java.util.Map;
 
 /**
- * Analog input readings for the hardware monitor (DIAGNOSTICS-SPEC hardware monitor; MECHANISM-TOOLS-SPEC servo range
- * finder): {@code HW/<name>/voltage}, the input's voltage in volts ({@code AnalogInput.getVoltage()}, 0 to 3.3 V on a
+ * Analog input readings for the hardware monitor and the servo range finder:
+ * {@code HW/<name>/voltage}, the input's voltage in volts ({@code AnalogInput.getVoltage()}, 0 to 3.3 V on a
  * REV hub), rounded to 3 decimals, meta {@code units = "V"}. The Device Tester's servo range finder reads a feedback
  * servo's position from it.
  *

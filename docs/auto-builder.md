@@ -102,7 +102,7 @@ Open **Project settings** (gear button), tab **Robot**. A top view of the robot 
 | **Holonomic paths by default** | On: paths can strafe and turn freely. Off: the robot faces its direction of travel. One path can override it. |
 | **Track width** and **Wheelbase** | The distance between the left and right wheels, and between the front and back wheels, where they touch the floor. They set how fast the robot can turn. |
 | **Wheel diameter** | In inches (a goBILDA 104 mm mecanum wheel is 4.094 in). |
-| **Max wheel speed from** | Compute it from **Motor speed** (free speed in RPM, for example 312) and **Gear ratio** (motor turns per wheel turn), or type a measured **Max wheel speed** in in/s. This is the physical top speed: no constraint can go above it. |
+| **Max wheel speed from** | Compute it from **Motor speed** (free speed in RPM, for example 312) and **Gear ratio** (motor turns per wheel turn), or type a measured **Max wheel speed** in in/s. This is the physical top speed: no constraint can go above it. A mecanum robot is slower on a diagonal, where two wheels need up to 1.41 times the robot's speed: the **Issues** list warns when a path needs more than the wheels can do. |
 | **Mass** and **Moment of inertia** | For your records and later tools; the moment of inertia is optional. |
 | **Tracking point** (**Forward offset**, **Left offset**) | Where your localizer measures the robot's position, from the frame center. If your odometry reports the center of the robot, leave both at 0. |
 | **Mechanism points** | Named points on the robot, such as Intake, Shooter, or Camera, with a position (**Forward**, **Left**) and the direction they face (**Facing**). They are drawn on the robot, and a point-towards zone can aim one of them instead of the robot's front. The 3D Field page can fill them from the points measured on your robot's CAD model (**Publish mechanism points**, see [Export points](field-3d.md#export-points)). |
@@ -292,6 +292,13 @@ When the robot runs the open auto, the field also shows the live robot pose and 
 | **Send to robot** | The robot's SD card, `/sdcard/FIRST/kinetic/autos/` | Changing an auto without rebuilding: at practice, or in the pit where the event allows the robot's Wi-Fi. The robot reloads it during the next INIT. |
 
 - **Send to robot** saves the files first (when a folder is open) and sends the project file, the auto, and every path it uses.
+- **It asks before it changes other autos.** The robot has one project file for all its autos, so sending yours can change autos you did not send. Kinetic reads the robot's files first. If another auto would change, or the robot has a copy of these files that was not open or sent in this session, one dialog lists the affected autos and what changes. Nothing is written until you answer:
+  - **Keep the robot's project file** sends only the auto and its paths. It is offered when your auto needs nothing that is different in the robot's project file; otherwise the dialog says what it needs.
+  - **Send anyway** replaces the robot's project file too.
+  - **Cancel** (Esc) sends nothing.
+- **If the robot cannot be read**, nothing is sent: choose **Try again** or **Cancel**. If the connection drops during a send, the message names the files that were sent. The project file goes last, so the robot's other autos keep theirs until the end.
+- **Saving on the robot** (**Open from the robot**, or the browser version, which saves there) is checked the same way, on this page and on the **Mechanisms** page. Your own edits to the files you opened are saved without a question. Kinetic asks when someone else changed a file since you opened it, or when the robot has an auto that is not open here and would change. **Send this copy** asks too.
+- **Deleting or renaming a path on the robot** names the autos on the robot that would lose it, also those that are not open here.
 - **Which copy runs?** The robot uses the newer of the two: the SD card copy, or the copy built into the app. After a deploy, the app's copies are newer, so save before you deploy.
 - **Robot copy differs.** After **Compare with the robot**, the toolbar and the file list mark files whose robot copy is different. Open the comparison to see the lines that differ, then **Use robot copy** or **Send this copy**. Files that are only on the robot are listed under **Only on the robot**, with **Get**.
 - **Unsaved work** survives leaving the page. If the window closes with unsaved changes, Kinetic keeps a recovery draft and offers **Restore** the next time you open that location.

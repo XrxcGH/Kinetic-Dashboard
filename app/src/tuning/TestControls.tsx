@@ -4,7 +4,7 @@
 // a page whose title bar and status rail already show STOP passes hideIdleStop: its own STOP then shows only while its
 // countdown or a run is going.
 //
-// Start kinds (SOLO-TESTING-SPEC §2.2; runModel.ts).  With no `kind`, a caller written before click mode keeps today's
+// Start kinds (runModel.ts).  With no `kind`, a caller written before click mode keeps today's
 // behavior: hold-to-run callers get the hold path (today's code and label) and the others a Hand run whose run view is
 // the top band (the page stays usable, as it was).  Click mode is opted into by passing a kind.
 //   Click mode (default)  read and hand start at once; stand and walk count down first (nothing is sent until 0, and the
@@ -15,13 +15,13 @@
 //   Hold path             kind 'hold' (mechanism JOG), or "Require holding the button" for a powered kind: today's
 //                         hold-to-run control and code exactly.  Releasing it stops the test: pointer up, Enter key up,
 //                         focus loss, window blur, or the page hidden.
-// Stop inputs of a click-mode run (§2.4) are installed by an effect keyed on the run itself and on the kind and live-edit
+// Stop inputs of a click-mode run are installed by an effect keyed on the run itself and on the kind and live-edit
 // flag captured at its start, never on current props or settings, and each calls testSession.stop(reason) (never
 // release(), which a latched run ignores).  Powered: any non-modifier key (Space included, never preventDefault), any
 // click, STOP, blur, a hidden page, leaving the page, unmount, the stale gamepad stop, and the frozen-position watchdog
 // with the stalled-stream stop.  Hand runs and band-view (live edit) runs: Esc, STOP, blur, hidden, leave, and unmount.
 // Every guard is enforced on the robot; this mirrors it.
-// The robot's solo rules (SOLO-TESTING-SPEC §5 Phase C; tuning/soloRun.ts): every start sends how it was started
+// The robot's solo rules (tuning/soloRun.ts): every start sends how it was started
 // (testStart params.run) to a robot whose library reads it.  While the robot waits for a gamepad answer (the A before a
 // trial, a check-in, or keep, again, or discard after a result), the run view shows its prompt, and the time shown
 // stands still during the A wait and the review.  In the simulator only, small A, X, and B buttons answer it.
@@ -113,7 +113,7 @@ export interface TestControlsProps {
    * blocked either way, with the session's "Clear the fault first." reason.
    */
   showFault?: boolean;
-  /** How the test starts (SOLO-TESTING-SPEC §2.2); default holdToRun ? 'hold' : 'hand' (callers written before click mode). */
+  /** How the test starts; default holdToRun ? 'hold' : 'hand' (callers written before click mode). */
   kind?: StartKind;
   /** The time limit that applies, shown on the run view's progress bar. */
   budgetS?: number;
@@ -366,7 +366,7 @@ export function TestControls({
     const c = runCap;
     if (!c || !isPoweredKind(c.kind)) return;
     const w = c.watch;
-    // Band-view drive runs (FEEDBACK with typed gains) keep the pose rules (§2.4, §2.5); band-view mechanism runs pass no
+    // Band-view drive runs (FEEDBACK with typed gains) keep the pose rules; band-view mechanism runs pass no
     // watch, so they are exempt.  The stalled-stream stop applies to every latched powered run.
     const watch = createFrozenPoseWatch(w ? { ...w, exempt: !!w.exempt } : { exempt: true });
     const stop = (why: string) => {
@@ -496,7 +496,7 @@ export function TestControls({
     };
   }
 
-  /** The start gate, asked when a start is requested, every second, and again at 0 (§2.3). */
+  /** The start gate, asked when a start is requested, every second, and again at 0. */
   function gate(c: Captured): string | null {
     const p = latest.current;
     const why = testSession.startBlockedReason(p.targetKind) || p.blockedReason || null;
@@ -533,7 +533,7 @@ export function TestControls({
     else stopIt();
   }
 
-  /** One path for a click, Enter, the gamepad chord, and a run sequence (§3). */
+  /** One path for a click, Enter, the gamepad chord, and a run sequence. */
   function requestStart(source: StartSource, opts: { minCountdownS?: number; startKey?: string | null; pad?: 1 | 2 } = {}): string | null {
     const p = latest.current;
     const title = p.solo.title || startLabelFor(p.kind, { base: p.startLabel });
@@ -549,7 +549,7 @@ export function TestControls({
       p.solo.onAck?.();
     }
     const k = p.kind;
-    // the first click-mode powered start (Read, Stand-back, Walk-up) of the app session asks for the drill (§2.11)
+    // the first click-mode powered start (Read, Stand-back, Walk-up) of the app session asks for the drill
     if (isPoweredKind(k) && !practicedThisSession()) {
       if (source === 'gamepad') return refuse(REFUSE_PRACTICE, title);
       setPrompt('practice');
@@ -675,7 +675,7 @@ export function TestControls({
   const held = holdPath && state.held && active;
   const counting = countdown.state === 'counting';
   const busy = counting || active || (cap != null && !ended);
-  // Pages read this (useRunBusy) to disable inputs that could change the kind or the spec mid-run (§2.4).
+  // Pages read this (useRunBusy) to disable inputs that could change the kind or the spec mid-run.
   const ownBusy = counting || (cap != null && !ended) || ownActive;
   useEffect(() => (ownBusy ? holdRunBusy() : undefined), [ownBusy]);
   // hideIdleStop: a STOP that leaves while it has focus (the run it stopped ended) hands focus to Start, not the page.

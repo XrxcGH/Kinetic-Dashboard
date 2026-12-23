@@ -1,5 +1,5 @@
 // dialog.*, fs.*, clipboard.*, and shell.* channels, and the file search used by source.*.
-import { BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, session, shell } from 'electron';
 import type fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
@@ -9,6 +9,7 @@ import type { FileFilter } from '../../shared/ipc';
 import { binaryData, pngData, replaceFile, writeAtomic, writeBinaryFile } from '../lib/atomicWrite';
 import { dialogStart, rememberDialogDir } from '../lib/dialogDir';
 import { isAllowedPdfUrl, isLocalDrivePath, resolveLocalPath } from '../lib/localUrl';
+import { decodeSource, encodeSource } from '../lib/sourceText';
 import { tempFilePath } from '../lib/tempFiles';
 import { absPath, optStr, str, type Handler } from './util';
 
@@ -121,6 +122,8 @@ const PDF_LOAD_TIMEOUT_MS = 20_000;
  */
 const RUNNABLE_EXT =
   /\.(exe|com|bat|cmd|ps1|psm1|psd1|ps1xml|vbs|vbe|js|jse|wsf|wsh|wsc|sct|hta|chm|lnk|url|msi|msp|msix|msixbundle|appx|appxbundle|appinstaller|scr|pif|reg|jar|jnlp|xbap|cpl|msc|appref-ms|application|gadget|scf|settingcontent-ms|library-ms|search-ms|searchconnector-ms|diagcab|xll|inf|sh|py|pyw|pyz|iso|img|vhd|vhdx|docm|dotm|xlsm|xltm|xlam|pptm|potm|ppam|sldm)$/i;
+/** The same on a Mac.  Many of these are folders there (an .app), so being a folder makes none of them safe. */
+const RUNNABLE_MAC_EXT = /\.(app|command|tool|terminal|pkg|mpkg|dmg|workflow|action|scpt|scptd|applescript|prefpane|inetloc|fileloc|webloc)$/i;
 
 /**
  * Renders HTML in a hidden window with scripts off and prints it to PDF.  The page is written to a temporary file with
@@ -186,14 +189,15 @@ export const fileHandlers = {
 
   // readText, exists, stat, listDir, findFiles, and readBinary go through localOrRefuse: none of them follows a link
   // to a share (indexing, search, and the editor's stat run before any read the user asked for).
-  'fs.readText': async (p) => fsp.readFile(await localOrRefuse(p), 'utf8'),
-  'fs.writeText': async (p, text) => {
+  'fs.readText': async (p) => decodeSource(await fsp.readFile(await localOrRefuse(p))),
+  'fs.writeText': async (p, text, keepEncoding) => {
     const asked = absPath(p, 'path');
     const data = str(text, 'text');
     // Through a symbolic link to the file it names, so the save never replaces the link itself.
     const link = await fsp.lstat(asked).then((st) => st.isSymbolicLink(), () => false);
     const file = !link ? asked : isLocalDrivePath(asked) ? await localOrRefuse(asked) : await fsp.realpath(asked);
-    await replaceFile(file, data);
+    const old = keepEncoding === true ? await fsp.readFile(file).catch((e: NodeJS.ErrnoException) => (e.code === 'ENOENT' ? null : Promise.reject(e))) : null;
+    await replaceFile(file, old ? encodeSource(data, old, file) : data);
   },
   'fs.exists': async (p) => {
     const file = absPath(p, 'path');
@@ -266,9 +270,9 @@ export const fileHandlers = {
   'fs.mkdir': async (p) => {
     await fsp.mkdir(absPath(p, 'path'), { recursive: true });
   },
-  // A plain file name under os.tmpdir()/kinetic (lib/tempFiles.ts), removed when Kinetic quits (main.ts will-quit).
+  // A plain file name in this copy's folder under os.tmpdir()/kinetic (lib/tempFiles.ts), removed when Kinetic quits (main.ts will-quit).
   'fs.writeTemp': async (name, bytes) => {
-    const file = tempFilePath(name);
+    const file = tempFilePath(name, app.getPath('userData'));
     await writeAtomic(file, binaryData(bytes, 'bytes'));
     return file;
   },
@@ -288,15 +292,21 @@ export const fileHandlers = {
     await shell.openExternal(u);
   },
   'shell.openPath': async (p) => {
-    const file = absPath(p, 'path');
+    const windows = process.platform === 'win32';
+    // Windows drops dots and spaces at the end of a name: "a.exe." opens a.exe.
+    const file = windows ? absPath(p, 'path').replace(/[. ]+[\\/]*$/, '') : absPath(p, 'path');
     // openPath launches a program or script with its Windows handler; the renderer never asks for one, so a request
     // for one (a doc link from a cloned repo) is refused here as a backstop.  Its error string is the return value.  A
     // folder only opens in the file manager, so one named like a script (a cloned repo called ftc-scout.js) is fine.
-    // Only a name like a script is looked at, and only on a local drive: a stat of \\host\share connects to that host
-    // and sends the user's NTLM credentials.
-    if (RUNNABLE_EXT.test(file)) {
-      const st = isLocalDrivePath(file) ? await fsp.stat(file).catch(() => null) : null;
-      if (!st?.isDirectory()) return `Kinetic does not run programs or scripts (${path.basename(file)}). Open its folder instead.`;
+    // A link is followed only on a local drive: a stat of \\host\share connects to that host and sends the user's NTLM
+    // credentials.
+    const real = isLocalDrivePath(file) ? ((await resolveLocalPath(file)) ?? (await fsp.readlink(file).catch(() => null))) : null;
+    const stream = windows && path.basename(file).includes(':'); // "a.txt:b.exe" is a second file inside a.txt
+    const named = (re: RegExp) => [file, real ?? ''].some((f) => re.test(path.basename(f)));
+    const macProgram = process.platform === 'darwin' && named(RUNNABLE_MAC_EXT);
+    if (stream || macProgram || named(RUNNABLE_EXT)) {
+      const st = real && isLocalDrivePath(real) ? await fsp.stat(real).catch(() => null) : null;
+      if (macProgram || !st?.isDirectory()) return `Kinetic does not run programs or scripts (${path.basename(file)}). Open its folder instead.`;
     }
     return shell.openPath(file);
   },

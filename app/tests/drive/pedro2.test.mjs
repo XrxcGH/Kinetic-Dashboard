@@ -1,4 +1,4 @@
-// Tests for the Pedro Pathing 2.x profile (item 10 S44; DRIVE-TUNING-SPEC §3.1, §3.4, §3.11): detection of both
+// Tests for the Pedro Pathing 2.x profile: detection of both
 // sub-modes and the localizer from in-memory sources, the target map's applies values and read-only members (held check
 // H3: nothing is verified against the 2.x jar yet), the sub-mode filter, and the test order for both sub-modes.
 // Synthetic sources only (no team's code).  Run: npm test

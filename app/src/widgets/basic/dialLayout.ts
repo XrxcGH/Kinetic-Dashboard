@@ -84,3 +84,38 @@ export function outsideEndLabels(first: string, last: string, d: DialArc, keepOu
   if (!boxesClear(a.box, b.box)) return null;
   return [a, b];
 }
+
+/** Gap (px) between a needle's tip and the nearest label. */
+export const NEEDLE_LABEL_GAP = 4;
+
+/** How long a needle turning around (cx, cy) may be and still stay clear of every label box (Infinity with none). */
+export function needleReach(cx: number, cy: number, boxes: readonly LabelBox[]): number {
+  let reach = Infinity;
+  for (const b of boxes) {
+    const dx = Math.max(b.x0 - cx, 0, cx - b.x1);
+    const dy = Math.max(b.y0 - cy, 0, cy - b.y1);
+    reach = Math.min(reach, Math.hypot(dx, dy) - NEEDLE_LABEL_GAP);
+  }
+  return reach;
+}
+/**
+ * How long to draw a needle of `length` at angle `a` that passes under the dial's number: where only a stub (under
+ * `stub` px) would come out on the far side, like a stray mark beside the digits, it ends under the number.
+ */
+export function needleUnder(cx: number, cy: number, a: number, length: number, box: LabelBox, stub: number): number {
+  const [c, s] = [Math.cos(a), Math.sin(a)];
+  let near = 0;
+  let far = Infinity;
+  for (const [d, lo, hi] of [
+    [c, box.x0 - cx, box.x1 - cx],
+    [s, box.y0 - cy, box.y1 - cy],
+  ]) {
+    if (Math.abs(d) < 1e-9) {
+      if (lo > 0 || hi < 0) return length;
+      continue;
+    }
+    near = Math.max(near, Math.min(lo / d, hi / d));
+    far = Math.min(far, Math.max(lo / d, hi / d));
+  }
+  return near < far && length > near && length - far < stub ? Math.min(length, (near + far) / 2) : length;
+}

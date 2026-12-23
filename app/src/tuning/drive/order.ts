@@ -1,4 +1,4 @@
-// Drive Tuning test order and gating (DRIVE-TUNING-SPEC §3.4, §3.7).  The wizard blocks a step until its inputs exist
+// Drive Tuning test order and gating.  The wizard blocks a step until its inputs exist
 // and says which result is missing and which test gives it.  Road Runner 1.0's FEEDBACK is a Kinetic run through the
 // team's own drive (Phase 2, item 10 S46: follower "rr1", 64 in out and back, the gains applied live as RR's
 // ManualFeedbackTuner does), refused while the localizer's wheel positions are all still at Road Runner's defaults.
@@ -113,7 +113,7 @@ export interface OrderStep {
   later?: string;
   /**
    * Optional variants run on the same card (testPlan.ts TestVariant with the same id), each with what it needs and
-   * gives: the Kinetic follower's FF_CHECK turn (item 11 S44).  A variant never blocks the step or later ones, and the
+   * gives: the Kinetic follower's FF_CHECK turn.  A variant never blocks the step or later ones, and the
    * step's list entry, selection, and done state stay keyed by the test kind (DriveTestKind is contract).
    */
   variants?: OrderVariant[];
@@ -218,7 +218,7 @@ function pedro3Localizer(loc: DriveLocalizerKind | null, usesImu: boolean): Orde
         s('SPIN_OFFSETS', ['inPerTick', 'lateralInPerTick'], ['podOffsets']),
       ];
     case 'octoquad':
-      // OCTOQUAD (item 11 S43): each pod's direction and ticks per inch from a push forward and a push to the left.  It
+      // OCTOQUAD: each pod's direction and ticks per inch from a push forward and a push to the left.  It
       // reports them without a writable value (Pedro's OctoQuadConfig targets stay at phase 3 until a robot run checks
       // them), so it gives no result a later step needs and never blocks one.  Not yet hub-tested with an OctoQuad.
       return [s('OCTOQUAD', ['directions'], [], { optional: true }), s('SPIN_OFFSETS', ['directions'], ['podOffsets'])];
@@ -254,7 +254,7 @@ function pedro2Localizer(loc: DriveLocalizerKind | null, usesImu: boolean): Orde
 }
 
 /**
- * Pedro 2.x (§3.4): Setup (mass in kg and the motors: DIRECTIONS) → localizer → VMAX (xVelocity, yVelocity) → ZPA
+ * Pedro 2.x: Setup (mass in kg and the motors: DIRECTIONS) → localizer → VMAX (xVelocity, yVelocity) → ZPA
  * (DECEL, the zero-power accelerations) → the PIDF loops (translational, heading, and drive, in one PIDF_LOOP step) or
  * Predictive Braking → centripetal → validation.  The robot mass is typed on the Setup step, not measured.
  */
@@ -283,9 +283,10 @@ function kineticOrder(ctx: OrderContext): OrderStep[] {
       : [
           s('PUSH_FORWARD', ['directions'], ['inPerTick']),
           ...(ctx.drive === 'tank' ? [] : [s('PUSH_LATERAL', ['directions'], ['lateralInPerTick'])]),
-          s('SPIN_OFFSETS', ['directions'], ['podOffsets']),
+          // Drive encoders have no pods, so there are no offsets to find.
+          ...(loc === 'driveEncoders' ? [] : [s('SPIN_OFFSETS', ['directions'], ['podOffsets'])]),
         ];
-  const located: ResultKey[] = loc === 'otos' ? ['otos'] : ['inPerTick', 'podOffsets'];
+  const located: ResultKey[] = loc === 'otos' ? ['otos'] : loc === 'driveEncoders' ? ['inPerTick'] : ['inPerTick', 'podOffsets'];
   return [
     ...imu,
     s('DIRECTIONS', ctx.usesImu ? ['imu'] : [], ['directions']),
@@ -337,7 +338,7 @@ function rr05Order(ctx: OrderContext): OrderStep[] {
   return steps;
 }
 
-/** The ordered steps for a profile, drive, and localizer (§3.4).  Later-phase profiles get the Measure-only list. */
+/** The ordered steps for a profile, drive, and localizer.  Later-phase profiles get the Measure-only list. */
 export function testOrder(ctx: OrderContext): OrderStep[] {
   switch (ctx.profile) {
     case 'rr1':
@@ -432,13 +433,13 @@ export function gateSteps(input: GateInput): GatedStep[] {
 }
 
 /**
- * Validation paths (§3.7).  The Kinetic follower drives Line, Strafe, Square, and Turn; the team's own followers take
+ * Validation paths.  The Kinetic follower drives Line, Strafe, Square, and Turn; the team's own followers take
  * the shapes DriveFollowTests.TeamValidate reads (FollowerBridge.runsFor): Pedro Pathing 3 Line, Curve, Interpolation,
  * and Hold; Pedro Pathing 2.x Line, Hold, Circle, and Triangle; Road Runner 1.0 Line and RR spline.
  */
 export type ValidationRun = 'Line' | 'Strafe' | 'Square' | 'Turn' | 'Curve' | 'Interpolation' | 'Hold' | 'Circle' | 'Triangle' | 'RR spline';
 
-/** Phase 1 validation runs (§3.7), through the Kinetic follower over the team's localizer.  Strafe and Square need a holonomic drive. */
+/** Phase 1 validation runs, through the Kinetic follower over the team's localizer.  Strafe and Square need a holonomic drive. */
 export function validationRuns(drive: DriveKind): ValidationRun[] {
   return drive === 'tank' ? ['Line', 'Turn'] : ['Line', 'Strafe', 'Square', 'Turn'];
 }

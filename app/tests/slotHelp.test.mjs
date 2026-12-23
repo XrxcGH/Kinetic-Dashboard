@@ -1,7 +1,7 @@
 // Unit tests for src/dashboard/slotHelp.ts, the words and snippets behind the default tabs' empty states and the
-// "Show me how" dialog (DEFAULT-TABS-SPEC §5, test U5).  Every slot and every bind has help; every snippet uses only
+// "Show me how" dialog (test U5).  Every slot and every bind has help; every snippet uses only
 // the Kinetic library's real API (checked against the Java source); the copy is American English; and every docs link
-// ("Open the guide") lands on a heading or an explicit <a id> that exists in docs/ (PARALLEL-SCHEDULE amendment 11).
+// ("Open the guide") lands on a heading or an explicit <a id> that exists in docs/.
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -90,7 +90,7 @@ test('the copy is complete, sentence case, American English, and names no team',
     assert.ok(h.snippet || h.note, `${h.id}: a snippet or a note`);
     assert.equal(h.label, h.label.toLowerCase().replace(/apriltags/, 'AprilTags'), `${h.id}: label is lowercase`);
     assert.match(h.notFound, /^[A-Z][^.]*[a-z]$/, `${h.id}: title without a period`);
-    assert.ok(/^No /.test(h.notFound), `${h.id}: "No ..." title`);
+    assert.match(h.notFound, /^No .+ from the robot yet$/, `${h.id}: the words of every other card (missingTitle)`);
     for (const k of ['hint', 'why']) {
       assert.match(h[k], /^[A-Z@]/, `${h.id}.${k} starts a sentence`);
       assert.match(h[k], /\.$/, `${h.id}.${k} ends with a period`);

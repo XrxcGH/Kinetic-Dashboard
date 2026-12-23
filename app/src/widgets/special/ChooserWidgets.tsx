@@ -1,6 +1,6 @@
 // Chooser group / auto selector: every chooser topic (kind 'chooser') as a segmented control or a dropdown (like the
 // Auto Mode chooser of an FRC dashboard).  The control always shows the option the robot reports, so it needs no
-// round mark beside it (C12): a pick moves only once the robot has taken it, and while it is sent the buttons dim.
+// round mark beside it: a pick moves only once the robot has taken it, and while it is sent the buttons dim.
 import { useState } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot, useTopicInfo } from '../../robot/store';

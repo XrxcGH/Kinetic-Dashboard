@@ -1,5 +1,5 @@
-// Localizer push, spin, and OTOS math (DRIVE-TUNING-SPEC §3.5 PUSH_FORWARD, PUSH_LATERAL, SPIN_OFFSETS, OTOS, OCTOQUAD).
-// Convention everywhere: x forward, y left, heading counter-clockwise positive (§3.3). Each library's own formula is kept
+// Localizer push, spin, and OTOS math (PUSH_LATERAL, SPIN_OFFSETS, OTOS, OCTOQUAD).
+// Convention everywhere: x forward, y left, heading counter-clockwise positive. Each library's own formula is kept
 // so the written value means what that library expects:
 //   - RR: inPerTick = distance / mean forward ticks; lateralInPerTick = distance / (0.25 × (−lf + lb − rb + rf)).
 //   - Pedro 3: Pinpoint custom ticksPerUnit = abs(x with ticksPerUnit 1) / distance; three-wheel forward ticks per inch =
@@ -218,7 +218,7 @@ export interface PodOffsets {
  *
  * Pedro's own two-wheel tuner (Quickstart `TwoWheelTuner`, `TwoWheelOffsets`) returns (−y/2, −x/2) of the apparent
  * displacement, the Pinpoint formula, so it shows +forwardPodLateral: the opposite of what its two-wheel localizer
- * needs. Kinetic writes what the localizer needs and says so on the card (analyze.ts SPIN_OFFSETS).
+ * needs. Kinetic writes what the localizer needs and says so on the card (analyzeOdometry.ts SPIN_OFFSETS).
  */
 export function pedroPodOffsets(o: PodOffsets, localizer: string | null | undefined): { xPodOffset: number; yPodOffset: number } {
   return { xPodOffset: pedroForwardPodSign(localizer) * o.forwardPodLateral, yPodOffset: o.strafePodForward };

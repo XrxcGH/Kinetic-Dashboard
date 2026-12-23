@@ -108,7 +108,7 @@ test('each instruction line is one short sentence for its kind', () => {
   for (const t of TESTS) for (const v of TEST_INFO[t].variants) assert.match(soloInstruction(t, v.id), /^[A-Z][^]*\.$/, `${t} ${v.id}`);
 });
 
-// ------------------------------------------------------------------------------------------------ limits (§2.5)
+// ------------------------------------------------------------------------------------------------ limits
 
 test('the time budget goes only to the five budgeted tests, and only in click mode', () => {
   assert.deepEqual(Object.keys(SOLO_BUDGET_S).sort(), [...BUDGETED].sort());
@@ -282,7 +282,7 @@ test('a stop by the person is the normal end of Localization, Feedback, and the 
   assert.equal(runFinished('LOCALIZATION', 'default', false, null), false);
 });
 
-// ------------------------------------------------------------------------------------------------ pushes (§2.6)
+// ------------------------------------------------------------------------------------------------ pushes
 
 test('pushes: a 48 in lane, the tape pre-filled with it, and a short push under 60 percent', () => {
   assert.equal(pushLaneIn('PUSH_FORWARD'), 48);
@@ -328,7 +328,7 @@ test('the tests that leave the robot away from its start tape say to put it back
   assert.equal(endsAwayFromStart('IMU'), false);
 });
 
-// ------------------------------------------------------------------------------------------------ accepting (D4)
+// ------------------------------------------------------------------------------------------------ accepting
 
 test('hand results are never accepted by themselves; good finished powered results are', () => {
   const good = { liveEdit: false, ok: true, flagged: false, finished: true };

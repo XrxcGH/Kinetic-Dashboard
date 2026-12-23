@@ -1,11 +1,11 @@
-// The app's one tuning-test session (item 7 plan P5): robot/testSessionCore.ts wired to the robot store.  Drive Tuning
+// The app's one tuning-test session: robot/testSessionCore.ts wired to the robot store.  Drive Tuning
 // uses it now and the mechanism tools in step 12.
 //   const phase = useTestSession((s) => s.phase);   testSession.start(spec, { holdToRun: true });   testSession.stop();
 // The store routes testProgress, testResult, and testSamples here (onTestMessage); this sets driveTuningActive while a
 // drive test runs (UPDATER-SPEC "no pop-up mid-run"), and ends the session when the connection drops, a replay starts,
 // or competition mode turns on (the robot zeroes its outputs once the heartbeat stops); a robot that stops responding
 // gets STOP.
-// Recording marks (MECHANISM-TOOLS-SPEC §4.6.4, item 10 plan S30): every gain change sent with testApply gets a `gain` mark
+// Recording marks: every gain change sent with testApply gets a `gain` mark
 // ("kP 0.010 → 0.020") and every test start and end a `test` mark, from this session's own commands (no robot call),
 // written through recorder.addMark and into the live tuning mark source (robot/events.ts). Gain writes that do not go
 // through testApply (tunables, gain topics) call markGainChange from their one send path, never from a widget.
@@ -62,7 +62,7 @@ const transport: TestTransport = {
     robotRequestsBlocked() ? Promise.reject(new Error(BLOCKED_COMPETITION)) : useRobot.getState().request(msg, timeoutMs),
   blockedReason: (kind) => testGateReason(useRobot.getState(), kind),
   silentReason: () => (useRobot.getState().notResponding ? `${OFF_NOT_RESPONDING}.` : null),
-  // testStart params.run goes only to a robot whose library reads it (SOLO-TESTING-SPEC §5 Phase C; tuning/soloRun.ts)
+  // testStart params.run goes only to a robot whose library reads it (tuning/soloRun.ts)
   soloLevel: () => soloRunLevel(useRobot.getState().hello),
 };
 

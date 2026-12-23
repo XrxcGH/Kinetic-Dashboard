@@ -1,4 +1,4 @@
-// The starter template's project loader and Drive Tuning profile (item 9 S16; DRIVE-TUNING-SPEC D14, TEMPLATE-SPEC C2).
+// The starter template's project loader and Drive Tuning profile.
 // Reads the committed fixtures item 9 S13 writes from the pinned template commit (robot/sim/assets/template/kinetic and
 // tests/fixtures/template/RobotConstants.java): the map loads with no errors, every Drive Tuning target resolves with no
 // anchors, a writer dry run finds every RobotConstants target, and the project targets are in the fixture project.
@@ -14,7 +14,9 @@ import {
   hardwareName, libraryNote, loadTemplateProject, mechanismHardware, parseTemplateProject, sourceFieldValue, templateTitle, TEMPLATE_MAP_PATH,
 } from '../../src/lib/templateProject.ts';
 import { parseCurrent, previewValue, targetEdit } from '../../src/pages/drivetuning/applyModel.ts';
-import { blankSetup, LOCALIZER_KINDS, profileTargets, templateLocalizerKind, withTemplateNames } from '../../src/pages/drivetuning/setupModel.ts';
+import {
+  blankSetup, fillNames, hardwareCheck, LOCALIZER_KINDS, profileTargets, setupProblem, templateLocalizerKind, withoutUnusedBackMotors, withTemplateNames,
+} from '../../src/pages/drivetuning/setupModel.ts';
 import { detectProfile } from '../../src/tuning/drive/detect.ts';
 import { testOrder } from '../../src/tuning/drive/order.ts';
 import { kineticMap, localizerTypeTarget, templateDriveTargets, templateUsesImu, TEMPLATE_LOCALIZER_ROLES } from '../../src/tuning/drive/profiles/index.ts';
@@ -30,7 +32,7 @@ const tpl = parseTemplateProject(MAP_TEXT);
 const rcTargets = tpl.targets.filter((t) => t.shape !== 'projectJson');
 const RC_FILE = rcTargets[0]?.file;
 const drive = templateDriveTargets(tpl.targets);
-const LOCALIZERS = ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2'];
+const LOCALIZERS = ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2', 'driveEncoders'];
 
 // ------------------------------------------------------------------------------------------------ the loader
 
@@ -194,8 +196,25 @@ test('Setup starts from the localizer the template code picks and the names its 
     assert.equal(s.motors.fl.name, tpl.hardware.frontLeft);
     assert.equal(s.motors.br.name, tpl.hardware.backRight);
     assert.equal(s.imu.name, tpl.hardware.imu);
-    for (const [job, role] of Object.entries(TEMPLATE_LOCALIZER_ROLES[localizer])) assert.equal(s.locNames[job], tpl.hardware[role], `${localizer} ${job}`);
+    for (const [job, role] of Object.entries(TEMPLATE_LOCALIZER_ROLES[localizer] ?? {})) assert.equal(s.locNames[job], tpl.hardware[role], `${localizer} ${job}`);
   }
+  // A starter kit's project: the drive encoders with the hub IMU, and only the motors its robot has.
+  const kitKind = templateLocalizerKind(tpl, [{ path: RC_FILE, text: RC_TEXT.replace('TYPE = "pinpoint"', 'TYPE = "driveEncoders"') }]);
+  assert.equal(kitKind, 'driveEncoders');
+  assert.equal(templateUsesImu(tpl.targets, kitKind), true);
+  // As driveData.ts initialSetup makes it.
+  const kitSetup = (devices) => withoutUnusedBackMotors(fillNames(withTemplateNames(blankSetup('tank', kitKind, true), tpl), devices), devices);
+  const motor = (name) => ({ name, type: 'DcMotor', className: '' });
+  const two = [motor(tpl.hardware.frontLeft), motor(tpl.hardware.frontRight), { name: tpl.hardware.imu, type: 'IMU', className: '' }];
+  const s = kitSetup(two);
+  assert.deepEqual(s.locNames, {});
+  assert.deepEqual([s.motors.fl.name, s.motors.fr.name, s.motors.bl.name, s.motors.br.name], [tpl.hardware.frontLeft, tpl.hardware.frontRight, '', '']);
+  assert.equal(setupProblem(hardwareCheck(s, two)), null, 'nothing to fix, so the tests can start');
+  const four = kitSetup([...two, motor(tpl.hardware.backLeft), motor(tpl.hardware.backRight)]);
+  assert.equal(four.motors.bl.name, tpl.hardware.backLeft, 'a second motor on each side stays');
+  const one = kitSetup([...two, motor(tpl.hardware.backLeft)]);
+  assert.equal(one.motors.br.name, tpl.hardware.backRight, 'one back motor alone: the missing one is named');
+  assert.equal(kitSetup(null).motors.bl.name, tpl.hardware.backLeft, 'not connected: nothing is known about the motors yet');
   // Names already set are kept, and without a template nothing changes.
   const set = blankSetup('mecanum', 'pinpoint', false);
   set.motors.fl.name = 'lf';

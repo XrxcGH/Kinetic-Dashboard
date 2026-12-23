@@ -1,4 +1,4 @@
-/* 3D Field page, Official field panel and dialog (item 8 plan S29; OfficialFieldDialog.tsx). Theme tokens only, so both
+/* 3D Field page, Official field panel and dialog (OfficialFieldDialog.tsx). Theme tokens only, so both
    modes and custom theme colors follow; long text wraps (never clipped) in the side column and in the dialog. States are
    an icon and words: only the icon takes the status color, and the words keep the text colors. */
 .of,
@@ -118,7 +118,7 @@
     transition: none;
   }
 }
-/* QB-G45: the omit pattern (label, field, hint) */
+/* The omit pattern (label, field, hint) */
 .of-omit {
   display: flex;
   flex-direction: column;
@@ -136,7 +136,7 @@
 .of-omit .hint {
   overflow-wrap: anywhere;
 }
-/* QB-G43: the Field components section, set off by a rule (no box inside the card) */
+/* The Field components section, set off by a rule (no box inside the card) */
 .of-comp {
   display: flex;
   flex-direction: column;

@@ -1,4 +1,4 @@
-// How a title bar menu combines the active page's items with the app-wide ones (TITLEBAR-SPEC section 4.1).  Pure
+// How a title bar menu combines the active page's items with the app-wide ones.  Pure
 // (type-only imports), so `node --test` loads it.
 //   1. Page items, when there are any: a title with the page heading, the page items, then a separator.
 //   2. A "Kinetic" title (only when page items came first), then the app-wide items.

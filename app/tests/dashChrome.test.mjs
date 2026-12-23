@@ -1,4 +1,4 @@
-// Unit tests for the Dashboard's move into the title bar (item 4 S7): DASH_CHROME in defaultLayout.ts must match the
+// Unit tests for the Dashboard's move into the title bar: DASH_CHROME in defaultLayout.ts must match the
 // CSS that sets each size (brand.css tokens and dashboard.css rules), it must give the default tabs' design area, and
 // the Dashboard's menus must come from the title bar (no own menu bar, About, or type forward).  defaultLayout.ts
 // reaches the robot store, so these tests read the sources as text instead of importing them.

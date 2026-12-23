@@ -1,4 +1,4 @@
-// The countdown hook (SOLO-TESTING-SPEC §2.3, §3): countdown.ts wired to the window's cancel inputs and the cues.  Used by
+// The countdown hook: countdown.ts wired to the window's cancel inputs and the cues.  Used by
 // TestControls and by every path that starts something timed on its own (Vision "Record in 5 s", the Color tuner's
 // "Freeze in 3 s", Calibrate's "Mark in 5 s", the OpMode runner, the Pedro bridge's Continue).
 //
@@ -28,7 +28,7 @@ export type CancelInput =
   | { via: 'connection' };
 
 /**
- * Calls onInput for every countdown cancel input while active (§2.3).  The listeners are installed when `active` turns
+ * Calls onInput for every countdown cancel input while active.  The listeners are installed when `active` turns
  * true, so the click or key that started the countdown has already passed.
  */
 export function useCancelInputs(active: boolean, onInput: (i: CancelInput) => void, startKey?: string | null): void {

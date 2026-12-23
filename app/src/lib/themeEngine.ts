@@ -1,8 +1,8 @@
-// The theme engine (THEME-SPEC section 2): every color token of both modes derived from a primary and an accent color,
+// The theme engine: every color token of both modes derived from a primary and an accent color,
 // then pushed to WCAG AA on the values that are actually written.  Pure (no React, no DOM), so node tests, the export
 // palette, and the Settings previews share it.
 //
-// Derivation (section 2.3, token classes in ./themeTokens.ts).  OKLCH; Iris = #6b4a94 = (L0, C0, H0); the primary P,
+// Derivation (section 2.3, token classes in ./themeTokens.ts).  OKLCH; Iris = #6b4a94 =; the primary P,
 // the accent A.  kP = min(1, Cp / C0) and kA = min(1.5, Ca / C0); the hue offsets dhP = Hp - H0 and dhA = Ha - H0 are 0
 // for an achromatic color (C < 0.02).
 //   S   (L_T, C_T x kP, H_T + dhP)                          surfaces, rules, text, the title bar, the field, the inks

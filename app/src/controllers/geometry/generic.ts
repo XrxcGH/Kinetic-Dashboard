@@ -1,4 +1,4 @@
-// Generic controller geometry (CONTROLLERS-SPEC section 3.2): a plain rounded body with the SDK's Xbox-style positions,
+// Generic controller geometry: a plain rounded body with the SDK's Xbox-style positions,
 // for pads Kinetic cannot identify.
 import type { FamilyGeom } from './shapes.ts';
 import { bumper, dpad, dpadHub, faceButtons, guide, pill, rr, stick, trigger } from './shapes.ts';

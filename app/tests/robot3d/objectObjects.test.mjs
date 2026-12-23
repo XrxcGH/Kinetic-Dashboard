@@ -1,14 +1,13 @@
-// The three.js objects of the 3D Field page's Objects list (item 8 plan S26): app/src/field/3d/objectObjects.ts. One
+// The three.js objects of the 3D Field page's Objects list: app/src/field/3d/objectObjects.ts. One
 // object per shown entry in the scene frame (Pedro and FTC exactly like the pose layers: sceneFrame.ts poseMatrix and
 // planObjects.ts's ribbon), hidden entries skipped, an object freed when its entry is deleted or hidden and rebuilt only
 // when what it is built from changes, a component set under its robot, the robot's shape from the box or a model, the
-// DOM labels (C14: no WebGL text), and the label ink in the light and dark themes with the real field/fieldView.ts
-// readableInk (taken from the file's text, the poiStore.test.mjs way). Synthetic topics only.
+// DOM labels (no WebGL text), and the label ink in the light and dark themes with the real field/fieldInk.ts
+// readableInk. Synthetic topics only.
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial } from 'three';
@@ -20,6 +19,7 @@ import { OBJECT_LABEL_THEMES, OBJECT_PALETTE } from '../../src/field/3d/objectSt
 import { candidatesAround, layoutLabels } from '../../src/field/3d/labels.ts';
 import { ribbonArrowHead, ribbonVertices } from '../../src/field/3d/planObjects.ts';
 import { buildRobotBox, robotBoxDims, robotColorsFrom } from '../../src/field/3d/robotMesh.ts';
+import { readableInk } from '../../src/field/fieldInk.ts';
 import { frameToWorld, poseMatrix, transformPoint } from '../../src/field/3d/sceneFrame.ts';
 import { contrast, parseHex } from '../../shared/colorMath.ts';
 
@@ -255,17 +255,7 @@ test('the robot shape: the box robot\'s or a model\'s bounds in robot inches, wh
 
 // ------------------------------------------------------------------------------------------------ labels and ink
 
-const VIEW = read('src/field/fieldView.ts');
-function loadReadableInk() {
-  const a = VIEW.indexOf('export function rgbOf(');
-  const b = VIEW.indexOf('// ----', a);
-  assert.ok(a >= 0 && b > a, 'fieldView.ts has rgbOf and readableInk');
-  const js = stripTypeScriptTypes(VIEW.slice(a, b)).replace(/^export /gm, '');
-  return new Function(`${js}\nreturn readableInk;`)();
-}
-
 test('label ink: every object label reads at 4.5:1 or better in both themes, laid out through labels.ts', () => {
-  const readableInk = loadReadableInk();
   const list = new ObjectList();
   const colors = [...OBJECT_PALETTE.map((c) => c.hex), '#ffffff', '#000000', '#777777', '#ffff00'];
   const entries = colors.map((c, i) => entry(`obj-${i + 1}`, 'robot', 'Field/Robot', { color: c, label: `Object ${i + 1}` }));

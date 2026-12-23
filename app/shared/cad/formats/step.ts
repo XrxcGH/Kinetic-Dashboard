@@ -1,9 +1,9 @@
 /**
- * STEP and IGES reader (ROBOT3D-SPEC §1, item 8 S9 and C1).
+ * STEP and IGES reader.
  *
  * A thin wrapper over occt-import-js (OpenCascade compiled to WebAssembly, LGPL-2.1). The module is passed in, never
  * imported here: the desktop utility process (`electron/cad/cadWorker.ts`) loads it with its wasm read from disk, and the
- * node tests load the real package from node_modules or pass a fake. The browser dev server never reads STEP (C1).
+ * node tests load the real package from node_modules or pass a fake. The browser dev server never reads STEP.
  *
  * - `linearUnit: 'inch'`: occt converts every length to inches, whatever unit the file uses, so `MeshDoc.units` is
  *   `in` and the alignment step skips the unit guess.
@@ -42,7 +42,7 @@ const SKIPPED_EMPTY = 'Some parts in this file had no surfaces and were skipped.
 /** The importer's version, part of every cache key: change it when the reader's output changes. */
 export const STEP_READER_VERSION = 'step-1';
 
-/** The occt-import-js release this reader is written for (`app/package.json`, item 8 S1). */
+/** The occt-import-js release this reader is written for (`app/package.json`). */
 export const OCCT_VERSION = '0.0.23';
 
 /** occt-import-js's triangulation parameters. */

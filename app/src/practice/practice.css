@@ -1,4 +1,4 @@
-/* Practice Match page (pages/PracticePage.tsx and practice/*.tsx; PRACTICE-MATCH-SPEC 4.7).  Theme tokens only, so Ink
+/* Practice Match page (pages/PracticePage.tsx and practice/*.tsx).  Theme tokens only, so Ink
    and Paper both follow; every state has words (and a glyph or icon), never color alone; text wraps instead of
    clipping, from 1000 x 640 to 4K.  One column in a narrow page area, two when it is wide (container queries).
    Reduced motion: nothing here pulses; the bar fill only changes width. */
@@ -896,7 +896,7 @@
   font-size: clamp(14px, 1.6vw, 22px);
 }
 
-/* ------------------------------------------------------------------------------------------------ robot events (S10b) */
+/* ------------------------------------------------------------------------------------------------ robot events */
 .pm-robot {
   display: flex;
   flex-direction: column;
@@ -955,7 +955,7 @@
   gap: var(--space-1);
 }
 
-/* ------------------------------------------------------------------------------------------------ save, export, and the log (S8) */
+/* ------------------------------------------------------------------------------------------------ save, export, and the log */
 .pm-save,
 .pm-session {
   display: flex;
@@ -1035,7 +1035,7 @@
   overflow-wrap: anywhere;
 }
 
-/* ------------------------------------------------------------------------------------------------ season stats (item 11 S23) */
+/* ------------------------------------------------------------------------------------------------ season stats */
 .pm-stats,
 .pm-stats-body {
   display: flex;

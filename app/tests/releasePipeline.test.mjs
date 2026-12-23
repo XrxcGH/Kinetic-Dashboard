@@ -33,6 +33,11 @@ const MAC_ASSETS = [
 /** The names as a pwsh step writes them ("Kinetic-$env:VERSION-mac.dmg"). */
 const pwshName = (n) => n.replace('${VERSION}', '$env:VERSION');
 
+test('CI and the release both compile the whole robot library against the FTC SDK', () => {
+  for (const [name, text] of [['ci.yml', ci], ['release.yml', release]]) assert.match(text, /\n +run: \.\/robot\/test\/compile-ftc\.ps1\n/, name);
+  assert.ok(fs.existsSync(path.join(ROOT, 'robot', 'test', 'compile-ftc.ps1')));
+});
+
 test('Windows build settings are unchanged', () => {
   assert.deepEqual(build.win, { target: ['nsis'], icon: 'build/icon.png' });
   assert.equal(build.nsis.artifactName, 'Kinetic-${version}-setup.exe');
@@ -88,10 +93,10 @@ test('Mac entitlements: only what Electron needs under the hardened runtime, plu
   ]);
 });
 
-test('extraResources (robot library, docs, robot template, license notices, the font license, and Kinetic\'s LICENSE and NOTICE) are shared by both platforms', () => {
+test('extraResources (robot library, docs, robot template, simulator, license notices, the font license, and Kinetic\'s LICENSE and NOTICE) are shared by both platforms', () => {
   assert.deepEqual(
     build.extraResources.map((r) => r.to),
-    ['robot-lib', 'docs', 'template', 'licenses', 'licenses/OFL.txt', 'licenses/LICENSE', 'licenses/NOTICE'],
+    ['robot-lib', 'docs', 'template', 'simulator', 'licenses', 'licenses/OFL.txt', 'licenses/LICENSE', 'licenses/NOTICE'],
   );
   assert.ok(!build.mac.extraResources && !build.win.extraResources);
 });
@@ -191,7 +196,8 @@ test('release.yml: the Mac update is offered only to macOS 13 and later (Darwin 
 test('ci.yml: app tests and the type check run on macOS too', () => {
   const m = /\n  test-macos:\n([\s\S]*)$/.exec(ci);
   assert.ok(m, 'ci.yml has a test-macos job');
-  assert.match(m[1], /runs-on: macos-latest/);
+  assert.match(m[1], /runs-on: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}/);
+  assert.match(ci, /mac_runner:\n(\s+[^\n]*\n)*?\s+default: macos-latest\n/, 'the Mac runner input defaults to macos-latest');
   assert.match(m[1], /run: npm test/);
   assert.match(m[1], /run: npm run typecheck/);
 });

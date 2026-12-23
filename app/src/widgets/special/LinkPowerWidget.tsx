@@ -1,4 +1,4 @@
-// Link and power (DIAGNOSTICS-SPEC §4.2, §4.10): the laptop link's round trip and the robot's power on one time axis.
+// Link and power: the laptop link's round trip and the robot's power on one time axis.
 //   Top plot: Kinetic's own connection (robot/linkStats.ts), with dashed guides at 5, 50, and 250 ms worded after
 //   ftc-docs' Driver Station ping advice (in Kinetic's words), missed pongs as ticks, and lost links as shaded spans.
 //   Bottom plot: the battery and each hub's input voltage, with a dashed 9 V line (REV: 9 V or lower while code runs is
@@ -9,7 +9,7 @@
 // A short widget (under LINK_SMALL_BELOW_PX of body height) shows one plot and the one-line summary, so it never scrolls
 // or squeezes two plots to a few pixels each (linkPlotsFor).
 // LinkChart is the Hardware page's Link and power card body and this widget's body.  It sends nothing to the robot
-// (competition mode, R704): it reads the link record, robot/history.ts, and topics the robot already publishes (hub
+// (competition mode): it reads the link record, robot/history.ts, and topics the robot already publishes (hub
 // inputs appear while a Hubs card or Hub health widget asks for hub readings).
 import { useMemo, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { hubTopic, resolveRoleTopic, type DeviceInfo, type TopicInfo } from '@shared/protocol';
@@ -32,7 +32,7 @@ import '../../components/panelKit.css';
 
 const NO_DEVICES: DeviceInfo[] = [];
 
-/** The caption every Link and power view shows, word for word (DIAGNOSTICS-SPEC §4.2). */
+/** The caption every Link and power view shows, word for word. */
 export const LINK_CAPTION = "Laptop link (Kinetic's own connection), not the Driver Station link";
 
 /** The window choices, in minutes. */
@@ -52,7 +52,7 @@ export const LINK_GUIDES: ChartGuide[] = [
 /** The 9 V line on the power plot. */
 export const POWER_GUIDES: ChartGuide[] = [{ value: BROWNOUT_V, label: `${BROWNOUT_V} V: brownout sign`, color: 'var(--stop)', expand: true }];
 
-/** The vision roles the Vision link row reads (plain strings: `visionCaptureAge` may be newer than this app, R14). */
+/** The vision roles the Vision link row reads (plain strings: `visionCaptureAge` may be newer than this app). */
 const VISION_ROLES = ['fps', 'latencyMs', 'visionCaptureAge'] as const;
 
 // ------------------------------------------------------------------------------------------------ pure helpers
@@ -135,7 +135,10 @@ function powerYMax(series: readonly ChartSeries[], windowSec: number): number {
   for (const s of series) {
     const d = getSeries(s.topic);
     if (!d) continue;
-    for (let i = d.t.length - 1; i >= 0 && d.t[i] >= t0; i--) if (d.v[i] > hi) hi = d.v[i];
+    for (let i = d.t.length - 1; i >= 0; i--) {
+      if (d.v[i] > hi) hi = d.v[i];
+      if (d.t[i] < t0) break; // the value held into the window
+    }
   }
   return Math.max(15, hi + 0.5);
 }
@@ -168,7 +171,7 @@ function useVisionLink(): VisionReading[] {
 const VISION_WORDS: Record<VisionReading['role'], string> = { fps: 'Frame rate', latencyMs: 'Latency', visionCaptureAge: 'Capture age' };
 
 function VisionRow({ readings }: { readings: VisionReading[] }) {
-  // "Open vision health" opens the Vision page at its Health card (VISION-TOOLS-SPEC §4.5, item 7c S17).
+  // "Open vision health" opens the Vision page at its Health card.
   return (
     <div className="hint" role="group" aria-label="Vision link" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 12px', minWidth: 0 }}>
       <span style={{ fontWeight: 600, color: 'var(--text)' }}>Vision link</span>

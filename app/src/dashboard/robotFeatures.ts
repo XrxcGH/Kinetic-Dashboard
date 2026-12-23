@@ -1,12 +1,12 @@
-// Robot features found in the robot's topics, by role (DEFAULT-TABS-SPEC §7.1).  A feature names data the robot
+// Robot features found in the robot's topics, by role.  A feature names data the robot
 // sends that has its own cards in the Tuning tab of the default layout (and, in generation 1 layouts, in the other
 // tabs).  defaultLayout.detectRobotFeatures() adds the features found in the tunables (a flywheel's gains, a shot
 // table) to these.
 //
 // Pure (no React, no store, no DOM), so tests/robotFeatures.test.mjs runs it in node: keep the runtime imports
 // relative, with the .ts suffix.
-import { resolveRoleTopic, roleGroups, type TopicInfo } from '../../shared/protocol.ts';
-import { shooterGroup, topicGroup, visionGroups } from '../robot/roles.ts';
+import { resolveRoleTopic, type TopicInfo } from '../../shared/protocol.ts';
+import { atTargetGroup, shooterGroup, topicGroup, visionGroups } from '../robot/roles.ts';
 
 /**
  * Things a robot can send that have their own cards in the default layout.  The names are saved in each layout's
@@ -83,7 +83,7 @@ export function mechanismNoun(topics: Record<string, TopicInfo>, feature: 'atSpe
   if (feature === 'flywheel') group = shooterGroup(topics) ?? 'shooter';
   else {
     const name = resolveRoleTopic(topics, 'atTarget');
-    group = roleGroups(topics, ['atTarget'])[0] ?? (name ? topicGroup(topics, name) : undefined);
+    group = atTargetGroup(topics) ?? (name ? topicGroup(topics, name) : undefined);
   }
   if (!group?.trim()) return 'mechanism';
   return group.toLowerCase() === 'shooter' ? 'shooter' : group;

@@ -18,7 +18,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * FixtureGen's drive section (plan item 7 S9; DRIVE-TUNING-SPEC §6, §8): every Phase 1 Drive Tuning test run end to
+ * FixtureGen's drive section: every basic Drive Tuning test run end to
  * end on the simulated drive through the real runner, written as {@code drive-*.json} with the plant's true values, the
  * test's params, the sample table exactly as {@code testSamples} sent it, and the {@code testResult}. Variants: every
  * kind at a 20 ms loop with jitter; the ramps, VMAX, DECEL, and PUSH_FORWARD also at 5 and 50 ms; a coarse encoder
@@ -80,7 +80,7 @@ public final class DriveFixtures implements FixtureGen.Section {
         List<Spec> out = new ArrayList<Spec>();
         DrivePlant.Truth ideal = new DrivePlant.Truth();
         Map<String, Object> none = Json.obj();
-        // the base set: every Phase 1 kind at 20 ms
+        // the base set: every basic kind at 20 ms
         String[] base = {"IMU", "DIRECTIONS", "PUSH_FORWARD", "PUSH_LATERAL", "SPIN_OFFSETS", "RAMP_FORWARD",
                 "RAMP_LATERAL", "RAMP_ANGULAR", "VMAX", "DECEL", "HEADING_BRAKE", "HEADING_ID", "BRAKE",
                 "TRANSLATIONAL_ID", "FF_CHECK", "FEEDBACK", "ODOMETRY_CHECK", "LOCALIZATION", "VALIDATE"};
@@ -136,7 +136,7 @@ public final class DriveFixtures implements FixtureGen.Section {
             out.add(new Spec("drive-" + slug(k) + "-tank-pinpoint-" + ms(BASE_DT), k, "tank", tankMotors, tankPods,
                     BASE_DT));
         }
-        // FF_CHECK's turn variant (item 11 S44, Phase 3): the in-place turn the app fits angular kA and the MOI from, on
+        // FF_CHECK's turn variant: the in-place turn the app fits angular kA and the MOI from, on
         // the ideal mecanum robot, the seeded realistic one, and the tank drive
         out.add(new Spec("drive-ff-check-turn-" + ms(BASE_DT), "FF_CHECK", "ideal", ffTurnParams(ideal, none), ideal,
                 BASE_DT));

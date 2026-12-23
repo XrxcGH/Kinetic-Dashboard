@@ -1,4 +1,4 @@
-// Unit tests for src/tuning/drive/lynx.ts (REV hub 16-bit velocity overflow repair, DRIVE-TUNING-SPEC §3.5 RAMP_FORWARD).
+// Unit tests for src/tuning/drive/lynx.ts (REV hub 16-bit velocity overflow repair).
 // Synthetic wrapped data only (no road-runner-ftc test files). Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

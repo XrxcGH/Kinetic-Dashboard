@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The simulator's fault switches (MECHANISM-TOOLS-SPEC §5.1), set by the app's {@code simFault} command through
+ * The simulator's fault switches, set by the app's {@code simFault} command through
  * {@link #handler()}. This class only stores them: the plants and the simulated motors read {@link #isOn} and
  * {@link #value} and give each flag its behavior: the mechanism flags in {@link SimpleMotorPlant} (and so in
  * {@link ElevatorPlant}, {@link ArmPlant}, and {@link KvKaPlant}; its class comment lists what each flag does) and
@@ -40,14 +40,14 @@ public final class SimFaults {
         }
     }
 
-    /** {@link Flag#kind} of the mechanism flags (MECHANISM-TOOLS-SPEC §5.1). */
+    /** {@link Flag#kind} of the mechanism flags. */
     public static final String KIND_MECHANISM = "mechanism";
-    /** {@link Flag#kind} of the drive flags (DRIVE-TUNING-SPEC §6), given behavior by {@code DrivePlant} and {@code SimDriveIO}. */
+    /** {@link Flag#kind} of the drive flags, given behavior by {@code DrivePlant} and {@code SimDriveIO}. */
     public static final String KIND_DRIVE = "drive";
     /**
      * {@link Flag#kind} of the robot power flags: {@link #BROWNOUT}, the same dip as the {@code Sim/Fault/brownout} toggle
-     * of the simulated hubs (DIAGNOSTICS-SPEC T4), reachable through {@code simFault} so a drive test can be stopped by
-     * the power guard (DIAGNOSTICS-SPEC T14). The toggle itself stays where it is; the simulator ORs the two.
+     * of the simulated hubs, reachable through {@code simFault} so a drive test can be stopped by
+     * the power guard. The toggle itself stays where it is; the simulator ORs the two.
      */
     public static final String KIND_POWER = "power";
 
@@ -67,7 +67,7 @@ public final class SimFaults {
     public static final String VELOCITY_WRAP = "velocityWrap";
     public static final String FEED_JAM = "feedJam";
 
-    // ---- drive flags (DRIVE-TUNING-SPEC §6; behavior in DrivePlant and SimDriveIO)
+    // ---- drive flags (behavior in DrivePlant and SimDriveIO)
     public static final String DRIVE_MOTORS_SWAPPED = "driveMotorsSwapped";
     public static final String DRIVE_SIDE_REVERSED = "driveSideReversed";
     public static final String DRIVE_ENCODER_REVERSED = "driveEncoderReversed";

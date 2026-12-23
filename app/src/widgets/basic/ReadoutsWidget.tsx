@@ -1,4 +1,4 @@
-// Readouts ('readouts', DEFAULT-TABS-SPEC §6.4): a short list of labeled values (a <dl>: the label left, the value right
+// Readouts ('readouts'): a short list of labeled values (a <dl>: the label left, the value right
 // with muted units; numbers and positions in mono, words in the UI font).  A row may set its look to Under the label:
 // the label on its own line and the value centered under it in balanced lines (long status text).  Each row reads one
 // topic as a number, a yes or no, text, or a position; a row may carry a role bind on items.N.topic, so the default
@@ -17,7 +17,7 @@ import { useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { formatNumber, formatValue } from '../../lib/format';
 import { listText } from '../../lib/text';
-import { Field, FieldGrid, Seg, STATUS_GLYPH, StateIcon, TopicPicker, WidgetState, missingHint, missingTitle, shortName, useOpModeSeen } from './common';
+import { Field, FieldGrid, NumberInput, Seg, STATUS_GLYPH, StateIcon, TopicPicker, WidgetState, missingHint, missingTitle, shortName, useOpModeSeen } from './common';
 import { levelMark, numberOf, statusLevelOf, type Tone } from './RobotStatusWidget';
 import './robotStatus.css';
 
@@ -52,7 +52,7 @@ export interface ReadoutsConfig {
 const FORMATS: readonly ReadoutFormat[] = ['number', 'bool', 'text', 'pose'];
 const LOOKS: readonly ReadoutLook[] = ['beside', 'under'];
 
-/** The Setup tab's rows (§6.4; no Status row, Robot status shows it), each with an optional bind: the gallery card starts the same way. */
+/** The Setup tab's rows (no Status row, Robot status shows it), each with an optional bind: the gallery card starts the same way. */
 export function readoutsDefaults(): ReadoutsConfig {
   return {
     items: [
@@ -397,7 +397,7 @@ function ReadoutsWidget({ config, height, editing }: WidgetProps<ReadoutsConfig>
   const unresolved = rows.filter((r) => r.state === 'unresolved');
   const shownRows = rows.filter((r) => r.state !== 'unresolved');
   const showHow = () => setHelpOpen(true);
-  // The help dialog filtered to this card (§6.4); Choose topic opens this card's settings.
+  // The help dialog filtered to this card; Choose topic opens this card's settings.
   const dialog = helpOpen && (
     <SlotHelpDialog
       helps={rowsHelp(unresolved)}
@@ -615,18 +615,12 @@ function ReadoutsSettings({ config, setConfig }: WidgetSettingsProps<ReadoutsCon
                       <input className="input" value={it.units ?? ''} placeholder={it.format === 'pose' ? 'in' : 'None'} onChange={(e) => setItem(i, { units: e.target.value || undefined })} />
                     </Field>
                     <Field label="Decimals">
-                      <input
-                        className="input"
-                        type="number"
+                      <NumberInput
                         min={0}
                         max={6}
-                        step={1}
-                        value={it.precision ?? ''}
+                        value={it.precision}
                         placeholder="Automatic"
-                        onChange={(e) => {
-                          const n = e.target.value === '' ? undefined : Math.max(0, Math.min(6, Math.round(Number(e.target.value))));
-                          setItem(i, { precision: Number.isFinite(n) ? n : undefined });
-                        }}
+                        onChange={(n) => setItem(i, { precision: n == null ? undefined : Math.max(0, Math.min(6, Math.round(n))) })}
                       />
                     </Field>
                   </FieldGrid>

@@ -13,9 +13,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Drive Tuning end to end on the simulator (DRIVE-TUNING-SPEC §6, §8 Simulator row): each test runs through the real
+ * Drive Tuning end to end on the simulator: each test runs through the real
  * runner on the simulated drive, and simple fits of its samples and result recover the plant's true values within the
- * §8 tolerances: inches per tick 1%, kV 3%, kS 10%, track width 2%, pod offsets 0.25 in, braking a and b 10%, and max
+ * Tolerances: inches per tick 1%, kV 3%, kS 10%, track width 2%, pod offsets 0.25 in, braking a and b 10%, and max
  * velocity 3%. The fits here are plain least squares (the app's estimators are tested against the same fixtures).
  */
 public class DriveRecoveryTest {
@@ -43,7 +43,7 @@ public class DriveRecoveryTest {
         DriveHarness.Run r = h.run("PUSH_FORWARD", Json.obj(), 30);
         assertTrue(r.toString(), r.ok());
         double moved = Math.hypot(p.x() - x0, p.y() - y0); // the tape measure
-        assertEquals(24, moved, 0.5);
+        assertEquals(48, moved, 0.5);
         double[] wheels = doubles(r.values().get("wheels"));
         double mean = 0;
         for (double w : wheels) mean += Math.abs(w) / wheels.length;

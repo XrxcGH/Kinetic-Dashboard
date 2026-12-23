@@ -1953,7 +1953,7 @@ public final class Kinetic {
         });
     }
 
-    // --- i2-tun1 --- tunableField, static fields (INTEROP-SPEC §4.5)
+    // tunableField, static fields
     /**
      * Registers one static field for live tuning as {@code <group>.<field name>}, for a field outside the classes given
      * to {@link #tunables(Class[])} (a private field works too). A field whose type is a plain class (a
@@ -1974,9 +1974,8 @@ public final class Kinetic {
             failOnce("tunableField", group == null ? "" : group, t);
         }
     }
-    // --- end i2-tun1 ---
 
-    // --- i2-tun1 --- tunableField, a field on an object (INTEROP-SPEC §4.5)
+    // tunableField, a field on an object
     /**
      * Registers one field of {@code owner} for live tuning as {@code <group>.<field name>}: the app reads and writes
      * that field on that object. A static field ignores {@code owner}. Call it again with a new object under the same
@@ -1996,9 +1995,8 @@ public final class Kinetic {
             failOnce("tunableField", group == null ? "" : group, t);
         }
     }
-    // --- end i2-tun1 ---
 
-    // --- i2-tun2 --- tunablesFromAnnotations, FTC Dashboard @Config classes (INTEROP-SPEC §4.5)
+    // tunablesFromAnnotations, FTC Dashboard @Config classes
     /**
      * Adds the fields of every FTC Dashboard {@code @Config} class in the app as tunables, so values a team already
      * tunes in FTC Dashboard show in Kinetic too, without registering each class. The search runs once per app
@@ -2028,7 +2026,6 @@ public final class Kinetic {
             failOnce("tunablesFromAnnotations", "", t);
         }
     }
-    // --- end i2-tun2 ---
 
     // ------------------------------------------------------------------------------------------------ status and power
 
@@ -2182,7 +2179,7 @@ public final class Kinetic {
 
     // ------------------------------------------------------------------------------------------------ test settings
 
-    // --- solo-c1 --- Kinetic.tuning: the team's output cap and requireHold (SOLO-TESTING-SPEC §5 Phase C)
+    // Kinetic.tuning: the team's output cap and requireHold
     /**
      * Settings for Kinetic's own tests (the Drive Tuning and Mechanism Tuning OpModes, the Device Tester) and for
      * {@link KineticTestGuard}. Set them once in an {@code @OnCreateEventLoop} method, so they apply before Kinetic's
@@ -2267,7 +2264,6 @@ public final class Kinetic {
             return TuneLimits.outputCapLine();
         }
     }
-    // --- end solo-c1 ---
 
     // ------------------------------------------------------------------------------------------------ competition mode
 
@@ -2292,6 +2288,22 @@ public final class Kinetic {
     /** True while competition mode is on, from any source (code, flag file, or the app). */
     public static boolean isCompetitionMode() {
         return off();
+    }
+
+    /**
+     * True while the laptop gamepad is turned on for this gamepad (1 or 2) and its values arrive. For code that checks
+     * whether a gamepad is connected: {@code gamepad1.getGamepadId()} is only about the Driver Station's gamepad, so it
+     * says {@code ID_UNASSOCIATED} when only the laptop drives. False soon after the laptop gamepad is turned off or its
+     * connection is lost (0.5 s), and always in competition mode. It stays true while a Driver Station gamepad in use
+     * overrides the laptop's.
+     */
+    public static boolean laptopGamepadActive(int gamepad) {
+        try {
+            return core().laptopGamepadActive(gamepad);
+        } catch (Throwable t) {
+            failOnce("laptopGamepadActive", "", t);
+            return false;
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ units

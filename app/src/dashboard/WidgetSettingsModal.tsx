@@ -1,7 +1,7 @@
 // The widget settings dialog: title, "Show as", size, update period, the data source of a role-bound card, the
 // widget's own options, and a list layout's children (reorder, remove, and each child's own settings).
 //
-// Role-bound cards (DEFAULT-TABS-SPEC §2.2, §2.3): the dialog edits the config the card shows (its automatic keys
+// Role-bound cards: the dialog edits the config the card shows (its automatic keys
 // filled with what was found when the dialog opened), so the widget's own pickers show the found topic.  Save settles
 // it again (settleRoles): a key still equal to what was found goes back to empty, so a save never bakes a found name
 // into the layout; a key the user changed keeps its value, and the store drops its bind.  Show as carries the binds
@@ -14,6 +14,8 @@ import { useDefaultUpdatePeriod } from './widgetEnv';
 import { fittingWidgets, showAsConfig, topicInfoFor, widgetTopics } from './widgetFactory';
 import { DashIcon } from './icons';
 import { Modal } from '../components/Modal';
+import { NumberBox } from '../components/NumberBox';
+import { parseDecimal } from '../lib/num';
 import { useRobot } from '../robot/store';
 import {
   carryRoles,
@@ -148,20 +150,25 @@ function DataSource({ rows, onAutomatic }: { rows: DataSourceRow[]; onAutomatic(
 
 // ------------------------------------------------------------------------------------------------ dialog
 
-/** One size field (W or H) in cells: at least 1 while typing; the store applies the minimum on Save. */
+/** One size field (W or H) in cells.  A typed size counts at once: Enter saves the dialog.  The store applies the minimum on Save. */
 function CellInput({ letter, label, min, disabled, value, onChange }: CellInputProps) {
+  const [text, setText] = useState<string | null>(null);
   return (
     <label className="row" style={{ gap: 4 }}>
       <span className="muted">{letter}</span>
-      <input
+      <NumberBox
         className="input"
-        type="number"
         min={min}
         max={40}
         style={{ width: 70 }}
         disabled={disabled}
-        value={value}
-        onChange={(e) => onChange(Math.max(1, parseInt(e.target.value, 10) || 1))}
+        text={text ?? String(value)}
+        onText={(t) => {
+          setText(t);
+          const v = parseDecimal(t);
+          if (Number.isFinite(v)) onChange(Math.min(40, Math.max(1, Math.round(v))));
+        }}
+        onBlur={() => setText(null)}
         aria-label={label}
       />
     </label>

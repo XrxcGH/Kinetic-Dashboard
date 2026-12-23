@@ -32,8 +32,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The Java side of the TypeScript port's parity test (item 11 S36, VISION-TOOLS-SPEC §3.4 and §9 V30, PS3 amendment
- * R40). It replays the nine vision fixtures through KineticPoseEstimator in SHADOW, and in APPLY with a team that calls
+ * The Java side of the TypeScript port's parity test. It replays the nine vision fixtures through KineticPoseEstimator in SHADOW, and in APPLY with a team that calls
  * setPose(fused) on every correction, and compares the result with robot/test/fixtures/vision/parity-expected.json,
  * the only copy: app/tests/vision/poseFusion.test.mjs replays the same fixtures through app/src/tuning/poseFusion.ts
  * and must match it (exact reason codes, values within 1e-6).

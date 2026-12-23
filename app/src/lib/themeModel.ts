@@ -1,4 +1,4 @@
-// The `themeColors` app setting (THEME-SPEC sections 1.2 and 1.4): the selected preset or a custom primary and accent,
+// The `themeColors` app setting: the selected preset or a custom primary and accent,
 // its normalization (never throws, never gives a broken pair), what it resolves to, and the read-time migration from
 // the old "Team color" setting `accentColor`.  Pure (no React, no DOM), so node tests and the UI audit load it.
 //
@@ -88,7 +88,7 @@ export function preReleaseGraphite(raw: unknown, preReleaseNotice: unknown): boo
   return preReleaseNotice === true && !!raw && typeof raw === 'object' && !Array.isArray(raw) && (raw as { preset?: unknown }).preset === DEFAULT_THEME_ID;
 }
 
-/** The setting an old `accentColor` value means (THEME-SPEC 1.4); also what a plain hex string means to exportPalette(). */
+/** The setting an old `accentColor` value means; also what a plain hex string means to exportPalette(). */
 export function fromLegacyAccent(hex: unknown): ThemeColorsSetting {
   const h = normalizeHex(hex);
   if (!h || h === IRIS_HEX) return { ...DEFAULT_THEME_COLORS };

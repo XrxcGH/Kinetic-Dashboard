@@ -1,4 +1,4 @@
-// The virtual camera of the 3D Field page (ROBOT3D-SPEC §2 "Camera view"; item 8 plan S21, C5): what a camera point of
+// The virtual camera of the 3D Field page (ROBOT3D-SPEC §2 "Camera view"): what a camera point of
 // interest on the robot would see on the 3D field, and the field's AprilTags and elements drawn over that camera's live
 // feed. Both use the one camera model (`field/cameraModel.ts`) and the Camera check's camera at the robot's pose
 // (`cameraCheck.ts` cameraAtPose), so the view, the outlines, and the predicted tx and ty always agree.

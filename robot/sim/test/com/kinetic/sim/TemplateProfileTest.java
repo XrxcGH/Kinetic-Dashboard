@@ -42,7 +42,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@code --profile template} (plan item 9 S18, TPL-11): the starter template's robot on the drive plant. Runs what
+ * {@code --profile template}: the starter template's robot on the drive plant. Runs what
  * {@code KineticSim.main} and {@code run()} do for the profile (the drive rig, the template robot, its devices, and its
  * registrations), without the server, then checks the step's acceptance lines:
  * <ul>
@@ -50,11 +50,11 @@ import static org.junit.Assert.assertTrue;
  *   {@code HW/*} readings when the hardware monitor samples, and the camera card's built-in Limelight defaults through
  *   the roles the app looks up on the robot's camera, "Vision"), and every role the layout binds that a robot with no
  *   game mechanisms has;</li>
- *   <li>the tunables hold the groups of the compiled fixture {@code RobotConstants} (decision C11), and its
+ *   <li>the tunables hold the groups of the compiled fixture {@code RobotConstants}, and its
  *   placeholders (Team and Hardware) are left out;</li>
  *   <li>both template autos finish on the plant, inside the field;</li>
- *   <li>the template's OpModes publish the resolved selection as {@code Setup/<target id>} (TEMPLATE-SPEC Amendment
- *   FB-L6) with the template's names and value types, pinned against the fixture and the app's motor catalog;</li>
+ *   <li>the template's OpModes publish the resolved selection as {@code Setup/<target id>}
+ * with the template's names and value types, pinned against the fixture and the app's motor catalog;</li>
  *   <li>the level camera of a default run sees a low tag from the start pose, and "Kinetic Device Tester" drives the
  *   drive motors on the plant.</li>
  * </ul>

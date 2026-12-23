@@ -1,4 +1,4 @@
-// Device Tester settings snapshot (MECHANISM-TOOLS-SPEC T25; item 11 S47): app/src/pages/hardware/snapshotJava.ts reads
+// Device Tester settings snapshot: app/src/pages/hardware/snapshotJava.ts reads
 // the Tester/Snapshot/<device> JSON, lists only what the robot reported, and writes it as Java setter lines for "Copy as
 // Java"; the card keeps nothing (no persistent state, no storage, no file); the Hardware page mounts it once after the
 // Robot check; and the robot library, the simulator, and protocol.ts agree on the topic and the prop.  Synthetic device

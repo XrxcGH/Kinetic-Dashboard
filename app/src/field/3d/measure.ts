@@ -1,4 +1,4 @@
-// Measurements in the 3D field (ROBOT3D-SPEC §2; item 8 plan S19): the distance, bearing, and elevation from a point on
+// Measurements in the 3D field: the distance, bearing, and elevation from a point on
 // the robot to field targets, for a robot pose. Pure: the Measure panel (pages/field3d/MeasurePanel.tsx) gathers the
 // inputs, and `measureObjects.ts` draws the chosen row as a labeled dimension line.
 //

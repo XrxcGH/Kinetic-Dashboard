@@ -1,4 +1,4 @@
-// The Vision page's Detections card (VISION-TOOLS-SPEC §4.5; item 7c plan S17): one table row per entry of the
+// The Vision page's Detections card: one table row per entry of the
 // "<name>/det/*" arrays (KineticVision.detection): the tag id, its position and angles, the decision margin, and the
 // range (the length of the position, the same in every axis convention), with a "Tag has no field pose" badge (text and
 // icon) when the current season's tag layout (field/tagLayouts.ts, as the Camera widget overlays read it) has no pose

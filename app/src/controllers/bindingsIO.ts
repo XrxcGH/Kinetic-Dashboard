@@ -1,5 +1,5 @@
-// Bindings I/O (CONTROLLERS-SPEC sections 3.4 and 6.6): JSON export and import of one profile, CSV (RFC 4180, UTF-8
-// with a BOM for Excel), "Copy as Java" (Kinetic.controls), and the project copy controls.json (Q4): projectFileText,
+// Bindings I/O: JSON export and import of one profile, CSV (RFC 4180, UTF-8
+// with a BOM for Excel), "Copy as Java" (Kinetic.controls), and the project copy controls.json: projectFileText,
 // parseProjectFile, mergeProjectProfiles, and projectDiff.  Pure: node --test loads it.
 import type { Binding, ControlMap, ControlProfile, ControlsProjectFile, ControlsSettings } from './types';
 import { bindingKey, formatCombo } from './controlIds.ts';
@@ -189,7 +189,7 @@ export function copyAsJava(m: ControlMap, o: { includeUnconfirmed?: boolean } = 
   return `${lines.join('\n')};`;
 }
 
-// ------------------------------------------------------------------------------------------------ controls.json (Q4)
+// ------------------------------------------------------------------------------------------------ controls.json
 
 /**
  * The project file text: stable key order, 2-space indent, trailing newline, confirmed bindings only, and never
@@ -250,7 +250,7 @@ function withLocalGuesses(filePro: ControlProfile, local: ControlProfile): Contr
 }
 
 /**
- * Merges controls.json into the app settings copy (Q4, P16).  Per profile id the newer `updated` wins; a profile on
+ * Merges controls.json into the app settings copy.  Per profile id the newer `updated` wins; a profile on
  * only one side is kept, unless a tombstone at least as new as its `updated` removes it; local unconfirmed bindings
  * survive when the file's profile wins.  pinned stays; activeProfileId stays unless its profile was removed.
  * changed: the names of the profiles added, replaced, or removed on this laptop (empty = nothing changed).

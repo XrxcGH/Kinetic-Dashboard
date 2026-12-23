@@ -1,4 +1,4 @@
-// Unit tests for src/dashboard/slotCoverage.ts: "What's missing?" (DEFAULT-TABS-SPEC §2.5).  The layout is built from
+// Unit tests for src/dashboard/slotCoverage.ts: "What's missing?".  The layout is built from
 // the default tab data (defaultTabDefs.ts) the way the generated layout saves it (config.slot plus config.roles).
 // Fixtures are generic and simulator-shaped; no team's names.
 // Run: npm test

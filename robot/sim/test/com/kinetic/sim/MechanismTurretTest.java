@@ -24,7 +24,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The mechanisms profile's turret (plan item 10 S33, MECHANISM-TOOLS-SPEC §5.3): a slip-ring turret that the team's
+ * The mechanisms profile's turret: a slip-ring turret that the team's
  * TeleOp holds with {@code KineticMechanismControl.continuous(360)}, taking the shortest way around and counting past
  * one turn; it publishes its readouts and {@code meta.mech} (type turret, units deg, no travel bounds), sits on a hub
  * port, answers simDrag, and the Device Tester drives it. A rig built with the shorter constructors has no turret, so

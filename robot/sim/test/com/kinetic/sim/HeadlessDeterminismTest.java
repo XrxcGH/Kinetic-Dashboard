@@ -17,7 +17,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * {@code --headless} and {@code --speed} (plan item 10 S20, MECHANISM-TOOLS-SPEC §5.2): with sim-time timers the same
+ * {@code --headless} and {@code --speed}: with sim-time timers the same
  * --seed gives the same output, step for step (an autonomous route with its timed legs, shots, sensor noise, and the
  * reported loop time), and another seed gives different output; {@code --speed max} skips the pacing sleep. The same holds
  * with {@code --physics-flywheel}, whose wheel dips when the route feeds and whose game pieces leave at an exit speed.

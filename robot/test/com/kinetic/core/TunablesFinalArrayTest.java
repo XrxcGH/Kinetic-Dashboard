@@ -14,7 +14,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * Final array tunables (amendment W14-e, for the color tuner): a final 1-D array keeps its array object, so its field
+ * Final array tunables (for the color tuner): a final 1-D array keeps its array object, so its field
  * meta carries {@code fixedLength} equal to its length, a write of the same length lands in place, and a write of another
  * length is refused with the existing final-array message. Non-final arrays and tables keep any length, and the OpenCV
  * rule (TunablesOpenCvTest) is unchanged.

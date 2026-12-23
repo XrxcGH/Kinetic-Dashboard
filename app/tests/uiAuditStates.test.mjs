@@ -1,4 +1,4 @@
-// Unit tests for the UI audit's robot states (scripts/ui-audit/audit.mjs): the competition state (item 5 C1, AUDIT-45)
+// Unit tests for the UI audit's robot states (scripts/ui-audit/audit.mjs): the competition state (AUDIT-45)
 // is in the quick and full matrices on the pages where it matters, seeds competitionMode, and is selectable with
 // --states. Uses --list, which prints the combos and exits without the app, the simulator, or a browser.
 // Run: npm test

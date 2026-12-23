@@ -1,4 +1,4 @@
-// UI audit states of lane r3-comp2 (amendment R02, R03, and R01's K12-03 limit tint; the View cone switch): the demo
+// UI audit states of lane r3-comp2 (amendment R02, and R01's K12-03 limit tint; the View cone switch): the demo
 // robot with the View cone on, and the Components list with a component held at a limit (tinted in the view, and the
 // words "At its highest value" in the list). Registered by ViewToolbar.tsx once the view has started, after the
 // panels' states, through `addField3dAuditStates` (auditStates.ts never changes for them). Only made-up values: the

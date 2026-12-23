@@ -1,4 +1,4 @@
-// Recorded-frame runs (VISION-TOOLS-SPEC §4.6 and V27; item 11 plan S31): src/lib/visionColor.ts.  Blob stats as the
+// Recorded-frame runs: src/lib/visionColor.ts.  Blob stats as the
 // SDK's ColorBlobLocatorProcessor reads them from OpenCV (outer contours through pixel centers, contour area, hull
 // density, box-fit aspect, and circularity 4πA/P²) on hand-checked masks, and whole runs (threshold, opening and
 // closing, region of interest, blobs) pinned on the synthetic frames in tests/fixtures/vision/frames.  Synthetic only.

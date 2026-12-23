@@ -1,3 +1,5 @@
+// First: it checks whether Kinetic has ever run in this profile, before anything below saves a setting.
+import './lib/firstRun';
 import React, { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'react-grid-layout/css/styles.css';

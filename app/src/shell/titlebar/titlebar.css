@@ -1,5 +1,5 @@
 /* =====================================================================================================
-   Title bar (shell/titlebar/TitleBar.tsx; TITLEBAR-SPEC sections 3, 7, 8, 9, and 10).  A neutral bar (never
+   Title bar (shell/titlebar/TitleBar.tsx, 7, 8, 9, and 10).  A neutral bar (never
    team-colored) above the nav | main row, in both themes; tokens --titlebar-* in brand.css.
      .titlebar > .tb-left (.tb-mark + .tb-menus > .tb-menubar > .tb-menu-btn), .tb-center (.tb-app + .tb-seg...),
      .tb-actions > .tb-action, .tb-caption-placeholder (?titlebar=desktop), .tb-measure (off-screen measuring copy)

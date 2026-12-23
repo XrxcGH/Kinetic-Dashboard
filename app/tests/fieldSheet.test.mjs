@@ -1,4 +1,4 @@
-// Route sheet PNG (CONTROLLERS-SPEC section 8.2 and 8.4, plan 3 S11): fieldSheetLayout (header, field panel, legend
+// Route sheet PNG: fieldSheetLayout (header, field panel, legend
 // slot, start line, and step list bands; the two-column switch; height growth; never-negative sizes; no text overlap or
 // clipping), file names per route and alliance, the live + .kauto merge (.kauto wins, "Also live on the robot"), the
 // contact sheet grid, colors (every name the sheet reads resolves in each export theme with any team color, and every

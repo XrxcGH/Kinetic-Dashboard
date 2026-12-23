@@ -22,7 +22,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * A wrist on an arm (MECHANISM-TOOLS-SPEC §1.6, item 11 S46): {@link ArmPlant}'s parent-angle input (off by default, so
+ * A wrist on an arm: {@link ArmPlant}'s parent-angle input (off by default, so
  * every arm on the robot behaves as before; on, gravity pulls at the wrist's angle plus the arm's, which a
  * {@code KineticGains.gravityAngleOffset} feedforward holds), and the mechanisms profile's wrist demo (the "Sim/Wrist on
  * arm" toggle, off by default). Synthetic values only. Runs after {@link LegacyTopicsTest}, which pins the profile's

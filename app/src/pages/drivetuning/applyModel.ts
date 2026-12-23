@@ -1,4 +1,4 @@
-// Drive Tuning Apply model (item 7 plan S11d; DRIVE-TUNING-SPEC §5.6, §5.7): which target each accepted value goes to,
+// Drive Tuning Apply model: which target each accepted value goes to,
 // the words for when it takes effect, "changed outside Kinetic" (the robot or the code no longer holds what Kinetic
 // wrote last), the Java writer's TargetEdit for each target shape, the kinetic.project.json change (written through the
 // Auto Builder's project API, with robot.provenance), and the words for each writer result.
@@ -8,7 +8,7 @@
 import type { Applies } from '@shared/protocol';
 import type { ArgStep, TargetEdit, TargetEditResult, TargetShape, ValueSite } from '@shared/ipc';
 import type { AnchorMap, DriveKind, DriveTarget, ProfileId } from '../../tuning/drive/targetMap.ts';
-import { fmtValue } from './analyze.ts';
+import { fmtValue } from './analysisHelpers.ts';
 
 // ------------------------------------------------------------------------------------------------ words
 

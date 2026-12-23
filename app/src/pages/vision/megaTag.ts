@@ -1,4 +1,4 @@
-// The MegaTag card's data (VISION-TOOLS-SPEC §4.5; item 7c plan S14): which topics hold the MegaTag 1, MegaTag 2,
+// The MegaTag card's data: which topics hold the MegaTag 1, MegaTag 2,
 // odometry, and fused poses, each pose in the drawing frame (Pedro inches), whether it is stale, its position error
 // against odometry, and whether MegaTag 2 is missing while MegaTag 1 publishes.  Pure: runtime imports are relative and
 // .ts-suffixed, so node tests load this file; MegaTagCard.tsx reads the store and draws.
@@ -433,7 +433,7 @@ export function megaTagEmptyState(topics: TopicMap): MegaTagEmpty {
   const needs = "This card needs the camera's pose on the field (role visionPose), which the Limelight adapter sends while the camera sees AprilTags.";
   return {
     aimOnly,
-    title: 'No MegaTag pose from the robot',
+    title: 'No MegaTag pose from the robot yet',
     hint: aimOnly
       ? `The robot sends what the camera sees, such as tx and ty, but no camera pose. ${needs} Code that aims from tx and ty alone sends no pose.`
       : `${needs} Start an OpMode that sends it.`,

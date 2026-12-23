@@ -1589,7 +1589,7 @@ function __kineticAuditClips() {
     }
 
     /**
-     * The Dashboard tab-strip tools (TITLEBAR-SPEC 4.3) sit on --tabstrip-bg, which follows the team color: nothing is
+     * The Dashboard tab-strip tools sit on --tabstrip-bg, which follows the team color: nothing is
      * cut, text is 4.5:1, and icons, borders, the switch track and thumb (on, off, and paused), the pressed fill, and the
      * focus ring color are 3:1.  Disabled controls are exempt (WCAG).
      */

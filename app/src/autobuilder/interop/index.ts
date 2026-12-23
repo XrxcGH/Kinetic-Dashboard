@@ -1,4 +1,4 @@
-// What an imported file is, and the plan of a PathPlanner or Choreo import (INTEROP-SPEC §6.7, item 11 S4 and S5).  The
+// What an imported file is, and the plan of a PathPlanner or Choreo import.  The
 // Auto Builder's importFile (io.ts) sorts the picked files with detectImportKind: Kinetic files keep their own import,
 // PathPlanner and Choreo files go to the import dialog (panels/ImportDialog.tsx), which shows planPathPlannerImport's
 // result (the field mapping options, then each file's report) before anything changes.  Pure: no DOM, no store, no I/O
@@ -13,9 +13,9 @@
 // path per split plus a sequential auto for a split trajectory.  A PathPlanner auto with choreoAuto: true names Choreo
 // trajectories ("<name>", or "<name>.<k>" for split k), so it is imported only together with its .traj files.
 //
-// Export for PathPlanner (item 11 S7, INTEROP Q6): planPathPlannerExport turns the project and its paths into the files
+// Export for PathPlanner (INTEROP Q6): planPathPlannerExport turns the project and its paths into the files
 // of a PathPlanner folder (settings.json, paths/<name>.path, and navgrid.json), each with its report; io.ts writes them.
-// Autos are not exported (Q6 default).  A read-only sampled path (a Choreo trajectory's samples, item 11 plan C2) is
+// Autos are not exported (Q6 default).  A read-only sampled path (a Choreo trajectory's samples) is
 // refused with a plain sentence: the spec names no export for it, and its samples are not a path to edit in PathPlanner.
 import type { KAuto, KCommandNode, KKeepOut, KPath, KProject } from '@shared/protocol';
 import type { CatalogMotor } from '../../../shared/motorCatalog.ts';
@@ -131,6 +131,8 @@ export interface ImportContext {
   project: KProject;
   /** True when the project already has a path or auto of this name. */
   taken(kind: FileKind, name: string): boolean;
+  /** True when the project has a path of exactly this name, capitals included (default: taken). */
+  hasPath?(name: string): boolean;
 }
 
 export interface ImportNote {
@@ -224,11 +226,11 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
   let choreoMaxDeviationIn: number | null = null;
 
   const unique = (kind: FileKind, name: string): string => {
-    const free = (n: string) => !ctx.taken(kind, n) && !used[kind].has(n);
+    const free = (n: string) => !ctx.taken(kind, n) && !used[kind].has(n.toLowerCase());
     let out = name;
     // Names are at most 64 characters (model.ts isValidName), so a long name is cut to fit its number.
     for (let n = 2; !free(out); n++) out = `${name.slice(0, 64 - 1 - String(n).length).replace(/[ .]+$/, '')} ${n}`;
-    used[kind].add(out);
+    used[kind].add(out.toLowerCase());
     return out;
   };
   const renamedNote = (kind: FileKind, from: string, to: string): ImportNote => ({
@@ -354,7 +356,7 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
   }
 
   // The autos, after every path's final name is known.
-  const knownPath = (n: string) => ctx.taken('path', n) || paths.some((p) => p.name === n);
+  const knownPath = (n: string) => (ctx.hasPath?.(n) ?? ctx.taken('path', n)) || paths.some((p) => p.name === n);
   for (const s of ordered) {
     const o = outcomes.get(s)!;
     if (o.error || o.target || (s.kind !== 'pp-auto' && s.kind !== 'pp-navgrid')) continue;
@@ -495,8 +497,15 @@ export function planPathPlannerExport(project: KProject, paths: readonly KPath[]
   }
 
   if (choice.paths) {
+    const names = new Map<string, string>();
     for (const p of sorted) {
       const o = outcome(exportPathFileName(p.name));
+      const twin = names.get(p.name.toLowerCase());
+      if (twin !== undefined) {
+        o.error = `“${twin}” and “${p.name}” differ only by capitals, and a folder on most laptops can keep only one of them. Rename one of them to export both.`;
+        files.push(o);
+        continue;
+      }
       if (isSampledPath(p)) {
         o.error = sampledExportProblem(p);
         files.push(o);
@@ -507,6 +516,7 @@ export function planPathPlannerExport(project: KProject, paths: readonly KPath[]
         o.report = r.report;
         o.text = jsonText(r.json);
         o.target = `Path “${p.name}”`;
+        names.set(p.name.toLowerCase(), p.name);
         pathsWritten++;
         written++;
       } catch (e) {

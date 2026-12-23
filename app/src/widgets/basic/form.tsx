@@ -3,7 +3,12 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import type { TopicType } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
+import { NumberBox } from '../../components/NumberBox';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
+import { parseDecimal } from '../../lib/num';
+import { listText } from '../../lib/text';
+import { similarTopics } from '../../dashboard/topicAlias';
+import { useRobotLive } from '../../dashboard/widgetEnv';
 
 /**
  * One labeled control of a widget settings form.  `group` renders a <div role="group"> instead of a <label>; use it
@@ -61,7 +66,7 @@ export function Seg<T extends string>({ value, options, onChange, label }: { val
   );
 }
 
-/** Text input with a list of the robot's topics (filtered by type). */
+/** Text input with a list of the robot's topics (filtered by type).  A name the robot does not send gets a note under it. */
 export function TopicPicker({
   value,
   onChange,
@@ -87,11 +92,16 @@ export function TopicPicker({
         .sort(),
     [topics, types, kinds],
   );
+  const typed = (value ?? '').trim();
+  const live = useRobotLive();
+  const unknown = useRobot((s) => live && s.topicsListed && !!typed && !(typed in s.topics) && s.values[typed] === undefined);
+  const near = useMemo(() => (unknown ? similarTopics(typed, names) : []), [unknown, typed, names]);
   return (
     <>
       <input
         className="input mono bw-picker"
         list={id}
+        aria-describedby={unknown ? `${id}-note` : undefined}
         value={value ?? ''}
         placeholder={placeholder ?? 'Topic name, such as Drive/Heading'}
         onChange={(e) => onChange(e.target.value)}
@@ -104,6 +114,11 @@ export function TopicPicker({
           <option key={n} value={n} />
         ))}
       </datalist>
+      {unknown && (
+        <span id={`${id}-note`} className="hint bw-topic-note">
+          The robot does not send "{typed}" now. {near.length ? `Did you mean ${listText(near, 'or')}?` : 'Check the spelling, or run the OpMode that sends it.'}
+        </span>
+      )}
     </>
   );
 }
@@ -144,31 +159,37 @@ export function NumberInput({
   value,
   onChange,
   placeholder,
+  min,
+  max,
   step,
   ariaLabel,
 }: {
   value: number | undefined;
   onChange(v: number | undefined): void;
   placeholder?: string;
+  min?: number;
+  max?: number;
   step?: number;
   ariaLabel?: string;
 }) {
   const [text, setText] = useState(value == null ? '' : String(value));
   useEffect(() => setText(value == null ? '' : String(value)), [value]);
   return (
-    <input
+    <NumberBox
       className="input mono bw-picker"
-      inputMode="decimal"
-      value={text}
+      text={text}
+      min={min}
+      max={max}
       step={step}
       placeholder={placeholder}
       aria-label={ariaLabel}
-      onChange={(e) => {
-        setText(e.target.value);
-        const t = e.target.value.trim();
-        if (t === '') onChange(undefined);
-        else if (Number.isFinite(Number(t))) onChange(Number(t));
+      onText={(t) => {
+        setText(t);
+        const v = parseDecimal(t);
+        if (t.trim() === '') onChange(undefined);
+        else if (Number.isFinite(v)) onChange(v);
       }}
+      onBlur={() => setText(value == null ? '' : String(value))}
     />
   );
 }

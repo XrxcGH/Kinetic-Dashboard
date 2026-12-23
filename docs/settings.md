@@ -27,6 +27,7 @@ The export dialogs of the [Controllers](controllers.md#export-a-controller-sheet
 | Setting | What it does |
 |---|---|
 | **Robot connection** presets | **Control Hub** (`192.168.43.1`, the default), **Phone Robot Controller** (`192.168.49.1`), **Simulator** (`localhost`, on this laptop), or **Custom** (type any address). |
+| **Simulator** | **Start the simulator** runs a demo robot on this laptop and connects to it. **Stop the simulator** ends it and brings your robot address back. Desktop app only; it needs Java. See [Try it without a robot](getting-started.md#5-try-it-without-a-robot). |
 | **Robot address** and **Port** | The address to connect to, and the port of the Kinetic server on the robot. Leave **Port** empty (it says **Automatic**): Kinetic tries 5810, then 5812, starting with the port that worked last time for that address. Type a port only if your robot uses another one; then only that port is tried. In the connection bar, `address:port` does the same. Press **Enter** or **Connect**. |
 | **Connect over** | **Automatic** (the default), **Wi-Fi**, or **USB cable**. See [Connect over](#connect-over). |
 | **USB devices** | The USB devices adb lists (not shown for **Wi-Fi**). Pick the robot here when more than one is plugged in. **Refresh** looks again. |
@@ -51,7 +52,7 @@ Over USB, Kinetic uses adb (from the Android SDK platform-tools, the same adb th
 - **Several devices**: Automatic uses USB only when exactly one Control Hub is listed. With **USB cable**, pick the robot under **USB devices** (each shows its model and serial number).
 - **Where it shows**: the connection bar shows a **USB** chip in the address box, and the status bar reads **Robot: connected (USB)**. Their tooltips name the device and its serial number. **Robot details** shows **Address: USB (serial ...)**.
 - **adb not found**: Kinetic looks for adb in the Android SDK's `platform-tools` folder (from `ANDROID_HOME`, `ANDROID_SDK_ROOT`, or the usual Android Studio location), then on `PATH`. Install Android Studio and open it once, or install Google's SDK Platform-Tools (on a Mac, `brew install --cask android-platform-tools`), then press **Refresh**.
-- **In a web browser**: the plain-browser version of Kinetic cannot run adb, so it connects over Wi-Fi only, and **USB cable** says so.
+- **In a web browser**: the [browser version of Kinetic](getting-started.md#in-a-web-browser) cannot run adb, so it connects over Wi-Fi only, and **USB cable** says so.
 
 Competition mode is the same over USB: Kinetic makes no robot connection and runs no adb command, and a laptop cabled to the robot during a match is not allowed either (see [Match rules](controllers.md#match-rules)).
 
@@ -242,13 +243,13 @@ The **Updates** card on **About** shows the installed version and the update sta
 | **All releases** | Opens the list of releases on GitHub. |
 | **Robot library** | The robot library version this app ships, the one in your project folder, and the one on the connected robot. When the project's copy is older, **Update Kinetic in this project** copies the new one in (after asking); build and deploy afterward. |
 
-An update never interrupts a run: while an OpMode is in INIT or running, only the **Update ready** chip shows in the status bar, and Kinetic asks after the OpMode stops. **Later** installs the update when you quit Kinetic. After the restart, a message says which version you are on, with **What's new**.
+An update never interrupts a run: while an OpMode is in INIT or running, only the **Update ready** chip shows in the status bar, and Kinetic asks after the OpMode stops. **Later** installs nothing, and quitting Kinetic does not either, so an update never starts between matches: Kinetic asks again the next time it starts. After the restart, a message says which version you are on, with **What's new**.
 
 #### Updates on a Mac
 
 Kinetic for Mac checks GitHub Releases on the same schedule as on Windows. How the new version installs depends on how the app is signed:
 
-- **Signed with an Apple Developer ID**: the same as on Windows. The update downloads, Kinetic asks to **Restart and update**, and **Later** installs it when you quit. Keep Kinetic in the **Applications** folder: a copy running from the disk image cannot update itself, and the **Updates** card says so.
+- **Signed with an Apple Developer ID**: the same as on Windows. The update downloads, Kinetic asks to **Restart and update**, and **Later** asks again the next time it starts. Keep Kinetic in the **Applications** folder: a copy running from the disk image cannot update itself, and the **Updates** card says so.
 - **Not signed with a Developer ID** (Mac builds are not signed yet): macOS does not let the app replace itself, so Kinetic only tells you about the new version. **Kinetic X.Y.Z is available** opens with the release notes; **Download** opens the new `Kinetic-X.Y.Z-mac.dmg` in your browser. Quit Kinetic, open the DMG, and drag Kinetic onto the **Applications** folder to replace the old copy. Your layouts and settings stay. **Later** hides the message until Kinetic starts again; the **Update X.Y.Z available** chip in the status bar opens the message again, and **Download X.Y.Z** on the **Updates** card opens the download directly. There is no **Restart and update** on these builds.
 
 After you start the new version, the message about which version you are on, with **What's new**, appears as it does after an automatic update.

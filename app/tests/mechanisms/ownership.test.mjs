@@ -256,7 +256,9 @@ test('rule 10: "not saved" values ask before leaving the page, naming them with 
 });
 
 test('the Save step uses the guarded channels and the project writer, and reuses no Tunables modal', () => {
-  const src = fs.readFileSync(path.join(APP, 'src', 'pages', 'mechanisms', 'SaveStep.tsx'), 'utf8');
+  const read = (f) => fs.readFileSync(path.join(APP, 'src', 'pages', 'mechanisms', f), 'utf8');
+  const src = read('SaveStep.tsx');
+  const cards = ['saveParts.tsx', 'leaveGuard.ts', 'useHubGuard.ts', 'HubGuardCard.tsx', 'UpdatePreview.tsx', 'PathCCard.tsx', 'AfterSave.tsx', 'SaveCards.tsx'].map(read).join('\n');
   assert.match(src, /native\.source\.createFile\(/);
   assert.match(src, /native\.source\.writeTargets\([^)]*true\)/, 'a preview first');
   assert.match(src, /baseHashes: baseHashesOf\(/, 'the re-check');
@@ -264,8 +266,8 @@ test('the Save step uses the guarded channels and the project writer, and reuses
   assert.match(src, /testSession\.read\(/, 'read-back');
   assert.match(src, /data-mech-body="save"/);
   assert.match(src, /needs the Kinetic desktop app/);
-  assert.match(src, /navigator\.clipboard\.writeText/);
-  assert.doesNotMatch(src, /WriteToCodeModal|native\.(fs\.writeText|autos\.)|JSON\.parse/);
+  assert.match(read('saveParts.tsx'), /navigator\.clipboard\.writeText/);
+  assert.doesNotMatch(src + cards, /WriteToCodeModal|native\.(fs\.writeText|autos\.)|JSON\.parse/);
   const io = fs.readFileSync(path.join(APP, 'src', 'autobuilder', 'io.ts'), 'utf8');
   const save = io.slice(io.indexOf('export async function saveProject'), io.indexOf('// ----', io.indexOf('export async function saveProject')));
   assert.match(save, /writeKeys\(backend, \['project'\]\)/, 'only the project file, through the one writer');

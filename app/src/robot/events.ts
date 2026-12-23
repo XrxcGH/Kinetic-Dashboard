@@ -19,7 +19,7 @@
  *   - `setReplayMarks` / `useReplayMarks`: the marks of the recording being replayed, for the replay bar (the robot store's
  *     replay state carries no marks). The Logs page sets them right before `startReplay` and clears them when replay ends.
  *     `setReplayPhaseMarks` / `useReplayPhaseMarks`: the phase marks the bar's bands and jumps use (G47 phase sources).
- * And the one marker renderer (item 7b plan S7b), at the end of this file:
+ * And the one marker renderer, at the end of this file:
  *   - `MARK_KIND_COLORS` / `MARK_KIND_PRIORITY`: how each kind is drawn (a color token with 3:1 on every plot surface in
  *     both themes, and which labels win when they compete for room). A mark is never shown by color alone: it has a
  *     label on the plot (when there is room) and a row with icon plus text in the Events list.
@@ -38,7 +38,7 @@ import type { ChartXMark } from '../widgets/basic/TimeChart';
 
 // ------------------------------------------------------------------------------------------------ the mark model
 
-/** Every mark kind, in display order. This list is the one definition (PRACTICE-MATCH-SPEC §4.9). */
+/** Every mark kind, in display order. This list is the one definition. */
 export const MARK_KINDS = ['practice', 'cue', 'shot', 'note', 'gain', 'test', 'robot', 'diag'] as const;
 
 export type MarkKind = (typeof MARK_KINDS)[number];
@@ -357,7 +357,7 @@ export function createMarkSource(id: string, limit = 2000): OwnedMarkSource {
 
 // ------------------------------------------------------------------------------------------------ tuning and robot marks
 
-// MECHANISM-TOOLS-SPEC §4.6.4 (item 10 plan S30). The app marks the gain changes it sends (kind `gain`, "kP 0.010 →
+// MECHANISM-TOOLS-SPEC §4.6.4. The app marks the gain changes it sends (kind `gain`, "kP 0.010 →
 // 0.020") and test start and stop from its own command history (kind `test`); robot/testSession.ts writes both through
 // `addMark` (robot/recorder.ts) and into the live source below. The robot's `Kinetic.mark(label)` log messages (source
 // `mark`, kind `robot`) are already in a recording as log lines (the reader turns them into marks), so

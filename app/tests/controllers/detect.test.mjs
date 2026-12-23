@@ -1,4 +1,4 @@
-// Family detection from Gamepad.id and the standard-mapping conversion (CONTROLLERS-SPEC section 5.1).
+// Family detection from Gamepad.id and the standard-mapping conversion.
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

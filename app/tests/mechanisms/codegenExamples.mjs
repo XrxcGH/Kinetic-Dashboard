@@ -2,7 +2,7 @@
 // files).  Generic device names only.  Not a test file itself; used by codegen.golden.test.mjs and codegenNames.test.mjs.
 import { newMechanism } from '../../src/mechanisms/types.ts';
 
-/** Two-motor lift with a limit switch at the bottom (MECHANISM-TOOLS-SPEC §3.8, with a profile inside 10 V). */
+/** Two-motor lift with a limit switch at the bottom (with a profile inside 10 V). */
 export function exampleLift() {
   return {
     ...newMechanism('lift'),

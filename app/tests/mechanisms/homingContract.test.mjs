@@ -1,4 +1,4 @@
-// The stall-homing contract (item 7a plan §3 L3): the robot's MechanismTests constants and the generated home() constants
+// The stall-homing contract: the robot's MechanismTests constants and the generated home() constants
 // (codegen.ts HOMING) are the same numbers, and the robot's HOLD PROBE result has the fields HoldProbeResult reads.
 // Run: npm test.
 import { test } from 'node:test';

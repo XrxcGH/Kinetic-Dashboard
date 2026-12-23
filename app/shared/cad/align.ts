@@ -1,9 +1,9 @@
 /**
- * Alignment math for imported robot models (ROBOT3D-SPEC §1 "Units and axes", item 8 S7 and C10).
+ * Alignment math for imported robot models (ROBOT3D-SPEC §1 "Units and axes").
  *
  * The import's alignment step places a model (a `MeshDoc` in its file's own units and axes) in the robot frame of
  * `shared/robot3dFrames.ts`: origin at the tracking point on the floor, +X forward, +Y left, +Z up, inches. This module
- * holds the pure math behind that step; the import dialog (item 8 S16) shows the choices and stores the result as the
+ * holds the pure math behind that step; the import dialog shows the choices and stores the result as the
  * sidecar's `Alignment` (`shared/robot3d.ts`).
  *
  * - Units: `guessUnits` compares the model's plan size with the configured frame in each of in, mm, and m and keeps the
@@ -15,7 +15,7 @@
  *   that direction points along robot +X.
  * - Origin: the tracking point. The frame center is the middle of the model's plan box (or `centerIn`), and the tracking
  *   point is `trackingOffset` from it, so a model point at the frame center lands at -trackingOffset in the robot frame
- *   (C10: mechanism point = POI + trackingOffset, `frameCenterToTracking`).
+ *   (mechanism point = POI + trackingOffset, `frameCenterToTracking`).
  * - Floor: the model's lowest point plus `floorOffsetIn` is z = 0.
  * - Size: `sizeCheck` compares the aligned box with the frame (and the frame plus bumpers) and returns one plain
  *   sentence when either side is off by more than 1 in, or null when it fits.
@@ -327,7 +327,7 @@ export function alignModel(input: AlignInput): AlignResult {
   const cy = input.centerIn && fin(input.centerIn.yIn) ? input.centerIn.yIn : empty ? 0 : (turned.min[1] + turned.max[1]) / 2;
   const lowest = empty ? 0 : turned.min[2];
 
-  // The frame center goes to -trackingOffset (C10); the floor plane goes to z = 0.
+  // The frame center goes to -trackingOffset; the floor plane goes to z = 0.
   const to = input.trackingOffset;
   const offset: TrackingOffset = { xIn: to && fin(to.xIn) ? to.xIn : 0, yIn: to && fin(to.yIn) ? to.yIn : 0 };
   const origin = frameCenterToTracking({ xIn: -cx, yIn: -cy }, offset);
