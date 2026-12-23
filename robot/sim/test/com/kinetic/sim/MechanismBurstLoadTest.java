@@ -31,7 +31,7 @@ public class MechanismBurstLoadTest {
 
     /** A catalog with the launcher's bare 6000 RPM motor (synthetic values); the other motors fall back. */
     static MotorModel.Catalog catalog() {
-        String json = "[{\"id\": \"" + KineticSim.MechanismRig.LAUNCHER_MOTOR + "\", \"vendor\": \"Synthetic\","
+        String json = "[{\"id\": \"" + MechanismRig.LAUNCHER_MOTOR + "\", \"vendor\": \"Synthetic\","
                 + " \"model\": \"bare motor, 6000 RPM\", \"freeRpm\": 6000, \"stallTorqueNm\": 0.144,"
                 + " \"stallCurrentA\": 9.2, \"freeCurrentA\": 0.25, \"encoderCountsPerRev\": 28}]";
         return MotorModel.Catalog.parse(json, "test", null);
@@ -39,7 +39,7 @@ public class MechanismBurstLoadTest {
 
     static Map<String, Object> burstParams() {
         Map<String, Object> p = Json.obj("type", "flywheel", "name", "Launcher", "motors", Arrays.asList(
-                Json.obj("name", KineticSim.MechanismRig.LAUNCHER, "direction", "FORWARD", "encoder", true)),
+                Json.obj("name", MechanismRig.LAUNCHER, "direction", "FORWARD", "encoder", true)),
                 "units", "rev", "ticksPerUnit", 28.0);
         p.put("limits", Json.obj("powerCap", 1.0));
         p.put("onBlocks", Boolean.TRUE);
@@ -53,7 +53,7 @@ public class MechanismBurstLoadTest {
     }
 
     /** Runs BURST on the rig's launcher until it ends; returns the result's values. */
-    static Map<String, Object> burst(KineticSim.MechanismRig rig) throws Exception {
+    static Map<String, Object> burst(MechanismRig rig) throws Exception {
         Kinetic.competitionMode(false);
         DriveHarness.Sink sink = new DriveHarness.Sink();
         rig.teamInit();
@@ -63,7 +63,7 @@ public class MechanismBurstLoadTest {
         double t = 0;
         while (rig.runner().running() && t < MAX_S) {
             rig.runner().heartbeat(true);
-            rig.step(DT, null, false, true, Double.NaN, Double.NaN, KineticSim.MechanismRig.OTHER_LOAD_A);
+            rig.step(DT, null, false, true, Double.NaN, Double.NaN, MechanismRig.OTHER_LOAD_A);
             t += DT;
         }
         Map<String, Object> result = sink.last("testResult");
@@ -81,7 +81,7 @@ public class MechanismBurstLoadTest {
 
     @Test
     public void withThePhysicsFlywheelEachBallDipsTheLauncher() throws Exception {
-        KineticSim.MechanismRig rig = new KineticSim.MechanismRig(catalog(), KineticSim.configuredDevices(), true);
+        MechanismRig rig = new MechanismRig(catalog(), SimDevices.configuredDevices(), true);
         FlywheelLoad load = rig.flywheelLoad(rig.launcher);
         assertNotNull(load);
         assertNull(rig.flywheelLoad(rig.arm));
@@ -105,7 +105,7 @@ public class MechanismBurstLoadTest {
 
     @Test
     public void withoutTheFlagTheLauncherHasNoLoad() throws Exception {
-        KineticSim.MechanismRig rig = new KineticSim.MechanismRig(catalog(), KineticSim.configuredDevices());
+        MechanismRig rig = new MechanismRig(catalog(), SimDevices.configuredDevices());
         assertNull(rig.flywheelLoad(rig.launcher));
         Map<String, Object> v = burst(rig);
         assertEquals(3.0, num(v, "fed"), 0);
@@ -115,7 +115,7 @@ public class MechanismBurstLoadTest {
 
     @Test
     public void aFeedJamLetsOnlyTheFirstBallIn() throws Exception {
-        KineticSim.MechanismRig rig = new KineticSim.MechanismRig(catalog(), KineticSim.configuredDevices(), true);
+        MechanismRig rig = new MechanismRig(catalog(), SimDevices.configuredDevices(), true);
         rig.faults.set(SimFaults.FEED_JAM, true, 0);
         Map<String, Object> v = burst(rig);
         assertEquals(3.0, num(v, "fed"), 0);

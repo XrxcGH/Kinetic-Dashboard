@@ -224,7 +224,7 @@ public class FakeLimelightApiTest {
         assertEquals(0, fake.pipeline());
     }
 
-    /** A proxy on a fresh Kinetic core, pointed at the fake the way KineticSim.startFakeLimelight does it. */
+    /** A proxy on a fresh Kinetic core, pointed at the fake the way SimLimelight.startFakeLimelight does it. */
     private int kineticPortWithProxy() throws IOException {
         core = new KineticCore();
         core.start(0, null);
@@ -263,7 +263,7 @@ public class FakeLimelightApiTest {
     /** A demo robot as KineticSim.run sets it up, with the simulated camera. */
     private static KineticSim demo() {
         KineticSim s = new KineticSim();
-        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        s.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_DEMO));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -272,35 +272,35 @@ public class FakeLimelightApiTest {
             s.crServos.put(c, new double[3]);
         }
         s.setUpRoleTopics();
-        s.setUpSimCamera();
+        s.vision.setUpSimCamera();
         return s;
     }
 
     @Test
     public void aPipelineSwitchChangesTheSimsPipelineTopic() throws IOException {
         KineticSim s = demo();
-        KineticSim.alliance();
+        SimRoute.alliance();
         TopicStore store = KineticCore.get().topics();
         s.step(0);
         assertEquals(0.0, store.get("Limelight/pipeline").value()); // no fake: pipeline 0, as before
-        s.fakeLimelight = fake;
+        s.vision.fakeLimelight = fake;
         s.step(1);
         assertEquals(0.0, store.get("Limelight/pipeline").value()); // the fake starts on pipeline 0
         assertEquals("200", direct("POST", "/pipeline-switch?index=2", "")[0]);
         s.step(2);
         assertEquals(2.0, store.get("Limelight/pipeline").value());
-        // a fake wired to the sim (as KineticSim.startFakeLimelight wires it) reads the sim's latest snapshot
+        // a fake wired to the sim (as SimLimelight.startFakeLimelight wires it) reads the sim's latest snapshot
         final KineticSim sim = s;
         FakeLimelightApi viaSim = new FakeLimelightApi(new FakeLimelightApi.Source() {
             @Override
             public FakeLimelightApi.Snapshot snapshot() {
-                return sim.llView;
+                return sim.vision.llView;
             }
         });
         try {
-            assertNotNull(s.llView);
+            assertNotNull(s.vision.llView);
             Map<String, Object> r = Json.parseObject(viaSim.answer("GET", "/results", null).body);
-            assertEquals(s.llView.valid ? 1 : 0, num(r, "v"), 0);
+            assertEquals(s.vision.llView.valid ? 1 : 0, num(r, "v"), 0);
         } finally {
             viaSim.close();
         }
@@ -312,13 +312,13 @@ public class FakeLimelightApiTest {
     @Test
     public void theSimStartsTheFakeAndPointsAProxyAtIt() throws IOException {
         KineticSim s = demo();
-        s.startFakeLimelight();
+        s.vision.startFakeLimelight();
         try {
-            assertNotNull(s.fakeLimelight);
-            assertTrue(s.fakeLimelight.port() > 0);
-            assertEquals(0, s.simPipeline());
+            assertNotNull(s.vision.fakeLimelight);
+            assertTrue(s.vision.fakeLimelight.port() > 0);
+            assertEquals(0, s.vision.simPipeline());
         } finally {
-            s.fakeLimelight.close();
+            s.vision.fakeLimelight.close();
         }
     }
 }

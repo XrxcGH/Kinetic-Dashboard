@@ -212,7 +212,7 @@ public class SimColorTest {
 
         // the Webcam: its own target and stream, stepped like the sim does
         SimColorTarget c = new SimColorTarget();
-        sim.simColor = c;
+        sim.vision.simColor = c;
         assertTrue(c.step(1.0));
         FakeCamera webcam = new FakeCamera(sim, c);
         BufferedImage frame = new BufferedImage(FakeCamera.W, FakeCamera.H, BufferedImage.TYPE_INT_RGB);

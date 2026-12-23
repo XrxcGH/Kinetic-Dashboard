@@ -210,7 +210,7 @@ public class DriveFaultMatrixTest {
     /** A simulator with the drive rig on its simulated hubs, as {@code --profile drive} builds it. */
     static KineticSim driveSim() {
         KineticSim sim = new KineticSim();
-        sim.driveRig = new KineticSim.DriveRig(new DrivePlant.Truth(), null, 1, sim.simHubs, null);
+        sim.driveRig = new DriveRig(new DrivePlant.Truth(), null, 1, sim.simHubs, null);
         return sim;
     }
 

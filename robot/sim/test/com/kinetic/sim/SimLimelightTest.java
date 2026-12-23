@@ -105,13 +105,13 @@ public class SimLimelightTest {
         String preset = read("app/src/field/presets/biobuzz2026.3d.ts");
         Matcher tags = Pattern.compile("tags: \\{\\s*sizeIn: ([\\d.]+),\\s*offsetsIn: \\[([^\\]]+)\\]").matcher(preset);
         assertTrue(tags.find());
-        assertEquals(Double.parseDouble(tags.group(1)), KineticSim.SIM_TAG_SIZE_IN, 0);
+        assertEquals(Double.parseDouble(tags.group(1)), SimLimelight.SIM_TAG_SIZE_IN, 0);
         double[] offsets = numbers(tags.group(2));
-        assertArrayEquals(offsets, KineticSim.STICKER_TAG_OFFSETS_IN, 0);
+        assertArrayEquals(offsets, SimLimelight.STICKER_TAG_OFFSETS_IN, 0);
         String[][] cases = {{"red1", "false"}, {"blue2", "true"}};
         for (String[] k : cases) {
             Cell c = cell(preset, k[0]);
-            SimCamera.Tag[] sim = KineticSim.demoStickerTags(Boolean.parseBoolean(k[1]));
+            SimCamera.Tag[] sim = SimLimelight.demoStickerTags(Boolean.parseBoolean(k[1]));
             assertEquals(c.ids.length, sim.length);
             // fieldModel.ts stickerRightAxis: unit(up x opening normal)
             double[] right = unit(new double[]{-c.opening[1], c.opening[0], 0});
@@ -168,7 +168,7 @@ public class SimLimelightTest {
     /** A demo robot as KineticSim.run maps and registers it (VisionPoseTest's), with the simulated camera. */
     static KineticSim demo() {
         KineticSim s = new KineticSim();
-        s.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_DEMO));
+        s.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_DEMO));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             s.motors.put(m, new double[3]);
@@ -177,12 +177,12 @@ public class SimLimelightTest {
             s.crServos.put(c, new double[3]);
         }
         s.setUpRoleTopics();
-        s.setUpSimCamera();
+        s.vision.setUpSimCamera();
         return s;
     }
 
     static void setAlliance(String alliance) {
-        KineticSim.alliance(); // registers the chooser when missing
+        SimRoute.alliance(); // registers the chooser when missing
         TopicStore store = KineticCore.get().topics();
         store.setValue(store.get("Auto/Alliance"), alliance, KineticCore.now());
     }
@@ -196,7 +196,7 @@ public class SimLimelightTest {
 
     /** The robot pose {x, y, h} that puts the lens at (camX, camY) looking along {@code camH}. */
     static double[] poseForLens(double camX, double camY, double camH) {
-        double h = KineticSim.wrap(camH - Math.toRadians(Vision.CAMERA_YAW_DEG));
+        double h = SimMath.wrap(camH - Math.toRadians(Vision.CAMERA_YAW_DEG));
         return new double[]{camX - Vision.CAMERA_FORWARD_IN * Math.cos(h) + Vision.CAMERA_LEFT_IN * Math.sin(h),
                 camY - Vision.CAMERA_FORWARD_IN * Math.sin(h) - Vision.CAMERA_LEFT_IN * Math.cos(h), h};
     }
@@ -246,7 +246,7 @@ public class SimLimelightTest {
         e.visible = inImage && e.range <= cam.maxRangeIn && incidence < SimCamera.MAX_INCIDENCE_DEG
                 && area >= cam.minAreaPx;
         // the sim convention, then the roll
-        double tx = -Math.toDegrees(KineticSim.wrap(Math.atan2(dy, dx) - yaw));
+        double tx = -Math.toDegrees(SimMath.wrap(Math.atan2(dy, dx) - yaw));
         double ty = Math.toDegrees(Math.atan2(dz, Math.hypot(dx, dy))) - Vision.CAMERA_PITCH_UP_DEG;
         e.tx = rolled ? -tx : tx;
         e.ty = rolled ? -ty : ty;
@@ -283,7 +283,7 @@ public class SimLimelightTest {
         double yaw = h + Math.toRadians(Json.num(poi, "yawDeg")), pitch = Math.toRadians(Json.num(poi, "pitchDeg"));
         double roll = Math.toRadians(Json.num(poi, "rollDeg"));
         double dx = target[0] - cx, dy = target[1] - cy, dz = target[2] - pz;
-        double tx0 = -Math.toDegrees(KineticSim.wrap(Math.atan2(dy, dx) - yaw));
+        double tx0 = -Math.toDegrees(SimMath.wrap(Math.atan2(dy, dx) - yaw));
         double ty0 = Math.toDegrees(Math.atan2(dz, Math.max(1e-6, Math.hypot(dx, dy))) - pitch);
         double c = Math.cos(roll), s = Math.sin(roll);
         return new double[]{tx0 * c - ty0 * s, tx0 * s + ty0 * c};
@@ -329,7 +329,7 @@ public class SimLimelightTest {
         out.add(new Place("30 in back, 45 in toward -x", false, facingRedSticker(30, -45)));
         out.add(new Place("20 in back", false, facingRedSticker(20, 0)));
         out.add(new Place("blue start (the red start's half turn)", true, new double[]{KineticSim.FIELD - start[0],
-                KineticSim.FIELD - start[1], KineticSim.wrap(start[2] + Math.PI)}));
+                KineticSim.FIELD - start[1], SimMath.wrap(start[2] + Math.PI)}));
         out.add(new Place("red start facing the sticker (camera looking away)", false,
                 new double[]{start[0], start[1], start[2] + Math.PI}));
         out.add(new Place("right under the red cell", false, facingRedSticker(8, 0)));
@@ -360,8 +360,8 @@ public class SimLimelightTest {
                 // every pose is on the field (the sim keeps the robot 9 in off the walls) and the robot stands still
                 assertEquals(p.name + ": x", p.x, s.poseX, 1e-9);
                 assertEquals(p.name + ": y", p.y, s.poseY, 1e-9);
-                assertEquals(p.name + ": heading", KineticSim.wrap(p.h), s.heading, 1e-9);
-                SimCamera.Tag[] tags = p.blue ? KineticSim.demoStickerTags(true) : KineticSim.demoStickerTags(false);
+                assertEquals(p.name + ": heading", SimMath.wrap(p.h), s.heading, 1e-9);
+                SimCamera.Tag[] tags = SimLimelight.demoStickerTags(p.blue);
                 double[] l = lens(p.x, p.y, p.h);
                 List<Expect> want = inView(SimCamera.limelight3A(), tags, l);
                 String[] ids = (String[]) store.get("Limelight/tags").value();
@@ -373,7 +373,7 @@ public class SimLimelightTest {
                 for (int i = 0; i < want.size(); i++) {
                     assertEquals(p.name + ": tag " + i + " (nearest first)", String.valueOf(want.get(i).id), ids[i]);
                 }
-                FakeLimelightApi.Snapshot view = s.llView;
+                FakeLimelightApi.Snapshot view = s.vision.llView;
                 assertNotNull(view);
                 Map<String, Object> results = fake.results(view);
                 List<Object> fid = (List<Object>) results.get("Fiducial");
@@ -391,7 +391,7 @@ public class SimLimelightTest {
                 assertEquals(p.name + ": ty", first.ty, ty, NOISE_TOL_DEG);
                 assertEquals(p.name + ": tagId", (double) first.id, store.get("Limelight/tagId").value());
                 assertEquals(p.name + ": rangeIn", first.range, (Double) store.get("Limelight/rangeIn").value(), 1e-6);
-                SimCamera.Obs o = s.simObsFor(first.id);
+                SimCamera.Obs o = s.vision.simObsFor(first.id);
                 assertEquals(p.name + ": noise-free tx", first.tx, o.limelightTxDeg, GEOMETRY_TOL_DEG);
                 assertEquals(p.name + ": noise-free ty", first.ty, o.limelightTyDeg, GEOMETRY_TOL_DEG);
                 double taPct = 100 * o.areaPx / (640.0 * 480);
@@ -440,9 +440,9 @@ public class SimLimelightTest {
         assertEquals(35.0, store.get("Limelight/tagId").value());
         // the old sim aimed at the sticker center: tag 35 is 2.75 in from it, a few degrees of tx at about 58 in
         double[] l = lens(s.poseX, s.poseY, s.heading);
-        Expect e35 = expect(SimCamera.limelight3A(), tagById(KineticSim.demoStickerTags(false), 35), l);
+        Expect e35 = expect(SimCamera.limelight3A(), tagById(SimLimelight.demoStickerTags(false), 35), l);
         SimCamera.Tag center = new SimCamera.Tag(0, KineticSim.RED_TAG_X, KineticSim.RED_TAG_Y, KineticSim.TAG_Z, 0,
-                -0.5, -0.866, KineticSim.SIM_TAG_SIZE_IN);
+                -0.5, -0.866, SimLimelight.SIM_TAG_SIZE_IN);
         Expect mid = expect(SimCamera.limelight3A(), center, l);
         assertTrue(Math.abs(e35.tx - mid.tx) > 2);
         assertEquals(e35.tx, (Double) store.get("Limelight/tx").value(), NOISE_TOL_DEG);

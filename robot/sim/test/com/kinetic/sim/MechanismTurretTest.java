@@ -39,15 +39,15 @@ public class MechanismTurretTest {
         Kinetic.competitionMode(false);
     }
 
-    static KineticSim.MechanismRig turretRig(MotorModel.Catalog catalog) {
-        KineticSim.MechanismRig rig = new KineticSim.MechanismRig(catalog, KineticSim.configuredDevices(), false, true);
+    static MechanismRig turretRig(MotorModel.Catalog catalog) {
+        MechanismRig rig = new MechanismRig(catalog, SimDevices.configuredDevices(), false, true);
         rig.setUpTopics();
         rig.teamInit();
         return rig;
     }
 
     /** Steps the team TeleOp for {@code seconds} with the lift and arm at 0 and the turret at {@code turretDeg}. */
-    static void teleOp(KineticSim.MechanismRig rig, double turretDeg, double seconds, double[] range) {
+    static void teleOp(MechanismRig rig, double turretDeg, double seconds, double[] range) {
         for (double t = 0; t < seconds; t += DT) {
             rig.step(DT, null, true, false, 0, 0, turretDeg, 0.5);
             if (range != null) {
@@ -58,7 +58,7 @@ public class MechanismTurretTest {
         }
     }
 
-    static void checkTeleOpTakesTheShortestWay(KineticSim.MechanismRig rig, String where) {
+    static void checkTeleOpTakesTheShortestWay(MechanismRig rig, String where) {
         assertEquals(where, SimMotor.Direction.FORWARD, rig.turret.direction());
         assertEquals(where, SimMotor.ZeroPowerBehavior.BRAKE, rig.turret.zeroPowerBehavior());
         teleOp(rig, 90, 2, null);
@@ -95,22 +95,22 @@ public class MechanismTurretTest {
 
     @Test
     public void theLiftAndArmStillHoldTheirTargetsBesideTheTurret() {
-        KineticSim.MechanismRig rig = turretRig(null);
+        MechanismRig rig = turretRig(null);
         for (double t = 0; t < 4; t += DT) rig.step(DT, null, true, false, 10, 30, 45, 0.5);
-        assertEquals(10, rig.lift.heightM() / KineticSim.MechanismRig.IN, 0.6);
-        assertEquals(KineticSim.MechanismRig.ARM_REST_DEG + 30, rig.armPlant.angleDeg(), 2.5);
+        assertEquals(10, rig.lift.heightM() / MechanismRig.IN, 0.6);
+        assertEquals(MechanismRig.ARM_REST_DEG + 30, rig.armPlant.angleDeg(), 2.5);
         assertEquals(45, rig.turretPlant.angleDeg(), 2.5);
     }
 
     @Test
     public void theTurretPublishesItsReadoutsAndMetaMech() {
-        KineticSim.MechanismRig rig = turretRig(null);
+        MechanismRig rig = turretRig(null);
         teleOp(rig, 30, 0.5, null);
         for (String leaf : new String[]{"Setpoint", "Goal", "Measured", "Output", "AtTarget", "Error", "Velocity",
                 "AppliedVolts", "kP", "kI", "kD", "kS", "kV", "kA"}) {
             assertNotNull("Turret/" + leaf, topic("Turret/" + leaf));
         }
-        assertNotNull(topic(KineticSim.MechanismRig.TURRET_TARGET));
+        assertNotNull(topic(MechanismRig.TURRET_TARGET));
         Object mech = topic("Turret/Setpoint").meta().get("mech");
         assertTrue("meta.mech " + mech, mech instanceof Map);
         Map<?, ?> m = (Map<?, ?>) mech;
@@ -126,30 +126,30 @@ public class MechanismTurretTest {
     @Test
     public void theTurretIsOnAHubPortAndInTheProfileDevices() {
         KineticSim sim = new KineticSim();
-        sim.mechRig = new KineticSim.MechanismRig(null, KineticSim.configuredDevices(), false, true);
-        sim.simHubs = new KineticSim.SimHubs(sim, KineticSim.defaultHubs(KineticSim.PROFILE_MECHANISMS));
-        assertEquals("Expansion Hub 3", sim.hubOfDevice(KineticSim.MechanismRig.TURRET));
+        sim.mechRig = new MechanismRig(null, SimDevices.configuredDevices(), false, true);
+        sim.simHubs = new SimHubs(sim, SimOptions.defaultHubs(SimOptions.PROFILE_MECHANISMS));
+        assertEquals("Expansion Hub 3", sim.devices.hubOf(MechanismRig.TURRET));
         int n = 0;
-        for (DeviceInfo d : sim.profileDevices()) if (d.name.equals(KineticSim.MechanismRig.TURRET)) n++;
+        for (DeviceInfo d : sim.devices.profile()) if (d.name.equals(MechanismRig.TURRET)) n++;
         assertEquals(1, n);
         // no other device shares its hub port
         String connection = null;
-        for (DeviceInfo d : sim.profileDevices()) {
-            if (d.name.equals(KineticSim.MechanismRig.TURRET)) connection = d.connection;
+        for (DeviceInfo d : sim.devices.profile()) {
+            if (d.name.equals(MechanismRig.TURRET)) connection = d.connection;
         }
-        for (DeviceInfo d : sim.profileDevices()) {
-            if (!d.name.equals(KineticSim.MechanismRig.TURRET)) assertFalse(d.name, connection.equals(d.connection));
+        for (DeviceInfo d : sim.devices.profile()) {
+            if (!d.name.equals(MechanismRig.TURRET)) assertFalse(d.name, connection.equals(d.connection));
         }
         // a test resolves it as a motor
-        assertTrue(sim.mechRig.motor(KineticSim.MechanismRig.TURRET) == sim.mechRig.turret);
+        assertTrue(sim.mechRig.motor(MechanismRig.TURRET) == sim.mechRig.turret);
     }
 
     @Test
     public void theSimulatorsTeleOpDrivesTheTurretFromItsTargetNumber() {
         KineticSim mech = new KineticSim();
-        mech.applySeed(KineticSim.defaultSeed(KineticSim.PROFILE_MECHANISMS));
-        mech.mechRig = new KineticSim.MechanismRig(null, KineticSim.configuredDevices(), false, true);
-        mech.simHubs = new KineticSim.SimHubs(mech, KineticSim.defaultHubs(KineticSim.PROFILE_MECHANISMS));
+        mech.applySeed(SimOptions.defaultSeed(SimOptions.PROFILE_MECHANISMS));
+        mech.mechRig = new MechanismRig(null, SimDevices.configuredDevices(), false, true);
+        mech.simHubs = new SimHubs(mech, SimOptions.defaultHubs(SimOptions.PROFILE_MECHANISMS));
         for (String m : new String[]{Hardware.FRONT_LEFT_MOTOR, Hardware.FRONT_RIGHT_MOTOR, Hardware.BACK_LEFT_MOTOR,
                 Hardware.BACK_RIGHT_MOTOR, Hardware.FLYWHEEL, Hardware.INTAKE_MOTOR}) {
             mech.motors.put(m, new double[3]);
@@ -159,7 +159,7 @@ public class MechanismTurretTest {
         }
         mech.mechRig.addDevices(mech.motors, mech.servos);
         assertEquals("the turret reports {power, position, velocity, amps}", 4,
-                mech.motors.get(KineticSim.MechanismRig.TURRET).length);
+                mech.motors.get(MechanismRig.TURRET).length);
         mech.setUpRoleTopics();
         mech.mechRig.setUpTopics();
         mech.simHubs.readToggles();
@@ -171,14 +171,14 @@ public class MechanismTurretTest {
         // the target number defaults to 0: the turret holds forward, and its readings reach the device map
         assertEquals(0, mech.mechRig.turretPlant.angleDeg(), 2.5);
         assertNotNull(topic("Turret/Measured"));
-        assertEquals(mech.mechRig.turret.getCurrentPosition(), mech.motors.get(KineticSim.MechanismRig.TURRET)[1], 0);
+        assertEquals(mech.mechRig.turret.getCurrentPosition(), mech.motors.get(MechanismRig.TURRET)[1], 0);
         ops.stop();
         mech.step(100);
     }
 
     @Test
     public void aDragHoldsTheTurretTheShortestWayAndLetsGo() {
-        KineticSim.MechanismRig rig = turretRig(null);
+        MechanismRig rig = turretRig(null);
         Map<String, Object> held = rig.drag("Turret", 90, false);
         assertEquals(Boolean.TRUE, held.get("held"));
         for (double t = 0; t < 1; t += DT) rig.step(DT, null, false, false, Double.NaN, Double.NaN, 0.5);
@@ -196,7 +196,7 @@ public class MechanismTurretTest {
             rig.drag("Claw", 3, false);
             fail("expected a refusal");
         } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage(), e.getMessage().endsWith("and a turret (" + KineticSim.MechanismRig.TURRET
+            assertTrue(e.getMessage(), e.getMessage().endsWith("and a turret (" + MechanismRig.TURRET
                     + ")."));
         }
         // STOP releases a held turret
@@ -207,9 +207,9 @@ public class MechanismTurretTest {
 
     @Test
     public void theDeviceTesterDrivesTheTurret() {
-        KineticSim.MechanismRig rig = turretRig(null);
+        MechanismRig rig = turretRig(null);
         Map<String, double[]> tester = new HashMap<String, double[]>();
-        tester.put(KineticSim.MechanismRig.TURRET, new double[]{0.3, 0, 0, 0});
+        tester.put(MechanismRig.TURRET, new double[]{0.3, 0, 0, 0});
         for (double t = 0; t < 0.5; t += DT) rig.step(DT, tester, false, false, Double.NaN, Double.NaN, 0.5);
         assertTrue("turned forward: " + rig.turretPlant.angleDeg(), rig.turretPlant.angleDeg() > 20);
         assertEquals(0.3, rig.turret.power(), 1e-9);
@@ -217,27 +217,27 @@ public class MechanismTurretTest {
         Map<String, double[]> motors = new HashMap<String, double[]>();
         rig.addDevices(motors, new HashMap<String, double[]>());
         rig.writeBack(motors, new HashMap<String, double[]>(), false);
-        double[] m = motors.get(KineticSim.MechanismRig.TURRET);
+        double[] m = motors.get(MechanismRig.TURRET);
         assertEquals(0.3, m[0], 1e-9);
         assertEquals(rig.turretPlant.angleDeg(), m[1] / rig.turretTicksPerDeg(), 0.5);
         assertTrue("velocity " + m[2], m[2] > 0);
-        assertTrue("amps " + m[KineticSim.MechanismRig.AMPS], m[KineticSim.MechanismRig.AMPS] > 0);
+        assertTrue("amps " + m[MechanismRig.AMPS], m[MechanismRig.AMPS] > 0);
     }
 
     @Test
     public void theShorterConstructorsBuildTheRigWithoutATurret() {
-        KineticSim.MechanismRig rig = new KineticSim.MechanismRig(null, KineticSim.configuredDevices());
+        MechanismRig rig = new MechanismRig(null, SimDevices.configuredDevices());
         assertFalse(rig.hasTurret());
         assertNull(rig.turret);
         assertTrue(rig.turretDevices().isEmpty());
-        assertFalse(rig.isMechanismMotor(KineticSim.MechanismRig.TURRET));
+        assertFalse(rig.isMechanismMotor(MechanismRig.TURRET));
         try {
             rig.drag("Turret", 3, false);
             fail("expected a refusal");
         } catch (IllegalArgumentException e) {
-            assertTrue(e.getMessage(), e.getMessage().endsWith("and an arm (" + KineticSim.MechanismRig.ARM + ")."));
+            assertTrue(e.getMessage(), e.getMessage().endsWith("and an arm (" + MechanismRig.ARM + ")."));
         }
-        assertFalse(new KineticSim.MechanismRig(null, KineticSim.configuredDevices(), true).hasTurret());
+        assertFalse(new MechanismRig(null, SimDevices.configuredDevices(), true).hasTurret());
     }
 
     private static Topic topic(String name) {

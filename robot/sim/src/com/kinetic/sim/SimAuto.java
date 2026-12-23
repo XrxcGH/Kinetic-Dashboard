@@ -130,7 +130,7 @@ final class SimAuto {
             double[] xy = KineticFrames.toPedro(f, size(), x, y);
             sim.poseX = xy[0];
             sim.poseY = xy[1];
-            sim.heading = KineticSim.wrap(Math.toRadians(KineticFrames.rotationToPedro(f, Math.toDegrees(headingRad))));
+            sim.heading = SimMath.wrap(Math.toRadians(KineticFrames.rotationToPedro(f, Math.toDegrees(headingRad))));
         }
 
         @Override
@@ -171,7 +171,7 @@ final class SimAuto {
                 tx *= vMax / tn;
                 ty *= vMax / tn;
             }
-            tw = KineticSim.clamp(tw, -wMax, wMax);
+            tw = SimMath.clamp(tw, -wMax, wMax);
             double dx = tx - vx, dy = ty - vy;
             double dn = Math.sqrt(dx * dx + dy * dy), dmax = MAX_ACCEL_IN * dt;
             if (dn > dmax) {
@@ -180,7 +180,7 @@ final class SimAuto {
             }
             vx += dx;
             vy += dy;
-            w += KineticSim.clamp(tw - w, -MAX_ALPHA_RAD * dt, MAX_ALPHA_RAD * dt);
+            w += SimMath.clamp(tw - w, -MAX_ALPHA_RAD * dt, MAX_ALPHA_RAD * dt);
             double c = Math.cos(sim.heading), sn = Math.sin(sim.heading);
             return new double[]{vx * c + vy * sn, -vx * sn + vy * c, w};
         }
@@ -307,7 +307,7 @@ final class SimAuto {
     double aimErrorDeg() {
         double want = Math.atan2(sim.goalY() - sim.poseY, sim.goalX() - sim.poseX);
         double shooter = sim.heading + Math.toRadians(DemoConstants.Vision.CAMERA_YAW_DEG);
-        return Math.abs(Math.toDegrees(KineticSim.wrap(want - shooter)));
+        return Math.abs(Math.toDegrees(SimMath.wrap(want - shooter)));
     }
 
     void log(String msg) {
@@ -402,20 +402,20 @@ final class SimAuto {
     /** Driver Station telemetry lines. */
     void telemetry(List<String[]> items, List<Object[]> caps, boolean init) {
         String name = KineticAuto.loadedAuto();
-        KineticSim.add(items, caps, "Auto", name.isEmpty() ? "(none: send one from the Auto Builder)" : name, null);
-        KineticSim.add(items, caps, "Alliance", KineticAuto.alliance(), null);
-        KineticSim.add(items, caps, "Status", KineticAuto.status(), null);
+        SimTelemetry.add(items, caps, "Auto", name.isEmpty() ? "(none: send one from the Auto Builder)" : name, null);
+        SimTelemetry.add(items, caps, "Alliance", KineticAuto.alliance(), null);
+        SimTelemetry.add(items, caps, "Status", KineticAuto.status(), null);
         if (!init) {
-            KineticSim.add(items, caps, "Time", String.format(Locale.US, "%.1f s", KineticAuto.elapsedS()),
+            SimTelemetry.add(items, caps, "Time", String.format(Locale.US, "%.1f s", KineticAuto.elapsedS()),
                     KineticAuto.elapsedS());
             String path = KineticAuto.currentPath();
-            if (!path.isEmpty()) KineticSim.add(items, caps, "Path", path, null);
-            KineticSim.add(items, caps, "Pieces held", String.valueOf(pieces()), pieces());
+            if (!path.isEmpty()) SimTelemetry.add(items, caps, "Path", path, null);
+            SimTelemetry.add(items, caps, "Pieces held", String.valueOf(pieces()), pieces());
         }
         String[] w = KineticAuto.warnings();
         int n = Math.min(3, w.length);
-        for (int i = 0; i < n; i++) KineticSim.add(items, caps, "Warning", w[i], null);
-        if (w.length > n) KineticSim.add(items, caps, "Warning", (w.length - n) + " more on the dashboard", null);
+        for (int i = 0; i < n; i++) SimTelemetry.add(items, caps, "Warning", w[i], null);
+        if (w.length > n) SimTelemetry.add(items, caps, "Warning", (w.length - n) + " more on the dashboard", null);
     }
 
     // ------------------------------------------------------------------------------------------------ example files

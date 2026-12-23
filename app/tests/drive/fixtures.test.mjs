@@ -62,7 +62,7 @@ const TOL = {
   firstOrderTau: 0.15,
 };
 
-/** The pushed distance of the sim's scripted hand moves (KineticSim `script`): the student's tape measure. */
+/** The pushed distance of the sim's scripted hand moves (DriveRig `script`): the student's tape measure. */
 const PUSH_IN = 48;
 const OTOS_LINEAR_IN = 48;
 /** TRANSLATIONAL_ID's default move time and the ID tests' default power (DriveCoastTests). */

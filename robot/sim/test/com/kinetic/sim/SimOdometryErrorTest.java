@@ -24,7 +24,7 @@ public class SimOdometryErrorTest {
     static KineticSim demo(OdometryErrorModel.Preset preset, long seed) {
         KineticSim s = SimFusionTest.demo(false);
         s.applySeed(seed);
-        s.useOdometryError(preset);
+        s.odometry.useError(preset);
         return s;
     }
 
@@ -39,9 +39,9 @@ public class SimOdometryErrorTest {
         SimFusionTest.setAlliance("RED");
         SimFusionTest.setDrift(0);
         KineticSim s = SimFusionTest.demo(false);
-        assertNull("off by default", s.odometryError);
-        s.useOdometryError(OdometryErrorModel.OFF);
-        assertNull("off makes no model", s.odometryError);
+        assertNull("off by default", s.odometry.error);
+        s.odometry.useError(OdometryErrorModel.OFF);
+        assertNull("off makes no model", s.odometry.error);
         for (int k = 0; k < 300; k++) {
             SimFusionTest.place(s, k);
             SimFusionTest.pinClock(s, k);
@@ -57,9 +57,9 @@ public class SimOdometryErrorTest {
     public void aPresetMakesFieldRobotTheModeledEstimate() throws Exception {
         SimFusionTest.setAlliance("RED");
         SimFusionTest.setDrift(0);
-        long seed = KineticSim.defaultSeed(KineticSim.PROFILE_DEMO);
+        long seed = SimOptions.defaultSeed(SimOptions.PROFILE_DEMO);
         KineticSim with = demo(OdometryErrorModel.ROUGH, seed), without = demo(OdometryErrorModel.OFF, seed);
-        assertNotNull(with.odometryError);
+        assertNotNull(with.odometry.error);
         double early = 0, late = 0, headingGap = 0;
         for (int k = 0; k < TICKS; k++) {
             SimFusionTest.place(with, k);
@@ -67,13 +67,13 @@ public class SimOdometryErrorTest {
             SimFusionTest.pinClock(with, k);
             with.step(k);
             double[] robot = pose("Field/Robot"), truth = pose("Field/Truth");
-            OdometryErrorModel m = with.odometryError;
+            OdometryErrorModel m = with.odometry.error;
             assertEquals(m.x(), robot[0], 1e-9);
             assertEquals(m.y(), robot[1], 1e-9);
             double err = Math.hypot(robot[0] - truth[0], robot[1] - truth[1]);
             if (k < 100) early = Math.max(early, err);
             if (k >= TICKS - 100) late = Math.max(late, err);
-            headingGap = Math.max(headingGap, Math.abs(KineticSim.wrap(robot[2] - truth[2])));
+            headingGap = Math.max(headingGap, Math.abs(SimMath.wrap(robot[2] - truth[2])));
             SimFusionTest.pinClock(without, k);
             without.step(k);
             double[] truthWithout = pose("Field/Truth");
@@ -98,11 +98,11 @@ public class SimOdometryErrorTest {
         a.applySeed(7);
         b.applySeed(7);
         c.applySeed(8);
-        a.useOdometryError(OdometryErrorModel.TYPICAL);
-        b.useOdometryError(OdometryErrorModel.TYPICAL);
-        c.useOdometryError(OdometryErrorModel.TYPICAL);
+        a.odometry.useError(OdometryErrorModel.TYPICAL);
+        b.odometry.useError(OdometryErrorModel.TYPICAL);
+        c.odometry.useError(OdometryErrorModel.TYPICAL);
         assertEquals(KineticSim.odometryErrorSeed(7), a.odometryErrorSeed);
-        assertEquals(a.odometryError.summary(), b.odometryError.summary());
-        assertTrue(a.odometryError.forwardPodScale() != c.odometryError.forwardPodScale());
+        assertEquals(a.odometry.error.summary(), b.odometry.error.summary());
+        assertTrue(a.odometry.error.forwardPodScale() != c.odometry.error.forwardPodScale());
     }
 }

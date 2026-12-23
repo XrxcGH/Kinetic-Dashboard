@@ -35,79 +35,79 @@ public class EnvelopeFaultTest {
 
     @After
     public void clearFault() {
-        KineticSim.HandLift.envelopeFault = false;
+        HandLift.envelopeFault = false;
     }
 
-    static KineticSim.MechanismRig rig() {
-        return new KineticSim.MechanismRig(null, KineticSim.configuredDevices());
+    static MechanismRig rig() {
+        return new MechanismRig(null, SimDevices.configuredDevices());
     }
 
     /** Drives both lift motors at full power up (the Device Tester's path) for {@code seconds}; returns the height. */
-    static double driveUpIn(KineticSim.MechanismRig rig, double seconds) {
+    static double driveUpIn(MechanismRig rig, double seconds) {
         rig.setUpTopics();
         rig.teamInit();
         Map<String, double[]> powers = new java.util.HashMap<String, double[]>();
-        powers.put(KineticSim.MechanismRig.LIFT_LEFT, new double[]{1});
-        powers.put(KineticSim.MechanismRig.LIFT_RIGHT, new double[]{1});
+        powers.put(MechanismRig.LIFT_LEFT, new double[]{1});
+        powers.put(MechanismRig.LIFT_RIGHT, new double[]{1});
         double top = 0;
         for (double t = 0; t < seconds; t += DT) {
             rig.step(DT, powers, false, false, Double.NaN, Double.NaN, 0.5);
-            top = Math.max(top, rig.lift.heightM() / KineticSim.MechanismRig.IN);
+            top = Math.max(top, rig.lift.heightM() / MechanismRig.IN);
         }
         return top;
     }
 
     @Test
     public void theNormalUpperHardStopIsBelowTheExpansionHeight() {
-        KineticSim.MechanismRig rig = rig();
-        double normal = KineticSim.MechanismRig.LIFT_TRAVEL_M / KineticSim.MechanismRig.IN;
+        MechanismRig rig = rig();
+        double normal = MechanismRig.LIFT_TRAVEL_M / MechanismRig.IN;
         assertEquals(normal, rig.lift.upperStopIn(), 1e-9);
         assertTrue("normal stop " + normal, normal < HEIGHT_LIMIT_IN);
-        assertFalse("no fault: nothing moves", KineticSim.HandLift.applyFault(rig));
+        assertFalse("no fault: nothing moves", HandLift.applyFault(rig));
         assertEquals(normal, rig.lift.upperStopIn(), 1e-9);
     }
 
     @Test
     public void theFaultRaisesTheUpperHardStopPastTheExpansionHeight() {
-        KineticSim.MechanismRig rig = rig();
+        MechanismRig rig = rig();
         double lower = rig.lift.lowerStop();
-        assertTrue(KineticSim.HandLift.readFault(KineticSim.HandLift.FAULT_ENVELOPE));
-        assertTrue(KineticSim.HandLift.envelopeFault);
-        assertTrue(KineticSim.HandLift.applyFault(rig));
-        assertEquals(KineticSim.HandLift.ENVELOPE_FAULT_TOP_IN, rig.lift.upperStopIn(), 1e-9);
+        assertTrue(HandLift.readFault(HandLift.FAULT_ENVELOPE));
+        assertTrue(HandLift.envelopeFault);
+        assertTrue(HandLift.applyFault(rig));
+        assertEquals(HandLift.ENVELOPE_FAULT_TOP_IN, rig.lift.upperStopIn(), 1e-9);
         assertTrue(rig.lift.upperStopIn() > HEIGHT_LIMIT_IN);
         assertEquals("the bottom stop stays", lower, rig.lift.lowerStop(), 0);
         // without the mechanisms profile there is no lift: one line, nothing else
-        assertFalse(KineticSim.HandLift.applyFault(null));
+        assertFalse(HandLift.applyFault(null));
     }
 
     @Test
     public void theLiftTravelsPastTheExpansionHeightOnlyWithTheFault() {
         double normal = driveUpIn(rig(), 4);
         assertTrue("normal run " + normal, normal < HEIGHT_LIMIT_IN);
-        assertEquals("the lift reaches its normal stop", KineticSim.MechanismRig.LIFT_TRAVEL_M
-                / KineticSim.MechanismRig.IN, normal, 0.5);
+        assertEquals("the lift reaches its normal stop", MechanismRig.LIFT_TRAVEL_M
+                / MechanismRig.IN, normal, 0.5);
 
-        KineticSim.HandLift.readFault("envelope");
-        KineticSim.MechanismRig faulted = rig();
-        assertTrue(KineticSim.HandLift.applyFault(faulted));
+        HandLift.readFault("envelope");
+        MechanismRig faulted = rig();
+        assertTrue(HandLift.applyFault(faulted));
         double top = driveUpIn(faulted, 4);
         assertTrue("fault run " + top, top > HEIGHT_LIMIT_IN);
         assertTrue("and no higher than the raised stop: " + top,
-                top <= KineticSim.HandLift.ENVELOPE_FAULT_TOP_IN + 1e-6);
+                top <= HandLift.ENVELOPE_FAULT_TOP_IN + 1e-6);
     }
 
     @Test
     public void anUnknownFaultNameIsIgnored() {
-        assertFalse(KineticSim.HandLift.readFault("brownout"));
-        assertFalse(KineticSim.HandLift.readFault(""));
-        assertFalse(KineticSim.HandLift.readFault(null));
-        assertFalse(KineticSim.HandLift.envelopeFault);
-        KineticSim.MechanismRig rig = rig();
-        assertFalse(KineticSim.HandLift.applyFault(rig));
-        assertEquals(KineticSim.MechanismRig.LIFT_TRAVEL_M / KineticSim.MechanismRig.IN, rig.lift.upperStopIn(), 1e-9);
+        assertFalse(HandLift.readFault("brownout"));
+        assertFalse(HandLift.readFault(""));
+        assertFalse(HandLift.readFault(null));
+        assertFalse(HandLift.envelopeFault);
+        MechanismRig rig = rig();
+        assertFalse(HandLift.applyFault(rig));
+        assertEquals(MechanismRig.LIFT_TRAVEL_M / MechanismRig.IN, rig.lift.upperStopIn(), 1e-9);
         // the name is read without case or spaces
-        assertTrue(KineticSim.HandLift.readFault(" Envelope "));
+        assertTrue(HandLift.readFault(" Envelope "));
     }
 
     @Test
@@ -144,8 +144,8 @@ public class EnvelopeFaultTest {
         // normal stop and below the limit, and the fault's stop is past it
         double liftIn = num(lift.get("mechanicalMaxIn"));
         assertTrue(liftIn <= HEIGHT_LIMIT_IN);
-        assertTrue(liftIn >= KineticSim.MechanismRig.LIFT_TRAVEL_M / KineticSim.MechanismRig.IN);
-        assertTrue(KineticSim.HandLift.ENVELOPE_FAULT_TOP_IN > HEIGHT_LIMIT_IN);
+        assertTrue(liftIn >= MechanismRig.LIFT_TRAVEL_M / MechanismRig.IN);
+        assertTrue(HandLift.ENVELOPE_FAULT_TOP_IN > HEIGHT_LIMIT_IN);
         double bumpers = 2 * r.bumperIn;
         assertTrue(r.lengthIn + bumpers + num(arm.get("mechanicalMaxIn")) <= 24);
         assertTrue(r.widthIn + bumpers <= 18);

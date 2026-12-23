@@ -22,7 +22,7 @@ import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeNotNull;
 
 /**
- * CHECKS on the mechanisms profile's own arm ({@link KineticSim.MechanismRig}: a 1.2 kg arm on a 2:1 chain that
+ * CHECKS on the mechanisms profile's own arm ({@link MechanismRig}: a 1.2 kg arm on a 2:1 chain that
  * back-drives, rest 45 degrees below horizontal), run through the rig's runner as {@code --profile mechanisms} runs it,
  * with the app's motor catalog (app/shared/motorCatalog.json, as run-sim passes it; skipped when it is not found). With
  * the calibration's own soft limits or limits typed in degrees, and with or without a kG, every check passes cleanly:
@@ -57,7 +57,7 @@ public class MechanismProfileArmChecksTest {
     }
 
     /** The arm's params as the app sends them after Calibrate: Zero at the rest, Top 125 degrees up, Horizontal at 45. */
-    static Map<String, Object> armParams(KineticSim.MechanismRig rig, double[] limitsDeg, double kG) {
+    static Map<String, Object> armParams(MechanismRig rig, double[] limitsDeg, double kG) {
         double tpd = rig.armPlant.countsPerUnit(0) * Math.PI / 180;
         Map<String, Object> limits = Json.obj("powerCap", 0.4);
         if (limitsDeg != null) {
@@ -65,7 +65,7 @@ public class MechanismProfileArmChecksTest {
             limits.put("max", limitsDeg[1]);
         }
         Map<String, Object> p = Json.obj("type", "arm", "name", "Arm", "motors", Arrays.asList(
-                Json.obj("name", KineticSim.MechanismRig.ARM, "direction", "FORWARD", "encoder", true)),
+                Json.obj("name", MechanismRig.ARM, "direction", "FORWARD", "encoder", true)),
                 "units", "deg", "ticksPerUnit", tpd, "gravity", "COSINE", "homing", "stall",
                 "calibration", Json.obj("zeroTicks", 0.0, "topTicks", Math.floor(125 * tpd), "encoderSign", 1.0,
                         "horizontalTicks", 45 * tpd),
@@ -75,7 +75,7 @@ public class MechanismProfileArmChecksTest {
     }
 
     /** One CHECKS run on the arm through the rig's runner (the app's commands), stepping the rig like the simulator. */
-    static Map<String, Object> runArmChecks(KineticSim.MechanismRig rig, Map<String, Object> params) throws Exception {
+    static Map<String, Object> runArmChecks(MechanismRig rig, Map<String, Object> params) throws Exception {
         final List<String> sent = new ArrayList<String>();
         rig.attach(new TestHandler.Sink() {
             @Override
@@ -107,7 +107,7 @@ public class MechanismProfileArmChecksTest {
         double[][] limits = {null, {5, 120}, {10, 110}};
         for (double[] lim : limits) {
             for (boolean withKg : new boolean[]{false, true}) {
-                KineticSim.MechanismRig rig = new KineticSim.MechanismRig(catalog, KineticSim.configuredDevices());
+                MechanismRig rig = new MechanismRig(catalog, SimDevices.configuredDevices());
                 double kG = withKg ? rig.armPlant.gravityHoldVolts() : 0;
                 Map<String, Object> r = runArmChecks(rig, armParams(rig, lim, kG));
                 assertEquals("CHECKS ends ok: " + r, Boolean.TRUE, r.get("ok"));
