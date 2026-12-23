@@ -1,14 +1,14 @@
 // The STOPs of a "Start in 5 s" run (OpModeRunner on Autos & Field, and Test Day's TimedAutoHost), mounted for real with
 // the robot store, the app-wide auto-stop (robot/autoStop.ts), and a fake robot socket: one STOP per run however it ends
 // (the period, leaving the page, a minimized window), a STOP that did not end the run goes out again, a STOP lost with
-// the link follows that same run even after its page is gone, and no retry ever stops a newer run.  The clock runs ten
+// the link follows that same run even after its page is gone, and no retry ever stops a newer run.  The clock runs five
 // times faster than real time.  Fixtures are generic; no team's names.
 // Run: npm test
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeSocket, setupDom } from './dom.mjs';
 
-const SPEED = 10;
+const SPEED = 5;
 const realTimeout = globalThis.setTimeout;
 const realInterval = globalThis.setInterval;
 const realNow = performance.now.bind(performance);
@@ -108,12 +108,24 @@ async function timedRun(host, agoMs = 0) {
   pages.push(page);
   const b = [...page.host.querySelectorAll('button')].find((x) => /Start in 5 s/.test(x.textContent));
   assert.equal(!!b && !b.disabled, true, 'Start in 5 s is ready');
+  // The robot answers START at once, so a slow computer never uses up the wait for the OpMode to start.
+  let ts;
+  const send = sock.send.bind(sock);
+  sock.send = (text) => {
+    send(text);
+    const m = sock.sent.at(-1);
+    if (m.t !== 'opmode' || m.action !== 'start' || ts != null) return;
+    ts = robotNow() - agoMs;
+    m.answered = true;
+    queueMicrotask(() => {
+      sock.deliver({ t: 'result', re: m.req, ok: true });
+      sock.deliver(state('RUNNING', ts));
+    });
+  };
   await inAct(() => b.click());
-  for (let i = 0; i < 100 && !sock.of('opmode').length; i++) await inAct(() => wait(200));
+  for (let i = 0; i < 100 && ts == null; i++) await inAct(() => wait(200));
+  await inAct(() => undefined);
   assert.deepEqual(sock.of('opmode').map((m) => m.action), ['start'], 'START at 0');
-  await answer(sock);
-  const ts = robotNow() - agoMs;
-  await deliver(sock, state('RUNNING', ts));
   return { sock, page, ts };
 }
 afterEach(async () => {
