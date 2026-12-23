@@ -420,7 +420,8 @@ const connected = (extra = {}) => ({
 test('render Robot status: not connected, every row and the next step at 4×4', () => {
   const html = render(STATUS(), M.robotStatusDefaults(), { status: 'disconnected', source: 'live' }, SIZE_4x4);
   assert.match(html, /Not connected/);
-  assert.match(html, /No OpMode running/);
+  assert.match(html, />Unknown</);
+  assert.doesNotMatch(html, /No OpMode running/);
   assert.match(html, /Join the robot&#x27;s Wi-Fi, then press Connect at the top\./);
   assert.match(html, /<dl class="rstat-rows">/);
   // The rows' scroll region is reachable by keyboard and named.

@@ -22,12 +22,12 @@ test('the idle OpMode badge gives way one level before the tight level, and tigh
   assert.match(src, /useFitLevel\(barRef, LV_TIGHT, fitKey, detailsOpen\)/, 'the fit runs up to the tight level');
   assert.match(src, /const showOp = !!opName \|\| lv < LV_NO_IDLE_OP;/, 'only the badge without a name leaves the bar');
   assert.match(src, /\{showOp && \(\s*<span\s+className=\{`badge \$\{opStateInfo/, 'the badge renders only while showOp');
-  assert.match(src, /<span>No OpMode<\/span>/);
+  assert.match(src, /<span>\{opModeState \? 'No OpMode' : 'OpMode unknown'\}<\/span>/);
 });
 
 test('the details popover still names the OpMode when the badge is gone', () => {
   const src = read('shell/ConnectionBar.tsx');
-  assert.match(src, /\{ k: 'OpMode', v: opName \? `\$\{opWord\}: \$\{opName\}` : 'None running' \}/);
+  assert.match(src, /\{ k: 'OpMode', v: opName \? `\$\{opWord\}: \$\{opName\}` : opModeState \? 'None running' : 'Unknown' \}/);
 });
 
 test('on the tight level the OpMode badge clips inside itself instead of drawing over the battery', () => {

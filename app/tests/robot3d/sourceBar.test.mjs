@@ -43,6 +43,8 @@ test('chips say their state in words: Robot, then Sim on this laptop', () => {
   assert.equal(robotAddress('192.168.49.1', [], '192.168.43.1'), '192.168.49.1');
   assert.equal(robotAddress('localhost', ['127.0.0.1', 7, '10.0.0.5'], '192.168.43.1'), '10.0.0.5');
   assert.equal(robotAddress('localhost', [], '192.168.43.1'), '192.168.43.1');
+  // recents keep a typed port: the simulator's address with one is still not a robot's
+  assert.equal(robotAddress('localhost', ['localhost:5856', '10.0.0.5:5812'], '192.168.43.1'), '10.0.0.5:5812');
 });
 
 test('the sim setting: per project folder, empty by default; a changed command asks again before it runs', () => {

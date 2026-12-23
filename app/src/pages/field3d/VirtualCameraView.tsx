@@ -21,6 +21,7 @@ import { PerspectiveCamera } from 'three';
 import demoSidecar from '../../assets/robot3d/demo-robot3d.json';
 import { parseRobot3d, type Poi } from '../../../shared/robot3d';
 import { Icon } from '../../components/icons';
+import { StreamImage } from '../../components/StreamImage';
 import { cameraAtPose, cameraPois, fieldCheckTags, layoutCheckTags, mergeCheckTags, type CheckPose, type CheckTag } from '../../field/3d/cameraCheck';
 import { cameraPoiNow } from '../../field/3d/components';
 import { fieldColors } from '../../field/3d/fieldMesh';
@@ -553,7 +554,7 @@ function CameraFrame(p: FrameProps) {
         data-vc-overlay={p.overlay ? 'on' : 'off'}
       >
         {p.overlay && src && (
-          <img
+          <StreamImage
             ref={imgRef}
             className="vc-feed"
             src={src}

@@ -25,6 +25,7 @@ import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
 import { sendStop } from '../robot/stopOpMode';
 import { opModeButtonTitles } from '../robot/opMode';
+import { useUnknownOpMode } from '../robot/lastOpMode';
 import { useCompetitionOffKind } from './notConnected';
 import { errorText } from '../lib/text';
 import { Icon, InlineState } from './panelKit';
@@ -211,6 +212,7 @@ export function OpModeRunner({
   const connected = useRobot((s) => s.status === 'connected');
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const competition = !!useCompetitionOffKind();
+  const unknownOp = useUnknownOpMode();
   const [selected, setSelected] = usePersistentState<string>(storageKey, '');
   // The app-wide auto-stop's one setting (the checkbox below is a second view of it).
   const [autoStopOn, setAutoStopOn] = useAutoStopAuto();
@@ -299,7 +301,8 @@ export function OpModeRunner({
       stopSent.current = true;
       markPeriodStop();
       sendTimedStop();
-      notify(`Autonomous period over (${countdownSec} s): STOP sent.`, 'info');
+      // a timed run's view says it itself
+      if (!liveTimed()) notify(`Autonomous period over (${countdownSec} s): STOP sent.`, 'info');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remaining, stopNow, countdownSec]);
@@ -495,14 +498,14 @@ export function OpModeRunner({
       <div className="sp-runner-now" style={{ flexWrap: 'wrap' }}>
         <div className="col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
           <span className="label">Now</span>
-          <span className="sp-runner-name sp-ellipsis" title={active?.name ?? ''}>
-            {active ? active.name : 'No OpMode'}
+          <span className="sp-runner-name sp-ellipsis" title={active?.name ?? unknownOp ?? ''}>
+            {active ? active.name : (unknownOp ?? 'No OpMode')}
           </span>
           <span aria-live="polite">
             {active ? (
               <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span>
             ) : (
-              <span className="badge off">■ Stopped</span>
+              <span className="badge off">{unknownOp ? '? Unknown' : '■ Stopped'}</span>
             )}
           </span>
           {active && active.name !== sel && <AutoTransitionLine info={activeInfo} />}

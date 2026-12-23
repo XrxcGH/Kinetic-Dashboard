@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';
 import { BATTERY_TEXT, useBatteryStatus } from '../../robot/selectors';
+import { useUnknownOpMode } from '../../robot/lastOpMode';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
@@ -97,6 +98,7 @@ export function LivePanel() {
   const battery = useBatteryStatus();
   const active = state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state : null;
   const activeInfo = useRobot((s) => (active ? s.opModes.find((o) => o.name === active.name) : undefined));
+  const unknownOp = useUnknownOpMode();
   const [busy, setBusy] = useState(false);
   const act = async (action: 'start' | 'stop') => {
     setBusy(true);
@@ -135,14 +137,14 @@ export function LivePanel() {
             <Icon name="wifi" size={18} />
             <span>
               <strong>Not connected</strong>
-              Join the robot's Wi-Fi; Kinetic connects by itself. You can still tick boxes and take notes.
+              Join the robot's Wi-Fi; Kinetic connects by itself. You can still tick boxes and take notes. OpMode: {unknownOp}.
             </span>
           </div>
         ) : (
           <>
             <div className="td-side-op">
               <span className={`badge ${active?.state === 'RUNNING' ? 'ok' : active ? 'warn' : 'off'}`}>
-                {active ? `${active.state === 'RUNNING' ? '● RUNNING' : '◐ INIT'}` : '○ No OpMode'}
+                {active ? `${active.state === 'RUNNING' ? '● RUNNING' : '◐ INIT'}` : unknownOp ? '? OpMode unknown' : '○ No OpMode'}
               </span>
               {active && (
                 <b className="truncate" title={active.name ?? ''}>

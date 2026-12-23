@@ -30,6 +30,7 @@ import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useElementSize } from '../../lib/canvas';
 import { num } from '../../lib/num';
 import { Icon } from '../../components/panelKit';
+import { StreamImage } from '../../components/StreamImage';
 import { CARD_HELP } from '../../dashboard/slotHelp';
 import { WidgetState, measureEm } from '../basic/common';
 import { BANDWIDTH_WARN_KBPS, bandwidthWarning, camerasChanged, kbpsText, parseCameraList, totalKbps } from '../../pages/vision/streamStats';
@@ -965,7 +966,7 @@ export function CameraView({
           <img ref={imgRef} src={rvFrame.url ?? undefined} alt={`Recorded picture from ${camName}`} onLoad={(e) => readNatural(e.currentTarget)} />
         )}
         {!playing && src && (
-          <img
+          <StreamImage
             key={`${src}-${cors ? 'c' : 'n'}`}
             ref={imgRef}
             src={src}

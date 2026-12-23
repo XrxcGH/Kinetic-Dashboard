@@ -20,6 +20,7 @@ import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
 import { activeOpModeName } from '../robot/selectors';
 import { opModeButtonTitles } from '../robot/opMode';
+import { useUnknownOpMode } from '../robot/lastOpMode';
 import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
 import { LINE_ICONS, LineIcon, type LineIconProps } from '../components/LineIcon';
@@ -335,6 +336,7 @@ const RunStatus = memo(function RunStatus({
   const [autoStop, setAutoStop] = useAutoStopAuto();
 
   const active = activeOpModeName(opState);
+  const unknownOp = useUnknownOpMode();
   const state = opState?.state ?? 'STOPPED';
   const flavor = active ? opModes.find((o) => o.name === active)?.flavor : undefined;
   const isAuto = flavor === 'AUTONOMOUS';
@@ -364,7 +366,9 @@ const RunStatus = memo(function RunStatus({
       ? { cls: 'run', word: 'Running', icon: <span className="ds-pill-live" /> }
       : state === 'INIT'
         ? { cls: 'init', word: 'Initialized', icon: <Icon d={IC.pause} size={18} /> }
-        : { cls: 'idle', word: 'Stopped', icon: <Icon d={IC.stop} size={16} solid /> };
+        : unknownOp
+          ? { cls: 'off', word: 'Unknown', icon: <Icon d={IC.plug} size={18} /> }
+          : { cls: 'idle', word: 'Stopped', icon: <Icon d={IC.stop} size={16} solid /> };
 
   const clockLabel = countdown ? 'Autonomous left' : state === 'STOPPED' || !connected ? 'Elapsed' : state === 'INIT' ? 'In INIT for' : 'Running for';
   const low = countdown && remaining < 5000;
@@ -379,8 +383,8 @@ const RunStatus = memo(function RunStatus({
           </div>
           <div className="ds-active">
             <span className="ds-active-kind">{active ? (FLAVOR_LABEL[flavor ?? ''] ?? 'OpMode') : 'OpMode'}</span>
-            <span className="ds-active-name truncate" title={active ?? undefined}>
-              {connected ? active ?? 'None running' : competition ? 'Competition mode is on' : 'Not connected to the robot'}
+            <span className={`ds-active-name${active ? ' truncate' : ''}`} title={active ?? unknownOp ?? undefined}>
+              {connected ? active ?? unknownOp ?? 'None running' : competition ? 'Competition mode is on' : unknownOp}
             </span>
           </div>
           {connected && active && <AutoTransitionLine info={opModes.find((o) => o.name === active)} />}
