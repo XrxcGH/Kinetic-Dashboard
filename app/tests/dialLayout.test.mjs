@@ -3,7 +3,7 @@
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { END_LABEL_GAP, outsideEndLabels } from '../src/widgets/basic/dialLayout.ts';
+import { END_LABEL_GAP, outsideEndLabels, needleReach, NEEDLE_LABEL_GAP } from '../src/widgets/basic/dialLayout.ts';
 import { boxesClear } from '../src/widgets/basic/ticks.ts';
 
 const START = Math.PI * 0.8; // GaugeDial: 252 degrees with the gap at the bottom
@@ -132,4 +132,15 @@ test('clear keeps extra room past the stroke (a target notch at the ends)', () =
 test('bad geometry gives nothing', () => {
   assert.equal(outsideEndLabels('0', '1', { ...dial(156, 100), r: NaN }), null);
   assert.equal(outsideEndLabels('0', '1', { ...dial(156, 100), font: 0 }), null);
+});
+
+test('needleReach: a needle that long never comes near a label, at any angle', () => {
+  assert.equal(needleReach(50, 50, []), Infinity);
+  const boxes = [
+    { x0: 10, x1: 20, y0: 70, y1: 80 },
+    { x0: 44, x1: 56, y0: 5, y1: 15 },
+  ];
+  const reach = needleReach(50, 50, boxes);
+  assert.equal(reach, 35 - NEEDLE_LABEL_GAP, 'the label above the hub is nearest');
+  assert.equal(needleReach(50, 50, [{ x0: 40, x1: 60, y0: 45, y1: 55 }]), -NEEDLE_LABEL_GAP, 'a label over the hub');
 });

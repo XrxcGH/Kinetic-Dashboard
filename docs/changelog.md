@@ -13,6 +13,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Dashboard**: the default **Setup**, **Testing**, and **Tuning** tabs show every robot button, setpoint, and flywheel gain without scrolling. Your own tabs do not change; **File > Open the default tabs as a new layout** shows the new ones. **More below** also appears on cards where only a part scrolls, such as the **Flywheel tuner**.
 - **Battery**: a battery that is low before INIT keeps its warning while an OpMode runs, and losing the connection during a run no longer turns a good battery red. **Drive Tuning** and **Mechanisms** say **under load** when the status bar does.
 - **Mechanisms card**: a stopped flywheel with a target of 0 reads **Off**, as on every other card. It read **Idle**.
+- **Gauges**: the needle no longer covers the numbers of its scale, such as the **0** of a stopped wheel.
 
 ## 1.9.16
 

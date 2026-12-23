@@ -261,3 +261,18 @@ test('the voltage view agrees with the Battery card: the shared level, and Under
   assert.match(volt({ ...V, warnBelow: 11, errBelow: 10 }, 10.5, running), /class="bw-bar warn"/);
   assert.match(volt({ ...V, warnBelow: undefined, errBelow: undefined }, 5), /class="bw-bar ok"/);
 });
+
+test('a gauge needle ends before the labels of its scale, at rest and at every value', () => {
+  const gauge = (value, size, min = 0, max = 100) =>
+    M.renderToStaticMarkup(M.createElement(M.GaugeDial, { value, min, max, units: 'ms', precision: 1, options: { scale: 'nice' }, ...size }));
+  for (const size of [{ width: 286, height: 184 }, { width: 414, height: 248 }, { width: 414, height: 312 }]) {
+    const html = gauge(0, size);
+    const [, hubX, hubY] = /class="bw-dial-hub" cx="([\d.]+)" cy="([\d.]+)"/.exec(html).map(Number);
+    const tip = Number(/class="bw-needle[^>]*><line x1="[\d.]+" y1="[\d.]+" x2="([\d.]+)"/.exec(html)[1]) - hubX;
+    const labels = [...html.matchAll(/<text class="bw-dial-label[^"]*" x="([\d.]+)" y="([\d.]+)" font-size="([\d.]+)"/g)].map((m) => m.slice(1).map(Number));
+    assert.ok(labels.length >= 3);
+    for (const [x, y, font] of labels) assert.ok(tip < Math.hypot(x - hubX, y - hubY) - font / 2, `${size.width}x${size.height}: the needle (${tip.toFixed(0)} px) stops before the label at ${x.toFixed(0)}, ${y.toFixed(0)}`);
+    assert.ok(tip > 30, 'still a needle');
+    assert.ok(html.indexOf('bw-needle') < html.indexOf('bw-dial-label'), 'a label is never under the needle');
+  }
+});

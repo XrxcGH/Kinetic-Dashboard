@@ -84,3 +84,17 @@ export function outsideEndLabels(first: string, last: string, d: DialArc, keepOu
   if (!boxesClear(a.box, b.box)) return null;
   return [a, b];
 }
+
+/** Gap (px) between a needle's tip and the nearest label. */
+export const NEEDLE_LABEL_GAP = 4;
+
+/** How long a needle turning around (cx, cy) may be and still stay clear of every label box (Infinity with none). */
+export function needleReach(cx: number, cy: number, boxes: readonly LabelBox[]): number {
+  let reach = Infinity;
+  for (const b of boxes) {
+    const dx = Math.max(b.x0 - cx, 0, cx - b.x1);
+    const dy = Math.max(b.y0 - cy, 0, cy - b.y1);
+    reach = Math.min(reach, Math.hypot(dx, dy) - NEEDLE_LABEL_GAP);
+  }
+  return reach;
+}

@@ -63,7 +63,7 @@ import {
 } from './ticks';
 import { niceScale, niceScaleWidth } from './niceScale';
 import './battery.css';
-import { outsideEndLabels } from './dialLayout';
+import { needleReach, outsideEndLabels } from './dialLayout';
 
 /** The topic holds something that is not a number (a string or an array). */
 function NotANumber({ topic }: { topic: string }) {
@@ -573,6 +573,11 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
     placed[last] = ends[1];
     return { placed, shown: [0, ...kept, last] };
   })();
+  // The needle ends before the scale's labels, so it never crosses one.  Where that would leave a stub (wide labels on
+  // a small dial) it keeps its length and passes under them.
+  const needleFull = inner - (showTicks ? tickLen * 0.4 : 0);
+  const labelReach = dialLabels ? needleReach(cx, cy, dialLabels.shown.map((i) => dialLabels.placed[i].box)) : Infinity;
+  const needleR = labelReach >= r * 0.4 ? Math.min(needleFull, labelReach) : needleFull;
   // A nice scale keeps its minor ticks only while they stay apart.
   const shownMarks = (() => {
     if (!marks) return null;
@@ -636,21 +641,21 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
       {showTicks && !shownMarks && Array.from({ length: 21 }, (_, i) => tick(GAUGE_START + (GAUGE_SWEEP * i) / 20, i % 5 === 0, i))}
       {showTicks && shownMarks && shownMarks.map((m, i) => tick(angleOf(m.f), m.kind === 'major', i))}
       {notchPath && <path className="bw-dial-target" d={notchPath} />}
+      <g className={`bw-needle ${smooth ? 'smooth' : ''} ${has ? '' : 'idle'}`} style={{ transform: `rotate(${(a * 180) / Math.PI}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
+        <line x1={cx + r * 0.12} y1={cy} x2={cx + needleR} y2={cy} strokeWidth={Math.max(2.5, r * 0.05)} />
+      </g>
+      <circle className="bw-dial-hub" cx={cx} cy={cy} r={Math.max(3.5, r * 0.085)} />
+      {/* The scale's labels, the number, and the units have a halo in the card color (basic.css .bw-dial-halo), so a
+          needle that reaches them passes under them and never runs through the digits. */}
       {dialLabels &&
         dialLabels.shown.map((i) => {
           const l = dialLabels.placed[i];
           return (
-            <text key={i} className="bw-dial-label mono" x={l.x} y={l.y} fontSize={labelFont} textAnchor="middle" dominantBaseline="central">
+            <text key={i} className="bw-dial-label bw-dial-halo mono" x={l.x} y={l.y} fontSize={labelFont} strokeWidth={Math.max(3, labelFont * 0.3)} textAnchor="middle" dominantBaseline="central">
               {l.text}
             </text>
           );
         })}
-      <g className={`bw-needle ${smooth ? 'smooth' : ''} ${has ? '' : 'idle'}`} style={{ transform: `rotate(${(a * 180) / Math.PI}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
-        <line x1={cx + r * 0.12} y1={cy} x2={cx + inner - (showTicks ? tickLen * 0.4 : 0)} y2={cy} strokeWidth={Math.max(2.5, r * 0.05)} />
-      </g>
-      <circle className="bw-dial-hub" cx={cx} cy={cy} r={Math.max(3.5, r * 0.085)} />
-      {/* The number and units have a halo in the card color (basic.css .bw-dial-halo), so the needle passing under
-          them at low values never runs through the digits. */}
       <text className="bw-dial-number bw-dial-halo mono" x={cx} y={valueY} textAnchor="middle" fontSize={valueFont} strokeWidth={Math.max(3, valueFont * 0.24)}>
         {glyph && <tspan style={{ fill: status.level === 'err' ? 'var(--stop)' : 'var(--warn)' }}>{glyph}</tspan>}
         {numText}
