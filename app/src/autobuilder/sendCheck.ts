@@ -16,6 +16,8 @@ export interface SendReview {
   affected: { name: string; stops: string | null }[];
   /** True when `affected` is every auto on the robot that is not being sent. */
   every: boolean;
+  /** `affected` lists only autos that are not open here (editing the robot's own files). */
+  notOpen: boolean;
   /** Autos in `affected` that change even when the robot keeps its project file (they use a path being sent). */
   affectedByPaths: string[];
   /** What changes in the robot's project file, one line each. */
@@ -165,6 +167,8 @@ const aimMechanisms = (p: KPath): string[] => p.pointTowardsZones.map((z) => z.m
  * What sending `sending` would change on the robot, or null when there is nothing to ask: the robot has no other copy of
  * these files, or only copies `seen` here, and no other auto on the robot would change.  `robotRels` = the robot's file
  * list; `robotTexts` = the texts read from it (an auto that is missing there counts as affected when it could be).
+ * `isOpen` = while the robot's own files are edited: this auto is open here as the robot has it, so the user knows that
+ * their own change reaches it.
  */
 export function reviewSend(opts: {
   name: string;
@@ -172,10 +176,14 @@ export function reviewSend(opts: {
   robotRels: string[];
   robotTexts: Record<string, string>;
   seen: (rel: string, text: string) => boolean;
+  isOpen?: (rel: string) => boolean;
 }): SendReview | null {
   const { name, sending, robotRels, robotTexts, seen } = opts;
   const changed = sending.filter((f) => own(robotTexts, f.rel) !== undefined && !sameMeaning(f.rel, f.text, robotTexts[f.rel]));
   if (!changed.length) return null;
+  const unseen = changed.filter((f) => !seen(f.rel, robotTexts[f.rel]));
+  // Once someone else changed a file, replacing it is no longer only the user's own edit: then every auto counts.
+  const isOpen = unseen.length ? undefined : opts.isOpen;
 
   const mineFile = changed.find((f) => f.rel === AUTO_PROJECT_FILE);
   const mine = parseProject(mineFile?.text);
@@ -202,7 +210,7 @@ export function reviewSend(opts: {
   let others = 0;
   for (const rel of robotRels) {
     const at = parseRelPath(rel);
-    if (!at || at === 'project' || at.kind !== 'auto' || sent.has(rel)) continue;
+    if (!at || at === 'project' || at.kind !== 'auto' || sent.has(rel) || isOpen?.(rel)) continue;
     others++;
     const doc = parseAuto(own(robotTexts, rel));
     const paths = doc ? autoPathNames(doc.command) : [];
@@ -220,7 +228,6 @@ export function reviewSend(opts: {
   }
   affected.sort((x, y) => Number(!x.stops) - Number(!y.stops));
 
-  const unseen = changed.filter((f) => !seen(f.rel, robotTexts[f.rel]));
   if (!affected.length && !unseen.length) return null;
 
   // What the files being sent need from the project file and would find different on the robot.
@@ -236,10 +243,12 @@ export function reviewSend(opts: {
       for (const m of path ? aimMechanisms(path) : []) if (aimChanged(m)) needs.push(`mechanism “${m}”`);
     }
   }
-  const canKeepProject = !!mineFile && !unreadable && !needs.length;
+  const canKeep = !!mineFile && sending.length > 1;
+  const canKeepProject = canKeep && !unreadable && !needs.length;
   return {
     affected,
     every: affected.length > 0 && affected.length === others,
+    notOpen: !!isOpen,
     affectedByPaths,
     projectChanges: unreadable ? ['The robot’s copy cannot be read, so Kinetic cannot tell what changes'] : diff.map((d) => d.text),
     unseen: unseen.filter((f) => f.rel !== AUTO_PROJECT_FILE).map((f) => {
@@ -247,7 +256,7 @@ export function reviewSend(opts: {
       return at && at !== 'project' ? `${at.kind} “${at.name}”` : f.rel;
     }),
     canKeepProject,
-    keepBlocked: !mineFile || canKeepProject
+    keepBlocked: !canKeep || canKeepProject
       ? null
       : unreadable
         ? 'The robot’s project file cannot be kept, because it cannot be read.'

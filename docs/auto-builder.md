@@ -297,6 +297,8 @@ When the robot runs the open auto, the field also shows the live robot pose and 
   - **Send anyway** replaces the robot's project file too.
   - **Cancel** (Esc) sends nothing.
 - **If the robot cannot be read**, nothing is sent: choose **Try again** or **Cancel**. If the connection drops during a send, the message names the files that were sent. The project file goes last, so the robot's other autos keep theirs until the end.
+- **Saving on the robot** (**Open from the robot**, or the browser version, which saves there) is checked the same way, on this page and on the **Mechanisms** page. Your own edits to the files you opened are saved without a question. Kinetic asks when someone else changed a file since you opened it, or when the robot has an auto that is not open here and would change. **Send this copy** asks too.
+- **Deleting or renaming a path on the robot** names the autos on the robot that would lose it, also those that are not open here.
 - **Which copy runs?** The robot uses the newer of the two: the SD card copy, or the copy built into the app. After a deploy, the app's copies are newer, so save before you deploy.
 - **Robot copy differs.** After **Compare with the robot**, the toolbar and the file list mark files whose robot copy is different. Open the comparison to see the lines that differ, then **Use robot copy** or **Send this copy**. Files that are only on the robot are listed under **Only on the robot**, with **Get**.
 - **Unsaved work** survives leaving the page. If the window closes with unsaved changes, Kinetic keeps a recovery draft and offers **Restore** the next time you open that location.

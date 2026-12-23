@@ -18,7 +18,7 @@ const js = (src) => `data:text/javascript,${encodeURIComponent(`const ui = globa
 const STUBS = {
   '/components/Modal': js(`export const askConfirm = (o) => ui.ask('confirm', o); export const askChoice = (o) => ui.ask('choice', o); export const askText = (o) => ui.ask('text', o);`),
   '/components/toast': js('export const notify = (t, k, o) => ui.notify(t, k, o); export const dismissToast = () => {};'),
-  './SendDialog': js(`export const askSend = (review) => ui.ask('send', { review });`),
+  './SendDialog': js(`export const askSend = (review, save) => ui.ask('send', { review, save });`),
 };
 registerHooks({
   resolve(specifier, context, next) {
