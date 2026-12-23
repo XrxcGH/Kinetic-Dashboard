@@ -378,7 +378,8 @@ export function FieldView({
     const st = useRobot.getState();
     const pose = posed();
     if (!pose) return;
-    const tf = topicFrameOf(st.topics[mainTopic], config.frame);
+    // The Frame setting of now: it can change while the question is open.
+    const tf = topicFrameOf(st.topics[mainTopic], cfgRef.current.frame);
     const [x, y] = fromFrame(tf, fieldSizeOf(config), pose[0], pose[1]);
     // stored in the pedro (drawing) frame, like markers
     setConfig({ reference: { x, y, h: frameHeadingToPedro(tf, pose[2] ?? 0) } });

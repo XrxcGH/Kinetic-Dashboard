@@ -354,7 +354,7 @@ browser does not clip it there either.
 
 `prelude.js` is injected before the app loads. It sets `globalThis.__kineticAudit = true` and records every
 `fillText`/`strokeText` (with its measured box), every filled shape (with its opacity), and every stroked line of
-every 2D canvas into `globalThis.__kineticCanvasText`. The field drawing helpers (`src/field/fieldView.ts`) add
+every 2D canvas into `globalThis.__kineticCanvasText`. The field drawing helpers (`src/field/fieldText.ts`) add
 named entries through `src/lib/canvasAudit.ts` (`field:tile`, `field:axis`, `field:op`, `field:robot`,
 `field:info`). Both are no-ops in normal use: nothing is recorded unless the flag is set. A detached PNG export canvas
 (`data-kinetic-export`, from `lib/pngExport.ts`) is never recorded: it is never on screen. A new canvas widget is

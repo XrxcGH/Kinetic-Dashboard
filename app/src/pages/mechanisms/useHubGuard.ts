@@ -30,6 +30,7 @@ export function useHubGuard(name: string, kinetic: KineticMechanism, projectDir:
   useEffect(() => {
     if (!guardOn || !projectDir || !motorNames.length) {
       setCodeHits(null);
+      setScanning(false);
       return;
     }
     let live = true;
