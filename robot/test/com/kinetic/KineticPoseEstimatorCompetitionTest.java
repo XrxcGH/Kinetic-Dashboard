@@ -17,7 +17,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * KineticPoseEstimator in competition mode (C12): the math still runs (same decisions and fused pose as outside
+ * KineticPoseEstimator in competition mode: the math still runs (same decisions and fused pose as outside
  * competition mode), send() publishes nothing (tunables included), and a full loop with changing values allocates
  * nothing.
  */

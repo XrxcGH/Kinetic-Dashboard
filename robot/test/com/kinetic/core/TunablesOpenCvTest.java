@@ -38,12 +38,12 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * OpenCV {@code Scalar} and {@code Rect} tunables (VISION-TOOLS-SPEC §3.7, item 7c S29 and C10): recognized by class name
+ * OpenCV {@code Scalar} and {@code Rect} tunables: recognized by class name
  * as {@code double[]} and {@code int[]} with {@code fixedLength} 4, a write replaces the field's object, and a wrong
  * length is refused.
  *
  * <p>The fakes {@code robot/test/org/opencv/core/Scalar.java} and {@code Rect.java} sit under the real package path
- * because detection is by class name (C12). run-tests.ps1 compiles only {@code robot/test/com}, so this test compiles the
+ * because detection is by class name. run-tests.ps1 compiles only {@code robot/test/com}, so this test compiles the
  * fakes and a fixture class that uses them at run time (the JDK's compiler) and loads them in a child class loader.
  */
 public class TunablesOpenCvTest {

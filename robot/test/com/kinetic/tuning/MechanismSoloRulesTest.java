@@ -24,7 +24,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The mechanism tests' solo rules (SOLO-TESTING-SPEC §5 Phase C, lane solo-c2b), all only with testStart params.run:
+ * The mechanism tests' solo rules, all only with testStart params.run:
  * the guard feed (the power beyond the gravity hold while the test's own stall rule is armed, and the encoder speed),
  * the runner's stall stop under 2% of the motor's top speed, the top speed's sources and the refusal without one, the A
  * gate of Max speed with its power in the prompt, keep, again, and discard, SWEEP reading no gamepad, and competition

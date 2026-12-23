@@ -24,7 +24,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Kinetic.inputs (MECH T39): every public field of an inputs object under group/field, @KineticInput role and units in
+ * Kinetic.inputs: every public field of an inputs object under group/field, @KineticInput role and units in
  * the topic meta, only changed values put, the field list built once per class, unsupported fields skipped with one log
  * line, nothing published in competition mode, and no allocation when nothing changed.
  */

@@ -32,7 +32,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * FF_CHECK's turn variant (DRIVE-TUNING-SPEC §3.5 FF_CHECK, Phase 3; item 11 S44) on the ideal fake drive: the variant
+ * FF_CHECK's turn variant on the ideal fake drive: the variant
  * parse, the profile shape and its sign reversal, the wheel power against {@link KineticMecanum}'s feedforward, the
  * turning-circle fence and the overrun stop, reposition (plain and solo), tank, and that the linear check is unchanged.
  */

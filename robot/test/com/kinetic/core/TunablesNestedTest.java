@@ -23,7 +23,7 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-/** Nested-object tunables, {@code registerField}, {@code Kinetic.tunableField}, and the source key (INTEROP-SPEC §4.5). */
+/** Nested-object tunables, {@code registerField}, {@code Kinetic.tunableField}, and the source key. */
 public class TunablesNestedTest {
     private static final String P = "TunNestedFixture.PARAMS.";
 

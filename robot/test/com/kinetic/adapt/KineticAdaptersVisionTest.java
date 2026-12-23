@@ -42,7 +42,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * 7c S6 (VISION-TOOLS-SPEC §3.3 A3-A6 and A8): the KineticVision leaves the AprilTag, Limelight, and color blob adapters
+ * The KineticVision leaves the AprilTag, Limelight, and color blob adapters
  * publish, against the SDK fakes in {@code fakes/sdk}. A7 (the AprilTag heading offset) is held for a bench check and
  * not covered here. Each test uses its own camera names; the store is the process-wide one.
  */
@@ -123,7 +123,7 @@ public class KineticAdaptersVisionTest {
                 new VectorF(0, 0, 0), IN, new Quaternion());
     }
 
-    // ------------------------------------------------------------------------------------------------ AprilTags (A3, A4)
+    // ------------------------------------------------------------------------------------------------ AprilTags
 
     @Test
     public void aprilTagsPublishPerDetectionLeavesInInchesAndDegrees() {
@@ -208,7 +208,7 @@ public class KineticAdaptersVisionTest {
         assertNull("no cluster in view, no cluster leaf", store().get("AtNoCluster/cluster"));
     }
 
-    // ------------------------------------------------------------------------------------------------ Limelight (A5, A6)
+    // ------------------------------------------------------------------------------------------------ Limelight
 
     private static Limelight3A limelight() {
         Limelight3A ll = new Limelight3A();
@@ -293,7 +293,7 @@ public class KineticAdaptersVisionTest {
         assertNull(store().get("LlNone/captureAgeMs"));
     }
 
-    // ------------------------------------------------------------------------------------------------ color blobs (A8)
+    // ------------------------------------------------------------------------------------------------ color blobs
 
     /** A blob class whose box has no {@code angle} field. */
     public static final class AngleFreeRect {

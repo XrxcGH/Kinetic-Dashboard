@@ -21,7 +21,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Competition mode and the foreign command bridges (INTEROP-SPEC §4.8, item 10 S12, C12): the commands still run (they
+ * Competition mode and the foreign command bridges: the commands still run (they
  * are robot behavior), {@code Kinetic/Auto/CommandSources} is not published, and a loop of a direct-mode or proxy-mode
  * command allocates nothing.
  */

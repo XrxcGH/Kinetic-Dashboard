@@ -17,7 +17,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * KineticTestGuard (SOLO-TESTING-SPEC §5 Phase C): every stop path, exemptKeys never holding X, B, or BACK, the
+ * KineticTestGuard: every stop path, exemptKeys never holding X, B, or BACK, the
  * competition-mode refusal, the A gate, the 0.3 power for 0.75 s stall rule in its drive and mechanism forms, the time
  * limit, the output cap, and no allocation per loop.
  */

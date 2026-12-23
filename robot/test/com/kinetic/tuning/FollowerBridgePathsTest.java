@@ -25,7 +25,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * The D12 team-follower paths (DRIVE-TUNING-SPEC §3.7, item 10 S45): {@link FollowerBridge.TeamPaths} builds every
+ * The team-follower paths: {@link FollowerBridge.TeamPaths} builds every
  * path once against synthetic followers shaped like Pedro Pathing 3 ({@code fakes/pedro3}), Pedro Pathing 2.x
  * ({@code fakes/pedro2}), and Road Runner 1.0 ({@code fakes/rr1}), or fails with one plain sentence and never throws;
  * VALIDATE runs each shape and FEEDBACK runs Road Runner's lineToX(64) and back with live gains; and one follower loop

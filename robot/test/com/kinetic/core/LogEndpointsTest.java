@@ -25,7 +25,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The read-only log routes (DIAGNOSTICS-SPEC §3.6): {@code /api/logs/robot/full}, {@code /api/logs/list},
+ * The read-only log routes: {@code /api/logs/robot/full}, {@code /api/logs/list},
  * {@code /api/logs/file/<name>}, the 32 MB cap and its {@code X-Kinetic-Truncated} header, the name whitelist, and the
  * unchanged {@code /api/logs/robot} tail. Uses its own {@code new KineticCore()} on a free port.
  */
@@ -226,7 +226,7 @@ public class LogEndpointsTest {
         assertEquals(405, request("PUT /api/logs/list HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n[]").status);
         assertEquals(405, request("POST /api/logs/robot/full HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n").status);
         assertTrue(new File(matchDir, "Match-1.txt").isFile());
-        // a web page on another origin gets the read-only preflight (item 5's CORS rule)
+        // a web page on another origin gets the read-only preflight (the CORS rule)
         Response pre = request("OPTIONS /api/logs/list HTTP/1.1\r\nHost: x\r\nOrigin: http://example.com\r\n"
                 + "Access-Control-Request-Method: DELETE\r\n\r\n");
         assertEquals(204, pre.status);

@@ -18,7 +18,7 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 /**
- * FTC SDK hardware for JUnit tests on a laptop, backed by the Kinetic simulator's plants (MECHANISM-TOOLS-SPEC §5.1):
+ * FTC SDK hardware for JUnit tests on a laptop, backed by the Kinetic simulator's plants:
  * each device is a {@link java.lang.reflect.Proxy} that implements the SDK's own interface ({@code DcMotorEx},
  * {@code VoltageSensor}, {@code DigitalChannel}), so a mechanism's hardware IO code runs on them unchanged.
  *

@@ -14,7 +14,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 /**
- * The Device Tester's settings snapshot (MECHANISM-TOOLS-SPEC T25, item 11 S47): the JSON that {@link TesterSnapshot}
+ * The Device Tester's settings snapshot: the JSON that {@link TesterSnapshot}
  * builds for {@code Tester/Snapshot/<device>} (protocol.ts TesterSnapshot: key order, settings left out when not
  * reported, escaping), and that the core passes {@code snapshot} to the tester like the other props and refuses it in
  * competition mode (R704). The robot's KineticDeviceTester needs the FTC SDK, so its reads are covered by the simulator

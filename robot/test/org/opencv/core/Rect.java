@@ -3,7 +3,7 @@ package org.opencv.core;
 /**
  * Test fake of OpenCV's {@code org.opencv.core.Rect} (the members Kinetic's tunables touch, as OpenCV's released Java
  * API declares them; the Point and Size constructors and methods are left out because the tests need no Point or Size
- * fakes). It sits under the real package path because Kinetic recognizes the class by its name (item 7c C12). Kinetic
+ * fakes). It sits under the real package path because Kinetic recognizes the class by its name. Kinetic
  * itself never imports OpenCV. Not compiled by run-tests.ps1: TunablesOpenCvTest compiles it.
  */
 public class Rect {

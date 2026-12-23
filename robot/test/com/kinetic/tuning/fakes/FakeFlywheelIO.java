@@ -9,7 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * A flywheel (or roller) for the Phase 2 mechanism-test unit tests, with the {@link TuneIO.Extras} readings, and the
+ * A flywheel (or roller) for the flywheel mechanism-test unit tests, with the {@link TuneIO.Extras} readings, and the
  * {@link MechanismTests.Devices} that binds it: speed v in ticks/s from volts = the average power of the wheel's motors
  * × battery, against static friction kS, viscous kV, and inertia kA, in 1 ms substeps; BRAKE at zero power adds a strong
  * damping, FLOAT only a light drag. A game piece fed through the feeder (a rising feeder-motor power or the servo's

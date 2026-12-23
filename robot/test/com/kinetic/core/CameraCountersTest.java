@@ -26,7 +26,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * Live camera counters (VISION-TOOLS-SPEC C11): every camera KineticCore serves (handler cameras and URL proxies) lists
+ * Live camera counters: every camera KineticCore serves (handler cameras and URL proxies) lists
  * {@code live} = {fps, kbps, viewers} in hello and /api/info, counted by multipart boundary over a 1 s window; caps
  * ({@code stream}) appear only for cameras registered with the caps overload.
  */
