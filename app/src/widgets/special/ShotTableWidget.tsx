@@ -491,7 +491,7 @@ export function ShotTableEditor({
   // Once the robot is back on the code's rows it sends them, and the rows here follow.
   const restore = async () => {
     const ok = await askConfirm({
-      title: "Restore the code's table?",
+      title: "Restore the code's rows?",
       message: 'The robot goes back to the rows in its code. The rows you tried live or kept on the robot are removed.',
       okLabel: 'Restore',
       danger: true,
@@ -571,16 +571,6 @@ export function ShotTableEditor({
           >
             <Icon name="code" size={14} /> Write to code
           </button>
-          {draft?.dirty && (
-            <button className="btn small ghost" onClick={() => useShotDrafts.getState().reset(field.id, field.value)} title="Throw away the draft and show the robot's rows">
-              <Icon name="undo" size={14} /> Revert
-            </button>
-          )}
-          {!draft?.dirty && (field.modified || field.saved) && !field.readOnly && (
-            <button className={`btn small ghost ${busy === 'restore' ? 'busy' : ''}`} disabled={!!busy} onClick={restore} title="Put the robot back on the rows in its code">
-              <Icon name="undo" size={14} /> Restore the code's table
-            </button>
-          )}
           <button
             className="btn small ghost"
             onClick={() => setSetupOpen(true)}
@@ -675,6 +665,17 @@ export function ShotTableEditor({
               >
                 <Icon name="copy" size={14} /> Copy as Java
               </button>
+              {/* One or the other, here: the buttons above then keep to one line, and the rows keep their height. */}
+              {draft?.dirty && (
+                <button className="btn small ghost" onClick={() => useShotDrafts.getState().reset(field.id, field.value)} title="Throw away the draft and show the robot's rows">
+                  <Icon name="undo" size={14} /> Revert
+                </button>
+              )}
+              {!draft?.dirty && (field.modified || field.saved) && !field.readOnly && (
+                <button className={`btn small ghost ${busy === 'restore' ? 'busy' : ''}`} disabled={!!busy} onClick={restore} title="Put the robot back on the rows in its code">
+                  <Icon name="undo" size={14} /> Restore rows
+                </button>
+              )}
             </div>
             {allProblems.length > 0 && (
               <ul className="col" style={{ gap: 4, margin: 0, padding: 0, listStyle: 'none', flex: 'none' }} aria-label="Problems">

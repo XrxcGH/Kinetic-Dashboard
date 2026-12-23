@@ -313,7 +313,7 @@ export function useShotTable(raw: ShotTableConfig) {
     try {
       const r = await useRobot.getState().tuneSave([field.id]);
       if (!r.ok) throw new Error(r.error || 'refused');
-      notify("Kept on the robot. It is used at every robot start until you restore the code's table.", 'ok');
+      notify("Kept on the robot. It is used at every robot start until you restore the code's rows.", 'ok');
     } catch (e) {
       notify(`Keep failed: ${errorText(e)}`, 'err');
     }

@@ -26,7 +26,7 @@ const field = (o) => ({ id: ID, group: 'Shooter', name: 'SHOT_TABLE', className:
 const buttons = (name) => [...D.win.document.querySelectorAll('button')].filter((b) => b.textContent.trim() === name);
 const press = (b) => D.M.act(async () => { b.dispatchEvent(new D.win.MouseEvent('click', { bubbles: true })); await D.flush(); });
 
-test("Restore the code's table: only when the rows differ from the code, after a question, and the rows follow", async () => {
+test("Restore rows: only when the rows differ from the code, after a question, and the rows follow", async () => {
   const { M } = D;
   const asked = [];
   const seed = (f) => M.act(async () => M.useRobot.setState({ status: 'connected', tunableById: { [ID]: f } }));
@@ -39,7 +39,7 @@ test("Restore the code's table: only when the rows differ from the code, after a
   });
   await seed(field());
   const h = await D.mount(M.createElement('div', null, M.createElement(M.ShotTableEditor, { config: { tunableId: null, showChart: false } }), M.createElement(M.DialogHost)));
-  const name = "Restore the code's table";
+  const name = 'Restore rows';
   assert.equal(buttons(name).length, 0, "the robot already uses the code's rows");
 
   await seed(field({ value: TRIED, modified: true }));
