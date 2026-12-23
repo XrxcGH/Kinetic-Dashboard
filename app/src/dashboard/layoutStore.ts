@@ -199,6 +199,7 @@ export function ensureLayoutLoaded(makeDefault: () => DashboardLayout): Promise<
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
     if (get().name === OLD_DEFAULT_LAYOUT_NAME) await renameOldDefault();
+    if (get().name === DEFAULT_LAYOUT_NAME) await fixDefaultFileCase();
     const name = get().name;
     const raw = await readLayout(name);
     if (!raw || !raw.tabs.length) {
@@ -262,7 +263,8 @@ export async function saveLayoutAs(name: string): Promise<void> {
 }
 
 export async function renameLayout(oldName: string, newName: string): Promise<void> {
-  const layout = oldName === get().name ? get().layout : await readLayout(oldName);
+  // Before the first load the store's layout is still the empty one (renameOldDefault runs then), so it is read.
+  const layout = oldName === get().name && get().loaded ? get().layout : await readLayout(oldName);
   if (!layout) throw new Error(`Layout "${oldName}" could not be read.`);
   // The generated-layout record follows the layout (deleteLayout removes the old one).
   const auto = readLayoutAutoRecord(oldName);
@@ -298,6 +300,29 @@ async function renameOldDefault(): Promise<void> {
     }
   } catch {
     /* keep the old name; the layout still loads */
+  }
+}
+
+/**
+ * The first-start layout's file can still be default.json while the app calls it DEFAULT_LAYOUT_NAME: on Windows and
+ * macOS a save keeps an existing file's own case, so Settings > Layouts then listed "default" and marked no layout as the
+ * current one.  The file is written again under the right case.  Only when the disk itself answers to the new name
+ * with that one file: two separate layouts are never touched.
+ */
+async function fixDefaultFileCase(): Promise<void> {
+  if (!isElectron) return;
+  try {
+    const names = (await listLayouts()).map((e) => e.name);
+    if (names.includes(DEFAULT_LAYOUT_NAME) || !names.includes(OLD_DEFAULT_LAYOUT_NAME)) return;
+    if (!(await native.layouts.load(DEFAULT_LAYOUT_NAME))) return;
+    const layout = await readLayout(DEFAULT_LAYOUT_NAME);
+    if (!layout) return;
+    // The browser copy is the fallback readLayout uses if the app closes between the delete and the write.
+    writeBrowserCopy(DEFAULT_LAYOUT_NAME, layout);
+    await native.layouts.remove(OLD_DEFAULT_LAYOUT_NAME);
+    await writeLayout(DEFAULT_LAYOUT_NAME, layout);
+  } catch {
+    /* keep the file as it is; the layout still loads */
   }
 }
 
