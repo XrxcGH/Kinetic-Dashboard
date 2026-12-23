@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
-## Unreleased
+## 1.9.23
 
 - **Tunables**: a save that the robot refuses or cannot write changes nothing. A later save could write its values too.
 - **Tunables**: a saved value stays when the object that holds the field is null during a save. It was replaced with nothing.
