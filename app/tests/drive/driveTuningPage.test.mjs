@@ -199,11 +199,12 @@ test('the robot does not list the Drive Tuning OpMode: update Kinetic; unknown l
   assert.equal(driveRobotGate(robot({ opModesKnown: false, driveOpModeListed: false })).kind, 'notRunning');
 });
 
-test('the simulator without its drive robot: says how to start it, never "update Kinetic"', () => {
+test('a simulator without the drive robot: says that the one Kinetic starts has no drive tests, never "update Kinetic"', () => {
   const g = driveRobotGate(robot({ simulator: true, driveOpModeListed: false }));
   assert.equal(g.kind, 'simNoDrive');
   assert.equal(g.canInit, false);
-  assert.match(g.text, /Restart the simulator with its drive robot/);
+  assert.match(g.text, /The simulator that Kinetic starts is a demo robot with no drive tests/);
+  assert.doesNotMatch(g.text, /Restart/, 'the app has no way to start the other one');
   assert.doesNotMatch(g.text, /--profile|README/, 'no command-line flags or repository files in the app (audit L23)');
   assert.doesNotMatch(g.text, /Update Kinetic/);
   assert.equal(driveRobotGate(robot({ simulator: true, driveOpModeListed: false, tuning: ['drive'] })).ready, true);

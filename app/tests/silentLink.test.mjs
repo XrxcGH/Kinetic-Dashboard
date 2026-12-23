@@ -614,6 +614,8 @@ test('a START that left just before the silence and lands after the reconnect: t
   await back(op('RUNNING', clock - 100));
   await run(500);
   assert.equal(sentOn(last(), 'stop'), 1);
+  // Kinetic cannot tell this run from one that the Driver Station started meanwhile, so it does not say "still running".
+  assert.ok(M.toasts.some((t) => t.text === `${AUTO} was running after the reconnect: STOP sent.`), M.toasts.map((t) => t.text).join(' | '));
   last().say(op('STOPPED', clock));
   await run(500);
 

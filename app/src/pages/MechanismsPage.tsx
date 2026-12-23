@@ -560,6 +560,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
   const competition = useRobot((s) => robotRequestsBlocked(s));
   const replay = useRobot((s) => s.source === 'replay') || isReplaying();
   const power = useBatteryStatus();
+  const simulator = useRobot((s) => !!s.hello?.robot?.sim);
   const op = useTuningOpMode();
   const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
@@ -588,7 +589,9 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
               : op.other
                 ? `${op.other} is running. Stop it, then INIT ${MECHANISM_TUNING_OPMODE}.`
                 : connected && !op.listed
-                  ? `The robot code does not list ${MECHANISM_TUNING_OPMODE}. Update the Kinetic library.`
+                  ? simulator
+                    ? 'This simulator cannot run mechanism tests. See Mechanisms in Help.'
+                    : `The robot code does not list ${MECHANISM_TUNING_OPMODE}. Update the Kinetic library.`
                   : connected
                     ? `${MECHANISM_TUNING_OPMODE} is not in INIT.`
                     : `Tests need ${MECHANISM_TUNING_OPMODE} in INIT.`}

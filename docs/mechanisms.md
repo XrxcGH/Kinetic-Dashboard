@@ -12,7 +12,7 @@ Kinetic is a practice and pit tool. Mechanism tests run only from a laptop on th
 - The mechanism free to move through its whole travel, the robot on blocks for anything that spins, and the Driver Hub in your hand while tests run.
 - The desktop app and your project folder, to write the class into your code. In a web browser you can run every step and copy the class instead.
 
-To try it without a robot, run the simulator with its mechanisms (`--profile mechanisms`; see **Simulator** in the Kinetic repository's `robot/README.md`). It has a two-motor lift with a limit switch, an arm, a wrist servo, a launcher flywheel, and a turret on a slip ring. Add `--physics-flywheel` and the launcher takes a game-piece load, so a burst shows speed dips.
+To try it without a robot, run the simulator from Kinetic's source code with its mechanisms: add `--profile mechanisms` to the command in [Try it without a robot](getting-started.md#5-try-it-without-a-robot). The simulator that **Start the simulator** runs has none. With them, it has a two-motor lift with a limit switch, an arm, a wrist servo, a launcher flywheel, and a turret on a slip ring. Add `--physics-flywheel` and the launcher takes a game-piece load, so a burst shows speed dips.
 
 ## One session, start to finish
 

@@ -1,12 +1,13 @@
 // The first-run setup card: a slim card above the grid (never over it, like ProjectLayoutOffer) with three ways to start,
 // then the steps of the one picked.  Each step reads the app's real state, so it is done whether it was done from here or
 // not.  lib/firstRun.ts decides who sees it.  Desktop app only: every step needs the laptop's files or programs.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ProjectInfo } from '@shared/ipc';
+import { connectedTo } from './firstRunDone';
 import { DashIcon } from './icons';
 import { dashTabId } from './TabBar';
 import { useLayout } from './layoutStore';
-import { SimulatorButton } from '../components/SimulatorButton';
+import { SimulatorButton, SimulatorConnect } from '../components/SimulatorButton';
 import { Icon, type IconName } from '../components/icons';
 import { chooseProjectDir, setAppSetting, useProjectDir } from '../lib/appSettings';
 import { setFirstRun, setupSteps, useFirstRun, useFirstRunCard, type FirstRunChoice, type SetupFacts, type SetupStepId } from '../lib/firstRun';
@@ -47,11 +48,10 @@ function useProjectInfo(dir: string): ProjectInfo | null {
 function useSetupFacts(): SetupFacts {
   const [dir] = useProjectDir();
   const info = useProjectInfo(dir);
-  const connected = useRobot((s) => s.status === 'connected' && s.source !== 'replay' && !!s.hello);
-  const isSim = useRobot((s) => !!s.hello?.robot.sim);
+  const on = useRobot(connectedTo);
   const simRunning = useSimulator((s) => s.state === 'running');
   const project = !!info?.isFtcProject;
-  return { project, wrongFolder: !!info && !project, library: project && !!info?.hasKinetic, robot: connected && !isSim, simRunning, sim: connected && isSim };
+  return { project, wrongFolder: !!info && !project, library: project && !!info?.hasKinetic, robot: on === 'robot', simRunning, sim: on === 'sim' };
 }
 
 /** Code & Deploy, on the Project card's tab for the step. */
@@ -62,7 +62,7 @@ function openCode(tab: 'overview' | 'template') {
 
 function StepAction({ id }: { id: SetupStepId }) {
   if (id === 'simulator') return <SimulatorButton className="small primary" />;
-  if (id === 'simConnect') return null;
+  if (id === 'simConnect') return <SimulatorConnect className="small primary" />;
   const [icon, label, run]: [IconName, string, () => void] =
     id === 'project'
       ? ['folder', 'Choose folder…', () => void chooseProjectDir()]
@@ -83,6 +83,8 @@ export function FirstRunCard() {
   return show ? <Card /> : null;
 }
 
+const focusTab = () => document.getElementById(dashTabId(useLayout.getState().activeTabId))?.focus();
+
 function Card() {
   const state = useFirstRun((s) => s.state);
   const facts = useSetupFacts();
@@ -92,6 +94,14 @@ function Card() {
   const next = steps.find((s) => !s.done);
   const simOn = useSimulator((s) => s.state === 'running');
 
+  // The card can go by itself while one of its buttons has the focus (Stop the simulator).
+  useLayoutEffect(() => {
+    const card = ref.current;
+    return () => {
+      if (card?.contains(document.activeElement)) requestAnimationFrame(focusTab);
+    };
+  }, []);
+
   // The pressed button goes away with the choice: the focus stays in the card.
   const pick = (to: FirstRunChoice | 'new') => {
     setFirstRun(to);
@@ -99,7 +109,7 @@ function Card() {
   };
   const dismiss = () => {
     setFirstRun('done');
-    requestAnimationFrame(() => document.getElementById(dashTabId(useLayout.getState().activeTabId))?.focus());
+    requestAnimationFrame(focusTab);
   };
 
   return (

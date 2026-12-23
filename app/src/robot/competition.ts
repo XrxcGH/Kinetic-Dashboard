@@ -10,6 +10,7 @@ import { askConfirm } from '../components/Modal';
 import { notify } from '../components/toast';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { COMPETITION_NOT_TOLD, COMPETITION_UNSUPPORTED } from './competitionStatus';
+import { onOwnSimulator, stopSimulatorForCompetition } from './simulator';
 import { holdOffGamepads, rememberCompetitionHost, useRobot } from './store';
 
 /** The first library that lets go of the laptop gamepads itself when its server stops.  An older one keeps the last values. */
@@ -40,9 +41,10 @@ export async function loadCompetitionSetting(): Promise<boolean> {
   return on;
 }
 
-/** Turns the setting on or off (saved, and the store follows at once: on drops the robot connection). */
+/** Turns the setting on or off (saved, and the store follows at once: on drops the robot connection and stops the simulator). */
 export function setCompetitionSetting(on: boolean): Promise<void> {
   useRobot.getState().setCompetitionLocal(on);
+  if (on) void stopSimulatorForCompetition();
   return setAppSetting(COMPETITION_SETTING_KEY, !!on);
 }
 
@@ -99,7 +101,8 @@ export async function askRobotForCompetition(): Promise<AskCompetitionResult> {
 /** Turns competition mode on.  While connected it asks first, then tells the robot once; it says what happened. */
 export async function turnOnCompetitionMode(): Promise<void> {
   const s = useRobot.getState();
-  if (s.status === 'connected' && s.source === 'live') {
+  // The simulator that Kinetic started just stops: it has no Driver Station to turn its server on again.
+  if (s.status === 'connected' && s.source === 'live' && !onOwnSimulator()) {
     const library = extractVersion(s.hello?.server);
     const old =
       library && compareVersions(library, RELEASES_ITSELF) < 0

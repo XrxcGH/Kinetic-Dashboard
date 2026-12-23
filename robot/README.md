@@ -387,7 +387,8 @@ a laptop. `--coexist` takes comma-separated tool ids (`ftcDashboard`, `ftcDashbo
 `panelsLimelight`, `nextFtc`, `nextFtcCore`, `ivy`, `nextControl`, `nextFtcV2OpMode`, `ftclib`, `solverslib`, and
 `pedroAutoTune`) and reports each in `hello.coexist` with the note "simulated". `--source` is the folder served as
 `/api/source.zip` (a TeamCode module folder or its `src/main`). `--storage` (default `robot/sim/data`) holds the
-simulator's `tunables.json`, `layout.json`, and robot log. The simulated OpModes are the demo robot's; hold the right trigger of virtual gamepad 1
+simulator's `tunables.json`, `layout.json`, and robot log; run as a plain jar without it, the simulator uses the folder
+in the environment variable `KINETIC_SIM_STORAGE`, which can hold any folder name. The simulated OpModes are the demo robot's; hold the right trigger of virtual gamepad 1
 to spin up the shooter, press A to feed, and use the left stick to drive. Autonomous OpModes follow the route chosen in
 the `Auto/Route` chooser and stop after 30 s.
 
