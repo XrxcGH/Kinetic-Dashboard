@@ -13,9 +13,15 @@
 // Autos also check their mechanism goals (MECHANISM-TOOLS-SPEC §4.11; item 10 plan S38): mechanisms/goals.ts reads each
 // named command's mechanismGoal against the robot's mechanisms and times it against the AUTO time left, and its rows
 // join the Commands group (ids that start with "goal:"), each selecting the step that runs the command.
-import { useMemo } from 'react';
+//
+// Paths also get the join lint (R23; math/joinLint.ts) in the Path group: a smooth waypoint where the curve changes so
+// suddenly that the sideways acceleration jumps.  When one handle length can fix it, the row has a "Smooth join" button
+// next to it (pathEdit.ts smoothJoin, one undo step), which selects the handle it changed.
+import { useMemo, useRef } from 'react';
 import type { AllianceColor, KAuto, KPath } from '@shared/protocol';
-import { autoIssues, autoTimeline, pathIssues, pathTrajectory, type CollisionIssue } from '../derived';
+import { autoIssues, autoTimeline, pathIssues, pathJoinIssues, pathTrajectory, type CollisionIssue } from '../derived';
+import { joinIssueText } from '../math/joinLint';
+import { smoothJoin } from '../pathEdit';
 import { validateCommandTree, validateMarkers, type CommandIssue } from '../math/timeline';
 import { allPaths, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
 import { autoRulesRows } from '../useAutoEstimate';
@@ -39,6 +45,10 @@ export interface IssueRow {
   message: string;
   where?: string;
   focus: { timeS?: number; alliance?: AllianceColor | null; select?: Selection };
+  /** A fix next to the row: "Smooth join" sets one handle length of a path waypoint (R23). */
+  action?: { kind: 'smoothJoin'; waypoint: number; handle: 'prev' | 'next'; lengthIn: number };
+  /** A short hint under the row (a join that one handle length cannot fix). */
+  note?: string;
 }
 
 /** Every issue of a file as display rows (also used for the section badge). */
@@ -59,6 +69,19 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
       const path = files[key].doc as KPath;
       const res = pathTrajectory(path, project, null);
       if (res.error) rows.push({ id: 'traj', level: 'error', group: 'path', message: res.error, focus: { select: { kind: 'none' } } });
+      pathJoinIssues(path, project).forEach((j) =>
+        rows.push({
+          id: `join${j.waypoint}`,
+          level: 'warning',
+          group: 'path',
+          message: joinIssueText(j),
+          where: `Waypoint ${j.waypoint + 1} · ${formatSeconds(j.timeS)}`,
+          focus: { timeS: j.timeS, select: { kind: 'waypoint', index: j.waypoint, handle: 'anchor' } },
+          ...(j.fix
+            ? { action: { kind: 'smoothJoin' as const, waypoint: j.waypoint, handle: j.fix.handle, lengthIn: j.fix.lengthIn } }
+            : { note: path.waypoints[j.waypoint].locked ? 'Unlock the waypoint to smooth it.' : 'One handle length cannot smooth this: move a handle or add a waypoint.' }),
+        }),
+      );
       pathIssues(path, project).forEach((c, i) =>
         rows.push({ id: `c${i}`, level: 'warning', group: 'collision', message: c.message, where: where(c, c.t0S), focus: { timeS: c.t0S, alliance: allianceOf(c.alliance) } }),
       );
@@ -123,6 +146,17 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
   const select = useAutoBuilder((s) => s.select);
   const isAuto = !!key && parseFileKey(key).kind === 'auto';
   const setDialog = useAutoBuilder((s) => s.setDialog);
+  const editPath = useAutoBuilder((s) => s.editPath);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const runAction = (r: IssueRow) => {
+    if (!key || !r.action) return;
+    const { kind, name } = parseFileKey(key);
+    if (kind !== 'path') return;
+    const { waypoint, handle } = r.action;
+    editPath(name, (p) => smoothJoin(p, waypoint), { select: { kind: 'waypoint', index: waypoint, handle } });
+    // the row goes away with the fix: keep the keyboard focus in the panel (the count above is a live region)
+    rootRef.current?.focus({ preventScroll: true });
+  };
   const focus = (r: IssueRow) => {
     // S55: an envelope row is fixed in Project settings > Extensions (the dialog reads the nav param and scrolls there)
     if (r.id.startsWith('rules:envelope')) {
@@ -137,7 +171,7 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
   const errors = rows.filter((r) => r.level === 'error').length;
   const warnings = rows.length - errors;
   return (
-    <div className="ab-issues">
+    <div className="ab-issues" ref={rootRef} tabIndex={-1}>
       {rows.length === 0 ? (
         <Msg kind="ok">No issues found{isAuto ? ' in this auto and its paths' : ''}.</Msg>
       ) : (
@@ -154,7 +188,7 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
             <h4 className="ab-sub">{GROUP_TITLE[g]}</h4>
             <ul className="ab-issue-list">
               {list.map((r) => (
-                <li key={r.id}>
+                <li key={r.id} className={r.action ? 'ab-issue-row' : undefined}>
                   <button type="button" className={`ab-issue ${r.level}`} onClick={() => focus(r)}>
                     <span className={`ab-issue-icon ${r.group === 'collision' ? 'hit' : r.level}`} aria-hidden>
                       {r.group === 'collision' ? '!' : r.level === 'error' ? '✕' : '⚠'}
@@ -163,8 +197,20 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
                       <span className="sr-only">{r.level === 'error' ? 'Error: ' : 'Warning: '}</span>
                       <span className="ab-issue-msg">{r.message}</span>
                       {r.where && <span className="ab-issue-where">{r.where}</span>}
+                      {r.note && <span className="ab-issue-note">{r.note}</span>}
                     </span>
                   </button>
+                  {r.action && (
+                    <button
+                      type="button"
+                      className="btn small ab-issue-act"
+                      onClick={() => runAction(r)}
+                      aria-label={`Smooth join at waypoint ${r.action.waypoint + 1}`}
+                      title={`Sets the ${r.action.handle === 'prev' ? 'incoming' : 'outgoing'} handle of waypoint ${r.action.waypoint + 1} to ${r.action.lengthIn.toFixed(1)} in, so the curve matches on both sides`}
+                    >
+                      Smooth join
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
