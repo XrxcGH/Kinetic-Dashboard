@@ -58,6 +58,8 @@ Use the search box and the filters (**Modified**, **Saved on robot**, **Read-onl
 
 When the robot code locks live tuning (`Kinetic.liveTuning(false)`), the page still shows the values, and a note says the robot refuses changes until its code unlocks them. See [Tunable constants](robot-api.md#tunable-constants) for `@KineticTunable`.
 
+While the robot is not responding, or after the connection is lost, the page says how old its values are, such as **Last values, 0:20 ago**. Read-only values, defaults, and badges turn gray. The value fields keep their colors (see [Kinetic does not connect](troubleshooting.md#kinetic-does-not-connect)).
+
 **Live gains.** Gains your code sends with `Kinetic.pidf` are listed under **Live gains from robot code**. The robot does not save them, so **Started at** is the value each had when Kinetic connected. A gain that differs reads **Modified**, and **Revert** (on the row, or **Revert all**) puts the starting value back. After a reconnect, the starting values are taken again, so a gain you changed before no longer reads **Modified**. The section then says so, with the time.
 
 ## Where a value comes from

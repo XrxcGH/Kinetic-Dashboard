@@ -22,6 +22,8 @@ export interface CheckSnapshot {
   /** The robot store's connection status and data source ('live' or 'replay'). */
   status: string;
   source: string;
+  /** Connected, but the robot is not responding: nothing it said can be judged. */
+  silent?: boolean;
   /** The hello message (only its robot: name, SDK, and RC app versions). */
   hello: { robot?: { name?: string; sdk?: string; rcApp?: string } | null } | null;
   opModeState: OpModeStateMsg | null;
@@ -48,13 +50,13 @@ function num(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** The CheckInput for one snapshot of the store: connected only to a live robot (a replay suggests nothing). */
+/** The CheckInput for one snapshot of the store: connected only to a live robot that responds (a replay suggests nothing). */
 export function checkInputFrom(snap: CheckSnapshot): CheckInput {
   const pack = snap.pack ?? null;
   const minVersions = pack?.minVersions ?? null;
   const devices = snap.devices?.devices ?? null;
   return {
-    connected: snap.status === 'connected' && snap.source === 'live',
+    connected: snap.status === 'connected' && snap.source === 'live' && !snap.silent,
     opModeRunning: !isIdleState(snap.opModeState),
     batteryV: num(snap.values[snap.batteryTopic || 'Robot/Battery']),
     robot: snap.hello?.robot ? { name: snap.hello.robot.name, sdk: snap.hello.robot.sdk, rcApp: snap.hello.robot.rcApp } : null,

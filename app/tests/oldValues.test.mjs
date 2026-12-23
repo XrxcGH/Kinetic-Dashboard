@@ -21,10 +21,17 @@ before(async () => {
     `export { default as AutosPage } from './src/pages/AutosPage.tsx';`,
     `export { default as ShooterPage } from './src/pages/ShooterPage.tsx';`,
     `export { default as DriverPage } from './src/pages/DriverPage.tsx';`,
+    `export { default as VisionPage } from './src/pages/VisionPage.tsx';`,
+    `export { default as MechanismsPage, mechDispatch } from './src/pages/MechanismsPage.tsx';`,
+    `export { default as TunablesPage } from './src/pages/TunablesPage.tsx';`,
+    `export { default as TestDayPage } from './src/pages/TestDayPage.tsx';`,
+    `export { useAutoBuilder } from './src/autobuilder/store.ts';`,
+    `export { TrajectoryView, TRAJECTORY_DEFAULTS } from './src/widgets/special/TrajectoryWidget.tsx';`,
     `export { drawPoses } from './src/widgets/special/fieldRobots.ts';`,
     `export { newFrameState } from './src/widgets/special/fieldFrame.ts';`,
   ]);
   globalThis.MutationObserver = D.win.MutationObserver;
+  globalThis.sessionStorage = D.win.sessionStorage;
   D.win.HTMLCanvasElement.prototype.getContext = () => null;
   D.win.HTMLElement.prototype.scrollIntoView = () => {};
   M = D.M;
@@ -181,4 +188,124 @@ test('flywheel tuner: an old "At speed" is not shown as live', async () => {
   assert.doesNotMatch(p.host.textContent, /At speed/);
   assert.match(p.host.textContent, /1500/);
   await p.unmount();
+});
+const linesIn = (p) => p.host.textContent.match(new RegExp(OLD, 'g'))?.length ?? 0;
+/** Whether the element that `sel` finds is there and is muted with the old values. */
+const muted = (p, sel) => !!p.host.querySelector(sel)?.closest('.is-old');
+
+test('Vision: the cards are muted under one line while the robot is silent, and an old page says nothing', async () => {
+  const sock = await start();
+  await M.act(async () => {
+    sock.deliver({ t: 'topics', topics: [topic('Cam/valid', 'boolean', { role: 'visionValid', group: 'Cam' }), topic('Cam/fps', 'double', { role: 'fps', group: 'Cam' })] });
+    sock.deliver({ t: 'values', ts: 1100, v: { 'Cam/valid': true, 'Cam/fps': 31 } });
+  });
+  await wait(60);
+  const p = await D.mount(M.createElement(M.VisionPage));
+  assert.match(p.host.textContent, /31 fps/);
+  assert.equal(linesIn(p), 0, 'live');
+  assert.equal(muted(p, '[data-vp="health"]'), false);
+  await goSilent();
+  assert.equal(linesIn(p), 1, 'silent');
+  assert.equal(muted(p, '[data-vp="health"]'), true);
+  assert.equal(muted(p, '.vp-tools'), false, 'the tools are not readings');
+  await lose(sock);
+  assert.equal(linesIn(p), 0, 'lost: no reading shows');
+  await p.unmount();
+});
+
+test('Mechanisms: only the live readings are muted, under one line, and only when the page shows them', async () => {
+  const sock = await start();
+  await M.act(async () => {
+    sock.deliver({ t: 'topics', topics: [topic('HW/lift/position'), topic('HW/lift/velocity')] });
+    sock.deliver({ t: 'values', ts: 1100, v: { 'HW/lift/position': 420, 'HW/lift/velocity': 0 } });
+    M.useAutoBuilder.getState().editProject((pr) => ({ ...pr, robot: { ...pr.robot, mechanisms: [{ name: 'Lift', xIn: 0, yIn: 0, headingDeg: 0 }] } }));
+  });
+  const p = await D.mount(M.createElement(M.MechanismsPage));
+  await goSilent();
+  assert.equal(linesIn(p), 0, 'no reading shows');
+  await M.act(async () => {
+    M.mechDispatch({ type: 'select', name: 'Lift' });
+    M.mechDispatch({ type: 'setUp', name: 'Lift', mechType: 'lift', at: '2026-01-01T00:00:00Z' });
+    M.mechDispatch({ type: 'edit', name: 'Lift', patch: { motors: [{ name: 'lift', direction: 'FORWARD' }] }, at: '2026-01-01T00:00:00Z' });
+  });
+  assert.match(p.host.textContent, /420 ticks/);
+  assert.equal(linesIn(p), 1, 'silent');
+  assert.equal(muted(p, '.mx-readout-list'), true);
+  assert.equal(muted(p, '.mx-body'), false);
+  await lose(sock);
+  assert.equal(linesIn(p), 1, 'lost');
+  await M.act(async () => (await start()).deliver({ t: 'values', ts: 1200, v: { 'HW/lift/position': 421 } }));
+  await wait(60);
+  assert.equal(linesIn(p), 0, 'live again');
+  assert.equal(muted(p, '.mx-readout-list'), false);
+  await p.unmount();
+});
+
+test('Tunables: the read-only and default values are muted, and what can be edited is not', async () => {
+  const sock = await start();
+  const field = (name, more) => ({ id: `Arm.${name}`, group: 'Arm', name, className: 'Arm', type: 'double', value: 2, defaultValue: 1, saved: true, modified: true, ...more });
+  await M.act(async () => sock.deliver({ t: 'tunables', groups: [{ name: 'Arm', className: 'Arm', fields: [field('SPEED'), field('RATIO', { readOnly: true })] }] }));
+  const p = await D.mount(M.createElement(M.TunablesPage));
+  const old = () => !!p.host.querySelector('.tn-list.tn-old');
+  assert.equal(linesIn(p), 0, 'live');
+  assert.equal(old(), false);
+  await goSilent();
+  assert.equal(linesIn(p), 1, 'silent');
+  assert.equal(old(), true);
+  assert.equal(muted(p, '.tn-edit-cell input'), false, 'the editor');
+  await lose(sock);
+  assert.equal(linesIn(p), 1, 'lost');
+  await p.unmount();
+});
+
+test('Test Day: telemetry and state are muted, STOP is not, and an old battery suggests nothing', async () => {
+  sessionStorage.setItem('kinetic.testday.unsaved', '# Checks\n\n## One\n\n- [ ] **1.1** The battery is charged\n  <!-- kinetic-check: battery-rest -->\n');
+  let sock = await start();
+  const p = await D.mount(M.createElement(M.TestDayPage));
+  await wait(60);
+  assert.match(p.host.textContent, /Kinetic suggests: Pass/);
+  assert.equal(linesIn(p), 0, 'live');
+  assert.equal(muted(p, '.testday-telemetry'), false);
+  await goSilent();
+  assert.equal(linesIn(p), 1, 'silent');
+  assert.equal(muted(p, '.testday-telemetry'), true);
+  assert.doesNotMatch(p.host.textContent, /Kinetic suggests/);
+  await M.act(async () => sock.deliver(state('Drive', 'RUNNING')));
+  await goSilent();
+  assert.equal(muted(p, '.td-side-op .badge'), true);
+  assert.equal(p.host.querySelector('.btn.stop') !== null, true);
+  assert.equal(muted(p, '.btn.stop'), false);
+  await lose(sock);
+  assert.equal(linesIn(p), 1, 'lost');
+  // Connected again, but the robot has not sent its battery yet.
+  await M.act(async () => {
+    sock = D.connect();
+    sock.deliver({ ...HELLO, robot: { name: 'Test Robot', sim: true } });
+    sock.deliver(state('$Stop$Robot$', 'STOPPED'));
+  });
+  await wait(60);
+  assert.doesNotMatch(p.host.textContent, /Kinetic suggests: Pass/);
+  assert.match(p.host.textContent, /No battery reading/);
+  await p.unmount();
+  sessionStorage.removeItem('kinetic.testday.unsaved');
+});
+
+test('trajectory: results from an old distance are muted, and those from a typed distance are not', async () => {
+  const sock = await start();
+  await M.act(async () => {
+    sock.deliver({ t: 'topics', topics: [topic('Goal/Range')] });
+    sock.deliver({ t: 'values', ts: 1100, v: { 'Goal/Range': 48 } });
+  });
+  await wait(60);
+  const view = (config) => D.mount(M.createElement(M.TrajectoryView, { config: { ...M.TRAJECTORY_DEFAULTS, speedSource: 'manual', distanceTopic: 'Goal/Range', ...config } }));
+  const live = await view({});
+  const typed = await view({ useLiveDistance: false });
+  assert.match(live.host.textContent, /48/);
+  assert.equal(muted(live, '.sp-stats'), false);
+  await goSilent();
+  assert.equal(muted(live, '.sp-stats'), true);
+  assert.equal(muted(live, '.sp-details'), false, 'the typed model');
+  assert.equal(muted(typed, '.sp-stats'), false);
+  await live.unmount();
+  await typed.unmount();
 });

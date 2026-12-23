@@ -9,7 +9,10 @@
 import type { ComponentType } from 'react';
 import { Empty, PanelCard } from '../components/panelKit';
 import { Icon } from '../components/icons';
+import { LastValues } from '../components/LastValues';
 import { NotConnected } from '../components/notConnected';
+import { ANY_VALUES } from '../robot/contact';
+import { useOldSince } from '../robot/selectors';
 import { useVisionSources, type VisionSources } from './vision/visionSources';
 import { useRobot, type RobotStore } from '../robot/store';
 import { hasEstimator, visionPageLayout } from './vision/fusionTopics';
@@ -80,11 +83,13 @@ export default function VisionPage() {
   // Live, the Cameras card's rule (s.cameras) is the page's relevance itself, so a relevant robot always has a card:
   // only a robot that is off, or one with no camera or vision at all, shows the state panel (the Tools card stays).
   const layout = visionPageLayout(src.live, cards.length, VISION_TOOLS.length);
+  const oldAt = useOldSince([ANY_VALUES]);
 
   return (
     <div className="sp-page">
       <div className="page-header" style={{ marginBottom: 0 }}>
         <h1>Vision</h1>
+        {src.live && cards.length > 0 && <LastValues since={oldAt} />}
         <span className="page-sub">Cameras, Limelight pipelines, detections, and vision health, for robots that have them.</span>
       </div>
 
@@ -105,7 +110,7 @@ export default function VisionPage() {
         </section>
       )}
       {layout.grid && cards.length > 0 && (
-        <div className="vp-grid">
+        <div className={`vp-grid ${oldAt != null ? 'is-old' : ''}`}>
           {cards.map(({ id, Component, wide }) => (
             <div key={id} className={`vp-cell ${wide ? 'vp-wide' : ''}`}>
               <Component />

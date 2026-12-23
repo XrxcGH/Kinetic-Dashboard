@@ -14,6 +14,7 @@ import { create } from 'zustand';
 import { DEVICE_TESTER_OPMODE, DIAG_TOPICS } from '@shared/protocol';
 import { useRobot } from '../../robot/store';
 import { HW_PREFIX } from '../../robot/hw';
+import { useOldSince } from '../../robot/selectors';
 import { activeOpModeName, useCompetitionOff } from '../../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useNotResponding } from '../../robot/reach';
@@ -76,16 +77,17 @@ const fmt = (x: number | null | undefined, d = 3) => (x == null || !Number.isFin
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** The newest encoder reading: the running test's, else the hardware monitor's, else the end of the last test. */
-function useCurrentTicks(name: string, kinetic: KineticMechanism, lastEnd: number | null): { ticks: number | null; from: string } {
+function useCurrentTicks(name: string, kinetic: KineticMechanism, lastEnd: number | null): { ticks: number | null; from: string; old?: boolean } {
   const enc = encoderMotor(kinetic)?.name ?? kinetic.motors[0]?.name ?? null;
   const active = useTestSession((s) => isTestActive(s) && s.target?.kind === 'mechanism' && s.target.group === name);
   const values = useTestSession((s) => s.values);
   const hw = useRobot((s) => (enc ? s.values[`${HW_PREFIX}${enc}/position`] : undefined));
+  const old = useOldSince(enc ? [`${HW_PREFIX}${enc}/position`] : []) != null;
   if (active) {
     const t = latestTicks(values, null, []);
     if (t != null) return { ticks: t, from: 'the running test' };
   }
-  if (typeof hw === 'number' && Number.isFinite(hw)) return { ticks: hw, from: `${enc}'s encoder` };
+  if (typeof hw === 'number' && Number.isFinite(hw)) return { ticks: hw, from: `${enc}'s encoder`, old };
   if (lastEnd != null) return { ticks: lastEnd, from: 'the end of the last test' };
   return { ticks: null, from: '' };
 }
@@ -243,7 +245,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
   // The sweep's running view announces an automatic mark (live); the Marks card shows the same line without announcing it.
   const markBlock = (live: boolean) => (
     <div className="mx-marks" role="group" aria-label="Marks">
-      <p className="mx-marks-reading">
+      <p className={`mx-marks-reading ${current.old ? 'is-old' : ''}`}>
         Reading: <span className="mono">{current.ticks == null ? '—' : `${Math.round(current.ticks)} ticks`}</span>
         {current.from && <span className="mx-marks-from"> (from {current.from})</span>}
       </p>

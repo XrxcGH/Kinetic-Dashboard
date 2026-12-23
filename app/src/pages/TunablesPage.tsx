@@ -12,6 +12,8 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type Ke
 import type { FieldDoc } from '@shared/ipc';
 import { HTTP_ENDPOINTS, type TopicInfo, type TunableField, type TunableGroup } from '@shared/protocol';
 import { modifiedGains, useGainStarts } from '../robot/gainStarts';
+import { ANY_VALUES, TUNABLES } from '../robot/contact';
+import { useOldSince } from '../robot/selectors';
 import { robotHttpUrl, useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
 import { openDoc, SETUP_DOC, useNav } from '../lib/nav';
@@ -69,6 +71,7 @@ import {
 import type { SearchableField } from '../components/tunables/search';
 import { robotFieldDocs } from './tunables/robotDocs';
 import { scrollBehavior } from '../lib/a11y';
+import { LastValues } from '../components/LastValues';
 import { NotConnected } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
 import { plural } from '../lib/text';
@@ -701,6 +704,7 @@ export default function TunablesPage() {
   const status = useRobot((s) => s.status);
   const hasTunablesFeature = useRobot((s) => s.hello?.features.tunables);
   const topics = useRobot((s) => s.topics);
+  const oldAt = useOldSince([TUNABLES, ANY_VALUES]); // the tunables, and the live gains (topics)
   const liveLocked = useLiveTuningLocked();
   const navParams = useNav((s) => s.params);
   const connected = status === 'connected';
@@ -949,6 +953,7 @@ export default function TunablesPage() {
   const header = (
     <div className="page-header tn-header">
       <h1>Tunables</h1>
+      {groups.length > 0 && <LastValues since={oldAt} />}
       <span className="page-sub">
         {connected && !modifiedFields.length && !allFields.some((f) => f.saved)
           ? 'Change a value to try it live, then keep it on the robot or write it back into your code.'
@@ -1124,7 +1129,7 @@ export default function TunablesPage() {
 
       <div className="tn-body">
         <TreeView tree={tree} selection={selection} onSelect={setSelection} total={totalCount} modified={modifiedCount} />
-        <div className="tn-list panel" ref={listRef}>
+        <div className={`tn-list panel ${oldAt != null ? 'tn-old' : ''}`} ref={listRef}>
           {visibleCount === 0 ? (
             <div className="empty tn-empty tn-empty-inline">
               <div className="empty-icon">
