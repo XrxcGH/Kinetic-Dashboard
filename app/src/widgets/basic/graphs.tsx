@@ -24,6 +24,7 @@ import {
   Check,
   Field,
   FieldGrid,
+  MissingState,
   NumberInput,
   SCALE_H,
   SCALE_H_TICKS,
@@ -37,10 +38,10 @@ import {
   WidgetState,
   clamp,
   droppable,
+  missingTitle,
   scaleWidth,
   shortName,
   tickLabel,
-  useOpModeSeen,
   useTopicState,
   type ThresholdCfg,
 } from './common';
@@ -113,7 +114,7 @@ function LegendValue({ s, i, compact, right, onRender }: { s: ChartSeries; i: nu
   // the right axis.
   const optioned = !!s.dashed || right;
   const optionTip = `${name}: ${s.topic}${right ? ', right axis' : ''}`;
-  const tip = missing ? `${where} isn't published by this robot. Choose another topic in the settings.` : optioned ? optionTip : where;
+  const tip = missing ? `${missingTitle(s.topic, true, name)}\n${where}. Choose another topic in the settings.` : optioned ? optionTip : where;
   return (
     <span className={`bw-legend-chip ${missing ? 'missing' : ''}`} title={tip}>
       <span className="bw-legend-name">
@@ -190,7 +191,6 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
   const anyValue = useRobot((st) => series.some((s) => !!s.topic && st.values[s.topic] !== undefined));
   const state = useTopicState(topics, anyValue);
   // Many robots publish their mechanism topics only once an OpMode runs: until then they "aren't published yet".
-  const opModeSeen = useOpModeSeen();
   // The plot always wins over the legend: with two or more lines a short card keeps the legend to one row of compact
   // chips (dot and value; lines whose chip does not fit stay on the plot and in its hover readout), and a card too
   // short for even that shows the plot alone.
@@ -241,17 +241,7 @@ function Graph({ config, width, height, openSettings }: WidgetProps<GraphCfg>) {
         {series.length === 1 ? (
           <TopicState kind={state} topic={series[0].topic} overlay />
         ) : state === 'missing' ? (
-          <WidgetState
-            kind="missing"
-            overlay
-            title={opModeSeen ? "These topics aren't published" : "These topics aren't published yet"}
-            action={openSettings ? { label: 'Choose topics', onClick: openSettings, icon: 'gear' } : null}
-            hint={
-              opModeSeen
-                ? `None of the ${series.length} lines is published by this robot. Choose other topics, or remove this card.`
-                : `The ${series.length} lines appear when the robot code publishes them, usually once an OpMode runs.`
-            }
-          />
+          <MissingState topic={series.map((s) => s.topic)} overlay action={openSettings ? { label: 'Choose topics', onClick: openSettings, icon: 'gear' } : null} />
         ) : (
           <WidgetState kind={state} overlay />
         )}

@@ -139,7 +139,7 @@ test('legend chips wrap the value under the name instead of cutting the name, wi
   const legend = tsx.slice(tsx.indexOf('function LegendValue'), tsx.indexOf('const LEGEND_ROW_H'));
   assert.match(legend, /data-audit-allow-truncate=\{compact \? undefined : ''\}/, 'a shortened name is an intended, tooltipped truncation');
   assert.match(legend, /const where = s\.topic\.includes\(name\) \? s\.topic : `\$\{name\}: \$\{s\.topic\}`;/, 'the tooltip has the full name and the topic');
-  assert.match(legend, /`\$\{where\} isn't published by this robot\./, 'the missing tooltip names the line');
+  assert.match(legend, /missingTitle\(s\.topic, true, name\)\}\\n\$\{where\}\./, 'the missing tooltip names the line');
   assert.match(tsx, /fitLegendChips\(el\.firstElementChild\)/, 'the graph fits the chips each time it measures the legend');
   assert.match(tsx, /style=\{\{ maxHeight: legendCap \}\}/);
 });
