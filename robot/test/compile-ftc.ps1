@@ -1,5 +1,5 @@
 # Compiles the whole library, com.kinetic.ftc too, as Java 8 against the real FTC SDK (run-tests.ps1 leaves that package
-# out).  Nothing is run, and no Gradle is needed.
+# out), then runs the checks in robot/test/ftc, which need the SDK's own classes.  No Gradle is needed.
 # Usage: .\compile-ftc.ps1 [-Sdk 12.0.0]
 # The SDK's .aar files come from the Gradle cache, else from Maven Central.  android.jar comes from the Android SDK.
 param([string]$Sdk = '12.0.0')
@@ -8,7 +8,11 @@ $ProgressPreference = 'SilentlyContinue'
 $robot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
 $javac = 'javac'
-if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\javac.exe'))) { $javac = Join-Path $env:JAVA_HOME 'bin\javac.exe' }
+$java = 'java'
+if ($env:JAVA_HOME -and (Test-Path (Join-Path $env:JAVA_HOME 'bin\javac.exe'))) {
+    $javac = Join-Path $env:JAVA_HOME 'bin\javac.exe'
+    $java = Join-Path $env:JAVA_HOME 'bin\java.exe'
+}
 
 $android = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Android\Sdk") | Where-Object { $_ } |
     ForEach-Object { Get-ChildItem (Join-Path $_ 'platforms\android-*\android.jar') -ErrorAction SilentlyContinue } |
@@ -38,9 +42,22 @@ try {
     $sources | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
     & $javac -encoding UTF-8 --release 8 -proc:none -nowarn -Xlint:-options -cp ($jars -join ';') -d (Join-Path $out 'classes') "@$argFile"
     $code = $LASTEXITCODE
+    if ($code -eq 0) {
+        # The checks' own android classes go first: android.jar's only throw.
+        $checks = Join-Path $out 'checks'
+        New-Item -ItemType Directory -Force $checks | Out-Null
+        $cp = (@($checks, (Join-Path $out 'classes')) + $jars[1..($jars.Count - 1)] + $jars[0]) -join ';'
+        $checkSources = @(Get-ChildItem (Join-Path $robot 'test\ftc') -Filter *.java -File -Recurse | ForEach-Object FullName)
+        & $javac -encoding UTF-8 -proc:none -nowarn '-XDignore.symbol.file' -cp $cp -d $checks $checkSources
+        $code = $LASTEXITCODE
+        if ($code -eq 0) {
+            & $java -cp $cp com.kinetic.ftc.GamepadReleaseCheck
+            $code = $LASTEXITCODE
+        }
+    }
 } finally {
     Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 }
-if ($code -ne 0) { Write-Host 'compile-ftc: FAILED (see the javac errors above).'; exit 1 }
+if ($code -ne 0) { Write-Host 'compile-ftc: FAILED (see the errors above).'; exit 1 }
 Write-Host "compile-ftc: passed ($($sources.Count) files, FTC SDK $Sdk, $($android.Directory.Name))."
 exit 0

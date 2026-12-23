@@ -552,11 +552,15 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
     @Override
     public void apply(int slot, GamepadState s) {
         OpMode op = manager.getActiveOpMode();
-        if (op == null) return;
-        String name = manager.getActiveOpModeName();
-        if (name == null || OpModeManagerImpl.DEFAULT_OP_MODE_NAME.equals(name)) return;
-        Gamepad target = slot == 1 ? op.gamepad1 : op.gamepad2;
-        if (target == null) return;
+        Gamepad target = op == null ? null : slot == 1 ? op.gamepad1 : op.gamepad2;
+        if (s == null) {
+            // The SDK hands the same Gamepad objects from one OpMode to the next, so a zero dropped while the OpMode
+            // changes would leave the stick in the next one.  The Driver Station's OpMode has them too.
+            if (target == null) throw new IllegalStateException("The OpMode is changing");
+        } else {
+            String name = manager.getActiveOpModeName();
+            if (target == null || name == null || OpModeManagerImpl.DEFAULT_OP_MODE_NAME.equals(name)) return;
+        }
         long stamp = s == null ? 0 : System.nanoTime();
         if (slot == 1) injected1 = stamp;
         else injected2 = stamp;
