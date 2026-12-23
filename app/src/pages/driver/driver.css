@@ -950,6 +950,9 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+.ds-tel-body.is-old :is(.ds-tel-k, .ds-tel-v, .ds-tel-line) {
+  color: var(--muted);
+}
 .ds-tel-log {
   margin-top: 14px;
   padding-top: 10px;

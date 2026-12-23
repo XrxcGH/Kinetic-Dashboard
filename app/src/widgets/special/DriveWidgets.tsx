@@ -8,7 +8,7 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { BIND_HELP } from '../../dashboard/slotHelp';
 import { useOpenSettings, useThrottledTopic, useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
-import { useRobotLive } from '../../robot/selectors';
+import { useOldSince, useRobotLive } from '../../robot/selectors';
 import { useNamesWithPrefix, useRankedPoseTopics } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
 import { MissingState, WidgetState, useOpModeSeen } from '../basic/common';
@@ -498,7 +498,8 @@ export function OdometryView({
   const moved = dx != null && dy != null ? Math.hypot(dx, dy) : undefined;
   const dh = ref && h != null ? wrapDeg(deg(h - ref.h)) : undefined;
   const traveled = ref ? travel - ref.travel : travel;
-  const checking = !!ref && moved != null && config.expectedIn > 0;
+  const old = useOldSince([topic]) != null;
+  const checking = !!ref && moved != null && config.expectedIn > 0 && !old;
   const close = checking ? Math.abs(moved! - config.expectedIn) <= config.toleranceIn : false;
   // Zero here (the Field card's name for the same action): asks first (Escape cancels) only when it would replace a
   // reference point, then reads the pose of the moment OK is pressed; the first one is set at once.
@@ -521,7 +522,7 @@ export function OdometryView({
           <Icon name="crosshair" size={14} /> Zero here
         </button>
       </div>
-      <div className="sp-stats sp-pose">
+      <div className={`sp-stats sp-pose ${old ? 'is-old' : ''}`}>
         <Stat label="X (in)" big>
           {fx(x)}
         </Stat>
@@ -532,7 +533,7 @@ export function OdometryView({
           {h != null ? `${wrapDeg(deg(h)).toFixed(1)}°` : '—'}
         </Stat>
       </div>
-      {!short && <div className="sp-stats dense">
+      {!short && <div className={`sp-stats dense ${old ? 'is-old' : ''}`}>
         <Stat label="Moved" title="Straight-line distance from the reference point" tone={checking ? (close ? 'go' : 'warn') : undefined}>
           {fx(moved)}
           {unit('in')}

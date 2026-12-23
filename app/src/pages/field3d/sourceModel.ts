@@ -7,8 +7,8 @@ import { parseSimCommand, simCommandText } from '../../../shared/ipc.ts';
 
 // ------------------------------------------------------------------------------------------------ chips
 
-/** How a chip looks: on (connected or playing), busy (connecting or running), found (ready to use), off. */
-export type ChipTone = 'on' | 'busy' | 'found' | 'off';
+/** How a chip looks: on (connected or playing), quiet (connected, but not responding), busy (connecting or running), found (ready to use), off. */
+export type ChipTone = 'on' | 'quiet' | 'busy' | 'found' | 'off';
 
 export interface ChipState {
   tone: ChipTone;
@@ -30,6 +30,13 @@ export interface LinkLike {
   lastError?: string | null;
   /** The hello's robot.sim: true for a simulator, false for a robot, absent until the hello arrives. */
   sim?: boolean;
+  /** Connected, but the robot has gone silent. */
+  notResponding?: boolean;
+}
+
+/** The chip of the robot or simulator Kinetic is connected to. */
+function connectedChip(s: LinkLike): ChipState {
+  return s.notResponding ? { tone: 'quiet', word: 'Not responding' } : { tone: 'on', word: 'Connected' };
 }
 
 /**
@@ -49,7 +56,7 @@ function linkTarget(s: LinkLike): { to: 'sim' | 'robot'; connected: boolean } | 
  */
 export function robotChip(s: LinkLike): ChipState {
   const t = linkTarget(s);
-  if (t?.to === 'robot') return t.connected ? { tone: 'on', word: 'Connected' } : { tone: 'busy', word: 'Connecting' };
+  if (t?.to === 'robot') return t.connected ? connectedChip(s) : { tone: 'busy', word: 'Connecting' };
   if (t?.to === 'sim' && t.connected) return { tone: 'off', word: 'Using the simulator' };
   if (!t && s.source === 'live' && !isLocalHost(s.host) && s.lastError) return { tone: 'off', word: 'Not found' };
   return { tone: 'off', word: 'Not connected' };
@@ -58,7 +65,7 @@ export function robotChip(s: LinkLike): ChipState {
 /** The Sim chip: Connected or Connecting to a simulator, else Found when one answers on this laptop, else Not found. */
 export function simChip(s: LinkLike, found: boolean | null): ChipState {
   const t = linkTarget(s);
-  if (t?.to === 'sim') return t.connected ? { tone: 'on', word: 'Connected' } : { tone: 'busy', word: 'Connecting' };
+  if (t?.to === 'sim') return t.connected ? connectedChip(s) : { tone: 'busy', word: 'Connecting' };
   if (found) return { tone: 'found', word: 'Found' };
   return { tone: 'off', word: found === null ? 'Looking' : 'Not found' };
 }

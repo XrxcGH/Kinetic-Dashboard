@@ -231,6 +231,7 @@ test('battery: blocks below 12.0 V, warns below 12.5 V, unknown is a note', () =
   assert.equal(DRIVE_BATTERY_BLOCK_V, 12);
   assert.equal(DRIVE_BATTERY_WARN_V, 12.5);
   assert.equal(batteryNote(11.95).level, 'block');
+  assert.deepEqual(batteryNote(12.9, 'old'), { level: 'unknown', text: 'Battery 12.9 V: not live.' });
   assert.match(batteryNote(11.97).text, /^Battery 11\.97 V: charge or swap it\./);
   assert.match(batteryNote(12.46).text, /^Battery 12\.46 V: getting low/);
   assert.match(batteryNote(11.2).text, /^Battery 11\.2 V/);

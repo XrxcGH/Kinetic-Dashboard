@@ -94,12 +94,14 @@ The header's **Data source** chips say their state in words:
 
 | Chip | What it does | States |
 |---|---|---|
-| **Robot** | Connects to the robot address (the one in the connection bar, else the last robot, else the hub's address). | Connected, Connecting, Using the simulator, Not found, Not connected |
-| **Sim** | Connects to a simulator running on this laptop. It finds one by itself. | Connected, Connecting, Found, Looking, Not found |
+| **Robot** | Connects to the robot address (the one in the connection bar, else the last robot, else the hub's address). | Connected, Not responding, Connecting, Using the simulator, Not found, Not connected |
+| **Sim** | Connects to a simulator running on this laptop. It finds one by itself. | Connected, Not responding, Connecting, Found, Looking, Not found |
 | **Log…** | Opens a `.wpilog` file or a Kinetic recording (`.jsonl`) and plays it on this page. Nothing else closes, and the camera stays where it is. After a sim run, its menu has **Open a file…** and **Last sim run**. | Playing |
 | **Hub logs…** | Lists the hub's data logs over a USB cable, newest first, with a match's AUTO and TELEOP files as one row, and plays the one you open on this page (see [USB: device files](logs-replay.md#usb-device-files)). | |
 
 The chips go by what answered, not by the address, so a robot over USB reads as the robot. While Kinetic is connected to a simulator, **Robot** reads **Using the simulator**, and clicking it switches to the robot.
+
+While the robot is not responding, or after the connection is lost, the header says how old the values are, such as **Last values, 0:20 ago**. The robot stays where it was last seen, and the legend leaves out the error.
 
 In competition mode, **Robot** and **Sim** read **Competition mode** and are off.
 

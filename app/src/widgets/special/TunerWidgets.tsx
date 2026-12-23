@@ -14,6 +14,7 @@ import { getSeries, latestTime } from '../../robot/history';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useNotResponding } from '../../robot/reach';
+import { useOldSince } from '../../robot/selectors';
 import { notify } from '../../components/toast';
 import { askConfirm } from '../../components/Modal';
 import { findGains, gainScore, roleTopicFor, shooterGroup, topicGroup, useRoleGroups, type RoleTopicResult, type TopicMap } from '../../robot/discover';
@@ -678,15 +679,16 @@ function MoreStats({ stats: s }: { stats: StepStats | null }) {
 export function TunerLive({ mode, config }: { mode: 'flywheel' | 'pid'; config: TunerConfig }) {
   // One throttled subscription (the widget's update period) for the three fast topics.
   const [atSpeed, spRaw, measRaw] = useTopicValues([config.atSpeedTopic || undefined, config.setpointTopic || undefined, config.measTopic || undefined]);
+  const old = useOldSince([config.setpointTopic, config.measTopic]) != null;
   const sp = spRaw as number | undefined;
   const meas = measRaw as number | undefined;
-  const atSpeedKnown = atSpeed !== undefined;
+  const atSpeedKnown = atSpeed !== undefined && !old;
   const isAt = atSpeed === true || atSpeed === 1;
   const err = typeof sp === 'number' && typeof meas === 'number' ? meas - sp : undefined;
   const d = mode === 'flywheel' ? 0 : 2;
   const off = mode === 'flywheel' && isOffSpeed(sp);
   return (
-    <div className="sp-strip" aria-label="Live values">
+    <div className={`sp-strip ${old ? 'is-old' : ''}`} aria-label={old ? 'Last values' : 'Live values'}>
       <span className="kv1">
         {mode === 'flywheel' ? 'Target' : 'Setpoint'} <b>{fx(typeof sp === 'number' ? sp : undefined, d)}</b>
       </span>

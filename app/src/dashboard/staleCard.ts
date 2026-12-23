@@ -1,19 +1,19 @@
 // Which cards show a value from a connection that is gone, and since when (WidgetFrame marks them: "Last value, 0:20
 // ago").  One rule for every widget: a card is old when nothing it shows arrived since the link was lost, and live again
 // with the first of its values after a reconnect.  A card with no value has its own empty state and is never old.
-import { ANY_VALUES, LOGS, TELEMETRY, TUNABLES, type Contact } from '../robot/contact';
+import { ANY_VALUES, LOGS, OPMODE, TELEMETRY, TUNABLES, type Contact } from '../robot/contact';
 
 /**
  * Cards that never show an old robot value: the inputs say "Waiting for the robot" while it is not connected, and these
- * others show their own state (the OpMode, the match clock, the connection, a camera stream).
+ * others show their own state (the OpMode, the connection, a camera stream).
  */
 const NEVER_OLD: ReadonlySet<string> = new Set([
   'number-slider', 'number-input', 'toggle-switch', 'toggle-button', 'text-input', 'chooser', 'split-chooser', 'button', 'action-button', 'tunable',
-  'chooserGroup', 'driveMode', 'input-group', 'match-timer', 'opmode-control', 'robot-status', 'camera',
+  'chooserGroup', 'driveMode', 'input-group', 'opmode-control', 'robot-status', 'camera',
 ]);
 
 /** Cards that show something other than topics. */
-const OTHER_SOURCE: Readonly<Record<string, string>> = { telemetry: TELEMETRY, log: LOGS, alerts: LOGS, tunableList: TUNABLES, shotTable: TUNABLES };
+const OTHER_SOURCE: Readonly<Record<string, string>> = { telemetry: TELEMETRY, log: LOGS, alerts: LOGS, tunableList: TUNABLES, shotTable: TUNABLES, 'match-timer': OPMODE };
 
 /** Cards whose colors are data (a robot value, or the only way to tell lines apart): they keep them when old. */
 const COLOR_IS_DATA: ReadonlySet<string> = new Set([

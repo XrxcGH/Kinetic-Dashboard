@@ -9,7 +9,8 @@
 // for makes, a cross for misses, and "made/shots" per square (pages/shooter/ShotAnalytics.tsx), with a key under the field.
 import { useCallback, useMemo, useState } from 'react';
 import { useRobot } from '../robot/store';
-import { useRobotLive } from '../robot/selectors';
+import { ANY_VALUES, TELEMETRY } from '../robot/contact';
+import { useOldSince, useRobotLive } from '../robot/selectors';
 import { FieldView } from '../widgets/special/FieldWidget';
 import { displayFrameOf, FIELD_DEFAULTS, fieldSizeOf, fieldViewMode, resolveFieldConfig, topicFrameOf, type FieldConfig } from '../widgets/special/fieldConfig';
 import { useFieldSheetExport } from '../widgets/special/fieldExport';
@@ -30,6 +31,7 @@ import { useTopicNamesOfKind } from '../robot/discover';
 import { mainPoseTopic } from '../robot/poseRank';
 import { useFieldAppDefaults } from '../lib/appSettings';
 import { clearStartPoses, clearTrails, getStartPose, markStartPose } from '../robot/poseTrail';
+import { LastValues } from '../components/LastValues';
 import { HeadButton, Icon, InlineState, PanelCard, Stat } from '../components/panelKit';
 import { useInterval } from '../lib/hooks';
 import { navigate, openDoc } from '../lib/nav';
@@ -113,7 +115,8 @@ function PoseCheck({ field }: { field: FieldConfig }) {
   const start = main ? getStartPose(main) : undefined;
   const d = pose && start ? Math.hypot(pose[0] - start.x, pose[1] - start.y) : undefined;
   const dh = pose && start ? wrapDeg(deg((pose[2] ?? 0) - start.h)) : undefined;
-  const verdict = d == null ? null : d <= 2 ? 'ok' : d <= 4 ? 'warn' : 'err';
+  const old = useOldSince(main ? [main] : []) != null;
+  const verdict = d == null || old ? null : d <= 2 ? 'ok' : d <= 4 ? 'warn' : 'err';
   if (!main && !live) return <InlineState kind="offline" what="its pose" title="Waiting for the robot" hint="Connect to the robot, or replay a recording, to see its pose." />;
   if (!main)
     return opModeSeen ? (
@@ -129,7 +132,7 @@ function PoseCheck({ field }: { field: FieldConfig }) {
       <span className="mono muted sp-ellipsis" style={{ fontSize: 12 }} title={`${main}, shown in the ${frameLabel(frame)} frame`}>
         {main}
       </span>
-      <div className="sp-stats sp-pose">
+      <div className={`sp-stats sp-pose ${old ? 'is-old' : ''}`}>
         <Stat label="X (in)" big>
           {fx(at?.[0])}
         </Stat>
@@ -140,17 +143,19 @@ function PoseCheck({ field }: { field: FieldConfig }) {
           {at ? `${wrapDeg(deg(at[2] ?? 0)).toFixed(1)}°` : '—'}
         </Stat>
       </div>
-      <div className="sp-strip" style={{ gap: '6px 12px' }} aria-live="polite">
+      <div className={`sp-strip ${old ? 'is-old' : ''}`} style={{ gap: '6px 12px' }} aria-live="polite">
         <span className="label">From start</span>
         {d != null ? (
           <>
-            <span className={`num-big ${verdict === 'ok' ? 'text-go' : verdict === 'warn' ? 'text-warn' : 'text-stop'}`} style={{ fontSize: 22, lineHeight: 1.2 }}>
+            <span className={`num-big ${verdict === 'ok' ? 'text-go' : verdict === 'warn' ? 'text-warn' : verdict === 'err' ? 'text-stop' : ''}`} style={{ fontSize: 22, lineHeight: 1.2 }}>
               {d.toFixed(1)} in
             </span>
             <span className="mono">{dh!.toFixed(1)}°</span>
-            <span className={`badge ${verdict === 'ok' ? 'ok' : verdict === 'warn' ? 'warn' : 'err'}`}>
-              {verdict === 'ok' ? '✓ Within 2 in' : verdict === 'warn' ? '▲ 2 to 4 in off' : '✕ More than 4 in'}
-            </span>
+            {verdict && (
+              <span className={`badge ${verdict}`}>
+                {verdict === 'ok' ? '✓ Within 2 in' : verdict === 'warn' ? '▲ 2 to 4 in off' : '✕ More than 4 in'}
+              </span>
+            )}
           </>
         ) : (
           <span className="hint">The start pose is taken when an OpMode starts, or when you press Mark start.</span>
@@ -181,6 +186,7 @@ function classify(text: string): '' | 'ok' | 'err' | 'warn' {
 function TelemetryLines() {
   const items = useRobot((s) => s.telemetry?.items);
   const live = useRobotLive();
+  const old = useOldSince([TELEMETRY]) != null;
   if (!items || items.length === 0)
     return live ? (
       <InlineState kind="empty" icon="telemetry" title="No telemetry yet" hint="Lines from the running OpMode show up here." />
@@ -188,7 +194,7 @@ function TelemetryLines() {
       <InlineState kind="offline" what="its telemetry" title="Waiting for the robot" hint="Connect to the robot, or replay a recording, to see its telemetry." />
     );
   return (
-    <div className="sp-tele" role="log" aria-label="Telemetry lines">
+    <div className={`sp-tele ${old ? 'is-old' : ''}`} role="log" aria-label="Telemetry lines">
       {items.map((it, i) => {
         const text = it.k ? `${it.k}: ${it.v}` : it.v;
         const c = classify(text);
@@ -229,6 +235,7 @@ const VIEWS: { id: ViewSide; label: string; title: string; rotation: FieldConfig
 ];
 
 export default function AutosPage() {
+  const oldAt = useOldSince([ANY_VALUES]);
   const { autoS } = useSeasonTiming();
   // Like a dashboard Field card: the field turns to the match-wide alliance's side until a view is chosen here.
   const [stored, setStored] = useFieldOverrides();
@@ -248,6 +255,7 @@ export default function AutosPage() {
     <div className="sp-page" style={{ height: '100%' }}>
       <div className="page-header" style={{ marginBottom: 0 }}>
         <h1>Autos &amp; Field</h1>
+        <LastValues since={oldAt} />
         <span className="page-sub">Pick a route, run the auto, and watch the robot on the field.</span>
         <div className="toolbar">
           <button type="button" className="btn small ghost" onClick={() => void openDoc('autos-field.md', 'how-autos-fit-together')}>

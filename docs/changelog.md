@@ -21,6 +21,13 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Drive** card: a new **Drive type** setting. With **Tank or swerve** it shows each wheel's value, without rollers, a direction, or a check. On **Automatic**, the card says that it reads four wheels as a mecanum drive. It no longer says that all wheels agree while the robot mixes motions, and it names the whole motion.
 - **Drive** and **Wheel vectors** cards: a tank robot with two motors named like `left_drive` and `right_drive` gets its left and right sides, also without `Kinetic.drive`. The **Drive** card asked for four motors.
 - **Tunables**: when Kinetic connects again after you changed a live gain, **Live gains from robot code** says when it took the **Started at** values again. The changed gain silently lost its **Modified** mark.
+- **Old values**: while the robot is not responding, or after the connection is lost, **Hardware**, **Autos & Field**, **3D Field**, **Shooter & Vision**, and the **Drive Station** telemetry say **Last values, 0:20 ago** and gray them. They looked live.
+- **Battery** and hub voltages: a reading that is no longer live reads **Not live**, never **Good**. A warning stays.
+- **Match timer**: it holds the time of the last contact when the robot stops responding or the connection drops. It counted on, then jumped to the full period.
+- **Field** card and **Autos & Field**: a robot whose pose is no longer live is a gray outline, without its tag fix or its error.
+- **3D Field**: the **Robot** and **Sim** chips say **Not responding** when the robot goes silent. They stayed on **Connected**.
+- **Season rules**: when no pack covers today's date, **Settings** and **Practice Match** say so and name the rules Kinetic uses.
+- **Browser version**: opened from another computer or a tablet, it says that the robot accepts it only at `http://localhost`. It told you to check the simulator.
 
 ## 1.9.17
 

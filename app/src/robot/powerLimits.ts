@@ -62,7 +62,7 @@ const LEVEL_RANK: Record<BatteryLevel, number> = { low: 0, warn: 1, good: 2 };
  * the resting limits do not apply) a battery that was good at rest shows 'load' (neutral), one that was getting low or
  * low keeps that word, and any battery shows 'brownout' at or below BROWNOUT_V.
  */
-export type BatteryStatus = BatteryLevel | 'load' | 'brownout';
+export type BatteryStatus = BatteryLevel | 'load' | 'brownout' | 'old';
 
 /** One wording for every battery badge, card, and check: icon, word, and badge tone. */
 export const BATTERY_TEXT: Readonly<Record<BatteryStatus, { icon: string; word: string; tone: 'ok' | 'warn' | 'err' | 'off' }>> = {
@@ -71,7 +71,13 @@ export const BATTERY_TEXT: Readonly<Record<BatteryStatus, { icon: string; word: 
   low: { icon: '✕', word: 'Low: charge it', tone: 'err' },
   load: { icon: '•', word: 'Under load', tone: 'off' },
   brownout: { icon: '✕', word: 'Possible brownout', tone: 'err' },
+  old: { icon: '•', word: 'Not live', tone: 'off' },
 };
+
+/** The status of a reading the robot no longer confirms: a warning stays, and anything else is only not live. */
+export function oldBatteryStatus(status: BatteryStatus): BatteryStatus {
+  return status === 'good' || status === 'load' ? 'old' : status;
+}
 
 /**
  * The badge status from the last level at rest (null: no reading at rest yet).  While an OpMode runs, 'brownout' at or

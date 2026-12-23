@@ -117,7 +117,7 @@ function connectSim(auto: boolean): void {
 // ------------------------------------------------------------------------------------------------ the bar
 
 export function SourceBar() {
-  const link = useRobot(useShallow((s) => ({ status: s.status, source: s.source, host: s.host, lastError: s.lastError, sim: s.hello ? !!s.hello.robot.sim : undefined })));
+  const link = useRobot(useShallow((s) => ({ status: s.status, source: s.source, host: s.host, lastError: s.lastError, notResponding: s.notResponding, sim: s.hello ? !!s.hello.robot.sim : undefined })));
   const competition = useRobot((s) => s.competitionLocal);
   const replaying = link.source === 'replay';
   const replayName = useRobot((s) => s.replay?.name ?? '');
@@ -133,6 +133,7 @@ export function SourceBar() {
 
   const robot: ChipState = competition ? { tone: 'off', word: 'Competition mode' } : robotChip(link);
   const sim: ChipState = competition ? { tone: 'off', word: 'Competition mode' } : simChip(link, isElectron ? found : null);
+  const here = (c: ChipState) => c.tone === 'on' || c.tone === 'quiet';
   const robotHost = robotAddress(link.host, (peekAppSetting<unknown[]>('recentHosts') ?? []) as unknown[], ROBOT_HOSTS[0].addr);
   const lastLog = shownRun?.state === 'exited' ? shownRun.lastLog : null;
 
@@ -169,17 +170,17 @@ export function SourceBar() {
         name="Robot"
         state={robot}
         disabled={competition}
-        current={robot.tone === 'on'}
+        current={here(robot)}
         title={competition ? 'Competition mode keeps Kinetic off the robot' : usingSim(link) ? `Switch from the simulator to the robot at ${robotHost}` : `Connect to the robot at ${robotHost}`}
-        onClick={() => robot.tone !== 'on' && useRobot.getState().connect(robotHost)}
+        onClick={() => !here(robot) && useRobot.getState().connect(robotHost)}
       />
       <Chip
         name="Sim"
         state={sim}
         disabled={competition}
-        current={sim.tone === 'on'}
+        current={here(sim)}
         title={competition ? 'Competition mode keeps Kinetic off the robot' : sim.tone === 'found' ? 'A simulator is running on this laptop: connect to it' : 'Connect to the simulator on this laptop'}
-        onClick={() => sim.tone !== 'on' && connectSim(false)}
+        onClick={() => !here(sim) && connectSim(false)}
       />
       <Chip
         name="Log…"

@@ -5,8 +5,11 @@
 // G47: the header row holds the sources (Robot, Sim, Log…, Hub logs…) and Run sim (field3d/SourceBar.tsx); the page
 // also takes a dropped .wpilog or .jsonl, the view keys 1 to 6, and shows the wrong-season line (SourceExtras).
 import { lazy, Suspense, useRef, useState } from 'react';
+import { LastValues } from '../components/LastValues';
 import { Modal } from '../components/Modal';
 import { CAMERA_KEY_ROWS, VIEW_PRESET_KEYS } from '../field/3d/views';
+import { ANY_VALUES } from '../robot/contact';
+import { useOldSince } from '../robot/selectors';
 import { SourceBar, SourceExtras } from './field3d/SourceBar';
 import '../components/panelKit.css';
 import './field3d/field3d.css';
@@ -24,11 +27,13 @@ const PAGE_KEY_ROWS: readonly { keys: string; what: string }[] = [
 
 export default function Field3dPage() {
   const [help, setHelp] = useState(false);
+  const oldAt = useOldSince([ANY_VALUES]);
   const pageRef = useRef<HTMLDivElement>(null);
   return (
     <div className="sp-page f3-page" ref={pageRef}>
       <div className="page-header" style={{ marginBottom: 0 }}>
         <h1>3D Field</h1>
+        <LastValues since={oldAt} />
         <span className="page-sub">See the robot, its routes, and the field in 3D, live or from a recording.</span>
         <div className="toolbar">
           <SourceBar />
