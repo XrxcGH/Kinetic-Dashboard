@@ -148,6 +148,18 @@ test('the hardware check names each problem in words, and the first one blocks a
   assert.equal(hardwareCheck(tf, null).find((c) => c.label === 'Localizer factory').status, 'ok');
 });
 
+test('a tank drive with one motor on each side needs no back motors, and never one back motor alone', () => {
+  const two = [{ name: 'frontLeft', type: 'DcMotor', className: '' }, { name: 'frontRight', type: 'DcMotor', className: '' }, { name: 'imu', type: 'IMU', className: '' }];
+  const s = fillNames(blankSetup('tank', 'driveEncoders', true), two);
+  const checks = hardwareCheck(s, two);
+  assert.deepEqual(checks.map((c) => [c.label, c.status]), [['Left, front motor', 'ok'], ['Right, front motor', 'ok'], ['IMU', 'ok']]);
+  assert.equal(setupProblem(checks), null);
+  assert.deepEqual(baseParams(s).motors, { left: [{ name: 'frontLeft', direction: 'FORWARD' }], right: [{ name: 'frontRight', direction: 'FORWARD' }] });
+  const lone = { ...s, motors: { ...s.motors, bl: { name: 'backLeft', direction: 'FORWARD' } } };
+  assert.equal(hardwareCheck(lone, null).find((c) => c.label === 'Right, back motor').status, 'empty');
+  assert.equal(hardwareCheck({ ...s, drive: 'mecanum' }, two).filter((c) => c.status === 'empty').length, 2, 'mecanum needs all four');
+});
+
 test('the IMU orientation needs two different axes', () => {
   assert.equal(imuOrientationProblem('UP', 'FORWARD'), null);
   assert.equal(imuOrientationProblem('LEFT', 'UP'), null);

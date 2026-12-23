@@ -22,7 +22,7 @@ import { kineticFollower, resolveTargets, targetsFor, type DriveTarget, type Pro
 import type { AnalyzeContext } from './analysisTypes';
 import { getProjectValue, isProjectJson, parseCurrent, previewValue, targetEdit, targetKey } from './applyModel';
 import { useDrivePage, type DrivePageState, type ProjectRead } from './pageStore';
-import { blankSetup, fillNames, massKgFromProject, profileTargets, resolveLocalizer, templateLocalizerKind, withTemplateNames, type DriveSetup } from './setupModel';
+import { blankSetup, fillNames, massKgFromProject, profileTargets, resolveLocalizer, templateLocalizerKind, withoutUnusedBackMotors, withTemplateNames, type DriveSetup } from './setupModel';
 
 /** Kinetic's FTC motor catalog (the drive motor's catalog values for the cross-check and derived ticks). */
 const MOTORS = parseMotorCatalog(catalogJson).motors;
@@ -121,7 +121,7 @@ export function initialSetup(read: ProjectRead | null, devices: readonly DeviceI
   const s = blankSetup(d?.drive ?? 'mecanum', localizer, usesImu);
   s.pedro2Mode = d?.pedro2Mode ?? null;
   s.massKg = massKgFromProject(read?.projectJson);
-  return fillNames(withTemplateNames(s, template), devices);
+  return withoutUnusedBackMotors(fillNames(withTemplateNames(s, template), devices), devices);
 }
 
 // ------------------------------------------------------------------------------------------------ targets

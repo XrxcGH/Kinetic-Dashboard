@@ -283,9 +283,10 @@ function kineticOrder(ctx: OrderContext): OrderStep[] {
       : [
           s('PUSH_FORWARD', ['directions'], ['inPerTick']),
           ...(ctx.drive === 'tank' ? [] : [s('PUSH_LATERAL', ['directions'], ['lateralInPerTick'])]),
-          s('SPIN_OFFSETS', ['directions'], ['podOffsets']),
+          // Drive encoders have no pods, so there are no offsets to find.
+          ...(loc === 'driveEncoders' ? [] : [s('SPIN_OFFSETS', ['directions'], ['podOffsets'])]),
         ];
-  const located: ResultKey[] = loc === 'otos' ? ['otos'] : ['inPerTick', 'podOffsets'];
+  const located: ResultKey[] = loc === 'otos' ? ['otos'] : loc === 'driveEncoders' ? ['inPerTick'] : ['inPerTick', 'podOffsets'];
   return [
     ...imu,
     s('DIRECTIONS', ctx.usesImu ? ['imu'] : [], ['directions']),
