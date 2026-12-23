@@ -1,7 +1,7 @@
 /* Robot status (.rstat) and Readouts (.rdout) cards: DEFAULT-TABS-SPEC §6.4 and §6.8.
    Colors are theme tokens only (Ink and Paper, any team color).  Status is never color alone: every tone has a glyph or a
-   word beside it.  Robot status names (the connection, the OpMode, the status line) truncate with a tooltip; the
-   Dashboard data count, every Readouts value, and every Readouts label wrap instead; the next step is clamped to two
+   word beside it.  Robot status names truncate with a tooltip (the OpMode on one line, the connection and the status line
+   on two); the Dashboard data count, every Readouts value, and every Readouts label wrap instead; the next step is clamped to two
    lines only at 4×3 and 5×3, where its words open to the full text; rows scroll inside the card; nothing clips. */
 
 /* ---------------------------------------------------------------------------------- tones (scoped to these cards) */
@@ -35,6 +35,19 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* With a two-line name the rows can be taller than their box: the bottom edge fades until the last row shows.  A box
+     that does not scroll has no scroll timeline, so it has no fade. */
+  animation: rstat-more linear both;
+  animation-timeline: scroll(self);
+}
+@keyframes rstat-more {
+  0%,
+  95% {
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent);
+  }
+  100% {
+    mask-image: none;
+  }
 }
 /* Six 21 px rows and a two-line next step fit a 4×4 card without scrolling.  At 22 px the rows box came out 2 to 4 px
    short of its rows (66 px of rows in 64 at 1366×768, 132 in 128 at 1600×900), so it scrolled; the step keeps its 8 px
@@ -85,6 +98,15 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* The connection and the robot's status line wrap onto a second line before they end in an ellipsis. */
+.rstat-text.rstat-text-two {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .rstat-op {
   display: flex;

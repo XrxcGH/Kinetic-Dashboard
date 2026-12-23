@@ -14,8 +14,11 @@ import type { BindId } from './roleBind.ts';
  */
 export const KINETIC_LOOP_SHIPPED = true;
 
-/** Cards that list what the robot sends (no role binds), keyed for their help; megaTag is the Vision page's MegaTag card. */
-export type CardHelpId = 'robotButtons' | 'commands' | 'setpoints' | 'autoChoices' | 'camera' | 'drive' | 'driveMode' | 'tunables' | 'megaTag';
+/**
+ * Cards that list what the robot sends (no role binds), keyed for their help; megaTag is the Vision page's MegaTag card,
+ * and pinnedTopic is any card that names its topic itself (the words are the same for every topic).
+ */
+export type CardHelpId = 'pinnedTopic' | 'robotButtons' | 'commands' | 'setpoints' | 'autoChoices' | 'camera' | 'drive' | 'driveMode' | 'tunables' | 'megaTag';
 export type HelpId = BindId | CardHelpId;
 
 export interface SlotHelpEntry {
@@ -243,6 +246,17 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
     snippet: '@KineticTunable(min = 0, max = 1)\npublic static double ARM_KP = 0.02;',
     imports: ['import com.kinetic.KineticTunable;'],
     doc: { page: 'tuning.md', anchor: 'tunables-page' },
+  },
+  pinnedTopic: {
+    id: 'pinnedTopic',
+    label: "this card's topic",
+    notFound: 'No data for this card',
+    hint: 'Send it under this name, or choose another topic for the card.',
+    why: 'This card shows one topic by its exact name, and the robot sends no topic with that name.',
+    snippet: 'Kinetic.topic("Arm/Angle").put(angle);',
+    imports: [KINETIC_IMPORT],
+    note: 'Use the name the card shows in place of Arm/Angle.',
+    doc: { page: 'robot-api.md', anchor: 'send-values' },
   },
   megaTag: {
     id: 'megaTag',

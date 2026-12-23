@@ -13,7 +13,7 @@ import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, u
 import { fx, num } from '../../lib/num';
 import { usePersistentConfig } from '../../lib/storage';
 import { Icon, Stat } from '../../components/panelKit';
-import { shortName, WidgetState } from '../basic/common';
+import { missingTitle, useOpModeSeen, WidgetState } from '../basic/common';
 import { useShooterTopic } from '../../tuning/shooterTopics';
 import { MechanismRow } from './TunerWidgets';
 import '../../components/panelKit.css';
@@ -102,6 +102,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
   const distanceMissing = useRobot(
     (s) => config.useLiveDistance && !!config.distanceTopic && s.topicsListed && s.source === 'live' && !(config.distanceTopic in s.topics) && s.values[config.distanceTopic] === undefined,
   );
+  const opModeSeen = useOpModeSeen();
   const [model, setModel] = usePersistentConfig<ShooterModel>(MODEL_KEY, MODEL_DEFAULTS);
   const [liveDRaw, liveTargetRaw] = useTopicValues([
     config.useLiveDistance ? config.distanceTopic : undefined,
@@ -302,10 +303,11 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
         </div>
         {distanceMissing && (
           <WidgetState
-            kind="missing"
+            kind={opModeSeen ? 'missing' : 'waiting'}
+            className="ws-absent"
             compact
-            title={`${shortName(config.distanceTopic)} isn't published: using ${config.distanceIn} in`}
-            hint={`The robot has no topic named ${config.distanceTopic}, so the estimate uses the typed distance. Pick your range topic in the settings.`}
+            title={opModeSeen ? `${missingTitle(config.distanceTopic, true, 'goal distance')}: using ${config.distanceIn} in` : `Using ${config.distanceIn} in until an OpMode runs`}
+            hint={`The robot does not send "${config.distanceTopic}", so the estimate uses the typed distance. Choose your goal distance topic in the settings.`}
           />
         )}
         <div style={{ display: 'flex', flexDirection: wide ? 'row' : 'column', gap: 12, flex: 1, minHeight: 0 }}>

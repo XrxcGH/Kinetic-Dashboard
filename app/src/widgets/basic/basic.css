@@ -144,6 +144,11 @@
   --ws-ink: var(--warn);
   --ws-soft: var(--warn-soft);
 }
+/* A topic the robot does not send before any OpMode has run (common.tsx MissingState): nothing is wrong yet. */
+.ws-waiting.ws-absent {
+  --ws-ink: var(--muted);
+  --ws-soft: var(--panel-2);
+}
 .ws-clear {
   --ws-ink: var(--go);
   --ws-soft: var(--go-soft);
@@ -475,6 +480,17 @@
 .ws.ws-compact .btn.ws-act {
   display: none;
 }
+/* a missing topic's row says the whole sentence: it wraps instead of ending in an ellipsis, and keeps its height */
+.ws.ws-compact.ws-absent {
+  flex: none;
+}
+.ws.ws-compact.ws-absent .ws-in {
+  justify-content: flex-start;
+}
+.ws.ws-compact.ws-absent .ws-title {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 /* compact with no room for words (the caller decides): the tile alone; the title stays read out and in the tooltip */
 .ws.ws-compact.ws-tile-only .ws-title {
   position: absolute;
@@ -665,6 +681,12 @@
 .bw-bool.off {
   background: var(--stop-btn);
   color: var(--on-stop);
+}
+/* A mechanism whose target speed is 0: neutral, with its word. */
+.bw-bool.idle {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--text-2);
 }
 .bw-bool.tall {
   flex-direction: column;
