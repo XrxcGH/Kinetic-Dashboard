@@ -3,12 +3,14 @@
 // Run through the memory guard (tools/lanes/memguard.ps1).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { JSDOM } from 'jsdom';
 import { bundle } from './fix19/bundle.mjs';
 
 let M;
 let cleanup;
 before(async () => {
-  const b = await bundle('help-search', ["export { searchDocs, searchWords } from './src/pages/docs/search.ts';"]);
+  const b = await bundle('help-search', ["export { searchDocs, searchWords } from './src/pages/docs/search.ts'; export { docTitle, renderMarkdown, setDomWindow } from './src/pages/docs/markdown.ts';"]);
   M = b.mod;
   cleanup = b.cleanup;
 });
@@ -41,7 +43,8 @@ test('title matches first, then headings, then the phrase, then the words; ties 
 });
 
 test('punctuation and quote style do not matter', () => {
-  assert.deepEqual(M.searchWords('Why won’t it connect?'), ['why', "won't", 'it', 'connect']);
+  assert.deepEqual(M.searchWords('Why won’t it connect?'), ['not', 'connect']);
+  assert.deepEqual(M.searchWords('how to'), ['how', 'to'], 'small words count when there is nothing else');
   assert.deepEqual(titles([doc('Fix', 'It won’t connect.')], "won't connect?"), ['Fix']);
   assert.deepEqual(M.searchWords('+'), ['+']);
 });
@@ -51,4 +54,65 @@ test('"wifi" finds "Wi-Fi", and a table\'s marks stay out of the preview', () =>
   assert.deepEqual(titles(list, 'wifi robot'), ['Net']);
   assert.deepEqual(titles(list, 'wi-fi'), ['Net']);
   assert.doesNotMatch(M.searchDocs(list, 'radio')[0].snip, /-{2}|\|/);
+});
+
+test('words match from their start, and other endings of a word count', () => {
+  const list = [doc('Camera', 'The Limelight picks a tag.'), doc('Hub', 'A red light on the hub. Set kS first. It connects.')];
+  assert.deepEqual(titles(list, 'light'), ['Hub']);
+  assert.deepEqual(titles(list, 'ks'), ['Hub']);
+  assert.deepEqual(titles(list, 'connecting'), ['Hub']);
+});
+
+test('a hit names the section to open, also for a match in the text', () => {
+  const list = [
+    doc('Guide', 'Intro words.\n\n## Set `it` up\n\n```\n## not a heading\n```\n\n## Try it\n\nPress the lever.\n\n## Try it\n\nPress the pedal.'),
+  ];
+  const hash = (q) => M.searchDocs(list, q)[0].hash;
+  assert.equal(hash('set up'), 'set-it-up');
+  assert.equal(hash('lever'), 'try-it');
+  assert.equal(hash('pedal'), 'try-it-1', 'the second section with that name');
+  assert.equal(hash('intro'), undefined, 'before the first section: the top');
+  assert.equal(hash('guide'), undefined);
+});
+
+// ---------------------------------------------------------------- the real guides
+
+const DOCS = new URL('../../docs/', import.meta.url);
+const guides = () =>
+  fs
+    .readdirSync(DOCS)
+    .filter((f) => f.endsWith('.md'))
+    .map((f) => {
+      const text = fs.readFileSync(new URL(f, DOCS), 'utf8');
+      return { path: `C:/docs/${f}`, title: M.docTitle(text, f), group: 'app', text };
+    });
+
+test('plain questions about a problem find Troubleshooting first', () => {
+  const list = guides();
+  const questions = [
+    "robot won't connect", 'robot wont connect', "won't connect", 'cant connect', 'cannot connect', 'not connecting', 'why does my robot not connect',
+    'robot not responding', 'deploy failed', 'build failed', 'gamepad not working', 'firewall',
+  ];
+  for (const q of questions) assert.equal(titles(list, q)[0], 'Troubleshooting', q);
+  const hit = M.searchDocs(list, "robot won't connect")[0];
+  assert.equal(hit.hash, 'kinetic-does-not-connect');
+  assert.equal(hit.snip, 'Kinetic does not connect');
+  for (const q of ['motor backwards', 'rookie', 'migrate']) assert.ok(titles(list, q).length > 0, q);
+  assert.equal(titles(list, 'try without a robot')[0], 'Getting started');
+  assert.equal(M.searchDocs(list, 'try without a robot')[0].hash, '5-try-it-without-a-robot');
+});
+
+test('no preview shows HTML or a link address, and every section a hit names is in the page', () => {
+  const list = guides();
+  M.setDomWindow(new JSDOM('').window);
+  try {
+    const ids = new Map(list.map((d) => [d.path, new Set(M.renderMarkdown(d.text, d.path).headings.map((h) => h.id))]));
+    for (const q of ['wifi', 'kinetic', 'connect', 'battery', 'robot', 'csv', 'test day', 'kS kV', 'tunables', 'camera', 'season', 'usb'])
+      for (const { doc: d, snip, hash } of M.searchDocs(list, q)) {
+        assert.doesNotMatch(snip ?? '', /<(img|p|a|br|sub)\b|\.md#/, `${q}: ${d.title}`);
+        if (hash) assert.ok(ids.get(d.path).has(hash), `${q}: ${d.title}#${hash}`);
+      }
+  } finally {
+    M.setDomWindow(null);
+  }
 });

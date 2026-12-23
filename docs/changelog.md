@@ -10,6 +10,8 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Switching robots**: when a robot with another name answers at the same address, the values, telemetry, and battery of the first one are cleared. A short reconnect to the same robot keeps them.
 - **Open in AdvantageScope**: closing one Kinetic no longer deletes the temporary files of another Kinetic that uses a different data folder.
 - Starting Kinetic while an open Kinetic is frozen says **Kinetic is open but not responding** and what to do. Nothing visible happened before.
+- **Help**: search understands questions such as "robot won't connect", "not connecting", and "deploy failed", and lists **Troubleshooting** first for them. A word is found from its start, so "light" no longer finds "Limelight". A result opens the guide at the section it names, and its preview shows no HTML.
+- **Getting started**: the command that runs the simulator from the source code is there for a Mac and Linux too.
 
 ## 1.9.17
 
