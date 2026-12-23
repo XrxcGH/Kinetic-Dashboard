@@ -270,7 +270,7 @@ test('promoting a ready bin writes its row the way Record row does, and the robo
   assert.equal(res.index, ready.row, 'the row the bin said it replaces');
   assert.deepEqual(res.rows, [ROWS[0], { d: 36.5, v: 1140 }, ROWS[2]]);
   const src = read('src/widgets/special/ShotTableWidget.tsx');
-  assert.match(src, /const res = recordRow\(st\.sorted, b\.d, b\.v, st\.config\.replaceWithin\);\n\s*st\.setRows\(res\.rows, res\.index\);/);
+  assert.match(src, /const res = recordRow\(st\.sorted, b\.d, b\.v, st\.config\.replaceWithin, st\.scale\.digits\);\n\s*st\.setRows\(res\.rows, res\.index\);/);
   assert.match(src, /useShotMeta\.getState\(\)\.tagRows\(st\.id, \[\{ d: res\.rows\[res\.index\]\.d, batteryV: b\.batteryV \}\]\);/);
   assert.match(src, /if \(b\.status !== 'ready' \|\| b\.d === null \|\| b\.v === null\) return;/, 'only a ready bin is promoted');
   // the promoted table interpolates exactly like before: the clamped straight line through the rows

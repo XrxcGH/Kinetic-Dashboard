@@ -81,11 +81,11 @@ export function readField(c: ResolvedFieldConfig, topics: LiveTopics, frame: Fra
     pairError = estimateErrorText(err);
     error = `Error ${err.d.toFixed(1)} in`; // how far the pose is off goes before a follower's error; Details has the heading
   }
-  // up to two fused poses, with their distance to the main robot
+  // up to two fused poses, with their distance to the main robot while both are live
   const mp = mainName ? fusedMarker(st.values[mainName], topicFrameOf(st.topics[mainName], c.frame), S) : null;
   const fused = topics.fusedTopics;
   for (const name of fused.slice(0, 2)) {
-    const row = fusedReadoutRow(fusedLabel(name, fused.length), fusedMarker(st.values[name], topicFrameOf(st.topics[name], c.frame), S), disp, S, mp && mainName ? { label: poseLabel(mainName), pose: mp } : null);
+    const row = fusedReadoutRow(fusedLabel(name, fused.length), fusedMarker(st.values[name], topicFrameOf(st.topics[name], c.frame), S), disp, S, mp && mainName && !old && oldSince([name]) == null ? { label: poseLabel(mainName), pose: mp } : null);
     if (row) rows.push(row);
   }
   full.push(...rows);

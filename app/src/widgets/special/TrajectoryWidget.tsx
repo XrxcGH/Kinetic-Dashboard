@@ -16,6 +16,7 @@ import { usePersistentConfig } from '../../lib/storage';
 import { Icon, Stat } from '../../components/panelKit';
 import { missingTitle, useOpModeSeen, WidgetState } from '../basic/common';
 import { useShooterTopic } from '../../tuning/shooterTopics';
+import { DEFAULT_SPEED_UNITS, speedScale, unitsSent } from '../../tuning/speedUnits';
 import { MechanismRow } from './TunerWidgets';
 import '../../components/panelKit.css';
 
@@ -47,7 +48,7 @@ export const TRAJECTORY_DEFAULTS: TrajectoryConfig = {
 
 const MODEL_KEY = 'kinetic.trajectory.model';
 
-function ModelForm({ model, set }: { model: ShooterModel; set(p: Partial<ShooterModel>): void }) {
+function ModelForm({ model, ticks, set }: { model: ShooterModel; ticks: boolean; set(p: Partial<ShooterModel>): void }) {
   const n = (k: keyof ShooterModel, label: string, unit: string, step = 0.1, hint?: string) => (
     <>
       <label className="label" title={hint}>
@@ -64,7 +65,7 @@ function ModelForm({ model, set }: { model: ShooterModel; set(p: Partial<Shooter
   return (
     <div className="form-grid" style={{ gap: '8px 12px' }}>
       {n('wheelDiameterIn', 'Wheel diameter', 'in')}
-      {n('ticksPerRev', 'Ticks per rev', 'motor', 1, 'Encoder ticks per motor revolution (goBILDA 6000 rpm: 28)')}
+      {ticks && n('ticksPerRev', 'Ticks per rev', 'motor', 1, 'Encoder ticks per motor revolution (goBILDA 6000 rpm: 28)')}
       {n('gearRatio', 'Gear ratio', 'wheel/motor', 0.1, 'Wheel turns per motor turn (1 = direct drive)')}
       {n('efficiency', 'Efficiency', '0..1', 0.01, 'Ball exit speed divided by the wheel surface speed (slip). Calibrate from the table.')}
       {n('launchAngleDeg', 'Launch angle', '°', 0.5)}
@@ -104,7 +105,11 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     (s) => config.useLiveDistance && !!config.distanceTopic && s.topicsListed && s.source === 'live' && !(config.distanceTopic in s.topics) && s.values[config.distanceTopic] === undefined,
   );
   const opModeSeen = useOpModeSeen();
-  const [model, setModel] = usePersistentConfig<ShooterModel>(MODEL_KEY, MODEL_DEFAULTS);
+  const units = useRobot((s) => unitsSent(s.topics, [config.targetTopic]));
+  const scale = speedScale(units);
+  const [typedModel, setModel] = usePersistentConfig<ShooterModel>(MODEL_KEY, MODEL_DEFAULTS);
+  // Speeds in turns, radians, or degrees need no encoder ticks per turn.
+  const model = scale.perRev == null ? typedModel : { ...typedModel, ticksPerRev: scale.perRev };
   const [liveDRaw, liveTargetRaw] = useTopicValues([
     config.useLiveDistance ? config.distanceTopic : undefined,
     config.speedSource === 'target' ? config.targetTopic : undefined,
@@ -128,6 +133,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
   const effs = rows.map((r) => impliedEfficiency(model, r.d, r.v)).filter((x) => Number.isFinite(x) && x > 0);
   const meanEff = effs.length ? effs.reduce((a, b) => a + b, 0) / effs.length : NaN;
   const wide = box.width > 640;
+  const shortUnits = units === DEFAULT_SPEED_UNITS ? 't/s' : units;
 
   const stateRef = useRef({ model, d, v, vNeed, rows, showRows: config.showRows });
   stateRef.current = { model, d, v, vNeed, rows, showRows: config.showRows };
@@ -317,7 +323,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
             <details className="sp-details" open={wide}>
               <summary>Shooter model</summary>
               <div className="sp-details-body col" style={{ gap: 10 }}>
-                <ModelForm model={model} set={setModel} />
+                <ModelForm model={model} ticks={scale.perRev == null} set={setModel} />
                 <div className="row">
                   <button className="btn small" onClick={calibrate} disabled={!effs.length} title="Set the efficiency so the model matches the shot table rows on average">
                     <Icon name="target" size={14} /> Calibrate from table
@@ -364,8 +370,8 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
                 <span className="u">in</span>
               </Stat>
               <Stat label="Trying">
-                {fx(tryTps, 0)}
-                <span className="u">t/s</span>
+                {fx(tryTps, scale.digits)}
+                <span className="u">{shortUnits}</span>
               </Stat>
               <Stat label="Exit speed">
                 {fx(v / 12, 1)}
@@ -377,8 +383,8 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
               <Stat label="Needed" title={Number.isFinite(tpsNeed) ? 'Flywheel speed the model says puts the ball through the middle of the opening' : 'No speed puts the ball in from here at this launch angle'} valueClass={Number.isFinite(tpsNeed) ? 'text-go' : 'muted'}>
                 {Number.isFinite(tpsNeed) ? (
                   <>
-                    {tpsNeed.toFixed(0)}
-                    <span className="u">t/s</span>
+                    {tpsNeed.toFixed(scale.digits)}
+                    <span className="u">{shortUnits}</span>
                   </>
                 ) : (
                   <span style={{ whiteSpace: 'normal' }}>Not reachable</span>
@@ -409,6 +415,9 @@ function TrajectoryWidget({ config }: WidgetProps<TrajectoryConfig>) {
 
 export function TrajectorySettings({ config: raw, setConfig }: WidgetSettingsProps<TrajectoryConfig>) {
   const config = { ...TRAJECTORY_DEFAULTS, ...raw };
+  const distance = useShooterTopic(config.distanceTopic, TRAJECTORY_DEFAULTS.distanceTopic, 'range', config.group ?? '').name;
+  const target = useShooterTopic(config.targetTopic, TRAJECTORY_DEFAULTS.targetTopic, 'target', config.group ?? '').name;
+  const units = useRobot((s) => unitsSent(s.topics, [target]));
   return (
     <div className="form-grid">
       <MechanismRow
@@ -422,7 +431,7 @@ export function TrajectorySettings({ config: raw, setConfig }: WidgetSettingsPro
             <input type="checkbox" checked={config.useLiveDistance} onChange={(e) => setConfig({ useLiveDistance: e.target.checked })} /> Live from a topic
           </label>
           {config.useLiveDistance ? (
-            <TopicInput value={config.distanceTopic} onChange={(v) => setConfig({ distanceTopic: v })} />
+            <TopicInput value={config.distanceTopic} onChange={(v) => setConfig({ distanceTopic: v })} reads={distance} />
           ) : (
             <NumberInput value={config.distanceIn} onChange={(v) => setConfig({ distanceIn: v })} min={1} ariaLabel="Distance (in)" />
           )}
@@ -440,8 +449,8 @@ export function TrajectorySettings({ config: raw, setConfig }: WidgetSettingsPro
               { value: 'manual', label: 'Typed' },
             ]}
           />
-          {config.speedSource === 'manual' && <NumberInput value={config.speedTps} onChange={(v) => setConfig({ speedTps: v })} min={0} step={10} ariaLabel="Speed (ticks/s)" />}
-          {config.speedSource === 'target' && <TopicInput value={config.targetTopic} onChange={(v) => setConfig({ targetTopic: v })} />}
+          {config.speedSource === 'manual' && <NumberInput value={config.speedTps} onChange={(v) => setConfig({ speedTps: v })} min={0} step={speedScale(units).nudge} ariaLabel={`Speed (${units})`} />}
+          {config.speedSource === 'target' && <TopicInput value={config.targetTopic} onChange={(v) => setConfig({ targetTopic: v })} reads={target} />}
         </div>
       </Row>
       <Row label="Shot table">

@@ -27,7 +27,7 @@ import { testSession, useTestSession } from '../../robot/testSession';
 import { pedro2Map, PROFILES, type Pedro2Mode } from '../../tuning/drive/profiles';
 import type { DetectResult } from '../../tuning/drive/detect';
 import { CornerDiagram } from './CornerDiagram';
-import { derivedCodeNote, initialSetup, previewCode, readProject, resolvedTargets, useDevices } from './driveData';
+import { derivedCodeNote, initialSetup, localizerUsesImu, previewCode, readProject, resolvedTargets, useDevices } from './driveData';
 import { useSetupResolution } from '../../lib/useSetupResolution';
 import { TEMPLATE_SELECTORS } from '../../lib/templateSetup';
 import { drivePage, useDrivePage } from './pageStore';
@@ -444,7 +444,10 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
             <select
               className="select small"
               value={setup.localizer}
-              onChange={(e) => edit({ localizer: e.target.value as DriveLocalizerKind, locNames: {} })}
+              onChange={(e) => {
+                const localizer = e.target.value as DriveLocalizerKind;
+                edit({ localizer, locNames: {}, usesImu: localizerUsesImu(profile, localizer, project, setup.usesImu) });
+              }}
               aria-describedby={autoNote ? `${formId}-auto` : undefined}
             >
               {LOCALIZER_KINDS.map((k) => (

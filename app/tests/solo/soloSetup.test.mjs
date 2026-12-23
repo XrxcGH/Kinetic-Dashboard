@@ -276,12 +276,12 @@ test('"Start in 5 s" sends nothing before 0, stops on every input and at the per
   const fire = host.slice(host.indexOf('onFire: () => {'), host.indexOf('onInputAfterFire'));
   assert.match(fire, /act\('start', name\)/, 'only when the countdown fires at 0');
   assert.match(host, /seconds: TIMED_START_S,/);
-  assert.match(host, /useCancelInputs\(timedLive, \(i\) => stopTimed\(opModeStopReason\(i\)\)\);/);
+  assert.match(host, /useCancelInputs\(timedLive, \(i\) => stopTimed\(opModeStopReason\(i\), i\.via === 'key' && i\.repeat\)\);/);
   assert.match(host, /legend="opmode"/);
   assert.match(host, /autoPeriodOver\(elapsed, t\.autoS\)/);
   assert.match(host, /const autoS = useSeasonTiming\(\)\.autoS;/);
   assert.doesNotMatch(host, /\b30\b/, 'the period comes from the season pack');
-  assert.match(host, /if \(stopInFlight\.current !== 'any'\) void sendAppStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: stopTimedRuns.test.mjs)');
+  assert.match(host, /if \(!stopInFlight\.current\?\.pressed\) void sendAppStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: stopTimedRuns.test.mjs)');
   assert.doesNotMatch(read('src/components/OpModeRunner.tsx'), /AutoCountdown/, 'the runner is not edited');
   const panel = read('src/pages/testday/LivePanel.tsx');
   assert.match(panel, /\{active && state\?\.state === 'INIT' && <StartIn5 op=\{op\} small \/>\}/);

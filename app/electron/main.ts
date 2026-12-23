@@ -12,8 +12,9 @@ import { holdQuitFor } from './lib/quitCleanup';
 import { claimSingleInstance } from './lib/singleInstance';
 import { isRobotPageUrl, mayAttachWebview, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
+import { unloadQuestion } from './lib/unloadQuestion';
 import { flushSettings, getSettings, setSettings } from './ipc/settings';
-import { shutdownRecorder } from './ipc/storage';
+import { hasUnsavedRecording, shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, cancelPendingRelaunch, guestBlur, guestMouseInput, handleInput, startupFitBounds } from './ipc/window';
 import { getMainWindow, setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
@@ -294,7 +295,8 @@ function createWindow() {
 
   setMainWindow(win, frame);
   win.on('closed', () => setMainWindow(null));
-  // The Code Editor blocks the unload (beforeunload) while a file has unsaved changes: ask before closing or reloading.
+  // The page blocks the unload (beforeunload) while the Code Editor has unsaved changes or a recording is only in
+  // memory: ask before closing or reloading.
   win.webContents.on('will-prevent-unload', (ev) => {
     const r = dialog.showMessageBoxSync(win, {
       type: 'warning',
@@ -303,8 +305,7 @@ function createWindow() {
       cancelId: 1,
       noLink: true,
       title: PRODUCT,
-      message: 'You have unsaved changes in the Code Editor.',
-      detail: `Press Cancel, then save them (${process.platform === 'darwin' ? '⌘S' : 'Ctrl+S'}), to keep them.`,
+      ...unloadQuestion(hasUnsavedRecording(), process.platform === 'darwin'),
     });
     if (r === 0) ev.preventDefault();
     // Cancel ends a quit that may have been a Restart now: it must not relaunch on a later close.

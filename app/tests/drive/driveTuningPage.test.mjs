@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { bundle } from '../fix19/bundle.mjs';
 import {
   ackSpace,
   batteryNote,
@@ -328,5 +329,40 @@ test('the steps start tests only through TestControls, never by calling testSess
   for (const f of ['SetupStep.tsx', 'RunStep.tsx', 'ApplyStep.tsx', 'ConfirmStep.tsx']) {
     const src = read(`pages/drivetuning/${f}`);
     assert.doesNotMatch(src, /testSession\.start\(/, f);
+  }
+});
+
+test('Setup: the diagram draws the motors the drive has, and the hub IMU box follows the localizer', async () => {
+  const { mod, cleanup } = await bundle('setup-diagram', [
+    `export { CornerDiagram } from './src/pages/drivetuning/CornerDiagram.tsx';`,
+    `export { localizerUsesImu } from './src/pages/drivetuning/driveData.ts';`,
+    `export { blankSetup } from './src/pages/drivetuning/setupModel.ts';`,
+    `export { createElement } from 'react';`,
+    `export { renderToStaticMarkup } from 'react-dom/server';`,
+  ]);
+  try {
+    const draw = (drive, names) => {
+      const s = mod.blankSetup(drive);
+      for (const [c, n] of Object.entries(names)) s.motors[c].name = n;
+      return mod.renderToStaticMarkup(mod.createElement(mod.CornerDiagram, { setup: s }));
+    };
+    const wheels = (html) => html.match(/dt-dg-wheel/g).length;
+    const two = draw('tank', { fl: 'left_drive', fr: 'right_drive' });
+    assert.equal(wheels(two), 2);
+    assert.match(two, /aria-label="[^"]*one motor on each side/);
+    assert.equal(wheels(draw('tank', { fl: 'a', fr: 'b', bl: 'c', br: 'd' })), 4);
+    assert.equal(wheels(draw('mecanum', {})), 4);
+
+    const uses = mod.localizerUsesImu;
+    const read = { detect: { localizer: 'deadWheels3', usesImu: true }, template: null };
+    assert.equal(uses('pedro3', 'pinpoint', read, true), false);
+    assert.equal(uses('pedro3', 'deadWheels2', read, false), true);
+    assert.equal(uses('pedro3', 'deadWheels3', read, false), true, 'as the code says');
+    assert.equal(uses('pedro3', 'deadWheels3', null, true), false);
+    assert.equal(uses('rr1', 'pinpoint', read, false), true);
+    for (const now of [true, false]) assert.equal(uses('kinetic', 'teamFactory', null, now), now);
+    assert.match(fs.readFileSync(new URL('../../src/pages/drivetuning/SetupStep.tsx', import.meta.url), 'utf8'), /edit\(\{ localizer, locNames: \{\}, usesImu: localizerUsesImu\(/);
+  } finally {
+    cleanup();
   }
 });

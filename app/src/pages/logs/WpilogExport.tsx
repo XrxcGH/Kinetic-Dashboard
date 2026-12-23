@@ -11,6 +11,7 @@ import { kineticExtraHeader } from '../../lib/wpilog';
 import { saveBinaryFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
 import { notify, notifyError } from '../../components/toast';
+import { markExported } from '../../robot/recorder';
 import { Icon } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { Seg } from '../../components/pickers';
@@ -94,6 +95,7 @@ function WpilogExportDialog({ rec, onClose }: { rec: ParsedRecording; onClose():
       if (!path) return;
       const left = result.skipped.length ? ` ${plural(result.skipped.length, 'topic', 'topics')} left out.` : '';
       notify(`Exported ${plural(result.entries.length, 'entry', 'entries')}${path !== 'download' ? ` to ${path}` : ''}.${left}`, 'ok');
+      markExported(rec.name); // the whole recording is in a file now
       onClose();
     } catch (e) {
       notifyError('Could not export the WPILOG file', e);

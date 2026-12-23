@@ -170,3 +170,10 @@ test('the tuners’ graph names every time tick once, with a space before the un
     }
   }
 });
+
+test('Model check: the plot stops at missing data; other recording plots join samples taken at other times', () => {
+  const gap = { times: [0, 1, 2], columns: [[1, null, 3]], names: ['A'] };
+  assert.equal(plotOf(M.RecordingPlot, { ...gap, breakAtNulls: true }).series[1].spanGaps, false);
+  assert.equal(plotOf(M.RecordingPlot, gap).series[1].spanGaps, true);
+  assert.match(fs.readFileSync(path.join(APP, 'src/pages/logs/ModelCheck.tsx'), 'utf8'), /<RecordingPlot [^>]*breakAtNulls \/>/);
+});

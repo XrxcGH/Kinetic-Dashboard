@@ -403,7 +403,7 @@ function ModelRow({ check, earlier, gaps }: { check: MechCheck; earlier: Session
       <div id={plotId} hidden={!plot}>
         {plot && (
           <div className="rec-plot-wrap" style={{ height: 220, minHeight: 220 }}>
-            <RecordingPlot times={plot.times} columns={plot.columns} names={plot.names} labels={plot.labels} />
+            <RecordingPlot times={plot.times} columns={plot.columns} names={plot.names} labels={plot.labels} breakAtNulls />
           </div>
         )}
       </div>

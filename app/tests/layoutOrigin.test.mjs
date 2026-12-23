@@ -160,7 +160,7 @@ test('Fit to window: canvases keep a backing pixel for every screen pixel at any
   assert.match(traj, /useEffect\(markDirty, \[[^\]]*plotSize\.width, plotSize\.height, plotFit, markDirty\]\);/);
   const shot = read('src/widgets/special/ShotTableWidget.tsx');
   assert.match(shot, /const fitK = useFitScale\(ref\);/);
-  assert.match(shot, /useEffect\(markDirty, \[rows, fit, size\.width, size\.height, fitK, markDirty\]\);/);
+  assert.match(shot, /useEffect\(markDirty, \[rows, fit, scale, size\.width, size\.height, fitK, markDirty\]\);/);
   // The Field folds the scale into its own zoom, so its backing store takes the device pixel ratio alone
   assert.match(read('src/widgets/special/FieldWidget.tsx'), /const ctx = prepCanvas\(canvas, w \* z, h \* z, window\.devicePixelRatio \|\| 1\);/);
   // The Graph reads the scale every frame (a new backing size redraws it)

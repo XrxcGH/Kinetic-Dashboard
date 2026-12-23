@@ -252,8 +252,8 @@ export function OpModeRunner({
   const [moreOpen, setMoreOpen] = usePersistentState<boolean>(storageKey + '.more', false);
   /** Why the last timed run did not end normally (kept under the runner after its view closes; cleared by the next one). */
   const [lastEnd, setLastEnd] = useState<{ end: RunViewState; text: string } | null>(null);
-  /** The timed run's STOP that waits for its answer: 'run' when it can only end that run (nobody pressed it). */
-  const stopInFlight = useRef<false | 'any' | 'run'>(false);
+  /** The timed run's last STOP, while it waits for its answer.  `pressed`: false when nobody pressed it (it can only end that run). */
+  const stopInFlight = useRef<{ pressed: boolean } | null>(null);
   const stopRetries = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const runIds = useRef(0);
@@ -281,23 +281,23 @@ export function OpModeRunner({
   };
 
   /**
-   * Sends OpMode STOP for the timed run (one request at a time).  Nobody is at the laptop, so it is sent again in a
-   * moment while that same run still runs; any later stop input sends it again too.  `auto`: nobody pressed it, so it
-   * ends only that run, and a stop input never waits for it.
+   * Sends OpMode STOP for the timed run.  Every stop input sends it at once, also while an earlier one waits for its
+   * answer (the last one's answer counts).  Nobody is at the laptop, so it is sent again in a moment while that same run
+   * still runs.  `auto`: nobody pressed it (that repeat too), so it ends only that run, and it waits for one on its way.
    */
   const sendTimedStop = (auto = false) => {
     const t = timedRef.current;
     const id = t?.id;
-    if (stopInFlight.current === 'any' || (auto && stopInFlight.current)) return;
-    const mine = (stopInFlight.current = auto && t ? 'run' : 'any');
+    if (auto && stopInFlight.current) return;
+    const mine = (stopInFlight.current = { pressed: !auto });
     void act('stop', undefined, auto && t ? { name: t.name, ts: t.ts } : undefined).then((ok) => {
       if (timedRef.current?.id !== id || stopInFlight.current !== mine) return;
-      stopInFlight.current = false;
+      stopInFlight.current = null;
       setStopFailed(!ok);
       clearTimeout(retryTimer.current);
       if (!liveTimed(id) || stopRetries.current >= TIMED_STOP_RETRIES) return;
       stopRetries.current += 1;
-      retryTimer.current = setTimeout(() => liveTimed(id) && sendTimedStop(auto), ok ? AUTO_STOP_RESEND_MS : TIMED_STOP_RETRY_MS);
+      retryTimer.current = setTimeout(() => liveTimed(id) && sendTimedStop(true), ok ? AUTO_STOP_RESEND_MS : TIMED_STOP_RETRY_MS);
     });
   };
 
@@ -328,10 +328,11 @@ export function OpModeRunner({
   };
 
   /** A stop input during a timed run: remember the first reason, and send OpMode STOP (again while it is unconfirmed). */
-  const stopTimed = (reason: string) => {
+  const stopTimed = (reason: string, held = false) => {
     const t = timedRef.current;
     if (!t || (t.phase !== 'starting' && t.phase !== 'running')) return;
-    // Minimizing sends blur, then hidden: only what a person does sends an answered STOP again.
+    if (t.stopReason && held) return; // the auto-repeat of a held key is not a new press
+    // Minimizing sends blur, then hidden: only what a person does sends STOP again.
     if (t.stopReason && !t.stopFailed && UNPRESSED_STOPS.includes(reason)) return;
     if (!t.stopReason) {
       const next: TimedRun = { ...t, stopReason: reason };
@@ -341,7 +342,7 @@ export function OpModeRunner({
   };
 
   // Every stop input while START is on its way or the OpMode runs (any key, a click, blur, hidden, leave, the pad).
-  useCancelInputs(timedLive, (i) => stopTimed(opModeStopReason(i)));
+  useCancelInputs(timedLive, (i) => stopTimed(opModeStopReason(i), i.via === 'key' && i.repeat));
 
   // START was answered: the run counts as running once the robot reports it; it ends when the OpMode stops.
   const timedPhase = timed?.phase;
@@ -422,7 +423,7 @@ export function OpModeRunner({
       const t = timedRef.current;
       timedRef.current = null;
       if (!t || (t.phase !== 'starting' && t.phase !== 'running')) return;
-      if (stopInFlight.current !== 'any') void sendStop();
+      if (!stopInFlight.current?.pressed) void sendStop();
       oweStop(t.name, t.ts ?? null, true);
     },
     [],
@@ -450,7 +451,7 @@ export function OpModeRunner({
   function startTimed(name: string, startKey: string | null) {
     if (!name || timedRef.current || getRunSettings().requireHold || !practicedThisSession()) return;
     setLastEnd(null);
-    stopInFlight.current = false;
+    stopInFlight.current = null;
     stopRetries.current = 0;
     const first: TimedRun = { id: ++runIds.current, name, phase: 'counting' };
     setTimed(first);
@@ -474,7 +475,7 @@ export function OpModeRunner({
         });
       },
       // A stop pressed at 0, before the run's own listeners are installed, still stops the OpMode.
-      onInputAfterFire: (i) => stopTimed(opModeStopReason(i)),
+      onInputAfterFire: (i) => stopTimed(opModeStopReason(i), i.via === 'key' && i.repeat),
     });
   }
 
@@ -555,7 +556,7 @@ export function OpModeRunner({
           <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || quiet || !!busy} onClick={() => act('start', sel)} title={titles.start}>
             <Icon name="play" size={18} /> START
           </button>
-          <button className={`btn stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!active && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
+          <button className={`btn stop op-stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !busy} onClick={() => act('stop')} title="Stop the OpMode now">
             <Icon name="stop" size={18} /> STOP
           </button>
         </div>
@@ -670,7 +671,7 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
         <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start', name)} title={titles.start}>
           <Icon name="play" size={13} /> START
         </button>
-        <button className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={(!mine && !busy) || busy === 'stop'} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!mine && !busy} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>

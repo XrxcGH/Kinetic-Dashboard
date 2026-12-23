@@ -16,7 +16,7 @@
               .panel-title (heading inside a panel), .panel-head (purple header bar as the first child of a .panel),
               .card (the panel look without padding, clips its children) > .card-head (purple title bar)
      buttons  .btn (36 px) + .primary (Iris) | .go (green) | .stop (red) | .warn (amber) | .ghost | .small (28 px) |
-              .icon (square) | .busy (spinner, blocks clicks) | .block (full width)
+              .icon (square) | .busy (spinner, blocks clicks; not .op-stop) | .block (full width)
      inputs   .input, .select, .textarea (+ .small for 28 px), .checkbox (label wrapping an input), .slider,
               .switch (label > input + .switch-track; add .big) or <Switch/> from components/Switch.tsx,
               .seg > button(.active) segmented control, .form-grid (label / control grid)
@@ -1053,6 +1053,10 @@ body {
 .btn.busy {
   pointer-events: none;
   opacity: 0.85;
+}
+/* An OpMode's STOP takes every click, also while the last one waits for its answer. */
+.btn.busy.op-stop {
+  pointer-events: auto;
 }
 .btn.busy::before {
   content: '';

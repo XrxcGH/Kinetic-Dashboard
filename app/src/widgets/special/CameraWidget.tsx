@@ -1122,6 +1122,10 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
   const autoId = resolveTagLayoutId('');
   const autoLayout = layouts.find((l) => l.id === autoId)?.name;
   const roi = config.roi ?? DEFAULT_ROI;
+  // The topics the card draws the target from: none while the target is off.
+  const target = config.showTarget
+    ? cameraTargetTopics(topics, config.source === 'robot' ? chosen?.name : undefined, { tx: config.txTopic, ty: config.tyTopic, valid: config.validTopic }, BUILT_IN_TARGET)
+    : { tx: '', ty: '', valid: '' };
   return (
     <div className="form-grid">
       <Row
@@ -1250,9 +1254,9 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
         hint="Angles in degrees from any vision code. Left at the Limelight/ names, the marker reads the shown camera's own vision topics (found by role). A camera's topics are drawn only on its own picture."
       >
         <div className="col">
-          <TopicInput value={config.txTopic} onChange={(v) => setConfig({ txTopic: v })} placeholder="tx topic" />
-          <TopicInput value={config.tyTopic} onChange={(v) => setConfig({ tyTopic: v })} placeholder="ty topic" />
-          <TopicInput value={config.validTopic} onChange={(v) => setConfig({ validTopic: v })} placeholder="valid topic" />
+          <TopicInput value={config.txTopic} onChange={(v) => setConfig({ txTopic: v })} placeholder="tx topic" reads={target.tx} />
+          <TopicInput value={config.tyTopic} onChange={(v) => setConfig({ tyTopic: v })} placeholder="ty topic" reads={target.ty} />
+          <TopicInput value={config.validTopic} onChange={(v) => setConfig({ validTopic: v })} placeholder="valid topic" reads={target.valid} />
         </div>
       </Row>
       <Row label="Field of view (deg)" hint="Horizontal and vertical, from your camera's specs. Limelight 3A: 54.5 and 42.">

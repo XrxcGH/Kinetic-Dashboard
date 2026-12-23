@@ -17,7 +17,8 @@ import { playCue, prepareCues } from './runCues';
 import { markRemoteBusy, onPadEvent } from './useGamepadRemote';
 
 export type CancelInput =
-  | { via: 'key'; key: string }
+  /** repeat: the auto-repeat of a held key. */
+  | { via: 'key'; key: string; repeat?: boolean }
   /** onStop: the click was on a run view's STOP button. */
   | { via: 'click'; onStop: boolean }
   /** x: the press was gamepad X. */
@@ -40,7 +41,7 @@ export function useCancelInputs(active: boolean, onInput: (i: CancelInput) => vo
     if (!active) return;
     const fire = (i: CancelInput) => cb.current(i);
     const onKey = (e: KeyboardEvent) => {
-      if (isCountdownCancelKey(e, key.current)) fire({ via: 'key', key: e.key });
+      if (isCountdownCancelKey(e, key.current)) fire({ via: 'key', key: e.key, ...(e.repeat ? { repeat: true } : {}) });
     };
     const onPointer = (e: Event) => {
       const t = e.target as Element | null;

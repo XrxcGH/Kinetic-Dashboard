@@ -551,7 +551,7 @@ test('Grid: the reflow is for a scaled layout too wide for the window, and besid
 
 test('Shot table: the speed header keeps its unit whole, and the live strip spreads its lines in a narrow card', () => {
   const tsx = read('src/widgets/special/ShotTableWidget.tsx');
-  assert.match(tsx, /Speed <span className="th-unit">ticks\/s<\/span>/, 'the unit is its own span, so the header never breaks inside it (UI audit SH5)');
-  assert.match(tsx, /<ShotLive config=\{config\} rows=\{sorted\} narrow=\{narrow\} \/>/);
+  assert.match(tsx, /Speed <span className="th-unit">\{units\}<\/span>/, 'the unit is its own span, so the header never breaks inside it (UI audit SH5)');
+  assert.match(tsx, /<ShotLive config=\{config\} rows=\{sorted\} narrow=\{narrow\} units=\{units\} \/>/);
   assert.match(tsx, /style=\{narrow \? \{ justifyContent: 'space-between' \} : undefined\}/);
 });

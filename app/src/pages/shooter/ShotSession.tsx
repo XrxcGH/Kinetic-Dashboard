@@ -38,6 +38,7 @@ import { isTextTarget } from '../../lib/dom';
 import { scrollBehavior } from '../../lib/a11y';
 import { fileStamp, saveTextFile } from '../../lib/files';
 import { fillOutputs, rowsToJava, sortRows, tapeRow, useShotTable, type ShotRow, type ShotTableConfig } from '../../tuning/shotTable';
+import { bandFloorFor, DEFAULT_SPEED_UNITS, speedScale } from '../../tuning/speedUnits';
 import { computeStepStats } from '../../tuning/stepResponse';
 import { NumberInput } from '../../components/pickers';
 import { Switch } from '../../components/Switch';
@@ -72,7 +73,7 @@ export interface SessionShot {
   time: number; // Date.now()
   /** The robot's range (in) when recorded; null for a launch row taken while the robot sent no range. */
   rangeIn: number | null;
-  /** The target speed (ticks/s) when recorded; null as for rangeIn. */
+  /** The target speed (the robot's units) when recorded; null as for rangeIn. */
   targetTps: number | null;
   actualTps?: number;
   dipPct?: number;
@@ -369,11 +370,13 @@ export function toMarkdown(
   zones?: ShotZoneOptions,
   /** The shot table's rows: the scoring rows take its other columns from them. */
   table: ShotRow[] = [],
+  units = DEFAULT_SPEED_UNITS,
 ): string {
+  const { digits } = speedScale(units);
   const lines = [
     `# Shot session ${new Date().toLocaleString()}`,
     '',
-    '| # | Time | Robot range (in) | Taped (in) | Diff (in) | Target (ticks/s) | Actual | Dip | Result | Note | X (in) | Y (in) | Heading (°) | Frame | Battery (V) | Legal | Status | Match | Match time | Period | Piece | Predicted |',
+    `| # | Time | Robot range (in) | Taped (in) | Diff (in) | Target (${mdCell(units)}) | Actual | Dip | Result | Note | X (in) | Y (in) | Heading (°) | Frame | Battery (V) | Legal | Status | Match | Match time | Period | Piece | Predicted |`,
     '|---|------|------------------|------------|-----------|------------------|--------|-----|--------|------|--------|--------|-------------|-------|-------------|-------|--------|-------|------------|--------|-------|-----------|',
     ...shots.map((s, i) => {
       const ev = evaluateShot(s, pack, zones);
@@ -385,8 +388,8 @@ export function toMarkdown(
         s.rangeIn != null ? s.rangeIn.toFixed(1) : '',
         s.tapedIn ?? '',
         diff,
-        s.targetTps != null ? s.targetTps.toFixed(0) : '',
-        s.actualTps != null ? fx(s.actualTps, 0) : '',
+        s.targetTps != null ? s.targetTps.toFixed(digits) : '',
+        s.actualTps != null ? fx(s.actualTps, digits) : '',
         s.dipPct != null ? s.dipPct.toFixed(1) + '%' : '',
         mdCell(ev.vocab ? ev.vocab.label : s.result),
         mdCell(s.note),
@@ -430,7 +433,8 @@ export function toMarkdown(
 /** CSV columns: the original ones in their original order, then the PRACTICE-MATCH-SPEC §4.10 ones, then piece and prediction. */
 export const CSV_HEADER = 'n,time,robot_range_in,taped_in,target_tps,actual_tps,dip_pct,result,note,x,y,heading,frame,battery_v,legal,status,match_id,match_s,period,piece,predicted_miss';
 
-export function toCsv(shots: readonly SessionShot[], pack: SeasonPack | null = null, zones?: ShotZoneOptions): string {
+export function toCsv(shots: readonly SessionShot[], pack: SeasonPack | null = null, zones?: ShotZoneOptions, units = DEFAULT_SPEED_UNITS): string {
+  const { digits } = speedScale(units);
   const esc = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   return [
     CSV_HEADER,
@@ -442,8 +446,8 @@ export function toCsv(shots: readonly SessionShot[], pack: SeasonPack | null = n
         new Date(s.time).toISOString(),
         s.rangeIn?.toFixed(2) ?? '',
         s.tapedIn ?? '',
-        s.targetTps?.toFixed(0) ?? '',
-        s.actualTps?.toFixed(0) ?? '',
+        s.targetTps?.toFixed(digits) ?? '',
+        s.actualTps?.toFixed(digits) ?? '',
         s.dipPct?.toFixed(1) ?? '',
         esc(s.result),
         esc(s.note),
@@ -650,10 +654,10 @@ export function shotKeyAction(
 /** The at-speed band the dip is measured against: a fraction of the target, with a floor in the speed's units. */
 export type DipBand = { frac: number; floor: number };
 
-function recentDip(targetTopic: string, actualTopic: string, band: DipBand): number | undefined {
+function recentDip(targetTopic: string, actualTopic: string, band: DipBand, units: string): number | undefined {
   const a = getSeries(actualTopic);
   if (!a || !a.t.length) return undefined;
-  const s = computeStepStats(getSeries(targetTopic), a, { bandFrac: band.frac, bandFloor: band.floor, minStep: 50, lookbackS: 60, now: a.t[a.t.length - 1] });
+  const s = computeStepStats(getSeries(targetTopic), a, { bandFrac: band.frac, bandFloor: bandFloorFor(band.floor, units), minStep: speedScale(units).minStep, lookbackS: 60, now: a.t[a.t.length - 1] });
   return s.dipPct ?? undefined;
 }
 
@@ -745,7 +749,7 @@ export function ShotSession({
       rangeIn: r.d,
       targetTps: r.v,
       actualTps: r.actual,
-      dipPct: recentDip(table.config.targetTopic, table.config.actualTopic, dipBand),
+      dipPct: recentDip(table.config.targetTopic, table.config.actualTopic, dipBand, table.units),
       tapedIn: nowDist,
       result: '',
       note: '',
@@ -755,7 +759,7 @@ export function ShotSession({
     setLastId(shot.id);
     addMark(shotMark(shot, shots.length + 1));
     if (shot.matchId) match?.onShot?.(shot);
-    notify(`Shot recorded: ${r.d.toFixed(1)} in at ${r.v.toFixed(0)} ticks/s. ${r.replaced ? 'Replaced the nearest table row.' : 'Added a table row.'} Press Try (live) when ready.`, 'ok');
+    notify(`Shot recorded: ${r.d.toFixed(1)} in at ${r.v.toFixed(table.scale.digits)} ${table.units}. ${r.replaced ? 'Replaced the nearest table row.' : 'Added a table row.'} Press Try (live) when ready.`, 'ok');
   }
 
   // Opt-in launch rows: a rise of the robot's launch count adds one pending row per launch (never a result).
@@ -872,7 +876,7 @@ export function ShotSession({
 
   async function exportAs(kind: 'md' | 'csv') {
     if (!shots.length) return;
-    const text = kind === 'md' ? toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows) : toCsv(shots, pack);
+    const text = kind === 'md' ? toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows, table.units) : toCsv(shots, pack, undefined, table.units);
     const name = `shot-session_${fileStamp()}.${kind}`;
     const path = await saveTextFile(name, text, [{ name: kind === 'md' ? 'Markdown' : 'CSV', extensions: [kind] }], kind === 'md' ? 'text/markdown' : 'text/csv');
     if (path) notify(path === 'download' ? `Saved ${name} to Downloads.` : `Saved ${path}`, 'ok');
@@ -937,7 +941,7 @@ export function ShotSession({
           className="btn small ghost"
           disabled={!shots.length}
           onClick={() =>
-            navigator.clipboard?.writeText(toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows)).then(
+            navigator.clipboard?.writeText(toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows, table.units)).then(
               () => notify('Session copied as Markdown.', 'ok'),
               () => notify('Could not copy.', 'err'),
             )
@@ -1117,7 +1121,7 @@ export function ShotSession({
                       />
                     </td>
                     <td className={`mono ${diff != null && Math.abs(diff) > 0.5 ? 'text-warn' : ''}`}>{diff != null ? (diff > 0 ? '+' : '') + diff.toFixed(1) : '—'}</td>
-                    <td className="mono">{fx(s.targetTps, 0)}</td>
+                    <td className="mono">{fx(s.targetTps, table.scale.digits)}</td>
                     <td className="mono ss-col-wide">{s.dipPct != null ? `${s.dipPct.toFixed(1)}%` : '—'}</td>
                     <td className="mono ss-col-wide" style={{ whiteSpace: 'nowrap' }}>
                       {s.batteryV != null ? `${s.batteryV.toFixed(1)} V` : '—'}

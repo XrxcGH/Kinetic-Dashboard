@@ -9,7 +9,6 @@
 // the window and "Suggest kV and kA" (tuning/ResponseGraph.tsx), with its lines found by role (graphPresets.presetOverlay).
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
-import { roleMetaOf } from '@shared/protocol';
 import { getSeries, latestTime } from '../../robot/history';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
@@ -19,6 +18,7 @@ import { notify } from '../../components/toast';
 import { askConfirm } from '../../components/Modal';
 import { findGains, gainScore, roleTopicFor, shooterGroup, topicGroup, useRoleGroups, type RoleTopicResult, type TopicMap } from '../../robot/discover';
 import { ResponseGraph } from '../../tuning/ResponseGraph';
+import { bandFloorFor, speedScale, unitsSent } from '../../tuning/speedUnits';
 import { computeStepStats, type StepStats } from '../../tuning/stepResponse';
 import { GainEditor, gainLabel, gainValue, isTunableGain, topicGainName, tuneValue } from '../../tuning/GainEditor';
 import { NumberInput, Row, TopicInput, TunablePicker } from '../../components/pickers';
@@ -158,12 +158,7 @@ export const PID_DEFAULTS: TunerConfig = {
  * robot sends with the measured speed (or its target) wins while the setting is still the default one.
  */
 export function tunerUnits(topics: TopicMap, t: { setpointTopic: string; measTopic: string }, configured: string, builtIn: string): string {
-  if (configured.trim() !== builtIn) return configured;
-  for (const name of [t.measTopic, t.setpointTopic]) {
-    const u = roleMetaOf(topics[name]).units;
-    if (typeof u === 'string' && u.trim()) return u.trim();
-  }
-  return configured;
+  return unitsSent(topics, [t.measTopic, t.setpointTopic], configured, builtIn);
 }
 
 function statsLine(s: StepStats, units: string): string {
@@ -321,6 +316,8 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
   const byId = useRobot((s) => s.tunableById);
   const topicMap = useRobot((s) => s.topics);
   config.units = tunerUnits(topicMap, topics, merged.units, (mode === 'flywheel' ? FLYWHEEL_DEFAULTS : PID_DEFAULTS).units);
+  // The built-in floor and the smallest step are in ticks/s: a flywheel in other units gets the ones that fit them.
+  if (mode === 'flywheel') config.bandFloor = bandFloorFor(merged.bandFloor, config.units);
   const autoIds = useMemo(
     () => (mode === 'flywheel' || topics.gainGroup ? findGains(byId, topicMap, topics.gainGroup, { flywheel: mode === 'flywheel' }) : []),
     [mode, byId, topicMap, topics.gainGroup],
@@ -343,7 +340,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
       computeStepStats(getSeries(config.setpointTopic), getSeries(config.measTopic), {
         bandFrac: config.bandFrac,
         bandFloor: config.bandFloor,
-        minStep: mode === 'flywheel' ? 50 : 1e-6,
+        minStep: mode === 'flywheel' ? speedScale(config.units).minStep : 1e-6,
         lookbackS: 60,
         now,
       }),
@@ -769,6 +766,7 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
   const units = useRobot((s) => tunerUnits(s.topics, found, config.units, builtInUnits));
   const ids = config.gainIds ?? [];
   const fly = mode === 'flywheel';
+  const floor = fly ? bandFloorFor(config.bandFloor, units) : config.bandFloor;
   const only = useRobot((s) => (fly ? '' : pidAutoGroup(s.topics, config)));
   const group = (config.group ?? '').trim() || only;
   // flywheel: empty or the built-in name is found by role; PID: empty is found by role once a mechanism is chosen
@@ -777,24 +775,24 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
     <div className="form-grid">
       <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} auto={fly ? 'shooter' : 'none'} only={only} />
       <Row label={fly ? 'Target topic' : 'Setpoint topic'} hint={byRoleHint}>
-        <TopicInput value={config.setpointTopic} onChange={(v) => setConfig({ setpointTopic: v })} />
+        <TopicInput value={config.setpointTopic} onChange={(v) => setConfig({ setpointTopic: v })} reads={found.setpointTopic} />
       </Row>
       <Row label={fly ? 'Actual topic' : 'Measurement topic'} hint={byRoleHint}>
-        <TopicInput value={config.measTopic} onChange={(v) => setConfig({ measTopic: v })} />
+        <TopicInput value={config.measTopic} onChange={(v) => setConfig({ measTopic: v })} reads={found.measTopic} />
       </Row>
       {mode === 'pid' ? (
         <Row label="Output topic" hint={group ? `Optional: motor power, drawn on its own axis. Empty: found by role in ${group}.` : 'Optional: motor power, drawn on its own axis.'}>
-          <TopicInput value={config.outputTopic} onChange={(v) => setConfig({ outputTopic: v })} />
+          <TopicInput value={config.outputTopic} onChange={(v) => setConfig({ outputTopic: v })} reads={found.outputTopic} />
         </Row>
       ) : (
         <Row label="At-speed topic" hint="Optional boolean.">
-          <TopicInput value={config.atSpeedTopic} onChange={(v) => setConfig({ atSpeedTopic: v })} />
+          <TopicInput value={config.atSpeedTopic} onChange={(v) => setConfig({ atSpeedTopic: v })} reads={found.atSpeedTopic} />
         </Row>
       )}
       <Row label="Window (s)">
         <NumberInput value={config.windowSec} onChange={(v) => setConfig({ windowSec: v })} min={1} max={120} ariaLabel="Window (s)" />
       </Row>
-      <Row label="Band" hint={mode === 'flywheel' ? 'At-speed window: fraction of the target plus an absolute floor.' : 'Settled when within this fraction (plus floor) of the setpoint.'}>
+      <Row label="Band" hint={fly ? `At-speed window: fraction of the target plus an absolute floor.${floor !== config.bandFloor ? ` The card uses a floor of ${floor} ${units}. To use another one, type it here.` : ''}` : 'Settled when within this fraction (plus floor) of the setpoint.'}>
         <div className="row">
           ±<NumberInput value={config.bandFrac} onChange={(v) => setConfig({ bandFrac: v })} min={0} step={0.01} width={80} ariaLabel="Band (fraction of the target)" /> of target, at least
           <NumberInput value={config.bandFloor} onChange={(v) => setConfig({ bandFloor: v })} min={0} width={80} ariaLabel="Band floor" />
