@@ -13,6 +13,8 @@
 import { AUTO_PROJECT_FILE } from '@shared/protocol';
 import { peekAppSetting } from '../lib/appSettings';
 import { isElectron, native } from '../lib/ipc';
+import { activeSeason } from '../lib/season';
+import { envelopeBoxFor } from '../practice/legality';
 import { useRobot } from '../robot/store';
 import { invalidateFieldProject, setFieldProject, setFieldProjectLoader, useFieldProject } from '../field/projectInfo';
 import { projectRootInfo, robotConnected, robotRead, useShell } from './io';
@@ -20,7 +22,7 @@ import { parseProjectText } from './model';
 import { useAutoBuilder } from './store';
 import { projectToField } from './fieldProject';
 
-/** How often the project folder setting is compared (it has no change event outside React). */
+/** How often the project folder and season settings are compared (they have no change event outside React). */
 const DIR_POLL_MS = 1500;
 
 const LABEL_OPEN = 'the open Auto Builder project';
@@ -41,7 +43,7 @@ function openProjectActive(): boolean {
 }
 
 function publishOpen() {
-  setFieldProject({ project: projectToField(useAutoBuilder.getState().project, 'autobuilder', LABEL_OPEN), status: 'ready' });
+  setFieldProject({ project: projectToField(useAutoBuilder.getState().project, 'autobuilder', LABEL_OPEN, envelopeBoxFor(activeSeason().pack)), status: 'ready' });
 }
 
 type Found = { kind: 'ok'; text: string } | { kind: 'missing' } | { kind: 'error'; message: string };
@@ -98,7 +100,7 @@ async function load() {
       error ||= `The Auto Builder project in ${label} could not be read: ${parsed.error}`;
       continue;
     }
-    setFieldProject({ project: projectToField(parsed.value, source, label), status: 'ready' });
+    setFieldProject({ project: projectToField(parsed.value, source, label, envelopeBoxFor(activeSeason().pack)), status: 'ready' });
     return;
   }
   if (error) setFieldProject({ project: null, status: 'error', message: error });
@@ -129,13 +131,16 @@ export function startFieldBridge() {
     wasLive = live;
   });
 
-  // (b) another project folder (the desktop app only: a browser has no project folder)
-  if (!isElectron) return;
-  let dir = peekAppSetting<string>('projectDir') ?? '';
+  // (b) another project folder (the desktop app only: a browser has no project folder), or another season (its size limit)
+  const folder = () => (isElectron ? (peekAppSetting<string>('projectDir') ?? '') : '');
+  let dir = folder();
+  let pack = activeSeason().pack;
   window.setInterval(() => {
-    const now = peekAppSetting<string>('projectDir') ?? '';
-    if (now === dir) return;
-    dir = now;
+    const nowDir = folder();
+    const nowPack = activeSeason().pack;
+    if (nowDir === dir && nowPack === pack) return;
+    dir = nowDir;
+    pack = nowPack;
     invalidateFieldProject();
   }, DIR_POLL_MS);
 }

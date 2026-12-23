@@ -246,8 +246,8 @@ export interface EnvelopeBox {
 /** R105 as the BIOBUZZ pack states it: 18 x 24 in footprint and 29 in tall after the start, mechanical limits only. */
 export const DEFAULT_ENVELOPE_BOX: EnvelopeBox = { shortIn: 18, longIn: 24, heightIn: 29, rule: 'R105', softwareLimitsCount: false };
 
-/** The season pack's expansion box (its `expansionBox` rule check), else the R105 default. */
-export function envelopeBoxFor(pack: SeasonPack | null | undefined): EnvelopeBox {
+/** The season pack's expansion box (its `expansionBox` rule check), or null: a season without one has no size to check. */
+export function envelopeBoxFor(pack: SeasonPack | null | undefined): EnvelopeBox | null {
   for (const r of pack?.rules ?? []) {
     const checks: RuleCheck[] = Array.isArray(r.check) ? r.check : r.check ? [r.check] : [];
     for (const c of checks) {
@@ -256,7 +256,7 @@ export function envelopeBoxFor(pack: SeasonPack | null | undefined): EnvelopeBox
       return { shortIn: Math.min(a, b), longIn: Math.max(a, b), heightIn: h, rule: r.id, softwareLimitsCount: c.softwareLimitsCount === true };
     }
   }
-  return DEFAULT_ENVELOPE_BOX;
+  return null;
 }
 
 /** Where an extension's reach came from: its mechanism's hard stops or typed mechanical max, or only a software stop. */
@@ -285,7 +285,7 @@ export type EnvelopeStatus =
   | 'risk'
   /** Nothing is past the box, but a reach or the robot size is not known. */
   | 'unknown'
-  /** The project has no envelope in the form Kinetic reads. */
+  /** The project has no envelope in the form Kinetic reads, or the season has no box to hold it to. */
   | 'none';
 
 export interface EnvelopeIssue {
@@ -297,13 +297,14 @@ export interface EnvelopeIssue {
 
 export interface EnvelopeResult {
   status: EnvelopeStatus;
-  box: EnvelopeBox;
+  /** null: the season sets no size limit. */
+  box: EnvelopeBox | null;
   /** Front to back, side to side, and height in inches (frame + bumpers + the known reaches); null without a robot size. */
   lengthIn: number | null;
   widthIn: number | null;
   heightIn: number | null;
-  /** The limit each one is held to: the long side along the envelope's `longAxis`. */
-  limits: { lengthIn: number; widthIn: number; heightIn: number };
+  /** The limit each one is held to: the long side along the envelope's `longAxis`. null without a box. */
+  limits: { lengthIn: number; widthIn: number; heightIn: number } | null;
   over: { length: boolean; width: boolean; height: boolean };
   /** The longest known reach past the bumpers on each side (0 when none), for the Field overlay. */
   sides: { front: number; back: number; left: number; right: number };
@@ -347,7 +348,7 @@ function wordList(items: readonly string[]): string {
 export function extensionReach(
   ext: KEnvelopeExtension,
   mechanisms: readonly KMechanism[] | null | undefined,
-  box: EnvelopeBox = DEFAULT_ENVELOPE_BOX,
+  box: EnvelopeBox | null = DEFAULT_ENVELOPE_BOX,
 ): EnvelopeReach {
   const out: EnvelopeReach = { name: ext.name, side: ext.side, mechanism: ext.mechanism ?? null, mechanicalIn: null, softwareIn: null, reachIn: null, source: null, note: null };
   if (ext.mechanism) {
@@ -384,7 +385,7 @@ export function extensionReach(
       return out;
     }
   }
-  if (box.softwareLimitsCount && out.mechanicalIn !== null && out.softwareIn !== null) {
+  if (box?.softwareLimitsCount && out.mechanicalIn !== null && out.softwareIn !== null) {
     const soft = out.softwareIn < out.mechanicalIn;
     out.reachIn = soft ? out.softwareIn : out.mechanicalIn;
     out.source = soft ? 'software' : 'mechanical';
@@ -402,7 +403,8 @@ export function extensionReach(
  * The one R105 check. Front to back and side to side are the frame plus bumpers plus the
  * longest known reach on each side; opposite sides add, and extensions on the same side do not. They are held to the
  * box's long side along `envelope.longAxis` and its short side across it. The height is the larger of `heightIn` and
- * every `up` reach (from the floor), held to the box's height. A size at the limit is inside.
+ * every `up` reach (from the floor), held to the box's height. A size at the limit is inside. Without a box the sizes are
+ * still added up, and the status is 'none'.
  *
  * Callers pass `robotEnvelope(robot)` (the Auto Builder model's reader, which returns null for an envelope in another
  * form), the robot's frame, and `robot.mechanisms`. Pure and never throws. Its words say "risk of" a rule, never "legal".
@@ -411,10 +413,10 @@ export function envelopeCheck(
   envelope: KRobotEnvelope | null | undefined,
   robot: Pick<KRobotConfig, 'widthIn' | 'lengthIn' | 'bumperIn'> | null | undefined,
   mechanisms: readonly KMechanism[] | null | undefined,
-  box: EnvelopeBox = DEFAULT_ENVELOPE_BOX,
+  box: EnvelopeBox | null = DEFAULT_ENVELOPE_BOX,
 ): EnvelopeResult {
   const along = envelope?.longAxis === 'width' ? 'width' : 'length';
-  const limits = {
+  const limits = box && {
     lengthIn: along === 'length' ? box.longIn : box.shortIn,
     widthIn: along === 'width' ? box.longIn : box.shortIn,
     heightIn: box.heightIn,
@@ -446,7 +448,7 @@ export function envelopeCheck(
     }
     if (r.side === 'up') up = up === null ? r.reachIn : Math.max(up, r.reachIn);
     else result.sides[r.side] = Math.max(result.sides[r.side], r.reachIn);
-    if (r.source === 'software' && !box.softwareLimitsCount) {
+    if (r.source === 'software' && box && !box.softwareLimitsCount) {
       result.issues.push({
         kind: 'software',
         extension: r.name,
@@ -464,6 +466,10 @@ export function envelopeCheck(
     result.widthIn = w + bumpers + result.sides.left + result.sides.right;
   }
   result.heightIn = up;
+  if (!box || !limits) {
+    result.text = 'Not checked: the season rules have no size limit';
+    return result;
+  }
 
   const overs: string[] = [];
   const check = (key: 'length' | 'width' | 'height', size: number | null, limit: number, label: string) => {

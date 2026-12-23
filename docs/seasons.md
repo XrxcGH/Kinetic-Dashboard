@@ -111,7 +111,7 @@ A rule's `check` is one object or a list. Kinetic knows these kinds; another kin
 | `timeGate` | `action`, `notBefore` (`{ remainingS, phase? }`), or `during` (period ids). |
 | `possession` | `max` and `elements`: the most pieces a robot may control. The held count readout uses it. |
 | `forbidControl` | `element` and `owner: "opponent"`. |
-| `startBox`, `expansionBox` | `in`: three sizes in inches; `expansionBox` also `verticalFrom`, `relativeTo`, and `softwareLimitsCount`. |
+| `startBox`, `expansionBox` | `in`: three sizes in inches; `expansionBox` also `verticalFrom`, `relativeTo`, and `softwareLimitsCount`. A pack without `expansionBox` has no size limit, so Kinetic does not check how far the robot reaches out. |
 | `startPose`, `preload` | No keys. |
 | `actuators` | `motors`, `servos`, and `expansionHubs`. |
 
