@@ -224,13 +224,24 @@ export function cardScale(
  * the last column gets a place inside the columns (its width cut to the columns when it is wider), the first free one
  * at or below its own row, clear of the cards that fit and of each other.  In a row it goes as far right as it can
  * (beside the side panel), or as far left with `fromLeft` (a small window, where the columns continue under the first
- * ones).  Returns the shown place of each moved card (by id); the cards that fit stay where they are.
+ * ones).  The cards that fit stay where they are, except that with `fromLeft` one that sat under a card that leaves
+ * moves up into the space it leaves.  Returns the shown place of each moved card (by id).
  */
 export function reflowIntoCols(widgets: readonly ({ id: string } & Box)[], cols: number, fromLeft = false): Map<string, Box> {
   const out = new Map<string, Box>();
   const past = widgets.filter((w) => w.x + w.w > cols).sort((a, b) => a.y - b.y || a.x - b.x);
   if (!past.length || cols < 1) return out;
-  const taken: Box[] = widgets.filter((w) => w.x + w.w <= cols);
+  const taken: Box[] = [];
+  const fit = widgets.filter((w) => w.x + w.w <= cols).sort((a, b) => a.y - b.y);
+  fit.forEach((c, i) => {
+    const above = fromLeft ? past.filter((p) => p.y + p.h <= c.y && p.x < c.x + c.w && c.x < p.x + p.w) : [];
+    const top = Math.min(c.y, ...above.map((p) => p.y));
+    const others = [...taken, ...fit.slice(i + 1)];
+    let place: Box = c;
+    while (place.y > top && !others.some((t) => overlaps(t, { ...place, y: place.y - 1 }))) place = { x: c.x, y: place.y - 1, w: c.w, h: c.h };
+    if (place !== c) out.set(c.id, place);
+    taken.push(place);
+  });
   for (const c of past) {
     const w = Math.min(c.w, cols);
     const lastX = cols - w;
