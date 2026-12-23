@@ -792,6 +792,10 @@ export interface KineticNativeApi {
     reload(): Promise<void>;
     /** Running builds, installs, and clones, as plain labels ("Gradle build"); nothing is stopped. */
     busy(): Promise<{ jobs: string[] }>;
+    /** The question of 'window.unloadAsk' shows.  Without this soon, main asks with a system dialog. */
+    unloadShown(): Promise<void>;
+    /** Its answer.  True continues the close, quit, reload, or restart that was started. */
+    unloadAnswer(leave: boolean): Promise<void>;
     /** app.relaunch(), then app.quit(). */
     relaunch(): Promise<void>;
     /** Resolves after `ms` (50 to 1000), on time also while the window is hidden (src/lib/steadyInterval.ts). */
@@ -1084,6 +1088,8 @@ export interface KineticNativeEvents {
   'window.moved': null;
   /** A shortcut pressed inside a robot web page (<webview>) that the app page handles. */
   'window.key': { action: WindowKeyAction };
+  /** Something is not saved, and the window was about to close or reload: ask (src/shell/UnloadQuestion.tsx). */
+  'window.unloadAsk': { message: string; detail: string };
   // --- pedroAutoTune --- (events)
   /** One message from Pedro's tuning server, as received. */
   'pedroAutoTune.message': PedroServerMessage;

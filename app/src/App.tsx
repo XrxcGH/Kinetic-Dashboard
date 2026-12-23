@@ -9,6 +9,7 @@ import { CompetitionBanner } from './shell/CompetitionBanner';
 import { notify, ToastHost } from './components/toast';
 import { DialogHost } from './components/Modal';
 import { UpdatePrompt } from './shell/update/UpdatePrompt';
+import { UnloadQuestion } from './shell/UnloadQuestion';
 import { ReplayBar } from './shell/ReplayBar';
 import { StatusBar } from './shell/StatusBar';
 import { NavIcon } from './shell/NavIcons';
@@ -208,6 +209,7 @@ export default function App() {
       </div>
       <DialogHost />
       <UpdatePrompt />
+      <UnloadQuestion />
     </div>
   );
 }

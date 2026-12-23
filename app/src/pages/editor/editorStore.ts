@@ -661,7 +661,7 @@ useCode.subscribe((s, prev) => {
   if (prev.status === 'running' && (s.status === 'ok' || s.status === 'fail') && COMPILE_JOB.test(s.title)) readCompileJob();
 });
 
-// Closing or reloading the window with unsaved editor changes asks first (main shows the question: electron/main.ts).
+// Closing or reloading the window with unsaved editor changes asks first (electron/lib/unloadAsk.ts).
 window.addEventListener('beforeunload', (e) => {
   if (!unloadAllowed() && useEditor.getState().open.some((f) => f.dirty)) {
     e.preventDefault();
