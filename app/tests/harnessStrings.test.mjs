@@ -139,7 +139,7 @@ const LABELS = harnessLabels();
 
 test('the harness scan finds the labels audit.mjs matches by text', () => {
   const keys = new Set(LABELS.map(keyOf));
-  for (const k of ['exact:Disconnect', 'exact:Connect', 'exact:Device Tester', 'exact:Cancel', 'regex:^Scan TeleOp source', 'regex:^All routes', 'exact:Sign check', 'exact:Split', 'prefix:Explorer', 'includes:recordings', 'regex:^help$', 'regex:export png', 'regex:more tools']) {
+  for (const k of ['exact:Disconnect', 'exact:Connect', 'exact:Device Tester', 'exact:Cancel', 'regex:^Scan TeleOp source', 'regex:^All routes', 'exact:Sign check', 'exact:Split', 'prefix:Explorer', 'includes:recordings', 'regex:^help$', 'regex:export png', 'regex:more tools|field tools']) {
     assert.ok(keys.has(k), `the scan reads ${k}`);
   }
   assert.ok(keys.size >= 60, `only ${keys.size} labels found`);
