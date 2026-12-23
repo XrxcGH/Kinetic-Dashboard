@@ -505,7 +505,7 @@ function DashboardCard() {
             <span className="settings-grid-unit">px · {GRID_SIZE_LABELS[grid]}</span>
           </div>
         </Row>
-        <Row label="Fit to window" hint="Every layout, text included, is scaled up or down to fill the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls.">
+        <Row label="Fit to window" hint="Every layout, text included, is scaled up (at most 1.35 times) or down to fit the dashboard, with no scrolling. Off: cards keep their size and the grid scrolls.">
           <Toggle name="Fit to window" checked={fit} onChange={setFit} />
         </Row>
         <Row label="Lock layout" hint="Widgets stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">

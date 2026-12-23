@@ -58,8 +58,9 @@ export const BATTERY_LIMITS: Readonly<BatteryLimits> = { warnBelow: BATTERY_WARN
 const LEVEL_RANK: Record<BatteryLevel, number> = { low: 0, warn: 1, good: 2 };
 
 /**
- * What a battery badge shows: the level at rest, or, while an OpMode is in INIT or running (the battery sags under
- * load, so the resting limits do not apply), 'load' (neutral) and 'brownout' at or below BROWNOUT_V.
+ * What a battery badge shows: the level at rest.  While an OpMode is in INIT or running (the battery sags under load, so
+ * the resting limits do not apply) a battery that was good at rest shows 'load' (neutral), one that was getting low or
+ * low keeps that word, and any battery shows 'brownout' at or below BROWNOUT_V.
  */
 export type BatteryStatus = BatteryLevel | 'load' | 'brownout';
 
@@ -73,12 +74,13 @@ export const BATTERY_TEXT: Readonly<Record<BatteryStatus, { icon: string; word: 
 };
 
 /**
- * The badge status: `level` at rest; while an OpMode runs, 'load', or 'brownout' at or below BROWNOUT_V (or a card's
- * own Low limit, when that is lower).
+ * The badge status from the last level at rest (null: no reading at rest yet).  While an OpMode runs, 'brownout' at or
+ * below BROWNOUT_V (or a card's own Low limit, when that is lower).
  */
-export function batteryStatus(volts: number, opRunning: boolean, level: BatteryLevel, limits: BatteryLimits = BATTERY_LIMITS): BatteryStatus {
-  if (!opRunning) return level;
-  return volts <= Math.min(BROWNOUT_V, limits.errBelow) ? 'brownout' : 'load';
+export function batteryStatus(volts: number, opRunning: boolean, level: BatteryLevel | null, limits: BatteryLimits = BATTERY_LIMITS): BatteryStatus {
+  if (opRunning && volts <= Math.min(BROWNOUT_V, limits.errBelow)) return 'brownout';
+  if (level === null || (opRunning && level === 'good')) return 'load';
+  return level;
 }
 
 /**

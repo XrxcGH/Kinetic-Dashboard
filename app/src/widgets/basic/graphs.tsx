@@ -16,6 +16,7 @@ import {
   batteryTopic,
   isDefaultBatteryLimits,
   sharedBatteryLevel,
+  useBatteryAtRest,
   useOpRunning,
   type BatteryLevel,
   type BatteryStatus,
@@ -62,7 +63,7 @@ import {
 } from './ticks';
 import { niceScale, niceScaleWidth } from './niceScale';
 import './battery.css';
-import { outsideEndLabels } from './dialLayout';
+import { needleReach, needleUnder, outsideEndLabels } from './dialLayout';
 
 /** The topic holds something that is not a number (a string or an array). */
 function NotANumber({ topic }: { topic: string }) {
@@ -572,6 +573,12 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
     placed[last] = ends[1];
     return { placed, shown: [0, ...kept, last] };
   })();
+  // The needle ends before the scale's labels, so it never crosses one.  Where that would leave a stub (wide labels on
+  // a small dial) it keeps its length and passes under them.
+  const needleFull = inner - (showTicks ? tickLen * 0.4 : 0);
+  const labelReach = dialLabels ? needleReach(cx, cy, dialLabels.shown.map((i) => dialLabels.placed[i].box)) : Infinity;
+  const needleLen = labelReach >= r * 0.4 ? Math.min(needleFull, labelReach) : needleFull;
+  const needleR = needleUnder(cx, cy, a, needleLen, centeredTextBox(cx, valueY, text.length, valueFont), r * 0.15);
   // A nice scale keeps its minor ticks only while they stay apart.
   const shownMarks = (() => {
     if (!marks) return null;
@@ -635,21 +642,21 @@ export function GaugeDial({ value, min, max, units, precision, options = {}, wid
       {showTicks && !shownMarks && Array.from({ length: 21 }, (_, i) => tick(GAUGE_START + (GAUGE_SWEEP * i) / 20, i % 5 === 0, i))}
       {showTicks && shownMarks && shownMarks.map((m, i) => tick(angleOf(m.f), m.kind === 'major', i))}
       {notchPath && <path className="bw-dial-target" d={notchPath} />}
+      <g className={`bw-needle ${smooth ? 'smooth' : ''} ${has ? '' : 'idle'}`} style={{ transform: `rotate(${(a * 180) / Math.PI}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
+        <line x1={cx + r * 0.12} y1={cy} x2={cx + needleR} y2={cy} strokeWidth={Math.max(2.5, r * 0.05)} />
+      </g>
+      <circle className="bw-dial-hub" cx={cx} cy={cy} r={Math.max(3.5, r * 0.085)} />
+      {/* The scale's labels, the number, and the units have a halo in the card color (basic.css .bw-dial-halo), so a
+          needle that reaches them passes under them and never runs through the digits. */}
       {dialLabels &&
         dialLabels.shown.map((i) => {
           const l = dialLabels.placed[i];
           return (
-            <text key={i} className="bw-dial-label mono" x={l.x} y={l.y} fontSize={labelFont} textAnchor="middle" dominantBaseline="central">
+            <text key={i} className="bw-dial-label bw-dial-halo mono" x={l.x} y={l.y} fontSize={labelFont} strokeWidth={Math.max(3, labelFont * 0.3)} textAnchor="middle" dominantBaseline="central">
               {l.text}
             </text>
           );
         })}
-      <g className={`bw-needle ${smooth ? 'smooth' : ''} ${has ? '' : 'idle'}`} style={{ transform: `rotate(${(a * 180) / Math.PI}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
-        <line x1={cx + r * 0.12} y1={cy} x2={cx + inner - (showTicks ? tickLen * 0.4 : 0)} y2={cy} strokeWidth={Math.max(2.5, r * 0.05)} />
-      </g>
-      <circle className="bw-dial-hub" cx={cx} cy={cy} r={Math.max(3.5, r * 0.085)} />
-      {/* The number and units have a halo in the card color (basic.css .bw-dial-halo), so the needle passing under
-          them at low values never runs through the digits. */}
       <text className="bw-dial-number bw-dial-halo mono" x={cx} y={valueY} textAnchor="middle" fontSize={valueFont} strokeWidth={Math.max(3, valueFont * 0.24)}>
         {glyph && <tspan style={{ fill: status.level === 'err' ? 'var(--stop)' : 'var(--warn)' }}>{glyph}</tspan>}
         {numText}
@@ -993,12 +1000,13 @@ function VoltageBar(props: WidgetProps<BarCfg>) {
   const topics = useRobot((s) => s.topics);
   const autoTopic = useMemo(() => batteryTopic(topics), [topics]);
   const running = useOpRunning();
+  const atRest = useBatteryAtRest();
   const ownLevel = useRef<BatteryLevel | null>(null);
   // The robot's battery with the app's limits says what the status bar and the Battery card say (also Under load); a
   // bar with its own limits or another topic keeps its own last level, and its limits also count while an OpMode runs.
   const statusOf = (n: number): BatteryStatus => {
     const limits = { warnBelow, errBelow };
-    if (topic === autoTopic && isDefaultBatteryLimits(limits)) return batteryStatus(n, running, sharedBatteryLevel(n, running));
+    if (topic === autoTopic && isDefaultBatteryLimits(limits)) return batteryStatus(n, running, sharedBatteryLevel(n, atRest));
     return (ownLevel.current = batteryLevel(n, ownLevel.current, limits));
   };
   return <BarView {...props} config={withBatteryRange(props.config)} niceDefault statusOf={statusOf} />;
@@ -1255,6 +1263,7 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   const raw = useThrottledTopic(topic);
   const st = useTopicState(topic, raw !== undefined);
   const running = useOpRunning();
+  const atRest = useBatteryAtRest();
   // This card's last level, for the hysteresis of a card with its own limits or another topic.
   const ownLevel = useRef<BatteryLevel | null>(null);
   if (st) return <TopicState kind={st} topic={topic} icon={st === 'missing' || st === 'waiting' ? 'battery' : undefined} />;
@@ -1264,10 +1273,10 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   const limits = { warnBelow: config.warnBelow ?? BATTERY_WARN, errBelow: config.errBelow ?? BATTERY_LOW };
   const { warnBelow, errBelow } = limits;
   // One battery rule set: the robot's battery with the app's limits shares the status bar's level (with hysteresis);
-  // a card with its own limits or another topic keeps its own last level.  While an OpMode runs: Under load.
-  let level: BatteryLevel;
-  if (topic === autoTopic && isDefaultBatteryLimits(limits)) level = sharedBatteryLevel(n, running);
-  else if (running && ownLevel.current) level = ownLevel.current;
+  // a card with its own limits or another topic keeps its own last level.  Both move on only at rest.
+  let level: BatteryLevel | null;
+  if (topic === autoTopic && isDefaultBatteryLimits(limits)) level = sharedBatteryLevel(n, atRest);
+  else if (!atRest) level = ownLevel.current;
   else level = ownLevel.current = batteryLevel(n, ownLevel.current, limits);
   const shown = batteryStatus(n, running, level, limits);
   const text = BATTERY_TEXT[shown];
@@ -1284,16 +1293,17 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   // The trend keeps the range where a battery lives (11 to 14 V with the default limits), so a sag reads clearly.
   const trendMin = errBelow - 1;
   const trendMax = Math.max(14, warnBelow + 1.4);
-  // The trend draws once it has a history (two samples in its 5 minutes).  The low band shows only when the voltage
+  // The trend draws once it has a sample (it holds the last one before its 5 minutes too).  The low band shows only when the voltage
   // came within 1 V of Low; otherwise a dashed line marks the Low level.
   let trendSamples = 0;
   let trendLow = Infinity;
   const hist = L.trendH > 0 ? getSeries(topic) : undefined;
   if (hist) {
     const from = latestTime() - 300;
-    for (let i = hist.t.length - 1; i >= 0 && hist.t[i] >= from; i--) {
+    for (let i = hist.t.length - 1; i >= 0; i--) {
       trendSamples++;
       if (hist.v[i] < trendLow) trendLow = hist.v[i];
+      if (hist.t[i] < from) break;
     }
   }
   const nearLow = trendLow <= errBelow + 1;
@@ -1325,7 +1335,7 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
         </div>
         {L.ticks && <Scale min={min} max={max} length={Math.max(10, width)} labels={L.labels} inset={1} />}
       </div>
-      {L.trendH > 0 && trendSamples >= 2 && (
+      {L.trendH > 0 && trendSamples > 0 && (
         <TimeChart
           series={[{ topic, color: status === 'err' ? 'var(--stop)' : status === 'warn' ? 'var(--warn)' : 'var(--accent)' }]}
           width={Math.max(10, width)}
@@ -1349,7 +1359,7 @@ export const battery: WidgetDefinition<BatteryCfg> = {
   type: 'battery',
   name: 'Battery',
   category: 'Robot',
-  description: 'Battery voltage on a bar with a scale and a word: Good, Getting low, or Low: charge it, and Under load while an OpMode runs. A taller card adds the last 5 minutes as a trend.',
+  description: 'Battery voltage on a bar with a scale and a word: Good, Getting low, or Low: charge it, and Under load while an OpMode runs on a battery that was good at rest. A taller card adds the last 5 minutes as a trend.',
   icon: '🔋',
   defaultSize: { w: 3, h: 2 },
   minSize: { w: 2, h: 2 },
@@ -1366,7 +1376,7 @@ export const battery: WidgetDefinition<BatteryCfg> = {
       <>
         <Field
           label="Topic"
-          hint={`${BATTERY_TEXT.good.word} at ${warn} V or more, ${BATTERY_TEXT.warn.word} below ${warn} V, and ${BATTERY_TEXT.low.word} below ${err} V. While an OpMode runs: ${BATTERY_TEXT.load.word}.`}
+          hint={`${BATTERY_TEXT.good.word} at ${warn} V or more, ${BATTERY_TEXT.warn.word} below ${warn} V, and ${BATTERY_TEXT.low.word} below ${err} V. While an OpMode runs, a battery that was good at rest says ${BATTERY_TEXT.load.word}.`}
         >
           <TopicPicker value={config.topic} types={['double']} onChange={(topic) => setConfig({ topic })} />
         </Field>

@@ -13,7 +13,8 @@ import { PracticeStop } from '../../tuning/PracticeStop';
 import { WAKE_FALLBACK } from '../../tuning/runModel';
 import { wakeLockAvailable } from '../../tuning/RunOverlay';
 import { useRunSession, useRunSettings } from '../../tuning/runSettings';
-import { batteryNote, DRIVE_BATTERY_BLOCK_V, type DriveGate } from './pageState';
+import { useBatteryStatus } from '../../robot/selectors';
+import { BATTERY_START_LIMIT, batteryNote, type DriveGate } from './pageState';
 
 type Level = 'ok' | 'warn' | 'block' | 'unknown';
 const ICON: Record<Level, string> = { ok: LINE_ICONS.check, warn: LINE_ICONS.warn, block: LINE_ICONS.warn, unknown: LINE_ICONS.info };
@@ -38,13 +39,14 @@ export function SafetyCard({
   useEffect(() => {
     if (!requireHold && practiced && !checked) onCheck(true);
   }, [requireHold, practiced, checked, onCheck]);
-  const battery = batteryNote(gate.kind === 'disconnected' || gate.kind === 'replay' ? undefined : batteryV);
+  const batteryStatus = useBatteryStatus()?.status;
+  const battery = batteryNote(gate.kind === 'disconnected' || gate.kind === 'replay' ? undefined : batteryV, batteryStatus);
   const rows: { level: Level; text: string }[] = [
     gate.kind === 'competition'
       ? { level: 'block', text: 'Competition mode is on: Kinetic sends no test commands. Drive Tuning is a practice and pit tool.' }
       : { level: 'ok', text: 'Competition mode is off.' },
     { level: gate.ready ? 'ok' : 'warn', text: gate.ready ? `${DRIVE_TUNING_OPMODE} is ready.` : `${DRIVE_TUNING_OPMODE} is not ready yet. ${gate.title.replace(/\.$/, '')}.` },
-    { level: battery.level, text: `${battery.text} Tests do not start below ${DRIVE_BATTERY_BLOCK_V.toFixed(1)} V.` },
+    { level: battery.level, text: battery.text.endsWith(BATTERY_START_LIMIT) ? battery.text : `${battery.text} ${BATTERY_START_LIMIT}` },
     { level: 'unknown', text: 'Each test shows the floor space it needs. Clear it, and keep people, bags, and cables out.' },
     ...(requireHold
       ? [

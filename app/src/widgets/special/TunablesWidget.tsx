@@ -425,7 +425,7 @@ function TunablesCard({ width }: WidgetProps<TunableListConfig>) {
           )}
         </div>
       ) : (
-        <div style={S.list}>
+        <div style={S.list} data-scroll-list>
           {visible.map(({ group, fields }) => (
             <section key={group.name}>
               <div style={S.groupHead} title={group.className || group.name} role="heading" aria-level={3}>

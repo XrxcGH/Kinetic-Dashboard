@@ -209,6 +209,7 @@ export function offlineHint(config: Partial<InputGroupConfig>): string {
 // ------------------------------------------------------------------------------------------------ rows
 
 const ROW_GAP = 12;
+const COLUMN_GAP = 20;
 const BUTTON_H = 40;
 const SLIDER_H = 40;
 
@@ -250,7 +251,7 @@ function ButtonCell({ row, connected }: { row: Extract<InputRow, { kind: 'button
   );
 }
 
-function ToggleRow({ row }: { row: Extract<InputRow, { kind: 'toggle' }> }) {
+function ToggleRow({ row, half }: { row: Extract<InputRow, { kind: 'toggle' }>; half: boolean }) {
   const binding: Binding = { kind: 'topic', name: row.topic };
   const b = useBinding(binding);
   const [busy, setBusy] = useState(false);
@@ -260,7 +261,7 @@ function ToggleRow({ row }: { row: Extract<InputRow, { kind: 'toggle' }> }) {
     <div className="row" style={{ gap: 8, minHeight: 32, flexWrap: 'nowrap', justifyContent: 'space-between', alignItems: 'center' }}>
       <RowLabel label={row.label} title={row.topic} />
       <Switch
-        big
+        big={!half}
         checked={on}
         disabled={!b.writable || busy}
         title={locked || undefined}
@@ -366,10 +367,10 @@ function NumberRow({ row, width }: { row: Extract<InputRow, { kind: 'number' }>;
   );
 }
 
-function TunableRow({ row, width }: { row: Extract<InputRow, { kind: 'tunable' }>; width: number }) {
+function TunableRow({ row, width, half }: { row: Extract<InputRow, { kind: 'tunable' }>; width: number; half: boolean }) {
   return (
     <div className="col" style={{ gap: 2, minWidth: 0 }}>
-      <RowLabel label={row.label} title={row.id} units={row.units} chip="Tunable" />
+      <RowLabel label={row.label} title={row.id} units={row.units} chip={half ? undefined : 'Tunable'} />
       <SliderBody binding={{ kind: 'tunable', id: row.id }} label={row.label} range={row.range} width={width} />
     </div>
   );
@@ -391,11 +392,29 @@ function MissingRow({ row, listed }: { row: Extract<InputRow, { kind: 'missing' 
   return <MissingState topic={row.topic} name={row.label} writable row compact action={alias} />;
 }
 
+/** The longest text that shows whole in half a card: a name beside a switch, and a name with its units over a slider. */
+const HALF_TEXT = { toggle: 16, slider: 27 };
+
+/**
+ * How many columns the rows under the buttons take: two on a wide card with more than a few rows and short names, so
+ * they all show, else one.
+ */
+export function rowColumns(rows: readonly InputRow[], width: number): 1 | 2 {
+  const short = rows.every((r) => {
+    if (r.kind === 'toggle') return r.label.length <= HALF_TEXT.toggle;
+    if (r.kind === 'missing' || r.kind === 'button') return false;
+    return r.label.length + (r.units ? r.units.length + 3 : 0) <= HALF_TEXT.slider;
+  });
+  return width >= 380 && rows.length > 4 && short ? 2 : 1;
+}
+
 function InputList({ rows, connected, listed }: { rows: InputRow[]; connected: boolean; listed: boolean }) {
   const [ref, size] = useElementSize<HTMLDivElement>();
   const width = Math.max(10, Math.round(size.width));
   const buttons = rows.filter((r): r is Extract<InputRow, { kind: 'button' }> => r.kind === 'button');
   const rest = rows.filter((r) => r.kind !== 'button');
+  const columns = rowColumns(rest, width);
+  const rowWidth = columns === 2 ? Math.floor((width - COLUMN_GAP) / 2) : width;
   return (
     <div className="sp-bleed">
       <div ref={ref} className="sp-col" style={{ gap: ROW_GAP }}>
@@ -406,16 +425,21 @@ function InputList({ rows, connected, listed }: { rows: InputRow[]; connected: b
             ))}
           </div>
         )}
-        {rest.map((r) =>
-          r.kind === 'toggle' ? (
-            <ToggleRow key={r.key} row={r} />
-          ) : r.kind === 'number' ? (
-            <NumberRow key={r.key} row={r} width={width} />
-          ) : r.kind === 'tunable' ? (
-            <TunableRow key={r.key} row={r} width={width} />
-          ) : r.kind === 'missing' ? (
-            <MissingRow key={r.key} row={r} listed={listed} />
-          ) : null,
+        {rest.length > 0 && (
+          // Switches: each column is as wide as its names need.  Sliders: equal columns, since a slider takes its width as a number.
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, ${rest.every((r) => r.kind === 'toggle') ? 'minmax(0, auto)' : 'minmax(0, 1fr)'})`, gap: `${ROW_GAP}px ${COLUMN_GAP}px` }}>
+            {rest.map((r) =>
+              r.kind === 'toggle' ? (
+                <ToggleRow key={r.key} row={r} half={columns === 2} />
+              ) : r.kind === 'number' ? (
+                <NumberRow key={r.key} row={r} width={rowWidth} />
+              ) : r.kind === 'tunable' ? (
+                <TunableRow key={r.key} row={r} width={rowWidth} half={columns === 2} />
+              ) : r.kind === 'missing' ? (
+                <MissingRow key={r.key} row={r} listed={listed} />
+              ) : null,
+            )}
+          </div>
         )}
       </div>
     </div>

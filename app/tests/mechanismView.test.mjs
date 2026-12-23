@@ -415,7 +415,7 @@ test('the drawing gets its space first: the default 6x6 card keeps the cells at 
 
 // ------------------------------------------------------------------------------------------------ status
 
-test('status: At target, Moving, and Idle (no target, or a stopped wheel with a zero target, whatever AtTarget says)', () => {
+test('status: At target, Moving, Idle (no target), and Off (a stopped wheel with a zero target), whatever AtTarget says', () => {
   const st = (o) => V.mechStatus({ kind: 'lift', at: null, value: null, target: null, hi: 100, ageS: null, ...o });
   assert.deepEqual(st({ at: true, value: 10, target: 10 }), { kind: 'at', icon: '✓', text: 'At target' });
   assert.deepEqual(st({ at: false, value: 5, target: 10 }), { kind: 'moving', icon: '…', text: 'Moving' });
@@ -423,8 +423,8 @@ test('status: At target, Moving, and Idle (no target, or a stopped wheel with a 
   assert.equal(st({ value: 5 }), null, 'no AtTarget and no target: nothing to say');
   // the walk: a flywheel sends AtTarget false while idle, with no target
   assert.equal(st({ kind: 'flywheel', at: false, value: 0, target: null }).text, 'Idle');
-  assert.equal(st({ kind: 'flywheel', at: false, value: 0, target: 0 }).text, 'Idle');
-  assert.equal(st({ kind: 'flywheel', at: false, value: 1, target: 0, hi: 1500 }).text, 'Idle', 'under 2% of the speed range is stopped');
+  assert.equal(st({ kind: 'flywheel', at: false, value: 0, target: 0 }).text, 'Off');
+  assert.equal(st({ kind: 'flywheel', at: false, value: 1, target: 0, hi: 1500 }).text, 'Off', 'under 2% of the speed range is stopped');
   assert.equal(st({ kind: 'flywheel', at: false, value: 800, target: 0, hi: 1500 }).text, 'Moving', 'still coasting down to a zero target');
   assert.equal(st({ kind: 'flywheel', at: false, value: 300, target: 1200, hi: 1500 }).text, 'Moving');
   assert.equal(st({ kind: 'lift', at: false, value: 0, target: 0 }).text, 'Moving', 'a position target of 0 is a real target');

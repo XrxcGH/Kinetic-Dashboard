@@ -163,8 +163,8 @@ export const SETUP_TAB: TabDef = {
       slots: [
         opModeCard('setup.opMode', at(10, 0, 7, 3)),
         // Every chooser the robot sends, whatever its name.
-        { slot: 'setup.choices', type: 'chooserGroup', title: 'Auto choices', config: { topics: null }, ...at(10, 3, 7, 6) },
-        { slot: 'setup.actions', type: 'input-group', title: 'Robot buttons', config: { kinds: ['button', 'toggle'], topics: null }, ...at(10, 9, 7, 4) },
+        { slot: 'setup.choices', type: 'chooserGroup', title: 'Auto choices', config: { topics: null }, ...at(10, 3, 7, 5) },
+        { slot: 'setup.actions', type: 'input-group', title: 'Robot buttons', config: { kinds: ['button', 'toggle'], topics: null }, ...at(10, 8, 7, 5) },
       ],
     },
     {
@@ -299,13 +299,13 @@ export const TESTING_TAB: TabDef = {
       id: 'Run',
       slots: [
         opModeCard('testing.opMode', at(10, 0, 7, 3)),
-        { slot: 'testing.commands', type: 'input-group', title: 'Commands', config: { kinds: ['button'], topics: null }, ...at(10, 3, 7, 4) },
+        { slot: 'testing.commands', type: 'input-group', title: 'Commands', config: { kinds: ['button'], topics: null }, ...at(10, 3, 7, 3) },
         {
           slot: 'testing.sliders',
           type: 'input-group',
           title: 'Setpoints',
           config: { kinds: ['number'], topics: null, tunableRoles: ['setpoint'] },
-          ...at(10, 7, 7, 6),
+          ...at(10, 6, 7, 7),
         },
       ],
     },

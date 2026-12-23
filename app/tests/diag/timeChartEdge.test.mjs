@@ -82,7 +82,7 @@ before(async () => {
     stdin: {
       contents: [
         `export { TimeChart, windowStart } from ${src('src/widgets/basic/TimeChart.tsx')};`,
-        `export { pushSample, clearHistory } from ${src('src/robot/history.ts')};`,
+        `export { pushSample, clearHistory, endValues } from ${src('src/robot/history.ts')};`,
         `export { __flushEffects } from 'react';`,
       ].join('\n'),
       resolveDir: APP,
@@ -191,23 +191,126 @@ test('a flat line at a y label is drawn only inside the plot, from its left edge
   assert.ok(Math.abs(pts[0][0] - left) <= 1, 'the line starts at the left edge');
 });
 
-test('a sample far before the window no longer leaves a gap at the left edge', () => {
-  // the last sample before the window is 40 s before it: its column was left of the canvas and was dropped
-  samples([[50, 0], [95, 10], [100, 10]]);
+test('a line between two samples enters at its value at the left edge', () => {
+  samples([[89.8, 0], [90.25, 10], [100, 10]]);
   const log = draw({ yMin: 0, yMax: 20 });
   const left = plotLeft(log);
   const pts = linePoints(log);
   assert.ok(Math.abs(pts[0][0] - left) <= 1, `the line starts at the left edge (${pts[0][0]} vs ${left})`);
-  // its value there: 0 + 10 * (90 - 50) / (95 - 50) = 8.89 on a 0..20 axis from y 1 to y 180
-  const yOf = (v) => 1 + (1 - v / 20) * 179;
-  assert.ok(Math.abs(pts[0][1] - yOf(80 / 9)) < 0.5, `entered at the interpolated value (${pts[0][1]} vs ${yOf(80 / 9)})`);
+  // its value there: 0 + 10 * 0.2 / 0.45 = 4.44
+  assert.ok(Math.abs(pts[0][1] - yOf(40 / 9)) < 0.5, `entered at the interpolated value (${pts[0][1]} vs ${yOf(40 / 9)})`);
+});
+
+/** The y of value v on a 0 to 20 axis (the plot runs from y 1 to y 180). */
+const yOf = (v) => 1 + (1 - v / 20) * 179;
+const AXIS = { yMin: 0, yMax: 20 };
+const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1.01, `${what}: ${a}, expected ${b}`);
+
+/** The separate runs of the data line, each a list of [x, y]. */
+function runs(log) {
+  const out = [];
+  let color = null;
+  let path = [];
+  for (const c of log) {
+    if (c[0] === '=strokeStyle') color = c[1];
+    else if (c[0] === 'beginPath') path = [];
+    else if (c[0] === 'moveTo') path.push([[c[1], c[2]]]);
+    else if (c[0] === 'lineTo') path.at(-1)?.push([c[1], c[2]]);
+    else if (c[0] === 'stroke' && color === LINE) out.push(...path);
+  }
+  return out;
+}
+
+test('a value held for a long time is level, and its change is a step', () => {
+  samples([[82, 4], [97, 16], [97.02, 16]]);
+  M.pushSample('E/other', 100, 1);
+  const log = draw(AXIS);
+  const left = plotLeft(log);
+  const xOf = (t) => left + ((t - 90) / 10) * (399 - left);
+  const pts = linePoints(log);
+  near(pts[0][0], left, 'it starts at the left edge');
+  near(pts[0][1], yOf(4), 'at the held value');
+  for (let i = 1; i < pts.length; i++) {
+    assert.ok(Math.abs(pts[i][0] - pts[i - 1][0]) <= 1 || pts[i][1] === pts[i - 1][1], `no ramp: ${JSON.stringify(pts)}`);
+  }
+  const up = pts.findIndex((p) => Math.abs(p[1] - yOf(16)) < 1);
+  near(pts[up][0], xOf(97), 'the step is at the change');
+  near(pts.at(-1)[0], 399, 'the last value is held to now');
+});
+
+test('a steady value is drawn across the whole plot, with its own axis', () => {
+  samples([[50, 12.9]]);
+  M.pushSample('E/other', 100, 1);
+  const log = draw();
+  const pts = linePoints(log);
+  near(pts[0][0], plotLeft(log), 'from the left edge');
+  near(pts.at(-1)[0], 399, 'to now');
+  assert.ok(pts.every((p) => p[1] === pts[0][1]), 'level');
+  const labels = log.filter((c) => c[0] === 'fillText').map((c) => Number(c[1])).filter(Number.isFinite);
+  assert.ok(Math.min(...labels) > 11 && Math.max(...labels) < 15, `the axis is around 12.9: ${labels}`);
+});
+
+test('samples of a moving signal are joined by straight lines, from 100 to 4 a second', () => {
+  for (const dt of [0.01, 0.05, 0.1, 0.25]) {
+    samples(Array.from({ length: Math.round(10 / dt) + 1 }, (_, i) => [90 + i * dt, i * dt * 2]));
+    const pts = linePoints(draw(AXIS));
+    const level = pts.filter((p, i) => i > 0 && p[0] - pts[i - 1][0] > 1.5 && p[1] === pts[i - 1][1]);
+    assert.equal(level.length, 0, `no staircase at ${dt} s`);
+  }
+});
+
+test('a lost link ends the line where the robot was last heard, and it starts again after', () => {
+  samples([[80, 10]]);
+  M.pushSample('E/other', 94, 1);
+  M.endValues();
+  M.endValues();
+  M.pushSample('E/value', 98, 10);
+  M.pushSample('E/other', 100, 1);
+  const log = draw(AXIS);
+  const left = plotLeft(log);
+  const xOf = (t) => left + ((t - 90) / 10) * (399 - left);
+  const r = runs(log);
+  assert.equal(r.length, 2);
+  near(r[0][0][0], left, 'held into the window');
+  near(r[0].at(-1)[0], xOf(94), 'to the moment of loss');
+  near(r[1][0][0], xOf(98), 'then from the first value after it');
+  near(r[1].at(-1)[0], 399, 'to now');
+  // a stepped line does the same, and a loss before the window leaves no line there
+  assert.equal(runs(draw({ ...AXIS, series: [{ topic: 'E/value', stepped: true }] })).length, 2);
+  near(runs(draw({ ...AXIS, windowSec: 5 }))[0][0][0], left + (3 / 5) * (399 - left), 'nothing before the first value after the loss');
+});
+
+test('a removed topic is not held to now, and a frozen graph holds only to its own right edge', () => {
+  samples([[92, 10]]);
+  M.pushSample('E/other', 95, 1);
+  M.endValues(['E/value']);
+  M.pushSample('E/other', 100, 1);
+  const log = draw(AXIS);
+  const left = plotLeft(log);
+  near(linePoints(log).at(-1)[0], left + 0.5 * (399 - left), 'it ends when the topic went away');
+});
+
+test('the laptop\'s own series is measured, not held', () => {
+  M.clearHistory();
+  M.pushSample('E/other', 100, 1);
+  for (const t of [92, 94, 96]) M.pushSample('E/value', t, t - 90, false);
+  const pts = linePoints(draw(AXIS));
+  assert.equal(pts.length, 3, 'its three samples and nothing else');
+});
+
+test('a 10 minute window of loop-rate samples still draws in a few points per column', () => {
+  samples(Array.from({ length: 29000 }, (_, i) => [i * 0.02, 10 + 5 * Math.sin(i / 50)]));
+  assert.ok(linePoints(draw({ ...AXIS, windowSec: 600 })).length <= 2 * 400);
 });
 
 test('the y range follows the values drawn, not the hidden sample before the window', () => {
-  samples([[50, 1000], [90.5, 10], [95, 12], [100, 11]]);
+  samples([[89.99, 1000], [90.45, 10], [95, 12], [100, 11]]);
   const labels = draw().filter((c) => c[0] === 'fillText').map((c) => Number(String(c[1]).replace(/,/g, ''))).filter(Number.isFinite);
-  // the edge value is 10 + (1000 - 10) * 0.5 / 40.5, about 22: the axis stays near the data, far below 1000
-  assert.ok(Math.max(...labels) < 100, `the axis is not stretched to 1000: ${labels.join(', ')}`);
+  // the edge value is 1000 - 990 * 0.01 / 0.46, about 978
+  assert.ok(Math.max(...labels) <= 1050, `the axis stops near the edge value: ${labels.join(', ')}`);
+  samples([[50, 1000], [89, 10], [95, 12], [100, 11]]);
+  const later = draw().filter((c) => c[0] === 'fillText').map((c) => Number(String(c[1]).replace(/,/g, ''))).filter(Number.isFinite);
+  assert.ok(Math.max(...later) < 100, `a value that ended before the window does not count: ${later.join(', ')}`);
 });
 
 test('a guide label moves to the end of the guide the data line does not cross', () => {

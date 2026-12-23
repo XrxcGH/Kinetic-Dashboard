@@ -46,9 +46,9 @@
   width: calc(100% + 8px);
   height: calc(100% + 8px);
 }
-/* A card with more below its bottom edge (WidgetFrame.tsx useMoreBelow): locked, the edge fades, so a cut row reads as
+/* A part of a card with more below its bottom edge (dashboard/moreBelow.ts): locked, the edge fades, so a cut row reads as
    "scroll" and not as a broken card; unlocked, a line says what to do. */
-.wf.locked > .wf-body > .wf-more .sp-bleed {
+.wf.locked [data-more-below] {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
 }

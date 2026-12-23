@@ -356,7 +356,7 @@ function BurstResults({ run }: { run: CardRun }) {
     );
   }
   const units = `${b.units}/s`;
-  const tpu = b.setpoint > 0 ? b.setpointTps / b.setpoint : null;
+  const tpu = b.setpoint ? Math.abs(b.setpointTps / b.setpoint) : null;
   const inUnits = (tps: number | null) => (tps == null || !tpu ? null : tps / tpu);
   const cvf = countedVsFed(b);
   const recovery = meanRecoveryS(b);

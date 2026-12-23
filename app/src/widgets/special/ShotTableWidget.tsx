@@ -11,7 +11,8 @@ import { resultsFor, type SeasonPack } from '@shared/season';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
-import { Modal } from '../../components/Modal';
+import { askConfirm, Modal } from '../../components/Modal';
+import { revertField } from '../../components/tunables/revertAll';
 import {
   batterySpread, compareShotFits, fillOutputs, FIT_NOTE, fitAt, hasSetup, inRange, isSorted, markStale, outputCount, recordRow, rowBattery, rowEvidence, rowsToJava, rowsToValue,
   SETUP_FIELDS, SHOT_TABLE_DEFAULTS, sortRows, staleText, useShotDrafts, useShotTable, velocityAt,
@@ -439,7 +440,7 @@ export function ShotTableEditor({
   const { config, field, rows, sorted, problems, draft } = st;
   const wc = useWriteToCode();
   const [boxRef, box] = useElementSize<HTMLDivElement>();
-  const [busy, setBusy] = useState<'' | 'send' | 'save'>('');
+  const [busy, setBusy] = useState<'' | 'send' | 'save' | 'restore'>('');
   const [setupOpen, setSetupOpen] = useState(false);
   // The fit overlay is saved with the card (or page) settings; without a setter it is this view's own choice.
   const [ownFit, setOwnFit] = useState<FitMode>('off');
@@ -482,6 +483,23 @@ export function ShotTableEditor({
     try {
       if (what === 'send') await st.send();
       else await st.save();
+    } finally {
+      setBusy('');
+    }
+  };
+
+  // Once the robot is back on the code's rows it sends them, and the rows here follow.
+  const restore = async () => {
+    const ok = await askConfirm({
+      title: "Restore the code's rows?",
+      message: 'The robot goes back to the rows in its code. The rows you tried live or kept on the robot are removed.',
+      okLabel: 'Restore',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy('restore');
+    try {
+      await revertField(field);
     } finally {
       setBusy('');
     }
@@ -553,11 +571,6 @@ export function ShotTableEditor({
           >
             <Icon name="code" size={14} /> Write to code
           </button>
-          {draft?.dirty && (
-            <button className="btn small ghost" onClick={() => useShotDrafts.getState().reset(field.id, field.value)} title="Throw away the draft and show the robot's rows">
-              <Icon name="undo" size={14} /> Revert
-            </button>
-          )}
           <button
             className="btn small ghost"
             onClick={() => setSetupOpen(true)}
@@ -652,6 +665,17 @@ export function ShotTableEditor({
               >
                 <Icon name="copy" size={14} /> Copy as Java
               </button>
+              {/* One or the other, here: the buttons above then keep to one line, and the rows keep their height. */}
+              {draft?.dirty && (
+                <button className="btn small ghost" onClick={() => useShotDrafts.getState().reset(field.id, field.value)} title="Throw away the draft and show the robot's rows">
+                  <Icon name="undo" size={14} /> Revert
+                </button>
+              )}
+              {!draft?.dirty && (field.modified || field.saved) && !field.readOnly && (
+                <button className={`btn small ghost ${busy === 'restore' ? 'busy' : ''}`} disabled={!!busy} onClick={restore} title="Put the robot back on the rows in its code">
+                  <Icon name="undo" size={14} /> Restore rows
+                </button>
+              )}
             </div>
             {allProblems.length > 0 && (
               <ul className="col" style={{ gap: 4, margin: 0, padding: 0, listStyle: 'none', flex: 'none' }} aria-label="Problems">

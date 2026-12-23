@@ -172,7 +172,7 @@ export function ConnectionBar() {
   const buildTip = hello?.build?.commit
     ? `Code on the robot: ${hello.build.branch ?? ''} ${hello.build.commit}${buildTime ? ` built ${formatWhen(buildTime)}` : ''}${hello.build.dirty ? ' with uncommitted changes' : ''}${buildTime ? `\nBuild time: ${buildTime}` : ''}`
     : '';
-  // The one battery level (Battery card and Test Day too); while an OpMode runs, a neutral "under load", red at a brownout.
+  // The one battery level (Battery card and Test Day too); while an OpMode runs, a neutral "under load" when it was good at rest, red at a brownout.
   const batteryInfo = batteryNow ? BATTERY_TEXT[batteryNow.status] : null;
   const batteryWord = batteryInfo?.word ?? '';
   const underLoad = batteryNow?.status === 'load';

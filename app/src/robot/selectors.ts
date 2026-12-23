@@ -88,14 +88,19 @@ export function useBatteryVolts(): number | undefined {
 
 /**
  * The one battery level of the robot's battery (the app's limits, with hysteresis), shared by the status bar, the
- * Battery card, and Test Day, so they never disagree.  It moves on only at rest: while an OpMode runs the battery sags
- * under load and the badges say so instead (batteryStatus).
+ * Battery card, Test Day, and the tuning pages, so they never disagree.  It moves on only at rest: while an OpMode runs
+ * the battery sags under load, and after the connection is lost the last reading may be one under load.
  */
 const sharedLevel = batteryLevelTracker();
 
-/** The shared level for a reading of the robot's battery (moves the shared level on unless `opRunning`). */
-export function sharedBatteryLevel(volts: number, opRunning: boolean): BatteryLevel {
-  return opRunning ? (sharedLevel.peek() ?? sharedLevel.level(volts)) : sharedLevel.level(volts);
+/** The shared level: judges `volts` at rest, else the last level at rest (null before the first). */
+export function sharedBatteryLevel(volts: number, atRest: boolean): BatteryLevel | null {
+  return atRest ? sharedLevel.level(volts) : sharedLevel.peek();
+}
+
+/** true while a battery reading is one at rest: from a robot that is connected (or a replay) and runs no OpMode. */
+export function useBatteryAtRest(): boolean {
+  return useRobot((s) => activeOpModeName(s.opModeState) == null && (s.status === 'connected' || s.source === 'replay'));
 }
 
 /** true while an OpMode is in INIT or running (the battery is under load). */
@@ -103,13 +108,13 @@ export function useOpRunning(): boolean {
   return useRobot((s) => activeOpModeName(s.opModeState) != null);
 }
 
-/** The robot's battery: volts, the shared level, and what its badge shows; undefined while none is published. */
-export function useBatteryStatus(): { volts: number; level: BatteryLevel; status: BatteryStatus } | undefined {
+/** The robot's battery: volts, and what its badge shows; undefined while none is published. */
+export function useBatteryStatus(): { volts: number; status: BatteryStatus } | undefined {
   const volts = useBatteryVolts();
   const running = useOpRunning();
+  const atRest = useBatteryAtRest();
   if (volts === undefined) return undefined;
-  const level = sharedBatteryLevel(volts, running);
-  return { volts, level, status: batteryStatus(volts, running, level) };
+  return { volts, status: batteryStatus(volts, running, sharedBatteryLevel(volts, atRest)) };
 }
 
 // ------------------------------------------------------------------------------------------------ competition mode

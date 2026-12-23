@@ -381,3 +381,16 @@ test('offlineHint: built from the kinds the card holds, with the Oxford comma (L
   assert.equal(M.offlineHint({ kinds: [] }), 'Connect to the robot to use its buttons, toggles, and sliders.');
   assert.equal(M.offlineHint({ kinds: ['color'] }), 'Connect to the robot to use its buttons, toggles, and sliders.');
 });
+
+test('rows in two columns: a wide card with more than a few rows and short names; else one', () => {
+  const toggle = (label) => ({ kind: 'toggle', key: label, topic: label, label });
+  const slider = (label, units) => ({ kind: 'number', key: label, topic: label, label, units, range: { min: 0, max: 1, step: 0.1 } });
+  const five = ['a', 'b', 'c', 'd', 'e'].map(toggle);
+  assert.equal(M.rowColumns(five, 408), 2);
+  assert.equal(M.rowColumns(five, 300), 1, 'a narrow card');
+  assert.equal(M.rowColumns(five.slice(1), 408), 1, 'four rows');
+  assert.equal(M.rowColumns([...five, toggle('Reverse the intake')], 408), 1, 'a name that would be cut');
+  assert.equal(M.rowColumns([...five, slider('Manual shot speed', 'ticks/s')], 408), 2);
+  assert.equal(M.rowColumns([...five, slider('Manual shooter speed', 'ticks/s')], 408), 1);
+  assert.equal(M.rowColumns([...five, { kind: 'missing', key: 'x', topic: 'x', label: 'x', reason: 'absent' }], 408), 1);
+});

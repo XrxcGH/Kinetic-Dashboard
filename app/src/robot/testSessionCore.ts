@@ -274,7 +274,7 @@ export function testStatusText(s: TestSessionState): TestStatusText {
   const elapsed = '';
   switch (s.phase) {
     case 'idle':
-      return { icon: 'idle', word: 'Ready', detail: s.error ?? '', elapsed };
+      return { icon: 'idle', word: 'No test running', detail: s.error ?? '', elapsed };
     case 'starting':
       return { icon: 'run', word: 'Starting', detail: s.message ?? '', elapsed };
     case 'running':
@@ -288,7 +288,7 @@ export function testStatusText(s: TestSessionState): TestStatusText {
     case 'fault':
       return { icon: 'fault', word: 'Stopped by a fault', detail: s.fault?.message ?? s.stopReason ?? '', elapsed };
     default:
-      return { icon: 'idle', word: 'Ready', detail: '', elapsed };
+      return { icon: 'idle', word: 'No test running', detail: '', elapsed };
   }
 }
 

@@ -4,6 +4,7 @@
 //
 // Pure (no React, no store, no DOM), so tests/topicAlias.test.mjs runs it in node: keep the runtime imports relative,
 // with the .ts suffix.
+import { editDistance } from '../lib/text.ts';
 import { ROLE_FALLBACK_NAMES, roleMetaOf, type TopicInfo } from '../../shared/protocol.ts';
 
 const leafOf = (name: string): string => name.slice(name.lastIndexOf('/') + 1);
@@ -80,6 +81,30 @@ export function aliasFor(pinned: string, topics: Readonly<Record<string, TopicIn
   }
   if (!group || !role) return null;
   return only(byLeaf(usable).filter((t) => looseGroup(groupOf(t)) === looseGroup(group) && roleMetaOf(t).role === role && unitsAgree(leaf, t)));
+}
+
+/**
+ * Names that look like what was typed, best first (at most two): the same name or last name part in other capitals or
+ * without its group, a name that contains it, then a last name part a letter or two off (two only in a long one).
+ */
+export function similarTopics(typed: string, names: readonly string[]): string[] {
+  const t = fold(typed);
+  if (t.length < 3) return [];
+  const leaf = leafOf(t);
+  const rank = (name: string): number => {
+    const n = fold(name);
+    const l = leafOf(n);
+    if (n === t) return 0;
+    if (l === leaf) return 1;
+    if (n.includes(t)) return 2;
+    return leaf.length >= 4 && editDistance(leaf, l) <= (leaf.length >= 8 ? 2 : 1) ? 3 : Infinity;
+  };
+  return names
+    .map((name) => ({ name, r: rank(name) }))
+    .filter((x) => x.r < Infinity)
+    .sort((a, b) => a.r - b.r || a.name.localeCompare(b.name))
+    .slice(0, 2)
+    .map((x) => x.name);
 }
 
 /** Settings that say what a value is or how far it goes: they belong to the topic, not to the card. */
