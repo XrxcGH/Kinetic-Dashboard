@@ -2,6 +2,7 @@
 package com.kinetic.sim;
 
 import com.kinetic.Kinetic;
+import com.kinetic.KineticRoles;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 import com.kinetic.sim.DemoConstants.Hardware;
@@ -17,6 +18,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -98,6 +100,8 @@ public class LegacyTopicsTest {
             // the match-wide alliance (Kinetic.alliance, read by the sim's Auto/Alliance chooser)
             {"Match/Alliance", "string"},
             {"Robot/Battery", "double"},
+            // the odometry builder's heading (role heading); Drive/HeadingDeg stays for saved layouts, with no role
+            {"Robot/HeadingDeg", "double"},
             {"Robot/Status", "string"},
             {"Robot/StatusLevel", "string"},
             {"Robot/Velocity", "double[]"},
@@ -287,6 +291,18 @@ public class LegacyTopicsTest {
         assertEquals(6, v.length);
         double[] want = {w, l, l / 2, l / 2, w / 2, w / 2};
         for (int i = 0; i < 6; i++) assertEquals("entry " + i, want[i], v[i], 1e-12);
+    }
+
+    @Test
+    public void theHeadingRoleIsOnRobotHeadingOnly() {
+        Topic robot = KineticCore.get().topics().get("Robot/HeadingDeg");
+        Topic drive = KineticCore.get().topics().get("Drive/HeadingDeg");
+        assertEquals(KineticRoles.HEADING, robot.meta().get("role"));
+        assertEquals("deg", robot.meta().get("units"));
+        assertNull(drive.meta().get("role"));
+        assertEquals("deg", drive.meta().get("units"));
+        // with no odometry error the two read the same heading
+        assertEquals((Double) drive.value(), (Double) robot.value(), 1e-9);
     }
 
     @Test
