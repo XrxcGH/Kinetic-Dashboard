@@ -37,6 +37,8 @@ public final class WsClient {
     long logFloor; // the last log line the initial sync replayed (broadcaster thread only)
     volatile long lastReceiveMs = KineticCore.monoMs();
     volatile long dropped;
+    /** The gamepad slots (bits 1 and 2) this client was refused, until it turns them off (its connection thread only). */
+    int padRefused;
 
     // pending (coalesced) values, guarded by pendLock
     private final Object pendLock = new Object();
