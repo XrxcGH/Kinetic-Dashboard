@@ -839,7 +839,7 @@ function AddBar({ onAdd }: { onAdd(item: Omit<ViewItem, 'id'>): void }) {
   const ok = topic.trim() !== '';
   const field: CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 2, minWidth: 0 };
   return (
-    <div className="col" style={{ gap: 8, minWidth: 0 }} data-mech-view-add>
+    <div className="col" style={{ gap: 8, minWidth: 0 }} data-mech-view-add data-own-enter>
       <label style={field}>
         <span className="hint">Topic</span>
         <input className="input mono" list={`${id}-topics`} value={topic} placeholder="Any number topic" onChange={(e) => setTopic(e.target.value)} spellCheck={false} />
