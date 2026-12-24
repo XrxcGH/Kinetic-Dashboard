@@ -5,6 +5,10 @@
 //
 //   STOP            An Autonomous OpMode still running when AUTO ends (as the Driver Station's 30 s timer does), and
 //                   the OpMode running at 0:00.  Kinetic never sends INIT or START.  An aborted match sends nothing.
+//   No connection   When Kinetic is not connected at one of those moments, or the robot has not reported its OpMode since
+//                   it connected, the STOP is owed to the run seen last (`owe`): robot/autoStop.ts sends it to that run
+//                   only, once connected.  An owed STOP of 0:00 is good for `OWED_END_S`: a driver may have gone on.
+//                   A run that began after the moment gets no STOP for it.
 //   Hands off       In the transition, after `GRACE_S` (an OpMode stopped at the end of AUTO needs a moment to report
 //                   it): an OpMode still running, and the robot moving (its main pose, against where it was once the
 //                   grace was over), are each marked once.
@@ -25,6 +29,8 @@ export const MOVE_IN = 1;
 export const TURN_DEG = 5;
 /** A STOP is sent only this soon after its moment (a guard that wakes up later, after a sleep, sends nothing old). */
 export const ACT_WINDOW_S = 5;
+/** A STOP owed since 0:00 (no connection then) is sent only this long after it. */
+export const OWED_END_S = 60;
 
 /** What the guard reads from the robot now. */
 export interface RobotSnap {
@@ -37,6 +43,20 @@ export interface RobotSnap {
   flavor: string | undefined;
   /** The main pose [x in, y in, heading rad], or null. */
   pose: readonly number[] | null;
+  /** `opMode` and `state` are the robot's own report over this connection. */
+  known: boolean;
+  /** Not connected, or the robot has not reported its OpMode yet; false in competition mode and for a replay. */
+  lost: boolean;
+  /** The run (opModeState.ts), and for how many ms it has been in `state` (null: the robot clock is not known). */
+  ts: number | null;
+  ageMs: number | null;
+}
+
+/** A run the guard saw RUNNING. */
+export interface SeenRun {
+  name: string;
+  ts: number;
+  auto: boolean;
 }
 
 /** The link a guard may use: connected, live (not a replay), and competition mode off. */
@@ -92,10 +112,12 @@ export interface GuardState {
   endDone: boolean;
   /** Local ms of the check after 0:00 (null: none due). */
   afterEndAt: number | null;
+  /** The run at the robot's last report, or null when nothing was running. */
+  lastRun: SeenRun | null;
 }
 
 export function freshGuard(matchId: string | null = null): GuardState {
-  return { matchId, autoEndDone: false, transitionOpModeDone: false, moveDone: false, baseline: null, endDone: false, afterEndAt: null };
+  return { matchId, autoEndDone: false, transitionOpModeDone: false, moveDone: false, baseline: null, endDone: false, afterEndAt: null, lastRun: null };
 }
 
 /** The clock as the guard reads it. */
@@ -110,6 +132,8 @@ export interface GuardClock {
 
 export type GuardAction =
   | { kind: 'stop'; code: 'stopAuto' | 'stopEnd'; opMode: string; label: string; data: Record<string, unknown> }
+  /** Not connected at the moment: the STOP goes to run `ts` once connected, at most `forMs` from now (null: no limit). */
+  | { kind: 'owe'; code: 'stopOwed'; opMode: string; ts: number; forMs: number | null; label: string; data: Record<string, unknown> }
   | { kind: 'note'; code: 'transitionOpMode' | 'transitionMove' | 'afterEnd'; label: string; data: Record<string, unknown> };
 
 /** Match time (s) at which AUTO ends: the start of the first period that is not AUTO, or null when there is none. */
@@ -117,6 +141,9 @@ export function autoEndS(timing: Pick<SeasonTiming, 'periods'>): number | null {
   const p = timing.periods.find((x) => x.kind !== 'auto');
   return p ? p.startS : null;
 }
+
+/** The robot's OpMode began after local time `lt0`, so a STOP meant for that moment is not for it. */
+const beganAfter = (s: RobotSnap, lt: number, lt0: number) => s.ageMs != null && lt - s.ageMs > lt0;
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -127,20 +154,32 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 export function guardStep(g0: GuardState, clock: GuardClock, lt: number, robot: RobotSnap): { state: GuardState; actions: GuardAction[] } {
   let g = g0.matchId === clock.matchId ? g0 : freshGuard(clock.matchId);
   const actions: GuardAction[] = [];
+  const live = robot.allowed && robot.known;
+  if (live) {
+    const name = runningOpMode(robot);
+    g = { ...g, lastRun: name && robot.ts != null ? { name, ts: robot.ts, auto: robot.flavor === 'AUTONOMOUS' } : null };
+  }
   // An ended match whose STOP window passed while Kinetic could not read the robot (competition mode, no link): nothing
   // is left to do, so the runtime stops ticking.
-  if (clock.status === 'ended' && !robot.allowed && !g.endDone && clock.endLt != null && Number.isFinite(lt) && (lt - clock.endLt) / 1000 > ACT_WINDOW_S) {
+  if (clock.status === 'ended' && !live && !g.endDone && clock.endLt != null && Number.isFinite(lt) && (lt - clock.endLt) / 1000 > ACT_WINDOW_S) {
     return { state: { ...g, endDone: true, afterEndAt: null }, actions };
   }
-  if (!clock.matchId || clock.startLt == null || clock.status === 'ready' || !robot.allowed || !Number.isFinite(lt)) return { state: g, actions };
+  if (!clock.matchId || clock.startLt == null || clock.status === 'ready' || !(robot.allowed || robot.lost) || !Number.isFinite(lt)) return { state: g, actions };
   const matchS = (lt - clock.startLt) / 1000;
   const periods = clock.timing.periods;
 
   if (clock.status === 'running') {
     const endAuto = autoEndS(clock.timing);
+    const fresh = endAuto != null && matchS - endAuto <= ACT_WINDOW_S;
+    if (robot.lost && fresh && !g.autoEndDone && matchS >= endAuto && g.lastRun?.auto) {
+      const run = g.lastRun;
+      g = { ...g, autoEndDone: true };
+      actions.push({ kind: 'owe', code: 'stopOwed', opMode: run.name, ts: run.ts, forMs: null, label: `No connection when AUTO ended: ${run.name} may still be running. Kinetic sends STOP once it is connected again`, data: { opMode: run.name, matchS: round1(matchS) } });
+    }
+    if (robot.lost) return { state: g, actions };
     if (!g.autoEndDone && endAuto != null && matchS >= endAuto) {
       g = { ...g, autoEndDone: true };
-      const name = matchS - endAuto <= ACT_WINDOW_S ? autoEndStop(robot) : null;
+      const name = fresh && !beganAfter(robot, lt, clock.startLt + endAuto * 1000) ? autoEndStop(robot) : null;
       if (name) actions.push({ kind: 'stop', code: 'stopAuto', opMode: name, label: `Kinetic sent STOP: ${name} was still running when AUTO ended`, data: { opMode: name, matchS: round1(matchS) } });
     }
     let index = -1;
@@ -167,11 +206,19 @@ export function guardStep(g0: GuardState, clock: GuardClock, lt: number, robot: 
   if (clock.aborted || clock.endLt == null) return { state: g, actions };
   if (!g.endDone) {
     const fresh = (lt - clock.endLt) / 1000 <= ACT_WINDOW_S;
+    if (robot.lost) {
+      if (!fresh || !g.lastRun) return { state: g, actions };
+      const run = g.lastRun;
+      const forMs = run.auto ? null : clock.endLt + OWED_END_S * 1000 - lt;
+      const when = run.auto ? 'once it is connected again' : `if it connects again within ${OWED_END_S} s`;
+      actions.push({ kind: 'owe', code: 'stopOwed', opMode: run.name, ts: run.ts, forMs, label: `No connection at 0:00: ${run.name} may still be running. Kinetic sends STOP ${when}`, data: { opMode: run.name } });
+      return { state: { ...g, endDone: true, afterEndAt: null }, actions };
+    }
     g = { ...g, endDone: true, afterEndAt: fresh ? clock.endLt + AFTER_END_S * 1000 : null };
-    const name = fresh ? endStop(robot) : null;
+    const name = fresh && !beganAfter(robot, lt, clock.endLt) ? endStop(robot) : null;
     if (name) actions.push({ kind: 'stop', code: 'stopEnd', opMode: name, label: `Kinetic sent STOP: ${name} was running at 0:00`, data: { opMode: name } });
   }
-  if (g.afterEndAt != null && lt >= g.afterEndAt) {
+  if (g.afterEndAt != null && lt >= g.afterEndAt && !robot.lost) {
     g = { ...g, afterEndAt: null };
     const running = runningOpMode(robot);
     if (running) actions.push({ kind: 'note', code: 'afterEnd', label: `${running} was still running ${AFTER_END_S} s after 0:00`, data: { opMode: running } });

@@ -61,7 +61,7 @@ export interface ClockState {
 export type AutoStartRef = 'auto' | 'go';
 
 /** A mark Kinetic adds while it watches a match (practice/enforcement.ts decides them). */
-export type ClockNoteCode = 'stopAuto' | 'stopEnd' | 'transitionOpMode' | 'transitionMove' | 'afterEnd';
+export type ClockNoteCode = 'stopAuto' | 'stopEnd' | 'transitionOpMode' | 'transitionMove' | 'afterEnd' | 'stopOwed' | 'stopLate' | 'stopNotSent';
 
 export type ClockEvent =
   | { type: 'start'; lt: number; matchId: string; source: ClockStartSource; opMode: string | null }

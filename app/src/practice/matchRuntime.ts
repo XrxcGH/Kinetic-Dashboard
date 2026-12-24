@@ -11,12 +11,12 @@
 //            Follow the robot starts from a Dashboard tab still plays its sounds.
 //   Files    practice/soundFiles.ts registers how to read the team's own sound files.
 import { steadyInterval } from '../lib/steadyInterval';
-import { useRobot } from '../robot/store';
-import { oweStop } from '../robot/autoStop';
+import { robotNowMs, useRobot } from '../robot/store';
+import { isCurrentOpModeState, oweStop, type OwedEnd } from '../robot/autoStop';
 import { sendStop } from '../robot/stopOpMode';
 import { mainPoseTopic } from '../robot/poseRank';
 import { notePracticeMatch, practiceClockArmed, practiceClockNow, usePracticeClock } from './clockStore';
-import { freshGuard, guardBusy, guardStep, linkAllowed, type GuardState, type RobotSnap } from './enforcement';
+import { OWED_END_S, freshGuard, guardBusy, guardStep, linkAllowed, type GuardState, type RobotSnap } from './enforcement';
 import { getSoundSettings, prepareSounds, soundContextReady } from './tones';
 import { soundsArmed } from './timerCues';
 import './soundFiles';
@@ -29,13 +29,28 @@ let timer: (() => void) | null = null;
 /** What the guard reads from the robot now (nothing at all unless the link is allowed). */
 function robotSnap(): RobotSnap {
   const r = useRobot.getState();
-  if (!linkAllowed(r)) return { allowed: false, opMode: null, state: null, flavor: undefined, pose: null };
+  const allowed = linkAllowed(r);
+  const known = allowed && isCurrentOpModeState(r.opModeState);
+  const lost = !known && r.source === 'live' && !r.competitionLocal;
+  if (!known) return { allowed, known, lost, opMode: null, state: null, flavor: undefined, pose: null, ts: null, ageMs: null };
   const st = r.opModeState;
+  const robotNow = robotNowMs();
   const name = st?.name ?? null;
   const poseName = mainPoseTopic(r.topics);
   const v = poseName ? r.values[poseName] : undefined;
   const pose = Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every((n) => typeof n === 'number' && Number.isFinite(n)) ? (v as number[]) : null;
-  return { allowed: true, opMode: name, state: st?.state ?? null, flavor: r.opModes.find((o) => o.name === name)?.flavor, pose };
+  const flavor = r.opModes.find((o) => o.name === name)?.flavor;
+  return { allowed, known, lost, opMode: name, state: st?.state ?? null, flavor, pose, ts: st?.ts ?? null, ageMs: st && robotNow > 0 ? robotNow - st.ts : null };
+}
+
+/** The STOP this match owes a run it could not stop (no connection), and how to take it back. */
+let owed: { matchId: string | null; cancel: () => void } | null = null;
+
+/** What became of that STOP, for the event list. */
+function owedLabel(name: string, end: OwedEnd): string {
+  if (end === 'sent') return `Kinetic sent STOP: ${name} was still running when the connection came back`;
+  if (end === 'ended') return `No STOP sent: that run of ${name} had ended when the connection came back`;
+  return `No STOP sent: the connection came back more than ${OWED_END_S} s after 0:00, and ${name} is still running`;
 }
 
 /** One look at the match: send the STOPs and add the marks the guard decided. */
@@ -51,6 +66,13 @@ export function tickMatchGuard(): void {
       void sendStop({ name: a.opMode, ts: ts ?? undefined }).then(() => ts != null && oweStop(a.opMode, ts, true));
     }
     notePracticeMatch(a.code, a.label, a.data);
+    if (a.kind === 'owe') {
+      const done = (end: OwedEnd) => {
+        owed = null;
+        notePracticeMatch(end === 'sent' ? 'stopLate' : 'stopNotSent', owedLabel(a.opMode, end), { opMode: a.opMode });
+      };
+      owed = { matchId: clock.matchId, cancel: oweStop(a.opMode, a.ts, false, { forMs: a.forMs, done }) };
+    }
   }
   syncGuardTimer();
 }
@@ -66,7 +88,13 @@ function syncGuardTimer() {
 }
 
 usePracticeClock.subscribe((s, prev) => {
-  if (s.clock !== prev.clock) syncGuardTimer();
+  if (s.clock === prev.clock) return;
+  // Aborted, cleared, or a new match: a STOP that this match could not send would come as a surprise now.
+  if (owed && (s.clock.matchId !== owed.matchId || s.clock.aborted)) {
+    owed.cancel();
+    owed = null;
+  }
+  syncGuardTimer();
 });
 syncGuardTimer();
 

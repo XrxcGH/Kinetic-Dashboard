@@ -124,7 +124,18 @@ Like the field, Kinetic leaves INIT and START to the drivers, who press them on 
 | 0:00 | Sends STOP to the OpMode that is running. |
 | **Abort match** | Sends nothing. Use the connection bar's STOP or the Driver Station. |
 
-If a STOP is refused, gets lost, or does not end the OpMode, Kinetic sends it again while that same run goes on. A new run is left alone. In the desktop app, the STOPs are on time with the window minimized too; in a browser, keep the tab in front.
+If a STOP is refused, gets lost, or does not end the OpMode, Kinetic sends it again while that same run goes on. A new run is left alone.
+
+If Kinetic is **not connected** at one of these moments, it cannot stop the robot: press **STOP** on the Driver Station. The event list names the OpMode that was running when the connection was lost. When the connection comes back, Kinetic sends STOP if that same run is still going, and the event list says what happened. The limits:
+
+- At 0:00, a TeleOp gets that late STOP only within 60 seconds, because a driver may have gone on driving on purpose. An Autonomous OpMode has no such limit.
+- A run that started while Kinetic was not connected gets no STOP for the moment it missed, unless the connection is back within 5 seconds.
+- **Abort match** and the start of a new match drop a STOP that could not be sent.
+- A laptop that slept or froze for more than 5 seconds past the moment sends nothing for it.
+
+An Autonomous OpMode that starts after AUTO has ended, or that the match did not stop, gets the usual STOP at the end of its own 30 seconds, as without a match (**Stop Autonomous OpModes after 30 seconds** on [Drive Station](drive-station.md)).
+
+In the desktop app, the STOPs are on time with the window minimized too; in a browser, keep the tab in front.
 
 The Driver Station stays the emergency stop. Kinetic never sends INIT or START.
 
@@ -134,6 +145,7 @@ During the match, Kinetic adds marks to the **Events** list (source **Kinetic**)
 |---|---|
 | An early or late Autonomous START, with the offset in seconds | "Autonomous OpMode started 0.6 s after AUTO began", or "0.4 s before AUTO began" when START came before "Go". With Follow the robot, against "Go": "Autonomous OpMode started 0.5 s after Go". |
 | An early or late TeleOp START | "TeleOp OpMode started 0.4 s before TELEOP began". |
+| No connection when a STOP was due, and what became of it | "No connection at 0:00: Drive may still be running. Kinetic sends STOP if it connects again within 60 s". |
 | Each STOP Kinetic sent | "Kinetic sent STOP: Left Auto was still running when AUTO ended". |
 | An OpMode running during the transition (hands off) | "Drive was running during the transition (hands off)". |
 | Movement during the transition (hands off) | "The robot moved 3.2 in during the transition (hands off)", from the robot's main pose: more than 1 in or 5° counts. |

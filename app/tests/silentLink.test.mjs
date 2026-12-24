@@ -118,7 +118,7 @@ before(async () => {
         export { useLastOpMode } from ${src('src/robot/lastOpMode.ts')};
         export { sendStop } from ${src('src/robot/stopOpMode.ts')};
         export * as auto from ${src('src/robot/autoStop.ts')};
-        export { startPracticeMatch, abortPracticeMatch } from ${src('src/practice/clockStore.ts')};
+        export { startPracticeMatch, abortPracticeMatch, resetPracticeClock, onPracticeClockEvent } from ${src('src/practice/clockStore.ts')};
         import ${src('src/practice/matchRuntime.ts')};
         export { toasts } from ${src('src/components/toast')};`,
       resolveDir: APP,
@@ -195,7 +195,7 @@ let zero;
 beforeEach(() => {
   clock = 1000;
   performance.now = () => clock;
-  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1_800_000_000_000 });
   storage.clear();
   sockets.length = 0;
   robot = newRobot();
@@ -1062,6 +1062,156 @@ test('a practice match sends its STOP again while that run goes on, at the end o
   const end = robot.stops;
   await run(5000);
   assert.equal(robot.stops, end);
+});
+
+/** A match with a run and no connection from `cutMs` to `backMs` after its start.  Returns the run and the match's notes. */
+async function matchWithGap(name, cutMs, backMs, { startMs = 0, during = async () => {}, state } = {}) {
+  connect();
+  last().say(LIST);
+  const notes = [];
+  M.onPracticeClockEvent((e) => e.type === 'note' && !e.code.startsWith('transition') && notes.push(e.label));
+  if (!startMs) last().say(op('RUNNING', clock, name));
+  let ts = clock;
+  assert.equal(M.startPracticeMatch(), true);
+  const start = clock;
+  if (startMs) {
+    await run(startMs);
+    ts = clock;
+    last().say(op('RUNNING', ts, name));
+  }
+  await run(start + cutMs - clock);
+  last().readyState = 3;
+  last().onclose?.({});
+  assert.notEqual(st().status, 'connected');
+  await during();
+  await run(start + backMs - clock);
+  assert.notEqual(st().status, 'connected');
+  last().open();
+  last().say(LIST);
+  await run(200); // the robot reports its OpMode a moment after the connection is up
+  last().say(state ? state(clock) : op('RUNNING', ts, name));
+  return { ts, notes, start };
+}
+const AUTO_LOST = `No connection when AUTO ended: Left auto may still be running. Kinetic sends STOP once it is connected again`;
+
+test('a practice match with no connection when AUTO ends: that run gets its STOP after the reconnect, and the page says so', async () => {
+  for (const back of [31_500, 37_500]) {
+    sockets.length = 0;
+    robot = newRobot();
+    const r = await matchWithGap('Left auto', 28_500, back);
+    await run(500);
+    assert.deepEqual(stopRuns(), [{ name: 'Left auto', ts: r.ts }], `back at ${back}`);
+    assert.deepEqual(r.notes, [AUTO_LOST, 'Kinetic sent STOP: Left auto was still running when the connection came back']);
+    last().say(op('STOPPED', clock));
+    await run(5000);
+    assert.equal(stopRuns().length, 1);
+    M.resetPracticeClock();
+    st().disconnect();
+  }
+});
+
+test('a practice match with no connection at 0:00: the TeleOp seen last gets its STOP within a minute, not later', async () => {
+  const r = await matchWithGap('Drive', 156_500, 165_500, { startMs: 38_000 });
+  await run(500);
+  assert.deepEqual(stopRuns(), [{ name: 'Drive', ts: r.ts }]);
+  assert.deepEqual(r.notes, [
+    'No connection at 0:00: Drive may still be running. Kinetic sends STOP if it connects again within 60 s',
+    'Kinetic sent STOP: Drive was still running when the connection came back',
+  ]);
+  M.resetPracticeClock();
+  st().disconnect();
+  sockets.length = 0;
+  const late = await matchWithGap('Drive', 156_500, 219_000, { startMs: 38_000 });
+  await run(5000);
+  assert.deepEqual(stopRuns(), []);
+  assert.equal(late.notes[1], 'No STOP sent: the connection came back more than 60 s after 0:00, and Drive is still running');
+});
+
+test('an owed STOP never reaches a run started later, a run that ended, or a robot after the match was aborted or cleared', async () => {
+  const ended = 'No STOP sent: that run of Drive had ended when the connection came back';
+  const cases = {
+    'a new run of the same OpMode': [{ state: (t) => op('RUNNING', t - 1000, 'Drive') }, ended],
+    'the run ended': [{ state: (t) => op('STOPPED', t - 1000) }, ended],
+    cleared: [{ during: async () => (await run(3000), M.resetPracticeClock()) }],
+    'a new match': [{ during: async () => (await run(3000), assert.equal(M.startPracticeMatch(), true)) }],
+  };
+  for (const [what, [opts, note]] of Object.entries(cases)) {
+    sockets.length = 0;
+    const r = await matchWithGap('Drive', 156_500, 165_500, { startMs: 38_000, ...opts });
+    await run(10_000);
+    assert.deepEqual(stopRuns(), [], what);
+    assert.equal(r.notes[1], note, what);
+    M.abortPracticeMatch();
+    M.resetPracticeClock();
+    st().disconnect();
+  }
+  // Aborted before 0:00.
+  sockets.length = 0;
+  await matchWithGap('Drive', 100_000, 165_500, { startMs: 38_000, during: async () => (await run(3000), M.abortPracticeMatch()) });
+  await run(5000);
+  assert.deepEqual(stopRuns(), []);
+});
+
+test('no connection for the first time at 0:00, back within 5 s: a run that began after 0:00 is left alone', async () => {
+  const seenBefore = (t) => op('RUNNING', t - 500, 'Drive');
+  connect();
+  last().say(LIST);
+  assert.equal(M.startPracticeMatch(), true);
+  await run(156_500);
+  last().readyState = 3;
+  last().onclose?.({});
+  await run(4000);
+  last().open();
+  last().say(LIST);
+  last().say(seenBefore(clock));
+  await run(5000);
+  assert.deepEqual(stopRuns(), []);
+});
+
+test('a laptop that slept across the end of a match sends the running TeleOp nothing', async () => {
+  connect();
+  last().say(LIST);
+  assert.equal(M.startPracticeMatch(), true);
+  await run(100_000);
+  last().say(op('RUNNING', clock, 'Drive'));
+  await run(1000);
+  clock += 600_000;
+  await run(5000);
+  assert.deepEqual(stopRuns(), []);
+  // The same with the connection gone on waking, and back later.
+  M.resetPracticeClock();
+  assert.equal(M.startPracticeMatch(), true);
+  await run(1000);
+  const ts = st().opModeState.ts;
+  last().readyState = 3;
+  last().onclose?.({});
+  clock += 600_000;
+  await run(5000);
+  last().open();
+  last().say(LIST);
+  last().say(op('RUNNING', ts, 'Drive'));
+  await run(5000);
+  assert.deepEqual(stopRuns(), []);
+});
+
+test('an Autonomous started just after AUTO ended gets the ordinary STOP at the end of its own 30 s, one from before AUTO does not get it early', async () => {
+  connect();
+  last().say(LIST);
+  last().say(op('RUNNING', clock));
+  await run(5000);
+  assert.equal(M.startPracticeMatch(), true);
+  await run(29_500);
+  assert.deepEqual(stopRuns(), [], 'its own 30 s passed during AUTO: the match decides');
+  await run(600);
+  assert.equal(stopRuns().length, 1);
+  last().say(op('STOPPED', clock));
+  await run(200);
+  const ts = clock;
+  last().say(op('RUNNING', ts));
+  await run(29_800);
+  assert.equal(stopRuns().length, 1);
+  await run(500);
+  assert.deepEqual(stopRuns()[1], { name: AUTO, ts });
 });
 
 // ------------------------------------------------------------------------------------------------ whose STOP it is
