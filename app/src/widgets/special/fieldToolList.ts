@@ -36,7 +36,7 @@ export function fieldToolList({ config, setConfig, tool, escStops, setTool, clea
       key: 'measure',
       icon: 'ruler',
       label: 'Measure',
-      title: `Measure: click two points for the distance (inches) and angle; ${escStops ? 'click Measure again to end it, because Esc stops the robot' : 'Esc stops'}`,
+      title: `Measure: click two points for the distance (inches) and angle; ${escStops ? 'end it with this button, because Esc stops the robot' : 'Esc stops'}`,
       pressed: tool === 'measure',
       onClick: () => {
         setTool(tool === 'measure' ? 'none' : 'measure');

@@ -31,6 +31,7 @@ import '../components/panelKit.css';
 const VIEWS = ['apps', 'tabs'] as const;
 /** As text: React leaves out a true on an element it does not know. */
 const ALLOW_POPUPS = { allowpopups: 'true' } as object;
+const INERT = { inert: '' } as object;
 
 interface WebApp {
   id: string;
@@ -617,9 +618,10 @@ function Viewer() {
       <div className="wa-frame">
         {st?.loading && <div className="wa-loading" aria-hidden />}
         {message && <PageMessage key={message.id} message={message} from={current.title} answer={(ok, stop) => answer(message, ok, stop)} />}
+        {/* inert: a page that waits for an answer passes no key on, Esc included, so the focus must not get into it (Tab). */}
         {/* allowpopups: without it a link that opens a new window never reaches main.ts, which sends it to the browser. */}
         {tabs.map((t) => (
-          <webview key={t.id} ref={bind(t.id)} src={t.url} partition="persist:robot-web-apps" {...ALLOW_POPUPS} className={t.id === current.id ? '' : 'hidden'} />
+          <webview key={t.id} ref={bind(t.id)} src={t.url} partition="persist:robot-web-apps" {...ALLOW_POPUPS} {...(messages.some((m) => m.tab === t.id) ? INERT : {})} className={t.id === current.id ? '' : 'hidden'} />
         ))}
       </div>
     </section>

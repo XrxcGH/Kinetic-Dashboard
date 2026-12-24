@@ -9,7 +9,7 @@ import { useRobot } from '../../../robot/store';
 import { holdsLastValues, lastValuesText } from '../../../robot/competition';
 import { OFF_NOT_RESPONDING } from '../../../robot/opMode';
 import { useNotResponding } from '../../../robot/reach';
-import { setKeyboardDriving } from '../../../robot/drivingStore';
+import { padNotice, setKeyboardDriving, setPadSlot } from '../../../robot/drivingStore';
 import { Switch } from '../../../components/Switch';
 import { notify } from '../../../components/toast';
 import { VirtualGamepad } from './VirtualGamepad';
@@ -48,6 +48,8 @@ export function GamepadPanel() {
   const [pads, setPads] = useState<PadInfo[]>(() => listPads());
   const [padIndex, setPadIndexState] = useState<number | null>(null);
   const [sendOk, setSendOk] = useState(true);
+  /** Why the robot ignores the frames, since it was turned on. */
+  const [ignored, setIgnored] = useState<'paused' | 'refused' | null>(null);
 
   // Refs read by the 30 Hz loop and event handlers (no stale closures).
   const sourceRef = useRef(source);
@@ -176,6 +178,28 @@ export function GamepadPanel() {
     setSendOk(true);
     return () => {
       useRobot.getState().send({ t: 'gamepad', slot: s, enabled: false });
+    };
+  }, [enabled, slot]);
+
+  // The robot ignores the frames after a gap, or while another laptop drives: it says so once, to this laptop only.
+  useEffect(() => {
+    if (!enabled) return;
+    setPadSlot(slot);
+    const off = useRobot.subscribe((s, prev) => {
+      if ((slot === 1 ? s.gamepadStatus?.slot1 : s.gamepadStatus?.slot2)?.injecting) setIgnored((w) => (w === 'paused' ? null : w));
+      if (s.logs === prev.logs) return;
+      const last = prev.logs.at(-1);
+      for (let i = s.logs.length - 1; i >= 0 && s.logs[i] !== last; i--) {
+        const n = padNotice(s.logs[i]);
+        if (n?.slot !== slot) continue;
+        setIgnored(n.why);
+        break;
+      }
+    });
+    return () => {
+      off();
+      setPadSlot(null);
+      setIgnored(null);
     };
   }, [enabled, slot]);
 
@@ -325,6 +349,18 @@ export function GamepadPanel() {
   else if (featureOn === false) statusBadge = <span className="badge err">✕ Not supported by the robot</span>;
   else if (!enabled) statusBadge = <span className="badge off">Off</span>;
   else if (!sendOk) statusBadge = <span className="badge err">✕ Cannot send</span>;
+  else if (ignored === 'refused')
+    statusBadge = (
+      <span className="badge err" title={`Another laptop or Kinetic window drives gamepad${slot}. Turn its virtual gamepad off, then turn this one off and on.`}>
+        ✕ Refused: {injecting ? 'another laptop drives' : 'turn it off and on'}
+      </span>
+    );
+  else if (ignored === 'paused')
+    statusBadge = (
+      <span className="badge warn" title="Nothing reached the robot for more than half a second. It waits until every stick, trigger, and button is let go, or until you turn the gamepad off and on.">
+        Paused: let go of the sticks
+      </span>
+    );
   else if (injecting) statusBadge = <span className="badge ok">● Driving gamepad{slot}</span>;
   else
     statusBadge = (

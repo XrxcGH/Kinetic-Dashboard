@@ -5,6 +5,7 @@
 // Run: npm test
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { setupDom } from './dom.mjs';
 
 const TESTER = 'Kinetic Device Tester';
@@ -29,6 +30,9 @@ before(async () => {
     `export { OpModesMenu } from './src/pages/shooter/OpModesMenu.tsx';`,
     `export { sendPause } from './src/pages/driver/gamepad/state.ts';`,
     `export { GamepadPanel } from './src/pages/driver/gamepad/GamepadPanel.tsx';`,
+    `export { useDriving, setPadSlot } from './src/robot/drivingStore.ts';`,
+    `export { ToastHost } from './src/components/toast.tsx';`,
+    `export { startRobotEvents } from './src/dashboard/robotEvents.ts';`,
     `export { ControlTuner, PID_DEFAULTS } from './src/widgets/special/TunerWidgets.tsx';`,
     `export { DialogHost } from './src/components/Modal.tsx';`,
     `export { newMechanism } from './src/mechanisms/types.ts';`,
@@ -285,6 +289,56 @@ test('the virtual gamepad: a page that stood still for longer than the robot wai
   assert.ok(!held(), 'nothing is held any more');
   assert.deepEqual(sock.of('gamepad').slice(n).filter((m) => m.enabled), [], 'no frame after the pause');
   assert.equal(sock.of('gamepad').at(-1).enabled, false);
+});
+
+test('the virtual gamepad: the badge says why the robot ignores it, in the words the robot sends', async () => {
+  const sock = connect(opmode('Drive'));
+  const page = await mount(M.createElement(M.GamepadPanel));
+  const box = () => page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]');
+  const badge = () => page.host.querySelector('.ds-pad-head [role=status]').textContent;
+  const deliver = (...msgs) => M.act(async () => msgs.forEach((m) => sock.deliver(m)));
+  const status = (injecting) => ({ t: 'gamepadStatus', slot1: { injecting }, slot2: { injecting: false } });
+  const say = (msg) => ({ t: 'log', ts: 1000, level: 'warn', src: 'notify', msg });
+  // The robot's own words, out of its source.
+  const java = readFileSync(new URL('../../../robot/src/com/kinetic/core/GamepadInjector.java', import.meta.url), 'utf8').replace(/"\s*\+\s*"/g, '');
+  const paused = (n) => `Virtual gamepad ${n} is paused after a gap`;
+  const refused = (n) => `Another laptop or Kinetic window is driving gamepad ${n}.`;
+  assert.ok(java.includes('"Virtual gamepad " + slot + " is paused after a gap'));
+  assert.ok(java.includes('"Another laptop or Kinetic window is driving gamepad " + slot + ".'));
+  await deliver(say(refused(1)));
+  await click(box());
+  await deliver(status(true));
+  assert.match(badge(), /Driving gamepad1/, 'an older message does not count');
+  assert.equal(M.useDriving.getState().padSlot, 1);
+  await deliver(status(false), say(paused(2)));
+  assert.match(badge(), /not injecting yet/, 'the other gamepad');
+  await deliver(say(paused(1)), say('Something else'));
+  assert.match(badge(), /^Paused: let go of the sticks$/);
+  await deliver(status(true));
+  assert.match(badge(), /Driving gamepad1/);
+  await deliver(say(refused(1)));
+  assert.match(badge(), /Refused/, 'though the robot reports injecting: true, for the other laptop');
+  await deliver(status(false));
+  assert.match(badge(), /Refused: turn it off and on/);
+  await click(box());
+  assert.equal(M.useDriving.getState().padSlot, null);
+  await click(box());
+  await deliver(status(true));
+  assert.match(badge(), /Driving gamepad1/);
+});
+
+test('the robot\'s "paused" message shows while the virtual gamepad is on, not after Kinetic turned it off by itself', async () => {
+  const sock = connect(opmode('Drive'));
+  M.startRobotEvents();
+  const page = await mount(M.createElement(M.ToastHost));
+  const seen = () => page.host.textContent.split('is paused after a gap').length - 1;
+  const say = () => M.act(async () => sock.deliver({ t: 'log', ts: 1000, level: 'warn', src: 'notify', msg: 'Virtual gamepad 1 is paused after a gap in its messages. Let go.' }));
+  await say();
+  assert.equal(seen(), 0);
+  M.setPadSlot(1);
+  await say();
+  M.setPadSlot(null);
+  assert.equal(seen(), 1);
 });
 
 test('the pause of the send loop: by the steady clock, or a long one by the wall clock (a sleep the steady clock missed)', async () => {
