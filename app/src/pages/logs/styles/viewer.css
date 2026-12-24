@@ -1,0 +1,132 @@
+/* The recording viewer: head, topics, and plot. */
+
+.rec-viewer {
+  flex: 1;
+  min-height: 500px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+.rec-viewer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding-bottom: var(--space-3, 12px);
+  border-bottom: 1px solid var(--border);
+}
+.rec-viewer-head h2 {
+  min-width: 0;
+  flex: 0 1 auto;
+  font-size: 18px;
+}
+.rec-replay-btn {
+  gap: 8px;
+  font-weight: 700;
+}
+.rec-summary {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.rec-summary .chip {
+  max-width: 100%;
+}
+.rec-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(230px, 310px) minmax(0, 1fr);
+  gap: var(--space-4, 16px);
+}
+.rec-topics {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  min-height: 0;
+  min-width: 0;
+}
+/* flex-basis 0: a recording with many topics scrolls here instead of stretching the viewer and its plot. */
+.rec-topic-list {
+  flex: 1 1 0;
+  min-height: 120px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rec-topic {
+  display: grid;
+  grid-template-columns: auto 10px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: var(--space-2, 8px);
+  align-items: center;
+  padding: 6px var(--space-2, 8px);
+  border-radius: var(--radius-xs, 6px);
+  cursor: pointer;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.rec-topic:hover {
+  background: var(--panel-hover);
+}
+.rec-topic.on {
+  background: var(--accent-soft);
+}
+.rec-topic.disabled {
+  cursor: default;
+  color: var(--muted);
+}
+.rec-topic.disabled:hover {
+  background: none;
+}
+.rec-topic input {
+  grid-row: 1 / span 2;
+}
+.rec-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  grid-row: 1 / span 2;
+  border: 1px solid var(--border-strong);
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.rec-topic-name {
+  font-size: 13px;
+}
+.rec-topic-meta {
+  grid-column: 3;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rec-plot-wrap {
+  min-height: 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  padding: var(--space-2, 8px);
+}
+.rec-plot {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.rec-plot .u-legend {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.rec-plot .u-legend .u-value {
+  font-family: var(--font-mono);
+}

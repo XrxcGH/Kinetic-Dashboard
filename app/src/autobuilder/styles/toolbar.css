@@ -1,0 +1,273 @@
+/* The page frame, and the toolbar with its chips and tools. */
+
+.ab-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg);
+}
+
+.ab-icon {
+  flex: none;
+  display: block;
+}
+
+/* ------------------------------------------------------------------------------------------ toolbar */
+
+.ab-toolbar {
+  container-type: inline-size;
+  container-name: abtb;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+.ab-tb-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.ab-tb-file {
+  flex: 1 1 260px;
+  min-width: min(100%, 230px);
+  gap: var(--space-2);
+}
+.ab-tb-actions .btn[aria-disabled='true'] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.ab-tb-actions {
+  gap: var(--space-2);
+}
+.ab-tb-actions .btn,
+.ab-loc-btn,
+.ab-view-btn {
+  gap: 6px;
+}
+.ab-loc-btn {
+  max-width: 220px;
+  min-width: 0;
+}
+.ab-loc-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.ab-tb-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--text);
+}
+.ab-tb-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-head);
+  font-size: 16px;
+  font-weight: 700;
+}
+.ab-tb-none {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ab-icon-btn {
+  color: var(--text-2);
+}
+
+/* Chips: always icon or dot + words (never color alone). */
+.ab-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  min-height: 22px;
+  max-width: 100%;
+  padding: 1px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ab-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.ab-chip-dirty {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.ab-chip-sync.ab-sync-differs,
+.ab-chip-warn {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  color: var(--text);
+}
+.ab-chip-sync.ab-sync-same,
+.ab-chip-ok {
+  border-color: var(--border-strong);
+  color: var(--text-2);
+}
+.ab-chip-btn {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.ab-chip-btn:hover {
+  box-shadow: var(--shadow-1);
+}
+.ab-chip-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ab-chip-err {
+  border-color: var(--stop);
+  background: var(--stop-soft);
+  color: var(--text);
+  max-width: 320px;
+}
+.ab-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ab-tools {
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg-2);
+  gap: 2px;
+}
+.ab-tool {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: max(0px, var(--radius-md) - 3px);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.ab-tool:where(:hover:not(:disabled):not(.active)) {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.ab-tool:where(:active:not(:disabled)) {
+  transform: scale(0.94);
+}
+.ab-tool.active {
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  box-shadow: var(--shadow-1), inset 0 0 0 1px var(--btn-primary-border);
+}
+.ab-tool:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ab-tool:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.ab-alliance button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ab-alliance-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid var(--border-strong);
+}
+.ab-swatch-red {
+  background: var(--route-red);
+}
+.ab-swatch-blue {
+  background: var(--route-blue);
+}
+
+.ab-busy {
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+/* Narrow toolbars: icon-only buttons (the words stay as accessible names and tooltips).  The location, the chips, and
+   View give up their words first; Save and Send to robot keep theirs down to 1040 px, below which they would squeeze
+   the open file's name. */
+@container abtb (max-width: 1279px) {
+  /* Narrow enough that the whole toolbar stays on one row in a 1024 px window (960 px toolbar). */
+  .ab-tb-file {
+    flex-basis: 200px;
+    min-width: min(100%, 220px);
+  }
+  .ab-tool {
+    width: 28px;
+  }
+  .ab-tb-file,
+  .ab-tb-title {
+    gap: 6px;
+  }
+  /* Visually hidden, but one line tall: a 1 px tall box would hang its text below the row. */
+  .ab-loc-text,
+  .ab-chip-dirty .ab-chip-word,
+  .ab-view-btn .ab-btn-label {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ab-view-btn {
+    padding: 0 8px;
+  }
+  .ab-chip-sync .ab-chip-text {
+    display: none;
+  }
+  .ab-chip-dirty {
+    padding: 0 6px;
+  }
+}
+@container abtb (max-width: 1039px) {
+  .ab-tb-actions .ab-btn-label {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .ab-tb-actions .btn {
+    padding: 0 8px;
+  }
+}
+@container abtb (max-width: 760px) {
+  .ab-tb-file {
+    flex-basis: 100%;
+  }
+}

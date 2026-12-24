@@ -21,7 +21,7 @@
 //               from its pose when AUTO ends (the Auto Builder estimate's judge), and its gauges fill the Review's
 //               at-rest counts when the match ends (never during it).  Labeled "simulated, demo model".
 //
-// One column in a narrow page area, two columns when it is wide (a container query in practice.css).  With no pack: a
+// One column in a narrow page area, two columns when it is wide (practice/styles/page.css).  With no pack: a
 // plain clock and a note pointing to Season rules.  Competition mode (R704/R904): Kinetic sends nothing to the robot and
 // reads nothing from it (Follow the robot, the STOPs of practice/matchRuntime.ts, the recording, and robot events are
 // off); the clock, its sounds, scoring, and the practice log still work, because they use no radio.

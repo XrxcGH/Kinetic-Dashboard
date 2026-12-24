@@ -1,0 +1,22 @@
+/* Reduced motion for the parts above, so it stays after them. */
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-row-flash td {
+    animation: none;
+  }
+  .sp-tool,
+  .sp-quick,
+  .sp-cell-input,
+  .sp-stepper,
+  .sp-stepper button,
+  .sp-history-item,
+  .sp-details > summary,
+  .sp-details > summary::before {
+    transition: none;
+  }
+  .sp-tool:hover:not(:disabled),
+  .sp-tool:active:not(:disabled),
+  .sp-quick:active:not(:disabled) {
+    transform: none;
+  }
+}

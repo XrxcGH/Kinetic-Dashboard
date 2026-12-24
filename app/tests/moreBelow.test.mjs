@@ -4,6 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { readCss } from './helpers/css.mjs';
 import { setupDom } from './solo/dom.mjs';
 
 let D;
@@ -95,7 +96,7 @@ test('a part that appears later, or starts to scroll when the card gets wider, i
 
 test('locked or not, a card fades each marked part and covers nothing, and the Tunables card is a list', () => {
   const read = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
-  assert.match(read('components/panelKit.css'), /\n\[data-more-below\] \{\s*-webkit-mask-image/);
+  assert.match(readCss('components/panelKit.css'), /\n\[data-more-below\] \{\s*-webkit-mask-image/);
   assert.match(read('widgets/special/TunablesWidget.tsx'), /<div style=\{S\.list\} data-scroll-list>/);
   assert.match(read('dashboard/WidgetFrame.tsx'), /watchMoreBelow\(card\)/);
 });

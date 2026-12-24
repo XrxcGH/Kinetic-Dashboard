@@ -2,9 +2,9 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readCss } from '../helpers/css.mjs';
 
-const css = readFileSync(new URL('../../src/autobuilder/shell.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const css = readCss('autobuilder/shell.css').replace(/\/\*[\s\S]*?\*\//g, '');
 /** The widest toolbar (px) in which a selector's word is hidden. */
 function hiddenUpTo(sel) {
   const widths = [];

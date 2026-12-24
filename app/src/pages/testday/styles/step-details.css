@@ -1,0 +1,196 @@
+/* The details of a step: lines, the STOP callout, blanks, tools, notes, and captures. */
+
+.testday-body {
+  padding-left: var(--td-indent);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.testday-line {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.testday-line > .kicon {
+  margin-top: 4px;
+  color: var(--accent);
+}
+.testday-line > .td-line-text {
+  flex: 1;
+  min-width: 0;
+}
+.testday-line.see {
+  color: var(--text);
+}
+.testday-line.ifnot {
+  color: var(--text-2);
+}
+.testday-line.ifnot > .kicon {
+  color: var(--warn);
+}
+
+/* STOP callout: amber while it is advice, red once the step has failed. */
+.testday-callout {
+  margin-left: var(--td-indent);
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid var(--warn);
+  border-radius: max(0px, calc(var(--radius, 12px) - 2px));
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), border-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.td-callout-icon {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm, 8px);
+  display: grid;
+  place-items: center;
+  background: var(--warn-btn, var(--warn));
+  color: var(--on-warn, var(--bg));
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out);
+}
+.td-callout-body {
+  flex: 1;
+  min-width: 0;
+  padding-top: 4px;
+}
+.testday-callout.active {
+  border-color: var(--stop);
+  background: var(--stop-soft);
+  animation: td-shake 0.35s var(--ease, ease-out);
+}
+.testday-callout.active .td-callout-icon {
+  background: var(--stop-btn, var(--stop));
+  color: var(--on-stop, var(--bg));
+}
+@keyframes td-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+/* Fill-in blanks sit in the sentence. */
+.testday .testday-blank {
+  display: inline-block;
+  width: 104px;
+  height: 28px;
+  min-height: 0;
+  margin: 0 4px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs, 6px);
+  background: var(--bg-2);
+  font-size: 13.5px;
+  line-height: 26px;
+  text-align: center;
+  vertical-align: baseline;
+}
+.testday .testday-blank:not(:placeholder-shown) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.testday-tools {
+  padding-left: var(--td-indent);
+  gap: 8px;
+  min-width: 0;
+}
+.testday-opmode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  padding: 4px 6px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: max(0px, calc(var(--radius, 12px) - 2px));
+  background: var(--panel-2);
+}
+.testday-opmode .chip {
+  max-width: 260px;
+}
+.testday-live {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.testday-live-chip {
+  display: inline-block;
+  max-width: min(420px, 100%);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--info-soft);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.testday-notes {
+  margin-left: var(--td-indent);
+  width: calc(100% - var(--td-indent));
+  min-height: 72px;
+}
+.testday-captures {
+  margin-left: var(--td-indent);
+  font-size: 13px;
+}
+.testday-captures summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.testday-captures summary::-webkit-details-marker {
+  display: none;
+}
+.testday-captures summary:hover {
+  background: var(--panel-hover);
+}
+.testday-captures summary > .kicon {
+  transition: transform var(--dur, 180ms) var(--ease, ease-out);
+}
+.testday-captures[open] summary > .kicon {
+  transform: rotate(90deg);
+}
+.testday-capture {
+  margin-top: 8px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--border);
+  border-radius: max(0px, calc(var(--radius, 12px) - 2px));
+  background: var(--panel-2);
+}
+.testday-capture .code {
+  margin: 6px 0 0;
+  max-height: 220px;
+  line-height: 1.55;
+}

@@ -1,0 +1,184 @@
+/* The snapshot and Write to code dialogs. */
+
+/* ------------------------------------------------------------------------------------------- snapshot modal */
+.tn-snap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+.tn-snap-intro {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.tn-snap-count {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.tn-snap-text {
+  margin: 0;
+  max-height: min(50vh, 420px);
+  overflow: auto;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre;
+  tab-size: 4;
+}
+.tn-snap-text:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------------------------------- write-to-code diff */
+.tn-diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+.tn-diff .tn-banner {
+  margin-bottom: 0;
+}
+.tn-diff-intro {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.tn-diff-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+}
+.tn-diff-folder {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tn-diff-path {
+  font-size: 12.5px;
+  color: var(--text);
+}
+.tn-diff-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tn-diff-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tn-diff-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  background: var(--panel-2);
+  animation: tn-rise var(--dur, 180ms) var(--ease, ease-out) both;
+}
+.tn-diff-item:nth-child(2) {
+  animation-delay: 30ms;
+}
+.tn-diff-item:nth-child(3) {
+  animation-delay: 60ms;
+}
+.tn-diff-item:nth-child(4) {
+  animation-delay: 90ms;
+}
+.tn-diff-item:nth-child(n + 5) {
+  animation-delay: 120ms;
+}
+.tn-diff-item.bad {
+  border-color: var(--stop);
+}
+.tn-diff-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.tn-diff-name {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.tn-diff-class {
+  color: var(--muted);
+  font-weight: 500;
+}
+.tn-diff-file {
+  flex: 0 1 auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tn-diff-head .badge {
+  flex: none;
+}
+.tn-diff-error {
+  font-size: 13px;
+  color: var(--stop);
+}
+/* kinetic.project.json values that follow a new drive motor. */
+.tn-diff-follow {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.tn-diff-code {
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.tn-diff-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 5px 12px 5px 0;
+  color: var(--text);
+}
+.tn-diff-line.del {
+  background: var(--stop-soft);
+}
+.tn-diff-line.add {
+  background: var(--go-soft);
+}
+.tn-diff-sign {
+  flex: none;
+  width: 28px;
+  text-align: center;
+  font-weight: 700;
+  user-select: none;
+}
+.tn-diff-line.del .tn-diff-sign {
+  color: var(--stop);
+}
+.tn-diff-line.add .tn-diff-sign {
+  color: var(--go);
+}
+.tn-diff-text {
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

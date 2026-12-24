@@ -291,7 +291,7 @@ export default function AutosPage() {
         >
           <ShotMapField on={shotMap} field={field} setField={setField} pack={pack} />
         </PanelCard>
-        {/* Beside the field on wide windows, under it on narrow ones (grid: .sp-autos in components/panelKit.css). */}
+        {/* Beside the field on wide windows, under it on narrow ones (grid: .sp-autos in components/styles/pages.css). */}
         <PanelCard
           icon="list"
           title="Planned route"

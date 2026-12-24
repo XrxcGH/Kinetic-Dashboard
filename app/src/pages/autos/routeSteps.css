@@ -317,7 +317,7 @@
 }
 
 /* ---- Autos & Field page: the "Planned route" card beside the field (wide), or under it (narrow).  The page grid and
-   its areas are the .sp-autos rules in panelKit.css. */
+   its areas are the .sp-autos rules in components/styles/pages.css. */
 .rs-autos > .sp-autos-field {
   grid-area: field;
   container: autos-field / inline-size;
@@ -370,7 +370,7 @@
     white-space: nowrap;
   }
 }
-/* very wide windows: a column of its own, as tall as the field (panelKit.css), so the list needs no cap */
+/* very wide windows: a column of its own, as tall as the field, so the list needs no cap */
 @media (min-width: 1800px) {
   .rs-autos > .rs-autos-route .rs-list {
     max-height: none;

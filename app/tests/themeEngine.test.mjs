@@ -320,7 +320,7 @@ test('Graphite: brand.css as it is, every pair AA in both modes, no glow, flat c
 });
 
 test('text on stacked tints holds 4.5:1 in Iris and Graphite, both modes: Test Day steps and headings, Robot log lines', () => {
-  const td = readFileSync(new URL('../src/pages/testday/testday.css', import.meta.url), 'utf8');
+  const td = readCss('pages/testday/testday.css');
   const log = readCss('widgets/basic/basic.css');
   assert.match(td, /\.testday-num \{[^}]*color: var\(--accent-strong\);/, 'the step number uses --accent-strong');
   assert.match(td, /\.badge\.info\.testday-next-badge \{[^}]*color: var\(--accent-strong\);/, 'Next step uses --accent-strong');
@@ -618,7 +618,7 @@ test('a linked custom theme keeps the exact color on its title bars and primary 
 
 test('a panel head subtitle (.sp-panel-sub, 0.88 opacity) keeps its fade only for Iris and Graphite, where it still reads', () => {
   // The engine promises 4.5:1 for the full head text only, so under a derived theme the subtitle is drawn at full strength.
-  const kit = readFileSync(new URL('../src/components/panelKit.css', import.meta.url), 'utf8');
+  const kit = readCss('components/panelKit.css');
   assert.match(kit, /:root\[data-theme-colors\]:not\(\[data-theme-colors='graphite'\]\) \.sp-panel-sub \{\s*opacity: 1;/, 'panelKit.css drops the subtitle fade under a derived theme');
   assert.match(kit, /\.sp-panel-sub \{[^}]*opacity: 0\.88;/, 'Iris and Graphite keep the 0.88 subtitle');
   for (const mode of MODES) {

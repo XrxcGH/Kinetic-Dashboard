@@ -1,0 +1,59 @@
+/* The page and its columns. */
+
+.pm-page {
+  --pm-red: #b3261e;
+  --pm-blue: #2456b8;
+  --pm-pollen: #9a7400;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+:root[data-theme='dark'] .pm-page,
+:root:not([data-theme]) .pm-page {
+  --pm-red: #ff8f85;
+  --pm-blue: #8fb4ff;
+  --pm-pollen: #f2c94c;
+}
+.pm-page > .page-header {
+  margin-bottom: 0;
+}
+.pm-page p {
+  margin: 0;
+}
+.pm-callout p + .btn {
+  margin-top: var(--space-2);
+}
+
+/* ------------------------------------------------------------------------------------------------ layout */
+.pm-top,
+.pm-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+  min-width: 0;
+}
+.pm-main,
+.pm-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+@container (min-width: 900px) {
+  .pm-top {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+}
+/* The top row uses the lower grid's columns, so the cards line up, and the setup card is as tall as the clock card. */
+@container (min-width: 1040px) {
+  .pm-top,
+  .pm-layout {
+    grid-template-columns: minmax(0, 1.35fr) minmax(320px, 1fr);
+  }
+  .pm-top {
+    align-items: stretch;
+  }
+}

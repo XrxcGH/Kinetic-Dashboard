@@ -1,0 +1,170 @@
+/* The list: headings and free text of the checklist. */
+
+.testday-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 48px;
+}
+.testday-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  padding: 8px 10px 8px 6px;
+  text-align: left;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm, 8px);
+  color: var(--text);
+  font-family: var(--font-head);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), transform var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.testday-heading.level-2 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin-top: 18px;
+}
+.testday-heading.level-3 {
+  font-size: 16.5px;
+}
+.testday-heading:hover {
+  background: var(--accent-soft);
+}
+.testday-heading:active {
+  transform: scale(0.995);
+}
+.testday-heading:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 3px var(--accent-soft));
+}
+.testday-heading .chev {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-xs, 6px);
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+  transition: transform var(--dur, 180ms) var(--ease, ease-out);
+}
+.testday-heading .chev.open {
+  transform: rotate(90deg);
+}
+.testday-heading .td-heading-text {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.testday-heading .badge {
+  margin-left: auto;
+  flex: none;
+}
+/* The count badge keeps its rest backdrop under the heading's hover: two stacked tints drop its text below 4.5:1. */
+.testday-heading .badge.ok {
+  background: linear-gradient(var(--go-soft), var(--go-soft)), var(--bg);
+}
+.testday-heading .badge.err {
+  background: linear-gradient(var(--stop-soft), var(--stop-soft)), var(--bg);
+}
+.td-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 40px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+.td-none > .kicon {
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+.td-none strong {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.testday-text {
+  color: var(--text-2);
+  font-size: 14.5px;
+  line-height: 1.65;
+  padding: 0 6px;
+  max-width: 88ch;
+  overflow-wrap: anywhere;
+}
+.testday-text p {
+  margin: 6px 0;
+}
+.testday-text ul,
+.testday-text ol {
+  margin: 6px 0;
+  padding-left: 1.5em;
+}
+.testday-text a,
+.testday-item a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.testday-text blockquote {
+  margin: 10px 0;
+  padding: 10px 14px 10px 16px;
+  border: 1px solid var(--stop);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--stop-soft);
+  color: var(--text);
+}
+.testday-text blockquote > :first-child {
+  margin-top: 0;
+}
+.testday-text blockquote > :last-child {
+  margin-bottom: 0;
+}
+.testday-text table {
+  width: 100%;
+  margin: 10px 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  font-size: 13.5px;
+  background: var(--panel);
+}
+.testday-text th,
+.testday-text td {
+  padding: 8px 12px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border);
+}
+.testday-text th {
+  background: var(--panel-2);
+  color: var(--text);
+  font-weight: 600;
+}
+.testday-text th:first-child {
+  border-top-left-radius: calc(var(--radius-sm, 8px) - 1px);
+}
+.testday-text th:last-child {
+  border-top-right-radius: calc(var(--radius-sm, 8px) - 1px);
+}
+.testday-text tbody tr:last-child td {
+  border-bottom: none;
+}
+.testday-text code,
+.testday-item code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  background: var(--accent-soft);
+  padding: 1px 5px;
+  border-radius: var(--radius-xs, 6px);
+}

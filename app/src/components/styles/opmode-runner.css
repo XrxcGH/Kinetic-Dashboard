@@ -1,0 +1,67 @@
+/* The OpMode runner. */
+
+.sp-runner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  container-type: inline-size;
+}
+.sp-runner-now {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  background: var(--panel-2, #281f40);
+  border: 1px solid var(--border, #3b2f58);
+}
+.sp-runner-name {
+  font-family: var(--font-head);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.sp-countdown {
+  font-family: var(--font-head);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 46px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.sp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.btn.sp-big-btn {
+  min-height: 52px;
+  padding: 0 8px;
+  border-radius: var(--inner-radius, max(0px, calc(var(--radius, 12px) - 2px)));
+  font-size: 15px;
+  font-weight: 700;
+  gap: 6px;
+  min-width: 0;
+}
+/* One step of the runner: its label, then the control 6 px under it (the runner's 14 px separates the steps). */
+.sp-runner-step {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.sp-step-num {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted, #aa9fc2);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+@container (max-width: 280px) {
+  .sp-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,5 +1,5 @@
 // Which parts of a card have more below their bottom edge.  WidgetFrame.tsx watches each card, and
-// components/panelKit.css fades the edge of each such part ([data-more-below]).
+// components/styles/layout.css fades the edge of each such part ([data-more-below]).
 
 /** Less than this below the edge is padding, not content. */
 const MORE_BELOW_PX = 6;

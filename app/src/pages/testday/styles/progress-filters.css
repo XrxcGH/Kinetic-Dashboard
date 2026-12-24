@@ -1,0 +1,115 @@
+/* The sticky progress card and the filters. */
+
+/* ---------------------------------------------------------------- progress card */
+.testday-progress {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px 16px;
+  margin-bottom: var(--space-3, 12px);
+  box-shadow: var(--shadow-2, var(--shadow));
+}
+.td-progress-top {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.td-count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.td-count-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+}
+.td-count-of {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.td-count-label {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+.td-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+.td-next-btn > .kicon {
+  margin-right: -2px;
+}
+.testday-bar {
+  height: 12px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--border);
+  background-color: var(--bg-2);
+  background-image: linear-gradient(
+    90deg,
+    var(--go) 0 var(--td-a),
+    var(--stop) var(--td-a) var(--td-b),
+    var(--muted) var(--td-b) var(--td-c),
+    transparent var(--td-c) 100%
+  );
+  background-clip: padding-box;
+  transition: --td-a var(--dur-slow, 260ms) var(--ease, ease-out), --td-b var(--dur-slow, 260ms) var(--ease, ease-out),
+    --td-c var(--dur-slow, 260ms) var(--ease, ease-out);
+}
+
+/* ---------------------------------------------------------------- filters */
+.testday-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2, 8px);
+  min-width: 0;
+}
+.td-search {
+  position: relative;
+  flex: 1 1 200px;
+  max-width: 340px;
+  min-width: 0;
+  display: flex;
+}
+.td-search > .kicon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.td-search > .input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding-left: 34px;
+}
+.td-keys {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.8;
+}
+.td-keys > span {
+  white-space: nowrap;
+}

@@ -1,0 +1,106 @@
+/* The list and its group headers. */
+
+.tn-list.panel {
+  overflow: auto;
+  min-height: 0;
+  padding: 0;
+  container-type: inline-size;
+  container-name: tnlist;
+}
+.tn-group + .tn-group {
+  border-top: 1px solid var(--border);
+}
+.tn-group-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 16px 8px 12px;
+  background: var(--panel-2);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.tn-group.collapsed .tn-group-head {
+  border-bottom-color: transparent;
+}
+.tn-group-head:hover {
+  background: var(--panel-hover);
+}
+.tn-group-head:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.tn-group-head .tn-caret {
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.tn-group-name {
+  font-family: var(--font-head);
+  font-size: 15.5px;
+  letter-spacing: -0.01em;
+}
+.tn-group-name strong {
+  font-weight: 800;
+}
+.tn-group-path {
+  color: var(--muted);
+  font-weight: 500;
+}
+.tn-group-meta {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Badges keep the header surface under their soft fill, so the header's hover fill never lowers their contrast. */
+.tn-group-meta .badge.info {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel-2);
+}
+.tn-group-meta .badge.ok {
+  background: linear-gradient(var(--go-soft), var(--go-soft)), var(--panel-2);
+}
+.tn-group-ro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.tn-group-ro .tn-ic {
+  color: var(--muted);
+}
+.tn-group-ro-note {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.tn-group-ro-note .tn-ic {
+  flex: none;
+  align-self: center;
+  color: var(--muted);
+}
+.tn-group-ro-note code {
+  font-size: 12px;
+  color: var(--text);
+}
+.tn-group-count {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tn-group-body {
+  padding: 6px 8px 8px;
+  animation: tn-rise var(--dur, 180ms) var(--ease, ease-out) both;
+}

@@ -1,0 +1,87 @@
+/* Tables of inputs and of live numbers. */
+
+/* A table of inputs (shot table rows): the cells are controls, so the rows need less padding of their own. */
+.table.sp-edit-table td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+/* Rows of inputs share 8 px between them (4 + 4); the last row keeps the same 8 px to the box's bottom edge. */
+.table.sp-edit-table tbody tr:last-child td {
+  padding-bottom: 8px;
+}
+/* The inputs carry their own inner space, so the columns sit closer.  A header's unit is on its own line (.th-unit), so
+   every header keeps one height. */
+.table.sp-edit-table th,
+.table.sp-edit-table td {
+  padding-left: 6px;
+  padding-right: 6px;
+}
+.table.sp-edit-table th {
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.th-unit {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.table.sp-edit-table th:first-child,
+.table.sp-edit-table td:first-child {
+  padding-left: 12px;
+  padding-right: 4px;
+}
+/* A table of live numbers inside a widget card: more rows in the same height. */
+.table.sp-dense-table th {
+  padding: 7px 10px;
+}
+.table.sp-dense-table td {
+  padding: 6px 10px;
+}
+/* editable numeric table cells */
+.sp-cell-input {
+  width: 100%;
+  min-width: 56px;
+  height: 30px;
+  background: var(--bg-2, #110c1a);
+  border: 1px solid var(--border-input, #8a7bb0);
+  color: var(--text, #f5f1fb);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs, 6px);
+  transition: border-color var(--dur-fast, 120ms) var(--ease, ease-out), background var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-cell-input:hover {
+  border-color: var(--accent, #b79ce0);
+}
+.sp-cell-input:focus,
+.sp-cell-input:focus-visible {
+  outline: none;
+  border-color: var(--accent, #b79ce0);
+  background: var(--bg-2, #110c1a);
+  box-shadow: var(--focus-ring, 0 0 0 2px var(--bg, #15101f), 0 0 0 4px var(--accent, #b79ce0));
+}
+.sp-cell-input.bad {
+  border-color: var(--stop, #f08e77);
+  background: var(--stop-soft, rgba(240, 142, 119, 0.14));
+}
+.sp-row-near td {
+  background: var(--accent-soft, rgba(183, 156, 224, 0.16));
+}
+.sp-row-near td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent, #b79ce0);
+}
+.sp-row-flash td {
+  animation: sp-row-flash 0.9s var(--ease, ease-out);
+}
+@keyframes sp-row-flash {
+  from {
+    background: var(--go-soft, rgba(124, 198, 154, 0.14));
+  }
+  to {
+    background: transparent;
+  }
+}
