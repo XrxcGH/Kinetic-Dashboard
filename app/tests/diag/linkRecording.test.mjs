@@ -190,6 +190,29 @@ function pingPong(sock, ms) {
   return ping;
 }
 
+test('a recording that starts in a hidden window, which draws no frames, has the newest values', async () => {
+  const raf = globalThis.requestAnimationFrame;
+  let frames = 0;
+  globalThis.requestAnimationFrame = () => ++frames;
+  try {
+    const sock = connect();
+    sock.deliver({ t: 'values', ts: 500_010, v: { 'Lift/height': 1 } });
+    await M.startRecording('hidden');
+    assert.equal(M.useRobot.getState().values['Lift/height'], 1);
+    sock.deliver({ t: 'values', ts: 500_020, v: { 'Lift/height': 2 } });
+    await new Promise((r) => setTimeout(r, 400));
+    assert.equal(M.useRobot.getState().values['Lift/height'], 2, 'the values also arrive without a frame');
+    assert.equal(frames, 1, 'the frames do not pile up');
+    await M.stopRecording();
+    const text = M.useRecorder.getState().memory[0].text;
+    assert.match(text.split('\n').find((l) => l.includes('"t":"values"')), /"Lift\/height":1/);
+  } finally {
+    globalThis.requestAnimationFrame = raf;
+    M.useRecorder.setState({ memory: [] });
+    M.useRobot.getState().disconnect();
+  }
+});
+
 test('diag mark helpers: words and data', () => {
   const f = { id: 'brownout:Control Hub:1', kind: 'brownout', at: 1, what: 'Control Hub', value: 8.7, message: 'Check the battery, then press Clear.' };
   assert.deepEqual(M.faultMark(f).label, 'Possible brownout: Control Hub');

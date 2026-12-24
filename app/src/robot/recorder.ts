@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
-import { isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from './store';
+import { flushRobotValues, isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from './store';
 import { ipcErrorText, isElectron, native } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp, saveTextFile } from '../lib/files';
@@ -220,6 +220,7 @@ function detach() {
 
 /** Messages that recreate the current robot state, so a recording can be replayed on its own. */
 function snapshotMessages(): ServerMsg[] {
+  flushRobotValues();
   const s = useRobot.getState();
   const now = robotNowMs();
   const out: ServerMsg[] = [];
