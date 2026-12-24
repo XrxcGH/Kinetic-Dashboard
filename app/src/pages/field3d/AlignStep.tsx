@@ -42,6 +42,7 @@ import { INCHES_PER } from '../../../shared/robot3dFrames';
 import { robot3dToJson, type LengthUnits, type Robot3d, type UpAxis } from '../../../shared/robot3d';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
 import { closeOfficialFieldDialog } from './OfficialFieldDialog';
+import { useEscStops } from '../../robot/autoStop';
 import type { Field3dPanelContext } from './panels';
 import PartsPanel from './PartsPanel';
 import { parseDecimal } from '../../lib/num';
@@ -68,6 +69,7 @@ export const ALIGN_TEXT = {
   forwardHint: 'Pick the model axis that points to the front of the robot, or click a face of the front in the preview.',
   pickFace: 'Click a face',
   pickOn: 'Click a face of the robot’s front in the preview. Press Escape to stop.',
+  pickOnRobot: 'Click a face of the robot’s front in the preview, or the button again to stop. Escape also stops the running robot.',
   pickedFace: 'The front is the face you clicked.',
   flatFace: 'That face is flat (a top or a bottom), so it cannot say where the front is. Click a side face.',
   turnPreview: 'Turn the preview',
@@ -361,6 +363,7 @@ export function AlignStep({ geometry }: { geometry: ModelGeometry | null }) {
   const [floorText, setFloorText] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [pickNote, setPickNote] = useState('');
+  const escStops = useEscStops();
   const id = useId();
   if (!choices) return null;
 
@@ -492,7 +495,7 @@ export function AlignStep({ geometry }: { geometry: ModelGeometry | null }) {
           {pickNote && pickNote !== ALIGN_TEXT.pickedFace && (
             <p className="al-line">
               <Icon name={pickNote === ALIGN_TEXT.flatFace ? 'alert' : 'info'} size={15} />
-              <span>{pickNote}</span>
+              <span>{pickNote === ALIGN_TEXT.pickOn && escStops ? ALIGN_TEXT.pickOnRobot : pickNote}</span>
             </p>
           )}
         </div>

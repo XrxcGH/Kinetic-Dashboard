@@ -10,6 +10,8 @@ export interface ToolListInput {
   config: ResolvedFieldConfig;
   setConfig(p: Partial<FieldConfig>): void;
   tool: FieldTool;
+  /** Esc also stops the robot now. */
+  escStops: boolean;
   setTool(t: FieldTool): void;
   clearMeasure(): void;
   hasMainPose: boolean;
@@ -28,13 +30,13 @@ export interface ToolListInput {
   exportPng: (() => void) | undefined;
 }
 
-export function fieldToolList({ config, setConfig, tool, setTool, clearMeasure, hasMainPose, hasLegend, project, enabledKeepOuts, keepOutsFitHere, hasOverlays, compact, zeroHere, openOverlays, exportPng }: ToolListInput): ToolSpec[] {
+export function fieldToolList({ config, setConfig, tool, escStops, setTool, clearMeasure, hasMainPose, hasLegend, project, enabledKeepOuts, keepOutsFitHere, hasOverlays, compact, zeroHere, openOverlays, exportPng }: ToolListInput): ToolSpec[] {
   const tools: ToolSpec[] = [
     {
       key: 'measure',
       icon: 'ruler',
       label: 'Measure',
-      title: 'Measure: click two points for the distance (inches) and angle; Esc stops',
+      title: `Measure: click two points for the distance (inches) and angle; ${escStops ? 'click Measure again to end it, because Esc stops the robot' : 'Esc stops'}`,
       pressed: tool === 'measure',
       onClick: () => {
         setTool(tool === 'measure' ? 'none' : 'measure');

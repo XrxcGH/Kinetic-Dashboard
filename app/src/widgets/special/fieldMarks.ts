@@ -286,7 +286,7 @@ export function drawInfoAndLegend(f: FieldFrame, legendKinds: Set<LegendKind>, l
     const tip =
       tool === 'measure'
         ? wide
-          ? 'Measure: click two points (Esc to stop)'
+          ? `Measure: click two points (Esc ${f.escStops ? 'stops the robot' : 'to stop'})`
           : 'Click two points'
         : wide
           ? 'Marker: click to add, click a marker to remove'
