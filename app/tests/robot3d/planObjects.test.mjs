@@ -39,7 +39,7 @@ const toFtc = (path) => {
   for (let i = 0; i < path.length; i += 2) out.push(...pedroPointToFrame('ftc', S, path[i], path[i + 1]));
   return out;
 };
-const COLORS = planColorsFrom({ stop: '#e5484d', muted: '#8b8d98', accent: '#3e63dd', warn: '#f5a524' }, { error: '#ff9b3d' });
+const COLORS = planColorsFrom({ text: '#f0f0f3', stop: '#e5484d', muted: '#8b8d98', accent: '#3e63dd', warn: '#f5a524' }, { error: '#ff9b3d' });
 
 // ---------------------------------------------------------------------------------------------------------------
 // Ribbons
@@ -384,6 +384,7 @@ function planInput(over = {}) {
 test('plan labels: route name, current step, each no-go area, and the shot arc, with priorities', () => {
   const labels = planLabels(planInput());
   assert.deepEqual(labels.map((l) => l.kind), ['route', 'step', 'keepOut', 'keepOut', 'keepOut', 'shot']);
+  assert.deepEqual(labels.filter((l) => l.kind === 'keepOut').map((l) => l.color), [COLORS.keepOutLabel, COLORS.keepOutOff, COLORS.keepOutOff], 'never the stop color, which reads as Red');
   assert.equal(labels[0].text, 'Close side');
   assert.match(labels[1].text, /^Step 3 · /);
   assert.deepEqual(labels.map((l) => l.prio), ['route', 'step', 'keepOut', 'keepOut', 'keepOut', 'shot'].map((k) => PLAN_LABEL_PRIO[k]));

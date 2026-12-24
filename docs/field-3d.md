@@ -339,7 +339,7 @@ The measured values come from `Kinetic.vision` or from `Limelight/tx` and `Limel
 - **From**: a point of interest, or the **Tracking point**.
 - **Pose**: **Live**, **Replay**, or **Manual** (type X, Y, and Heading, or drag the ring in the view; its round handle turns it).
 
-The table lists **Target**, **Distance**, **Bearing**, and **Elevation** for each alliance's aim point, the nearest tag and each tag, the nearest edge of a no-go area, and your other points. Each row can show its line in the view (the **Measurements** layer).
+The table lists **Target**, **Distance**, **Bearing**, and **Elevation** for each alliance's aim point (your alliance's first, which is the line drawn until you pick another), the nearest tag and each tag, the nearest edge of a no-go area, and your other points. Each row can show its line in the view (the **Measurements** layer).
 
 ## Export points
 

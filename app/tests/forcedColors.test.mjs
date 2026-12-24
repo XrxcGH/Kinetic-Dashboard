@@ -28,7 +28,7 @@ test('marks over a fill have an edge in the window color, so they show on the fi
 });
 
 test('the alliance mark and the dots of a chart legend stay', () => {
-  assert.match(rulesFor('.connbar-alliance-mark'), /background: ButtonText !important;/);
+  assert.match(rulesFor('.alliance-mark'), /background: ButtonText !important;/);
   for (const sel of ['.sp-legend .swatch.dot', '.sp-legend .swatch.diamond']) {
     assert.match(rulesFor(sel), /forced-color-adjust: none;/, sel);
     assert.match(rulesFor(sel), /border: 1px solid CanvasText !important;/, sel);

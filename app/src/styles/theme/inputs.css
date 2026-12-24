@@ -227,10 +227,18 @@ input[type='range']:focus-visible {
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  line-height: var(--control-lh);
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease),
     transform var(--dur-fast) var(--ease);
+}
+/* At 150% screen scale a 1 px border is drawn 1 screen pixel wide instead of 1.5, and the letters land 1 px low
+   (.tab has the same rule in tabs.css). */
+@media (min-resolution: 1.45dppx) and (max-resolution: 1.55dppx) {
+  .seg button {
+    padding-bottom: 1.34px;
+  }
 }
 .seg button:where(:hover:not(:disabled):not(.active)) {
   background: var(--panel-hover);

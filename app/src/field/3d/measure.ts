@@ -163,10 +163,13 @@ export function measureFromPoi<P extends Pick<Poi, 'id'>>(pois: readonly P[], fr
 
 // ------------------------------------------------------------------------------------------------ targets
 
-/** The aim points of the field's 3D data, red then blue (the alliance's openings that face up). */
-export function aimTargets(preset: Field3dPreset | undefined): MeasureTarget[] {
+/**
+ * The aim points of the field's 3D data (each alliance's openings that face up), those of `own` first: the first row is
+ * the one drawn until the person picks another, so it must be the team's own target.
+ */
+export function aimTargets(preset: Field3dPreset | undefined, own: 'red' | 'blue' = 'red'): MeasureTarget[] {
   const out: MeasureTarget[] = [];
-  for (const alliance of ['red', 'blue'] as const) {
+  for (const alliance of own === 'blue' ? (['blue', 'red'] as const) : (['red', 'blue'] as const)) {
     const list = allianceAimPoints(preset, alliance);
     // two of one alliance's openings face up: their sides tell them apart, else the data's ids
     const sideOf = (id: string) => preset?.cells.find((c) => c.id === id)?.side;

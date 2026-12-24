@@ -29,13 +29,19 @@
   font-family: var(--font-ui);
   font-size: 13px;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: var(--control-lh);
   letter-spacing: 0;
   text-transform: none;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease),
     transform var(--dur-fast) var(--ease);
+}
+/* As for .seg button (inputs.css): the letters land 1 px low at 150% screen scale. */
+@media (min-resolution: 1.45dppx) and (max-resolution: 1.55dppx) {
+  .tab {
+    padding-bottom: 1.34px;
+  }
 }
 .tab:where(:hover:not(.active)) {
   background: var(--panel-hover);

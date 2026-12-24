@@ -45,6 +45,7 @@ import { canvasAuditOn } from '../../lib/canvasAudit';
 import { useActiveSeason } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
 import { opModeKind } from '../../robot/opMode';
+import { useMatchAlliance } from '../../robot/alliance';
 import { useRobot } from '../../robot/store';
 import { keepOutAlliance } from '../../widgets/special/fieldConfig';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
@@ -219,7 +220,8 @@ export default function MeasurePanel({ ctx }: { ctx: Field3dPanelContext }) {
   const frame: FieldFrame = defaults.frame === 'ftc' ? 'ftc' : 'pedro';
   const scene = useMemo(() => fieldScene3d(presetId, 'pedro'), [presetId]);
   const S = scene.size;
-  const aims = useMemo(() => aimTargets(field3dPreset(presetId)), [presetId]);
+  const alliance = useMatchAlliance();
+  const aims = useMemo(() => aimTargets(field3dPreset(presetId), alliance), [presetId, alliance]);
   const layoutId = defaultTagLayoutId(season.pack?.tagLayout, fieldPreset(presetId)?.tagLayout);
   // the team's measured tags are read again every two seconds, so a tag added in the Tag map shows up here
   const teamTick = Math.floor(tick / 8);

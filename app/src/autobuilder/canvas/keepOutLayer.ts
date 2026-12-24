@@ -153,7 +153,8 @@ export function drawKeepOuts(ctx: CanvasRenderingContext2D, m: Model, C: EditorC
     const text = fitText(ctx, tags.length ? `${k.name} · ${tags.join(', ')}` : k.name, 180, font);
     const chip = chipBox(ctx, font, text, 4, 1);
     const badge = colliding.has(k.id) ? 20 : 0; // the "!" badge right of the chip
-    const tone = L.active ? C.keepOut : C.muted;
+    // in the text color, not the stop color, which reads as the Red alliance
+    const tone = L.active ? C.P.text : C.muted;
     placer.label({
       prio: k.id === sel?.id ? 38 : L.active ? 34 : 32,
       w: chip.w + badge,

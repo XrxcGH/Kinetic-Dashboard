@@ -14,12 +14,15 @@
 .page-header h1 {
   min-width: 0;
   font-size: 27px;
+  /* whole px here and in the subtitle, and an even number here, so the controls beside and below start on whole pixels */
+  line-height: round(1.15em, 2px);
 }
 /* The subtitle drops to its own line under the title; the toolbar stays on the title's row, right-aligned. */
 .page-header .page-sub {
   order: 10;
   flex: 1 0 100%;
   min-width: 0;
+  line-height: round(1.5em, 1px);
   color: var(--muted);
   font-size: 13.5px;
 }

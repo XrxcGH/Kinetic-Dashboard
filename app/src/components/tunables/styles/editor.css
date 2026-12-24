@@ -228,12 +228,13 @@
   color: var(--text-2);
   overflow-wrap: break-word;
 }
-/* In the Tunables page's 244 px edit track (3 to 9 characters such as "ticks/rev" fit; longer units wrap). */
+/* In the Tunables page's 290 px edit track (3 to 9 characters such as "ticks/rev" fit; longer units wrap). */
 .tn-edit-cell .tn-units {
   max-width: 64px;
 }
 .tn-edit-cell .select.tn-enum {
   max-width: 100%;
+  text-overflow: ellipsis;
 }
 .tn-num .input.tn-num-input.tn-num-solo {
   width: 140px;

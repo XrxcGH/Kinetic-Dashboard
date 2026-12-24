@@ -433,7 +433,7 @@ function EnumEditor({ field, disabled, commit }: EditorProps) {
   const cur = typeof field.value === 'string' ? field.value : String(field.value ?? '');
   const all = options.includes(cur) || !cur ? options : [cur, ...options];
   return (
-    <select className="select tn-enum" value={cur} disabled={disabled} onChange={(e) => void commit(e.target.value)} aria-label={tunableTitle(field)}>
+    <select className="select tn-enum" value={cur} title={cur || undefined} disabled={disabled} onChange={(e) => void commit(e.target.value)} aria-label={tunableTitle(field)}>
       {all.map((o) => (
         <option key={o} value={o}>
           {o}

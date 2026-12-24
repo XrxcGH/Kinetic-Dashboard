@@ -73,6 +73,9 @@
      --ease (ease-out)  --ease-in-out  --ease-spring  --dur-fast 120ms  --dur 180ms  --dur-slow 260ms
      --dur-move 220ms (layout moves).  All four durations collapse to almost zero under prefers-reduced-motion.
      --control-h 36px  --control-h-sm 28px  --card-head-h 36px  --widget-pad 12px
+     --control-lh: the line height of text in a control (buttons, tabs, badges): 1.2 lines as a whole, even
+     number of px of the control's own text (12 and 13 px: 16, 15 px: 18, 19 px: 24), so the text of a 28 or 36 px
+     control stands in its middle.  1.2 as a plain number gives 15.6 px, and the letters land about 1 px high.
      --page-pad 24px (16px when the window is 1200 px wide or less)
      --nav-w 224px  --nav-w-collapsed 64px  --bar-h 48px (connection bar)  --status-h 28px (status bar)
      --titlebar-h (the title bar's height: 40px, or the measured caption overlay height while it shows; never 0)
@@ -569,6 +572,7 @@
   /* Sizes */
   --control-h: 36px;
   --control-h-sm: 28px;
+  --control-lh: round(up, 1.2em, 2px);
   --card-head-h: 36px;
   --widget-pad: 12px;
   --page-pad: 24px;

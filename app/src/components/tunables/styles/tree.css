@@ -65,7 +65,7 @@
   flex: 1;
   min-width: 0;
   /* Long group names wrap (at camelCase and "_" breaks, see softBreaks) instead of being cut. */
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   line-height: 1.3;
 }
 .tn-tree-lead {

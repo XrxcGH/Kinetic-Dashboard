@@ -221,7 +221,17 @@ test('layout: a long title and subtitle wrap (at most two lines each) and push t
   assert.ok(L.header.h > HEADER_MIN_H);
   // the subtitle is indented past the alliance chip
   const dot = L.items.find((it) => it.part === 'alliance');
-  assert.ok(sub.x >= dot.x + dot.r + 4);
+  assert.ok(sub.x >= dot.x + (dot.r ?? dot.w) + 4);
+});
+
+test('layout: the alliance mark is a circle for red and a square for blue, around the same center', () => {
+  const mark = (alliance) => layoutRouteSheet({ ...routeSheetInput(parseRoutePlan({ steps: [{ kind: 'park', pose: [1, 2, 0] }] }), opts(), CTX), alliance }, measure).items.find((it) => it.part === 'alliance');
+  const red = mark('red');
+  const blue = mark('blue');
+  assert.equal(red.k, 'dot');
+  assert.equal(blue.k, 'rect');
+  assert.equal(blue.w, blue.h);
+  assert.deepEqual([blue.x + blue.w / 2, blue.y + blue.h / 2], [red.x, red.y]);
 });
 
 test('layout: no legend rows, no slot; sizes never negative for a one-step route', () => {
