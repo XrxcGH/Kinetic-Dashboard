@@ -16,7 +16,7 @@ import {
   trajectoryGeometry, OBJECT_DRAWERS,
 } from '../../src/field/3d/objectObjects.ts';
 import { OBJECT_LABEL_THEMES, OBJECT_PALETTE } from '../../src/field/3d/objectStore.ts';
-import { candidatesAround, layoutLabels } from '../../src/field/3d/labels.ts';
+import { candidatesAround, poleCandidates, layoutLabels } from '../../src/field/3d/labels.ts';
 import { ribbonArrowHead, ribbonVertices } from '../../src/field/3d/planObjects.ts';
 import { buildRobotBox, robotBoxDims, robotColorsFrom } from '../../src/field/3d/robotMesh.ts';
 import { readableInk } from '../../src/field/fieldInk.ts';
@@ -299,16 +299,17 @@ function rgbHex(c) {
   return `#${[m[1], m[2], m[3]].map((v) => Math.round(Number(v)).toString(16).padStart(2, '0')).join('')}`;
 }
 
-test('the object labels: the labels.ts spots around the anchor first, then two rings farther out where the robot labels already sit', () => {
+test('the object labels: the spots around the anchor first, then two rings farther out where the robot labels already sit', () => {
   const near8 = candidatesAround(100, 100, 60, 20);
   const all = objectLabelCandidates(100, 100, 60, 20);
   assert.deepEqual(all.slice(0, 8), near8);
   assert.equal(all.length, 24);
   assert.ok(all.slice(8).every(([x, y]) => Math.hypot(x + 30 - 100, y + 10 - 100) > Math.min(...near8.map(([a, b]) => Math.hypot(a + 30 - 100, b + 10 - 100)))), 'farther out');
   // a placer that takes the first spot clear of the taken boxes, else drops the label
-  const taken = near8.map(([x, y]) => ({ x, y, w: 60, h: 20 }));
+  const taken = [...near8, ...poleCandidates(100, 100, 60, 20)].map(([x, y]) => ({ x, y, w: 60, h: 20 }));
   const free = (s) => (x, y) => taken.every((b) => !(x < b.x + b.w && x + s.w > b.x && y < b.y + b.h && y + s.h > b.y));
-  const placer = { label: (s) => { const c = s.cands.find(([x, y]) => free(s)(x, y)); if (c) s.draw({ x: c[0], y: c[1], w: s.w, h: s.h }); } };
+  const keys = [];
+  const placer = { label: (s) => { keys.push(s.key); const c = s.cands.find(([x, y]) => free(s)(x, y)); if (c) s.draw({ x: c[0], y: c[1], w: s.w, h: s.h }); } };
   const tools = { placer, readableInk: (c) => c, measure: () => ({ w: 60, h: 20 }), bg: '#ffffff', ink: '#000000' };
   const label = { id: 'obj:a', kind: 'object', text: 'Object A', at: [0, 0, 0], color: '#2f80ed', prio: OBJECT_LABEL_PRIO };
   // an identity view-projection: world (0, 0) is the middle of a 200 x 200 view (100, 100)
@@ -316,6 +317,7 @@ test('the object labels: the labels.ts spots around the anchor first, then two r
   assert.deepEqual(layoutLabels([label], vp, 200, 200, tools), [], 'labels.ts alone drops it');
   const placed = layoutObjectLabels([label], vp, 200, 200, tools);
   assert.equal(placed.length, 1);
+  assert.equal(keys.at(-1), 'obj:a', 'a key, so the label keeps its spot from frame to frame');
   assert.ok(free({ w: 60, h: 20 })(placed[0].x, placed[0].y));
   assert.deepEqual(layoutObjectLabels([label], vp, 0, 200, tools), []);
 });
