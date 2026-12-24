@@ -187,7 +187,10 @@ function registerAuto(m: Model, am: AutoModel, placer: Placer, pv: RoutePlanView
   // the robot at the preview time (drawn after the route)
   if (m.s.view.showRobot) {
     const pose = poseAtTime(am.tl, m.s.preview.timeS);
+    // it moves with the preview: the labels of the field and the route do not make way for it
+    placer.moving = true;
     if (pose) registerFootprint(placer, footprintScreen(m.pscr, pose.x, pose.y, pose.rotationDeg, m.project.robot));
+    placer.moving = false;
   }
   // the route's footprints (start, intake, score, park, end): drawRoute registers them only as it draws them
   if (pv) {

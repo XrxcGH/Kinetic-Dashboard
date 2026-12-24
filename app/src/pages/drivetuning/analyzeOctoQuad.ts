@@ -29,7 +29,7 @@ const PRESET_MATCH = 0.02;
 /** OCTOQUAD's values are shown, not written, until a robot run checks Pedro's OctoQuadConfig names. */
 export const OCTOQUAD_READ_ONLY_NOTE =
   "Shown, not written: Kinetic has not checked these settings against Pedro Pathing's OctoQuadConfig on a robot yet. Set the pod directions and the ticks per unit in your code by hand.";
-export const OCTOQUAD_NOT_HUB_TESTED = 'Not yet hub-tested with an OctoQuad.';
+export const OCTOQUAD_NOT_HUB_TESTED = 'New: this test has not been tried with a real OctoQuad yet. Check the result yourself.';
 /** The OctoQuad keeps the encoder directions it was last given; the test reads the counts through them. */
 export const OCTOQUAD_DIRECTION_NOTE =
   'Kinetic reads the counts with the encoder directions the OctoQuad has now (your code may set them when it starts). REVERSE means flip the direction that pod has now.';

@@ -117,7 +117,7 @@
   background: transparent;
   color: var(--text-2, #d2c8e4);
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--t-small);
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -208,6 +208,12 @@
   border: 0;
   border-radius: 50%;
   background: currentColor;
+}
+.sp-legend .swatch.ring {
+  width: 11px;
+  height: 11px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
 }
 .sp-legend .swatch.diamond {
   width: 9px;

@@ -94,7 +94,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
   background: var(--panel-2);
-  font-size: 13.5px;
+  font-size: var(--t-text);
   line-height: 1.35;
 }
 .td-features li > .kicon {

@@ -274,7 +274,7 @@ const PART_WORDS: Record<string, string> = {
   teleop: 'TELEOP points',
   noFouls: 'points without fouls',
   foulsReceived: 'fouls credited to us',
-  foulsCommitted: 'fouls we gave away',
+  foulsCommitted: 'fouls we committed',
   total: 'total points',
 };
 
@@ -351,7 +351,7 @@ export function practiceSummaryText(rec: PracticeMatch): string {
   const c = rpCounts(r);
   const lines = [
     `Practice match ${rec.id} (${modeWords(rec)}, ${cap(rec.alliance)} alliance${rec.aborted ? ', stopped early' : ''})`,
-    `Total ${plural(r.total, 'point')}: AUTO ${r.auto}, TELEOP ${r.teleop}, fouls credited to us ${r.foulsReceived}. Fouls we gave away: ${r.foulsCommitted}.`,
+    `Total ${plural(r.total, 'point')}: AUTO ${r.auto}, TELEOP ${r.teleop}, fouls credited to us ${r.foulsReceived}. Fouls we committed: ${r.foulsCommitted}.`,
     `Ranking points: ${r.rankingScore} (met: ${rpMetWords(r)}; ${c.missed} not met${c.open ? `, ${c.open} not decided` : ''}).`,
     packWords(rec.pack) + '.',
   ];
@@ -408,7 +408,7 @@ export function practiceMarkdown(rec: PracticeMatch, pack: SeasonPack | null = n
   out.push('## Totals', '');
   out.push(
     ...table(
-      ['AUTO', 'TELEOP', 'Fouls credited to us', 'Total', 'Fouls we gave away'],
+      ['AUTO', 'TELEOP', 'Fouls credited to us', 'Total', 'Fouls we committed'],
       ['---:', '---:', '---:', '---:', '---:'],
       [[r.auto, r.teleop, r.foulsReceived, r.total, r.foulsCommitted]],
     ),
@@ -584,7 +584,7 @@ export function sessionMarkdown(pack: SeasonPack | null, list: readonly Practice
   if (ms.length) {
     out.push(
       ...table(
-        ['Time', 'Match', 'Total', 'AUTO', 'TELEOP', 'Fouls credited to us', 'Fouls we gave away', 'RP', 'RP met', 'Notes'],
+        ['Time', 'Match', 'Total', 'AUTO', 'TELEOP', 'Fouls credited to us', 'Fouls we committed', 'RP', 'RP met', 'Notes'],
         ['---', '---', '---:', '---:', '---:', '---:', '---:', '---:', '---', '---'],
         ms.map((m) => [practiceTime(m.startedAt), m.id, m.result.total, m.result.auto, m.result.teleop, m.result.foulsReceived, m.result.foulsCommitted, m.result.rankingScore, rpMetWords(m.result), m.notes]),
       ),

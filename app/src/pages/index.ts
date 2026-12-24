@@ -43,12 +43,12 @@ export interface PageDef {
 }
 
 export const pages: PageDef[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: '▦', section: 'Drive', component: DashboardPage, hint: 'Tabs of live widgets: drag robot values onto the grid, then move and resize them' },
+  { id: 'dashboard', label: 'Dashboard', icon: '▦', section: 'Drive', component: DashboardPage, hint: 'Tabs of live cards: drag robot values onto the grid, then move and resize them' },
   { id: 'driver', label: 'OpMode Control', icon: '▶', section: 'Drive', component: DriverPage, hint: 'Choose an OpMode, then INIT, START, and STOP it; see its telemetry and drive with a laptop gamepad' },
   { id: 'controllers', label: 'Controllers', icon: '◎', section: 'Drive', component: ControllersPage, hint: 'Test controllers and label what each button does' },
   { id: 'practice', label: 'Practice Match', icon: '⏱', section: 'Drive', component: PracticePage, hint: 'A solo practice match: the match clock, scoring from your season rules, ranking point progress, and an event list' },
   { id: 'hardware', label: 'Hardware', icon: '⚙', section: 'Robot', component: HardwarePage, hint: 'Robot health (hubs and loop time), configured devices, name check, live readings, and the Device Tester' },
-  { id: 'testday', label: 'Test Day', icon: '☑', section: 'Robot', component: TestDayPage, hint: 'Run a Markdown checklist (docs/TEST_DAY.md) with live values and notes' },
+  { id: 'testday', label: 'Test Day', icon: '☑', section: 'Robot', component: TestDayPage, hint: 'Work through a checklist beside the live robot, with live values and notes' },
   { id: 'tunables', label: 'Tunables', icon: '⚖', section: 'Robot', component: TunablesPage, hint: 'Try constants live, keep them on the robot, and write them back into your code' },
   { id: 'mechanisms', label: 'Mechanisms', icon: '⇕', section: 'Robot', component: MechanismsPage, hint: 'Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step' },
   { id: 'drivetuning', label: 'Drive Tuning', icon: '⇄', section: 'Robot', component: DriveTuningPage, hint: 'Measure your drivetrain and tune its constants step by step, for any drive library' },
@@ -76,7 +76,7 @@ export const pages: PageDef[] = [
   { id: 'editor', label: 'Code Editor', icon: '⌨', section: 'Code', component: EditorPage, hint: 'Edit the project code in Kinetic: Java with suggestions and error checks, Markdown documents, and images' },
   { id: 'code', label: 'Code & Deploy', icon: '⇪', section: 'Code', component: CodePage, hint: 'Get code (GitHub, folder, or robot), build, and deploy over Wi-Fi or USB' },
   { id: 'integrations', label: 'Robot Web Apps', icon: '⧉', section: 'Code', component: IntegrationsPage, hint: 'The Robot Controller console, the web tools your robot code includes, and your editors' },
-  { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'App', component: LogsPage, hint: 'Robot log, Kinetic messages, and session recording and replay' },
+  { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'App', component: LogsPage, hint: 'The Kinetic log, the robot log, and recordings to plot or replay' },
   { id: 'docs', label: 'Help', icon: '?', section: 'App', component: DocsPage, hint: 'How to use Kinetic' },
   { id: 'settings', label: 'Settings', icon: '⚑', section: 'App', component: SettingsPage, hint: 'Robot address, appearance and theme colors, layouts, project folder, and shortcuts' },
 ];

@@ -178,7 +178,7 @@ export function ImageView({ path, version, onEditText }: { path: string; version
 
   if (load.kind === 'error') {
     const msg: Record<typeof load.reason, { title: string; text: string }> = {
-      web: { title: 'Images open in the desktop app', text: 'The image viewer reads files from this computer, so it runs in the Kinetic desktop app.' },
+      web: { title: 'Images open in the desktop app', text: 'The image viewer reads files from this laptop, so it runs in the Kinetic desktop app.' },
       unsupported: { title: 'This file type cannot be shown', text: 'The viewer shows PNG, JPEG, GIF, WebP, BMP, ICO, and SVG images.' },
       tooLarge: {
         title: 'This image is too large to preview',

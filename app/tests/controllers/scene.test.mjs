@@ -121,7 +121,7 @@ test('callout content: unbound, one binding, combos, axes, and "+N more"', () =>
   assert.deepEqual(textOf('left_stick', 'action'), ['Up/down: Arm', 'Drive (axis)']);
   assert.deepEqual(textOf('y', 'action'), ['One', 'Two']);
   assert.deepEqual(textOf('y', 'more'), ['+2 more']);
-  assert.deepEqual(textOf('b', 'action'), ['Add action']);
+  assert.deepEqual(textOf('b', 'action'), ['Add label']);
   assert.equal(s.offDiagram.length, 1);
   assert.equal(s.offDiagram[0].control, 'Paddle 1');
   // the keyboard order: the left column top to bottom, then the right column
@@ -131,7 +131,7 @@ test('callout content: unbound, one binding, combos, axes, and "+N more"', () =>
   assert.equal(unbound.fill, 'calloutBoxUnbound');
   assert.equal(unbound.stroke, 'calloutStrokeUnbound');
   assert.ok(unbound.dash);
-  // the "Add action" placeholder is no larger than the control name, and lighter than a bound action
+  // the "Add label" placeholder is no larger than the control name, and lighter than a bound action
   const action = (control) => s.prims.find((p) => p.k === 'text' && p.control === control && p.part === 'action');
   const name = s.prims.find((p) => p.k === 'text' && p.control === 'b' && p.part === 'name');
   assert.ok(action('b').size <= name.size);
@@ -160,6 +160,13 @@ test('compact mode: no callouts, numbered badges at 12 units or more, and the li
   assert.equal(badges.length, 3);
   for (const b of badges) assert.ok(b.size >= 12);
   assert.equal(s.prims.some((p) => p.part === 'modifier'), false, 'no modifier marker without a combo');
+});
+
+test('compact mode names the controls that have no letter on them', () => {
+  const tags = (v) => Object.fromEntries(buildDiagramScene(FAMILIES[v], [], { showUnbound: false, compact: true, screen: true }, measure).prims.filter((p) => p.part === 'tag').map((p) => [p.control, p.lines[0]]));
+  assert.deepEqual(tags('xbox'), { left_trigger: 'LT', right_trigger: 'RT', dpad_down: 'D-pad', back: 'Back', start: 'Start', guide: 'Guide' });
+  assert.deepEqual(tags('dualsense'), { left_trigger: 'L2', right_trigger: 'R2', dpad_down: 'D-pad', touchpad: 'Touchpad', back: 'Create', start: 'Options', guide: 'PS' });
+  assert.equal(buildDiagramScene(FAMILIES.xbox, [], OPTS.screen, measure).prims.some((p) => p.part === 'tag'), false, 'the callouts name them');
 });
 
 test('compact mode: a combo keeps its modifier in the list, and the modifier control gets a "+" marker', () => {

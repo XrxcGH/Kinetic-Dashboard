@@ -43,10 +43,10 @@ import { Age } from '../components/Age';
 
 /** What a keyboard move or resize that did not happen is announced as. */
 const REFUSAL_TEXT: Record<NudgeRefusal, string> = {
-  occupied: 'Cannot move there: another widget is in the way.',
+  occupied: 'Cannot move there: another card is in the way.',
   edge: 'Cannot move past the edge of the grid.',
-  min: 'This widget is already its smallest size.',
-  max: 'This widget is already its largest size.',
+  min: 'This card is already its smallest size.',
+  max: 'This card is already its largest size.',
 };
 
 /** Drop feedback for one child of a list layout: the ring state and the words that go with it. */
@@ -76,7 +76,7 @@ class WidgetErrorBoundary extends Component<{ children: ReactNode; resetKey: unk
     if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
   }
   componentDidCatch(error: Error) {
-    console.warn('Widget crashed:', error);
+    console.warn('Card crashed:', error);
   }
   render() {
     if (this.state.error)
@@ -84,7 +84,7 @@ class WidgetErrorBoundary extends Component<{ children: ReactNode; resetKey: unk
         <div className="wf-error" role="alert">
           <WidgetState
             kind="error"
-            title="This widget stopped working"
+            title="This card stopped working"
             hint={this.state.error.message || 'An unexpected error.'}
             action={{ label: 'Try again', icon: 'refresh', onClick: () => this.setState({ error: null }) }}
           />
@@ -407,7 +407,7 @@ function WidgetFrameImpl({
           e.shiftKey && r.reason === 'edge'
             ? 'Cannot resize past the edge of the grid.'
             : e.shiftKey && r.reason === 'occupied'
-              ? 'Cannot resize: another widget is in the way.'
+              ? 'Cannot resize: another card is in the way.'
               : REFUSAL_TEXT[r.reason],
         );
         showBlocked();
@@ -427,7 +427,7 @@ function WidgetFrameImpl({
       <WidgetState
         kind="missing"
         icon="help"
-        title={`The "${inst.type}" widget is not available`}
+        title={`The "${inst.type}" card is not available`}
         hint="It belongs to a part of Kinetic that is not installed here. Its settings are kept."
         action={null}
       />
@@ -435,7 +435,7 @@ function WidgetFrameImpl({
   } else if (missingBind) {
     body = (
       <WidgetEnvContext.Provider value={env}>
-        <SlotState bind={missingBind.bind} slot={slot} />
+        <SlotState bind={missingBind.bind} slot={slot} see={inst.type === 'graph' ? 'this graph' : undefined} />
       </WidgetEnvContext.Provider>
     );
   } else if (size.width > 0 && size.height > 0) {
@@ -463,7 +463,7 @@ function WidgetFrameImpl({
   const titleHint = !editing
     ? title
     : nested
-      ? `${title}\nDrag out of the list to put this widget on the grid. Double-click to rename.`
+      ? `${title}\nDrag out of the list to put this card on the grid. Double-click to rename.`
       : `${title}\nDrag to move. Shift+click selects several. Double-click to rename.\nKeyboard: Space selects, then the arrow keys move it and Shift+arrow resizes it.`;
   // The start of the title bar: a list's pill, then (unlocked only: locking hides it with the buttons) the "Found
   // automatically" marker.  The end gets a hidden copy (`mirror`), so the title stays centered on the card.
@@ -471,7 +471,7 @@ function WidgetFrameImpl({
   const titleStart = (mirror: boolean) => (
     <>
       {isList && (
-        <span className="wf-pill wf-pill-quiet" title={mirror ? undefined : 'List layout: a card that stacks widgets'}>
+        <span className="wf-pill wf-pill-quiet" title={mirror ? undefined : 'List layout: a card that holds other cards'}>
           <DashIcon name="stack" size={12} />
           <span className="wf-pill-text">{inst.children?.length ?? 0}</span>
         </span>
@@ -544,7 +544,7 @@ function WidgetFrameImpl({
             className="wf-rename wf-nodrag"
             defaultValue={inst.title || title}
             autoFocus
-            aria-label="Widget title"
+            aria-label="Card title"
             onFocus={(e) => e.target.select()}
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}
@@ -594,7 +594,7 @@ function WidgetFrameImpl({
             className="wf-btn wf-btn-settings wf-nodrag"
             icon="gear"
             label={`Settings for ${title}`}
-            title="Widget settings: choose its robot value, title, and size (Enter)"
+            title="Card settings: choose its robot value, title, and size (Enter)"
             onClick={() => onSettings(inst)}
           />
           <TitleButton
@@ -608,7 +608,7 @@ function WidgetFrameImpl({
               onContextMenu({ clientX: r.left, clientY: r.bottom + 4 }, inst);
             }}
           />
-          {editing && <TitleButton className="wf-btn wf-nodrag danger" icon="close" label={`Remove ${title}`} title="Remove widget (Delete)" onClick={remove} />}
+          {editing && <TitleButton className="wf-btn wf-nodrag danger" icon="close" label={`Remove ${title}`} title="Remove card (Delete)" onClick={remove} />}
         </span>
       </div>
       <div className={`wf-body${isList ? ' wf-list-body' : ''}`} style={pad ? { padding: nested ? Math.min(pad, 8) : pad } : undefined}>
@@ -652,7 +652,7 @@ function ListLayoutBody({
     return (
       <div className="wf-list-empty">
         <DashIcon name="stack" size={20} />
-        <span>{editing ? 'Drop topics or widgets here to stack them.' : 'This list is empty. Unlock the layout, then drop topics or widgets here.'}</span>
+        <span>{editing ? 'Drop topics or cards here to stack them.' : 'This list is empty. Unlock the layout, then drop topics or cards here.'}</span>
       </div>
     );
   return (

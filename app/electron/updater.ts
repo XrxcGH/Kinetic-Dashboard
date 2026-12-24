@@ -104,7 +104,7 @@ function unsupportedReason(override: string | null): string | null {
   if (process.platform !== 'win32') return 'Updates are set up for the Windows installer and the Mac app only.';
   const exeDir = path.dirname(process.execPath);
   const installed = fs.existsSync(path.join(exeDir, `Uninstall ${PRODUCT}.exe`));
-  if (!installed) return 'This copy of Kinetic was not installed with the installer, so it cannot update itself. Install it with Kinetic-x.y.z-setup.exe.';
+  if (!installed) return 'This copy of Kinetic was not installed with the installer, so it cannot update itself. Download the installer from All releases and run it.';
   if (!override && !fs.existsSync(path.join(process.resourcesPath, 'app-update.yml'))) return 'This build has no update feed (app-update.yml is missing).';
   return null;
 }

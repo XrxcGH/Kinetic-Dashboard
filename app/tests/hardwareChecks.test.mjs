@@ -242,7 +242,7 @@ test('strip chart: position and velocity (dashed, right axis) from the monitor; 
   html = render();
   assert.match(card(html, 'liftA'), /Current \(A\)<\/li>/);
   // with the monitor off, one note says how to get the charts
-  assert.match(html, /Turn on live readings \(top right\) to see the last 10 s of each device in a chart on its card\./);
+  assert.match(html, /Turn on device readings to see the last 10 s of each device in a chart on its card\.<\/span><button[^>]*>Turn on</);
 });
 
 test('the strip chart is the shared TimeChart: 10 s window, velocity on its own scale, current on its own strip, every line held', () => {

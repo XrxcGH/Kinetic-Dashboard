@@ -172,10 +172,10 @@ function statsLine(s: StepStats, units: string): string {
 
 /** Why the tuner reads the topics it does, for the "Found automatically" line's tooltip. */
 function foundHow(topics: TopicMap, results: { name: string; via: string }[], group: string): string {
-  if (results.some((r) => r.via === 'guess')) return 'Guessed from the names: this robot sets no roles for them. Change them in the widget settings.';
+  if (results.some((r) => r.via === 'guess')) return 'Guessed from the names: this robot sets no roles for them. Change them in the card settings.';
   const byRole = results.filter((r) => r.via === 'role');
   const g = byRole.length ? group || byRole.map((r) => topicGroup(topics, r.name)).find(Boolean) : undefined;
-  return g ? `Found by role in group ${g}. Change them in the widget settings.` : 'Found by their names. Change them in the widget settings.';
+  return g ? `Found by role in group ${g}. Change them in the card settings.` : 'Found by their names. Change them in the card settings.';
 }
 
 /**
@@ -265,6 +265,7 @@ function TunerGraph({ mode, config, gainGroup, gainIds }: { mode: 'flywheel' | '
       setpointLabel={mode === 'flywheel' ? 'Target' : 'Setpoint'}
       measLabel={mode === 'flywheel' ? 'Actual' : 'Measured'}
       units={config.units}
+      valueName={mode === 'flywheel' ? 'Speed' : undefined}
       overlay={mode === 'flywheel' && !off ? { voltsTopic, model: 'simple', current } : undefined}
     />
   );
@@ -284,7 +285,7 @@ function useTunerGraphState(mode: 'flywheel' | 'pid', setpointTopic: string, mea
   const measWord = fly ? 'actual' : 'measurement';
   if (!setpointTopic || !measTopic) {
     const which = !setpointTopic && !measTopic ? `${spWord} and ${measWord} topics` : !setpointTopic ? `${spWord} topic` : `${measWord} topic`;
-    return <Unbound overlay what={`the ${which}`} title={`Choose the ${which}`} hint={`The graph draws the ${spWord} against the ${measWord}. Choose them in the widget settings.`} />;
+    return <Unbound overlay what={`the ${which}`} title={`Choose the ${which}`} hint={`The graph draws the ${spWord} against the ${measWord}. Choose them in the card settings.`} />;
   }
   if (!st) return null;
   if (st === 'missing')
@@ -491,10 +492,10 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
               {gainCount === 0 && (
                 <div className="sp-note">
                   {mode === 'flywheel'
-                    ? 'No flywheel gains found (the tuner looks for the gains of the shooter mechanism and for tunables such as FLYWHEEL_P or SHOOTER_PIDF_F). Pick yours in the widget settings.'
+                    ? 'No flywheel gains found (the tuner looks for the gains of the shooter mechanism and for tunables such as FLYWHEEL_P or SHOOTER_PIDF_F). Pick yours in the card settings.'
                     : topics.gainGroup && !manualGains
-                      ? `No gains found in ${topics.gainGroup}. Pick them in the widget settings (search for _P, kP, or PIDF).`
-                      : 'No gains chosen yet. Pick them in the widget settings (search for _P, kP, or PIDF), or choose a mechanism.'}
+                      ? `No gains found in ${topics.gainGroup}. Pick them in the card settings (search for _P, kP, or PIDF).`
+                      : 'No gains chosen yet. Pick them in the card settings (search for _P, kP, or PIDF), or choose a mechanism.'}
                 </div>
               )}
               <div className="col" style={{ gap: 8 }}>
@@ -770,7 +771,7 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
   const only = useRobot((s) => (fly ? '' : pidAutoGroup(s.topics, config)));
   const group = (config.group ?? '').trim() || only;
   // flywheel: empty or the built-in name is found by role; PID: empty is found by role once a mechanism is chosen
-  const byRoleHint = fly ? 'Empty or the built-in name: found by role in the mechanism.' : group ? `Empty: found by role in ${group}.` : undefined;
+  const byRoleHint = fly ? 'Leave empty to find it automatically.' : group ? `Leave empty to find it automatically in ${group}.` : undefined;
   return (
     <div className="form-grid">
       <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} auto={fly ? 'shooter' : 'none'} only={only} />
@@ -781,11 +782,11 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
         <TopicInput value={config.measTopic} onChange={(v) => setConfig({ measTopic: v })} reads={found.measTopic} />
       </Row>
       {mode === 'pid' ? (
-        <Row label="Output topic" hint={group ? `Optional: motor power, drawn on its own axis. Empty: found by role in ${group}.` : 'Optional: motor power, drawn on its own axis.'}>
+        <Row label="Output topic" hint={group ? `Optional: motor power, drawn on its own axis. Leave empty to find it automatically in ${group}.` : 'Optional: motor power, drawn on its own axis.'}>
           <TopicInput value={config.outputTopic} onChange={(v) => setConfig({ outputTopic: v })} reads={found.outputTopic} />
         </Row>
       ) : (
-        <Row label="At-speed topic" hint="Optional boolean.">
+        <Row label="At-speed topic" hint="Optional. True or false.">
           <TopicInput value={config.atSpeedTopic} onChange={(v) => setConfig({ atSpeedTopic: v })} reads={found.atSpeedTopic} />
         </Row>
       )}

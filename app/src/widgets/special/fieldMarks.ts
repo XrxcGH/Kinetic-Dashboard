@@ -149,6 +149,7 @@ export function drawTargets(f: FieldFrame): string {
       w: rs.w,
       l: rs.l,
       label: c.showLabels ? (g ? `${g} target` : 'Target') : undefined,
+      labelKey: name,
       center,
       labelBelow: true,
       placer,
@@ -302,7 +303,7 @@ export function drawInfoAndLegend(f: FieldFrame, legendKinds: Set<LegendKind>, l
       legendKinds.add('fix');
       legendKinds.add('odo');
     }
-    const legendBox = drawLegend(ctx, legendKinds, legendInk, RC, P, w, h, [infoBox, tipBox], { placer, view: v });
+    const legendBox = drawLegend(ctx, legendKinds, legendInk, RC, P, w, h, [infoBox, tipBox], { placer, view: v, memory: state.legendCorner });
     // "Target" (dashed outline plus the word) under the route legend, as wide as it, while a target pose is drawn;
     // its glyph holds 3:1 on the legend panel
     if (targetInk) drawTargetLegend(ctx, readableInk(targetInk, P.panel, P.text, 3), P, w, h, legendBox, [infoBox, tipBox], { placer, view: v });

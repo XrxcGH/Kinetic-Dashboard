@@ -222,7 +222,7 @@ function MechanismsWidget({ config: raw, width, height, updatePeriodMs }: Widget
 
   if (!mechs.length) {
     const help = BIND_HELP.mechanism;
-    if (!live) return <WidgetState kind="offline" icon="gauge" hint="Connect to the robot, or replay a recording, to see your mechanisms." />;
+    if (!live) return <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see your mechanisms." />;
     if (!listed) return <WidgetState kind="waiting" icon="gauge" title="Looking for mechanisms" hint="Connected. Waiting for the robot's list of topics." />;
     if (!opModeSeen)
       return <WidgetState kind="empty" icon="gauge" title="Your mechanisms aren't sent yet" hint="Many robots send these only while an OpMode runs. INIT one to see them." action={null} />;
@@ -245,7 +245,7 @@ function MechanismsWidget({ config: raw, width, height, updatePeriodMs }: Widget
     return { m, measured, target, status, lo: range.lo, hi: range.hi };
   });
   if (!live && rows.every((r) => r.measured === undefined && r.target === undefined))
-    return <WidgetState kind="offline" icon="gauge" hint="Connect to the robot, or replay a recording, to see your mechanisms." />;
+    return <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see your mechanisms." />;
 
   const lay = mechanismLayout(rows.length, width, height);
   const pages = Math.max(1, Math.ceil(rows.length / lay.perPage));
@@ -305,7 +305,7 @@ function MechanismsWidget({ config: raw, width, height, updatePeriodMs }: Widget
                 name={m.group}
                 smooth={(updatePeriodMs ?? 50) >= 50}
               />
-              <div style={{ width: '100%', minWidth: 0, textAlign: 'center', lineHeight: `${LINE_H}px`, fontSize: 12.5 }}>
+              <div style={{ width: '100%', minWidth: 0, textAlign: 'center', lineHeight: `${LINE_H}px`, fontSize: 13 }}>
                 <div className="sp-ellipsis" title={`${units ? `${m.group} (${units})` : m.group}${oneLine && status ? ` · ${status.text}` : ''}`}>
                   <span>{m.group}</span>
                   {units && !oneLine && <span className="muted"> ({units})</span>}

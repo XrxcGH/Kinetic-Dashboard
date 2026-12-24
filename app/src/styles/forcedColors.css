@@ -84,6 +84,12 @@
     -webkit-appearance: auto;
     background-image: none;
   }
+  /* The system's own arrow, in its color. */
+  select:is(.select, .input) {
+    appearance: auto;
+    -webkit-appearance: auto;
+    background-image: none;
+  }
 
   /* ---------------------------------------------------------------- status dots: hollow = off, filled = a state */
   .dot {

@@ -306,7 +306,7 @@ async function doSave(path: string, auto: boolean): Promise<boolean> {
       }
       const ok = await askConfirm({
         title: 'The file was deleted',
-        message: `${baseName(path)} is no longer on disk (deleted, or removed by a git switch or checkout). Save it again?`,
+        message: `${baseName(path)} is no longer on disk (deleted, or removed by a Git switch or checkout). Save it again?`,
         okLabel: 'Save it again',
         danger: true,
       });
@@ -319,7 +319,7 @@ async function doSave(path: string, auto: boolean): Promise<boolean> {
       if (auto && f.declinedMtime === st.modified) return false;
       const ok = await askConfirm({
         title: 'The file changed on disk',
-        message: `${baseName(path)} was changed outside Kinetic (another editor, git, or Write to code) since you opened it. Save your version over it?`,
+        message: `${baseName(path)} was changed outside Kinetic (another editor, Git, or Write to code) since you opened it. Save your version over it?`,
         okLabel: 'Save over it',
         danger: true,
       });

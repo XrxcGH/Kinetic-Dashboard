@@ -248,7 +248,7 @@ export function Unbound({
     <WidgetState
       kind="unbound"
       title={title ?? `Choose ${what}`}
-      hint={hint ?? (droppable ? 'Drop a topic here, or choose one in the settings.' : 'Choose it in the settings of this widget.')}
+      hint={hint ?? (droppable ? 'Drop a topic here, or choose one in the settings.' : 'Choose it in the settings of this card.')}
       action={rest.action !== undefined ? rest.action : openSettings ? { label: isTopic ? 'Choose topic' : 'Open settings', onClick: openSettings, icon: 'gear' } : null}
       {...rest}
     />

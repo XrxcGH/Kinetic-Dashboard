@@ -28,6 +28,7 @@ import { useStopOnLeave } from '../../tuning/useStopOnLeave';
 import { useRunSettings } from '../../tuning/runSettings';
 import { useOpModeActions } from '../../components/OpModeRunner';
 import { Icon } from '../../components/icons';
+import { NavIcon } from '../../shell/NavIcons';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { isElectron } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
@@ -226,7 +227,7 @@ function ChecksBody({ entries, steps, selected, onEvidence }: { entries: Mechani
         </p>
         <div className="mx-actions">
           <button type="button" className="btn small" onClick={() => navigate('mechanisms')} data-testday-checks-setup>
-            <Icon name="chart" size={14} /> Open Mechanisms
+            <NavIcon id="mechanisms" size={14} /> Open Mechanisms
           </button>
         </div>
       </>

@@ -3,7 +3,7 @@
 import type { DashCanvasOp, FieldOp, FieldOverlay } from '@shared/protocol';
 import { drawFieldScene, LABEL_FIELD, makeFramePlacer, sceneView, SMALL_FIELD, type FieldScene, type OverlayDraw, type PathDraw, type SceneColors } from '../../field/fieldScene';
 import { LABEL_MIN_PX } from '../../field/fieldText';
-import type { Frame, View } from '../../field/fieldView';
+import { legendAside, type Frame, type View } from '../../field/fieldView';
 import { drawCanvasOps } from '../../field/overlayDraw';
 import type { Placer } from '../../field/placer';
 import { currentPathfind, drawPathfindLive, pathfindTrail } from '../../field/pathfindDraw';
@@ -74,6 +74,8 @@ export interface FrameState {
   hits: RouteHit[];
   /** The info box's corner (it moves only when another corner is clearly freer). */
   infoCorner: Corner;
+  /** The legend's corner, kept the same way (-1: none yet). */
+  legendCorner: { corner: number };
   /** Per route topic: the progress step last seen and when it changed (for the capped pulse). */
   progress: Map<string, { step: number; t: number }>;
   shown: Map<string, Shown>;
@@ -92,6 +94,7 @@ export const newFrameState = (): FrameState => ({
   overlays: new Map(),
   hits: [],
   infoCorner: 'br',
+  legendCorner: { corner: -1 },
   progress: new Map(),
   shown: new Map(),
   odo: new OdoUncertainty(),
@@ -290,7 +293,9 @@ export function drawFieldFrame(ctx: CanvasRenderingContext2D, input: FrameInput,
     legendInk: routes.legendInk,
   };
   // The tile letters and numbers get a band outside the field when the canvas has room (makeView decides).
-  const v = sceneView(w, h, scene);
+  // With a legend to show, the field moves aside for it when that is enough to keep it off the field.
+  const full = sceneView(w, h, scene);
+  const v = c.showLegend && (routes.draws.length > 0 || state.poseSource.src !== 'unknown') ? legendAside(full, w) : full;
   state.view = v;
   ctx.clearRect(0, 0, w, h);
   const fieldPx = S * v.scale;
@@ -301,6 +306,8 @@ export function drawFieldFrame(ctx: CanvasRenderingContext2D, input: FrameInput,
   // field, preset, no-go areas, overlays, paths, and routes (field/fieldScene.ts, shared with the PNG export)
   const out = drawFieldScene(ctx, v, colors, placer, scene, { labels: c.routeLabels && fieldPx >= LABEL_FIELD, small });
   // FTC Dashboard canvases (FieldOverlay.canvas), over the scene and under the robots, text in the same label layout
+  // What moves registers as moving from here on, so the labels of the field and the route stay where they are.
+  placer.moving = true;
   for (const cv of overlays.canvases) drawCanvasOps(ctx, v, cv.ops, cv.frame, P, placer, 40);
 
   // the reference line follows the setting; the pose lines are also left out while the readout under the field says them
@@ -333,9 +340,11 @@ export function drawFieldFrame(ctx: CanvasRenderingContext2D, input: FrameInput,
     pair,
     mainPose: pedroPose(c, st, pair?.estimate ?? poses[0], S),
   };
+  placer.moving = false;
   const overStep = drawHoveredStep(f, out.hits);
   drawMarkers(f);
   drawReference(f);
+  placer.moving = true;
   const targetInk = drawTargets(f);
 
   // runtime pathfinding: the leg's driven trail and goal; its planned path is a path above,
@@ -351,6 +360,7 @@ export function drawFieldFrame(ctx: CanvasRenderingContext2D, input: FrameInput,
   if (main.animating) animating = true;
   drawFusedPoses(f);
   drawVisionGhost(f);
+  placer.moving = false;
   drawMeasure(f, main.shown);
   drawInfoAndLegend(f, out.legendKinds, routes.legendInk, targetInk, main.source);
 

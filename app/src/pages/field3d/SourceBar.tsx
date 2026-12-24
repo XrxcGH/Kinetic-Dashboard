@@ -680,7 +680,7 @@ export function SimCommandSetting({ dir, row }: { dir: string; row(label: string
       )}
       {row(
         'Sim log folder',
-        dirError ?? 'Inside the project folder. The newest .wpilog there after a run is its Last sim run.',
+        dirError ?? 'Inside the project folder. Kinetic opens the newest log file in it as Last sim run.',
         `${id}-log`,
         <input
           id={`${id}-log`}

@@ -63,6 +63,7 @@ import {
   markerClass,
   markerHint,
   readOnlySummary,
+  readOnlyWords,
   shortValueText,
   splitDocMarker,
   type FieldFilters,
@@ -243,8 +244,8 @@ const TunableRow = memo(function TunableRow({
         </div>
         <TunableSourceNote field={field} />
         {ro && roReason && roReason !== groupReason && (
-          <div className="tn-ro-reason" title={roReason}>
-            {roReason}
+          <div className="tn-ro-reason" title={readOnlyWords(roReason)}>
+            {readOnlyWords(roReason)}
           </div>
         )}
       </div>
@@ -355,7 +356,7 @@ const GroupSection = memo(function GroupSection({
   }, [fields, docs]);
   const parts = group.name.split('.');
   const last = parts.pop();
-  // The declared label replaces the class path; the class name stays in the tooltip.
+  // The declared label replaces the class name; the class name stays in the tooltip.
   const label = typeof group.label === 'string' ? group.label.trim() : '';
   const description = typeof group.description === 'string' ? group.description.trim() : '';
   return (
@@ -365,18 +366,12 @@ const GroupSection = memo(function GroupSection({
           <Icon d={IC.chevron} size={14} />
         </span>
         <span className="tn-group-name truncate">
-          {label ? (
-            <strong>{label}</strong>
-          ) : (
-            <>
-              {parts.length > 0 && <span className="tn-group-path">{parts.join('.')}.</span>}
-              <strong>{last}</strong>
-            </>
-          )}
+          <strong>{label || last}</strong>
+          {parts.length > 0 && <span className="tn-group-path"> {parts.join('.')}</span>}
         </span>
         <span className="tn-group-meta">
           {ro.count > 0 && (
-            <span className="tn-group-ro" title={ro.reason || undefined}>
+            <span className="tn-group-ro" title={ro.words || undefined}>
               <Icon d={IC.lock} size={12} />
               <span>
                 {roLabel}
@@ -406,11 +401,10 @@ const GroupSection = memo(function GroupSection({
               <span>
                 {ro.short ? (
                   <>
-                    <code className="mono">{ro.short}</code>
-                    {ro.reason.slice(ro.reason.indexOf(':'))}
+                    <code className="mono">{ro.short}</code>: {ro.words === ro.reason ? ro.reason.slice(ro.reason.indexOf(':') + 1).trim() : ro.words}
                   </>
                 ) : (
-                  ro.reason
+                  ro.words
                 )}
               </span>
             </p>
@@ -1017,7 +1011,7 @@ export default function TunablesPage() {
           <NotConnected
             className="panel tn-empty"
             iconNode={<Icon d={IC.plug} size={26} />}
-            what="its tunables"
+            what="the robot's tunables"
             title="Not connected to the robot"
             hint={`Connect from the top bar (robot Wi-Fi: 192.168.43.1, simulator: localhost) to see and edit its tunables. The robot's code needs the ${PRODUCT} robot library.`}
           />
@@ -1111,20 +1105,21 @@ export default function TunablesPage() {
             </button>
           )}
         </div>
-        <div className="spacer" />
-        <span className="tn-count" aria-live="polite">
-          {filtering || selection ? `${visibleCount} of ${plural(totalCount, 'field')}` : plural(totalCount, 'field')}
-        </span>
-        {isElectron && (
-          <button
-            className="tn-project"
-            onClick={() => void chooseProjectDir(projectDir)}
-            title={projectDir ? `Project folder: ${projectDir}\nClick to choose another folder` : 'Choose your FTC project folder (the one with TeamCode)'}
-          >
-            <Icon d={IC.folder} size={14} />
-            <span className="truncate">{projectName || 'Choose project…'}</span>
-          </button>
-        )}
+        <div className="tn-filterbar-end">
+          <span className="tn-count" aria-live="polite">
+            {filtering || selection ? `${visibleCount} of ${plural(totalCount, 'field')}` : plural(totalCount, 'field')}
+          </span>
+          {isElectron && (
+            <button
+              className="tn-project"
+              onClick={() => void chooseProjectDir(projectDir)}
+              title={projectDir ? `Project folder: ${projectDir}\nClick to choose another folder` : 'Choose your FTC project folder (the one with TeamCode)'}
+            >
+              <Icon d={IC.folder} size={14} />
+              <span className="truncate">{projectName || 'Choose project…'}</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="tn-body">

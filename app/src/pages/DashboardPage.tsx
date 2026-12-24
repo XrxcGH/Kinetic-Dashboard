@@ -120,7 +120,7 @@ let tipShown: { id: number; at: number } | null = null;
 function showGettingStartedTip() {
   writeLS(DASH_TIP_KEY, '1');
   const id = notify(
-    'Drag a title bar to move a widget, or an edge or corner to resize it. The gear on a title bar picks its robot value. Press A for widgets and T for topics.',
+    'Drag a title bar to move a card, or an edge or corner to resize it. The gear on a title bar picks its robot value. Press A for cards and T for topics.',
     'info',
     {
       title: 'Getting started',
@@ -147,17 +147,17 @@ function SelectionTools(p: { count: number; onDuplicate(): void; onCopy(): void;
   const iconOnly = useDashToolsLevel() >= 2;
   const cls = `dash-stool${iconOnly ? ' icon-only' : ''}`;
   return (
-    <div className="dash-selection" role="group" aria-label="Selected widgets">
+    <div className="dash-selection" role="group" aria-label="Selected cards">
       <span className="dash-selection-count">{p.count} selected</span>
-      <button type="button" className={cls} onClick={p.onDuplicate} aria-label={iconOnly ? 'Duplicate' : undefined} title="Duplicate the selected widgets">
+      <button type="button" className={cls} onClick={p.onDuplicate} aria-label={iconOnly ? 'Duplicate' : undefined} title="Duplicate the selected cards">
         <DashIcon name="duplicate" />
         {!iconOnly && 'Duplicate'}
       </button>
-      <button type="button" className={cls} onClick={p.onCopy} aria-label={iconOnly ? 'Copy' : undefined} title={`Copy the selected widgets (${shortcutLabel('Ctrl+C')})`}>
+      <button type="button" className={cls} onClick={p.onCopy} aria-label={iconOnly ? 'Copy' : undefined} title={`Copy the selected cards (${shortcutLabel('Ctrl+C')})`}>
         <DashIcon name="copy" />
         {!iconOnly && 'Copy'}
       </button>
-      <button type="button" className={cls} onClick={p.onRemove} aria-label={iconOnly ? 'Remove' : undefined} title="Remove the selected widgets (Delete)">
+      <button type="button" className={cls} onClick={p.onRemove} aria-label={iconOnly ? 'Remove' : undefined} title="Remove the selected cards (Delete)">
         <DashIcon name="trash" />
         {!iconOnly && 'Remove'}
       </button>
@@ -241,7 +241,7 @@ function DashTools(p: {
         aria-pressed={p.locked}
         aria-label={lockIconOnly ? (p.locked ? 'Unlock the layout' : 'Lock the layout') : undefined}
         onClick={p.onToggleLock}
-        title={p.locked ? 'The layout is locked: widgets cannot be moved or resized. Click to unlock (L).' : 'Lock the layout so nothing moves by accident (L)'}
+        title={p.locked ? 'The layout is locked: cards cannot be moved or resized. Click to unlock (L).' : 'Lock the layout so nothing moves by accident (L)'}
       >
         <DashIcon name={p.locked ? 'lock' : 'unlock'} />
         {!lockIconOnly && <span className="dash-tool-label">{p.locked ? 'Locked' : 'Lock layout'}</span>}
@@ -261,7 +261,7 @@ function DashTools(p: {
         className="dash-stool icon-only dash-panel-toggle"
         aria-pressed={p.panelShown}
         aria-label={p.panelShown ? 'Hide the side panel' : 'Show the side panel'}
-        title={p.panelShown ? 'Hide the side panel (T)' : 'Show the side panel: Topics and Widgets (T)'}
+        title={p.panelShown ? 'Hide the side panel (T)' : 'Show the side panel: Topics and Cards (T)'}
         onClick={p.onTogglePanel}
       >
         <DashIcon name="panel" />
@@ -357,10 +357,10 @@ export default function DashboardPage() {
   /** Adds a widget type at the first free spot (gallery click, Enter). */
   const addWidgetOfType = (type: string) => {
     const t = activeTab();
-    if (!t || !ensureUnlocked('add widgets')) return;
+    if (!t || !ensureUnlocked('add cards')) return;
     if (type === LIST_LAYOUT_TYPE) {
       const inst = addWidgetAuto(t.id, makeListLayout());
-      notify('List layout added. Drop widgets or topics onto it to stack them.', 'ok', { timeoutMs: 2600 });
+      notify('List layout added. Drop cards or topics onto it to stack them.', 'ok', { timeoutMs: 2600 });
       revealWidget(inst.id);
       return;
     }
@@ -436,7 +436,7 @@ export default function DashboardPage() {
               },
             ]),
       ];
-      setMenu({ x: at.clientX, y: at.clientY, items, label: 'Widget actions' });
+      setMenu({ x: at.clientX, y: at.clientY, items, label: 'Card actions' });
     },
     [openSettings],
   );
@@ -482,7 +482,7 @@ export default function DashboardPage() {
     if (!ensureUnlocked('clear the tab')) return;
     const ok = await askConfirm({
       title: `Clear the tab "${t.name}"?`,
-      message: `Its ${plural(t.widgets.length, 'widget')} ${t.widgets.length === 1 ? 'is' : 'are'} removed. The tab itself stays. ${shortcutLabel('Ctrl+Z')} undoes it.`,
+      message: `Its ${plural(t.widgets.length, 'card')} ${t.widgets.length === 1 ? 'is' : 'are'} removed. The tab itself stays. ${shortcutLabel('Ctrl+Z')} undoes it.`,
       okLabel: 'Clear tab',
       danger: true,
     });
@@ -491,7 +491,7 @@ export default function DashboardPage() {
 
   const paste = () => {
     const t = activeTab();
-    if (t && ensureUnlocked('paste widgets')) pasteWidgets(t.id);
+    if (t && ensureUnlocked('paste cards')) pasteWidgets(t.id);
   };
 
   /** Empties every tab after a confirmation (one undo step; the tabs stay).  There is no shortcut. */
@@ -504,7 +504,7 @@ export default function DashboardPage() {
     }
     const ok = await askConfirm({
       title: 'Clear the whole layout?',
-      message: `All ${plural(n, 'widget')} on ${plural(m, 'tab')} ${n === 1 ? 'is' : 'are'} removed. The tabs stay. ${shortcutLabel('Ctrl+Z')} undoes it.`,
+      message: `All ${plural(n, 'card')} on ${plural(m, 'tab')} ${n === 1 ? 'is' : 'are'} removed. The tabs stay. ${shortcutLabel('Ctrl+Z')} undoes it.`,
       okLabel: 'Clear layout',
       danger: true,
     });
@@ -514,7 +514,7 @@ export default function DashboardPage() {
 
   const toggleLock = () => {
     const next = toggleLocked();
-    notify(next ? 'Layout locked. Widgets stay where they are; controls still work.' : 'Layout unlocked. Drag title bars to move, edges to resize.', 'info', {
+    notify(next ? 'Layout locked. Cards stay where they are; controls still work.' : 'Layout unlocked. Drag title bars to move, edges to resize.', 'info', {
       timeoutMs: 2200,
     });
   };

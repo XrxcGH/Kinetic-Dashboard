@@ -11,7 +11,7 @@ import { DEFAULT_LEVELS, isDefaultLevels } from './logLevels';
 import { highlight, useStickToBottom } from './logView';
 import { PRODUCT } from '@shared/names';
 
-const LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error'];
+const LEVELS: LogLevel[] = ['error', 'warn', 'info', 'debug'];
 const LEVEL_LABEL: Record<LogLevel, string> = { debug: 'Debug', info: 'Info', warn: 'Warning', error: 'Error' };
 const MAX_ROWS = 1500;
 const logIds = new WeakMap<LogMsg, number>();
@@ -163,35 +163,36 @@ export function LiveLog() {
             </option>
           ))}
         </select>
-        <SearchInput placeholder="Search messages" aria-label="Search messages" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <div className="spacer" />
-        {paused && (
-          <span className="log-paused-banner" role="status">
-            <Icon name="pause" size={12} /> Frozen
-          </span>
-        )}
-        {/* Freeze, not Pause (as on the Graph card): next to live robot data "Pause" reads like pausing the robot. */}
-        <button
-          className={`btn small ${paused ? 'go' : ''}`}
-          onClick={() => setPaused(!paused)}
-          title={paused ? 'Show new messages again' : 'Freeze the view to read it (messages are still collected)'}
-        >
-          {paused ? 'Unfreeze' : 'Freeze'}
-        </button>
-        <button className="btn small" onClick={exportLog} disabled={!filtered.length} title="Save the messages shown (with the current filters) to a text file">
-          <Icon name="download" size={14} /> Export
-        </button>
-        <button
-          className="btn small ghost"
-          onClick={() => {
-            useRobot.getState().clearLogs();
-            if (paused) setPaused(false);
-          }}
-          disabled={!logs.length}
-          title="Remove every message from this view"
-        >
-          <Icon name="trash" size={14} /> Clear
-        </button>
+        <SearchInput placeholder="Search the log" aria-label="Search the Kinetic log" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="logs-actions">
+          {paused && (
+            <span className="log-paused-banner" role="status">
+              <Icon name="pause" size={12} /> Frozen
+            </span>
+          )}
+          {/* Freeze, not Pause (as on the Graph card): next to live robot data "Pause" reads like pausing the robot. */}
+          <button
+            className={`btn small ${paused ? 'go' : ''}`}
+            onClick={() => setPaused(!paused)}
+            title={paused ? 'Show new messages again' : 'Freeze the view to read it (messages are still collected)'}
+          >
+            <Icon name={paused ? 'play' : 'pause'} size={14} /> {paused ? 'Unfreeze' : 'Freeze'}
+          </button>
+          <button className="btn small" onClick={exportLog} disabled={!filtered.length} title="Save the messages shown (with the current filters) to a text file">
+            <Icon name="download" size={14} /> Export
+          </button>
+          <button
+            className="btn small ghost"
+            onClick={() => {
+              useRobot.getState().clearLogs();
+              if (paused) setPaused(false);
+            }}
+            disabled={!logs.length}
+            title="Remove every message from this view"
+          >
+            <Icon name="trash" size={14} /> Clear
+          </button>
+        </div>
       </div>
       <div className="log-list" ref={ref} onScroll={onScroll} role="log" aria-label="Kinetic log messages" tabIndex={0}>
         {rows.length === 0 &&

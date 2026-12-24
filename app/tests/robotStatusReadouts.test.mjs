@@ -554,12 +554,12 @@ test('render Readouts: values, the yes glyph, and unresolved rows folded into th
   assert.match(html, /<span class="rdout-glyph" aria-hidden="true">✓\u00a0<\/span><span class="rdout-text">Yes<\/span>/);
   // Nothing truncates: the value wraps, the units join its last number, and a position breaks only between x
   // and y (non-breaking spaces everywhere else).
-  assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">\u00a0deg<\/span>/);
+  assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">°<\/span>/);
   assert.match(html, /<span class="rdout-text">x\u00a012\.3, y\u00a045\.6<\/span><span class="rdout-units">\u00a0in<\/span>/);
   assert.doesNotMatch(html, /class="rdout-(value|text|label)[^"]*"[^>]*data-audit-allow-truncate/);
   assert.match(html, /<dt class="rdout-label">Position<\/dt>/);
   assert.match(html, /Not sent: Tags seen, Game piece/);
-  assert.match(html, /Show how/);
+  assert.match(html, /Show me how/);
   assert.doesNotMatch(html, /<dt[^>]*>Tags seen</);
   // The rows scroll in a named region that takes the keyboard focus; at this height the footer stays below it.
   assert.match(html, /class="rdout-scroll" tabindex="0" role="group" aria-label="Readouts"/);
@@ -567,7 +567,7 @@ test('render Readouts: values, the yes glyph, and unresolved rows folded into th
   // Locked (run mode): Show how is a setup helper and leaves; the Not sent line stays.
   const locked = render(READOUTS(), cfg, connected(), { width: 222, height: 186 });
   assert.match(locked, /Not sent: Tags seen, Game piece/);
-  assert.doesNotMatch(locked, /Show how/);
+  assert.doesNotMatch(locked, /Show me how/);
 });
 
 test('render Readouts: numbers and positions in mono, words in the UI font; values stay bold (.rdout-value)', () => {
@@ -588,7 +588,7 @@ test('render Readouts: numbers and positions in mono, words in the UI font; valu
   assert.match(html, /<span class="rdout-value tone-ok" title="✓ Ready to run/);
   assert.match(html, /<span class="rdout-value tone-ok" title="✓ Yes/);
   // The number and the position: mono.
-  assert.match(html, /<span class="rdout-value mono" title="90\.0 deg/);
+  assert.match(html, /<span class="rdout-value mono" title="90\.0°/);
   assert.match(html, /<span class="rdout-value mono" title="x 12\.3, y 45\.6 in/);
   const css = fs.readFileSync(path.join(APP, 'src/widgets/basic/robotStatus.css'), 'utf8');
   assert.match(css, /\n\.rdout-value \{[^}]*font-weight: 600;/);

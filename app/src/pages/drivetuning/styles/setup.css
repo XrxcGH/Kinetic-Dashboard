@@ -32,7 +32,14 @@
 }
 .dt-profile > input {
   flex: none;
-  margin-top: 3px;
+  margin-top: 1px;
+}
+/* The library cards of a row are equally high: a one-line name sits in the middle of its card. */
+.dt-profile-list .dt-profile {
+  align-items: center;
+}
+.dt-profile-list .dt-profile > input {
+  margin-top: 0;
 }
 .dt-profile-text {
   display: flex;
@@ -48,12 +55,12 @@
   column-gap: var(--space-3);
 }
 .dt-profile-label {
-  font-size: 13.5px;
+  font-size: var(--t-text);
   font-weight: 650;
   overflow-wrap: anywhere;
 }
 .dt-profile-hint {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.4;
   color: var(--text-2);
   overflow-wrap: anywhere;

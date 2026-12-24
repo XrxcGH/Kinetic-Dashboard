@@ -1,6 +1,6 @@
 // Settings > Appearance: mode (dark or light) and size, page visibility, the window (the title bar, remember the window,
-// and fit beside the FTC Driver Station), the theme colors (ThemeCard.tsx), corners, and the dashboard grid and text
-// inputs.
+// and fit beside the FTC Driver Station), the theme colors (ThemeCard.tsx), corners, the dashboard grid and text
+// inputs, and the update rates (RatesCard.tsx).
 import { useEffect, useState } from 'react';
 import type { FrameMode } from '@shared/titlebar';
 import { windowFrame } from '@shared/macos';
@@ -23,6 +23,7 @@ import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 // A cycle (index.ts imports the Settings page), but these are only called while rendering, after both modules have loaded.
 import { optionalPages, setPageVisibility, usePageVisibility, type PageVisibility } from '../index';
 import { Card, IC, Icon, num, Row, Toggle } from './blocks';
+import { RatesCard } from './RatesCard';
 import { ThemeCard } from './ThemeCard';
 
 const THEMES: readonly ThemeName[] = ['dark', 'light'];
@@ -35,6 +36,7 @@ export function AppearanceTab() {
       <ThemeCard />
       <ShapeCard />
       <DashboardCard />
+      <RatesCard />
     </div>
   );
 }
@@ -406,7 +408,7 @@ function ShapeCard() {
   const [raw, setRadius] = useAppSetting<number>('cornerRadius', 12);
   const radius = Math.max(0, Math.min(20, Math.round(num(raw, 12))));
   return (
-    <Card id="shape" title="Corners" sub="How round the cards, panels, and widgets are." icon={IC.shape}>
+    <Card id="shape" title="Corners" sub="How round the cards and panels are." icon={IC.shape} wide>
       <div className="settings-shape">
         <div className="settings-shape-controls">
           {/* One group: the label, the slider, and its end labels (attached to the track). */}
@@ -438,14 +440,14 @@ function ShapeCard() {
             </div>
           </div>
           <div className="toolbar">
-            <button className="btn ghost small" onClick={() => setRadius(12)} disabled={radius === 12}>
-              Reset to 12 px
+            <button className="btn small" onClick={() => setRadius(12)} disabled={radius === 12} title="12 px">
+              Reset to defaults
             </button>
           </div>
         </div>
         <div className="settings-shape-preview" aria-hidden="true">
           <div className="settings-preview-card" style={{ borderRadius: radius }}>
-            <div className="settings-preview-head">Widget</div>
+            <div className="settings-preview-head">Card</div>
             <div className="settings-preview-body">
               <span className="settings-preview-value mono">12.6 V</span>
               <span className="settings-preview-btn" style={{ borderRadius: Math.min(8, Math.round(radius * 0.67)) }}>
@@ -472,9 +474,9 @@ function DashboardCard() {
   const [sendButton, setSendButton] = useTextSendButton();
   const locked = lockedRaw === true;
   return (
-    <Card id="grid" title="Dashboard" sub="The grid that widgets snap to, and text inputs." icon={IC.grid}>
+    <Card id="grid" title="Dashboard" sub="The grid that cards snap to, and text inputs." icon={IC.grid} wide>
       <div className="settings-rows">
-        <Row label="Show grid" hint="The faint grid lines behind the widgets. Automatic shows them while you build a new layout, until you first lock it." labelId="set-show-grid-label">
+        <Row label="Show grid" hint="The faint grid lines behind the cards. Automatic shows them while you build a new layout, until you first lock it." labelId="set-show-grid-label">
           <div className="seg settings-seg" role="radiogroup" aria-labelledby="set-show-grid-label" onKeyDown={(e) => rovingKeyDown(e, SHOW_GRID_MODES, gridMode, setGridMode)}>
             {SHOW_GRID_MODES.map((m, i) => (
               <button key={m} role="radio" aria-checked={gridMode === m} tabIndex={rovingTabIndex(SHOW_GRID_MODES, gridMode, i)} className={gridMode === m ? 'active' : ''} onClick={() => setGridMode(m)}>
@@ -485,7 +487,7 @@ function DashboardCard() {
         </Row>
         <Row
           label="Grid size"
-          hint="The size of one grid cell. Smaller cells place widgets more precisely; saved layouts keep their cell positions."
+          hint="The size of one grid cell. Smaller cells place cards more precisely; saved layouts keep their cell positions."
           labelId="set-grid-label"
           stack
         >
@@ -512,7 +514,7 @@ function DashboardCard() {
         <Row label="Fit to window" hint="Every layout, text included, is scaled to the dashboard (at most 1.35 times), but never so small that text is hard to read. In a small window, the cards past the right edge show below the others, and the page scrolls down. Off: cards keep their size and place, and the grid scrolls.">
           <Toggle name="Fit to window" checked={fit} onChange={setFit} />
         </Row>
-        <Row label="Lock layout" hint="Widgets stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">
+        <Row label="Lock layout" hint="Cards stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">
           <Toggle name="Lock layout" checked={locked} onChange={setLocked} />
         </Row>
         <Row label="Always show a Send button on text inputs" hint="Off: the Send button appears only while a text input has text that is not sent yet. Enter always sends.">

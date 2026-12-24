@@ -316,7 +316,7 @@ Homing drives at 1.5 V; stall homing stops when the encoder moves no faster than
 - **Ramp, band, and bang-bang**: `KineticMechanismControl` can limit how fast the speed target climbs (`velocityRamp`), define "at speed" as a band that is wider above the target than below it (`atSpeedBand`), and run bang-bang control (`bangBang`, which needs FLOAT). See [Speed controls](robot-api.md#speed-and-turret-controls). The burst below suggests the band.
 - **Shot tables**: the [Shooter & Vision](shooter-vision.md) page builds a table of speeds by distance.
 
-**Hub PIDF (legacy).** Many flywheels use the hub's own velocity loop: `setVelocity` in RUN_USING_ENCODER with `setVelocityPIDFCoefficients`. That keeps working, and the **Flywheel tuner** widget tunes it (see [Tuning](tuning.md#tuning-widgets-on-the-dashboard)). Kinetic's flywheel path uses volt gains in RUN_WITHOUT_ENCODER instead: its units are known and it is compensated for the battery. Do not mix the two on one motor: the Save step warns when your code already uses the hub's loop (see [When your code already uses the hub's velocity control](#when-your-code-already-uses-the-hubs-velocity-control)).
+**Hub PIDF (legacy).** Many flywheels use the hub's own velocity loop: `setVelocity` in RUN_USING_ENCODER with `setVelocityPIDFCoefficients`. That keeps working, and the **Flywheel tuner** card tunes it (see [Tuning](tuning.md#tuning-cards-on-the-dashboard)). Kinetic's flywheel path uses volt gains in RUN_WITHOUT_ENCODER instead: its units are known and it is compensated for the battery. Do not mix the two on one motor: the Save step warns when your code already uses the hub's loop (see [When your code already uses the hub's velocity control](#when-your-code-already-uses-the-hubs-velocity-control)).
 
 ## Flywheel tools
 
@@ -339,7 +339,7 @@ Homing drives at 1.5 V; stall homing stops when the encoder moves no faster than
 
 ## The mechanism view
 
-**Live view** in the Calibrate step draws the mechanism as it moves: a lift bar, an arm angle, a turret pointer, a flywheel speed arc, a roller arrow, or a servo, with the target as a dashed ghost, the error in units, and the soft limits hatched. On the Dashboard, the **Mechanism view** widget draws every mechanism the robot sends (see [Widgets](widgets.md#mechanism-view)). Your robot code can also draw its own mechanism, such as a lift with a wrist on it, with `KineticMechanismView` (see [Drawing a mechanism](robot-api.md#drawing-a-mechanism)).
+**Live view** in the Calibrate step draws the mechanism as it moves: a lift bar, an arm angle, a turret pointer, a flywheel speed arc, a roller arrow, or a servo, with the target as a dashed ghost, the error in units, and the soft limits hatched. On the Dashboard, the **Mechanism view** card draws every mechanism the robot sends (see [Cards](widgets.md#mechanism-view)). Your robot code can also draw its own mechanism, such as a lift with a wrist on it, with `KineticMechanismView` (see [Drawing a mechanism](robot-api.md#drawing-a-mechanism)).
 
 ## The velocity wrap
 

@@ -152,7 +152,7 @@ test('linkXMarks: lost links are labeled spans (open while lost), missed pongs a
     [-3, null, 'Link lost'],
   ]);
   assert.deepEqual(ticks.map((m) => m.t), [11], 'the ping without a robot time is left out');
-  assert.ok(ticks.every((m) => !m.label), 'ticks carry no label (the Missed pongs readout explains them)');
+  assert.ok(ticks.every((m) => !m.label), 'ticks carry no label (the Missed replies readout explains them)');
 });
 
 test('readout words', () => {
@@ -161,11 +161,11 @@ test('readout words', () => {
   assert.equal(M.latencyText(12.6), '13 ms');
   assert.equal(
     M.summaryText({ samples: 3, medianMs: 4, worstMs: 31, missed: 1, disconnects: 2, valuesPerSec: 40, lostSince: null }, 2),
-    'Last 2 minutes: round trip median 4.0 ms, worst 31 ms, 1 missed pong, 2 lost links.',
+    'Last 2 minutes: round trip median 4.0 ms, worst 31 ms, 1 missed reply, 2 lost links.',
   );
   assert.equal(
     M.summaryText({ samples: 0, medianMs: null, worstMs: null, missed: 0, disconnects: 1, valuesPerSec: null, lostSince: null }, 10),
-    'Last 10 minutes: no round trip measured, 0 missed pongs, 1 lost link.',
+    'Last 10 minutes: no round trip measured, 0 missed replies, 1 lost link.',
   );
   assert.match(M.clockHMS(new Date(2026, 0, 1, 14, 2, 5).getTime()), /^14:02:05$/);
 });
@@ -198,11 +198,11 @@ test('connected: the caption, both plot titles, and the readouts (page) or the o
   assert.ok(page.includes(CAPTION.replace("'", '&#x27;')));
   assert.match(page, /Round trip \(ms\)/);
   assert.match(page, /Battery and hub input \(V\)/);
-  for (const k of ['Median', 'Worst', 'Missed pongs', 'Lost links', 'Values per s']) assert.ok(page.includes(k), k);
+  for (const k of ['Median', 'Worst', 'Missed replies', 'Lost links', 'Values each second']) assert.ok(page.includes(k), k);
   assert.match(page, /9 V line/);
   const widget = render(M.createElement(M.LinkChart, { windowMin: 2, compact: true }));
   assert.match(widget, /Last 2 minutes: /);
-  assert.ok(!widget.includes('Missed pongs<'), 'the widget has no tiles');
+  assert.ok(!widget.includes('Missed replies<'), 'the widget has no tiles');
   st.disconnect();
 });
 

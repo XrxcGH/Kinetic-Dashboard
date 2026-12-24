@@ -304,8 +304,8 @@ function SafetyColumn({ gate, remote }: { gate: DriveGate; remote: { ready: bool
           <span>{competition ? 'Competition mode is on: no tests.' : 'Competition mode is off.'}</span>
         </li>
         <li className={`dt-check dt-check-${gate.ready ? 'ok' : 'warn'}`}>
-          <LineIcon className="dt-ic" d={gate.ready ? LINE_ICONS.check : LINE_ICONS.lock} size={16} />
-          <span>{gate.ready ? `${DRIVE_TUNING_OPMODE} is ready.` : `${DRIVE_TUNING_OPMODE} is not ready.`}</span>
+          <LineIcon className="dt-ic" d={gate.ready ? LINE_ICONS.check : LINE_ICONS.warn} size={16} />
+          <span>{gate.ready ? `${DRIVE_TUNING_OPMODE} is ready.` : `${DRIVE_TUNING_OPMODE} is not ready yet.`}</span>
         </li>
         {showBattery && (
           <li className={`dt-check dt-check-${battery.level}`}>

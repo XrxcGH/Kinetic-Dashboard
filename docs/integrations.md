@@ -9,7 +9,7 @@ The **Robot Web Apps** page opens the robot's own web pages inside Kinetic (in t
 | Panels | `http://192.168.43.1:8001` | If your code also uses Panels. |
 | Pedro Pathing tuner | `http://192.168.43.1:10158` | If your code uses Pedro Pathing: its tuning procedures (Mecanum, Pinpoint, Foresight). Its pages answer on ports 10158 and 12649 from when the Robot Controller app starts. |
 | Limelight (through the robot) | `http://192.168.43.1:5801` | If your robot has a Limelight 3A: pipelines, exposure, and AprilTag filters. Kinetic's robot library forwards it while the Limelight is in the active configuration, unless Panels' or FTC Dashboard's Limelight proxy serves it (see [Running alongside other tools](#running-alongside-other-tools)). With the Limelight plugged into the laptop instead: `http://172.29.0.1:5801` or `http://limelight.local:5801`. The **Vision** page's Limelight card also reads the Limelight's status, pipelines, and results through the robot, with a short allow-list of requests (see [Limelight REST proxy](protocol.md#limelight-rest-proxy)); it needs no extra setup. |
-| Limelight camera stream | `http://192.168.43.1:5800` | If your robot has a Limelight 3A: the raw camera stream. The Camera widget and the Vision page's Cameras card show it through the robot instead (`/camera/limelight`). View a camera in one tool at a time (see [Cameras](#cameras)). |
+| Limelight camera stream | `http://192.168.43.1:5800` | If your robot has a Limelight 3A: the raw camera stream. The Camera card and the Vision page's Cameras card show it through the robot instead (`/camera/limelight`). View a camera in one tool at a time (see [Cameras](#cameras)). |
 
 The main list holds the Robot Controller console, the apps your project uses (Kinetic reads the Gradle files of the project folder for FTC Dashboard, Road Runner, Pedro Pathing, and Panels, and looks for a Limelight 3A on the robot), and any other app that answers. The rest wait, collapsed, under **Not found on this robot** with a neutral **Not running** badge; that is expected for apps your robot does not use. Kinetic keeps checking them, and one that starts answering moves up. FTC Dashboard is the exception: the Robot Controller answers at its address whether or not the code includes it, so it moves up only when the project names the library.
 
@@ -70,13 +70,13 @@ None of the parts below has been tested on a Control Hub yet. Where a name or a 
 
 Moving from it? See [Coming from FTC Dashboard or Panels](coming-from-dashboard-or-panels.md).
 
-- **Packets and drawings.** Add `KineticAdapters.ftcDashboardPacket(packet)` next to `sendTelemetryPacket(packet)`. Each key shows as a topic, and what your code draws on `packet.fieldOverlay()` shows on the Field widget as an **FTC Dashboard drawing** layer that you can turn off in the **Overlays** tool.
+- **Packets and drawings.** Add `KineticAdapters.ftcDashboardPacket(packet)` next to `sendTelemetryPacket(packet)`. Each key shows as a topic, and what your code draws on `packet.fieldOverlay()` shows on the Field card as an **FTC Dashboard drawing** layer that you can turn off in the **Overlays** tool.
 - **`@Config` classes as tunables.** Call `Kinetic.tunablesFromAnnotations()` once at init. One background scan finds every `@Config` class in your app, skips a class that also has `@Disabled`, and lists the fields on the **Tunables** page with an **FTC Dashboard @Config** badge. Whether the scan finds the classes on Robot Controller SDK 11 and 12 is **not yet hub-tested**.
 - **The last change wins.** FTC Dashboard and Kinetic can both change the same value, and nothing arbitrates between them. Tune in one tool at a time.
 
 ### Road Runner and Pedro Pathing
 
-- **Road Runner 1.0.** Call `KineticAdapters.roadRunnerPacket(packet, "Drive")` after your action's `run(packet)`. The Field widget shows the pose, and a dashed **Target** outline with a pose error row while a trajectory runs.
+- **Road Runner 1.0.** Call `KineticAdapters.roadRunnerPacket(packet, "Drive")` after your action's `run(packet)`. The Field card shows the pose, and a dashed **Target** outline with a pose error row while a trajectory runs.
 - **Pedro Pathing.** `KineticAdapters.pedro(follower)` also shows the point the follower is driving toward as a dashed **Target** outline while it has a path.
 - **Constants objects.** A `PARAMS`-style object (as in a Road Runner drive class) is tunable too: `Kinetic.tunables(MyDrive.class)` walks it as a nested group.
 
@@ -91,7 +91,7 @@ Call `KineticPanels.configurables()` from `init` (not from a hook), after Panels
 `KineticFtcLib` shows your `MotorEx` (with its gains), your PID controllers (with their gains), your odometry, and your command scheduler. Call these every loop:
 
 - `ftclibMotor("Flywheel", flywheel)` and `pidController("Lift", liftPid)` publish their values and make their gains editable in the app. An edit lasts until the robot app restarts, so type the tuned values into your code to keep them.
-- `ftclib(odometry, "Robot", "in")` draws the pose on the Field widget.
+- `ftclib(odometry, "Robot", "in")` draws the pose on the Field card.
 - `commandScheduler(scheduler)` shows `Commands/Running` and `Commands/Event`. Call it every loop, **after** `scheduler.run()`, because a run that ends resets the scheduler and the next one is a new instance. When several events happen in one loop, `Commands/Event` shows only the last. A command that was already running before your first call shows from its next `execute`. SolversLib's `getScheduledCommands()` name is **unverified**; without it Kinetic builds the running list from events, as for FTCLib.
 
 ### Commands from other libraries

@@ -338,7 +338,7 @@ export function disposeObject(root: Object3D): void {
 
 /** Plain messages for the failure results (the 3D page shows them). */
 export const RENDERER_MESSAGES = {
-  noWebgl2: "The 3D view needs WebGL2, and this computer's graphics did not provide it. Updating the graphics driver may help.",
+  noWebgl2: "The 3D view needs WebGL2, and this laptop's graphics did not provide it. Updating the graphics driver may help.",
   failed: 'The 3D view could not start its graphics. Close other 3D views or restart Kinetic, then try again.',
 } as const;
 

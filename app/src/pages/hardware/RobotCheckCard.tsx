@@ -12,6 +12,7 @@
 // Solo timing: one click starts a test, and a hands-on test then waits at least SOLO_WAIT_MS for
 // the person to walk to the robot; a timed window (the switch "both ways within 10 s") starts at the first change, not
 // at the click.  A tick plays when each expected reading is seen, and the done chime (or the fault cue) at the end.
+import { NavIcon } from '../../shell/NavIcons';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { DEVICE_TESTER_OPMODE, TESTER_WATCH_MAX, testerSensorTopic, type DeviceInfo, type TesterSensorField } from '@shared/protocol';
 import { robotRequestsBlocked, useRobot, useTopicValue } from '../../robot/store';
@@ -65,7 +66,7 @@ import { getRunSettings } from '../../tuning/runSettings';
 import { playCue, prepareCues } from '../../tuning/runCues';
 
 /** Shown until the on-robot Robot check with a team confirms the sensor reads on a hub. */
-export const ROBOT_CHECK_NOT_HUB_TESTED = 'Not yet hub-tested: the sensor reads are checked on the simulator so far, so a result on a real robot may need a second look.';
+export const ROBOT_CHECK_NOT_HUB_TESTED = 'New: this check has only been tried on the simulator. On a real robot, check each result yourself.';
 
 /**
  * Where Test Day keeps its open checklist (TestDayPage.tsx LAST_FILE_KEY and UNSAVED_KEY): the last file's path, or an
@@ -577,7 +578,7 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
         <span>The robot has not listed its active configuration yet.</span>
       </div>
     ) : (
-      <NotConnected icon="robot" what="the sensors in its active configuration" compact />
+      <NotConnected icon="robot" what="the sensors in the robot's active configuration" compact />
     );
   } else if (!sensors.length) {
     body = (
@@ -686,15 +687,15 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
             </button>
           </p>
           <p className="hint sp-mech-link">
-            <span>Each mechanism: the Checks step on the Mechanisms page.</span>
+            <span>Each mechanism: the Check step on the Mechanisms page.</span>
             <button type="button" className="btn ghost small" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a mechanism">
-              <Icon name="sliders" size={14} /> Open Mechanisms
+              <NavIcon id="mechanisms" size={14} /> Open Mechanisms
             </button>
           </p>
           <p className="hint sp-mech-link">
             <span>IMU orientation and odometry pods: the Setup step of Drive Tuning.</span>
             <button type="button" className="btn ghost small" onClick={() => navigate('drivetuning')} title="Drive Tuning: its Setup step checks the IMU orientation and the odometry pods">
-              <Icon name="crosshair" size={14} /> Open Drive Tuning
+              <NavIcon id="drivetuning" size={14} /> Open Drive Tuning
             </button>
           </p>
         </div>

@@ -25,7 +25,7 @@ before(async () => {
     `export { useReducer } from 'react';`,
     `export { useTypedValue } from './src/components/NumberBox.tsx';`,
     `export { ToastHost } from './src/components/toast.tsx';`,
-    `export { NetworkTab } from './src/pages/settings/NetworkTab.tsx';`,
+    `export { RatesCard } from './src/pages/settings/RatesCard.tsx';`,
   ]);
   globalThis.MutationObserver = D.win.MutationObserver;
   M = D.M;
@@ -158,8 +158,8 @@ test('a box that stores while typing goes back to the value before the typing, o
   await ui.unmount();
 });
 
-test('Settings > Network: a period of 50,5 is about 50 ms, never 505, and 1,000 changes nothing', async () => {
-  const ui = await D.mount(M.createElement(M.NetworkTab));
+test('Settings > Appearance: a period of 50,5 is about 50 ms, never 505, and 1,000 changes nothing', async () => {
+  const ui = await D.mount(M.createElement(M.RatesCard));
   const el = ui.host.querySelector('.settings-period .settings-period-input');
   const before = el.value;
   await type(el, '1,000');

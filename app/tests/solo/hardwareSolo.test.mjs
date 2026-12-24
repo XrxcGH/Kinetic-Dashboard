@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { setupDom, APP } from './dom.mjs';
+import { limitMs } from '../helpers/limits.mjs';
 
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
 const readRepo = (rel) => fs.readFileSync(path.join(APP, '..', rel), 'utf8');
@@ -139,15 +140,24 @@ test('the first run waits for Practice stop: the Run button is off with the reas
 test('one click: nothing is sent while it counts, then the power is resent every 200 ms and 0 twice at the end', async () => {
   const { sock, ui } = await mountTester();
   const before = powerSets(sock).length;
+  // when each message was sent, because a slow computer can sleep much longer than asked
+  const sentAt = new Map();
+  const send = sock.send.bind(sock);
+  sock.send = (text) => {
+    send(text);
+    sentAt.set(sock.sent.at(-1), performance.now());
+  };
+  const clickedAt = performance.now();
   await M.act(async () => runButton(ui.host).click());
   assert.ok(view(), 'the run view opens at the click');
   assert.match(view().textContent, /Starting in 3/);
   assert.match(view().textContent, /Step back and watch the mechanism\./);
-  await M.act(async () => sleep(2500));
-  assert.equal(powerSets(sock).length, before, 'nothing is sent during the countdown');
-  await M.act(async () => sleep(900));
+  const giveUp = performance.now() + limitMs(6000);
+  while (powerSets(sock).length === before && performance.now() < giveUp) await M.act(async () => sleep(50));
   const start = powerSets(sock).slice(before);
   assert.ok(start.length >= 1, 'the run started');
+  const waited = sentAt.get(start[0]) - clickedAt;
+  assert.ok(waited >= M.TESTER_COUNTDOWN_S * 1000 - 50, `nothing is sent during the countdown (first command after ${Math.round(waited)} ms)`);
   assert.equal(start[0].value, 0.3);
   assert.equal(typeof start[0].req, 'number', 'the first command is a checked request');
   sock.deliver({ t: 'result', re: start[0].req, ok: true });

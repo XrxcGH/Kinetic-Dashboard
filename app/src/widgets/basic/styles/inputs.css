@@ -40,9 +40,10 @@ input[type='range'].bw-range {
   appearance: none;
   flex: none;
   display: block;
-  width: 100%;
+  /* 2 px free on each side: the ring around the knob would be cut at the card's edge. */
+  width: calc(100% - 4px);
   height: var(--bw-thumb, 18px);
-  margin: 0;
+  margin: 0 2px;
   padding: 0;
   background: transparent;
   cursor: pointer;

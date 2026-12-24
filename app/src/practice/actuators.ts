@@ -112,4 +112,4 @@ export function actuatorHeadsUp(
 }
 
 /** The note beside the line: the counts come from the configuration, so hardware it leaves out is not seen. */
-export const ACTUATOR_NOTE = 'Counts the configuration only, so unconfigured hardware is not seen.';
+export const ACTUATOR_NOTE = 'Only devices in the robot configuration are counted.';

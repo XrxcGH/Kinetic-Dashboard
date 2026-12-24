@@ -127,7 +127,7 @@ test('Selection bar (user 2026-12-18): docked in the tab strip\'s tools, so it n
   // The strip re-fits when the selection comes and goes
   assert.match(page, /toolsKey=\{`[^`]*\|\$\{showSelection \? selection\.length : 0\}`\}/);
   // Same group, names, and actions as the floating bar had; icons from fit level 2 keep the words as their names
-  assert.match(page, /<div className="dash-selection" role="group" aria-label="Selected widgets">/);
+  assert.match(page, /<div className="dash-selection" role="group" aria-label="Selected cards">/);
   for (const word of ['Duplicate', 'Copy', 'Remove']) assert.match(page, new RegExp(`aria-label=\\{iconOnly \\? '${word}' : undefined\\}[^>]*>[\\s\\S]{0,80}\\{!iconOnly && '${word}'\\}`), word);
   assert.match(page, /aria-label="Clear the selection" title="Clear the selection \(Esc\)"/);
   assert.match(page, /onRemove=\{\(\) => removeKeepingFocus\(tab\.id, selection\)\}/);

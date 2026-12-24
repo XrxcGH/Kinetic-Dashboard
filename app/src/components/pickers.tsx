@@ -104,7 +104,7 @@ export function TopicListInput({
       <div className="row" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start' }} data-own-enter>
         <TopicInput value={draft} onChange={setDraft} filter={filter} placeholder="Add a topic…" />
         <button
-          className="btn small"
+          className="btn"
           disabled={!draft.trim()}
           onClick={() => {
             const n = draft.trim();
@@ -115,7 +115,7 @@ export function TopicListInput({
           Add
         </button>
         {list.length > 0 && (
-          <button className="btn small ghost" onClick={() => onChange(null)} title="Go back to automatic">
+          <button className="btn ghost" onClick={() => onChange(null)} title="Go back to automatic">
             Auto
           </button>
         )}
@@ -274,7 +274,7 @@ export function Seg<T extends string | number>({
 export function Row({ label, children, hint }: { label: ReactNode; children: ReactNode; hint?: ReactNode }) {
   return (
     <>
-      <div className="label">{label}</div>
+      <div className={hint ? 'label label-top' : 'label'}>{label}</div>
       <div className="col" style={{ gap: 4, minWidth: 0 }}>
         {children}
         {hint && <div className="hint">{hint}</div>}

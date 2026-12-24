@@ -150,9 +150,9 @@ export function addrText(host: string, port: number): string {
   return `${host}${port !== DEFAULT_PORT ? ':' + port : ''}`;
 }
 
-/** The common robot addresses: `label` and `hint` for Settings, `menuLabel` for the connection bar's menu. */
+/** The common robot addresses: `label` and `hint` in Settings and in the menus. */
 export const ROBOT_HOSTS = [
-  { id: 'hub', addr: '192.168.43.1', label: 'Control Hub', hint: 'Robot Wi-Fi', menuLabel: 'Control Hub Wi-Fi' },
-  { id: 'phone', addr: '192.168.49.1', label: 'Phone Robot Controller', hint: 'Wi-Fi Direct', menuLabel: 'Phone Robot Controller (Wi-Fi Direct)' },
-  { id: 'sim', addr: 'localhost', label: 'Simulator', hint: 'On this laptop', menuLabel: 'Simulator on this laptop' },
+  { id: 'hub', addr: '192.168.43.1', label: 'Control Hub', hint: 'Robot Wi-Fi' },
+  { id: 'phone', addr: '192.168.49.1', label: 'Phone Robot Controller', hint: 'Wi-Fi Direct' },
+  { id: 'sim', addr: 'localhost', label: 'Simulator', hint: 'On this laptop' },
 ];

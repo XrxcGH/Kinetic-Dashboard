@@ -688,7 +688,8 @@ export function TopicNumberEditor({ topic, label }: { topic: TopicInfo; label: s
     };
   }, []);
   const units = typeof topic.meta?.units === 'string' ? topic.meta.units.trim() : '';
-  const { min, max } = topic.meta ?? {};
+  const { min, max, step } = topic.meta ?? {};
+  const stepBy = typeof step === 'number' && Number.isFinite(step) && step > 0 ? step : null;
   const parse = useMemo(
     () => rangedParser('double', { name: topic.name, type: 'double', declared: true, min, max, units }),
     [topic.name, min, max, units],
@@ -707,20 +708,45 @@ export function TopicNumberEditor({ topic, label }: { topic: TopicInfo; label: s
     }
   };
   const disabled = !connected || locked;
+  const now = typeof value === 'number' && Number.isFinite(value) ? value : null;
+  // One declared step up or down, like a tunable's buttons (Shift: ten steps, Alt: a tenth), kept inside min and max.
+  const stepButton = (dir: 1 | -1) => {
+    if (stepBy == null) return null;
+    const atEnd = now != null && (dir < 0 ? typeof min === 'number' && now <= min : typeof max === 'number' && now >= max);
+    return (
+      <button
+        type="button"
+        className="tn-step"
+        disabled={disabled || now == null || atEnd}
+        onClick={(e) => {
+          let next = cleanNumber((now ?? 0) + dir * stepBy * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1));
+          if (typeof min === 'number') next = Math.max(min, next);
+          if (typeof max === 'number') next = Math.min(max, next);
+          void commit(next);
+        }}
+        title={atEnd ? `At the ${dir < 0 ? 'lowest' : 'highest'} allowed value` : `${dir < 0 ? '-' : '+'} ${numText(stepBy)} (Shift: ×10, Alt: ÷10)`}
+        aria-label={`${dir < 0 ? 'Decrease' : 'Increase'} ${label}`}
+      >
+        {dir < 0 ? '−' : '+'}
+      </button>
+    );
+  };
   const title = !connected ? 'Connect to the robot to edit this value.' : locked ? `${LOCK_REASON.liveTuning}.` : undefined;
   return (
     <div className="tn-editor" title={title}>
       <div className="tn-num-line">
         <div className={`tn-num ${disabled ? 'disabled' : ''}`}>
+          {stepButton(-1)}
           <DraftInput
             value={typeof value === 'number' ? value : undefined}
             parse={parse}
             onCommit={commit}
             disabled={disabled}
-            className="tn-num-input tn-num-solo"
+            className={`tn-num-input ${stepBy == null ? 'tn-num-solo' : ''}`}
             ariaLabel={units ? `${label} (${units})` : label}
             placeholder="—"
           />
+          {stepButton(1)}
         </div>
         {units && (
           <span className="tn-units" aria-hidden="true">

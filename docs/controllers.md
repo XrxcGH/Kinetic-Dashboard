@@ -6,7 +6,7 @@ Use it to:
 
 - check that every button, stick, and trigger of a controller works, and that a stick does not drift;
 - check the whole path from the controller through the Driver Station to the robot;
-- write down what each button does in your TeleOp (the action labels), and share them with your team;
+- write down what each button does in your TeleOp (the labels), and share them with your team;
 - export a labeled controller sheet as a PNG to print for the drive team.
 
 Kinetic is a practice, test-day, and pit tool. It must not be used during matches: see [Match rules](#match-rules).
@@ -31,12 +31,12 @@ Kinetic is a practice, test-day, and pit tool. It must not be used during matche
 | **Header** | **Export PNG** (the controller sheet, see [Export a controller sheet](#export-a-controller-sheet)) and the profile button with the profile's name (see [Profiles and maps](#profiles-and-maps)). |
 | **Source bar** | **Source**: **This laptop** or **Robot** (**Replay** while a recording plays). **Labels**: which map of labels is shown. The **Announce presses** switch. With the Robot source, a note under the bar says what the page reads and that Kinetic must not be used during matches. |
 | **Gamepad 1 · Driver** and **Gamepad 2 · Operator** | One card per gamepad: a status chip, the controller's name, **Last input**, the diagram, a line with the stick and trigger values, and **Pressed now** (for example "Pressed now: A, LB, and RT"). On a wide window, with one card per row, the values, **Pressed now**, and the tests sit beside the diagram. The card's buttons are **Controller type**, **Rename role** (for example "Shooter" instead of "Operator"), and **Test**. |
-| **Action labels** | A table per gamepad of every label, and the buttons to add, import, suggest, scan, and export labels (see [Label the buttons](#label-the-buttons)). |
+| **Labels** | A table per gamepad of every label, and the buttons to add, import, suggest, scan, and export labels (see [Label the buttons](#label-the-buttons)). |
 | **Controllers on this laptop** | With the **This laptop** source: every controller the laptop sees, and which one shows as gamepad 1 and gamepad 2 (**Show as gamepad 1**, **Show as gamepad 2**). |
 
 **The diagram** is drawn in Kinetic's own style, with no logos or brand colors. A pressed control fills with the primary button color, gets a ring around it, and its letter turns the other color, so you can tell it is pressed without seeing color. A trigger fills from the bottom with its value next to it, and a tick marks the halfway point, where it counts as pressed. A stick shows a dot where it points, a dashed ring at the deadzone, and a faint trail (turned off when your computer is set to reduce motion).
 
-Every control has a callout box with its name and its label, joined to the control by a line. On some diagrams a line can still pass over another control on its way to its own. A control with no label has a dashed box that reads **Add action**, in smaller text than a label. On a narrow window the callouts would be too small to read, so the diagram shows numbered badges instead, with a numbered list of the labels under it.
+Every control has a callout box with its name and its label, joined to the control by a line. No line passes over another control. A control with no label has a dashed box that reads **Add label**, in smaller text than a label. On a narrow window the callouts would be too small to read, so the diagram shows numbered badges instead, with a numbered list of the labels under it.
 
 **Keyboard.** The callouts of one diagram are one Tab stop: the arrow keys move between them, **Home** and **End** jump to the first and last, and **Enter** or **Space** opens the label editor. The compact list works the same way: it is one Tab stop, the arrow keys move between rows, and **Enter** or **Space** opens the label editor.
 
@@ -88,7 +88,7 @@ A stick held when the controller is plugged in reads 0 until it returns to the c
 | Type | Names on the diagram |
 |---|---|
 | **Xbox** (the default) | A, B, X, Y, LB, RB, LT, RT, **Back (View)**, **Start (Menu)**, and **Guide**: right for both Xbox 360 and Xbox One / Series controllers. |
-| **Xbox 360**, **Xbox One / Series** | The same buttons, with Back and Start, or View and Menu. |
+| **Xbox 360**, **Xbox One / Series** | The same buttons: **Back** and **Start** on an Xbox 360 controller, **Back (View)** and **Start (Menu)** on an Xbox One / Series controller. |
 | **PlayStation DualShock 4**, **PlayStation DualSense**, **PlayStation (DS4-compatible driver)** | **Cross (A)**, **Circle (B)**, **Square (X)**, **Triangle (Y)**, L1, R1, L2, R2, Share or Create, Options, PS, L3, R3, and the touchpad (it lights up when clicked). |
 | **Logitech F310** | Xbox names, with **Logitech** for the center button. |
 | **Nintendo Switch Pro** | Named by position: the bottom button reads **B (SDK a)**, because the SDK names buttons by where they are. |
@@ -137,7 +137,7 @@ Click a control's callout (or press **Enter** on it) to add or edit its label. T
 
 **Save** keeps the label, **Delete** removes it (the notice has **Undo**), and **Cancel** closes the editor. A control can have several labels (for example one alone and one with LB held): the editor lists them, with **+ Add another**. A callout shows two of them and "+1 more" for the rest; the table and the exported sheet show all. Mode tags are words, not colors: "(hold)", "(toggle)", "(axis)", and "INIT:" in front.
 
-The **Action labels** card lists every label in a table per gamepad (**Control**, **Action**, **Mode**, **INIT only**, **Note**, and **Source**), with buttons to edit, confirm a guess, or delete each one. The **Source** column says where a label came from:
+The **Labels** card lists every label in a table per gamepad (**Control**, **Action**, **Mode**, **INIT only**, **Note**, and **Source**), with buttons to edit, confirm a guess, or delete each one. The **Source** column says where a label came from:
 
 | Badge | Meaning |
 |---|---|
@@ -150,7 +150,7 @@ A label whose control is not on the shown controller (for example a typo in the 
 
 The card's buttons:
 
-- **Add binding**: the label editor with every control of the controller, labeled or not.
+- **Add label**: the label editor with every control of the controller, labeled or not.
 - **Import from robot**: copies the labels the robot code declares into this map.
 - **Suggest from tunables**: guesses from your gamepad-button tunables (below).
 - **Scan TeleOp source…**: guesses from your Java code (desktop app, with a project folder).
@@ -200,8 +200,8 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 |---|---|
 | **Save to project…** (profile button) | Every profile, in a file in your robot code, for Git. |
 | **Export JSON…** and **Import JSON…** (profile button) | One profile as a file. Importing a profile with the same name as one you have asks: **Merge** (the imported label wins where both have one) or **Replace**. |
-| **Export CSV…** (Action labels card) | One map, for a spreadsheet. |
-| **Copy as Java** (Action labels card) | One map as `Kinetic.controls(…)` code, so the robot declares the labels. |
+| **Export CSV…** (Labels card) | One map, for a spreadsheet. |
+| **Copy as Java** (Labels card) | One map as `Kinetic.controls(…)` code, so the robot declares the labels. |
 | **Export PNG** (header) | A printable controller sheet. |
 
 ### The project file (controls.json)
@@ -215,7 +215,7 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 - **Deleted profiles stay deleted for teammates.** The file remembers which profiles were deleted, so an older copy on a teammate's laptop does not bring them back.
 - **Unconfirmed guesses stay on this laptop.** Only confirmed labels go into the file; your guesses stay here until you confirm them.
 - **Per laptop.** Which profile is shown and **Use this profile for every robot** are not in the file.
-- The **Action labels** card says whether the file is up to date: **Saved to project**, **Not saved to project**, or **Project file changed outside Kinetic**.
+- The **Labels** card says whether the file is up to date: **Saved to project**, **Not saved to project**, or **Project file changed outside Kinetic**.
 - The robot does not read the file. It is built into the robot app with the other files of that folder, which does no harm. The [Auto Builder](auto-builder.md) does not treat a folder that holds only `controls.json` as one of its projects.
 
 ## Export a controller sheet
@@ -232,7 +232,7 @@ Labels are saved on this laptop as you type, in the app settings, so they surviv
 | **Robot and OpMode** | A line under the title. |
 | **Date** | Adds today's date. |
 | **Controller type in subtitle** | Adds, for example, "Xbox One / Series". |
-| **Binding table** | A table of every label under each diagram. |
+| **Label table** | A table of every label under each diagram. |
 | **Show unbound controls** | Also draws controls with no label. |
 | **Include unconfirmed guesses** | Also draws labels you have not confirmed. |
 

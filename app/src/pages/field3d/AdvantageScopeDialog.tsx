@@ -54,7 +54,7 @@ export const ASCOPE_UI = {
   importCanceled: 'Import canceled. The 3D view did not change.',
   exportCanceled: 'Export canceled. Nothing was written.',
   memoryTitle: 'This folder may need more memory than is free',
-  memoryText: (need: string, free: string) => `Reading it may use about ${need}, and this computer has ${free} free. Close other programs first if you can.`,
+  memoryText: (need: string, free: string) => `Reading it may use about ${need}, and this laptop has ${free} free. Close other programs first if you can.`,
   memoryGo: 'Import anyway',
   shown: (name: string) => `Showing ${name} in the 3D view.`,
   parts: 'Parts',

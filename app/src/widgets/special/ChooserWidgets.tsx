@@ -115,7 +115,7 @@ export function ChooserGroup({ topics, compact }: { topics: string[] | null; com
   if (!list.length)
     // Robot code usually offers its choosers in an Autonomous OpMode's INIT, so before one runs the list says "yet".
     return listed && !opModeSeen ? (
-      <State kind="waiting" icon="list" title="No choosers yet" hint="Choosers usually appear when an Autonomous OpMode is in INIT." />
+      <State kind="waiting" icon="list" title="No choices yet" hint="Choices usually appear when an Autonomous OpMode is in INIT." />
     ) : listed ? (
       <State
         kind="empty"

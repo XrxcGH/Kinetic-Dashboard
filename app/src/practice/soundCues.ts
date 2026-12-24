@@ -139,7 +139,7 @@ export function soundStatusText(s: SoundStatus): string | null {
   if (s.recorded === 'ready') return 'Sound ready.';
   if (s.recorded !== 'failed') return 'Getting the sounds ready…';
   return s.voice
-    ? "Sound ready, with simple tones and this computer's voice."
+    ? "Sound ready, with simple tones and this laptop's voice."
     : 'Sound ready, with simple tones. No voice is installed, so spoken lines play as beeps.';
 }
 

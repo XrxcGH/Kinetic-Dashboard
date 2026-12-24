@@ -90,7 +90,7 @@ export function ProjectSaveDialog({ projectDir, onClose }: { projectDir: string;
     >
       <div className="ctl-save">
         <p id={descId} className="ctl-save-lead">
-          Kinetic writes your profiles to the project so teammates get them with git. Unconfirmed guesses stay on this laptop.
+          Kinetic writes your profiles to the project so teammates get them with Git. Unconfirmed guesses stay on this laptop.
         </p>
         {prepared && (
           <div className="ctl-save-path">

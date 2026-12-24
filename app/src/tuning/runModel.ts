@@ -62,12 +62,16 @@ export function howToStop(ways: 'any' | 'hand', pad = false, b = false): string 
   return pad ? `To stop: any key, a click, STOP, or ${x}.` : 'To stop: any key, a click, or STOP.';
 }
 
+/** The end of the practice drill's stop sentence: nothing moves there, and a few tests keep other keys and clicks free. */
+const DRILL_TESTS = 'Most tests stop the same way, and each test shows how.';
+
 /** The run view's stop legend for each kind of run, when gamepad X stops it (a page holds the gamepad remote). */
 export const LEGENDS = {
   powered: `${howToStop('any', true)} ${HUB_STOP}`,
   hand: howToStop('hand', true),
   band: `${howToStop('hand', true)} ${HUB_STOP}`,
   opmode: `${howToStop('any')} ${HUB_STOP}`,
+  drill: `${howToStop('any', true).replace('To stop:', 'To stop the countdown:')} ${DRILL_TESTS}`,
 } as const;
 export type LegendKind = keyof typeof LEGENDS;
 
@@ -77,6 +81,7 @@ export const LEGENDS_NO_PAD: Record<LegendKind, string> = {
   hand: howToStop('hand'),
   band: `${howToStop('hand')} ${HUB_STOP}`,
   opmode: LEGENDS.opmode,
+  drill: `${howToStop('any').replace('To stop:', 'To stop the countdown:')} ${DRILL_TESTS}`,
 };
 
 /**

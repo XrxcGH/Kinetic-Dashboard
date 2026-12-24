@@ -74,7 +74,7 @@ export function WiringHints() {
         <span>The robot has not listed its active configuration yet.</span>
       </div>
     ) : (
-      <NotConnected icon="usb" what="wiring suggestions for its active configuration" compact />
+      <NotConnected icon="usb" what="wiring suggestions for the robot's active configuration" compact />
     );
   } else if (!count) {
     body = (

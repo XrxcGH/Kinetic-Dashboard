@@ -71,8 +71,8 @@ const APPS: WebApp[] = [
   { id: 'dash', name: 'FTC Dashboard', icon: 'chart', desc: 'ACME Robotics FTC Dashboard, when the project includes it.', url: (at) => at(8080, '/dash'), lib: 'dash', onRcServer: true },
   { id: 'panels', name: 'Panels', icon: 'grid', desc: 'FTControl Panels, when the project includes it.', url: (at) => at(8001), lib: 'panels' },
   { id: 'pedro', name: 'Pedro Pathing tuner', icon: 'route', desc: 'Pedro Pathing’s tuning pages (AutoTune), served on ports 10158 and 12649 from when the Robot Controller app starts.', url: (at) => at(10158), lib: 'pedro' },
-  { id: 'll', name: 'Limelight (through the robot)', icon: 'eye', desc: `Limelight settings and pipelines through the robot (Wi-Fi or USB): forwarded by ${PRODUCT}, or by Panels’ or FTC Dashboard’s Limelight proxy when those run.`, url: (at) => at(5801), lib: 'limelight' },
-  { id: 'llstream', name: 'Limelight camera stream', icon: 'video', desc: 'The raw Limelight video stream (MJPEG), forwarded through the robot like the Limelight settings.', url: (at) => at(5800), noEmbed: true, lib: 'limelight' },
+  { id: 'll', name: 'Limelight (through the robot)', icon: 'eye', desc: 'Limelight settings and pipelines, reached through the robot over Wi-Fi or USB.', url: (at) => at(5801), lib: 'limelight' },
+  { id: 'llstream', name: 'Limelight camera stream', icon: 'video', desc: 'The live picture from the Limelight, reached through the robot.', url: (at) => at(5800), noEmbed: true, lib: 'limelight' },
   { id: 'llusb', name: 'Limelight (USB, direct)', icon: 'usb', desc: 'When the Limelight is plugged straight into this laptop by USB.', url: () => 'http://172.29.0.1:5801', lib: 'limelight', onlyWhenUp: true },
   { id: 'lllocal', name: 'Limelight (limelight.local)', icon: 'wifi', desc: 'When the Limelight is on the same network as this laptop.', url: () => 'http://limelight.local:5801', lib: 'limelight', onlyWhenUp: true },
 ];
@@ -457,7 +457,7 @@ function AppCard({
           aria-label={`Open ${app.name} in the browser`}
           title="Open this page in your web browser"
         >
-          <Icon name="external" /> {canEmbed ? 'Browser' : 'Open in browser'}
+          <Icon name="external" /> Open in browser
         </button>
       </div>
     </article>
@@ -748,7 +748,7 @@ function ToolsSection({ libs }: { libs: Set<Lib> }) {
             )}
           </div>
           <p className="hint" style={{ margin: 0 }}>
-            Close the REV Hardware Client before deploying from {PRODUCT}: both use adb.
+            Close the REV Hardware Client before deploying from {PRODUCT}: both use the same deploy connection (adb).
           </p>
         </article>
         <article className="panel wa-card" aria-labelledby="tools-github">

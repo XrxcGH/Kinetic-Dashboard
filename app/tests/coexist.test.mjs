@@ -181,7 +181,7 @@ test('Robot Web Apps renders the card between "On the robot" and "Tools and docs
   assert.match(page, /import \{ RunningAlongside \} from '\.\/integrations\/RunningAlongside';/);
   assert.match(page, /<\/section>\s*<RunningAlongside \/>\s*<ToolsSection libs=\{libs\} \/>/);
   assert.match(page, /\(AutoTune\), served on ports 10158 and 12649 from when the Robot Controller app starts/);
-  assert.match(page, /or by Panels’ or FTC Dashboard’s Limelight proxy when those run/);
+  assert.match(page, /reached through the robot over Wi-Fi or USB/);
   // Item 7 owns these: untouched here.
   assert.match(page, /const LIB_PATTERNS: \[Exclude<Lib, 'limelight'>, RegExp\]\[\] = \[/);
 });

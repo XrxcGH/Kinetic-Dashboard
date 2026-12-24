@@ -1,6 +1,10 @@
 // The one label layout of a frame. Every layer registers what it draws (lines, dots, footprints, opaque boxes) and asks
 // for its labels with a priority; the placer puts each label at the best free spot near its anchor (or drops it), so
 // tile letters, field text, robot labels, and route badges never collide.
+//
+// Labels do not jump while a robot drives: what stands still is placed first and without looking at what moves (the
+// layers of moving things register with placer.moving on), then the labels of the moving things find room between
+// them, and a label with a `key` keeps the spot it had until that spot is taken or another is clearly better.
 import type { Cands } from './labelCands';
 
 export interface BoxRect {
@@ -19,7 +23,10 @@ export interface Circle {
 
 /** A label for the placer: a w x h box tried at each candidate corner, best first. */
 export interface LabelSpec {
-  /** Placement order: higher first (robot label 100, current route step 95, badges 60, field text 30, tiles 10). */
+  /**
+   * Placement order: higher first (axes 46, badges 60, field text 30, tiles 10), after which the labels of the moving
+   * things (Placer.moving) are placed the same way (robot label 100).
+   */
   prio: number;
   w: number;
   h: number;
@@ -42,6 +49,8 @@ export interface LabelSpec {
   keep?: boolean;
   /** A leader line from this point to the box center: it must not cross a label placed before. */
   leader?: readonly [number, number];
+  /** Names a label from frame to frame: it keeps its spot (the same candidate) while that is free and not much worse. */
+  key?: string;
   /** Draws the label in its box; `crossed`: a line runs under the text, so it needs its chip. */
   draw(box: BoxRect, crossed: boolean): void;
   /** Where the label went (null: dropped). */
@@ -78,11 +87,13 @@ interface Ob {
   th: number;
   /** a placed label (box or round badge): leader lines must not cross it */
   lab: boolean;
+  /** registered while Placer.moving was on: labels of things that stand still take no notice of it */
+  mv: boolean;
   stamp: number;
 }
 
 function ob(k: number, x: number, y: number, w: number, h: number): Ob {
-  return { k, x, y, w, h, r: 0, wt: 1, x0: 0, y0: 0, x1: 0, y1: 0, em: 0, group: '', tx: 0, ty: 0, tw: 0, th: 0, lab: false, stamp: 0 };
+  return { k, x, y, w, h, r: 0, wt: 1, x0: 0, y0: 0, x1: 0, y1: 0, em: 0, group: '', tx: 0, ty: 0, tw: 0, th: 0, lab: false, mv: false, stamp: 0 };
 }
 
 /** Distance from (px, py) to the segment (x0, y0)-(x1, y1). */
@@ -99,6 +110,10 @@ const CELL = 48;
 const REACH = 26;
 /** Preference cost per candidate rank (a later candidate wins only when it is clearly better). */
 const RANK = 0.12;
+/** How much worse than the best spot the last frame's spot may be before a label with a key leaves it. */
+const STAY = 1.5;
+/** The same for the label of a moving thing: what it passes comes and goes, so it holds on longer. */
+const STAY_MOVING = 3;
 
 /** Liang-Barsky: does the segment touch the rectangle?  (No arrays: it runs for every line near every candidate.) */
 function segHitsRect(x0: number, y0: number, x1: number, y1: number, l: number, t: number, r: number, b: number): boolean {
@@ -169,6 +184,11 @@ export function recordChipText(text: string, src: string) {
  */
 export class Placer {
   readonly deferred: boolean;
+  /** On while a layer registers things that move (robots, their trails, the preview robot) and their labels. */
+  moving = false;
+  /** The candidate each keyed label took in the last frame, and in this one. */
+  private last = new Map<string, number>();
+  private next = new Map<string, number>();
   private cols = 1;
   private rowsN = 1;
   /** Grid cells: the obstacles in cell i are grid[i][0 .. cnt[i] - 1] (entries past the count are stale). */
@@ -185,6 +205,8 @@ export class Placer {
   private stamp = 1;
   /** Queued labels, highest priority first (in call order within a priority): queue[0 .. qN - 1]. */
   private readonly queue: (LabelSpec | undefined)[] = [];
+  /** Whether queue[i] is the label of a moving thing (those come after all the others). */
+  private readonly queueMv: boolean[] = [];
   private qN = 0;
   private readonly post: ((() => void) | undefined)[] = [];
   private postN = 0;
@@ -210,6 +232,13 @@ export class Placer {
 
   /** Starts a new frame of w x h CSS px: forgets every obstacle, label, and candidate list of the last one. */
   reset(w: number, h: number): this {
+    // a new size moves everything: no spot is worth keeping
+    if (w !== this.w || h !== this.h) this.next.clear();
+    const kept = this.next;
+    this.next = this.last;
+    this.next.clear();
+    this.last = kept;
+    this.moving = false;
     this.w = w;
     this.h = h;
     this.cols = Math.max(1, Math.ceil(w / CELL));
@@ -268,6 +297,7 @@ export class Placer {
       o.lab = false;
       o.stamp = 0;
     }
+    o.mv = this.moving;
     this.obN++;
     return o;
   }
@@ -392,12 +422,15 @@ export class Placer {
     }
     // kept sorted as it fills: highest priority first, in call order within a priority
     const q = this.queue;
+    const mv = this.queueMv;
     let i = this.qN++;
-    while (i > 0 && q[i - 1]!.prio < s.prio) {
+    while (i > 0 && (mv[i - 1] === this.moving ? q[i - 1]!.prio < s.prio : mv[i - 1])) {
       q[i] = q[i - 1];
+      mv[i] = mv[i - 1];
       i--;
     }
     q[i] = s;
+    mv[i] = this.moving;
   }
 
   /** Places and draws a label right away, also in a deferred placer (tile labels in their own band). */
@@ -405,7 +438,7 @@ export class Placer {
     this.run(s);
   }
 
-  /** Places and draws the queued labels, highest priority first. */
+  /** Places and draws the queued labels: what stands still, then what moves, each highest priority first. */
   flush() {
     const n = this.qN;
     const pn = this.postN;
@@ -421,9 +454,11 @@ export class Placer {
       for (let i = 0; i < n; i++) {
         const s = this.queue[i]!;
         this.queue[i] = undefined;
+        this.moving = this.queueMv[i];
         this.run(s);
       }
     } finally {
+      this.moving = false;
       this.flushing = false;
     }
   }
@@ -494,6 +529,9 @@ export class Placer {
     const n = this.gather(x - REACH, y - REACH, w + 2 * REACH, h + 2 * REACH);
     for (let i = 0; i < n; i++) {
       const o = hits[i];
+      // something that moves never pushes a label of something that does not
+      const pass = o.mv && !this.moving;
+      if (pass && o.k !== OB_SEG) continue;
       switch (o.k) {
         case OB_BOX: {
           const g = Math.max(2, o.r);
@@ -516,14 +554,15 @@ export class Placer {
           const ocx = o.x + o.r;
           const ocy = o.y + o.r;
           const d = round ? Math.hypot(cx - ocx, cy - ocy) - rr : distToRect(ocx, ocy, x, y, w, h);
-          if (d < o.r + 1.5) hard++;
+          // two number badges keep 4 px apart, so each reads as its own
+          if (d < o.r + (round && o.lab ? 4 : 1.5)) hard++;
           if (o.lab && d < o.r) cover++;
           break;
         }
         case OB_SEG:
           if (segHitsRect(o.x0, o.y0, o.x1, o.y1, tx + 0.5, ty + 0.5, tx + tw - 0.5, ty + th - 0.5)) {
             crossed = true;
-            cost += lineCost * o.wt;
+            if (!pass) cost += lineCost * o.wt;
           }
           break;
         case OB_SOFT:
@@ -564,19 +603,29 @@ export class Placer {
     let fCost = 0;
     let fCrossed = false;
     const cands = s.cands;
-    for (let i = 0; i < cands.length; i++) {
-      if (has && bCost <= i * RANK) break; // nothing later can beat it
+    let bi = -1;
+    let fi = -1;
+    const lastAt = s.key === undefined ? -1 : (this.last.get(s.key) ?? -1);
+    // the last frame's spot first (k = -1), then every candidate in order
+    for (let k = lastAt >= 0 && lastAt < cands.length ? -1 : 0; k < cands.length; k++) {
+      const i = k < 0 ? lastAt : k;
+      if (k === lastAt) continue;
+      if (has && bCost <= i * RANK && k >= 0) break; // nothing later can beat it
       const x = cands[i][0];
       const y = cands[i][1];
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       if (x < 1 || y < 1 || x + s.w > this.w - 1 || y + s.h > this.h - 1) continue;
       this.evaluate(s, x, y);
-      const cost = this.evCost + i * RANK;
-      if (this.evHard === 0) {
+      let cost = this.evCost + i * RANK - (k < 0 ? (this.moving ? STAY_MOVING : STAY) : 0);
+      // a moving label drives over a mark on its way (or close by another label) without jumping, but hides no text
+      const passing = k < 0 && this.moving && this.evCover === 0;
+      if (passing) cost += this.evHard * 0.5;
+      if (this.evHard === 0 || passing) {
         if (!has || cost < bCost) {
           has = true;
           bx = x;
           by = y;
+          bi = i;
           bCost = cost;
           bCrossed = this.evCrossed;
         }
@@ -588,6 +637,7 @@ export class Placer {
           hasFb = true;
           fx = x;
           fy = y;
+          fi = i;
           fCost = fc;
           fCrossed = this.evCrossed;
         }
@@ -600,10 +650,12 @@ export class Placer {
       ax = bx;
       ay = by;
       crossed = bCrossed;
+      if (s.key !== undefined) this.next.set(s.key, bi);
     } else if (s.keep && hasFb) {
       ax = fx;
       ay = fy;
       crossed = fCrossed;
+      if (s.key !== undefined) this.next.set(s.key, fi);
     } else if (s.keep && cands.length) {
       ax = Math.min(Math.max(cands[0][0], 1), Math.max(1, this.w - s.w - 1));
       ay = Math.min(Math.max(cands[0][1], 1), Math.max(1, this.h - s.h - 1));

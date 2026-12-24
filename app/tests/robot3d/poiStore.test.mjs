@@ -241,7 +241,7 @@ test('a failed save keeps the change and says so in words', () => {
   failWrites = true;
   st().add('custom');
   assert.equal(st().pois.length, 1);
-  assert.match(st().saveError, /Not saved on this computer.*Export robot3d\.json/);
+  assert.match(st().saveError, /Not saved on this laptop.*Export robot3d\.json/);
   failWrites = false;
   st().add('custom');
   assert.equal(st().saveError, '');

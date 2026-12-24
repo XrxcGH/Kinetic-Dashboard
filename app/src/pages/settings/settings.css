@@ -78,6 +78,11 @@
   gap: var(--space-5, 20px);
   align-items: start;
 }
+.settings-cards-col {
+  display: grid;
+  gap: var(--space-5, 20px);
+  min-width: 0;
+}
 .settings-card {
   min-width: 0;
   scroll-margin-top: var(--space-3, 12px);
@@ -110,7 +115,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   min-height: 36px;
 }
 .settings-card-title {
@@ -124,6 +129,7 @@
 .settings-card-sub {
   margin: 0;
   max-width: 76ch;
+  text-wrap: pretty;
   font-size: 13px;
   line-height: 1.5;
   color: var(--muted);
@@ -146,7 +152,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: var(--space-2, 8px) var(--space-6, 24px);
-  padding: 14px 0;
+  padding: 12px 0;
   border-top: 1px solid var(--border);
 }
 .settings-rows > .settings-row:first-child {
@@ -172,7 +178,8 @@
   /* also used as a paragraph on its own (the Updates card): no browser margin under it */
   margin: 0;
   max-width: 68ch;
-  font-size: 12.5px;
+  text-wrap: pretty;
+  font-size: var(--t-body);
   line-height: 1.45;
   color: var(--muted);
 }
@@ -189,7 +196,7 @@
   flex-direction: column;
   flex-wrap: nowrap;
   align-items: stretch;
-  gap: 10px;
+  gap: 8px;
 }
 .settings-row.stack .settings-row-text {
   flex: none;
@@ -306,7 +313,7 @@
   gap: 1px;
 }
 .settings-preset-label {
-  font-size: 13.5px;
+  font-size: var(--t-text);
   font-weight: 600;
 }
 .settings-preset-addr {
@@ -327,6 +334,11 @@
 }
 .input.settings-port {
   width: 110px;
+  text-align: right;
+  font-weight: 600;
+}
+.input.settings-port::placeholder {
+  font-weight: 400;
 }
 .settings-status {
   display: inline-flex;
@@ -338,6 +350,7 @@
 }
 .settings-status-err {
   max-width: 44ch;
+  text-align: right;
 }
 .settings-period {
   display: flex;
@@ -368,12 +381,12 @@
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   color: var(--muted);
   pointer-events: none;
 }
 .settings-period-hz {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   color: var(--text-2);
 }
 
@@ -432,7 +445,7 @@
   justify-content: space-between;
   /* leave room for the value box so the labels line up with the track */
   margin-right: 70px;
-  font-size: 11.5px;
+  font-size: var(--t-small);
   color: var(--muted);
 }
 .settings-shape-preview {
@@ -476,7 +489,7 @@
   padding: 3px 12px;
   background: var(--btn-primary-bg, var(--accent));
   color: var(--btn-primary-text, var(--accent-text));
-  font-size: 11.5px;
+  font-size: var(--t-small);
   font-weight: 600;
 }
 .settings-grid-pick {
@@ -696,7 +709,7 @@
   width: 100%;
 }
 .kv.settings-kv {
-  grid-template-columns: minmax(110px, max-content) minmax(0, 1fr);
+  grid-template-columns: 160px minmax(0, 1fr);
   gap: 8px var(--space-5, 20px);
   align-items: baseline;
 }
@@ -726,8 +739,10 @@
 .settings-keys {
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 6px;
+}
+.settings-keys-word {
+  line-height: 16px;
 }
 .settings-keys-part {
   display: inline-flex;
@@ -791,7 +806,7 @@
   color: var(--text-2);
 }
 .settings-about-ver {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   color: var(--muted);
 }
 /* The Groundwork line under the About cards (theme.css .gw-endorse), centered across the whole tab. */
@@ -826,6 +841,9 @@
     width: auto;
     white-space: normal;
   }
+  .settings-keys {
+    flex-wrap: wrap;
+  }
 }
 
 /* ------------------------------------------------------------------ robot server port (ServerPortCard.tsx) */
@@ -859,7 +877,8 @@
   gap: 6px;
   margin: 0;
   max-width: 76ch;
-  font-size: 12.5px;
+  text-wrap: pretty;
+  font-size: var(--t-body);
   line-height: 1.45;
 }
 .settings-srv-msg .set-ic {

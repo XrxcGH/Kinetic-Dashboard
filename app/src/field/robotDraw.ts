@@ -5,7 +5,7 @@ import { arrow } from './fieldDraw';
 import { canvasCss, chipBox, drawChipText, fitText, LABEL_MIN_PX } from './fieldText';
 import { toScreen, type View } from './fieldView';
 import { aroundInto, putCand } from './labelCands';
-import type { Placer } from './placer';
+import type { BoxRect, Placer } from './placer';
 import { ESTIMATE_DASH, ESTIMATE_LINE_OPACITY, ESTIMATE_OPACITY } from './poseStyle';
 import { robotMarksAt, type XY } from './routePlan';
 
@@ -32,7 +32,9 @@ export interface RobotStyle {
   fillAlpha?: number;
   /** The frame's label layout: the footprint is registered there and the label is placed by it (on a chip). */
   placer?: Placer;
-  /** Label priority in the placer (default 100: robot labels win over everything else). */
+  /** The label's name from frame to frame (the pose topic): it keeps its side of the robot while it can. */
+  labelKey?: string;
+  /** Label priority in the placer among the labels of moving things (default 100: the robot's own comes first). */
   labelPrio?: number;
   /**
    * The label may be left out when every spot near the robot is taken (the "start" on the start-pose ghost, which
@@ -55,6 +57,26 @@ export interface RobotStyle {
 
 /** The dash of a target pose's outline (drawRobot's `target`); the legend glyph uses about half of it, [4, 2.5]. */
 export const TARGET_DASH: readonly number[] = [8, 4];
+
+/** A robot's label farther than this (px) from its footprint gets a line to the robot. */
+const LEADER_GAP = 10;
+
+/** A thin line from a label's box to the point it names, drawn only when the box is more than `near` px from it. */
+function labelLeader(ctx: CanvasRenderingContext2D, box: BoxRect, x: number, y: number, near: number, color: string) {
+  const bx = Math.max(box.x, Math.min(x, box.x + box.w));
+  const by = Math.max(box.y, Math.min(y, box.y + box.h));
+  if (Math.hypot(bx - x, by - y) <= near) return;
+  ctx.save();
+  ctx.globalAlpha = 1;
+  ctx.setLineDash([]);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(bx, by);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  ctx.restore();
+}
 
 /**
  * Robot outline (pose in pedro inches, heading in radians, 0 = +x). The box is centered on (x, y), or shifted by
@@ -161,7 +183,9 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
     for (let i = 0; i < n; i++) putCand(cands, n + i, Math.min(Math.max(cands[i][0], 2), pl.w - b.w - 2), Math.min(Math.max(cands[i][1], 2), pl.h - b.h - 2));
     cands.length = 2 * n;
     const color = st.color;
+    const ink = withAlpha(color, 0.9);
     pl.label({
+      key: st.labelKey,
       prio: st.labelPrio ?? 100,
       w: b.w,
       h: b.h,
@@ -171,8 +195,10 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
       cands,
       lineCost: 0.2,
       keep: !st.labelOptional,
-      draw: (box) =>
-        drawChipText(ctx, label, box, { font, color: st.P.text, bg: st.P.panel, border: withAlpha(color, 0.9), padX: 5, padY: 2, radius: 6, src: 'field:robot' }),
+      draw: (box) => {
+        labelLeader(ctx, box, sx, sy, r + LEADER_GAP, ink);
+        drawChipText(ctx, label, box, { font, color: st.P.text, bg: st.P.panel, border: ink, padX: 5, padY: 2, radius: 6, src: 'field:robot' });
+      },
     });
     return;
   }

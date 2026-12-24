@@ -43,7 +43,7 @@ export const DIAGRAM_STYLE: Readonly<Record<StyleRole, string>> = {
   leader: '--border-input',
   calloutBox: '--panel-2',
   calloutBoxUnbound: '--panel',
-  // an unbound box is a placeholder: its "Add action" text says so, so its dashed outline stays quieter than a leader
+  // an unbound box is a placeholder: its "Add label" text says so, so its dashed outline stays quieter than a leader
   calloutStrokeUnbound: '--border-strong',
   nameText: '--muted',
   actionText: '--text',

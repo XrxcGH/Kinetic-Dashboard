@@ -74,7 +74,7 @@ export function BindingPicker({ value, onChange, valueTypes }: { value: Binding 
     <>
       <Field label="Controls" group>
         <Seg
-          label="What this widget controls"
+          label="What this card controls"
           value={kind}
           options={[
             { value: 'topic', label: 'A robot input topic' },

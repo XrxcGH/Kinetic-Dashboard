@@ -1,6 +1,6 @@
 // The "Target" entry of the Field widget's legend, stacked on the route legend.
 import { uiFont, withAlpha, type Palette } from '../lib/canvas';
-import { cornerAnchor, type View } from './fieldView';
+import { cornerAnchor, LEGEND_SIDE_INSET, type View } from './fieldView';
 import type { BoxRect, Placer } from './placer';
 
 /** The words of the target pose's legend entry (next to its dashed glyph: the shape and the word, never color alone). */
@@ -78,7 +78,7 @@ export function drawTargetLegend(
   const v = opts.view;
   const corners: [number, number][] = v
     ? (['tl', 'bl', 'tr', 'br'] as const).map((k): [number, number] => {
-        const [ax, ay] = cornerAnchor(v, w, h, k, 8);
+        const [ax, ay] = cornerAnchor(v, w, h, k, 8, LEGEND_SIDE_INSET);
         return [k[1] === 'l' ? ax : ax - bw, k[0] === 't' ? ay : ay - bh];
       })
     : [

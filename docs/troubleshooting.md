@@ -167,7 +167,7 @@ Kinetic on a Mac (Apple Silicon or Intel) builds and deploys with the same tools
 
 - **Limelight 3A**: it must be plugged into the Control Hub (the blue USB 3 port), show a green light, and be in the **active hardware configuration**: Kinetic adds the Limelight camera only then (check the **Hardware** page). Kinetic shows the stream through the robot (`/camera/limelight`). If the Limelight UI does not open on **Robot Web Apps**, try the direct address with the Limelight plugged into the laptop's USB instead. With Panels' or FTC Dashboard's Limelight proxy in your code, that tool may serve the Limelight UI instead of Kinetic (see [Running alongside other tools](integrations.md#running-alongside-other-tools)).
 - **USB webcam** (VisionPortal or the AprilTag processor): there is **no webcam image yet**: Kinetic cannot show it. Send what it detects as topics, and see the image in the Driver Station's camera preview or FTC Dashboard. See [Streams and bandwidth](vision.md#streams-and-bandwidth) and [Cameras](robot-api.md#cameras).
-- **Another MJPEG camera**: register it with `Kinetic.camera("Name", url)`, and if it is not the robot's first camera, set the Camera widget's source to a custom URL. See [Cameras](robot-api.md#cameras).
+- **Another MJPEG camera**: register it with `Kinetic.camera("Name", url)`, and if it is not the robot's first camera, set the Camera card's source to a custom URL. See [Cameras](robot-api.md#cameras).
 - **No camera**: nothing to fix. Delete the Camera card if you do not need it.
 
 ## The Vision page's Limelight card does not show the Limelight
@@ -216,13 +216,13 @@ Finding other tools' classes and keys has not been tested on a Control Hub yet, 
 - **Panels' fields are missing.** Call `KineticPanels.configurables()` from `init`, not from a hook or a static block, so Panels has found its classes first. A field of a type Kinetic cannot tune yet (a boxed number, a list, a map, or a library object) is skipped with a warning in the robot log.
 - **A Panels graph is missing.** Only a telemetry line of the form `name: number` becomes a topic (`Telemetry/<name>`), for up to 64 names per OpMode, unless `KineticTelemetry.setNumberLines(false)` turned it off.
 - **NextFTC telemetry is missing.** `KineticNextFtc` is experimental and not yet hub-tested. Call `KineticNextFtc.telemetry()` once at init, and read Kinetic's lines in the robot log: one says when NextFTC's telemetry is not in the app or its names do not match.
-- **FTC Dashboard's drawing is missing.** Call `KineticAdapters.ftcDashboardPacket(packet)` with the packet you send, and check the **Overlays** tool on the Field widget: the layer may be turned off. The drawing is updated at most every 100 ms.
+- **FTC Dashboard's drawing is missing.** Call `KineticAdapters.ftcDashboardPacket(packet)` with the packet you send, and check the **Overlays** tool on the Field card: the layer may be turned off. The drawing is updated at most every 100 ms.
 
 The robot log lines are in **Logs & Recordings**, or `robotControllerLog.txt`. See [Connecting other libraries](integrations.md#connecting-other-libraries).
 
-## A widget says it has no data from the robot
+## A card says it has no data from the robot
 
-The card reads **... isn't sent yet** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The card reads **... isn't sent yet** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting cards](widgets.md#empty-and-waiting-cards).
 
 A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for its data by role instead, and says the same about the value it needs, for example **No loop time from the robot yet**. Click **Show me how** on it for the few lines of robot code that send that value, or **Choose topic** in that dialog when your robot sends it under another name. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
 
@@ -232,7 +232,7 @@ A brownout is a short drop in battery voltage, usually when motors pull hard, th
 
 1. Charge or swap the battery. Check it with the Hubs card while no OpMode runs: **✓ Good** is 12.6 V or more. While an OpMode runs, badges read **Under load** instead.
 2. Check the XT30 plugs and power cables: a plug that is loose, has bent or spread contacts, or has a damaged wire drops voltage under load. If the Hubs card says **Check the XT30 plug and cable on** a hub, start there.
-3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (press **Turn on live readings (5 Hz)** there).
+3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (press **Turn on device readings (5 Hz)** there).
 4. Open the recording of the run, if you made one: the fault is in its **Events** list, so you can see what the robot did right before it (see [Events](logs-replay.md#events)). Search the robot log for `battery` and `voltage` (both are in the saved searches).
 5. Press **Clear** on the Hubs card when you have fixed the cause.
 
@@ -258,7 +258,7 @@ The Hubs card shows **Firmware older than 1.8.2**, **The hubs run different firm
 - **SDK or RC app below the season minimum.** These come from your project, and Kinetic does not edit your Gradle files. Update the FTC SDK in your project (the line under the rows links the SDK releases), then build and deploy.
 - **Unknown rows.** The robot did not report that version, or Kinetic cannot compare its text with the season minimum. An older robot library may not send versions; update the library and deploy (see [Update the library](robot-setup.md#update-the-library)).
 - **Different firmware that you cannot update.** The warning stays until every hub reports the same version. It is a warning, not a fault: update the remaining hub when you can.
-- **Drive Tuning says "No known-old hub firmware", but your drive library still complains.** A library can run its own firmware check with its own floor. Update the hubs to the current firmware.
+- **Drive Tuning says "Kinetic knows no problem with it" about the hub firmware, but your drive library still complains.** A library can run its own firmware check with its own floor. Update the hubs to the current firmware.
 
 ## The Device Tester stopped
 
@@ -301,7 +301,7 @@ A step with a Kinetic check shows **Kinetic cannot check this yet** and the reas
 | The chip says | What to do |
 |---|---|
 | No chip on any step | Connect to the robot. The chips need live data, so a replay has none. |
-| **Hub sampling is off** | Press **Read now** on the chip (hub readings for 3 seconds), or turn on **Live hub readings** on the Hardware page. |
+| **Hub sampling is off** | Press **Read now** on the chip (hub readings for 3 seconds), or turn on **Hub readings** on the Hardware page. |
 | **Stop the OpMode to read the battery at rest**, or **to compare the hubs at rest** | Stop the OpMode: these checks compare resting values. |
 | **Set your team number in Settings > Network** | Type your team number there, so Kinetic can check the Robot Controller name. |
 | **No expected names** | Add the device names on the Hardware page (see [Name check](hardware.md#name-check)). |
@@ -325,7 +325,7 @@ This covers the **Robot check** card on the **Hardware** page (see [Robot check]
 | **Color: Fail** | The values did not change. Hold a colored card close to the sensor, then a plain surface, and press **Done**. |
 | **IMU drift at rest** | This is information, not a pass or fail: how many degrees the heading drifts in a minute. Keep the robot completely still while it measures. |
 
-The card says **Not yet hub-tested**, so a result on a real robot may need a second look. Test Day's Robot check step shows **Try again** or **Failed** for the session's last report, and **Not run this session** until you run a test.
+The card says **New: this check has only been tried on the simulator**, so a result on a real robot may need a second look. Test Day's Robot check step shows **Try again** or **Failed** for the session's last report, and **Not run this session** until you run a test.
 
 ## I2C device errors
 
@@ -453,7 +453,7 @@ Kinetic is reading your poses in the wrong field frame. Without a frame named in
 
 | What you see | What to do |
 |---|---|
-| **The 3D view cannot start on this computer** | The 3D view needs WebGL 2. Update the graphics driver, then restart Kinetic. In a browser, turn on hardware acceleration. Every other page works without the 3D view. |
+| **The 3D view cannot start on this laptop** | The 3D view needs WebGL 2. Update the graphics driver, then restart Kinetic. In a browser, turn on hardware acceleration. Every other page works without the 3D view. |
 | The 3D view is slow, or the laptop gets hot | Set **Render mode** to **Low power**, close other 3D views (a **3D Field** card on the dashboard has its own), and import the robot at **Low** quality. On battery, the view uses Low power by itself. |
 | **This file may need more memory than is free** | Close other apps and import again, or choose **Import anyway** and keep Kinetic open until it ends. A smaller file helps more: export the robot without fasteners and small hardware. |
 | A STEP file over 200 MB is refused | Export the robot without fasteners and small hardware, export only the parts you need to see, or export it as STL. |

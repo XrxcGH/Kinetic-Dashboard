@@ -351,7 +351,7 @@ export function useShotTable(raw: ShotTableConfig) {
       return null;
     }
     if (!id) {
-      notify('No shot table tunable found. Pick one in the widget settings.', 'warn');
+      notify('No shot table tunable found. Pick one in the card settings.', 'warn');
       return null;
     }
     if (!(v > 0)) {

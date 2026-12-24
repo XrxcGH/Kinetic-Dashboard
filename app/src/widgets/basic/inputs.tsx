@@ -168,7 +168,7 @@ export function RangeSlider({ value: robotValue, min, max, step, width, height, 
   const head = height >= 34;
   const valueFont = clamp(Math.min((height - thumb - scaleH - 4) / 1.2, (width * 0.5) / Math.max(1, text.length * 0.6)), 13, 30);
   const frac = clamp(((Number.isFinite(shown) ? shown : min) - min) / (max - min || 1), 0, 1);
-  const rangeStyle = { '--bw-thumb': `${thumb}px`, '--bw-fill': `${thumb / 2 + frac * Math.max(0, width - thumb)}px` } as CSSProperties;
+  const rangeStyle = { '--bw-thumb': `${thumb}px`, '--bw-fill': `${thumb / 2 + frac * Math.max(0, width - 4 - thumb)}px` } as CSSProperties;
   return (
     <div className={`bw-slider ${draft != null ? 'dragging' : ''}`} title={locked || (head ? undefined : `${label}: ${text}`)}>
       {head && (
@@ -203,7 +203,7 @@ export function RangeSlider({ value: robotValue, min, max, step, width, height, 
         onKeyUp={release}
         onBlur={release}
       />
-      {ticks && <TickScale min={min} max={max} length={Math.max(10, width)} labels={labels} inset={thumb / 2 - 0.75} />}
+      {ticks && <TickScale min={min} max={max} length={Math.max(10, width)} labels={labels} inset={thumb / 2 + 1.25} />}
       <Sending on={busy} />
     </div>
   );

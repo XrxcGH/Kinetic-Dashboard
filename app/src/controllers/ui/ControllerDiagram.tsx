@@ -134,7 +134,7 @@ function actionsByControl(family: FamilyDef, bindings: readonly Binding[]): Map<
 
 function controlLabel(family: FamilyDef, id: string, pressed: boolean, actions: readonly string[] | undefined): string {
   const name = controlName(family, id);
-  const a = actions?.length ? `Action: ${actions.join('; ')}.` : 'No action yet.';
+  const a = actions?.length ? `Action: ${actions.join('; ')}.` : 'No label yet.';
   return `${name}${pressed ? ', pressed' : ''}. ${a}`;
 }
 
@@ -197,14 +197,14 @@ const SceneSvg = memo(
             data-ctl={c}
             {...{ [ROVING_ITEM]: '' }}
             tabIndex={rovingTabIndex(ids, ids[focusIndex] ?? ids[0], ci)}
-            aria-label={`${bound ? 'Edit' : 'Add'} action for ${name}${bound ? `: ${sc!.full.join('; ')}` : ''}`}
+            aria-label={`${bound ? 'Edit' : 'Add'} label for ${name}${bound ? `: ${sc!.full.join('; ')}` : ''}`}
             onClick={() => {
               setFocusIndex(ci);
               onEdit(c);
             }}
             onFocus={() => setFocusIndex(ci)}
           >
-            <title>{bound ? `${name}: ${sc!.full.join('; ')}` : `${name}: add an action`}</title>
+            <title>{bound ? `${name}: ${sc!.full.join('; ')}` : `${name}: add a label`}</title>
             {kids}
             {box && <rect className="ctl-focus" x={box.x - 4} y={box.y - 4} width={box.w + 8} height={box.h + 8} rx={9} fill="none" vectorEffect="non-scaling-stroke" />}
           </g>
@@ -398,6 +398,11 @@ export const ControllerDiagram = forwardRef<DiagramHandle, ControllerDiagramProp
       const el = svg.querySelector(`circle[data-c="${p.control}"][data-p="deadzone"]`);
       if (el && well && well.k === 'circle') el.setAttribute('r', String(Math.max(1, deadzone * well.r)));
     }
+    // another drawing puts the sticks elsewhere: the old trail does not belong to it
+    for (const [id, d] of L.dots) {
+      const was = live.current.dots.get(id);
+      if (was && (was.cx !== d.cx || was.cy !== d.cy)) L.trails.delete(id);
+    }
     live.current = L;
     apply(lastInput.current);
   });
@@ -429,7 +434,7 @@ export const ControllerDiagram = forwardRef<DiagramHandle, ControllerDiagramProp
           {scene.compactItems.length ? (
             <ul
               className="ctl-compact-list"
-              aria-label={`${label}: action labels`}
+              aria-label={`${label}: labels`}
               onKeyDown={(e) => rovingKeys(e, scene.compactItems.length, listIndex, setListIndex, editItem)}
             >
               {scene.compactItems.map((item, i) => (
@@ -444,7 +449,7 @@ export const ControllerDiagram = forwardRef<DiagramHandle, ControllerDiagramProp
                       setListIndex(i);
                       onEdit(item.control);
                     }}
-                    aria-label={`Edit action for ${item.lines.join('; ')}`}
+                    aria-label={`Edit label for ${item.lines.join('; ')}`}
                   >
                     <span className="ctl-compact-n" aria-hidden="true">
                       {item.n}
@@ -459,7 +464,7 @@ export const ControllerDiagram = forwardRef<DiagramHandle, ControllerDiagramProp
               ))}
             </ul>
           ) : (
-            <p className="hint ctl-compact-empty">No action labels yet. Click a button on the diagram, or use Add binding below.</p>
+            <p className="hint ctl-compact-empty">No labels yet. Click a button on the diagram, or press Add label below.</p>
           )}
         </div>
       )}

@@ -92,7 +92,7 @@ export function ScanImportDialog(p: ScanImportDialogProps) {
     notify(
       added
         ? `Added ${guessText(added)} to “${group.opMode}”.${skipped ? ` ${plural(skipped, 'control')} already had a label.` : ''} Check each one, then confirm it.`
-        : 'Every checked control already has a label in this map.',
+        : 'Every checked control already has a label here.',
       added ? 'ok' : 'info',
     );
     p.onClose();

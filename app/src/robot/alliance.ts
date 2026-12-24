@@ -130,7 +130,7 @@ export function startMatchAlliance(): void {
     });
     if (s.kind === 'adopt') {
       setLocal(s.alliance);
-      notify(`The robot reports the ${s.alliance} alliance, so Kinetic uses it everywhere.`, 'info', { title: `Alliance: ${allianceWord(s.alliance)}` });
+      notify(`The robot reports ${s.alliance}, so Kinetic uses ${s.alliance} everywhere.`, 'info', { title: `Alliance: ${allianceWord(s.alliance)}` });
     } else if (s.kind === 'write' && now >= autoWriteAfter) {
       // A refusal (live tuning locked, for example) leaves the robot without one; it is tried again a little later.
       writeRobot(s.topic, s.value).catch(() => {

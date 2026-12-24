@@ -11,6 +11,9 @@ import { StateIcon } from '../../widgets/basic/common';
 import { NotConnected } from '../../components/notConnected';
 import { DEVICE_TYPE_LABEL as TYPE_LABEL, DEVICE_TYPE_ORDER as TYPE_ORDER } from './deviceReport';
 
+/** Width of one reading's column (px): its name in the header, such as "velocity", and a value. */
+const READING_W = 92;
+
 export function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; connected: boolean }) {
   const hwNames = useNamesWithPrefix(HW_PREFIX);
   const hw = useMemo(() => groupHwNames(hwNames), [hwNames]);
@@ -26,7 +29,7 @@ export function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; co
         The robot has not listed its active configuration yet, or the configuration has no devices.
       </Empty>
     ) : (
-      <NotConnected icon="usb" what="the devices of its active configuration" compact />
+      <NotConnected icon="usb" what="the devices of the robot's active configuration" compact />
     );
   return (
     <div className="col" style={{ gap: 18 }}>
@@ -41,7 +44,16 @@ export function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; co
             </h3>
             {type === 'LynxModule' && <div className="hint">Readings for each hub are in the Hubs card above.</div>}
             <div className="table-box">
-              <table className="table" aria-label={TYPE_LABEL[type] ?? type}>
+              {/* The same first two widths in every table, so the columns start at the same places down the card. */}
+              <table className="table sp-dev-table" style={{ minWidth: 480 + props.length * READING_W }} aria-label={TYPE_LABEL[type] ?? type}>
+                <colgroup>
+                  <col style={{ width: '28%' }} />
+                  <col style={{ width: '22%' }} />
+                  <col />
+                  {props.map((p) => (
+                    <col key={p} style={{ width: READING_W }} />
+                  ))}
+                </colgroup>
                 <thead>
                   <tr>
                     <th>Name</th>
@@ -60,7 +72,7 @@ export function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; co
                       <td className="mono" style={{ fontWeight: 600 }}>
                         {d.name}
                       </td>
-                      <td className="muted sp-ellipsis" style={{ maxWidth: 240 }} title={d.className}>
+                      <td className="muted sp-ellipsis" title={d.className}>
                         {d.className.split('.').pop()}
                       </td>
                       <td className="muted" title={d.connection ? `SDK: ${d.connection}` : undefined}>

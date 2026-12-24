@@ -67,9 +67,36 @@
   max-width: 100%;
   padding: 2px 0;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--t-text);
   font-weight: 600;
   cursor: pointer;
+}
+/* The drawn arrow of the Hardware page's "More" (components/styles/states.css .sp-details). */
+.dt-more > summary,
+.dt-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.dt-more > summary::-webkit-details-marker,
+.dt-details > summary::-webkit-details-marker {
+  display: none;
+}
+.dt-more > summary::before,
+.dt-details > summary::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.dt-more[open] > summary::before,
+.dt-details[open] > summary::before {
+  transform: rotate(45deg);
 }
 .dt-more > summary:focus-visible,
 .dt-details > summary:focus-visible {
@@ -141,7 +168,7 @@
 }
 .dt-field > .dt-field-hint {
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -168,7 +195,7 @@
   margin-top: 2px;
   font-family: var(--font-ui);
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.4;
   overflow-wrap: anywhere;
 }

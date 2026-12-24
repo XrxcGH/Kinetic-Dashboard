@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
+What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
 ## Unreleased
 
@@ -10,6 +10,29 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Laptop gamepad**: turning it off by hand, or switching between gamepad 1 and 2, also centers the on-screen sticks and lets go of the buttons latched with **Shift**. Before, the robot drove at once when you turned it on again.
 - **3D Field**: the first **Save model** in a new project no longer asks to replace another robot model. It still asks when a model, or points of your own, would be replaced.
 - **Dashboard**: in a small window, **Match time** stays in view after you move **Battery**.
+- **Field** and **3D Field** labels no longer cover each other or the robot, and they stay in place much better while the robot moves. Auto steps at one place share a mark, such as "3, 7, 11, 15".
+- **Charts** of the shot table, the trajectory, and the flywheel response name their axes and units.
+- **Code & Deploy** says when no project is open to compare with, and shows more clearly if the robot is connected.
+- **Code Editor**: Save, Check, and Collapse each have their own icon.
+- **Logs & Recordings**: levels without messages are dimmed.
+- **Vision** uses plainer words, and one name for each rate.
+- **3D Field** says "Actual" everywhere for the true position of the robot.
+- **Autos & Field**: the card for choosing an auto is now called **Auto choices**.
+- **Controller sheets** print the right trigger names for each controller: LT and RT, L2 and R2, or ZL and ZR.
+- **Dashboard**: its boxes are called cards everywhere. Some were called widgets.
+- **Text sizes** are even across the app, and all drop-down fields have the same arrow.
+- **Menus** use the height of the window and show when there are more items below.
+- **Settings**: every reset button says **Reset to defaults**, and the update rates are under **Appearance**.
+- **Connection bar**: while Kinetic looks for a robot, the button says **Stop trying**.
+- **Cards**: Battery and similar cards say what time their small graph covers, and Match time says **Stopped** when it does not run.
+- **Help**: the list of guides fits the window, and tables line up.
+- **Icons** for Settings and OpMode Control are easier to tell apart, and a locked alliance button has a padlock.
+- **Controllers**: the lines on the gamepad drawing and on the exported sheet no longer cross other buttons, and a small window names every button. Gamepad buttons have the same names on every page.
+- **Practice Match** has less empty space and simpler text.
+- **Drive Tuning**: the safety card says clearly when Kinetic cannot stop a test for you, and the practice screen says what a key really stops.
+- **Hardware**: the two switches are now called **Device readings** and **Hub readings**. The loop time chart has a scale, and the device tables line up.
+- **Tunables**: live gains with a step have minus and plus buttons, and a value you cannot change says why in plain words.
+- **Test Day** starts with plain steps.
 
 ## 1.9.25
 

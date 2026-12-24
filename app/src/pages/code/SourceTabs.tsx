@@ -108,13 +108,14 @@ export function GitHubTab({ ctx, onHistory }: { ctx: Ctx; onHistory?: () => void
           <input
             id="clone-url"
             className="input mono"
+            style={{ flex: '1 1 100%' }}
             placeholder="https://github.com/team/FtcRobotController.git"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
           />
           <input
             className="input mono"
-            style={{ flex: '0 1 150px' }}
+            style={{ flex: '0 1 190px' }}
             placeholder="Branch (optional)"
             aria-label="Branch to clone (optional)"
             value={cloneBranch}
@@ -139,7 +140,7 @@ export function LocalTab({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <p>
-        Use any FTC project on this computer: a USB stick copy, a teammate’s folder, or code you downloaded from the robot. {PRODUCT} builds it
+        Use any FTC project on this laptop: a USB stick copy, a teammate’s folder, or code you downloaded from the robot. {PRODUCT} builds it
         with the project’s own Gradle wrapper, like Android Studio.
       </p>
       <div className="cd-actions">

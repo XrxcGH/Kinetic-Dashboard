@@ -625,12 +625,12 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
             className={`tb-action${icons ? ' icon-only' : ''}`}
             {...(forMeasure
               ? {}
-              : { type: 'button' as const, onClick: addWidget, title: 'Add a widget (A)', 'aria-label': icons ? 'Add widget' : undefined })}
+              : { type: 'button' as const, onClick: addWidget, title: 'Add a card (A)', 'aria-label': icons ? 'Add card' : undefined })}
           >
             <span className="tb-action-icon tb-action-add" aria-hidden>
               <DashIcon name="plus" size={16} />
             </span>
-            {!icons && <span className="tb-action-label">Add widget</span>}
+            {!icons && <span className="tb-action-label">Add card</span>}
           </Tag>
         )}
         <Tag

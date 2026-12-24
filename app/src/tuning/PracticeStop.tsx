@@ -127,11 +127,11 @@ export function PracticeStop({ onPass, auditCheckbox, compact }: PracticeStopPro
         <RunOverlay
           mode="full"
           state={viewState}
-          title="Practice stop"
+          title="Practice stopping"
           instruction={counting ? 'Stop it now, the way you would stop a real test. Nothing moves.' : undefined}
           reason={outcome?.text ?? null}
           secondsLeft={snap.secondsLeft}
-          legend="powered"
+          legend="drill"
           graph={false}
           onStop={() => {
             /* the pointerdown on STOP already stopped the drill */

@@ -155,6 +155,9 @@ export interface PlacedLabel {
   ink: string;
   bg: string;
   border: string;
+  /** The thin line from the chip down to its anchor: px from the chip's left edge, and its length (0: none). */
+  poleX?: number;
+  poleH?: number;
 }
 
 /** What `layoutLabels` needs from the page. */
@@ -189,12 +192,36 @@ export function candidatesAround(ax: number, ay: number, w: number, h: number, g
   ];
 }
 
+/** How far (CSS px) a chip stands over its anchor, so it covers nothing of what it names. */
+export const LABEL_POLE_PX = 12;
+
+/**
+ * Candidate top-left corners of a chip that stands on a pole over its anchor, like a flag: centered, then to the right
+ * and to the left, then the same one, two, and three chips higher. Below the anchor only at the view's top edge, where
+ * no spot over it is left. A chip never hops around its anchor: it only goes up or slides along.
+ */
+export function poleCandidates(ax: number, ay: number, w: number, h: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let k = 0; k < 4; k++) {
+    const y = ay - LABEL_POLE_PX - h - k * (h + 4);
+    out.push([ax - w / 2, y], [ax - 10, y], [ax - w + 10, y]);
+  }
+  out.push([ax - w / 2, ay + LABEL_GAP_PX]);
+  return out;
+}
+
+/** The name without the note in parentheses: in the 3D view the place already says which one it is ("FLOWER (far wall)"). */
+export function shortName(text: string): string {
+  return text.replace(/\s*\([^()]*\)/g, '').trim() || text;
+}
+
 const scratch: ViewPoint = { x: 0, y: 0, depth: 0 };
 
 /**
  * Lays the labels out on a w x h view: projects each anchor through `vp`, leaves out the ones behind the camera or off
  * the view, and asks the placer for each (highest priority first when the placer sorts; it keeps every chip inside the
- * view and off the others, or drops it). Refills and returns `out`.
+ * view and off the others, or drops it). Each chip stands on a pole over its anchor and keeps its spot from frame to
+ * frame while it is free. Refills and returns `out`.
  */
 export function layoutLabels(labels: readonly SceneLabel[], vp: Mat4, w: number, h: number, tools: LabelTools, out: PlacedLabel[] = []): PlacedLabel[] {
   out.length = 0;
@@ -212,12 +239,14 @@ export function layoutLabels(labels: readonly SceneLabel[], vp: Mat4, w: number,
       h: ch,
       em,
       group: `field3d:${l.kind}`,
-      cands: candidatesAround(ax, ay, cw, ch),
+      key: l.id,
+      leader: [ax, ay],
+      cands: poleCandidates(ax, ay, cw, ch),
       lineCost: 0.5,
       maxCost: 4,
       keep: !!l.keep,
       draw: (box: BoxRect) => {
-        out.push({ id: l.id, kind: l.kind, text: l.text, x: box.x, y: box.y, w: box.w, h: box.h, ink, bg: tools.bg, border: l.color });
+        out.push({ id: l.id, kind: l.kind, text: l.text, x: box.x, y: box.y, w: box.w, h: box.h, ink, bg: tools.bg, border: l.color, poleX: ax - box.x, poleH: Math.max(0, ay - box.y - box.h) });
       },
     });
   }
@@ -232,7 +261,7 @@ export function boxesOverlap(a: Pick<BoxRect, 'x' | 'y' | 'w' | 'h'>, b: Pick<Bo
 /** A key that changes when anything drawn changes (the DOM is written only then). */
 export function placedKey(placed: readonly PlacedLabel[]): string {
   let k = '';
-  for (const p of placed) k += `${p.id}|${p.text}|${Math.round(p.x)}|${Math.round(p.y)}|${p.ink}|${p.bg}|${p.border};`;
+  for (const p of placed) k += `${p.id}|${p.text}|${Math.round(p.x)}|${Math.round(p.y)}|${p.ink}|${p.bg}|${p.border}|${Math.round(p.poleX ?? 0)}|${Math.round(p.poleH ?? 0)};`;
   return k;
 }
 

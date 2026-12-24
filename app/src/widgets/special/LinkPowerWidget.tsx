@@ -99,7 +99,7 @@ export function linkPlotsFor(height: number, replay: boolean): ('link' | 'power'
 export function summaryText(s: LinkSummary, windowMin: number): string {
   const parts = [
     s.samples ? `round trip median ${latencyText(s.medianMs)}, worst ${latencyText(s.worstMs)}` : 'no round trip measured',
-    `${s.missed} missed ${s.missed === 1 ? 'pong' : 'pongs'}`,
+    `${s.missed} missed ${s.missed === 1 ? 'reply' : 'replies'}`,
     `${s.disconnects} lost ${s.disconnects === 1 ? 'link' : 'links'}`,
   ];
   return `Last ${windowMin} minutes: ${parts.join(', ')}.`;
@@ -252,9 +252,9 @@ export function LinkChart({ windowMin, compact, page }: LinkChartProps) {
   const live = connected || replay;
 
   const caption = (
-    <p className="hint" style={{ margin: 0, fontSize: compact ? 12 : undefined, lineHeight: 1.35 }}>
-      <span aria-hidden>ⓘ </span>
-      {LINK_CAPTION}.
+    <p className="sp-note" style={{ margin: 0, fontSize: compact ? 12 : undefined, lineHeight: 1.35 }}>
+      <span aria-hidden>ⓘ</span>
+      <span>{LINK_CAPTION}.</span>
     </p>
   );
 
@@ -334,13 +334,13 @@ export function LinkChart({ windowMin, compact, page }: LinkChartProps) {
               {latencyText(summary.medianMs)}
             </Stat>
             <Stat label="Worst">{latencyText(summary.worstMs)}</Stat>
-            <Stat label="Missed pongs" title="Pings with no answer within 2 seconds (dotted ticks on the plot)">
+            <Stat label="Missed replies" title="Pings with no answer within 2 seconds (dotted ticks on the plot)">
               {summary.missed}
             </Stat>
             <Stat label="Lost links" title="Times the connection dropped (shaded on the plot)">
               {summary.disconnects}
             </Stat>
-            <Stat label="Values per s" title="Messages of robot values each second">
+            <Stat label="Values each second" title="Messages of robot values each second">
               {summary.valuesPerSec == null ? '—' : formatNumber(Math.round(summary.valuesPerSec), 0)}
             </Stat>
           </div>
@@ -396,7 +396,7 @@ export const linkPowerWidget: WidgetDefinition<LinkPowerConfig> = {
   type: 'linkPower',
   name: 'Link and power',
   category: 'Robot',
-  description: "The laptop's link to Kinetic (round trip, missed pongs, and lost links) and the battery and hub input voltage on one time axis.",
+  description: "The laptop's link to Kinetic (round trip, missed replies, and lost links) and the battery and hub input voltage on one time axis.",
   defaultSize: { w: 4, h: 3 },
   minSize: { w: 4, h: 3 },
   icon: 'wifi',

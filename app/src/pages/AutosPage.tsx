@@ -309,7 +309,7 @@ export default function AutosPage() {
           <RouteSteps />
         </PanelCard>
         <div className="sp-autos-side">
-          <PanelCard icon="filter" title="Choosers">
+          <PanelCard icon="filter" title="Auto choices">
             <ChooserGroup topics={null} compact />
           </PanelCard>
           <PanelCard icon="play" title="Autonomous">

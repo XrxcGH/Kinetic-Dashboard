@@ -170,7 +170,7 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
   background: var(--panel-2);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.45;
   overflow-wrap: anywhere;
   min-width: 0;

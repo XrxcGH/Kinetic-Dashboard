@@ -1,7 +1,7 @@
 // The Practice Match page's totals and ranking point progress.
 //
 //   Totals  The live total (points without fouls plus fouls credited to us), split AUTO, TELEOP, and fouls credited,
-//           with the fouls we gave away shown apart.  Screen readers get one polite summary at most every 2 s.
+//           with the fouls we committed shown apart.  Screen readers get one polite summary at most every 2 s.
 //   RP      A bar with numbers per metric ranking point against the chosen event tier; met shows ✓ and the word
 //           "met", an unannounced threshold shows "TBA".  WIN and TIE need an opponent, so a note says they are not
 //           counted.  Every number is a practice estimate.
@@ -53,7 +53,7 @@ export function TotalsPanel({ result, big }: { result: ScoreResult; big?: boolea
             <dd className="mono">{result.foulsReceived}</dd>
           </div>
           <div>
-            <dt>Fouls we gave away</dt>
+            <dt>Fouls we committed</dt>
             <dd className="mono">{result.foulsCommitted}</dd>
           </div>
         </dl>

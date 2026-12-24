@@ -25,7 +25,7 @@
 .td-side-head h2 {
   margin: 0;
   font-family: var(--font-ui);
-  font-size: 14.5px;
+  font-size: var(--t-text);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.2;
@@ -78,7 +78,7 @@
   border: 1px dashed var(--border-strong);
   border-radius: max(0px, calc(var(--radius, 12px) - 2px));
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--t-text);
   line-height: 1.5;
 }
 .td-offline > .kicon {

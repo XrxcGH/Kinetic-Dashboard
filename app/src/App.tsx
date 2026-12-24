@@ -12,7 +12,7 @@ import { UpdatePrompt } from './shell/update/UpdatePrompt';
 import { UnloadQuestion } from './shell/UnloadQuestion';
 import { ReplayBar } from './shell/ReplayBar';
 import { StatusBar } from './shell/StatusBar';
-import { NavIcon } from './shell/NavIcons';
+import { CollapseIcon, NavIcon } from './shell/NavIcons';
 import { useUiScale } from './lib/uiScale';
 import { AppearanceSync } from './lib/appearance';
 import { useRobot } from './robot/store';
@@ -185,7 +185,7 @@ export default function App() {
               aria-expanded={!collapsed}
             >
               <span className="nav-collapse-icon" aria-hidden>
-                {collapsed ? '»' : '«'}
+                <CollapseIcon collapsed={collapsed} />
               </span>
               {/* Stays in the DOM so the menu can collapse smoothly (CSS fades it out). */}
               <span className="nav-collapse-text" aria-hidden>

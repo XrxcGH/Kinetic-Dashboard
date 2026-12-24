@@ -484,10 +484,10 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
         // A widget inside a list that cannot take it: add to the list instead.
         const parent = hit.dataset.parentId;
         if (parent) return { rect: null, ok: fittingWidgets(topic).length > 0, containerId: parent, label: 'Add to this list' };
-        return { rect: null, ok: false, widgetId: id, label: `${inst.title || def?.name || 'This widget'} cannot show this topic` };
+        return { rect: null, ok: false, widgetId: id, label: `${inst.title || def?.name || 'This card'} cannot show this topic` };
       }
       const cands = fittingWidgets(topic);
-      if (!cands.length) return { rect: ghost(3, 2), ok: false, label: 'No widget can show this topic' };
+      if (!cands.length) return { rect: ghost(3, 2), ok: false, label: 'No card can show this topic' };
       const size = sizeOf(cands[0].def);
       const rect = placeNear(shown, clientX, clientY, size.w, size.h);
       if (rect) return { rect, ok: true, label: cands[0].def.name };
@@ -580,7 +580,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     if (!p) return;
     e.preventDefault();
     if (locked) {
-      ensureUnlocked(p.kind === 'child' ? 'move widgets' : 'add widgets');
+      ensureUnlocked(p.kind === 'child' ? 'move cards' : 'add cards');
       return;
     }
     if (!pv || !pv.ok) {
@@ -899,19 +899,19 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
             <div className="empty-title">This tab is empty</div>
             <p className="empty-hint">
               {locked
-                ? 'The layout is locked. Unlock it (press L) to add widgets to this tab.'
-                : 'Add a widget from the Widgets tab of the side panel, or drag a robot value from the Topics tab onto the grid. Widgets move by their title bar and resize from any edge.'}
+                ? 'The layout is locked. Unlock it (press L) to add cards to this tab.'
+                : 'Add a card from the Cards tab of the side panel, or drag a robot value from the Topics tab onto the grid. Cards move by their title bar and resize from any edge.'}
             </p>
             <div className="empty-actions">
               <button className="btn primary" onClick={onAddWidget}>
-                <DashIcon name="plus" /> Add a widget
+                <DashIcon name="plus" /> Add a card
               </button>
               <button className="btn" onClick={onShowTopics}>
                 <DashIcon name="topics" /> Show topics
               </button>
             </div>
             <p className="grid-empty-tip hint">
-              Shortcuts: <span className="kbd">A</span> widgets, <span className="kbd">T</span> topics, <span className="kbd">?</span> all shortcuts.
+              Shortcuts: <span className="kbd">A</span> cards, <span className="kbd">T</span> topics, <span className="kbd">?</span> all shortcuts.
             </p>
           </div>
         </div>
@@ -926,13 +926,13 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       <div className="grid-fit" style={fitBox ?? { display: 'contents' }}>
         {wrap}
       </div>
-      {pick && <PopupMenu x={pick.x} y={pick.y} items={pickItems} onClose={() => setPick(null)} label="Choose a widget" minWidth={280} />}
+      {pick && <PopupMenu x={pick.x} y={pick.y} items={pickItems} onClose={() => setPick(null)} label="Choose a card" minWidth={280} />}
       <div className="sr-only" role="status" aria-live="polite">
         {announce}
       </div>
       <div className="sr-only" id={CARD_KEYS_HINT_ID}>
-        Space selects the widget. Then the arrow keys move it and Shift with the arrow keys resizes it. Enter opens its settings, F2 renames it, and
-        Delete removes the selected widgets.
+        Space selects the card. Then the arrow keys move it and Shift with the arrow keys resizes it. Enter opens its settings, F2 renames it, and
+        Delete removes the selected cards.
       </div>
     </div>
   );

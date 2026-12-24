@@ -31,6 +31,7 @@ import { LastValues } from '../components/LastValues';
 import { askConfirm } from '../components/Modal';
 import { notify } from '../components/toast';
 import { Icon, type IconName } from '../components/icons';
+import { NavIcon } from '../shell/NavIcons';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
 import { isElectron } from '../lib/ipc';
 import { navigate } from '../lib/nav';
@@ -328,8 +329,8 @@ function ProjectBar() {
             <Icon name="robot" size={14} /> Open from the robot
           </button>
         )}
-        <button type="button" className="btn ghost small" onClick={() => navigate('autobuilder')} title="The autos in the same project">
-          Auto Builder
+        <button type="button" className="btn small" onClick={() => navigate('autobuilder')} title="The autos in the same project">
+          <NavIcon id="autobuilder" size={14} /> Open Auto Builder
         </button>
         <button
           type="button"
