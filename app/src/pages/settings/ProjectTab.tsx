@@ -495,7 +495,7 @@ function SeasonCard() {
     <Card
       id="season"
       title="Season rules"
-      sub="The game's match periods, timer cues, and scoring for practice. The Match timer, Drive Station, Autos & Field, and Auto Builder time the match with them."
+      sub="The game's match periods, timer cues, and scoring for practice. The Match timer, OpMode Control, Autos & Field, and Auto Builder time the match with them."
       icon={IC.clock}
       wide
     >

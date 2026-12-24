@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## Unreleased
+
+- **OpMode Control** is the new name of the **Drive Station** page. The old name was one letter away from the FTC Driver Station, which is the emergency stop. Nothing else changes: your settings, layouts, and shortcuts stay as they are.
+
 ## 1.9.25
 
 - **Limelight** and **Camera** cards: with no target they show dashes and no marker. Before, they showed +0.0° in the green zone, which looks perfectly aimed. The **Shot table** no longer shows or records a goal distance of 0.

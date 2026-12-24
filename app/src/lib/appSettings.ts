@@ -249,10 +249,10 @@ export function useDiagSettings(): DiagSettings {
 
 /**
  * The app setting for the Autonomous auto-stop (robot/autoStop.ts): STOP an AUTONOMOUS OpMode when the season's AUTO
- * period ends, on every page.  On unless it is false.  Drive Station's switch and the Autos & Field checkbox show it.
+ * period ends, on every page.  On unless it is false.  OpMode Control's switch and the Autos & Field checkbox show it.
  */
 export const AUTO_STOP_AUTO_KEY = 'autoStopAuto';
-/** The two local copies it replaces: Drive Station's switch ('0' = off) and the Autos & Field checkbox (JSON false). */
+/** The two local copies it replaces: OpMode Control's switch ('0' = off) and the Autos & Field checkbox (JSON false). */
 export const OLD_AUTO_STOP_KEYS = { driver: 'kinetic.driver.autoStop', autos: 'kinetic.autos.opmode.stopAtZero' } as const;
 
 /** The old values as the new setting: off in either one means off; undefined when neither was ever saved. */

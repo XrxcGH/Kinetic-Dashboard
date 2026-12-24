@@ -515,7 +515,7 @@ export interface KeyLike {
 
 /**
  * The camera key a key press is, or null. Only the ten plain letters count: any press with Ctrl, Command, or Alt is the
- * app's (its shortcuts), and so is every other key (Esc stays the Drive Station's STOP, Tab moves the focus, digits switch
+ * app's (its shortcuts), and so is every other key (Esc stays OpMode Control's STOP, Tab moves the focus, digits switch
  * tabs, and ? opens the shortcut list). Shift is allowed: it moves faster.
  */
 export function cameraKeyOf(e: KeyLike): CameraKey | null {

@@ -133,7 +133,7 @@ If Kinetic is **not connected** at one of these moments, it cannot stop the robo
 - **Abort match** and the start of a new match drop a STOP that could not be sent, and Kinetic does not send one again that was not confirmed.
 - A laptop that slept or froze for more than 5 seconds past the moment sends nothing for it.
 
-An Autonomous OpMode that starts after AUTO has ended, or that the match did not stop, gets the usual STOP at the end of its own 30 seconds, as without a match (**Stop Autonomous OpModes after 30 seconds** on [Drive Station](drive-station.md)).
+An Autonomous OpMode that starts after AUTO has ended, or that the match did not stop, gets the usual STOP at the end of its own 30 seconds, as without a match (**Stop Autonomous OpModes after 30 seconds** on [OpMode Control](opmode-control.md)).
 
 In the desktop app, the STOPs are on time with the window minimized too; in a browser, keep the tab in front.
 

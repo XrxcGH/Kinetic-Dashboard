@@ -58,7 +58,7 @@ Kinetic's title bar runs across the top of the window. Below it are the side men
 | A real team project's own unit tests still pass with the library and its integration in it | `:TeamCode:testDebugUnitTest`. |
 | Robot library: JSON, WebSocket framing, tunables of every type and `@KineticTunable`, topic batching, the wire shape of every API call, units, competition mode, the adapters against fakes, the Auto Builder runtime (paths, commands, collisions, the shared file fixtures), and an end-to-end WebSocket session | JUnit 4 (`robot/test/run-tests.ps1`). |
 | App: Java source rewriting, zip handling, the Git, adb, and JDK parsers, path and text helpers, the updater, layout geometry, field and route plan parsing, tunable values, tick scales, and the Auto Builder model, math, canvas, and file fixtures | Node's test runner (`npm test`). |
-| The whole app against the simulator | Drive Station (INIT, START, STOP, telemetry, laptop gamepad), dashboard tabs and automatic tab switching, tunables, Limelight view, field, hardware name check, recording and replay, Test Day with a real team's checklist, Code & Deploy against a real project. |
+| The whole app against the simulator | OpMode Control (INIT, START, STOP, telemetry, laptop gamepad), dashboard tabs and automatic tab switching, tunables, Limelight view, field, hardware name check, recording and replay, Test Day with a real team's checklist, Code & Deploy against a real project. |
 | Packaging | `npm run dist` builds the NSIS installer (the only Windows build) and `latest.yml`; the packaged app starts. |
 | Auto-update | An installed 1.0.0 finds, downloads, and offers a 1.0.1 served from a local update feed (`KINETIC_UPDATE_URL`). |
 
@@ -77,7 +77,7 @@ Check these first on the robot; the Driver Station's STOP covers every case whil
 The words Kinetic shows people (the app, the dialogs, the robot library's messages, and the guides) follow one set of rules. The rules and the checker that enforces them are in [`app/scripts/copy-lint/README.md`](app/scripts/copy-lint/README.md).
 
 - American English and the Oxford comma ("the drive, intake, and shooter"). No exclamation points.
-- Sentence case for labels and headings: only the first word and proper nouns are capitalized. Page names are proper nouns, written exactly as the side menu shows them (Drive Station, Logs & Recordings), and so are canonical terms such as OpMode, TeleOp, Wi-Fi, Driver Station, and Control Hub.
+- Sentence case for labels and headings: only the first word and proper nouns are capitalized. Page names are proper nouns, written exactly as the side menu shows them (OpMode Control, Logs & Recordings), and so are canonical terms such as OpMode, TeleOp, Wi-Fi, Driver Station, and Control Hub.
 - The app is the source of truth for names. Quote buttons, tabs, headings, and messages exactly as the app shows them, and write a UI path in bold with spaces around the arrow: **Settings > Network > Robot health**.
 - No space before a percent sign (85%), and a multiplication sign for dimensions (18 × 18 in). Markdown and Git are proper nouns in prose, but not inside code spans or file names.
 - Plain technical tone: no marketing words, and no "simply" or filler "just". Wording works for any FTC team; a team's name appears only in [`docs/examples/team-38063.md`](docs/examples/team-38063.md).

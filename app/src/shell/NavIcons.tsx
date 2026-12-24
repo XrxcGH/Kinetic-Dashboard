@@ -13,7 +13,7 @@ const NAV_ICONS: Record<string, ReactNode> = {
       <rect {...S} x="8.8" y="8.8" width="4.8" height="4.8" rx="1.2" />
     </>
   ),
-  // Drive Station: a gamepad.
+  // OpMode Control: a gamepad.
   driver: (
     <>
       <path {...S} d="M5.2 4.6h5.6a3.4 3.4 0 0 1 3.3 4.2l-.6 2.6a1.5 1.5 0 0 1-2.6.7L9.7 10.8H6.3l-1.2 1.3a1.5 1.5 0 0 1-2.6-.7l-.6-2.6a3.4 3.4 0 0 1 3.3-4.2z" />

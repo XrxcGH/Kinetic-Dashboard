@@ -1,4 +1,4 @@
-// The "not connected" empty state shared by the robot pages (Drive Station, Tunables, Hardware, Test Day...).
+// The "not connected" empty state shared by the robot pages (OpMode Control, Tunables, Hardware, Test Day...).
 //
 //   <NotConnected icon="robot" what="its OpModes" />        page-sized empty state (the shared .empty look)
 //   <NotConnected icon="list" what="telemetry" compact />   smaller, for a card
@@ -45,7 +45,7 @@ export type CompetitionOff = 'local' | 'robot' | null;
 
 /** Where the app setting is turned off (the banner's Turn off button does the same). */
 export const COMPETITION_SETTINGS_PLACE = 'Settings > Network';
-/** The short line for status rows (the status bar, the Drive Station). */
+/** The short line for status rows (the status bar, OpMode Control). */
 export const COMPETITION_ON_LINE = `Competition mode is on: turn it off in ${COMPETITION_SETTINGS_PLACE}`;
 /** The short line when the robot, not the app, turned Kinetic off. */
 export const COMPETITION_ROBOT_LINE = 'The robot has competition mode on';
@@ -57,7 +57,7 @@ export function useCompetitionOffKind(): CompetitionOff {
   );
 }
 
-/** The one-line status for competition mode (status bar, Drive Station), or null when it is off. */
+/** The one-line status for competition mode (status bar, OpMode Control), or null when it is off. */
 export function competitionLine(kind: CompetitionOff): string | null {
   return kind === 'local' ? COMPETITION_ON_LINE : kind === 'robot' ? COMPETITION_ROBOT_LINE : null;
 }
@@ -231,7 +231,7 @@ export function NotConnected({
         ) : t.noLibrary ? (
           <Icon name="alert" size={sz} />
         ) : t.connecting && loader ? (
-          // The full loader: 24 px in a compact tile, 26 px (the Drive Station's waiting size) in a page tile.
+          // The full loader: 24 px in a compact tile, 26 px (OpMode Control's waiting size) in a page tile.
           <KineticLoader size={compact ? 24 : 26} />
         ) : (
           pageIcon

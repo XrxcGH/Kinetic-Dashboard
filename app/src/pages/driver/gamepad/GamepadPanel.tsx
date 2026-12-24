@@ -1,4 +1,4 @@
-// Virtual gamepad panel for the Drive Station page.
+// Virtual gamepad panel for the OpMode Control page.
 // Source: on-screen controller, laptop keyboard, or a physical controller plugged into the laptop (browser Gamepad API).
 // While enabled it sends a GamepadCmd at 30 Hz; it sends enabled:false when turned off, on unmount, on window blur,
 // when the source or slot changes, when the robot stops responding, and when this page itself stood still for longer than
@@ -569,7 +569,7 @@ export function GamepadPanel() {
 
       <div className="hint ds-pad-foot">
         <PadIcon d={IC_SHIELD} />
-        <span>A real Driver Station gamepad that changes state overrides the virtual one, and the Driver Station stays your emergency stop.</span>
+        <span>A Driver Station gamepad that changes state overrides the virtual one, and the Driver Station stays your emergency stop.</span>
       </div>
     </section>
   );

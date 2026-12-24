@@ -1,6 +1,6 @@
 # Season packs
 
-A **season pack** holds one season's game facts as numbers: the match periods and timer cues, the game pieces, how each achievement scores, the ranking points and tiebreakers, the foul points, the rule numbers with a short headline in Kinetic's own words, and the shot log's result words. Kinetic has no game rules in its code, so it works for any FTC season: the [Practice Match](practice-match.md) page, the Match timer, Drive Station, Autos & Field, Auto Builder, and the shot log all read the active pack.
+A **season pack** holds one season's game facts as numbers: the match periods and timer cues, the game pieces, how each achievement scores, the ranking points and tiebreakers, the foul points, the rule numbers with a short headline in Kinetic's own words, and the shot log's result words. Kinetic has no game rules in its code, so it works for any FTC season: the [Practice Match](practice-match.md) page, the Match timer, OpMode Control, Autos & Field, Auto Builder, and the shot log all read the active pack.
 
 Kinetic ships the **BIOBUZZ 2026-27** pack. This guide is for anyone who wants to check a pack, update one after a Team Update, or write one for another season. Choosing a pack is in [Season rules](settings.md#season-rules).
 
@@ -33,7 +33,7 @@ The periods are listed in order, and each period's kind comes from two keys:
 | `"driverControl": false, "scoring": "penalized"` | A transition between AUTO and TELEOP |
 | `"driverControl": true` | TELEOP |
 
-Every place that times AUTO (the Drive Station countdown and automatic STOP, the Autos & Field countdown, the Auto Builder's timeline and warnings, and the Match timer) uses the sum of the AUTO periods: 30 s for BIOBUZZ, and 30 s with **None**. A cue fires when `remainingS` seconds are left in its period. The cue with `"style": "endgame"` gives the Match timer its endgame label and time; with BIOBUZZ that is **Final 20 seconds** at 20 s left in TELEOP.
+Every place that times AUTO (the OpMode Control countdown and automatic STOP, the Autos & Field countdown, the Auto Builder's timeline and warnings, and the Match timer) uses the sum of the AUTO periods: 30 s for BIOBUZZ, and 30 s with **None**. A cue fires when `remainingS` seconds are left in its period. The cue with `"style": "endgame"` gives the Match timer its endgame label and time; with BIOBUZZ that is **Final 20 seconds** at 20 s left in TELEOP.
 
 ## The format
 

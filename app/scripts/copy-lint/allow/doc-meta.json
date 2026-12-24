@@ -1,1 +1,8 @@
-[]
+[
+  {
+    "file": "docs/changelog.md",
+    "rule": "terms",
+    "text": "Drive Station",
+    "reason": "Release notes keep the name OpMode Control had up to 1.9.25"
+  }
+]

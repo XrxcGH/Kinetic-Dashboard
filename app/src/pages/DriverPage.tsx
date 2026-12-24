@@ -1,4 +1,4 @@
-// Drive Station: the laptop version of the REV Driver Station screen.
+// OpMode Control: the laptop version of the REV Driver Station screen.
 // Staged flow: 1 choose an OpMode (TeleOp / Autonomous, groups, search, recently used) -> 2 INIT -> 3 START, with STOP
 // always available (Esc = STOP on every page: robot/autoStop.ts, which flashes this page's STOP button).  Shows the run
 // state with elapsed time and the countdown of the app-wide Autonomous auto-stop at the end of the season's AUTO period
@@ -72,7 +72,7 @@ export default function DriverPage() {
   return (
     <div className="ds-page page-anim">
       <div className="page-header">
-        <h1>Drive Station</h1>
+        <h1>OpMode Control</h1>
         <span className="page-sub">Choose an OpMode, INIT it, then start and stop it from the laptop.</span>
         <div className="toolbar">
           <span className="ds-esc-hint">

@@ -1,4 +1,4 @@
-/* Drive Station page (pages/DriverPage.tsx, pages/driver/gamepad/*).
+/* OpMode Control page (pages/DriverPage.tsx, pages/driver/gamepad/*).
    Tokens only (with fallbacks, so the page also renders before brand.css defines the newer ones).
    Layout: [1 choose] | [run + telemetry], virtual gamepad below; three columns when wide; one column when narrow. */
 
