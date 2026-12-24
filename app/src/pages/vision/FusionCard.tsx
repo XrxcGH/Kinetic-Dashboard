@@ -5,6 +5,8 @@
 // dashboard widget in Phase 2.  It reads topics only: no robot request.  The timeline is built on this laptop from
 // the growth of "<name>/counts" while the card is on screen.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ANY_VALUES } from '../../robot/contact';
+import { useOldSince } from '../../robot/selectors';
 import { useRobot, type RobotStore } from '../../robot/store';
 import { useThrottledRobot } from '../../dashboard/widgetEnv';
 import { InlineState, PanelCard, Stat } from '../../components/panelKit';
@@ -270,6 +272,7 @@ function EstimatorView({ e, reading, sampler, titled }: { e: EstimatorTopics; re
 
 export default function FusionCard() {
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
+  const lastValues = useOldSince([ANY_VALUES]) != null; // after the connection is lost, they stay
   const topics = useRobot((s) => s.topics);
   const estimators = useMemo(() => fusionEstimators(topics), [topics]);
   const list = useMemo(() => estimators.flatMap(estimatorTopicList), [estimators]);
@@ -282,7 +285,7 @@ export default function FusionCard() {
   }, [data, list]);
 
   let body;
-  if (!connected) {
+  if (!connected && !lastValues) {
     body = <InlineState kind="offline" title="Not connected" hint="Connect to the robot to see its pose estimator's decisions." what="its pose estimator" />;
   } else if (!estimators.length) {
     body = <InlineState kind="empty" title="No pose estimator" hint="The card fills in when the robot code runs a KineticPoseEstimator and calls send() every loop." />;
