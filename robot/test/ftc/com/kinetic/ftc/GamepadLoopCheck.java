@@ -15,8 +15,13 @@ import com.qualcomm.robotcore.util.WeakReferenceSet;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 import org.firstinspires.ftc.robotcore.internal.ui.GamepadUser;
 
+import java.io.File;
 import java.lang.reflect.Proxy;
 import java.net.InetAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.nio.file.Files;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -30,8 +35,10 @@ public final class GamepadLoopCheck {
     private static final float LAPTOP = -0.5f, DRIVER = 0.75f;
     /** The Driver Station sends about this often; the event loop runs about this often. */
     private static final int PACKET_MS = 40, EVENT_LOOP_MS = 5;
+    /** The laptop gets the robot back after the Driver Station's gamepad rested this long (LaptopPad). */
+    private static final int GIVE_BACK_MS = 300;
 
-    enum Station {NONE, AT_REST, DRIFTING, MOVING, BUTTON, OTHER_SLOT_MOVING, UNPLUGGED}
+    enum Station {NONE, AT_REST, DRIFTING, MOVING, BUTTON, OTHER_SLOT_MOVING, UNPLUGGED, HOVERING}
 
     /** What the OpMode's loops saw. Written by the OpMode thread only. */
     static final class Seen {
@@ -152,8 +159,15 @@ public final class GamepadLoopCheck {
                     events.getLatestGamepad2Data());
         }
 
+        private boolean above;
+
         void packets() throws Exception {
             Station s = station;
+            if (s == Station.HOVERING) {
+                above = !above;
+                packet(GamepadUser.ONE, 1, above ? 0.051f : 0.049f, false);
+                return;
+            }
             if (s == Station.NONE || s == Station.UNPLUGGED) return;
             if (s != Station.OTHER_SLOT_MOVING) {
                 packet(GamepadUser.ONE, 1, s == Station.MOVING ? DRIVER : s == Station.DRIFTING ? 0.02f : 0f, s == Station.BUTTON);
@@ -177,7 +191,7 @@ public final class GamepadLoopCheck {
             Thread.sleep(2 * PACKET_MS);
             packet(GamepadUser.ONE, 1, 0f, false);
             packet(GamepadUser.TWO, 2, 0f, false);
-            Thread.sleep(4 * EVENT_LOOP_MS);
+            Thread.sleep(GIVE_BACK_MS + 4 * EVENT_LOOP_MS);
         }
 
         /** The packet the SDK calls synthetic: the Driver Station sends it when a gamepad is unplugged. */
@@ -265,7 +279,9 @@ public final class GamepadLoopCheck {
         for (int kind = 0; kind < 2; kind++) {
             release(rig, kind == 0);
             edges(rig, kind == 0);
+            handBack(rig, kind == 0);
         }
+        gaps(rig);
         fields(rig);
         competition(rig);
         rig.on = false;
@@ -289,7 +305,7 @@ public final class GamepadLoopCheck {
         rig.laptop = stick(false);
         Thread.sleep(100);
         if (station == Station.UNPLUGGED) rig.unplug();
-        Thread.sleep(150);
+        Thread.sleep(station == Station.UNPLUGGED ? GIVE_BACK_MS + 150 : 150);
         seen.count(ms);
         rig.laptop = null;
         rig.platform.apply(1, null);
@@ -306,6 +322,8 @@ public final class GamepadLoopCheck {
             check(seen.driver >= 0.9 * n && seen.laptop == 0, what + ": the driver's stick wins");
         } else if (station == Station.BUTTON) {
             check(seen.laptop == 0, what + ": a button of the driver wins");
+        } else if (station == Station.HOVERING) {
+            check(seen.laptop == 0, what + ": a stick around the threshold does not switch back and forth");
         } else {
             check(seen.laptop >= 0.9 * n, what + ": the laptop's stick reaches the loops, not " + seen.laptop + " of " + n);
         }
@@ -377,6 +395,104 @@ public final class GamepadLoopCheck {
         rig.platform.apply(1, null);
         check(seen.presses == 3, (iterative ? "iterative" : "linear") + ": 3 presses count as 3, not " + seen.presses);
         rig.stop();
+    }
+
+    /** The driver takes over and lets go while the laptop holds A and a trigger: no second press, and no old trigger. */
+    private static void handBack(Rig rig, boolean iterative) throws Exception {
+        String kind = iterative ? "iterative" : "linear";
+        rig.station = Station.AT_REST;
+        Seen seen = make(rig, iterative, 5);
+        GamepadState hold = stick(true);
+        hold.right_trigger = 1;
+        rig.laptop = hold;
+        Thread.sleep(200);
+        check(rig.op.gamepad1.a && rig.op.gamepad1.right_trigger == 1, kind + ": A and the trigger reach the OpMode");
+        seen.counting = true;
+        for (int i = 0; i < 3; i++) {
+            rig.station = Station.MOVING;
+            Thread.sleep(150);
+            check(seen.stick == DRIVER, kind + ": the driver's stick wins at once");
+            rig.station = Station.AT_REST;
+            Thread.sleep(150);
+            check(seen.stick == 0f, kind + ": the laptop waits after the driver let go, not " + seen.stick);
+            Thread.sleep(GIVE_BACK_MS + 50);
+            check(seen.stick == LAPTOP, kind + ": the laptop drives again, not " + seen.stick);
+            check(!rig.op.gamepad1.a && rig.op.gamepad1.right_trigger == 0, kind + ": what is still held is ignored");
+        }
+        check(seen.presses == 0, kind + ": a held button is no new press, not " + seen.presses);
+        rig.laptop = stick(false);
+        Thread.sleep(100);
+        rig.laptop = hold;
+        Thread.sleep(100);
+        seen.counting = false;
+        check(seen.presses == 1 && rig.op.gamepad1.right_trigger == 1, kind + ": released and pressed again counts");
+        rig.laptop = null;
+        rig.platform.apply(1, null);
+        rig.stop();
+    }
+
+    /** What the laptop sends every 30 ms, or null for silence. */
+    private static volatile String frame;
+
+    /** Through Kinetic's server: after a gap, a stick and a button still held do nothing until the laptop is at rest once. */
+    private static void gaps(Rig rig) throws Exception {
+        KineticCore core = KineticCore.get();
+        core.setGamepadSink(rig.platform);
+        File dir = Files.createTempDirectory("kinetic-gaps").toFile();
+        core.start(0, dir);
+        final WebSocket ws = HttpClient.newHttpClient().newWebSocketBuilder()
+                .buildAsync(URI.create("ws://localhost:" + core.port() + "/ws"), new WebSocket.Listener() { }).get();
+        rig.thread(30, new Rig.Step() {
+            @Override
+            public void run() throws Exception {
+                String f = frame;
+                if (f != null) ws.sendText(f, true).get();
+            }
+        });
+        String head = "{\"t\":\"gamepad\",\"slot\":1,\"enabled\":";
+        String held = head + "true,\"state\":{\"left_stick_y\":" + LAPTOP + ",\"a\":true}}";
+        String rest = head + "true,\"state\":{}}";
+        for (int i = 0; i < 2; i++) {
+            String kind = i == 0 ? "iterative" : "linear";
+            rig.station = Station.AT_REST;
+            Seen seen = make(rig, i == 0, 5);
+            frame = held;
+            Thread.sleep(300);
+            check(seen.stick == LAPTOP, kind + ": the laptop drives, not " + seen.stick);
+            seen.counting = true;
+            frame = null;
+            Thread.sleep(300);
+            frame = held;
+            Thread.sleep(200);
+            check(seen.stick == LAPTOP && seen.presses == 0, kind + ": a short gap changes nothing");
+            frame = null;
+            Thread.sleep(700);
+            frame = held;
+            Thread.sleep(200);
+            check(seen.stick == 0f, kind + ": a stick held through a gap does not drive, not " + seen.stick);
+            rig.station = Station.MOVING;
+            Thread.sleep(150);
+            check(seen.stick == DRIVER, kind + ": the driver has the robot while the laptop waits");
+            rig.station = Station.AT_REST;
+            Thread.sleep(GIVE_BACK_MS + 200);
+            check(seen.stick == 0f && seen.presses == 0, kind + ": the driver letting go does not end the wait");
+            frame = rest;
+            Thread.sleep(150);
+            frame = held;
+            Thread.sleep(200);
+            check(seen.stick == LAPTOP && seen.presses == 1, kind + ": let go and pressed again drives");
+            seen.counting = false;
+            frame = head + "false}";
+            Thread.sleep(150);
+            frame = null;
+            rig.stop();
+        }
+        ws.abort();
+        core.stop();
+        core.setGamepadSink(null);
+        File[] files = dir.listFiles();
+        if (files != null) for (File f : files) f.delete();
+        dir.delete();
     }
 
     /** Team code that keeps gamepad1 from init(), waits for a button in init(), or rumbles gets what it always got. */

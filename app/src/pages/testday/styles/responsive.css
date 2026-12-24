@@ -1,0 +1,67 @@
+/* Narrow windows (one column, and the page scrolls), and reduced motion. */
+
+@media (max-width: 1099px) {
+  .testday-wrap {
+    height: auto;
+    min-height: 100%;
+  }
+  .testday {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    height: auto;
+    min-height: 100%;
+  }
+  .testday-main {
+    display: contents;
+  }
+  .testday-main > * {
+    order: 2;
+  }
+  .testday-main > .page-header {
+    order: 0;
+  }
+  .testday-side {
+    order: 1;
+    align-self: stretch;
+    max-height: none;
+    margin-bottom: var(--space-4, 16px);
+  }
+  .testday-telemetry {
+    flex: none;
+    min-height: 64px;
+    max-height: 148px;
+  }
+  .testday-telemetry .nodata {
+    min-height: 40px;
+  }
+}
+@container testday (max-width: 700px) {
+  .testday-item {
+    --td-indent: 0px;
+  }
+  .testday-status {
+    width: 100%;
+    margin-left: 0;
+  }
+  .testday-status .tick {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .td-keys {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .testday-status .tick.on,
+  .td-state,
+  .testday-callout.active {
+    animation: none;
+  }
+  .testday-bar,
+  .testday-heading .chev,
+  .testday-captures summary > .kicon {
+    transition: none;
+  }
+}

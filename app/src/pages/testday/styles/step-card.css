@@ -1,0 +1,249 @@
+/* A step card: its state, text, and the Pass, Fail, and Skip buttons. */
+
+.testday-item {
+  --td-indent: 40px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 14px 18px;
+  background-color: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  box-shadow: var(--shadow-1, none);
+  cursor: default;
+  outline: none;
+  scroll-margin: 124px 0 24px;
+  transition: border-color var(--dur, 180ms) var(--ease, ease-out), background-color var(--dur, 180ms) var(--ease, ease-out),
+    box-shadow var(--dur, 180ms) var(--ease, ease-out);
+}
+/* Status rail: a short pill on the left edge. */
+.testday-item::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: 14px;
+  width: 4px;
+  border-radius: var(--radius-pill, 999px);
+  background: transparent;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.testday-item:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-2, var(--shadow));
+}
+.testday-item.next {
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+.testday-item.next::before {
+  background: var(--accent);
+}
+.testday-item.status-pass {
+  background-color: color-mix(in srgb, var(--go) 7%, var(--panel));
+}
+.testday-item.status-pass::before {
+  background: var(--go);
+}
+.testday-item.status-fail {
+  border-color: var(--stop);
+  background-color: color-mix(in srgb, var(--stop) 9%, var(--panel));
+}
+.testday-item.status-fail::before {
+  background: var(--stop);
+}
+.testday-item.status-skip::before {
+  background: var(--muted);
+}
+.testday-item.status-skip .testday-item-text,
+.testday-item.status-skip .testday-body {
+  color: var(--muted);
+}
+.testday-item.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), var(--shadow-2, var(--shadow));
+}
+.testday-item:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent), var(--shadow-2, var(--shadow));
+}
+
+.testday-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  align-items: flex-start;
+}
+.td-state {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-top: 6px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--border-input, var(--border-strong));
+  background: var(--bg-2);
+  color: transparent;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), border-color var(--dur, 180ms) var(--ease, ease-out),
+    color var(--dur, 180ms) var(--ease, ease-out);
+}
+.td-state.next {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.td-state.pass {
+  background: var(--go-btn, var(--go));
+  border-color: var(--go-btn, var(--go));
+  color: var(--on-go, var(--bg));
+  animation: td-pop var(--dur-slow, 260ms) var(--ease-spring, ease-out);
+}
+.td-state.fail {
+  background: var(--stop-btn, var(--stop));
+  border-color: var(--stop-btn, var(--stop));
+  color: var(--on-stop, var(--bg));
+  animation: td-pop var(--dur-slow, 260ms) var(--ease-spring, ease-out);
+}
+.td-state.skip {
+  background: var(--muted);
+  border-color: var(--muted);
+  color: var(--bg);
+}
+.td-state-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.testday-item-text {
+  flex: 1 1 320px;
+  min-width: 0;
+  padding-top: 8px;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+/* Accent chips on a step use --accent-strong: the row's tint under --accent-soft takes --accent below 4.5:1. */
+.testday-num {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 0 7px;
+  border-radius: var(--radius-xs, 6px);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 22px;
+  vertical-align: 1px;
+}
+.badge.info.testday-next-badge {
+  margin-left: 8px;
+  vertical-align: 1px;
+  color: var(--accent-strong);
+}
+/* When the result was set ("Passed at 10:42"). */
+.td-done {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.testday-status {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  margin-left: auto;
+}
+.testday-status .tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 78px;
+  height: 40px;
+  padding: 0 14px 0 11px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: max(0px, calc(var(--radius, 12px) - 2px));
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out),
+    border-color var(--dur-fast, 120ms) var(--ease, ease-out), box-shadow var(--dur-fast, 120ms) var(--ease, ease-out),
+    transform var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.testday-status .tick:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-1, none);
+  color: var(--text);
+}
+.testday-status .tick.pass:hover {
+  border-color: var(--go);
+  background: linear-gradient(var(--go-soft), var(--go-soft)), var(--panel-2);
+  color: var(--go);
+}
+.testday-status .tick.fail:hover {
+  border-color: var(--stop);
+  background: linear-gradient(var(--stop-soft), var(--stop-soft)), var(--panel-2);
+  color: var(--stop);
+}
+.testday-status .tick.skip:hover {
+  border-color: var(--border-input, var(--muted));
+  background: var(--panel-hover);
+}
+.testday-status .tick:active {
+  transform: scale(0.94);
+  box-shadow: none;
+  transition-duration: 60ms;
+}
+.testday-status .tick:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 3px var(--accent-soft));
+}
+/* Once a result is set, the other two buttons step back. */
+.testday-item:not(.status-todo) .tick:not(.on) {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--muted);
+}
+.testday-status .tick.pass.on,
+.testday-status .tick.pass.on:hover {
+  background: var(--go-btn, var(--go));
+  border-color: var(--go-btn, var(--go));
+  color: var(--on-go, var(--bg));
+}
+.testday-status .tick.fail.on,
+.testday-status .tick.fail.on:hover {
+  background: var(--stop-btn, var(--stop));
+  border-color: var(--stop-btn, var(--stop));
+  color: var(--on-stop, var(--bg));
+}
+.testday-status .tick.skip.on,
+.testday-status .tick.skip.on:hover {
+  background: var(--muted);
+  border-color: var(--muted);
+  color: var(--bg);
+}
+.testday-status .tick.on {
+  animation: td-pop var(--dur-slow, 260ms) var(--ease-spring, ease-out);
+}
+@keyframes td-pop {
+  0% {
+    transform: scale(0.84);
+  }
+  60% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}

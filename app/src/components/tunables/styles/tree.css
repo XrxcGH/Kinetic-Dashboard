@@ -1,0 +1,128 @@
+/* The group tree beside the list. */
+
+.tn-tree.panel {
+  overflow: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  /* As tall as its groups (no empty band under a short tree); a long tree scrolls inside the row. */
+  align-self: start;
+  max-height: 100%;
+}
+.tn-tree-title {
+  padding: 6px 10px 4px;
+}
+.tn-tree-item {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px;
+  text-align: left;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm, 8px);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out),
+    transform var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.tn-tree-item:hover {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.tn-tree-item:active {
+  transform: scale(0.985);
+}
+.tn-tree-item.active {
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.tn-tree-item.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--accent);
+}
+.tn-tree-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  z-index: 1;
+}
+.tn-tree-label {
+  flex: 1;
+  min-width: 0;
+  /* Long group names wrap (at camelCase and "_" breaks, see softBreaks) instead of being cut. */
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.tn-tree-lead {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs, 6px);
+  color: var(--muted);
+}
+.tn-tree-item.active .tn-tree-lead {
+  color: var(--accent);
+}
+.tn-tree-leaf::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.tn-tree-count {
+  flex: none;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+}
+.tn-tree-mod {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  animation: tn-pop var(--dur, 180ms) var(--ease-spring, ease-out) both;
+}
+.tn-caret {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  transition: transform var(--dur, 180ms) var(--ease, ease-out), background-color var(--dur-fast, 120ms) var(--ease, ease-out),
+    color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.tn-caret.open {
+  transform: rotate(90deg);
+}
+.tn-tree-item .tn-caret:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}

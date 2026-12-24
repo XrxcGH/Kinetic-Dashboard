@@ -74,7 +74,7 @@ final class ClientCommands {
             } else if ("opmode".equals(t)) {
                 reply(c, req, null, core.opMode.handleOpMode(m));
             } else if ("gamepad".equals(t)) {
-                core.gamepads.handleGamepad(m);
+                core.gamepads.handleGamepad(c, m, req != null);
                 reply(c, req, null, null);
             } else if ("hwMonitor".equals(t)) {
                 core.hwMonitor.handleHwMonitor(c, m);

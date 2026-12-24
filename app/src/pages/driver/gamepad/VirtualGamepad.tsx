@@ -1,7 +1,7 @@
 // On-screen Xbox controller (SVG).  Always shows the current state; when `interactive`, it is also the input:
 // click and hold buttons, drag the sticks, press the triggers (lower = harder).  Shift+click latches a button;
 // releasing a stick with Shift held keeps it where it is.
-// Colors come from the theme tokens in pages/driver/driver.css (.vg-*); pressed buttons fill and dip (CSS transitions).
+// Colors: theme tokens in pages/driver/styles/controller.css (.vg-*); pressed buttons fill and dip (CSS transitions).
 import { memo, useId, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import type { GamepadState } from '@shared/protocol';
 import { round3, toCircle, type GamepadButton } from './state';

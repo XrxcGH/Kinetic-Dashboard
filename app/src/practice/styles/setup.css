@@ -1,0 +1,53 @@
+/* Match setup: its fields and the alliance swatches. */
+
+.pm-setup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.pm-setup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+  font-size: 13px;
+}
+.pm-field {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+}
+.pm-field-label {
+  color: var(--text-2);
+  font-weight: 600;
+}
+.pm-field .seg {
+  flex-wrap: wrap;
+}
+.pm-link {
+  white-space: normal;
+}
+.pm-swatch {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--pm-pollen);
+  vertical-align: -1px;
+}
+.pm-swatch.red,
+.pm-piece.red .pm-swatch {
+  background: var(--pm-red);
+}
+.pm-swatch.blue,
+.pm-piece.blue .pm-swatch {
+  background: var(--pm-blue);
+}

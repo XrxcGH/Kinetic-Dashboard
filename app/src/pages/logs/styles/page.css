@@ -1,0 +1,110 @@
+/* The page: tabs, the card that holds a log, and its toolbar. */
+
+.logs-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+/* The recordings tab and the viewer may be taller than the window: the page scrolls instead of clipping. */
+.logs-page:has(.rec-grid),
+.logs-page:has(.rec-viewer) {
+  height: auto;
+  min-height: 100%;
+}
+.logs-page .page-header {
+  flex: none;
+}
+.logs-tabs {
+  margin-bottom: var(--space-4, 16px);
+  flex: none;
+  max-width: 100%;
+}
+.logs-tabs .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.logs-tab-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+/* The Robot log tab stays mounted, hidden, while another tab shows. */
+.logs-tab-body[hidden] {
+  display: none;
+}
+
+.log-card {
+  flex: 1;
+  min-height: 240px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  box-shadow: var(--shadow-1, var(--shadow));
+  overflow: hidden;
+}
+.logs-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  flex-wrap: wrap;
+  flex: none;
+  padding: 10px var(--space-3, 12px);
+  background: var(--panel-2);
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+.logs-toolbar .pg-search,
+.logs-toolbar .input.search {
+  width: 240px;
+  max-width: 100%;
+  flex: 0 1 240px;
+}
+.logs-toolbar .select {
+  max-width: 200px;
+  min-width: 0;
+}
+.logs-toolbar .spacer {
+  min-width: 0;
+}
+.logs-filter-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.logs-count {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.logs-status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  flex-wrap: wrap;
+  flex: none;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--panel-2);
+  min-height: 40px;
+}
+
+.log-card > .cd-callout {
+  margin: 10px var(--space-3, 12px) 0;
+  flex: none;
+}
+/* The lists sit inside a clipping card, so their focus ring is drawn inside. */
+.log-list:focus-visible,
+.robot-log:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}

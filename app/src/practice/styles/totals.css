@@ -1,0 +1,161 @@
+/* Totals, ranking points, and the reserve and assist cards. */
+
+/* ------------------------------------------------------------------------------------------------ totals and RP */
+.pm-totals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.pm-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+.pm-total-num {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+}
+.pm-total-label {
+  color: var(--text-2);
+  font-size: 14px;
+}
+.pm-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+.pm-split > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
+}
+.pm-split dt {
+  color: var(--text-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.pm-split dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+}
+.pm-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.pm-notes li {
+  display: flex;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+.pm-notes .kicon {
+  flex: none;
+  margin-top: 2px;
+}
+.pm-rp,
+.pm-reserve,
+.pm-events {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.pm-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.pm-rp-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pm-rp-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+.pm-rp-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pm-rp-num {
+  font-size: 13px;
+}
+.pm-rp-bar {
+  height: 8px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.pm-rp-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.pm-rp-row.met .pm-rp-bar > span {
+  background: var(--go);
+}
+
+/* ------------------------------------------------------------------------------------------------ reserve and assist */
+.pm-reserve-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pm-reserve-block + .pm-reserve-block {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.pm-reserve-now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  font-size: 15px;
+}
+.pm-risk {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pm-risk > .kicon {
+  flex: none;
+  color: var(--warn);
+}
+.pm-assist {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
