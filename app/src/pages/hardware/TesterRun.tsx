@@ -10,7 +10,7 @@ import { opModeStopReason } from '../../components/OpModeRunner';
 import { useCancelInputs, useCountdown, type CancelInput } from '../../tuning/useCountdown';
 import { RunOverlay } from '../../tuning/RunOverlay';
 import { isCancelledText, withEscNote } from '../../tuning/escStop';
-import { REFUSE_FOCUS, REFUSE_PRACTICE, isEscKey, startFocusOk, type RunViewState } from '../../tuning/runModel';
+import { REFUSE_FOCUS, REFUSE_PRACTICE, howToStop, isEscKey, startFocusOk, type RunViewState } from '../../tuning/runModel';
 import { getRunSettings, useRunSession, useRunSettings } from '../../tuning/runSettings';
 import { playCue } from '../../tuning/runCues';
 import { Icon } from '../../components/panelKit';
@@ -365,7 +365,7 @@ function TimedRunButton({ name, prop = 'power', value, valueText, keyText, secon
         onKeyDown={(e) => (lastKey.current = e.key)}
         onClick={(e) => start(e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
         aria-label={`Run ${name} at ${valueText} for ${seconds} s`}
-        title={quiet ? OFF_NOT_RESPONDING : practiced ? `Runs it for ${seconds} s after a ${TESTER_COUNTDOWN_S} s countdown. Any key or a click stops it.` : REFUSE_PRACTICE}
+        title={quiet ? OFF_NOT_RESPONDING : practiced ? `Runs it for ${seconds} s after a ${TESTER_COUNTDOWN_S} s countdown. ${howToStop('any')}` : REFUSE_PRACTICE}
       >
         <Icon name="play" size={15} /> Run {seconds} s
       </button>

@@ -16,7 +16,7 @@ import type { DriveTestKind } from '@shared/protocol';
 import type { StartKind } from '../../tuning/runModel.ts';
 import type { FrozenPoseOptions } from '../../tuning/frozenPose.ts';
 import type { ValidationRun } from '../../tuning/drive/order.ts';
-import { STOP_REASON_CLICK, STOP_REASON_GAMEPAD, STOP_REASON_KEY } from '../../tuning/runModel.ts';
+import { howToStop, STOP_REASON_CLICK, STOP_REASON_GAMEPAD, STOP_REASON_KEY } from '../../tuning/runModel.ts';
 import { STOP_REASON_BUTTON, STOP_REASON_ESC, STOP_REASON_RELEASED } from '../../robot/testSessionCore.ts';
 import { POWERED, TEST_INFO, type TestOptions } from './testPlan.ts';
 
@@ -263,7 +263,7 @@ export function soloInstruction(test: TestName, variantId?: string): string {
 }
 
 /** The how line for a live-edit run (a band view: other keys and clicks stay free for the gain fields). */
-export const LIVE_EDIT_HOW = 'Press Start and stand back. It starts after a short countdown. Esc, STOP, or gamepad X stops it, and you can change the gains while it runs.';
+export const LIVE_EDIT_HOW = `Press Start and stand back. It starts after a short countdown. ${howToStop('hand', true)} You can change the gains while it runs.`;
 /** The how line for a powered test on the hold path ("Require holding the button"). */
 export const HOLD_HOW = 'Hold the run button (or Enter) while the robot moves; letting go stops it.';
 

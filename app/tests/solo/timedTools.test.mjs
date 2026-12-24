@@ -261,7 +261,7 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   assert.equal(OPM.timedViewState({ phase: 'counting' }), 'counting');
   assert.equal(OPM.timedViewState({ phase: 'starting' }), 'running');
   assert.equal(OPM.timedViewState({ phase: 'ended', end: 'stopped' }), 'stopped');
-  assert.equal(legendText('opmode', false), 'Any key, a click, or STOP stops the OpMode. STOP on the Driver Hub always works.');
+  assert.equal(legendText('opmode', false), 'To stop: any key, a click, or STOP. STOP on the Driver Hub always works.');
 
   const src = read('src/components/OpModeRunner.tsx');
   assert.match(src, /useCancelInputs\(timedLive, \(i\) => stopTimed\(opModeStopReason\(i\), i\.via === 'key' && i\.repeat\)\);/, 'every input stops the run');

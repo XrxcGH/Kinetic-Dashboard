@@ -117,7 +117,9 @@ test('Shortcuts: the Everywhere group comes first, then Dashboard and Other page
     assert.ok(everywhere.includes(k), `Everywhere lists ${k}`);
   }
   assertOrder(fnBody(shortcuts, 'ShortcutsTab'), ['title="Everywhere"', 'title="Dashboard"'], 'shortcut groups');
-  assertOrder(fnBody(shortcuts, 'ShortcutsTab'), ['title="Dashboard" rows={SHORTCUTS}', 'title="Other pages" rows={OTHER_PAGES}'], 'shortcut groups');
+  assertOrder(fnBody(shortcuts, 'ShortcutsTab'), ['title="Dashboard" rows={DASHBOARD}', 'title="Other pages" rows={OTHER_PAGES}'], 'shortcut groups');
+  assert.ok(everywhere.indexOf("'Esc'") < everywhere.indexOf("'F10'"), 'the key that stops the robot is the first row');
+  assert.match(shortcuts, /const DASHBOARD = SHORTCUTS\.filter\(\(s\) => !s\.keys\.startsWith\('Esc'\)\);/, 'and stands there once');
   assert.match(shortcuts, /sub="Grouped by where they work\."/);
   assert.doesNotMatch(shortcuts, /settings-table-box/, 'the list is not cut at a fixed height');
 });

@@ -10,7 +10,10 @@ import { DRIVE_TUNING_OPMODE } from '@shared/protocol';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import type { HubFirmwareStatus } from '../../robot/hubs';
 import { PracticeStop } from '../../tuning/PracticeStop';
-import { WAKE_FALLBACK } from '../../tuning/runModel';
+import { legendText, WAKE_FALLBACK } from '../../tuning/runModel';
+import { robotRulesOn, soloRunLevel } from '../../tuning/soloRun';
+import { useRemoteStatus } from '../../tuning/useGamepadRemote';
+import { useRobot } from '../../robot/store';
 import { wakeLockAvailable } from '../../tuning/RunOverlay';
 import { useRunSession, useRunSettings } from '../../tuning/runSettings';
 import { useBatteryStatus } from '../../robot/selectors';
@@ -34,6 +37,8 @@ export function SafetyCard({
 }) {
   const id = useId();
   const requireHold = useRunSettings().requireHold;
+  const padStops = useRemoteStatus().stops;
+  const robotRules = useRobot((s) => robotRulesOn(soloRunLevel(s.hello)));
   const practiced = useRunSession((s) => s.practicedThisSession);
   // A drill passed on another page this session counts here too.
   useEffect(() => {
@@ -54,7 +59,7 @@ export function SafetyCard({
           { level: 'unknown' as Level, text: 'Powered tests run only while you hold the run button; letting go stops the robot.' },
         ]
       : [
-          { level: 'unknown' as Level, text: 'To stop a test: any key, a click, STOP, gamepad X, or STOP on the Driver Hub.' },
+          { level: 'unknown' as Level, text: legendText('powered', padStops || robotRules, robotRules) },
           {
             level: 'warn' as Level,
             text: 'A test you start keeps running until it ends, you stop it, or its time limit runs out (at most 60 seconds for the loop tests). Walking away does not stop it, so stay where you can see the robot.',

@@ -9,6 +9,7 @@
 import type { DriveTestKind } from '@shared/protocol';
 import { holonomicDrive, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
 import { stepVariants, TEST_LABELS, type ValidationRun } from '../../tuning/drive/order.ts';
+import { howToStop } from '../../tuning/runModel.ts';
 import { BRAKE_ROOM_HINT } from './analyzeMotion.ts';
 
 /** One way to run a test (DECEL forward or left, SPIN_OFFSETS powered or by hand, OTOS angular or linear). */
@@ -443,7 +444,7 @@ export function spaceArea(test: DriveTestKind, variantId: string, distanceIn?: n
 /** The Space card's lines for an area: tiles and inches, what moves, and who stays out. */
 export function spaceLines(lengthIn: number, widthIn: number, what: string): string[] {
   const area = `${tilesFor(lengthIn)} by ${tilesFor(widthIn)} tiles (${lengthIn} by ${widthIn} in), front to back by side to side`;
-  return [`Clear ${area}.`, what, 'Keep people, bags, and cables out of that area. STOP or Esc stops the robot.'];
+  return [`Clear ${area}.`, what, `Keep people, bags, and cables out of that area. ${howToStop('hand')}`];
 }
 
 /** The Space card's words: the area in tiles and inches, and what moves. */

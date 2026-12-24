@@ -34,6 +34,7 @@ import { LINE_ICONS, LineIcon } from './LineIcon';
 import { useCancelInputs, useCountdown, type CancelInput } from '../tuning/useCountdown';
 import { RunOverlay } from '../tuning/RunOverlay';
 import {
+  LEGENDS,
   CANCELLED_TEXT,
   REFUSE_FOCUS,
   STOP_REASON_BLUR,
@@ -596,8 +597,7 @@ export function OpModeRunner({
                   <Icon name="play" size={16} /> Start in {TIMED_START_S} s
                 </button>
                 <span className="hint" style={{ overflowWrap: 'anywhere' }}>
-                  For testing alone. START is sent after {TIMED_START_S} seconds, and STOP when the period ends. Any key or a click
-                  stops it sooner.
+                  For testing alone. START is sent after {TIMED_START_S} seconds, and STOP when the period ends. {LEGENDS.opmode}
                 </span>
               </>
             )}

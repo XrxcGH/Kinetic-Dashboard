@@ -11,6 +11,7 @@ export interface ShortcutRow {
 }
 
 export const SHORTCUTS: ShortcutRow[] = [
+  { keys: 'Esc', what: 'Stop the running OpMode (on every page), and clear the selection' },
   { keys: 'L / E', what: 'Lock or unlock the layout (a locked layout cannot be moved, resized, or changed by accident)' },
   { keys: 'A', what: 'Open the Widgets tab of the side panel to add a widget' },
   { keys: 'T', what: 'Show or hide the Topics tab of the side panel' },
@@ -33,10 +34,8 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: 'Enter', what: 'Open the settings of the focused widget' },
   { keys: 'Alt+←', what: 'Move the focused tab left' },
   { keys: 'Alt+→', what: 'Move the focused tab right' },
-  { keys: 'Esc', what: 'Clear the selection' },
   { keys: '?', what: 'Show this list' },
   { keys: 'Alt+drop', what: 'Drop a topic with the best-fitting widget (no menu)' },
-  { keys: 'Esc (every page)', what: 'STOP the OpMode' },
 ];
 
 /** The Dashboard's modifier shortcuts (the Ctrl rows of SHORTCUTS). */
