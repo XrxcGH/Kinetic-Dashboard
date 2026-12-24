@@ -65,9 +65,9 @@ export function RatesCard() {
   const widget = num(widgetRaw, 50);
   const graph = num(graphRaw, 33);
   return (
-    <Card id="rates" title="Update rates" sub="How often widgets redraw. Shorter periods look smoother and use more of the laptop's CPU." icon={IC.clock} wide>
+    <Card id="rates" title="Update rates" sub="How often cards redraw. Shorter periods look smoother and use more of the laptop's CPU." icon={IC.clock} wide>
       <div className="settings-rows">
-        <Row label="Default widget period" hint="Used by every widget that does not set its own update period." htmlFor="set-period" stack>
+        <Row label="Default card period" hint="Used by every card that does not set its own update period." htmlFor="set-period" stack>
           <PeriodField id="set-period" value={widget} onChange={setWidget} presets={[20, 33, 50, 100, 200, 500]} />
         </Row>
         <Row label="Default graph period" hint="Used by every graph that does not set its own update period." htmlFor="set-graph-period" stack>

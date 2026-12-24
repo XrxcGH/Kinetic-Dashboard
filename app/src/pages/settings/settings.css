@@ -337,6 +337,9 @@
   text-align: right;
   font-weight: 600;
 }
+.input.settings-port::placeholder {
+  font-weight: 400;
+}
 .settings-status {
   display: inline-flex;
   align-items: center;

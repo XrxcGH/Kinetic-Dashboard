@@ -158,7 +158,7 @@ function robotItems(c: AppMenuContext): MenuEntry[] {
     ...ROBOT_HOSTS.map(
       (h): MenuEntry => ({
         label: h.label,
-        desc: replayHint ?? `${h.hint}, ${h.addr}`,
+        desc: replayHint ?? `${h.hint} · ${h.addr}`,
         checked: !replay && c.robot.host === h.addr,
         disabled: replay,
         onSelect: () => useRobot.getState().connect(h.addr, null),

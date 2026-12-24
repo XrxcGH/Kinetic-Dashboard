@@ -21,7 +21,7 @@
 .docs-nav {
   position: sticky;
   top: 0;
-  max-height: calc(100vh - var(--titlebar-offset, 0px) - var(--bar-h, 48px) - var(--status-h, 28px) - 150px);
+  max-height: calc(100vh - var(--titlebar-offset, 0px) - var(--bar-h, 48px) - var(--status-h, 28px) - 126px);
   overflow: auto;
   display: flex;
   flex-direction: column;
@@ -30,11 +30,11 @@
   /* The page heading scrolls away under the sticky list, and the list grows into its place. */
   animation: docs-nav-grow linear both;
   animation-timeline: scroll();
-  animation-range: 0 102px;
+  animation-range: 0 77px;
 }
 @keyframes docs-nav-grow {
   to {
-    max-height: calc(100vh - var(--titlebar-offset, 0px) - var(--bar-h, 48px) - var(--status-h, 28px) - 48px);
+    max-height: calc(100vh - var(--titlebar-offset, 0px) - var(--bar-h, 48px) - var(--status-h, 28px) - 49px);
   }
 }
 .docs-nav > .pg-search,
@@ -171,7 +171,7 @@
 .doc-toc {
   position: sticky;
   top: var(--space-2, 8px);
-  max-height: calc(100vh - var(--titlebar-offset, 0px) - var(--bar-h, 48px) - var(--status-h, 28px) - 150px);
+  max-height: calc(100vh - var(--titlebar-offset, 0px) - var(--bar-h, 48px) - var(--status-h, 28px) - 126px);
   overflow: auto;
   flex-direction: column;
   gap: 6px;

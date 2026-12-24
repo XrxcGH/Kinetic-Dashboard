@@ -343,11 +343,11 @@ function RobotHealthCard() {
     diag.motorWarnAmps === DIAG_SETTING_DEFAULTS.motorWarnAmps &&
     diag.testerLimitAmps === DIAG_SETTING_DEFAULTS.testerLimitAmps;
   return (
-    <Card id="robothealth" title="Robot health" sub="The Hubs card and the Device Tester card on the Hardware page, and the Hub health widget." icon={IC.pulse} wide>
+    <Card id="robothealth" title="Robot health" sub="The Hubs card and the Device Tester card on the Hardware page, and the Hub health card." icon={IC.pulse} wide>
       <div className="settings-rows">
         <Row
           label="Read hub health automatically"
-          hint="While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second. Each reading costs a few hub commands during your OpMode."
+          hint="While a Hubs card or Hub health card is on screen, read each hub's voltage, current, and temperature once a second. Each reading costs a few hub commands during your OpMode."
         >
           <Toggle name="Read hub health automatically" checked={diag.autoHubSampling} onChange={(v) => void setDiagSetting('autoHubSampling', v)} />
         </Row>

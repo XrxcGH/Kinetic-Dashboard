@@ -56,8 +56,8 @@ export function biobuzzPack() {
       },
     },
     params: [
-      { id: 'tipThreshold', label: 'POLLEN per tip after the first', unit: 'pieces', default: null, kind: 'measured', element: 'pollen' },
       { id: 'firstTipLaunches', label: 'POLLEN for the first tip', unit: 'pieces', default: null, kind: 'measured', element: 'pollen' },
+      { id: 'tipThreshold', label: 'POLLEN per tip after the first', unit: 'pieces', default: null, kind: 'measured', element: 'pollen' },
     ],
     achievements: [
       { id: 'leave', label: 'LEAVE', rule: '10.5.4', input: 'toggle', points: { auto: 3 }, assess: 'endOfAuto' },

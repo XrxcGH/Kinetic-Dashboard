@@ -124,7 +124,7 @@ function InchInput({ id, value, onCommit, label, labelledBy, min = 1, max = 40, 
   return (
     <NumberBox
       id={id}
-      className="input mono"
+      className="input mono settings-port"
       min={min}
       max={max}
       step={0.1}
@@ -354,7 +354,7 @@ function ParamInput({ id, value, label, onCommit }: { id: string; value: number 
   return (
     <NumberBox
       id={id}
-      className="input mono"
+      className="input mono settings-port"
       min={0}
       text={text}
       placeholder="Not set"

@@ -447,7 +447,7 @@ function ShapeCard() {
         </div>
         <div className="settings-shape-preview" aria-hidden="true">
           <div className="settings-preview-card" style={{ borderRadius: radius }}>
-            <div className="settings-preview-head">Widget</div>
+            <div className="settings-preview-head">Card</div>
             <div className="settings-preview-body">
               <span className="settings-preview-value mono">12.6 V</span>
               <span className="settings-preview-btn" style={{ borderRadius: Math.min(8, Math.round(radius * 0.67)) }}>
@@ -476,7 +476,7 @@ function DashboardCard() {
   return (
     <Card id="grid" title="Dashboard" sub="The grid that cards snap to, and text inputs." icon={IC.grid} wide>
       <div className="settings-rows">
-        <Row label="Show grid" hint="The faint grid lines behind the widgets. Automatic shows them while you build a new layout, until you first lock it." labelId="set-show-grid-label">
+        <Row label="Show grid" hint="The faint grid lines behind the cards. Automatic shows them while you build a new layout, until you first lock it." labelId="set-show-grid-label">
           <div className="seg settings-seg" role="radiogroup" aria-labelledby="set-show-grid-label" onKeyDown={(e) => rovingKeyDown(e, SHOW_GRID_MODES, gridMode, setGridMode)}>
             {SHOW_GRID_MODES.map((m, i) => (
               <button key={m} role="radio" aria-checked={gridMode === m} tabIndex={rovingTabIndex(SHOW_GRID_MODES, gridMode, i)} className={gridMode === m ? 'active' : ''} onClick={() => setGridMode(m)}>
@@ -487,7 +487,7 @@ function DashboardCard() {
         </Row>
         <Row
           label="Grid size"
-          hint="The size of one grid cell. Smaller cells place widgets more precisely; saved layouts keep their cell positions."
+          hint="The size of one grid cell. Smaller cells place cards more precisely; saved layouts keep their cell positions."
           labelId="set-grid-label"
           stack
         >
@@ -514,7 +514,7 @@ function DashboardCard() {
         <Row label="Fit to window" hint="Every layout, text included, is scaled to the dashboard (at most 1.35 times), but never so small that text is hard to read. In a small window, the cards past the right edge show below the others, and the page scrolls down. Off: cards keep their size and place, and the grid scrolls.">
           <Toggle name="Fit to window" checked={fit} onChange={setFit} />
         </Row>
-        <Row label="Lock layout" hint="Widgets stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">
+        <Row label="Lock layout" hint="Cards stay where they are: no moving or resizing. They still work. Shortcut on the Dashboard: L.">
           <Toggle name="Lock layout" checked={locked} onChange={setLocked} />
         </Row>
         <Row label="Always show a Send button on text inputs" hint="Off: the Send button appears only while a text input has text that is not sent yet. Enter always sends.">

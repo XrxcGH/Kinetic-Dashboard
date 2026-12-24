@@ -286,7 +286,7 @@ export function ConnectionBar() {
   const otherRecent = recent.filter((r) => !ROBOT_HOSTS.some((p) => p.addr === r));
   const recentItems: MenuEntry[] = [
     { kind: 'title', label: 'Robot addresses' },
-    ...ROBOT_HOSTS.map((p) => ({ label: p.addr, text: p.addr, desc: `${p.label}, ${p.hint}`, checked: addr === p.addr, onSelect: () => connectTo(p.addr) })),
+    ...ROBOT_HOSTS.map((p) => ({ label: p.addr, text: p.addr, desc: `${p.label} · ${p.hint}`, checked: addr === p.addr, onSelect: () => connectTo(p.addr) })),
     ...(otherRecent.length
       ? [{ kind: 'title' as const, label: 'Recent' }, ...otherRecent.map((r) => ({ label: r, text: r, checked: addr === r, onSelect: () => connectTo(r) }))]
       : []),

@@ -248,9 +248,9 @@ function LayoutsCard() {
       </div>
 
       <div className="settings-rows">
-        <Row label="Pick the widget for me" hint="When I drop a topic on the dashboard, use the best-fitting widget without asking.">
+        <Row label="Pick the card for me" hint="When I drop a topic on the dashboard, use the best-fitting card without asking.">
           <Toggle
-            name="Pick the widget for me"
+            name="Pick the card for me"
             checked={pickBest}
             onChange={(v) => {
               setPickBest(v);
