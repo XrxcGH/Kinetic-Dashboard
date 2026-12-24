@@ -33,6 +33,29 @@ const MIN_BAND_FIELD = 200;
 export const FIELD_TILE_BAND = 20;
 
 /**
+ * The widest legend box of a route (field/routeDraw.ts drawLegend in one column) with its margins: 8 px to the canvas
+ * edge and 6 px to the field.
+ */
+export const LEGEND_ROOM = 118;
+
+/**
+ * The view with the field moved aside for a legend: the free space left and right of the field goes to one side (away
+ * from the numbers' band) until the legend has room there. The field keeps its size, and a canvas without free space
+ * keeps its view.
+ */
+export function legendAside(v: View, w: number): View {
+  const f = fieldRect(v);
+  const right = v.tileBand?.numbers === 'right' || v.tileBand?.letters === 'right';
+  const near = right ? w - f.x - f.w : f.x; // free on the side with the band
+  const far = right ? f.x : w - f.x - f.w;
+  const need = LEGEND_ROOM - far;
+  // the band's own side keeps its band
+  const keep = v.tileBand && (right || v.tileBand.numbers === 'left' || v.tileBand.letters === 'left') ? v.tileBand.size : 10;
+  const by = Math.min(need, near - keep);
+  return by > 0 ? { ...v, cx: v.cx + (right ? by : -by) } : v;
+}
+
+/**
  * The view for a w x h canvas: the field square as large as fits, `margin` px from the edges. With tileBand > 0 the
  * two sides that carry the tile letters and numbers get a band of that size instead, so the labels sit outside the
  * field (only when the field stays at least MIN_BAND_FIELD px).

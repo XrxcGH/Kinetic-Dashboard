@@ -23,7 +23,7 @@ import { notify, notifyError } from '../../components/toast';
 import { FIELD_PRESETS, fieldPreset, type FieldPreset } from '../../field/presets';
 import { drawField } from '../../field/fieldDraw';
 import { chipBox, drawChipText } from '../../field/fieldText';
-import { fromFrame, frameHeadingToPedro, makeView, toScreen } from '../../field/fieldView';
+import { FIELD_TILE_BAND, fromFrame, frameHeadingToPedro, makeView, toScreen } from '../../field/fieldView';
 import { aroundCands } from '../../field/labelCands';
 import { drawOp } from '../../field/overlayDraw';
 import { Placer } from '../../field/placer';
@@ -472,7 +472,7 @@ function TagFieldView({ layout, layoutId, teamIds, selectedId }: { layout: TagLa
     const S = preset?.size ?? 144;
     const tiles = preset?.tiles ?? 6;
     ctx.clearRect(0, 0, side, side);
-    const v = makeView(side, side, S, 0, false, 10, 0);
+    const v = makeView(side, side, S, 0, false, 10, FIELD_TILE_BAND);
     const placer = new Placer(side, side, { deferred: true });
     drawField(ctx, v, tiles, P, 'ftc', placer);
     if (preset) {

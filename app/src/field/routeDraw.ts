@@ -5,7 +5,7 @@
 import type { ThemeName } from '../lib/theme';
 import { readableInk } from './fieldInk';
 import { chipBox, drawChipText, fitText, LABEL_MIN_PX } from './fieldText';
-import { cornerAnchor, frameHeadingToPedro, fromFrame, toScreen, type Frame, type View } from './fieldView';
+import { cornerAnchor, fieldRect, frameHeadingToPedro, fromFrame, toScreen, type Frame, type View } from './fieldView';
 import { aroundCands, aroundInto, putCand, ringCands } from './labelCands';
 import { Placer, type BoxRect, type Circle } from './placer';
 import { auditText } from '../lib/canvasAudit';
@@ -207,7 +207,12 @@ export function tagGlyph(ctx: Ctx, x: number, y: number, s: number, color: strin
 // the field's own structure, tile labels, and robot labels, so nothing collides.
 
 /** Label priorities in the frame's placer (higher is placed first; see placer.ts). */
-const PRIO = { currentBadge: 95, currentLabel: 94, badge: 60, tag: 58, label: 55, count: 45 } as const;
+const PRIO = { badge: 60, tag: 58, label: 55, count: 45 } as const;
+
+/** Steps whose shapes are at most this far apart (px) stand at one place: they share one badge ("2, 5, 9"). */
+const SAME_PLACE_PX = 6;
+/** The most step numbers on one badge; more end in an ellipsis (the hover line names them all). */
+const BADGE_NUMBERS = 4;
 
 // ------------------------------------------------------------------------------------------------ route
 
@@ -240,7 +245,7 @@ export interface RouteDrawOptions {
 /** 'nogo': the project's no-go areas (route sheets list it when they draw one). */
 export type LegendKind = 'drive' | 'start' | 'intake' | 'score' | 'wait' | 'park' | 'end' | 'marker' | 'error' | 'nominal' | 'fix' | 'odo' | 'nogo';
 
-/** Something the pointer can hover: a step's shape or badge, or the route's inferred end. */
+/** Something the pointer can hover: a step's shape or badge (the first step of a shared one), or the route's inferred end. */
 export interface RouteHit {
   x: number;
   y: number;
@@ -263,6 +268,38 @@ export function stepTooltip(step: RouteStepView, state: StepState): string {
   if (step.nominal) parts.push('approximate pose');
   if (step.error) parts.push('flagged by the checker');
   return parts.join(' · ');
+}
+
+/** The hover line of the steps that share a place: the current step (else the first) in full, and the others' numbers. */
+export function placeTooltip(steps: readonly RouteStepView[], stateOf: (s: RouteStepView) => StepState): string {
+  const main = steps.find((s) => stateOf(s) === 'current') ?? steps[0];
+  const others = steps.filter((s) => s !== main).map((s) => String(s.number));
+  const tip = stepTooltip(main, stateOf(main));
+  if (!others.length) return tip;
+  return `${tip} · also here: ${others.length === 1 ? 'step' : 'steps'} ${listText(others)}`;
+}
+
+/** "5", "5 and 9", "5, 7, and 9". */
+function listText(items: readonly string[]): string {
+  if (items.length < 3) return items.join(' and ');
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+/** The step numbers of one badge: "4", "2, 5, 9", "2, 5, 9, 12…". */
+export function badgeText(steps: readonly Pick<RouteStepView, 'kind' | 'number'>[]): string {
+  const t = steps.map((s) => (s.kind === 'start' ? 'S' : String(s.number)));
+  return t.slice(0, BADGE_NUMBERS).join(', ') + (t.length > BADGE_NUMBERS ? '…' : '');
+}
+
+/** The items by place: each goes to the first group whose first item is at most SAME_PLACE_PX away, in item order. */
+export function byPlace<T extends { x: number; y: number }>(items: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (const it of items) {
+    const g = out.find((q) => Math.hypot(q[0].x - it.x, q[0].y - it.y) <= SAME_PLACE_PX);
+    if (g) g.push(it);
+    else out.push([it]);
+  }
+  return out;
 }
 
 function kindColor(kind: RouteStepView['kind'], ink: string, C: RouteColors): string {
@@ -636,16 +673,18 @@ export function drawRoute(ctx: Ctx, input: RouteDrawInput, o: RouteDrawOptions):
   // ---- 5. counts ("+3", "×4", "2.0 s") beside their shapes, on small chips (the step's hover tooltip has them too)
   if (textRows.length) {
     const font = uiFont(LABEL_MIN_PX, 700);
-    for (const t of textRows) {
+    for (const rows of byPlace(textRows)) {
+      // the counts of one place on one chip, each once ("×3, ×2")
+      const t = { ...rows[0], text: [...new Set(rows.map((r) => r.text))].join(', '), alpha: Math.max(...rows.map((r) => r.alpha)) };
       const b = chipBox(ctx, font, t.text, 3, 0);
       const color = readableInk(t.color, C.panel, C.text);
-      // below, right, left, and above the shape, then its corners and one and two steps further out
+      // below, right, left, and above the shape, then its corners: beside the shape or not at all
       const cands = placer.list();
       putCand(cands, 0, t.x - b.w / 2, t.y + t.r + 2);
       putCand(cands, 1, t.x + t.r + 3, t.y - b.h / 2);
       putCand(cands, 2, t.x - t.r - 3 - b.w, t.y - b.h / 2);
       putCand(cands, 3, t.x - b.w / 2, t.y - t.r - 2 - b.h);
-      cands.length = aroundInto(cands, 4, t.x, t.y, t.r, b.w, b.h, 3, 4);
+      cands.length = Math.min(8, aroundInto(cands, 4, t.x, t.y, t.r, b.w, b.h, 3, 4));
       placer.label({
         prio: PRIO.count,
         w: b.w,
@@ -662,9 +701,9 @@ export function drawRoute(ctx: Ctx, input: RouteDrawInput, o: RouteDrawOptions):
     }
   }
 
-  // ---- 6. numbered badges (S for the start), the "!" badges, and the hover targets.  Each badge goes to the free
-  // spot nearest its shape (a thin leader line ties a far one to it); a badge with no free spot is left out (the
-  // shape's hover tooltip still names the step).
+  // ---- 6. numbered badges (S for the start), the "!" badges, and the hover targets.  Steps at one place share one
+  // badge.  Each badge goes to the free spot nearest its shape or leg (a thin leader line ties a far one to it); a
+  // badge with no free spot is left out (the shape's hover tooltip still names the step).
   const badgeAt = (
     text: string,
     cx: number,
@@ -674,69 +713,88 @@ export function drawRoute(ctx: Ctx, input: RouteDrawInput, o: RouteDrawOptions):
     o2: { prio: number; current: boolean; alpha: number; textColor?: string; from?: Circle; placed?: (x: number, y: number, r: number) => void; dropped?: () => void },
   ) => {
     ctx.font = badgeFont();
-    const r = Math.max(baseR, ctx.measureText(text).width / 2 + 3);
+    // a circle for one number, a pill as high as it for the numbers of a shared place
+    const tw = ctx.measureText(text).width;
+    const pill = text.includes(',');
+    const r = pill ? baseR : Math.max(baseR, tw / 2 + 3);
+    const hw = pill ? tw / 2 + 6 : r;
     const from = o2.from;
     placer.label({
       prio: o2.prio,
-      round: true,
-      w: 2 * r,
+      round: !pill,
+      w: 2 * hw,
       h: 2 * r,
-      cands: ringCands(cx, cy, r, 4, placer),
+      cands: pill && from ? aroundCands(from.x, from.y, Math.max(from.r, 8), 2 * hw, 2 * r, 3, placer) : ringCands(cx, cy, r, 3, placer),
       lineCost: 0.6,
       softCost: 0.3,
-      maxCost: 8,
+      // a badge on the route's own line is better than no number
+      maxCost: Infinity,
       leader: from ? [from.x, from.y] : undefined,
       draw: (box) => {
-        const x = box.x + r;
+        const x = box.x + hw;
         const y = box.y + r;
         ctx.save();
         ctx.globalAlpha = o2.alpha;
         ctx.setLineDash([]);
         if (from) {
-          const d = Math.hypot(x - from.x, y - from.y);
+          // to the nearest point on the badge's middle line (its center when it is a circle)
+          const px = Math.max(box.x + r, Math.min(from.x, box.x + box.w - r));
+          const d = Math.hypot(px - from.x, y - from.y);
           if (d > from.r + r + 6) {
-            const ux = (x - from.x) / d;
+            const ux = (px - from.x) / d;
             const uy = (y - from.y) / d;
             ctx.globalAlpha = o2.alpha * 0.8;
             ctx.strokeStyle = C.muted;
             ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.moveTo(from.x + ux * from.r, from.y + uy * from.r);
-            ctx.lineTo(x - ux * r, y - uy * r);
+            ctx.lineTo(px - ux * r, y - uy * r);
             ctx.stroke();
             ctx.globalAlpha = o2.alpha;
           }
         }
         ctx.globalAlpha = 1;
-        badge(ctx, x, y, r, text, ring, C, o2.current, o2.textColor, o2.alpha);
+        badge(ctx, x, y, r, text, ring, C, o2.current, o2.textColor, o2.alpha, hw);
         ctx.restore();
       },
       placed: (box) => {
-        if (box) o2.placed?.(box.x + r, box.y + r, r);
+        if (box) o2.placed?.(box.x + hw, box.y + r, hw);
         else o2.dropped?.();
       },
     });
   };
   const errR = small ? 6 : 6.5;
+  // where each step's number belongs: the middle of a leg, or the point a shape stands on
+  const spots: { x: number; y: number; step: RouteStepView; at: Circle | null }[] = [];
   steps.forEach((s, i) => {
-    const state = stateOf(s);
-    const a = state === 'done' ? DONE_ALPHA : 1;
-    const at = shapeAt[i];
+    const xy = s.kind === 'drive' ? s.anchor : (s.pose ?? s.anchor);
+    if (!xy) return;
+    const [x, y] = scr(xy[0], xy[1]);
+    spots.push({ x, y, step: s, at: shapeAt[i] });
+  });
+  const isDrive = (p: { step: RouteStepView }) => p.step.kind === 'drive';
+  for (const group of [...byPlace(spots.filter((p) => !isDrive(p))), ...byPlace(spots.filter(isDrive))]) {
+    const here = group.map((p) => p.step);
+    const cur = here.find((q) => stateOf(q) === 'current');
+    const s = cur ?? here[0];
+    const at = group.find((p) => p.at)?.at ?? null;
+    const a = here.every((q) => stateOf(q) === 'done') ? DONE_ALPHA : 1;
     const col = kindColor(s.kind, ink, C);
-    const tip = stepTooltip(s, state);
-    const prio = state === 'current' ? PRIO.currentBadge : PRIO.badge;
-    const text = s.kind === 'start' ? 'S' : String(s.number);
+    const tip = placeTooltip(here, stateOf);
+    const error = here.some((q) => q.error);
+    // the same for every step, so the numbers stay where they are while the robot works through the route
+    const prio = PRIO.badge;
+    const text = badgeText(here);
     const placed = (x: number, y: number, r: number) => {
       hits.push({ x, y, r: r + 2, topic: input.topic, step: s, text: tip });
-      if (s.error) badgeAt('!', x + r + errR + 1, y, errR, C.error, { prio: prio - 1, current: false, alpha: a, textColor: C.error });
+      if (error) badgeAt('!', x + r + errR + 1, y, errR, C.error, { prio: prio - 1, current: false, alpha: a, textColor: C.error });
     };
     // No room for the number: a flagged step still gets its "!" (the amber glow must not be the only cue).
     const dropped = (x: number, y: number) => () => {
-      if (s.error) badgeAt('!', x, y, errR, C.error, { prio: prio - 1, current: false, alpha: a, textColor: C.error });
+      if (error) badgeAt('!', x, y, errR, C.error, { prio: prio - 1, current: false, alpha: a, textColor: C.error });
     };
     if (s.kind === 'drive') {
-      if (!s.anchor) return;
-      const [mx, my] = scr(s.anchor[0], s.anchor[1]);
+      const { x: mx, y: my } = group[0];
       hits.push({ x: mx, y: my, r: 10, topic: input.topic, step: s, text: tip });
       // beside the line (not on the middle arrow): offset to the left of travel
       let nx = 0;
@@ -751,45 +809,49 @@ export function drawRoute(ctx: Ctx, input: RouteDrawInput, o: RouteDrawOptions):
       }
       if (small) {
         // Tiny fields: no numbers on drive legs, but a flagged leg keeps its "!" so the amber glow is not the only cue.
-        if (s.error) badgeAt('!', mx + nx * (errR + 4), my + ny * (errR + 4), errR, C.error, { prio, current: false, alpha: a, textColor: C.error });
-        return;
+        if (error) badgeAt('!', mx + nx * (errR + 4), my + ny * (errR + 4), errR, C.error, { prio, current: false, alpha: a, textColor: C.error });
+        continue;
       }
       badgeAt(text, mx + nx * (badgeR + 5), my + ny * (badgeR + 5), badgeR, col, {
         prio,
-        current: state === 'current',
+        current: !!cur,
         alpha: a,
+        from: { x: mx, y: my, r: 0 },
         placed,
         dropped: dropped(mx + nx * (errR + 4), my + ny * (errR + 4)),
       });
-      return;
+      continue;
     }
-    const base = at ?? (s.anchor ? toCircle(scr(s.anchor[0], s.anchor[1]), 4) : null);
-    if (!base) return;
+    const base = at ?? toCircle([group[0].x, group[0].y], 4);
     hits.push({ x: base.x, y: base.y, r: Math.max(10, base.r + 3), topic: input.topic, step: s, text: tip });
     const off = base.r + badgeR + 2;
     badgeAt(text, base.x + off * 0.72, base.y - off * 0.72, badgeR, col, {
       prio,
-      current: state === 'current',
+      current: !!cur,
       alpha: a,
       from: base,
       placed,
       dropped: dropped(base.x + (base.r + errR + 2) * 0.72, base.y - (base.r + errR + 2) * 0.72),
     });
-  });
+  }
 
-  // ---- 7. labels beside the shapes on chips, only where they fit (the hover tooltip and the route card have them too)
+  // ---- 7. labels right beside the shapes on chips, only where they fit there: a name farther off would look like the
+  // name of something else (the hover tooltip and the route card have them too).  One place says each name once.
   if (o.labels) {
     const font = uiFont(LABEL_MIN_PX, 600);
+    const named: { x: number; y: number; text: string }[] = [];
     steps.forEach((s, i) => {
       if (s.kind === 'drive' && !s.label) return;
       const text = s.kind === 'marker' ? s.label ?? 'Marker' : s.label;
       if (!text) return;
       const at = shapeAt[i] ?? (s.anchor ? toCircle(scr(s.anchor[0], s.anchor[1]), 6) : null);
       if (!at) return;
+      if (named.some((q) => q.text === text && Math.hypot(q.x - at.x, q.y - at.y) <= SAME_PLACE_PX)) return;
+      named.push({ x: at.x, y: at.y, text });
       const t = fitText(ctx, text, 220, font);
       if (!t) return;
       const b = chipBox(ctx, font, t, 4, 1);
-      // right of the shape first, then left, below, above, the corners, and one step further out
+      // right of the shape first, then left, below, above, and the corners
       const ac = aroundCands(at.x, at.y, at.r, b.w, b.h, 4, placer);
       const a0 = ac[0];
       const a1 = ac[1];
@@ -797,10 +859,11 @@ export function drawRoute(ctx: Ctx, input: RouteDrawInput, o: RouteDrawOptions):
       ac[1] = ac[3];
       ac[2] = a1;
       ac[3] = a0;
+      ac.length = 8;
       const state = stateOf(s);
       const edge = withAlpha(kindColor(s.kind, ink, C), 0.6);
       placer.label({
-        prio: state === 'current' ? PRIO.currentLabel : PRIO.label,
+        prio: PRIO.label,
         w: b.w,
         h: b.h,
         text: b.text,
@@ -827,14 +890,15 @@ function toCircle([x, y]: [number, number], r: number): Circle {
 const badgeFont = () => uiFont(LABEL_MIN_PX, 800);
 
 /**
- * A circular badge: opaque panel fill, colored ring, --text number (AA as text: --text on --panel).  A done step's
+ * A circular badge (a pill when `hw`, half its width, is more than r): opaque panel fill, colored ring, --text number (AA as text: --text on --panel).  A done step's
  * badge (alpha < 1) fades its ring and shows its number in --muted, so the number stays readable and nothing under the
  * badge shows through.
  */
-function badge(ctx: Ctx, x: number, y: number, r: number, text: string, ring: string, C: RouteColors, current: boolean, textColor = C.text, alpha = 1) {
+function badge(ctx: Ctx, x: number, y: number, r: number, text: string, ring: string, C: RouteColors, current: boolean, textColor = C.text, alpha = 1, hw = r) {
   const a0 = ctx.globalAlpha;
   ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (hw > r) ctx.roundRect(x - hw, y - r, 2 * hw, 2 * r, r);
+  else ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fillStyle = C.panel;
   ctx.fill();
   ctx.globalAlpha = a0 * alpha;
@@ -958,6 +1022,10 @@ function legendGlyph(ctx: Ctx, k: LegendKind, x: number, y: number, ink: string,
   ctx.restore();
 }
 
+function overlaps(a: BoxRect, b: BoxRect): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
 /**
  * The legend box: one row per kind on the field (and the pose sources), in one or two columns.  Tries the given
  * corners in order and draws at the first where it fits inside the canvas without covering `avoid` boxes.  Draws
@@ -973,8 +1041,9 @@ export function drawLegend(
   h: number,
   avoid: (BoxRect | null)[],
   /** placer: the frame's label layout (the legend picks its least crowded corner and is registered there); view: the
-   *  field, so the legend stays off the tile label bands. */
-  opts: { placer?: Placer; view?: View } = {},
+   *  field, so the legend stays off the tile label bands, and beside the field where there is room; memory: the corner
+   *  of the last frame, kept until another is clearly freer. */
+  opts: { placer?: Placer; view?: View; memory?: { corner: number } } = {},
 ): BoxRect | null {
   const items = LEGEND_ORDER.filter((k) => kinds.has(k));
   if (!items.length) return null;
@@ -1011,16 +1080,21 @@ export function drawLegend(
       ];
   let box: BoxRect | null = null;
   let bestCost = Infinity;
+  let bestCorner = -1;
   corners.forEach(([x, y], i) => {
     const r = { x, y, w: bw, h: bh };
     if (x < 4 || x + bw > w - 4 || y < 4 || y + bh > h - 4) return;
-    if (avoid.some((a) => a && r.x < a.x + a.w && r.x + r.w > a.x && r.y < a.y + a.h && r.y + r.h > a.y)) return;
-    const cost = (opts.placer ? opts.placer.areaCost(r) : 0) + i * 0.5;
+    if (avoid.some((a) => a && overlaps(r, a))) return;
+    // off the field whenever it fits there: on it the legend hides zones and pieces
+    const onField = v ? overlaps(r, fieldRect(v)) : false;
+    const cost = (opts.placer ? opts.placer.areaCost(r) : 0) + i * 0.5 + (onField ? 20 : 0) - (opts.memory?.corner === i ? 2 : 0);
     if (cost < bestCost) {
       bestCost = cost;
       box = r;
+      bestCorner = i;
     }
   });
+  if (opts.memory) opts.memory.corner = bestCorner;
   if (!box) {
     ctx.restore();
     return null;

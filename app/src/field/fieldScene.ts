@@ -117,7 +117,9 @@ export function drawFieldScene(
   if (scene.preset) {
     // Text only where it is readable; shapes always.
     const labels = v.scale >= PRESET_TEXT_SCALE;
-    for (const op of scene.preset.ops) if (labels || op.op !== 'text') drawOp(ctx, v, op, 'pedro', scene.robotW, scene.robotL, colors, placer, 30);
+    // a no-go area on the same thing already says its name ("HIVE"): once is enough
+    const said = scene.keepOuts && S * v.scale >= LABEL_FIELD ? new Set(scene.keepOuts.areas.filter((k) => k.enabled).map((k) => k.name.trim())) : null;
+    for (const op of scene.preset.ops) if (op.op !== 'text' || (labels && !said?.has(op.text))) drawOp(ctx, v, op, 'pedro', scene.robotW, scene.robotL, colors, placer, 30);
   }
 
   // no-go areas under everything the robot sends

@@ -65,7 +65,7 @@ test('draw(): field and preset text go into the placer, and the first flush come
   // the colors are inputs: the frame's palette and the document's token reader
   assert.match(d, /drawOp\(ctx, v, op, 'pedro', rw, rl, \{ P, read: cssVar \}, placer, 30\)/);
   // the text threshold and the shape alpha stay
-  assert.match(d, /fieldPx >= 380 \|\| op\.op !== 'text'/);
+  assert.match(d, /op\.op !== 'text' \|\| \(fieldPx >= 380 && !said\?\.has\(op\.text\)\)/, 'and a name that a no-go area says already is left out');
   assert.match(d, /ctx\.globalAlpha = 0\.85;/);
   assert.equal(count(d, 'placer.flush()'), 2, 'the first flush and the last one (the route flushes inside drawAuto)');
   inOrder(
@@ -141,6 +141,6 @@ test('drawHud(): the notes, legends, and readout register their boxes', () => {
   assert.match(h, /placer\.box\(b, 2\)/);
   assert.match(h, /hud\(drawNotes\(/);
   assert.match(h, /hud\(drawSpeedLegend\(/);
-  assert.match(h, /\{ placer \} : \{ placer, view: m\.view \}/);
+  assert.match(h, /drawLegend\([^;]*\{ placer, view: m\.view \}\)\);/, 'the legend knows the field, so it goes beside it');
   assert.match(h, /drawInfoBox\([^;]*P, \{ placer \}\);/);
 });
