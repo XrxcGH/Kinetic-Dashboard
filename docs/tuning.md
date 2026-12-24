@@ -80,6 +80,7 @@ A field whose type is a plain class (a `PARAMS`-style object, as in a Road Runne
 
 - Values read **every loop** change the robot's behavior at once.
 - Values read **once at INIT** (objects built in `init()`) take effect at the **next INIT**. Stop and INIT again.
+- A **saved** value of an object that your code creates or replaces after the robot starts (`PARAMS = new Params()` in `init()`) is applied when the OpMode starts (**START**), or at once when your code calls `Kinetic.tunables(...)` again after it creates the object. If `init()` already uses the value, make that call, or create the object where you declare it. Kinetic never applies a saved value by itself while an OpMode runs. When the object still does not exist at START, the robot log says that the value was not applied.
 
 ## Keep or undo
 
@@ -88,7 +89,7 @@ Kinetic uses the same three steps everywhere, left to right: **Try (live)**, **K
 | Button | What it does |
 |---|---|
 | **Revert** (per field, the arrow at the end of the row) | Back to the code's value; forgets the saved value. It shows only on a field that is changed or saved. |
-| **Keep on robot** | Saves the changed values on the robot (`/sdcard/FIRST/kinetic/tunables.json`). They are applied at every start until reverted. |
+| **Keep on robot** | Saves the changed values on the robot (`/sdcard/FIRST/kinetic/tunables.json`). They are applied at every start until reverted. When your code creates the object that holds a value later, see [When a change takes effect](#when-a-change-takes-effect). |
 | **Revert all** | Every field back to the code's values. |
 | **Write to code…** | Shows each change as before/after, then writes the new values into the `.java` and `.kt` files of your project folder (Kotlin too: see the note under this table). Only the values change; comments and formatting stay. Build and deploy afterward. In the desktop app only. |
 | **Snapshot…** | Lists every value on the robot that differs from your code, one line each (`<id> = <value>   (code <default>)`), with **Copy** and **Write to code…**. Use it to copy tuned values by hand, for example on a laptop without the project folder or for an OnBot Java team. |

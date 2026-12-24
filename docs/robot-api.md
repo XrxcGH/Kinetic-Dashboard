@@ -420,7 +420,7 @@ These calls add tunables that `Kinetic.tunables(...)` would not find by itself. 
 
 | Call | Adds |
 |---|---|
-| `Kinetic.tunables(MyConstants.class)` | Also a `public static` field whose type is a plain class (a `PARAMS`-style object): its public non-static, non-final fields become the group `Owner.FIELD` (for example `MyDrive.PARAMS.inPerTick`), up to 3 levels deep. Arrays of objects and cycles are skipped. Kinetic reads the object again on every read and write, so an object your code replaces is followed. |
+| `Kinetic.tunables(MyConstants.class)` | Also a `public static` field whose type is a plain class (a `PARAMS`-style object): its public non-static, non-final fields become the group `Owner.FIELD` (for example `MyDrive.PARAMS.inPerTick`), up to 3 levels deep. Arrays of objects and cycles are skipped. Kinetic reads the object again on every read and write, so an object your code replaces is followed. A saved value is applied to an object your code creates or replaces later at the next INIT or START, or when you call this again. |
 | `Kinetic.tunableField(String group, java.lang.reflect.Field field)` | One static field (a private field works too) as `<group>.<field name>`, for a field outside the classes you registered. A plain-class field is walked as a nested group. |
 | `Kinetic.tunableField(String group, Object owner, java.lang.reflect.Field field)` | One field of `owner`. Call it again with a new object under the same group (the next OpMode's subsystem, say) and the tunable moves to the new object, with any saved value applied to it. |
 | `Kinetic.tunablesFromAnnotations()` | Every FTC Dashboard `@Config` class in your app, with no registration of each class. |

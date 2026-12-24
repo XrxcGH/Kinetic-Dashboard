@@ -28,6 +28,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Hardware**: the two switches are now called **Device readings** and **Hub readings**. The loop time chart has a scale, and the device tables line up.
 - **Tunables**: live gains with a step have minus and plus buttons, and a value you cannot change says why in plain words.
 - **Test Day** starts with plain steps.
+- **Device Tester**: a motor stops 1 second after the laptop goes silent, and a check ends on time, even when the Driver Station sets the robot's clock at that moment. Before, a clock set back kept the motor turning.
+- **STOP** and the laptop gamepad no longer wait while the robot saves tuned values, a layout, or the port settings. Kinetic still says "Saved" only when the values are on the robot's disk.
+- **Saved tuned values** now reach an object that your code creates or replaces in `init()`: they are applied at START, never while the OpMode runs. The robot log says so when a saved value has no object yet.
+- **Saved tuned values**: after a power loss at the very end of a save, the robot starts with the newer values and says so in its log. It used the older ones. The same goes for the dashboard layout and the port settings.
+- **Tunables**: a value you changed after saving no longer jumps back to the saved one when the robot code registers more constants.
+- **Show in robot log** finds the right time after the Driver Station has set the robot's clock, and in a recording that you started some time after connecting.
 
 ## 1.9.25
 

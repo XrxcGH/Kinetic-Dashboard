@@ -61,7 +61,7 @@ Review a match over USB, never over the robot Wi-Fi during a match: the FTC rule
 Each device stamps its log with its own clock: the robot log and the match logs carry the robot's time, the Driver Station's logs carry the Driver Station's time, and recordings carry this laptop's time. The stamps have no year and no time zone, so:
 
 - Type **From** and **To** as the log writes its times, in the clock of the device that wrote it.
-- **Show in robot log** on a recording uses the robot's own clock, which the robot sends when Kinetic connects (robot libraries that serve the whole log send it; with an older library the button is hidden). Kinetic reads that time in this laptop's time zone, so the robot and the laptop must use the same time zone. When no line is within a minute of that time, Kinetic says how far the nearest line is: the log may not cover that time, or a clock was off.
+- **Show in robot log** on a recording uses the robot's own clock, which the robot sends when Kinetic connects and again when the Driver Station sets it (robot libraries that serve the whole log send it; with an older library the button is hidden). Kinetic reads that time in this laptop's time zone, so the robot and the laptop must use the same time zone. When no line is within a minute of that time, Kinetic says how far the nearest line is: the log may not cover that time, or a clock was off.
 - Keep the date, time, and time zone right on the Driver Station, the robot, and the laptop, so the times of different logs line up.
 
 ### Search and filters
