@@ -193,7 +193,7 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
       left={left}
       muted={!active || old}
       bar={!stopwatch}
-      label={!stopwatch && known == null ? phase : `${phase}, ${m} minutes ${s} seconds${stopwatch || !active ? '' : ' left'}`}
+      label={!stopwatch && known == null ? phase : `${phase}, ${plural(m, 'minute')} ${plural(s, 'second')}${stopwatch || !active ? '' : ' left'}`}
       width={width}
       height={height}
     />
@@ -245,7 +245,7 @@ function PracticeTimer({ width, height }: WidgetProps<TimerCfg>) {
       text={face?.digits ?? view.clockText}
       left={view.status === 'ready' || face ? 1 : clamp(1 - view.progress, 0, 1)}
       bar
-      label={face?.digits ? `Practice match countdown, ${face.digits}` : `Practice match, ${phase}, ${m} minutes ${s} seconds${ended ? '' : ' left'}`}
+      label={face?.digits ? `Practice match countdown, ${face.digits}` : `Practice match, ${phase}, ${plural(m, 'minute')} ${plural(s, 'second')}${ended ? '' : ' left'}`}
       width={width}
       height={height}
     />

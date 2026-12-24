@@ -2,6 +2,7 @@
 // code sends with Kinetic.drive(...): role wheelPower or wheelVelocity, one topic per meta.wheel in one meta.group),
 // and only when that finds nothing, the hardware monitor's HW/<motor>/<power|velocity> topics matched by motor name.
 // Pure: runtime imports are relative and .ts-suffixed, so node tests can load this file; DriveWidgets.tsx imports it.
+import { listText } from '../../lib/text.ts';
 import { DRIVE_TYPES, roleGroups, roleMetaOf, topicsByRole, type DriveType, type TopicInfo } from '../../../shared/protocol.ts';
 
 type TopicMap = Record<string, TopicInfo>;
@@ -79,6 +80,31 @@ export function hwSides(groups: ReadonlyMap<string, readonly string[]>): { left:
     if (toks.includes('left') !== toks.includes('right')) (toks.includes('left') ? left : right).push(dev);
   }
   return left.length === 1 && right.length === 1 ? { left: left[0], right: right[0] } : null;
+}
+
+/**
+ * The drive motors by configuration name that a card with these four wheels from the hardware monitor leaves out, A-Z:
+ * leftMid and rightMid of a six-motor tank drive.  Only names made of side and drive words count (a leftIntake is no
+ * drive motor), and only when all four `wheels` are HW/ topics that the robot sends.
+ */
+export function extraDriveMotors(wheels: readonly (string | undefined)[], groups: ReadonlyMap<string, readonly string[]>): string[] {
+  const used = new Set(wheels.map((t) => (t?.startsWith(HW) ? t.slice(HW.length, t.lastIndexOf('/')) : '')));
+  if (used.size !== 4 || ![...used].every((dev) => groups.has(dev))) return [];
+  return [...groups]
+    .filter(([dev, props]) => {
+      if (used.has(dev) || (!props.includes('power') && !props.includes('velocity'))) return false;
+      if (wheelOfDevice(dev)) return true;
+      const toks = nameWords(dev);
+      return toks.every((t) => t === 'mid' || SIDE_WORDS.has(t) || THIRD_WORDS.has(t)) && toks.some((t) => t === 'left' || t === 'right' || t === 'strafe');
+    })
+    .map(([dev]) => dev)
+    .sort();
+}
+
+/** What a card says about extraDriveMotors().  `declare`: also how to say what drive it is, in the code or (`setting`) on the card. */
+export function extraMotorsText(extra: readonly string[], declare: boolean, setting = false): string {
+  const some = `${extra.length} more ${extra.length === 1 ? 'drive motor is' : 'drive motors are'} not shown: ${listText([...extra])}.`;
+  return declare ? `${some} ${setting ? "Set Drive type in the card's settings, or call" : 'To set the drive type, call'} Kinetic.drive(...).type(...).` : some;
 }
 
 /** What the robot's drive topics say: four mecanum wheels, a two-sided (tank) drive, or nothing by role. */

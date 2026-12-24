@@ -159,7 +159,7 @@ export default function ImportCadPanel({ ctx }: { ctx: Field3dPanelContext }) {
         return;
       }
       dispatch({ type: 'show' });
-      await ctxRef.current.setRobotModel(out.model);
+      await ctxRef.current.setRobotModel({ ...out.model, imported: true });
       await frames();
       if (jobRef.current !== job) return;
       const robot = ctxRef.current.robot;

@@ -1113,7 +1113,7 @@ export default function TunablesPage() {
         </div>
         <div className="spacer" />
         <span className="tn-count" aria-live="polite">
-          {filtering || selection ? `${visibleCount} of ${totalCount} fields` : plural(totalCount, 'field')}
+          {filtering || selection ? `${visibleCount} of ${plural(totalCount, 'field')}` : plural(totalCount, 'field')}
         </span>
         {isElectron && (
           <button

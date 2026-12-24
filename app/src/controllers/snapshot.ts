@@ -83,6 +83,7 @@ export function summaryFromKey(key: string): SnapshotSummary {
 
 export type RobotPadState =
   | 'notConnected'
+  | 'notResponding'
   | 'noFeature'
   | 'waiting'
   | 'unsupported'
@@ -103,6 +104,10 @@ export interface RobotPadStatusIn {
   decoded: SnapshotSummary;
   /** ms since the monitor was (re)started without any snapshot arriving; 0 once one arrived. */
   waitedMs: number;
+  /** Still connected, but the robot went silent (robot/silence.ts): the snapshot is the last one it sent. */
+  silent?: boolean;
+  /** Connected again, but the snapshot is still one from before. */
+  old?: boolean;
   /** The SDK Gamepad.Type name from the type topic ('' when unknown). */
   type?: string;
   /** PlayStation family shown: the "not assigned" hint adds the PlayStation buttons. */
@@ -149,6 +154,10 @@ export function robotPadStatus(s: RobotPadStatusIn): RobotPadStatus {
       ? { state: 'waiting', chip: 'Robot does not report gamepads', hint: 'No gamepad data yet. If this stays, update the Kinetic library in your project (Code & Deploy, Overview), then build and deploy.', tone: 'warn' }
       : { state: 'waiting', chip: 'Waiting for the robot', tone: 'info' };
   }
+  if (s.silent) {
+    return { state: 'notResponding', chip: 'The robot is not responding', hint: 'The sticks and buttons show the last input it sent.', tone: 'muted' };
+  }
+  if (s.old) return { state: 'waiting', chip: 'Waiting for the robot', tone: 'info' };
   const { flags } = s.decoded;
   if (flags.injected) return { state: 'injected', chip: 'Kinetic virtual gamepad is driving this slot', tone: 'info' };
   if (flags.noOpMode) {

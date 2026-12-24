@@ -392,7 +392,7 @@ function StringList({ config }: WidgetProps<{ topic: string }>) {
   if (!Array.isArray(v)) return <div className="bw-text-long mono">{formatValue(v)}</div>;
   if (v.length === 0) return <WidgetState kind="empty" title="The list is empty" hint={`${config.topic} has no items right now.`} />;
   return (
-    <ol className="bw-list" tabIndex={0} aria-label={`${shortName(config.topic)}, ${v.length} items`}>
+    <ol className="bw-list" tabIndex={0} aria-label={`${shortName(config.topic)}, ${plural(v.length, 'item')}`}>
       {v.map((x, i) => {
         const text = formatValue(x);
         return (

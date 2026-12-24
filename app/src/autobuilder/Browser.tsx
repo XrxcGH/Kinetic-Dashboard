@@ -7,7 +7,7 @@ import { PopupMenu, useMenu, type MenuEntry } from '../components/Menu';
 import { openConflict } from './ConflictDialog';
 import { AbIcon } from './icons';
 import { deleteFile, duplicateFile, exportFile, getFromRobot, importFile, newFile, renameFile, robotOnlyFiles, sendThisCopy, takeRobotCopy } from './io';
-import { groupByFolder, type BrowserItem } from './ioCore';
+import { folderNameError, groupByFolder, type BrowserItem } from './ioCore';
 import { SYNC_TEXT } from './Toolbar';
 import { useAutoBuilder, type DocEntry, type FileKey, type FileKind, type RobotSync } from './store';
 import { IS_MAC } from '../lib/platform';
@@ -53,7 +53,8 @@ async function moveToFolder(kind: FileKind, name: string, current: string | null
 }
 
 async function renameFolder(kind: FileKind, from: string) {
-  const v = await askText({ title: `Rename the folder ${from}`, label: 'Folder name', initial: from, okLabel: 'Rename', validate: (t) => (!t.trim() ? 'Type a name' : t.trim().length > 64 ? 'Use at most 64 characters' : null) });
+  const folders = (Object.values(useAutoBuilder.getState().files) as DocEntry[]).filter((e) => e.kind === kind).map((e) => e.doc.folder);
+  const v = await askText({ title: `Rename the folder ${from}`, label: 'Folder name', initial: from, okLabel: 'Rename', validate: (t) => folderNameError(t, from, folders) });
   if (v === null || v.trim() === from) return;
   const to = v.trim();
   const s = useAutoBuilder.getState();

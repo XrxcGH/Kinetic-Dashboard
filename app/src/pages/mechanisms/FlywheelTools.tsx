@@ -21,6 +21,7 @@ import type { TunableField } from '@shared/protocol';
 import { notify } from '../../components/toast';
 import { Icon } from '../../components/icons';
 import { canvasAuditOn } from '../../lib/canvasAudit';
+import { plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { useWriteToCode, type CodeChange } from '../../tuning/writeCode';
 import {
@@ -580,7 +581,7 @@ function DipCalibrationCard({ cal, unitsLabel }: { cal: DipCalibration; unitsLab
       </h4>
       <p className="mx-note">
         <span>
-          {`Kinetic design values, not sourced: the threshold is about half the median dip (${fmt(cal.medianDipPct)}% from ${cal.dipsUsed} of ${cal.fed} feeds), the time between shots is about 0.7 × the time between feeds (${fmt(cal.feedIntervalS)} s), and shots are ignored while it spins up for 1.5 × the time to the band, ending before the first feed. Check them against your own counter.`}
+          {`Kinetic design values, not sourced: the threshold is about half the median dip (${fmt(cal.medianDipPct)}% from ${cal.dipsUsed} of ${plural(cal.fed, 'feed')}), the time between shots is about 0.7 × the time between feeds (${fmt(cal.feedIntervalS)} s), and shots are ignored while it spins up for 1.5 × the time to the band, ending before the first feed. Check them against your own counter.`}
         </span>
       </p>
       <dl className="mx-facts" data-ft-dipcal-values>
@@ -726,7 +727,7 @@ function ToggleResult({ run, units }: { run: CardRun; units: string }) {
       {steps.length > 1 && (
         <ul className="mx-verdicts" data-ft-toggle>
           <Verdict level="info">{`Up to the faster speed: ${secs(t.upS)} on average. Down to the slower speed: ${secs(t.downS)} on average.`}</Verdict>
-          {t.missed > 0 && <Verdict level="warn">{`${t.missed} of ${steps.length - 1} switches did not reach the target: raise kP, or hold longer at each speed.`}</Verdict>}
+          {t.missed > 0 && <Verdict level="warn">{`${t.missed} of ${steps.length === 2 ? '1 switch' : `${steps.length - 1} switches`} did not reach the target: raise kP, or hold longer at each speed.`}</Verdict>}
         </ul>
       )}
       <MovesTable run={run} units={units} caption="Each switch" />

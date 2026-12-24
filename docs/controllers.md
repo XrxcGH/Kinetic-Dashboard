@@ -61,6 +61,7 @@ Kinetic remembers your choice on this laptop. Before you choose, it shows **Robo
 | **Kinetic virtual gamepad is driving this slot** | A Kinetic laptop gamepad (the Drive Station page, in another window or on another laptop) is sending to this slot. Turn it off there to test the real controller. |
 | **Connecting to the robot** | Kinetic is trying to reach the robot and keeps trying until it answers; the gamepads show as soon as it does. Press **Disconnect** to stop, or switch to **This laptop**. |
 | **Not connected to a robot** | Press **Connect** in the connection bar (or choose **Robot > Connect**), or switch to **This laptop**. |
+| **The robot is not responding** | The page shows the last input the robot sent, in gray, and how old it is. Kinetic keeps trying to reach the robot. |
 | **Waiting for the robot** | The page has asked the robot for its gamepads; the first values usually arrive within a second or two. |
 | **Robot does not report gamepads** | Update the Kinetic library in your TeamCode (**Update Kinetic in this project** in **Settings > About**), or wait for the robot. |
 | **Gamepad data not supported** | The app and the robot library are different versions. Update the one that is older. |

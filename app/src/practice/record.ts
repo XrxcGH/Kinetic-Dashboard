@@ -351,7 +351,7 @@ export function practiceSummaryText(rec: PracticeMatch): string {
   const c = rpCounts(r);
   const lines = [
     `Practice match ${rec.id} (${modeWords(rec)}, ${cap(rec.alliance)} alliance${rec.aborted ? ', stopped early' : ''})`,
-    `Total ${r.total} points: AUTO ${r.auto}, TELEOP ${r.teleop}, fouls credited to us ${r.foulsReceived}. Fouls we gave away: ${r.foulsCommitted}.`,
+    `Total ${plural(r.total, 'point')}: AUTO ${r.auto}, TELEOP ${r.teleop}, fouls credited to us ${r.foulsReceived}. Fouls we gave away: ${r.foulsCommitted}.`,
     `Ranking points: ${r.rankingScore} (met: ${rpMetWords(r)}; ${c.missed} not met${c.open ? `, ${c.open} not decided` : ''}).`,
     packWords(rec.pack) + '.',
   ];
@@ -454,8 +454,8 @@ export function practiceMarkdown(rec: PracticeMatch, pack: SeasonPack | null = n
   const rules = [...new Set(foulLines.map((l) => /\(([^()]+)\)\s*$/.exec(l.change)?.[1]).filter((x): x is string => !!x))];
   const penalties = r.penalized.filter((p) => p.pieces > 0);
   out.push('## Fouls', '');
-  out.push(`- We committed: ${fc.minor ?? 0} MINOR, ${fc.major ?? 0} MAJOR (${r.foulsCommitted} points to the opponent).`);
-  out.push(`- Credited to us: ${fr.minor ?? 0} MINOR, ${fr.major ?? 0} MAJOR (${r.foulsReceived} points).`);
+  out.push(`- We committed: ${fc.minor ?? 0} MINOR, ${fc.major ?? 0} MAJOR (${plural(r.foulsCommitted, 'point')} to the opponent).`);
+  out.push(`- Credited to us: ${fr.minor ?? 0} MINOR, ${fr.major ?? 0} MAJOR (${plural(r.foulsReceived, 'point')}).`);
   if (rules.length) out.push(`- Rules: ${listWords(rules)}.`);
   for (const p of penalties) {
     out.push(`- ${achievementLabel(pack, p.achievement, r)}: ${p.pieces} launched outside the launch areas (${p.rule}, ${p.foul.toUpperCase()}${p.scored ? ', scored but penalized' : ', not scored'}).`);
@@ -597,8 +597,8 @@ export function sessionMarkdown(pack: SeasonPack | null, list: readonly Practice
   }
   if (s.best && s.worst) {
     out.push('## Best and worst', '');
-    out.push(`- Best: ${s.best.result.total} points (${practiceTime(s.best.startedAt)}, ${s.best.id})`);
-    out.push(`- Worst: ${s.worst.result.total} points (${practiceTime(s.worst.startedAt)}, ${s.worst.id})`);
+    out.push(`- Best: ${plural(s.best.result.total, 'point')} (${practiceTime(s.best.startedAt)}, ${s.best.id})`);
+    out.push(`- Worst: ${plural(s.worst.result.total, 'point')} (${practiceTime(s.worst.startedAt)}, ${s.worst.id})`);
     out.push('');
   }
   if (s.rpRates.length) {
