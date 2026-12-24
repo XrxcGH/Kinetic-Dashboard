@@ -5,7 +5,7 @@
 import type { ThemeName } from '../lib/theme';
 import { readableInk } from './fieldInk';
 import { chipBox, drawChipText, fitText, LABEL_MIN_PX } from './fieldText';
-import { cornerAnchor, frameHeadingToPedro, fromFrame, toScreen, type Frame, type View } from './fieldView';
+import { cornerAnchor, LEGEND_SIDE_INSET, frameHeadingToPedro, fromFrame, toScreen, type Frame, type View } from './fieldView';
 import { aroundCands, aroundInto, putCand, ringCands } from './labelCands';
 import { Placer, type BoxRect, type Circle } from './placer';
 import { auditText } from '../lib/canvasAudit';
@@ -1002,7 +1002,7 @@ export function drawLegend(
   const v = opts.view;
   const corners: [number, number][] = v
     ? (['tl', 'bl', 'tr', 'br'] as const).map((k): [number, number] => {
-        const [ax, ay] = cornerAnchor(v, w, h, k, 8);
+        const [ax, ay] = cornerAnchor(v, w, h, k, 8, LEGEND_SIDE_INSET);
         return [k[1] === 'l' ? ax : ax - bw, k[0] === 't' ? ay : ay - bh];
       })
     : [

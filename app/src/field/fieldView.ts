@@ -85,6 +85,9 @@ export function cornerAnchor(v: View, w: number, h: number, corner: 'tl' | 'tr' 
   return [x, y];
 }
 
+/** `sideInset` for a legend: with its 7 px of padding, its text stays two em from the tile labels beside the field. */
+export const LEGEND_SIDE_INSET = 10;
+
 /** Field point (pedro inches) -> screen px. */
 export function toScreen(v: View, x: number, y: number): [number, number] {
   const u0 = x - v.S / 2;
