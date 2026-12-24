@@ -170,8 +170,8 @@ function SelectionTools(p: { count: number; onDuplicate(): void; onCopy(): void;
 /**
  * The tools at the right end of the tab strip: the selected cards' actions (while a selection exists), Auto tabs, Lock,
  * the save state, and the side-panel toggle.  They give way by the strip's fit level (TabBar, TITLEBAR-SPEC section
- * 4.3) instead of clipping: 1 makes Lock icon-only, 2 makes the save state and the selection's actions icons, and 3
- * drops the Auto tabs label (the switch and the pause mark stay).  While Auto tabs is paused (a tab picked by hand
+ * 4.3) instead of clipping: 1 makes Lock icon-only, 2 makes the save state and the selection's actions icons ("Not saved"
+ * keeps its words at every level), and 3 drops the Auto tabs label (the switch and the pause mark stay).  While Auto tabs is paused (a tab picked by hand
  * during an OpMode) a Resume button beside it, at every level, turns it back on at once.
  */
 function DashTools(p: {
@@ -179,6 +179,7 @@ function DashTools(p: {
   locked: boolean;
   dirty: boolean;
   saveFailed: boolean;
+  notKept: boolean;
   autoSwitch: boolean;
   autoPaused: boolean;
   autoTitle: string;
@@ -189,10 +190,10 @@ function DashTools(p: {
 }) {
   const level = useDashToolsLevel();
   const lockIconOnly = level >= 1;
-  const saveIconOnly = level >= 2;
+  const notSaved = p.dirty && p.saveFailed;
+  const saveIconOnly = level >= 2 && !notSaved;
   const autoLabel = level < 3;
   const saveText = saveStateText(p.dirty, p.saveFailed);
-  const notSaved = p.dirty && p.saveFailed;
   const autoRef = useRef<HTMLSpanElement>(null);
   const resume = () => {
     p.onResumeAuto();
@@ -249,7 +250,7 @@ function DashTools(p: {
       <span
         className={`dash-save${notSaved ? ' failed' : ''}`}
         aria-hidden
-        title={notSaved ? 'Kinetic could not write your changes to disk. It keeps them on this laptop and tries again.' : p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
+        title={notSaved ? `Kinetic could not save your changes. ${p.notKept ? 'It tries again, but closing it before that works loses them.' : 'It keeps them on this laptop and tries again.'}` : p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
       >
         {notSaved ? <DashIcon name="warning" size={13} /> : p.dirty ? <span className="spinner" /> : <DashIcon name="check" size={13} />}
         {!saveIconOnly && <span className="dash-save-text">{saveText}</span>}
@@ -278,6 +279,7 @@ export default function DashboardPage() {
   const pausedKey = useLayout((s) => s.autoSwitchPausedKey);
   const dirty = useLayout((s) => s.dirty);
   const saveFailed = useLayout((s) => s.saveFailed);
+  const notKept = useLayout((s) => s.notKept);
   const canUndo = useLayout((s) => s.undoStack.length > 0);
   const canRedo = useLayout((s) => s.redoStack.length > 0);
   const hasClipboard = useLayout((s) => !!s.clipboard?.length);
@@ -633,6 +635,7 @@ export default function DashboardPage() {
                 locked={locked}
                 dirty={dirty}
                 saveFailed={saveFailed}
+                notKept={notKept}
                 autoSwitch={autoSwitch}
                 autoPaused={autoPaused}
                 autoTitle={autoTitle}

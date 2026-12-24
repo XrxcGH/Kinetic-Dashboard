@@ -230,7 +230,8 @@ interface EditorProps {
 
 function NumberEditor({ field, disabled, compact, unitHint, commit }: EditorProps) {
   const isInt = INT_TYPES.has(field.type);
-  const value = typeof field.value === 'number' ? field.value : Number(field.value);
+  // null: the object that holds the field is not there now, so there is no number to show (Number(null) is 0).
+  const value = typeof field.value === 'number' ? field.value : field.value == null ? NaN : Number(field.value);
   const title = tunableTitle(field);
   const declaredUnits = unitsOf(field);
   const units = declaredUnits || unitHint;
@@ -249,7 +250,7 @@ function NumberEditor({ field, disabled, compact, unitHint, commit }: EditorProp
     void commit(next);
   };
   const stepText = numText(isInt ? Math.max(1, Math.round(step)) : step);
-  const slider = compact ? null : sliderRange(field);
+  const slider = compact || field.value == null ? null : sliderRange(field);
   // The step buttons stop at a declared bound (one-sided ranges and the compact editor included).
   const bounds = tunableRange(field);
   const atMin = bounds.min !== undefined && Number.isFinite(value) && value <= bounds.min;
@@ -267,7 +268,8 @@ function NumberEditor({ field, disabled, compact, unitHint, commit }: EditorProp
         −
       </button>
       <DraftInput
-        value={value}
+        value={field.value == null ? null : value}
+        placeholder="No value"
         parse={parse}
         onCommit={commit}
         disabled={disabled}

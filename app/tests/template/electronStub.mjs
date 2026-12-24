@@ -2,6 +2,7 @@
 // build (isPackaged false) whose app folder is globalThis.__templateAppDir, and no windows to broadcast to.
 import os from 'node:os';
 
+export const session = {};
 export const app = {
   isPackaged: false,
   getVersion: () => '0.0.0-test',

@@ -12,6 +12,7 @@ let cleanup;
 let root;
 let versions;
 let updated;
+let installed = '';
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true });
 
 before(async () => {
@@ -28,12 +29,16 @@ before(async () => {
     'app.getSettings': () => ({}),
     'update.status': () => ({ supported: true, currentVersion: '1.9.17', state: { kind: 'idle' }, whatsNew: updated }),
     'update.libraryVersions': () => versions,
+    'project.installKinetic': () => ({ ok: true, code: 0, stdout: installed, stderr: '' }),
   };
   dom.window.kineticNative = { invoke: async (ch) => answers[ch]?.() ?? null, on: () => () => {} };
   const b = await bundle('library-notice', [
     "export { UpdatePrompt } from './src/shell/update/UpdatePrompt.tsx';",
     "export { useUpdate } from './src/shell/update/updateStore.ts';",
     "export { ToastHost } from './src/components/toast.tsx';",
+    "export { DialogHost } from './src/components/Modal.tsx';",
+    "export { updateLibraryInProject } from './src/shell/update/libraryCheck.ts';",
+    "export { leftoversText } from './electron/lib/libLeftovers.ts';",
     "export { GamepadPanel } from './src/pages/driver/gamepad/GamepadPanel.tsx';",
     "export { useRobot } from './src/robot/store.ts';",
     "export { setAppSetting } from './src/lib/appSettings.ts';",
@@ -154,4 +159,22 @@ test('the laptop gamepad panel says it too, only while such a robot is connected
   await connect(hello('1.9.14'));
   assert.equal(notes(), 0);
   await drop();
+});
+
+test('after a library update, a message that names files stays until it is closed; one without files goes by itself', async (t) => {
+  await start({ page: M.DialogHost });
+  const gone = [];
+  const real = window.setTimeout;
+  t.after(() => { window.setTimeout = real; });
+  window.setTimeout = (fn, ms, ...a) => (ms >= 1500 ? (gone.push(ms), 0) : real(fn, ms, ...a));
+  for (const [text, timers] of [[`Copied 3 files\n${M.leftoversText(['TeamHelper.java'])}`, 0], ['Copied 3 files', 1]]) {
+    installed = text;
+    gone.length = 0;
+    const done = M.updateLibraryInProject('C:\\robot');
+    await wait();
+    [...document.querySelectorAll('.modal button')].find((b) => b.textContent === 'Update Kinetic').click();
+    assert.equal(await done, true);
+    await wait();
+    assert.equal(gone.length, timers, text);
+  }
 });

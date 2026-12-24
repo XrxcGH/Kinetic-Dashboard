@@ -18,10 +18,12 @@ import { CompetitionCard } from './CompetitionCard';
 import { ConnectOverRows } from './ConnectOver';
 import { usbLinkTip } from '../../robot/link';
 import { ServerPortCard } from './ServerPortCard';
-import { SimulatorButton } from '../../components/SimulatorButton';
+import { SimulatorButton, SimulatorConnect } from '../../components/SimulatorButton';
+import { useSimulatorApart } from '../../robot/simulator';
 import { notify } from '../../components/toast';
 import { isElectron } from '../../lib/ipc';
-import { parseDecimal } from '../../lib/num';
+import { numberProblem, parseDecimal } from '../../lib/num';
+import { NumberBox, refuseNumber } from '../../components/NumberBox';
 
 export function NetworkTab() {
   return (
@@ -173,6 +175,7 @@ function ConnectionCard() {
   const [h, setH] = useState(host);
   const [p, setP] = useState(shownPort);
   const [customMode, setCustomMode] = useState(false);
+  const simApart = useSimulatorApart();
   const hostRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     setH(host);
@@ -253,11 +256,14 @@ function ConnectionCard() {
         <Row
           label="Simulator"
           hint={
-            isElectron
-              ? 'A demo robot on this laptop, to try Kinetic without a robot. It needs Java. Stopping it brings your robot address back.'
-              : 'A demo robot on this laptop, to try Kinetic without a robot. Starting it needs the Kinetic desktop app.'
+            simApart
+              ? 'The simulator is running, but Kinetic is not connected to it.'
+              : isElectron
+                ? 'A demo robot on this laptop, to try Kinetic without a robot. It needs Java. Stopping it brings your robot address back.'
+                : 'A demo robot on this laptop, to try Kinetic without a robot. Starting it needs the Kinetic desktop app.'
           }
         >
+          <SimulatorConnect className="primary" />
           <SimulatorButton />
         </Row>
         <Row label="Robot address" hint="An IP address or a host name. Over USB, Kinetic reaches the robot through the cable instead." htmlFor="set-host">
@@ -387,7 +393,8 @@ function AmpsField({ id, value, range, onCommit }: { id: string; value: number; 
   useEffect(() => setText(String(value)), [value]);
   const commit = () => {
     const n = parseDecimal(text);
-    if (!text.trim() || !Number.isFinite(n)) {
+    if (!Number.isFinite(n)) {
+      if (text.trim()) refuseNumber(numberProblem(text));
       setText(String(value));
       return;
     }
@@ -397,12 +404,13 @@ function AmpsField({ id, value, range, onCommit }: { id: string; value: number; 
   };
   return (
     <span className="settings-unit-wrap">
-      <input
+      <NumberBox
         id={id}
         className="input mono settings-period-input"
-        inputMode="decimal"
-        value={text}
-        onChange={(e) => setText(e.target.value.replace(/[^\d.,]/g, ''))}
+        min={range.min}
+        max={range.max}
+        text={text}
+        onText={setText}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
@@ -420,8 +428,9 @@ function PeriodField({ id, value, onChange, presets, min = 10, max = 2000 }: { i
   const [text, setText] = useState(String(value));
   useEffect(() => setText(String(value)), [value]);
   const commit = () => {
-    const n = Math.round(Number(text));
-    if (!text.trim() || !Number.isFinite(n)) {
+    const n = Math.round(parseDecimal(text));
+    if (!Number.isFinite(n)) {
+      if (text.trim()) refuseNumber(numberProblem(text));
       setText(String(value));
       return;
     }
@@ -434,12 +443,13 @@ function PeriodField({ id, value, onChange, presets, min = 10, max = 2000 }: { i
     <div className="settings-period">
       <div className="settings-period-top">
         <span className="settings-unit-wrap">
-          <input
+          <NumberBox
             id={id}
             className="input mono settings-period-input"
-            inputMode="numeric"
-            value={text}
-            onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ''))}
+            min={min}
+            max={max}
+            text={text}
+            onText={setText}
             onBlur={commit}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur();

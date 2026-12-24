@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { NO_JAVA_TEXT, SIM_STOPPED_TEXT, isPortBusyLine, isReadyLine, simArgs, simJavas, startFailedText } from '../electron/lib/simulator.ts';
+import { NO_JAVA_TEXT, SIM_STOPPED_TEXT, isPortBusyLine, isReadyLine, simCommand, simJavas, startFailedText } from '../electron/lib/simulator.ts';
 import { createSimulator } from '../electron/lib/simulatorRunner.ts';
 
 const APP = path.join(import.meta.dirname, '..');
@@ -38,8 +38,8 @@ function setup(over = {}) {
     storage: () => 'C:\\data\\simulator',
     ports: [5810, 5812],
     portInUse: async () => false,
-    spawn: (java, args, cwd) => {
-      spawned.push({ java, args, cwd });
+    spawn: (java, args, cwd, env) => {
+      spawned.push({ java, args, cwd, env });
       const c = new FakeChild();
       children.push(c);
       return c;
@@ -61,20 +61,38 @@ test('Java: every version the jar runs on, in the order given', () => {
 });
 
 test('arguments: this laptop only, ends with Kinetic, one port, and files from the app and its data folder', () => {
-  const a = simArgs({ resources: '/res', storage: '/data', port: 5812 });
+  const run = simCommand({ resources: '/res', storage: '/data', port: 5812 });
+  const a = run.args;
   const after = (flag) => a[a.indexOf(flag) + 1];
   assert.ok(a.includes('--local-only') && a.includes('--exit-with-parent'));
   assert.equal(after('--port'), '5812');
   assert.equal(after('--fallback-port'), '5812');
-  assert.equal(after('--storage'), '/data');
-  assert.equal(after('-jar'), path.join('/res', 'kinetic-sim.jar'));
+  assert.equal(run.cwd, '/res');
+  assert.deepEqual(run.env, { KINETIC_SIM_STORAGE: '/data' });
+  for (const flag of ['-jar', '--examples', '--motor-catalog', '--season']) assert.equal(path.basename(after(flag)), after(flag), `${flag}: named from the working folder`);
   // Every option exists in the simulator, and it prints the lines the runner looks for.
   const simFile = (name) => fs.readFileSync(path.join(APP, '../robot/sim/src/com/kinetic/sim', name), 'utf8');
   const options = simFile('SimOptions.java');
   for (const flag of a.filter((x) => x.startsWith('--'))) assert.ok(options.includes(`"${flag}"`), flag);
+  assert.ok(options.includes('"KINETIC_SIM_STORAGE"'));
   const java = simFile('KineticSim.java');
   assert.ok(java.includes('"Kinetic simulator running: '));
   assert.ok(java.includes('"Cannot start the simulator: "'));
+});
+
+test('folders outside the code page of the laptop: none is on the command line, which java.exe cannot read them from', async () => {
+  for (const user of ['李明', 'Jürgen', "Mary Ann O'Neil"]) {
+    const resources = `C:\\Users\\${user}\\AppData\\Local\\Programs\\Kinetic\\resources\\simulator`;
+    const storage = `C:\\Users\\${user}\\AppData\\Roaming\\Kinetic\\simulator`;
+    const t = setup({ resources, storage: () => storage });
+    const p = t.sim.start();
+    (await child(t)).say(READY);
+    await p;
+    const [run] = t.spawned;
+    assert.ok(!run.args.some((a) => a.includes(user) || /[^\x20-\x7e]/.test(a)), run.args.join(' '));
+    assert.equal(run.cwd, resources);
+    assert.equal(run.env.KINETIC_SIM_STORAGE, storage);
+  }
 });
 
 test('output lines', () => {
@@ -96,7 +114,7 @@ test('start: ready, one at a time, then stop without an error', async () => {
   assert.equal((await t.sim.start()).state, 'running');
   assert.equal(t.spawned.length, 1);
   assert.equal(t.spawned[0].java, 'C:\\jdk-17\\bin\\java.exe');
-  assert.equal(t.spawned[0].cwd, 'C:\\data\\simulator');
+  assert.equal(t.spawned[0].env.KINETIC_SIM_STORAGE, 'C:\\data\\simulator');
   assert.deepEqual(await t.sim.stop(), { state: 'off', port: null, error: null });
   assert.deepEqual(t.states, ['starting', 'running', 'off']);
 });
@@ -140,6 +158,14 @@ test('a broken Java: the next one is tried, and with none left the first reason 
   const s = await p;
   assert.equal(s.error.kind, 'failed');
   assert.match(s.error.text, /could not find libjava/);
+});
+
+test('a Java in a folder it cannot read: the message names the folder and what to do', async () => {
+  const t = setup({ javas: () => [jdk(17, 'C:\\Users\\李明\\jdk-17')] });
+  const p = t.sim.start();
+  (await child(t)).say('Error: could not find java.dll\nError: Could not find Java SE Runtime Environment.\n');
+  t.children[0].emit('exit', 1);
+  assert.match((await p).error.text, /^Java cannot run from C:\\Users\\李明\\jdk-17, .*Install Java 17 in Program Files/);
 });
 
 test('a port taken between the check and the start is not a broken Java', async () => {

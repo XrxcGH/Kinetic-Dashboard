@@ -18,8 +18,8 @@ Both tools can run at the same time. [Running alongside other tools](integration
 
 1. Commit your code in Git, so you can return to it.
 2. In Kinetic, open **Code & Deploy**, choose your project folder, and click **Install Kinetic into this project**.
-3. Click **Build & Deploy**. [The quick way](robot-setup.md#the-quick-way) explains what it adds.
-4. Join the robot's Wi-Fi and press **Connect**.
+3. While the laptop has internet, build once on the **Build** tab. [The quick way](robot-setup.md#the-quick-way) explains what Kinetic added.
+4. Join the robot's Wi-Fi, or plug the Control Hub in with a USB cable. On the **Deploy** tab, click **Install last build**, then press **Connect** at the top.
 5. Open **Drive Station**, choose an OpMode, and press **INIT**, then **START**.
 6. Open the **Dashboard**, press **T** for the **Topics** tab, and drag a `Telemetry/` value onto the grid.
 7. Open **Robot Web Apps**. FTC Dashboard or Panels still opens there, and the **Running alongside** card lists what Kinetic found.

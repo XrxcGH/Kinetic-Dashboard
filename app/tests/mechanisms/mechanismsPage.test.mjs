@@ -169,7 +169,7 @@ test('Devices number fields put back text they cannot use (gearing stays above 0
 test('1.9.13: the project bar offers no Save while there is nothing to save, and says where mechanisms go', () => {
   const page = read('pages/MechanismsPage.tsx');
   assert.match(page, /const nothing = none && !dirty && !hasAny;/);
-  assert.match(page, /disabled=\{!!busy \|\| nothing \|\| \(!dirty && !none\)\}/);
+  assert.match(page, /disabled=\{nothing \|\| \(!dirty && !none\)\}/);
   assert.match(page, /title=\{nothing \? 'Nothing to save yet: add a mechanism first'/);
   assert.match(page, /Mechanisms are saved in kinetic\.project\.json with your autos\./);
   assert.match(page, /onClick=\{\(\) => navigate\('autobuilder'\)\}/);

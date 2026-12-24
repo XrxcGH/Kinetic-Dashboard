@@ -41,6 +41,10 @@
   min-width: min(100%, 230px);
   gap: var(--space-2);
 }
+.ab-tb-actions .btn[aria-disabled='true'] {
+  opacity: 0.5;
+  pointer-events: none;
+}
 .ab-tb-actions {
   gap: var(--space-2);
 }
@@ -1225,6 +1229,10 @@
 .ab-sendcheck-list {
   margin: var(--space-1) 0 0;
   padding-left: var(--space-5);
+}
+.ab-sendcheck-more {
+  margin: var(--space-1) 0 0 var(--space-3);
+  color: var(--text);
 }
 .ab-conflict-loading {
   color: var(--muted);

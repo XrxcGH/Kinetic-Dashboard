@@ -242,7 +242,7 @@ export function tickAutoStop(now: number = performance.now()): void {
     sent = run;
     if (owed?.lost) {
       owed.lost = false;
-      notify(`Reconnected while ${st.name} was still running: STOP sent.`, 'info');
+      notify(`${st.name} was running after the reconnect: STOP sent.`, 'info');
     } else if (!mine) notify(`Autonomous reached ${secondsWords(autoS)}: STOP sent.`, 'info');
     // sendStop never throws, and it says so itself when STOP failed.
     void sendStop({ name: st.name!, ts: st.ts }).then(() => {

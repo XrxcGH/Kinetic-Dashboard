@@ -58,7 +58,7 @@ export async function updateLibraryInProject(projectDir: string): Promise<boolea
   });
   if (!ok) return false;
   const r = await native.project.installKinetic(projectDir);
-  if (r.ok) notify(`${r.stdout}\nBuild and deploy to put it on the robot.`, 'ok', { title: 'Kinetic updated in the project' });
+  if (r.ok) notify(`${r.stdout}\nBuild and deploy to put it on the robot.`, 'ok', { title: 'Kinetic updated in the project', keep: /not part of this version/.test(r.stdout) });
   else notify(`${r.stderr}\n${r.stdout}`.trim(), 'err', { title: 'Update failed' });
   return r.ok;
 }

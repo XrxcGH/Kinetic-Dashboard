@@ -21,6 +21,11 @@ before(async () => {
     `export { readouts } from './src/widgets/basic/ReadoutsWidget.tsx';`,
     `export { WidgetSettingsModal } from './src/dashboard/WidgetSettingsModal.tsx';`,
     `export { useLayout } from './src/dashboard/layoutStore.ts';`,
+    `export { allWidgets } from './src/dashboard/registry.ts';`,
+    `export { useReducer } from 'react';`,
+    `export { useTypedValue } from './src/components/NumberBox.tsx';`,
+    `export { ToastHost } from './src/components/toast.tsx';`,
+    `export { NetworkTab } from './src/pages/settings/NetworkTab.tsx';`,
   ]);
   globalThis.MutationObserver = D.win.MutationObserver;
   M = D.M;
@@ -95,11 +100,74 @@ test('card settings: a comma works, and what the box refuses is gone when it los
   const el = ui.host.querySelector('input');
   await type(el, '2,5');
   assert.equal(got.at(-1), 2.5);
+  await blur(el);
   got.length = 0;
   await type(el, 'abc');
   await blur(el);
   assert.deepEqual(got, []);
   assert.equal(el.value, '7');
+  await ui.unmount();
+});
+
+test('card settings: an unclear number typed key by key leaves no prefix behind, and the text is not rewritten', async () => {
+  let value = 7;
+  let rerender;
+  const Box = () => ((rerender = M.useReducer((n) => n + 1, 0)[1]), box());
+  const box = () => M.createElement(M.FormNumberInput, { value, onChange: (v) => { value = v; rerender(); } });
+  const ui = await D.mount(M.createElement(Box));
+  const el = ui.host.querySelector('input');
+  for (const text of ['2,800', '1,000', '1,000,000', '-12,500', '12x']) {
+    await type(el, text);
+    assert.equal(el.value, text, 'the text stays as typed');
+    assert.equal(value, 7, text);
+    await blur(el);
+    assert.equal(el.value, '7');
+  }
+  await type(el, '2,80');
+  assert.equal(value, 2.8, 'a clear number counts while it is typed');
+  assert.equal(el.value, '2,80');
+  await type(el, '');
+  assert.equal(value, undefined);
+  await type(el, '1,000');
+  assert.equal(value, 7);
+  await ui.unmount();
+});
+
+test('outside a form with Save, a message says why the number did not change', async () => {
+  const ui = await D.mount(M.createElement('div', null, M.createElement(M.NumberInput, { value: 7, onChange() {} }), M.createElement(M.ToastHost)));
+  await type(ui.host.querySelector('input'), '1,000');
+  await blur(ui.host.querySelector('input'));
+  assert.match(ui.host.textContent, /"1,000" is not clear\. Type it with no thousands separator\. The old value stays\./);
+  await ui.unmount();
+});
+
+test('a box that stores while typing goes back to the value before the typing, once', async () => {
+  const got = [];
+  let t;
+  const Probe = () => ((t = M.useTypedValue(7, (v) => got.push(v))), null);
+  const ui = await D.mount(M.createElement(Probe));
+  t.refuse();
+  assert.deepEqual(got, [], 'nothing was typed');
+  t.store(1);
+  t.refuse();
+  t.refuse();
+  assert.deepEqual(got, [1, 7]);
+  t.end();
+  t.refuse();
+  assert.deepEqual(got, [1, 7]);
+  await ui.unmount();
+});
+
+test('Settings > Network: a period of 50,5 is about 50 ms, never 505, and 1,000 changes nothing', async () => {
+  const ui = await D.mount(M.createElement(M.NetworkTab));
+  const el = ui.host.querySelector('.settings-period .settings-period-input');
+  const before = el.value;
+  await type(el, '1,000');
+  await blur(el);
+  assert.equal(el.value, before);
+  await type(el, '50,5');
+  await key(el, 'Enter');
+  assert.equal(el.value, '51');
   await ui.unmount();
 });
 
@@ -159,9 +227,42 @@ test('Widget settings: Enter in a size box saves the size just typed', async () 
   const el = D.win.document.querySelector('[aria-label="Width in cells"]');
   await type(el, '1,000');
   assert.equal(el.getAttribute('aria-invalid'), 'true');
+  await key(el, 'Enter');
+  assert.equal(closed, 0, 'an unclear number keeps the dialog open');
+  assert.equal(M.useLayout.getState().layout.tabs[0].widgets[0].w, 4);
+  assert.match(D.win.document.querySelector('.modal [role="alert"]').textContent, /"1,000" is not clear/);
   await type(el, '12');
   await key(el, 'Enter');
   assert.equal(M.useLayout.getState().layout.tabs[0].widgets[0].w, 12);
   assert.equal(closed, 1);
+  await ui.unmount();
+});
+
+test('Widget settings: Save with the mouse stores what is typed, and waits for an unclear number', async () => {
+  const max = { type: 'test-max', name: 'Test', category: 'Basic', component: () => null, defaultConfig: () => ({}), defaultSize: { w: 4, h: 4 }, settings: (p) => M.createElement('div', null, M.createElement(M.FormNumberInput, { ariaLabel: 'Live', value: p.config.live, onChange: (live) => p.setConfig({ live }) }), M.createElement(M.NumberInput, { ariaLabel: 'Left', value: p.config.left, onChange: (left) => p.setConfig({ left }) })) };
+  M.allWidgets.push(max);
+  const widget = { id: 'w2', type: 'test-max', title: 'Card', x: 0, y: 0, w: 4, h: 4, config: { live: 7, left: 7 } };
+  await M.act(async () => M.useLayout.setState({ name: 'T', layout: { version: 1, tabs: [{ id: 't1', name: 'Tab', mode: 'none', widgets: [widget] }] }, loaded: true, activeTabId: 't1', locked: false }));
+  let closed = 0;
+  const ui = await D.mount(M.createElement(M.WidgetSettingsModal, { tabId: 't1', widgetId: 'w2', onClose: () => closed++ }));
+  const doc = D.win.document;
+  const saveBtn = [...doc.querySelectorAll('.modal button')].find((b) => b.textContent === 'Save');
+  const save = async () => {
+    await M.act(async () => saveBtn.focus()); // what a press does first: the box is left
+    await M.act(async () => saveBtn.click());
+  };
+  for (const label of ['Live', 'Left']) {
+    const el = doc.querySelector(`[aria-label="${label}"]`);
+    await type(el, '2,800');
+    await save();
+    assert.equal(closed, 0, label);
+    assert.equal(el.value, '2,800');
+    assert.equal(doc.activeElement === el, true, 'the box to correct has the focus');
+    assert.match(doc.querySelector('.modal [role="alert"]').textContent, /"2,800" is not clear/);
+    await type(el, '2800');
+  }
+  await save();
+  assert.equal(closed, 1);
+  assert.deepEqual(M.useLayout.getState().layout.tabs[0].widgets[0].config, { live: 2800, left: 2800 });
   await ui.unmount();
 });

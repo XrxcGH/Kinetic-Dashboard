@@ -335,7 +335,7 @@ function ConfirmDialog({ req }: { req: ConfirmReq }) {
       }
     >
       {req.message && (
-        <div id={descId} style={{ color: 'var(--text-2)' }}>
+        <div id={descId} style={{ color: 'var(--text-2)', overflowWrap: 'anywhere' }}>
           {req.message}
         </div>
       )}
@@ -378,7 +378,7 @@ function ChoiceDialog({ req }: { req: ChoiceReq }) {
       }
     >
       {req.message && (
-        <div id={descId} style={{ color: 'var(--text-2)' }}>
+        <div id={descId} style={{ color: 'var(--text-2)', overflowWrap: 'anywhere' }}>
           {req.message}
         </div>
       )}

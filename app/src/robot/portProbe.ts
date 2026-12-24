@@ -85,7 +85,8 @@ export function addressProblem(text: string): string | null {
   const typed = (text ?? '').trim();
   if (!typed) return null;
   const { host, port } = parseAddress(typed, NaN);
-  if (!validHost(host)) return `"${typed}" is not a robot address. Type an IP address, such as 192.168.43.1, or a host name, such as localhost.`;
+  // "http//192.168.43.1": a web address with a slip, not a computer called http.
+  if (!validHost(host) || /^(https?|wss?)$/i.test(host)) return `"${typed}" is not a robot address. Type an IP address, such as 192.168.43.1, or a host name, such as localhost.`;
   return Number.isNaN(port) ? 'The port must be a number from 1 to 65535.' : null;
 }
 

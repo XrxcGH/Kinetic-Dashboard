@@ -1,8 +1,17 @@
 // Start or stop the simulator that ships with the app (robot/simulator.ts).  Nothing in the browser version, which
 // cannot start programs.
 import { isElectron } from '../lib/ipc';
-import { startSimulator, stopSimulator, useSimulator } from '../robot/simulator';
+import { connectToSimulator, startSimulator, stopSimulator, useSimulator, useSimulatorApart } from '../robot/simulator';
 import { Icon } from './icons';
+
+/** Goes back to a simulator that runs while Kinetic is not connected to it.  Nothing otherwise. */
+export function SimulatorConnect({ className = '' }: { className?: string }) {
+  return useSimulatorApart() ? (
+    <button type="button" className={`btn ${className}`} onClick={connectToSimulator} title="The simulator is running, but Kinetic is not connected to it">
+      <Icon name="wifi" size={14} /> Connect to the simulator
+    </button>
+  ) : null;
+}
 
 export function SimulatorButton({ className = '', label = 'Start the simulator' }: { className?: string; label?: string }) {
   const state = useSimulator((s) => s.state);

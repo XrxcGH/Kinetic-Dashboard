@@ -30,11 +30,12 @@ function savedKeys(): string[] | null {
   }
 }
 
-export const useFirstRun = create<{ state: FirstRunState }>(() => {
+/** `finished`: the last step was reached, so 'done' is saved, and the card goes at the next chance (dashboard/firstRunDone.ts). */
+export const useFirstRun = create<{ state: FirstRunState; finished: boolean }>(() => {
   const saved = readLS(FIRST_RUN_KEY);
   const state = firstRunAtStart(saved, savedKeys());
   if (state !== saved) writeLS(FIRST_RUN_KEY, state);
-  return { state };
+  return { state, finished: false };
 });
 
 /** true while the card shows, so other first-run hints can wait.  Desktop app only. */
@@ -44,7 +45,13 @@ export function useFirstRunCard(): boolean {
 
 export function setFirstRun(state: FirstRunState) {
   writeLS(FIRST_RUN_KEY, state);
-  useFirstRun.setState({ state });
+  useFirstRun.setState({ state, finished: false });
+}
+
+/** The last step was reached: no card at the next start. */
+export function finishFirstRun() {
+  writeLS(FIRST_RUN_KEY, 'done');
+  useFirstRun.setState({ finished: true });
 }
 
 // ------------------------------------------------------------------------------------------------ steps

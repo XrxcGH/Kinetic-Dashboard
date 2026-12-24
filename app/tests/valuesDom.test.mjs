@@ -56,6 +56,19 @@ const CASES = [
   ['LIST', 'double[]', [30, 1], [45, 2], '35', [35, 2]],
   ['GRID', 'double[][]', [[30, 1], [5, 6]], [[45, 1], [5, 7]], '35', [[35, 1], [5, 7]]],
 ];
+test('a number whose object is not there shows No value, not 0, and leaving the box sends nothing', async () => {
+  await M.act(async () => { sock = D.connect(); });
+  await robot('kP', 'double', null);
+  ui = await D.mount(M.createElement(Box, { id: 'Demo.kP' }));
+  const box = $$('input')[0];
+  assert.equal(box.value, '');
+  assert.equal(box.placeholder, 'No value');
+  await focus(box);
+  await blur(box);
+  assert.deepEqual(tunes(), []);
+  await robot('kP', 'double', 2);
+  assert.equal(box.value, '2');
+});
 for (const [name, kind, old, newer, typed, sent] of CASES) {
   test(`${kind}: only an edited box is sent after another laptop changed the value`, async () => {
     await M.act(async () => { sock = D.connect(); });

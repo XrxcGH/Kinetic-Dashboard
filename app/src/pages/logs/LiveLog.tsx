@@ -129,7 +129,7 @@ export function LiveLog() {
     const lines = filtered.map((m) => `${timeText(m)}\t${m.level.toUpperCase()}\t${m.src}\t${m.msg.replace(/\n/g, ' | ')}`);
     try {
       const path = await saveTextFile(`kinetic-log-${fileStamp()}.txt`, lines.join('\n') + '\n', [{ name: 'Text', extensions: ['txt', 'log'] }]);
-      if (path) notify(`Exported ${lines.length.toLocaleString()} messages${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
+      if (path) notify(`Exported ${lines.length.toLocaleString()} ${lines.length === 1 ? 'message' : 'messages'}${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
     } catch (e) {
       notifyError('Could not export the log', e);
     }

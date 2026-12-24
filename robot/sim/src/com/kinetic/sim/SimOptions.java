@@ -27,12 +27,19 @@ final class SimOptions {
     static final String TAG_LAYOUT_USAGE = "Usage: KineticSim --sim-camera --tag-layout FILE (a tag layout JSON file,"
             + " such as app/src/field/tagLayouts/decode.json)";
 
+    /**
+     * The storage folder when --storage is not given. The Kinetic app sets it instead of the option: on Windows, Java
+     * reads the command line in the laptop's code page, which cannot hold every folder name, but the environment as
+     * Unicode.
+     */
+    static final String STORAGE_ENV = "KINETIC_SIM_STORAGE";
+
     int port = KineticCore.DEFAULT_PORT;
     private int fallbackPort = KineticCore.FALLBACK_PORT;
     private boolean portBusy, localOnly;
     private List<String> coexist = new ArrayList<String>();
     File source;
-    File storage = new File("kinetic-sim-data");
+    File storage = defaultStorage(System.getenv(STORAGE_ENV));
     private File examples;
     private boolean demoGamepad;
     private String profile = PROFILE_DEMO;
@@ -53,6 +60,10 @@ final class SimOptions {
     private final Map<String, String> seasonParams = new LinkedHashMap<String, String>();
 
     private SimOptions() {
+    }
+
+    static File defaultStorage(String env) {
+        return new File(env == null || env.trim().isEmpty() ? "kinetic-sim-data" : env);
     }
 
     /** The options in {@code args}, or null after --help. A wrong value ends the program with exit code 2. */
@@ -151,6 +162,8 @@ final class SimOptions {
                 + KineticCore.FALLBACK_PORT + ")");
         usage("--port-busy", "hold --port with a stand-in server that answers 404, so the simulator"
                 + " starts on the fallback port");
+        usage("--storage DIR", "the folder for tunables, autos, layouts, and logs (default: the environment variable "
+                + STORAGE_ENV + ", else kinetic-sim-data)");
         usage("--local-only", "listen on 127.0.0.1 only, so no other computer can connect");
         usage("--exit-with-parent", "stop when standard input closes (for a program that runs the simulator)");
         usage("--coexist IDS", "report these tool ids (comma-separated, for example"

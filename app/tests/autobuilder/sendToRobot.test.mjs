@@ -260,3 +260,74 @@ test('an answer with no body (204) counts as done, not as an unreachable robot',
   assert.equal((await io.robotDelete('paths/A.kpath')).deleted, true);
   assert.equal((await io.robotWrite('paths/A.kpath', '{}')).hash, autoFileHash('{}'));
 });
+
+// ---- the marks of the robot's copies
+
+const mark = (key = 'auto:Two cycle') => st().files[key].robotSync;
+/** Another laptop replaces the auto on the robot. */
+const replaceAuto = () => (files[AUTO] = serializeAuto({ ...newAuto('Two cycle'), command: { type: 'sequential', children: [{ type: 'wait', seconds: 7 }] } }));
+const link = async (patch) => {
+  useRobot.setState(patch);
+  await new Promise((r) => setTimeout(r, 0));
+};
+
+test('the send check updates the marks from the list it read, also after Cancel', async () => {
+  assert.equal(await io.sendActiveToRobot(), true);
+  assert.equal(mark(), 'same');
+  replaceAuto();
+  ui.answers = [null];
+  assert.equal(await io.sendActiveToRobot(), false);
+  assert.equal(mark(), 'differs');
+  assert.equal(st().projectRobotSync, 'same');
+});
+
+test('the end of a connection, a new one, and an unreadable robot leave no mark', async () => {
+  for (const patch of [{ status: 'reconnecting' }, { connectedSince: 5 }, { source: 'replay' }, { host: '10.0.0.9' }]) {
+    await link({ status: 'connected', source: 'live', host: '10.0.0.1', connectedSince: 1 });
+    await io.refreshRobot({ quiet: true });
+    assert.notEqual(mark(), 'unknown');
+    await link(patch);
+    assert.equal(mark(), 'unknown', JSON.stringify(patch));
+    assert.equal(st().projectRobotSync, 'unknown');
+    assert.equal(st().robotFiles, null);
+  }
+  await link({ status: 'connected', source: 'live', host: '10.0.0.1', connectedSince: 1 });
+  await io.refreshRobot({ quiet: true });
+  fail = () => true;
+  await io.refreshRobot({ quiet: true });
+  assert.equal(mark(), 'unknown');
+});
+
+test('a list that arrives after the connection changed marks nothing', async () => {
+  await link({ status: 'connected', source: 'live', connectedSince: 1 });
+  const late = io.refreshRobot({ quiet: true });
+  useRobot.setState({ connectedSince: 2 });
+  await late;
+  assert.equal(mark(), 'unknown');
+});
+
+test('autos but no project file on the robot: the send asks, and Cancel writes nothing', async () => {
+  files = { 'autos/Finder.kauto': finder };
+  flip('rotate180');
+  ui.answers = [null];
+  assert.equal(await io.sendActiveToRobot(), false);
+  assert.equal(asked()[0].review.newProject, true);
+  assert.deepEqual(asked()[0].review.affected.map((a) => a.name), ['Finder']);
+  assert.deepEqual(writes, []);
+  ui.answers = ['send'];
+  assert.equal(await io.sendActiveToRobot(), true);
+  assert.equal(writes.at(-1), PROJECT);
+});
+
+test('the robot’s own files without a project file: the first save of one asks, once', async () => {
+  files = { 'autos/Finder.kauto': finder };
+  st().reset();
+  assert.equal(await io.openLocation({ kind: 'robot' }, { skipConfirm: true }), true);
+  flip('rotate180');
+  ui.answers = ['send'];
+  assert.equal(await io.saveAll(), true);
+  assert.equal(asked().length, 1);
+  flip('none');
+  assert.equal(await io.saveAll(), true);
+  assert.equal(asked().length, 1);
+});

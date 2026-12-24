@@ -19,6 +19,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Icon, type IconName } from '../../components/icons';
 import { Modal } from '../../components/Modal';
+import { useTypedValue } from '../../components/NumberBox';
 import { saveTextFile } from '../../lib/files';
 import { palette, useStyleVersion } from '../../lib/canvas';
 import { readableInk } from '../../field/fieldInk';
@@ -623,16 +624,23 @@ function NumberField(p: {
   useEffect(() => {
     if (!focused.current) setText(fmt(p.value));
   }, [p.value]);
+  // Each good number is saved while it is typed; the old one comes back when the text turns bad ("1,000" after "1").
+  const typed = useTypedValue(p.value, p.onCommit);
+  const refuse = (why: string) => {
+    typed.refuse();
+    setProblem(why);
+  };
   const commit = (v: number) => {
     const m = poiNumberProblem(p.field, v);
-    if (m) return setProblem(m);
-    const r = p.onCommit(v);
-    setProblem(r.ok ? '' : r.problems[0]?.message ?? '');
+    if (m) return refuse(m);
+    const r = typed.store(v);
+    if (r.ok) setProblem('');
+    else refuse(r.problems[0]?.message ?? '');
   };
   const onText = (v: string) => {
     setText(v);
     const n = parsePoiNumber(v, p.field);
-    if ('error' in n) return setProblem(n.error);
+    if ('error' in n) return refuse(n.error);
     commit(n.value);
   };
   const onKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
@@ -671,6 +679,7 @@ function NumberField(p: {
           focused.current = false;
           setText(fmt(p.value));
           setProblem('');
+          typed.end();
         }}
         onChange={(e) => onText(e.currentTarget.value)}
         onKeyDown={onKey}

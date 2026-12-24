@@ -4,7 +4,7 @@ import type { KAuto, KCommandNode, KPath, KProject, RobotAutoFile } from '@share
 import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
 import { listText } from '../lib/text.ts';
 import { autoPathNames } from './ioCore.ts';
-import { ALLIANCE_FLIP_LABELS, canonicalAuto, canonicalPath, canonicalProject, parseAutoText, parsePathText, parseProjectText, parseRelPath, relPathFor, round3, sameButCapitals } from './model.ts';
+import { ALLIANCE_FLIP_LABELS, canonicalAuto, canonicalPath, canonicalProject, defaultProject, parseAutoText, parsePathText, parseProjectText, parseRelPath, relPathFor, round3, sameButCapitals } from './model.ts';
 
 export interface SendFile {
   rel: string;
@@ -22,6 +22,8 @@ export interface SendReview {
   affectedByPaths: string[];
   /** What changes in the robot's project file, one line each. */
   projectChanges: string[];
+  /** The robot has no project file: its autos run with the defaults, and `projectChanges` compares with those. */
+  newProject: boolean;
   /** Files being sent whose robot copy is different and was never open here. */
   unseen: string[];
   /** The robot can keep its project file: nothing being sent needs a setting that is different there. */
@@ -78,7 +80,8 @@ const MAX_NAMES = 4;
 export function capped(items: string[], max = MAX_NAMES): string {
   return listText(items.length > max + 1 ? [...items.slice(0, max), `${items.length - max} more`] : items);
 }
-const quoted = (names: string[]) => capped(names.map((n) => `“${n}”`));
+/** Every name: the user agrees to these changes, so none is left out. */
+const quoted = (names: string[]) => listText(names.map((n) => `“${n}”`));
 
 interface ProjectChange {
   text: string;
@@ -163,6 +166,16 @@ function pathfindWaypoints(n: KCommandNode): string[] {
 /** Mechanisms a path aims with. */
 const aimMechanisms = (p: KPath): string[] => p.pointTowardsZones.map((z) => z.mechanism).filter((m): m is string => !!m);
 
+/** The project file is new to a robot whose other autos run with the defaults (KineticProject.defaults) until now. */
+export function addsProject(sending: Pick<SendFile, 'rel'>[], robotRels: string[]): boolean {
+  if (robotRels.includes(AUTO_PROJECT_FILE)) return false;
+  const sent = new Set(sending.map((f) => f.rel));
+  return sent.has(AUTO_PROJECT_FILE) && robotRels.some((rel) => {
+    const at = parseRelPath(rel);
+    return !!at && at !== 'project' && at.kind === 'auto' && !sent.has(rel);
+  });
+}
+
 /**
  * What sending `sending` would change on the robot, or null when there is nothing to ask: the robot has no other copy of
  * these files, or only copies `seen` here, and no other auto on the robot would change.  `robotRels` = the robot's file
@@ -180,14 +193,16 @@ export function reviewSend(opts: {
 }): SendReview | null {
   const { name, sending, robotRels, robotTexts, seen } = opts;
   const changed = sending.filter((f) => own(robotTexts, f.rel) !== undefined && !sameMeaning(f.rel, f.text, robotTexts[f.rel]));
-  if (!changed.length) return null;
+  const newProject = addsProject(sending, robotRels);
+  if (!changed.length && !newProject) return null;
   const unseen = changed.filter((f) => !seen(f.rel, robotTexts[f.rel]));
-  // Once someone else changed a file, replacing it is no longer only the user's own edit: then every auto counts.
-  const isOpen = unseen.length ? undefined : opts.isOpen;
+  // Once someone else changed a file, replacing it is no longer only the user's own edit: then every auto counts.  So
+  // does a first project file, which holds more than the user's own edits.
+  const isOpen = unseen.length || newProject ? undefined : opts.isOpen;
 
-  const mineFile = changed.find((f) => f.rel === AUTO_PROJECT_FILE);
+  const mineFile = (newProject ? sending : changed).find((f) => f.rel === AUTO_PROJECT_FILE);
   const mine = parseProject(mineFile?.text);
-  const theirs = mineFile ? parseProject(robotTexts[AUTO_PROJECT_FILE]) : null;
+  const theirs = newProject ? defaultProject() : mineFile ? parseProject(robotTexts[AUTO_PROJECT_FILE]) : null;
   const unreadable = !!mineFile && (!mine || !theirs);
   const diff = mine && theirs ? projectDiff(theirs, mine) : [];
   const all = unreadable || diff.some((d) => d.drives);
@@ -243,13 +258,14 @@ export function reviewSend(opts: {
       for (const m of path ? aimMechanisms(path) : []) if (aimChanged(m)) needs.push(`mechanism “${m}”`);
     }
   }
-  const canKeep = !!mineFile && sending.length > 1;
+  const canKeep = !!mineFile && !newProject && sending.length > 1;
   const canKeepProject = canKeep && !unreadable && !needs.length;
   return {
     affected,
     every: affected.length > 0 && affected.length === others,
     notOpen: !!isOpen,
     affectedByPaths,
+    newProject,
     projectChanges: unreadable ? ['The robot’s copy cannot be read, so Kinetic cannot tell what changes'] : diff.map((d) => d.text),
     unseen: unseen.filter((f) => f.rel !== AUTO_PROJECT_FILE).map((f) => {
       const at = parseRelPath(f.rel);
@@ -260,7 +276,7 @@ export function reviewSend(opts: {
       ? null
       : unreadable
         ? 'The robot’s project file cannot be kept, because it cannot be read.'
-        : `The robot’s project file cannot be kept, because “${name}” needs your ${capped([...new Set(needs)], 3)}.`,
+        : `The robot’s project file cannot be kept, because “${name}” needs your ${listText([...new Set(needs)])}.`,
   };
 }
 

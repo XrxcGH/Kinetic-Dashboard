@@ -23,6 +23,8 @@ import {
   openProjectFolder,
   openRobot,
   projectRootInfo,
+  refreshRobot,
+  robotLinkKey,
   saveAll,
   startDraftKeeper,
   startUnsaved,
@@ -127,6 +129,15 @@ function useRestoreLocation() {
     const last = lastLocation();
     if (last?.kind === 'project' && isElectron) void openLocation(last, { skipConfirm: true });
   }, []);
+}
+
+/** The marks of the robot's copies: compared once when the page opens and after each new connection. */
+function useRobotMarks() {
+  const link = useRobot((r) => robotLinkKey(r));
+  useEffect(() => {
+    const s = useAutoBuilder.getState();
+    if (link && s.location.kind !== 'robot' && Object.keys(s.files).length) void refreshRobot({ quiet: true });
+  }, [link]);
 }
 
 function useNarrow(): boolean {
@@ -347,6 +358,7 @@ export function AutoBuilderPage() {
 
   useShortcuts(pageRef);
   useRestoreLocation();
+  useRobotMarks();
   useEffect(() => startDraftKeeper(), []);
 
   // Path-only tools make no sense on an auto.

@@ -19,7 +19,7 @@
     }
   ],
   "pointTowardsZones": [],
-  "globalConstraints": { "maxVelIn": 40, "maxAccIn": 40, "maxDecIn": null, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false },
+  "globalConstraints": { "maxVelIn": 30, "maxAccIn": 40, "maxDecIn": null, "maxAngVelDeg": 270, "maxAngAccDeg": 540, "maxCentripetalIn": null, "unlimited": false },
   "useDefaultConstraints": true,
   "idealStartingState": { "velocityIn": 0, "rotationDeg": -90 },
   "goalEndState": { "velocityIn": 0, "rotationDeg": 180 },

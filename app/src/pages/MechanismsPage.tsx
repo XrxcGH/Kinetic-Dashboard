@@ -333,9 +333,13 @@ function ProjectBar() {
         </button>
         <button
           type="button"
-          className="btn primary small"
-          onClick={() => void saveProject()}
-          disabled={!!busy || nothing || (!dirty && !none)}
+          className={`btn primary small${busy ? ' busy' : ''}`}
+          onClick={() => {
+            if (!busy) void saveProject();
+          }}
+          disabled={nothing || (!dirty && !none)}
+          // Not `disabled` while busy: the question it can ask gives the focus back to it.
+          aria-disabled={!!busy || undefined}
           title={nothing ? 'Nothing to save yet: add a mechanism first' : 'Write kinetic.project.json (the mechanisms and the rest of the Auto Builder project settings)'}
           data-mech-save
         >
@@ -556,6 +560,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
   const competition = useRobot((s) => robotRequestsBlocked(s));
   const replay = useRobot((s) => s.source === 'replay') || isReplaying();
   const power = useBatteryStatus();
+  const simulator = useRobot((s) => !!s.hello?.robot?.sim);
   const op = useTuningOpMode();
   const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
@@ -584,7 +589,9 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
               : op.other
                 ? `${op.other} is running. Stop it, then INIT ${MECHANISM_TUNING_OPMODE}.`
                 : connected && !op.listed
-                  ? `The robot code does not list ${MECHANISM_TUNING_OPMODE}. Update the Kinetic library.`
+                  ? simulator
+                    ? 'This simulator cannot run mechanism tests. See Mechanisms in Help.'
+                    : `The robot code does not list ${MECHANISM_TUNING_OPMODE}. Update the Kinetic library.`
                   : connected
                     ? `${MECHANISM_TUNING_OPMODE} is not in INIT.`
                     : `Tests need ${MECHANISM_TUNING_OPMODE} in INIT.`}

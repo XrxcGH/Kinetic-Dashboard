@@ -64,7 +64,7 @@ before(async () => {
           b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({
             contents:
               `export const app = { getPath: () => ${JSON.stringify(tmp)}, getVersion: () => '0.0.0', isPackaged: false, getAppPath: () => ${JSON.stringify(tmp)} };` +
-              ' export const BrowserWindow = { getAllWindows: () => [] }; export const shell = {}; export const dialog = {}; export const ipcMain = { handle() {} };' +
+              ' export const BrowserWindow = { getAllWindows: () => [] }; export const shell = {}; export const dialog = {}; export const session = {}; export const ipcMain = { handle() {} };' +
               ' export const utilityProcess = {}; export const safeStorage = {}; export const nativeTheme = {}; export const screen = {}; export default {};',
             loader: 'js',
           }));
