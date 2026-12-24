@@ -26,8 +26,8 @@ final class DriveTeamFollowTests {
      * directly and stops the follower. A missing class or member, or a missing follower, ends the test on its first loop
      * with the bridge's one sentence (never a throw). Columns {@code leg, ex, ey, eh, cross}: the offset from the leg's
      * planned end (start frame: forward in, left in, heading deg) and the cross-track offset from its path (in, left
-     * positive). Every Road Runner and Pedro member used is listed on {@link FollowerBridge.TeamPaths}; none is yet tested
-     * on a robot.
+     * positive). Every Pedro and Road Runner member used is listed on {@link PedroPaths} and {@link RoadRunnerPaths};
+     * none is yet tested on a robot.
      *
      * <p>In a solo run the power limit (the output cap, or 0.5 for Confirm Hold) is held
      * on the follower through its {@code setMaxPower(double)} and {@code getMaxPowerScaling()} (restored at the end); a

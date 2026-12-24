@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.kinetic.tuning;
 
-import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -9,6 +8,11 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Collections;
 import java.util.Map;
+
+import static com.kinetic.tuning.FollowerReflection.describe;
+import static com.kinetic.tuning.FollowerReflection.doubleField;
+import static com.kinetic.tuning.FollowerReflection.fail;
+import static com.kinetic.tuning.FollowerReflection.publicField;
 
 /**
  * Reflective access to the team's follower or drive: builds it through the team's own factory,
@@ -38,88 +42,7 @@ public final class FollowerBridge {
      * sentence into {@code error[0]} when {@code error} is given.
      */
     public static Object create(String factory, Object hardwareMap, String[] error) {
-        try {
-            if (factory == null || factory.trim().length() == 0) return fail(error, "No factory was named.");
-            String f = factory.trim();
-            if (f.startsWith("new ")) return construct(f.substring(4).trim(), hardwareMap, error);
-            int hash = f.indexOf('#');
-            if (hash <= 0 || hash == f.length() - 1) {
-                return fail(error, "The factory \"" + f + "\" must look like pkg.Class#method or new pkg.Class.");
-            }
-            String clsName = f.substring(0, hash);
-            String name = f.substring(hash + 1);
-            Class<?> cls = TargetAccess.classNamed(clsName);
-            if (cls == null) return fail(error, "The class " + clsName + " was not found on the robot.");
-            Method best = null;
-            for (Method m : cls.getMethods()) {
-                if (!m.getName().equals(name) || !Modifier.isStatic(m.getModifiers())) continue;
-                Class<?>[] p = m.getParameterTypes();
-                if (p.length == 1 && accepts(p[0], hardwareMap)) {
-                    best = m;
-                    break;
-                }
-                if (p.length == 0 && best == null) best = m;
-            }
-            if (best == null) {
-                return fail(error, cls.getSimpleName() + " has no public static " + name + "(HardwareMap) or " + name
-                        + "().");
-            }
-            Object made = best.getParameterTypes().length == 1 ? best.invoke(null, hardwareMap) : best.invoke(null);
-            if (made == null) return fail(error, clsName + "." + name + " returned null.");
-            return made;
-        } catch (Throwable e) {
-            return fail(error, "Building " + factory + " failed: " + describe(e));
-        }
-    }
-
-    private static Object construct(String clsName, Object hardwareMap, String[] error) throws Exception {
-        Class<?> cls = TargetAccess.classNamed(clsName);
-        if (cls == null) return fail(error, "The class " + clsName + " was not found on the robot.");
-        Constructor<?> one = null, two = null;
-        for (Constructor<?> c : cls.getConstructors()) {
-            Class<?>[] p = c.getParameterTypes();
-            if (p.length == 1 && accepts(p[0], hardwareMap)) one = c;
-            if (p.length == 2 && accepts(p[0], hardwareMap)) two = c;
-        }
-        if (one != null) return one.newInstance(hardwareMap);
-        if (two != null) {
-            Object pose = zeroPose(two.getParameterTypes()[1]);
-            if (pose == null) {
-                return fail(error, "Could not build a start pose of type " + two.getParameterTypes()[1].getSimpleName()
-                        + " for " + cls.getSimpleName() + ".");
-            }
-            return two.newInstance(hardwareMap, pose);
-        }
-        return fail(error, cls.getSimpleName() + " has no public constructor taking the HardwareMap (and a pose).");
-    }
-
-    /** A pose at (0, 0, 0): a no-argument constructor, else one taking only numbers, all zero. */
-    static Object zeroPose(Class<?> type) {
-        try {
-            Constructor<?> numbers = null;
-            for (Constructor<?> c : type.getConstructors()) {
-                Class<?>[] p = c.getParameterTypes();
-                if (p.length == 0) return c.newInstance();
-                boolean allNumbers = p.length > 0;
-                for (Class<?> k : p) if (k != double.class && k != float.class && k != int.class) allNumbers = false;
-                if (allNumbers && (numbers == null || p.length > numbers.getParameterTypes().length)) numbers = c;
-            }
-            if (numbers == null) return null;
-            Class<?>[] p = numbers.getParameterTypes();
-            Object[] zeros = new Object[p.length];
-            for (int i = 0; i < p.length; i++) {
-                zeros[i] = p[i] == double.class ? (Object) 0.0 : p[i] == float.class ? (Object) 0f : (Object) 0;
-            }
-            return numbers.newInstance(zeros);
-        } catch (Throwable e) {
-            return null;
-        }
-    }
-
-    /** True when a parameter of type {@code p} can take {@code hardwareMap} (a null map fits any object type). */
-    private static boolean accepts(Class<?> p, Object hardwareMap) {
-        if (p.isPrimitive()) return false;
-        return hardwareMap == null || p.isInstance(hardwareMap);
+        return FollowerFactory.create(factory, hardwareMap, error);
     }
 
     /**
@@ -435,30 +358,7 @@ public final class FollowerBridge {
      * The team's follower or drive along prebuilt {@link Leg}s. {@link #bind} finds every
      * member once and builds every path at the start of a test; {@link #startLeg} hands one to the follower;
      * {@link #step} runs one follower loop with no allocation; {@link #stop} ends following. Never throws.
-     *
-     * <p><b>Pedro Pathing 3</b> (member names checked against the 3.0.1 jar with javap; not yet tested on a robot):
-     * {@code Follower.update()}, {@code isBusy()}, {@code pose()} (its return type is the pose class, read through
-     * {@code x()}, {@code y()}, {@code heading()} or public fields), {@code follow(Path)}, {@code hold(Pose)}, and
-     * {@code stop()}; the path class's {@code constant(double)}, {@code linear(double, double)}, {@code tangent()},
-     * {@code reverseTangent()}, and {@code heading(Interpolator)}; the interpolator's static {@code tangent},
-     * {@code constant(double)}, and {@code piecewise()} with {@code until(double, Interpolator)}; and a static factory
-     * class with {@code line(Pose, Pose)} and {@code curve(Pose...)}: {@code names.pathsClass}, else a class named
-     * {@code Paths} beside the path class, else {@code <parent package>.api.Paths}. Paths are built in the follower's
-     * frame from its pose at the start.
-     *
-     * <p><b>Pedro Pathing 2.x</b> (not yet tested on a robot; the names {@code DriveLoopTests} uses):
-     * {@code update()}, {@code isBusy()}, {@code getPose()}, {@code followPath(Path)} (a path built from one curve),
-     * {@code holdPoint(Pose)} or {@code holdPoint(Pose, boolean)}, {@code breakFollowing()}, the curve classes beside
-     * the curve type ({@code BezierCurve}, {@code BezierLine}; or {@code names.curveClass}, {@code names.lineClass}),
-     * and the path's {@code setConstantHeadingInterpolation(double)}, {@code setLinearHeadingInterpolation(double,
-     * double)}, {@code setTangentHeadingInterpolation()}, and {@code reverseHeadingInterpolation()}.
-     *
-     * <p><b>Road Runner 1.0</b> (the quickstart's names; no jar was checked; not yet tested on a robot): the drive's
-     * {@code actionBuilder(Pose2d)}, the builder's {@code lineToX(double)}, {@code splineTo(Vector2d, double)}, and
-     * {@code build()}, and the action's {@code run(TelemetryPacket)} (false when done). The drive's pose is put back
-     * to (0, 0, 0) first (its public {@code pose} field, or {@code localizer.setPose(Pose2d)}), so the paths are built
-     * from there. A Road Runner action runs once, so a leg used before is built again when it starts (at most once per
-     * leg start, never per loop); each leg start also gets a fresh telemetry packet.
+     * {@link PedroPaths} and {@link RoadRunnerPaths} list every member used.
      */
     public static final class TeamPaths {
         public static final int BUSY = 0, DONE = 1, FAILED = 2;
@@ -510,9 +410,9 @@ public final class FollowerBridge {
             TeamPaths p = new TeamPaths(library, follower, legs);
             try {
                 String problem;
-                if (PEDRO3.equals(library)) problem = p.bindPedro3(n);
-                else if (PEDRO2.equals(library)) problem = p.bindPedro2(n);
-                else if (RR1.equals(library)) problem = p.bindRoadRunner();
+                if (PEDRO3.equals(library)) problem = PedroPaths.bindPedro3(p, n);
+                else if (PEDRO2.equals(library)) problem = PedroPaths.bindPedro2(p, n);
+                else if (RR1.equals(library)) problem = RoadRunnerPaths.bindRoadRunner(p);
                 else problem = "\"" + library + "\" is not a follower Kinetic can run: use pedro3, pedro2, or rr1.";
                 if (problem != null) return (TeamPaths) fail(error, problem);
                 return p;
@@ -521,335 +421,6 @@ public final class FollowerBridge {
                         + describe(e));
             } catch (Throwable e) {
                 return (TeamPaths) fail(error, "Building the paths for " + p.followerName + " failed: " + describe(e));
-            }
-        }
-
-        // ---------------------------------------------------------------- Pedro Pathing 3
-
-        private String bindPedro3(Map<String, Object> names) throws Exception {
-            Class<?> fc = follower.getClass();
-            update = instance(fc, "update", 0);
-            isBusy = instance(fc, "isBusy", 0);
-            stop = instance(fc, "stop", 0);
-            Method pose = instance(fc, "pose", 0);
-            String missing = missing(fc, new String[]{"update", "isBusy", "stop", "pose"}, update, isBusy, stop, pose);
-            if (missing != null) return missing;
-            Class<?> poseCls = pose.getReturnType();
-            poseCtor = DriveLoopTests.TeamFollow.numbersCtor(poseCls, 3);
-            if (poseCtor == null) return poseCls.getSimpleName() + " has no public constructor taking x, y, and heading.";
-            if (needsPaths()) {
-                follow = objectArg(fc, "follow");
-                if (follow == null) return followerName + " has no public follow(Path).";
-            }
-            if (needsHold()) {
-                hold = DriveLoopTests.TeamFollow.oneArg(fc, "hold", poseCls);
-                if (hold == null) return followerName + " has no public hold(" + poseCls.getSimpleName() + ").";
-            }
-            if (!readPose(pose.invoke(follower, NO_ARGS), origin)) {
-                return followerName + ".pose() gave no finite pose: check its localizer.";
-            }
-            Method line = null, curve = null;
-            if (needsPaths()) {
-                Class<?> pathCls = follow.getParameterTypes()[0];
-                Class<?> paths = DriveLoopTests.TeamFollow.named(DriveTests.str(names, "pathsClass", null));
-                if (DriveTests.str(names, "pathsClass", null) != null && paths == null) {
-                    return "The class " + DriveTests.str(names, "pathsClass", null) + " was not found on the robot.";
-                }
-                if (paths == null) paths = DriveLoopTests.TeamFollow.beside(pathCls, "Paths");
-                if (paths == null) paths = sibling(pathCls, "api.Paths");
-                if (paths == null) {
-                    return "No Paths class with line(Pose, Pose) and curve(Pose...) was found for " + pathCls.getSimpleName()
-                            + ": name it in params.pedro.pathsClass.";
-                }
-                line = staticPair(paths, "line", poseCls);
-                curve = staticArray(paths, "curve", poseCls);
-                if (line == null && needs(Leg.LINE)) return paths.getSimpleName() + " has no public static line(Pose, Pose).";
-                if (curve == null && needs(Leg.CURVE)) return paths.getSimpleName() + " has no public static curve(Pose...).";
-            }
-            built = new Object[legs.length];
-            for (int k = 0; k < legs.length; k++) {
-                Leg l = legs[k];
-                if (l.type == Leg.HOLD) {
-                    built[k] = pedroPose(l.xs[0], l.ys[0], l.h0);
-                    continue;
-                }
-                Object path;
-                if (l.type == Leg.LINE) {
-                    path = line.invoke(null, pedroPose(l.xs[0], l.ys[0], l.startHeading),
-                            pedroPose(l.xs[1], l.ys[1], l.endHeading));
-                } else {
-                    Object arr = Array.newInstance(curve.getParameterTypes()[0].getComponentType(), l.xs.length);
-                    for (int i = 0; i < l.xs.length; i++) Array.set(arr, i, pedroPose(l.xs[i], l.ys[i], 0));
-                    path = curve.invoke(null, arr);
-                }
-                if (path == null) return "The Paths class returned no path.";
-                String bad = pedro3Heading(path, l, k);
-                if (bad != null) return bad;
-            }
-            return null;
-        }
-
-        /** Sets leg k's heading plan on a Pedro 3 path (each call returns a new path) into {@link #built}. */
-        private String pedro3Heading(Object path, Leg l, int k) throws Exception {
-            Class<?> pc = path.getClass();
-            Object out;
-            if (l.heading == Leg.CONSTANT) {
-                Method m = numbers(pc, "constant", 1);
-                if (m == null) return pc.getSimpleName() + " has no public constant(double).";
-                out = m.invoke(path, origin[2] + l.h0);
-            } else if (l.heading == Leg.LINEAR) {
-                Method m = numbers(pc, "linear", 2);
-                if (m == null) return pc.getSimpleName() + " has no public linear(double, double).";
-                out = m.invoke(path, origin[2] + l.h0, origin[2] + l.h1);
-            } else if (l.heading == Leg.TANGENT || l.heading == Leg.REVERSE_TANGENT) {
-                String name = l.heading == Leg.TANGENT ? "tangent" : "reverseTangent";
-                Method m = instance(pc, name, 0);
-                if (m == null) return pc.getSimpleName() + " has no public " + name + "().";
-                out = m.invoke(path, NO_ARGS);
-            } else {
-                Method heading = objectArg(pc, "heading");
-                if (heading == null) return pc.getSimpleName() + " has no public heading(Interpolator).";
-                Class<?> ic = heading.getParameterTypes()[0];
-                Method piecewise = staticMethod(ic, "piecewise", 0);
-                Method constant = staticNumbers(ic, "constant", 1);
-                Field tangent = staticField(ic, "tangent");
-                if (piecewise == null || constant == null || tangent == null) {
-                    return ic.getSimpleName() + " has no public static piecewise(), constant(double), and tangent.";
-                }
-                Object pw = piecewise.invoke(null, NO_ARGS);
-                Method until = pw == null ? null : untilMethod(pw.getClass(), ic);
-                if (until == null) return ic.getSimpleName() + ".piecewise() gives no until(double, Interpolator).";
-                pw = until.invoke(pw, 0.5, tangent.get(null));
-                pw = until.invoke(pw, 1.0, constant.invoke(null, origin[2] + l.h1));
-                out = heading.invoke(path, pw);
-            }
-            built[k] = out != null && follow.getParameterTypes()[0].isInstance(out) ? out : path;
-            return null;
-        }
-
-        private Object pedroPose(double fwd, double left, double dh) throws Exception {
-            double c = Math.cos(origin[2]), s = Math.sin(origin[2]);
-            return poseCtor.newInstance(origin[0] + fwd * c - left * s, origin[1] + fwd * s + left * c, origin[2] + dh);
-        }
-
-        // ---------------------------------------------------------------- Pedro Pathing 2.x
-
-        private String bindPedro2(Map<String, Object> names) throws Exception {
-            Class<?> fc = follower.getClass();
-            update = instance(fc, "update", 0);
-            isBusy = instance(fc, "isBusy", 0);
-            stop = instance(fc, "breakFollowing", 0);
-            Method pose = instance(fc, "getPose", 0);
-            String missing = missing(fc, new String[]{"update", "isBusy", "breakFollowing", "getPose"}, update, isBusy,
-                    stop, pose);
-            if (missing != null) return missing;
-            Class<?> poseCls = pose.getReturnType();
-            poseCtor = DriveLoopTests.TeamFollow.numbersCtor(poseCls, 3);
-            if (poseCtor == null) return poseCls.getSimpleName() + " has no public constructor taking x, y, and heading.";
-            if (needsHold()) {
-                hold = DriveLoopTests.TeamFollow.oneArg(fc, "holdPoint", poseCls);
-                if (hold == null) {
-                    Method flagged = DriveLoopTests.TeamFollow.poseAndFlag(fc, "holdPoint", poseCls);
-                    if (flagged == null) return followerName + " has no public holdPoint(" + poseCls.getSimpleName() + ").";
-                    hold = flagged;
-                }
-            }
-            if (!readPose(pose.invoke(follower, NO_ARGS), origin)) {
-                return followerName + ".getPose() gave no finite pose: check its localizer.";
-            }
-            Constructor<?> pathCtor = null, curveCtor = null, lineCtor = null;
-            if (needsPaths()) {
-                for (Method m : fc.getMethods()) {
-                    if (!m.getName().equals("followPath") || m.getParameterTypes().length != 1) continue;
-                    Constructor<?> c = DriveLoopTests.TeamFollow.oneArgCtor(m.getParameterTypes()[0]);
-                    if (c != null) {
-                        follow = m;
-                        pathCtor = c;
-                        break;
-                    }
-                }
-                if (follow == null) return followerName + " has no public followPath(Path) whose path is built from one curve.";
-                Class<?> curveType = pathCtor.getParameterTypes()[0];
-                Class<?> curve = DriveLoopTests.TeamFollow.named(DriveTests.str(names, "curveClass", null));
-                if (curve == null && !curveType.isInterface() && !Modifier.isAbstract(curveType.getModifiers())) {
-                    curve = curveType;
-                }
-                if (curve == null) curve = DriveLoopTests.TeamFollow.beside(curveType, "BezierCurve");
-                Class<?> line = DriveLoopTests.TeamFollow.named(DriveTests.str(names, "lineClass", null));
-                if (line == null) line = DriveLoopTests.TeamFollow.beside(curveType, "BezierLine");
-                if (curve != null && curveType.isAssignableFrom(curve)) {
-                    curveCtor = DriveLoopTests.TeamFollow.pointsCtor(curve, poseCls, false);
-                }
-                if (line != null && curveType.isAssignableFrom(line)) {
-                    lineCtor = DriveLoopTests.TeamFollow.pointsCtor(line, poseCls, true);
-                }
-                if (curveCtor == null) {
-                    return "No curve class taking a list of poses was found for " + curveType.getSimpleName()
-                            + ": name it in params.pedro.curveClass.";
-                }
-            }
-            built = new Object[legs.length];
-            for (int k = 0; k < legs.length; k++) {
-                Leg l = legs[k];
-                if (l.type == Leg.HOLD) {
-                    built[k] = pedroPose(l.xs[0], l.ys[0], l.h0);
-                    continue;
-                }
-                Object[] poses = new Object[l.xs.length];
-                for (int i = 0; i < poses.length; i++) poses[i] = pedroPose(l.xs[i], l.ys[i], 0);
-                Object c = DriveLoopTests.TeamFollow.build(poses.length == 2 && lineCtor != null ? lineCtor : curveCtor,
-                        poses);
-                Object path = pathCtor.newInstance(c);
-                Class<?> pc = path.getClass();
-                if (l.heading == Leg.CONSTANT) {
-                    Method m = numbers(pc, "setConstantHeadingInterpolation", 1);
-                    Method lin = DriveLoopTests.TeamFollow.linearHeading(pc);
-                    if (m != null) m.invoke(path, origin[2] + l.h0);
-                    else if (lin != null) lin.invoke(path, origin[2] + l.h0, origin[2] + l.h0);
-                    else return pc.getSimpleName() + " has no public setConstantHeadingInterpolation(double).";
-                } else if (l.heading == Leg.LINEAR) {
-                    Method lin = DriveLoopTests.TeamFollow.linearHeading(pc);
-                    if (lin == null) return pc.getSimpleName() + " has no public setLinearHeadingInterpolation(double, double).";
-                    lin.invoke(path, origin[2] + l.h0, origin[2] + l.h1);
-                } else {
-                    Method tangent = instance(pc, "setTangentHeadingInterpolation", 0);
-                    Method reverse = instance(pc, "reverseHeadingInterpolation", 0);
-                    if (tangent == null || (l.heading == Leg.REVERSE_TANGENT && reverse == null)) {
-                        return pc.getSimpleName() + " has no public setTangentHeadingInterpolation() and "
-                                + "reverseHeadingInterpolation().";
-                    }
-                    tangent.invoke(path, NO_ARGS);
-                    if (l.heading == Leg.REVERSE_TANGENT) reverse.invoke(path, NO_ARGS);
-                }
-                built[k] = path;
-            }
-            return null;
-        }
-
-        // ---------------------------------------------------------------- Road Runner 1.0
-
-        private String bindRoadRunner() throws Exception {
-            Class<?> dc = follower.getClass();
-            actionBuilder = objectArg(dc, "actionBuilder");
-            if (actionBuilder == null) return followerName + " has no public actionBuilder(Pose2d).";
-            Class<?> poseCls = actionBuilder.getParameterTypes()[0];
-            poseCtor = DriveLoopTests.TeamFollow.numbersCtor(poseCls, 3);
-            if (poseCtor == null) return poseCls.getSimpleName() + " has no public constructor taking x, y, and heading.";
-            Class<?> bc = actionBuilder.getReturnType();
-            build = instance(bc, "build", 0);
-            if (build == null) return bc.getSimpleName() + " has no public build().";
-            if (needs(Leg.LINE)) {
-                lineToX = numbers(bc, "lineToX", 1);
-                if (lineToX == null) return bc.getSimpleName() + " has no public lineToX(double).";
-            }
-            if (needs(Leg.SPLINE)) {
-                for (Method m : bc.getMethods()) {
-                    Class<?>[] p = m.getParameterTypes();
-                    if (m.getName().equals("splineTo") && p.length == 2 && !p[0].isPrimitive() && p[1] == double.class
-                            && DriveLoopTests.TeamFollow.numbersCtor(p[0], 2) != null) {
-                        splineTo = m;
-                        vectorCtor = DriveLoopTests.TeamFollow.numbersCtor(p[0], 2);
-                    }
-                }
-                if (splineTo == null) return bc.getSimpleName() + " has no public splineTo(Vector2d, double).";
-            }
-            Class<?> ac = build.getReturnType();
-            for (Method m : ac.getMethods()) {
-                Class<?>[] p = m.getParameterTypes();
-                if (m.getName().equals("run") && p.length == 1 && !p[0].isPrimitive()
-                        && (m.getReturnType() == boolean.class || m.getReturnType() == Boolean.class)) {
-                    run = m;
-                }
-            }
-            if (run == null) return ac.getSimpleName() + " has no public run(TelemetryPacket).";
-            packetType = run.getParameterTypes()[0];
-            if (newPacket() == null) return packetType.getSimpleName() + " has no public constructor Kinetic can call.";
-            Object zero = poseCtor.newInstance(0.0, 0.0, 0.0);
-            poseReset = resetPose(zero);
-            if (!poseReset) {
-                Object now = readDrivePose();
-                if (now == null || !readPose(now, origin) || Math.hypot(origin[0], origin[1]) > 0.5
-                        || Math.abs(DriveTests.wrap(origin[2])) > 0.02) {
-                    return "Kinetic could not put " + followerName + "'s pose back to (0, 0, 0) (no public pose field "
-                            + "or localizer.setPose): rebuild the drive before each run.";
-                }
-            }
-            origin[0] = origin[1] = origin[2] = 0;
-            built = new Object[legs.length];
-            used = new boolean[legs.length];
-            for (int k = 0; k < legs.length; k++) {
-                Leg l = legs[k];
-                if (l.type == Leg.CURVE || l.type == Leg.HOLD) {
-                    return "Road Runner runs take lines and splines only.";
-                }
-                built[k] = buildAction(k);
-                if (built[k] == null) return bc.getSimpleName() + ".build() returned no action.";
-            }
-            return null;
-        }
-
-        private Object buildAction(int k) throws Exception {
-            Leg l = legs[k];
-            Object b = actionBuilder.invoke(follower, poseCtor.newInstance(l.xs[0], l.ys[0], l.startHeading));
-            if (l.type == Leg.LINE) {
-                b = lineToX.invoke(b, l.xs[1]);
-            } else {
-                for (int i = 1; i < l.xs.length; i++) {
-                    b = splineTo.invoke(b, vectorCtor.newInstance(l.xs[i], l.ys[i]), l.tangents[i]);
-                }
-            }
-            return build.invoke(b, NO_ARGS);
-        }
-
-        private Object newPacket() {
-            try {
-                for (Constructor<?> c : packetType.getConstructors()) {
-                    Class<?>[] p = c.getParameterTypes();
-                    if (p.length == 0) return c.newInstance();
-                }
-                for (Constructor<?> c : packetType.getConstructors()) {
-                    Class<?>[] p = c.getParameterTypes();
-                    if (p.length == 1 && p[0] == boolean.class) return c.newInstance(false);
-                }
-            } catch (Throwable e) {
-                return null;
-            }
-            return null;
-        }
-
-        /** Puts the drive's pose at {@code zero}: its public {@code pose} field, else {@code localizer.setPose(pose)}. */
-        private boolean resetPose(Object zero) {
-            try {
-                Field f = publicField(follower.getClass(), "pose");
-                if (f != null && !Modifier.isFinal(f.getModifiers()) && f.getType().isInstance(zero)) {
-                    f.set(follower, zero);
-                    return true;
-                }
-                Field loc = publicField(follower.getClass(), "localizer");
-                Object l = loc == null ? null : loc.get(follower);
-                if (l != null) {
-                    Method set = DriveLoopTests.TeamFollow.oneArg(l.getClass(), "setPose", zero.getClass());
-                    if (set != null) {
-                        set.invoke(l, zero);
-                        return true;
-                    }
-                }
-            } catch (Throwable e) {
-                return false;
-            }
-            return false;
-        }
-
-        private Object readDrivePose() {
-            try {
-                Field f = publicField(follower.getClass(), "pose");
-                if (f != null) return f.get(follower);
-                Field loc = publicField(follower.getClass(), "localizer");
-                Object l = loc == null ? null : loc.get(follower);
-                Method get = l == null ? null : instance(l.getClass(), "getPose", 0);
-                return get == null ? null : get.invoke(l, NO_ARGS);
-            } catch (Throwable e) {
-                return null;
             }
         }
 
@@ -864,10 +435,10 @@ public final class FollowerBridge {
                 leg = k;
                 holding = legs[k].type == Leg.HOLD;
                 if (RR1.equals(library)) {
-                    if (used[k]) built[k] = buildAction(k);
+                    if (used[k]) built[k] = RoadRunnerPaths.buildAction(this, k);
                     used[k] = true;
                     action = built[k];
-                    packetArg[0] = newPacket();
+                    packetArg[0] = RoadRunnerPaths.newPacket(this);
                     return true;
                 }
                 arg1[0] = built[k];
@@ -926,20 +497,20 @@ public final class FollowerBridge {
             }
         }
 
-        private boolean needsHold() {
+        boolean needsHold() {
             return needs(Leg.HOLD);
         }
 
-        private boolean needsPaths() {
+        boolean needsPaths() {
             return needs(Leg.LINE) || needs(Leg.CURVE) || needs(Leg.SPLINE);
         }
 
-        private boolean needs(int type) {
+        boolean needs(int type) {
             for (Leg l : legs) if (l.type == type) return true;
             return false;
         }
 
-        private String missing(Class<?> fc, String[] names, Method... found) {
+        String missing(Class<?> fc, String[] names, Method... found) {
             for (int i = 0; i < found.length; i++) {
                 if (found[i] == null) return fc.getSimpleName() + " has no public " + names[i] + "().";
             }
@@ -1075,181 +646,5 @@ public final class FollowerBridge {
         } catch (Throwable e) {
             return null;
         }
-    }
-
-    // ------------------------------------------------------------------------------------------------ reflection helpers
-
-    /** Reads x, y, and heading from a library pose (x()/getX() or public fields; Road Runner's position and heading). */
-    static boolean readPose(Object pose, double[] out) {
-        if (pose == null) return false;
-        try {
-            double x = number(pose, "x"), y = number(pose, "y"), h = number(pose, "heading");
-            if (Double.isNaN(x) || Double.isNaN(y)) {
-                Object pos = member(pose, "position");
-                if (pos != null) {
-                    x = number(pos, "x");
-                    y = number(pos, "y");
-                }
-            }
-            if (Double.isNaN(h)) {
-                Object rot = member(pose, "heading");
-                if (rot != null) {
-                    Method m = instance(rot.getClass(), "toDouble", 0);
-                    if (m == null) m = instance(rot.getClass(), "log", 0);
-                    Object v = m == null ? null : m.invoke(rot);
-                    if (v instanceof Number) h = ((Number) v).doubleValue();
-                }
-            }
-            out[0] = x;
-            out[1] = y;
-            out[2] = h;
-            return DriveTests.finite(x) && DriveTests.finite(y) && DriveTests.finite(h);
-        } catch (Throwable e) {
-            return false;
-        }
-    }
-
-    /** A number member: {@code name()}, {@code getName()}, or a public field; NaN when none is a number. */
-    private static double number(Object o, String name) throws Exception {
-        Object v = member(o, name);
-        return v instanceof Number ? ((Number) v).doubleValue() : Double.NaN;
-    }
-
-    private static Object member(Object o, String name) throws Exception {
-        Class<?> c = o.getClass();
-        Method m = instance(c, name, 0);
-        if (m == null) m = instance(c, "get" + Character.toUpperCase(name.charAt(0)) + name.substring(1), 0);
-        if (m != null) return m.invoke(o);
-        Field f = publicField(c, name);
-        return f == null || Modifier.isStatic(f.getModifiers()) ? null : f.get(o);
-    }
-
-    /** A public instance method with {@code args} parameters, or null. */
-    static Method instance(Class<?> c, String name, int args) {
-        for (Method m : c.getMethods()) {
-            if (m.getName().equals(name) && m.getParameterTypes().length == args && !Modifier.isStatic(m.getModifiers())) {
-                return m;
-            }
-        }
-        return null;
-    }
-
-    /** A public instance method taking {@code count} doubles, or null. */
-    private static Method numbers(Class<?> c, String name, int count) {
-        for (Method m : c.getMethods()) {
-            if (!m.getName().equals(name) || Modifier.isStatic(m.getModifiers())) continue;
-            Class<?>[] p = m.getParameterTypes();
-            if (p.length != count) continue;
-            boolean ok = true;
-            for (Class<?> t : p) if (t != double.class) ok = false;
-            if (ok) return m;
-        }
-        return null;
-    }
-
-    /** A public instance method taking one object (not a number, array, or flag), or null. */
-    private static Method objectArg(Class<?> c, String name) {
-        for (Method m : c.getMethods()) {
-            Class<?>[] p = m.getParameterTypes();
-            if (m.getName().equals(name) && p.length == 1 && !p[0].isPrimitive() && !p[0].isArray()
-                    && !Modifier.isStatic(m.getModifiers())) {
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Method staticMethod(Class<?> c, String name, int args) {
-        for (Method m : c.getMethods()) {
-            if (m.getName().equals(name) && m.getParameterTypes().length == args && Modifier.isStatic(m.getModifiers())) {
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Method staticNumbers(Class<?> c, String name, int count) {
-        for (Method m : c.getMethods()) {
-            if (!m.getName().equals(name) || !Modifier.isStatic(m.getModifiers())) continue;
-            Class<?>[] p = m.getParameterTypes();
-            if (p.length == count && (count == 0 || p[0] == double.class)) return m;
-        }
-        return null;
-    }
-
-    /** A public static method taking two poses. */
-    private static Method staticPair(Class<?> c, String name, Class<?> poseCls) {
-        for (Method m : c.getMethods()) {
-            Class<?>[] p = m.getParameterTypes();
-            if (m.getName().equals(name) && Modifier.isStatic(m.getModifiers()) && p.length == 2
-                    && p[0].isAssignableFrom(poseCls) && p[1].isAssignableFrom(poseCls)) {
-                return m;
-            }
-        }
-        return null;
-    }
-
-    /** A public static method taking one array of poses (varargs). */
-    private static Method staticArray(Class<?> c, String name, Class<?> poseCls) {
-        for (Method m : c.getMethods()) {
-            Class<?>[] p = m.getParameterTypes();
-            if (m.getName().equals(name) && Modifier.isStatic(m.getModifiers()) && p.length == 1 && p[0].isArray()
-                    && p[0].getComponentType().isAssignableFrom(poseCls)) {
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Field staticField(Class<?> c, String name) {
-        Field f = publicField(c, name);
-        return f != null && Modifier.isStatic(f.getModifiers()) ? f : null;
-    }
-
-    /** {@code until(double, <interpolator>)} on the piecewise interpolator's class. */
-    private static Method untilMethod(Class<?> c, Class<?> interpolator) {
-        for (Method m : c.getMethods()) {
-            Class<?>[] p = m.getParameterTypes();
-            if (m.getName().equals("until") && p.length == 2 && p[0] == double.class && p[1].isAssignableFrom(interpolator)
-                    && !Modifier.isStatic(m.getModifiers())) {
-                return m;
-            }
-        }
-        return null;
-    }
-
-    private static Field publicField(Class<?> c, String name) {
-        try {
-            return c.getField(name);
-        } catch (Throwable e) {
-            return null;
-        }
-    }
-
-    private static Field doubleField(Class<?> c, String name) {
-        Field f = publicField(c, name);
-        return f != null && f.getType() == double.class && !Modifier.isStatic(f.getModifiers()) ? f : null;
-    }
-
-    /** {@code <parent package of type>.<rest>} (for example a path class's {@code api.Paths}), or null. */
-    private static Class<?> sibling(Class<?> type, String rest) {
-        String n = type.getName();
-        int dot = n.lastIndexOf('.');
-        if (dot <= 0) return null;
-        String pkg = n.substring(0, dot);
-        int up = pkg.lastIndexOf('.');
-        return up <= 0 ? null : TargetAccess.classNamed(pkg.substring(0, up) + "." + rest);
-    }
-
-    private static Object fail(String[] error, String msg) {
-        if (error != null && error.length > 0) error[0] = msg;
-        return null;
-    }
-
-    private static String describe(Throwable e) {
-        Throwable c = e;
-        while (c.getCause() != null && c.getCause() != c) c = c.getCause();
-        String m = c.getMessage();
-        return m == null || m.length() == 0 ? c.getClass().getSimpleName() : m;
     }
 }
