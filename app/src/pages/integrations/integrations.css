@@ -312,6 +312,40 @@
 .wa-frame webview.hidden {
   visibility: hidden;
 }
+/* a message of the robot page (PageMessage.tsx), over the page that waits for its answer */
+.wa-message-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: var(--space-3, 12px);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  overflow: auto;
+}
+.wa-message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--space-3, 12px) var(--space-4, 16px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-1, var(--shadow));
+}
+.wa-message-text {
+  max-height: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.wa-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
 .wa-loading {
   position: absolute;
   left: 0;

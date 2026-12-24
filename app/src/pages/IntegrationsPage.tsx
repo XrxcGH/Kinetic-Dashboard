@@ -6,9 +6,9 @@
 // of "No answer" cards.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
-import type { ToolsInfo } from '@shared/ipc';
+import type { GuestDialog, ToolsInfo } from '@shared/ipc';
 import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
-import { isElectron, native, openExternal } from '../lib/ipc';
+import { isElectron, native, onNative, openExternal } from '../lib/ipc';
 import { joinPath } from '../lib/paths';
 import { openRevClient, revClientFrom, RHC2_DOWNLOAD } from '../lib/revClient';
 import { useProjectDir } from '../lib/appSettings';
@@ -20,6 +20,7 @@ import { GRADLE_FILES, GRADLE_LIB_PATTERNS } from '../tuning/drive/detect';
 import { PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../components/icons';
 import { Callout, CardHead } from '../components/pageKit';
+import { PageMessage } from './integrations/PageMessage';
 import { RunningAlongside } from './integrations/RunningAlongside';
 import { reachAtStart, type Reach } from './integrations/reachCheck';
 import './code/code.css';
@@ -487,6 +488,7 @@ type WebviewEl = HTMLElement & {
   canGoForward(): boolean;
   getURL(): string;
   stop(): void;
+  getWebContentsId(): number;
 };
 
 function Viewer() {
@@ -494,6 +496,28 @@ function Viewer() {
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   const views = useRef(new Map<number, WebviewEl>());
   const [state, setState] = useState<Record<number, { url: string; loading: boolean; error?: string; back: boolean; fwd: boolean }>>({});
+
+  // The messages (alert, confirm) that robot pages wait on, oldest first (electron/lib/guestDialogs.ts).
+  const [messages, setMessages] = useState<(GuestDialog & { tab: number })[]>([]);
+  const answer = (m: GuestDialog & { tab: number }, ok: boolean, stop = false) => {
+    setMessages((all) => all.filter((x) => x.id !== m.id));
+    void native.window.pageMessageAnswer(m.id, ok, stop).catch(() => undefined);
+    // The keys go back to the robot page, unless its next message or another control has them by then.
+    setTimeout(() => {
+      if (document.activeElement === document.body) views.current.get(m.tab)?.focus();
+    }, 300);
+  };
+  useEffect(() => {
+    const offs = [
+      onNative('window.pageMessage', (m: GuestDialog) => {
+        const tab = [...views.current].find(([, wv]) => wv.getWebContentsId() === m.guest)?.[0];
+        if (tab == null) void native.window.pageMessageAnswer(m.id, false, false).catch(() => undefined);
+        else setMessages((all) => [...all, { ...m, tab }]);
+      }),
+      onNative('window.pageMessageGone', (id: number) => setMessages((all) => all.filter((x) => x.id !== id))),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
 
   const bind = (id: number) => (el: HTMLElement | null) => {
     const wv = el as WebviewEl | null;
@@ -532,14 +556,21 @@ function Viewer() {
 
   if (!current) return null;
   const st = state[current.id];
+  const message = messages.find((m) => m.tab === current.id);
+  const waits = (id: number) => id !== current.id && messages.some((m) => m.tab === id);
   const wv = () => views.current.get(current.id);
   return (
     <section className="wa-viewer" aria-label="Embedded robot pages">
       <div className="wa-tabs" role="tablist" aria-label="Open pages">
         {tabs.map((t) => (
           <div key={t.id} className={`wa-tab ${t.id === current.id ? 'active' : ''}`}>
-            <button className="wa-tab-main" role="tab" aria-selected={t.id === current.id} onClick={() => useTabs.setState({ active: t.id })} title={`${t.title}\n${t.url}`}>
-              {state[t.id]?.loading ? <span className="spinner" aria-hidden /> : <Icon name="globe" size={14} />}
+            <button className="wa-tab-main" role="tab" aria-selected={t.id === current.id} onClick={() => useTabs.setState({ active: t.id })} title={`${t.title}\n${t.url}${waits(t.id) ? '\nThis page shows a message and waits for your answer.' : ''}`}>
+              {waits(t.id) ? (
+                <>
+                  <Icon name="alert" size={14} />
+                  <span className="sr-only">Waits for your answer: </span>
+                </>
+              ) : state[t.id]?.loading ? <span className="spinner" aria-hidden /> : <Icon name="globe" size={14} />}
               <span className="truncate">{t.title}</span>
             </button>
             <button className="wa-close" onClick={() => closeTab(t.id)} aria-label={`Close ${t.title}`} title="Close this tab">
@@ -585,6 +616,7 @@ function Viewer() {
       )}
       <div className="wa-frame">
         {st?.loading && <div className="wa-loading" aria-hidden />}
+        {message && <PageMessage key={message.id} message={message} from={current.title} answer={(ok, stop) => answer(message, ok, stop)} />}
         {/* allowpopups: without it a link that opens a new window never reaches main.ts, which sends it to the browser. */}
         {tabs.map((t) => (
           <webview key={t.id} ref={bind(t.id)} src={t.url} partition="persist:robot-web-apps" {...ALLOW_POPUPS} className={t.id === current.id ? '' : 'hidden'} />
