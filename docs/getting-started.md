@@ -12,7 +12,7 @@ Download the installer, **Kinetic-x.y.z-setup.exe**, from the [latest release](h
 
 ### Install on a Mac
 
-Kinetic needs macOS 13 Ventura or later. On macOS 11 or 12, stay on Kinetic 1.9.15.
+Kinetic needs macOS 13 Ventura or later. On macOS 11 or 12, use Kinetic [1.9.20](https://github.com/XrxcGH/Kinetic-Dashboard/releases/tag/v1.9.20), the last version for them.
 
 1. Download **Kinetic-x.y.z-mac.dmg** from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest). It is one app for both Apple Silicon and Intel Macs.
 2. Open the DMG and drag **Kinetic** onto the **Applications** folder next to it. Then eject the disk image and start Kinetic from **Applications**.
@@ -24,7 +24,7 @@ After that, Kinetic opens like any other app. You never need to turn off Gatekee
 
 ### After you install
 
-Kinetic keeps itself up to date. When a new version is published, it downloads in the background (a small progress chip appears in the status bar) and Kinetic asks you to **Restart and update**. Choose **Later** and nothing installs; Kinetic asks again the next time it starts. It never asks while a robot OpMode is in INIT or running. **Settings > About** has **Check for updates** and the update options. On a Mac, until the Mac version is signed by Apple, Kinetic tells you about the new version and you install it from the new DMG the same way: see [Updates on a Mac](settings.md#updates-on-a-mac).
+Kinetic keeps itself up to date. When a new version is published, it downloads in the background (a small progress chip appears in the status bar) and Kinetic asks you to **Restart and update**. Choose **Later** and nothing installs; Kinetic asks again the next time it starts with internet access. It never asks while a robot OpMode is in INIT or running. **Settings > About** has **Check for updates** and the update options. On a Mac, until the Mac version is signed by Apple, Kinetic tells you about the new version and you install it from the new DMG the same way: see [Updates on a Mac](settings.md#updates-on-a-mac).
 
 To build and deploy code from Kinetic you also need what Android Studio needs: a **JDK 17** (Kinetic finds Adoptium, Microsoft, and Android Studio JDKs by itself) and the **Android SDK platform tools** (`adb`). If Android Studio already builds your project on this laptop, you have both.
 

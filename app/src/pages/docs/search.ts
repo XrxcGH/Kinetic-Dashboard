@@ -25,6 +25,14 @@ const SAME = [
   ['rookie', 'beginner', 'first time'],
   ['migrate', 'coming from'],
 ];
+/** Plain questions whose words are everywhere in the guides, and the section that answers each: it is listed first. */
+const ASKED: [question: RegExp, file: string, hash: string][] = [
+  [/\brobot (?:just )?keeps? (?:on )?(?:driving|moving|going|running|spinning)|\bstop(?:ping)? (?:the |my )?robot$|\brobot (?:not|doesn't|does not|won'?t|will not) stop|\bemergency stop/, 'troubleshooting.md', 'the-robot-keeps-driving-or-does-not-stop'],
+  [/^(?:how (?:do i|do we|can i|to) )?connect(?:ing)? (?:to )?(?:the |a |my )?robot$/, 'getting-started.md', '3-connect'],
+  [/^(?:the )?simulator$|^(?:i have )?no robot$/, 'getting-started.md', '5-try-it-without-a-robot'],
+  [/\bbattery (?:is |too )*low$|\blow battery\b/, 'troubleshooting.md', 'possible-brownout'],
+  [/\b(?:tune|tuning) (?:a |my |the )?pid\b|\bpid tuning\b/, 'tuning.md', 'a-good-tuning-loop'],
+];
 const PROBLEM = /^(not$|fail|error|problem|broken|stuck|wrong|crash|firewall)/;
 
 /** The words of a query, without the punctuation around them ("connect?" finds "connect"). */
@@ -145,6 +153,17 @@ export function searchDocs(list: DocEntry[], query: string): DocHit[] {
       }
     const section = sections.find((s) => at >= s.from && at < s.to);
     add(rank, at < 0 ? null : snippetAt(text, at, found.length, 36), section?.hash);
+  }
+  const asked = fold(query).trim().replace(/\s+/g, ' ').replace(/[?.!]+$/, '');
+  for (const [question, file, hash] of ASKED) {
+    if (!question.test(asked)) continue;
+    const doc = list.find((d) => d.group === 'app' && d.path.split(/[\\/]/).pop() === file);
+    const section = doc && pageOf(doc).sections.find((s) => s.hash === hash);
+    if (!section) continue;
+    const answer = { doc, snip: section.heading, hash, rank: -2 };
+    const at = hits.findIndex((h) => h.doc === doc);
+    if (at < 0) hits.push(answer);
+    else hits[at] = answer;
   }
   return hits.sort((a, b) => a.rank - b.rank).map(({ doc, snip, hash }) => ({ doc, snip, hash }));
 }

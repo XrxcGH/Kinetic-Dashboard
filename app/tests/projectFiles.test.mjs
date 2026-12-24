@@ -48,7 +48,13 @@ module.exports = new Proxy({ app }, { get: (t, k) => (k in t ? t[k] : k === '__e
   });
   M = createRequire(import.meta.url)(bundle);
   process.env.KINETIC_ROBOT_LIB_DIR = path.join(APP, '..', 'robot');
-  server = http.createServer((req, res) => res.end(req.url === '/api/source.zip' ? zip : JSON.stringify(BUILD)));
+  server = http.createServer((req, res) => {
+    if (cut && req.url === '/api/source.zip') {
+      res.writeHead(200, { 'Content-Length': zip.length });
+      return res.write(zip.subarray(0, 40), () => setTimeout(() => res.destroy(), 50));
+    }
+    res.end(req.url === '/api/source.zip' ? zip : JSON.stringify(BUILD));
+  });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
 });
 beforeEach(() => {
@@ -62,6 +68,8 @@ after(() => {
   if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+/** The robot drops the link in the middle of the code. */
+let cut = false;
 const JAVA = 'TeamCode/src/main/java';
 const snapshot = () => writeZip(['A', 'B', 'C'].map((c) => ({ name: `${JAVA}/${c}.java`, data: `class ${c} { /* some text to deflate */ }` })));
 const download = () => M.downloadSource('127.0.0.1', server.address().port, dir, 0);
@@ -95,6 +103,17 @@ for (const what of ['data', 'checksum']) {
     assert.deepEqual(fs.readdirSync(dir), ['mine.txt']);
   });
 }
+
+test('a link lost in the middle of the download says so in plain words, and nothing is saved', async () => {
+  zip = snapshot();
+  cut = true;
+  try {
+    await assert.rejects(download(), /^Error: The connection to the robot was lost during the download, so nothing was saved\./);
+  } finally {
+    cut = false;
+  }
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
 
 test('a download that stops while writing leaves nothing behind', async () => {
   zip = snapshot();
