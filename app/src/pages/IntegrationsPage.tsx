@@ -564,6 +564,12 @@ function Viewer() {
   const message = messages.find((m) => m.tab === current.id);
   const waits = (id: number) => id !== current.id && messages.some((m) => m.tab === id);
   const wv = () => views.current.get(current.id);
+  /** The toolbar's buttons: a page that waits for an answer goes nowhere, so its message is canceled first. */
+  const leave = (go: (page: WebviewEl) => void, stop = false) => {
+    if (message) answer(message, false, stop);
+    const page = wv();
+    if (page) go(page);
+  };
   return (
     <section className="wa-viewer" aria-label="Embedded robot pages">
       <div className="wa-tabs" role="tablist" aria-label="Open pages">
@@ -594,13 +600,13 @@ function Viewer() {
         </button>
       </div>
       <div className="wa-toolbar">
-        <button className="btn ghost icon small" onClick={() => wv()?.goBack()} disabled={!st?.back} aria-label="Back" title="Back">
+        <button className="btn ghost icon small" onClick={() => leave((page) => page.goBack())} disabled={!st?.back} aria-label="Back" title="Back">
           <Icon name="arrowLeft" />
         </button>
-        <button className="btn ghost icon small" onClick={() => wv()?.goForward()} disabled={!st?.fwd} aria-label="Forward" title="Forward">
+        <button className="btn ghost icon small" onClick={() => leave((page) => page.goForward())} disabled={!st?.fwd} aria-label="Forward" title="Forward">
           <Icon name="arrowRight" />
         </button>
-        <button className={`btn ghost icon small ${st?.loading ? 'busy' : ''}`} onClick={() => wv()?.reload()} aria-label="Reload" title="Reload this page">
+        <button className={`btn ghost icon small ${st?.loading ? 'busy' : ''}`} onClick={() => leave((page) => page.reload(), true)} aria-label="Reload" title="Reload this page">
           {!st?.loading && <Icon name="refresh" />}
         </button>
         <label className="wa-address" title="The address of this page (read-only)">
@@ -623,10 +629,10 @@ function Viewer() {
       <div className="wa-frame">
         {st?.loading && <div className="wa-loading" aria-hidden />}
         {message && <PageMessage key={message.id} message={message} from={current.title} answer={(ok, stop) => answer(message, ok, stop)} />}
-        {/* inert: a page that waits for an answer passes no key on, Esc included, so the focus must not get into it (Tab). */}
+        {/* inert: a page that waits for an answer, or that stopped, passes no key on, Esc included, so the focus must not get into it (Tab). */}
         {/* allowpopups: without it a link that opens a new window never reaches main.ts, which sends it to the browser. */}
         {tabs.map((t) => (
-          <webview key={t.id} ref={bind(t.id)} src={t.url} partition="persist:robot-web-apps" {...ALLOW_POPUPS} {...(messages.some((m) => m.tab === t.id) ? INERT : {})} className={t.id === current.id ? '' : 'hidden'} />
+          <webview key={t.id} ref={bind(t.id)} src={t.url} partition="persist:robot-web-apps" {...ALLOW_POPUPS} {...(messages.some((m) => m.tab === t.id) || state[t.id]?.health === 'stopped' ? INERT : {})} className={t.id === current.id ? '' : 'hidden'} />
         ))}
       </div>
     </section>

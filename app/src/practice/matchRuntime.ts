@@ -44,7 +44,7 @@ function robotSnap(): RobotSnap {
 }
 
 /** The STOP this match owes a run it could not stop (no connection), and how to take it back. */
-let owed: { matchId: string | null; cancel: () => void } | null = null;
+let owed: { matchId: string | null; opMode: string; cancel: () => void } | null = null;
 
 /** What became of that STOP, for the event list. */
 function owedLabel(name: string, end: OwedEnd): string {
@@ -71,7 +71,7 @@ export function tickMatchGuard(): void {
         owed = null;
         notePracticeMatch(end === 'sent' ? 'stopLate' : 'stopNotSent', owedLabel(a.opMode, end), { opMode: a.opMode });
       };
-      owed = { matchId: clock.matchId, cancel: oweStop(a.opMode, a.ts, false, { forMs: a.forMs, done }) };
+      owed = { matchId: clock.matchId, opMode: a.opMode, cancel: oweStop(a.opMode, a.ts, false, { forMs: a.forMs, done }) };
     }
   }
   syncGuardTimer();
@@ -91,8 +91,13 @@ usePracticeClock.subscribe((s, prev) => {
   if (s.clock === prev.clock) return;
   // Aborted, cleared, or a new match: a STOP that this match could not send would come as a surprise now.
   if (owed && (s.clock.matchId !== owed.matchId || s.clock.aborted)) {
-    owed.cancel();
+    const { matchId, opMode, cancel } = owed;
     owed = null;
+    cancel();
+    // After the match's own mark of the abort.
+    queueMicrotask(() => {
+      if (usePracticeClock.getState().clock.matchId === matchId) notePracticeMatch('stopNotSent', `No STOP sent: the match was aborted without a connection, and ${opMode} may still be running`, { opMode });
+    });
   }
   syncGuardTimer();
 });

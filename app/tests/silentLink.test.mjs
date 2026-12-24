@@ -1145,6 +1145,14 @@ test('an owed STOP never reaches a run started later, a run that ended, or a rob
     M.resetPracticeClock();
     st().disconnect();
   }
+  // Aborted with the STOP of AUTO still owed.  The Autonomous reaches its own 30 s later, as without a match.
+  sockets.length = 0;
+  const aborted = await matchWithGap('Left auto', 28_500, 37_500, { startMs: 20_000, during: async () => (await run(3000), M.abortPracticeMatch()) });
+  await run(5000);
+  assert.deepEqual(stopRuns(), []);
+  assert.deepEqual(aborted.notes, [AUTO_LOST, 'No STOP sent: the match was aborted without a connection, and Left auto may still be running']);
+  M.resetPracticeClock();
+  st().disconnect();
   // Aborted before 0:00.
   sockets.length = 0;
   await matchWithGap('Drive', 100_000, 165_500, { startMs: 38_000, during: async () => (await run(3000), M.abortPracticeMatch()) });
