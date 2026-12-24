@@ -544,7 +544,7 @@ test('Grid: the reflow is for a scaled layout too wide for the window, and besid
   assert.match(tsx, /const intoCols = tooWide \? [^:]+ : !scaled && view\.panel && view\.w > 0 \? fitCols : Infinity;/);
   assert.match(tsx, /savedCols > intoCols \? reflowIntoCols\(tab\.widgets, intoCols, scaled\) : null/);
   assert.match(tsx, /const panel = readLS\(SIDE_PANEL_VISIBLE_KEY\) === '1';/);
-  assert.match(tsx, /else if \(!sameRect\(item, o\)\) applyPositions\(tab\.id, \[item, \.\.\.settle\(\[item\], item\.i\)\]\);/, 'a click without a move saves nothing');
+  assert.match(tsx, /else if \(!sameRect\(item, o\)\) \{\s*applyPositions\(tab\.id, \[item, \.\.\.settle\(\[item\], item\.i\)\]\);/, 'a click without a move saves nothing');
   assert.match(tsx, /if \(!reflowed\?\.size\) applyPositions\(tab\.id, l\);/, 'without a reflow, the grid saves as before');
 });
 

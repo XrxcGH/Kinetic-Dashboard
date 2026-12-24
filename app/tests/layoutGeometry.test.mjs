@@ -21,7 +21,9 @@ import {
   minCellsOf,
   scrollToShow,
   setMinSizeResolver,
+  showFirst,
 } from '../src/dashboard/layoutGeometry.ts';
+import { CARD_MIN, DEFAULT_TAB_DEFS, FIRST_SLOTS, atSlotPlace } from '../src/dashboard/defaultTabDefs.ts';
 import { UI_SCALES } from '../src/lib/uiScaleMath.ts';
 import { readCss } from './helpers/css.mjs';
 
@@ -337,4 +339,37 @@ test('heightWithoutLane: an open message leaves the height the cards are scaled 
   assert.equal(heightWithoutLane(560, 41, 600), 600, 'rounding while the lane slides');
   assert.equal(heightWithoutLane(420, 80, 600), 500, 'the window got smaller meanwhile');
   assert.equal(heightWithoutLane(599, 0, 600), 599, 'no message: the real height');
+});
+
+/** A default tab's cards, as the dashboard saves them. */
+const tabCards = (i) => DEFAULT_TAB_DEFS[i].columns.flatMap((c) => c.slots).map(({ slot, type, x, y, w, h }) => ({ id: slot, type, x, y, w, h }));
+const minOf = (cards) => (id) => CARD_MIN[cards.find((c) => c.id === id).type] ?? { w: 1, h: 1 };
+const first = (cards, cols, rows, own = () => false) =>
+  showFirst(cards, cols, rows, FIRST_SLOTS.filter((s) => cards.some((c) => c.id === s)), own, minOf(cards));
+
+test('the default tabs keep the match time, the battery, and the OpMode control in the first screen of a small window', () => {
+  for (const [cols, rows] of [[11, 7], [15, 10], [17, 9], [19, 11], [20, 12]]) {
+    for (const i of [0, 1, 2]) {
+      const cards = tabCards(i);
+      const at = first(cards, cols, rows);
+      if (!at) continue; // in view already
+      const all = [...at.entries()];
+      assert.equal(all.length, cards.length);
+      for (const [id, r] of all) {
+        assert.ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= cols, `${id} fits ${cols} columns`);
+        assert.ok(r.w >= Math.min(cols, minOf(cards)(id).w) && r.h >= minOf(cards)(id).h, `${id} keeps its least size at ${cols}x${rows}`);
+        if (FIRST_SLOTS.includes(id)) assert.ok(r.y + r.h <= rows, `${id} is in view at ${cols}x${rows}`);
+        for (const [other, o] of all) if (other !== id) assert.ok(r.x + r.w <= o.x || o.x + o.w <= r.x || r.y + r.h <= o.y || o.y + o.h <= r.y, `${id} is clear of ${other}`);
+      }
+    }
+  }
+  assert.ok(first(tabCards(2), 17, 9), 'TeleOp at 17 x 9 cells needs it');
+});
+
+test('a tab that fits keeps its places, and a card that a person placed is never moved', () => {
+  const cards = tabCards(2);
+  assert.equal(first(cards, 24, 13), null);
+  assert.ok(cards.every((c) => atSlotPlace(c.id, c, 64)));
+  assert.equal(atSlotPlace('teleop.timer', { x: 3, y: 3, w: 4, h: 3 }, 64), false);
+  assert.equal(first(cards, 17, 9, () => true), null);
 });

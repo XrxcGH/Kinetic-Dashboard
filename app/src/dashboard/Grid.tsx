@@ -6,7 +6,8 @@
 // min(area width / layout width, area height / layout height), smaller to fit down to FIT_MIN_SCALE, and larger to
 // fill up to FIT_MAX_SCALE (1.35; user 2026-12-21), centered across with the spare width as two gutters and
 // top-aligned (layoutGeometry.cardScale and fitOffset).  A layout that does not fit at that scale scrolls down, never
-// sideways: the cards past the columns that fit are shown under the others (reflowIntoCols; saved as below).  One
+// sideways: the cards past the columns that fit are shown under the others (reflowIntoCols; saved as below), and on a
+// default tab the match time, the battery, and the OpMode control stay in the first screen (showFirst).  One
 // scale for every tab (the widest and the tallest tab count, layoutGeometry.layoutExtents; a layout smaller than
 // FIT_MIN_EXTENTS counts as that size), so a card keeps its size from tab to tab.  The side panel lies over the right
 // of the grid instead of narrowing it (user 2026-12-18), so opening it never changes the scale; new cards go in the
@@ -39,6 +40,7 @@ import GridLayout, { type Layout } from 'react-grid-layout';
 import type { TopicInfo } from '@shared/protocol';
 import type { DashboardTab, WidgetDefinition, WidgetInstance } from './types';
 import { widgetDef } from './registry';
+import { FIRST_SLOTS, atSlotPlace } from './defaultTabDefs';
 import {
   GAP,
   LIST_LAYOUT_TYPE,
@@ -61,6 +63,7 @@ import {
   scrollToShow,
   setSelection,
   setVisibleSize,
+  showFirst,
   updateWidget,
   useFitToWindow,
   useGridSize,
@@ -76,6 +79,7 @@ import { DashIcon } from './icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { notify } from '../components/toast';
 import { leafName } from '../lib/format';
+import { shortcutLabel } from '../lib/platform';
 import { DROP_PICK_BEST_KEY, readLS, writeLS } from '../lib/storage';
 import { SIDE_PANEL_VISIBLE_KEY, onSidePanelChange } from './layoutSettings';
 import { useStableCallback } from '../lib/hooks';
@@ -147,6 +151,15 @@ export function settleOver(widgets: readonly ({ id: string } & Rect)[], shown: R
     }
   }
   return out;
+}
+
+let toldWideMove = false;
+
+/** Says, once per run of the app, that a move in a window that shows cards elsewhere also counts in a larger one. */
+function tellWideMove() {
+  if (toldWideMove) return;
+  toldWideMove = true;
+  notify(shortcutLabel('This window is too small for the whole tab. Moving or resizing a card here also changes its place, and sometimes other cards, in a larger window. Ctrl+Z undoes it.'), 'info', { timeoutMs: 8000 });
 }
 
 /**
@@ -316,10 +329,21 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   // The columns the cards are shown in: those that fit the area when the scaled layout is too wide (the side panel over
   // it does not count, so opening it moves nothing), and with Fit to window off those beside the open side panel.
   const intoCols = tooWide ? Math.max(4, Math.floor((view.w / scale - GAP) / cell)) : !scaled && view.panel && view.w > 0 ? fitCols : Infinity;
+  // The default tabs' most important cards stay in the first screen of a window that is too small for the tab.
+  const first = useMemo(() => {
+    if (!tooWide && !tooTall) return null;
+    const byId = new Map(tab.widgets.map((w) => [w.id, w]));
+    const ids = FIRST_SLOTS.flatMap((slot) => tab.widgets.filter((w) => w.config?.slot === slot).map((w) => w.id));
+    if (!ids.length) return null;
+    const own = (id: string) => !atSlotPlace(byId.get(id)!.config?.slot, byId.get(id)!, cell);
+    return showFirst(tab.widgets, Math.min(intoCols, extents.cols), fitRows, ids, own, (id) => minCellsOf(byId.get(id)!.type), 64 / cell);
+  }, [tooWide, tooTall, tab.widgets, intoCols, extents.cols, fitRows, cell]);
   const reflowed = useMemo(
-    () => (savedCols > intoCols ? reflowIntoCols(tab.widgets, intoCols, scaled) : null),
-    [scaled, savedCols, intoCols, tab.widgets],
+    () => first ?? (savedCols > intoCols ? reflowIntoCols(tab.widgets, intoCols, scaled) : null),
+    [first, scaled, savedCols, intoCols, tab.widgets],
   );
+  /** The cards in the order they are read and tabbed through: the saved one, or that of the places `first` gives them. */
+  const inOrder = useMemo(() => (first ? [...first.keys()].map((id) => tab.widgets.find((w) => w.id === id)!) : tab.widgets), [first, tab.widgets]);
   /** The cards where they are shown: the saved places, or the reflowed ones for the cards past the columns. */
   const shown = useMemo(() => (reflowed?.size ? tab.widgets.map((w) => (reflowed.has(w.id) ? { ...w, ...reflowed.get(w.id)! } : w)) : tab.widgets), [reflowed, tab.widgets]);
   const usedCols = shown.reduce((m, w) => Math.max(m, w.x + w.w), 0);
@@ -652,7 +676,10 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
     // whose saved cells it now covers.  A click on a title bar without a move saves nothing (a card shown elsewhere
     // keeps its saved place).
     if (!reflowed?.size) applyPositions(tab.id, l);
-    else if (!sameRect(item, o)) applyPositions(tab.id, [item, ...settle([item], item.i)]);
+    else if (!sameRect(item, o)) {
+      applyPositions(tab.id, [item, ...settle([item], item.i)]);
+      if (scaled) tellWideMove();
+    }
   };
 
   const onRglResize = (_l: Layout[], _o: Layout, item: Layout, _p: Layout, _e: MouseEvent | TouchEvent, el: HTMLElement) => {
@@ -670,18 +697,25 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
   const onRglResizeStop = (l: Layout[], o: Layout, item: Layout) => {
     setActive(null);
     if (!reflowed?.size) applyPositions(tab.id, l);
-    else if (!sameRect(item, o)) applyPositions(tab.id, [item, ...settle([item], item.i)]);
+    else if (!sameRect(item, o)) {
+      applyPositions(tab.id, [item, ...settle([item], item.i)]);
+      if (scaled) tellWideMove();
+    }
   };
 
   /** Keyboard moves work on the cards as shown, inside the columns the mouse has, and keep the card in view. */
   const nudge = useStableCallback((id: string, delta: Parameters<typeof nudgeWidget>[2], min: { w: number; h: number }) => {
+    const focused = document.activeElement as HTMLElement | null;
     const r = nudgeWidget(tab.id, id, delta, min, scaled || reflowed ? { widgets: shown, cols, settle: (rect) => settle([rect], id) } : undefined);
     if (r.ok) {
+      if (scaled && reflowed?.size) tellWideMove();
       const { y, h } = r.rect;
       // Two frames: the grid has its new height by then.
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
           const el = scrollRef.current;
+          // The move can change the order of the cards, which takes the focus off a card that is put elsewhere in it.
+          if (document.activeElement === document.body && focused?.isConnected) focused.focus({ preventScroll: true });
           if (el) el.scrollTop = scrollToShow(y * cell * scale, ((y + h) * cell + GAP) * scale, el.scrollTop, el.clientHeight);
         }),
       );
@@ -810,7 +844,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
           onResizeStop={onRglResizeStop}
           useCSSTransforms
         >
-          {tab.widgets.map((w) => {
+          {inOrder.map((w) => {
             const mine = active?.id === w.id ? active : null;
             const dropState =
               rglHover === w.id

@@ -264,6 +264,101 @@ export function reflowIntoCols(widgets: readonly ({ id: string } & Box)[], cols:
   return out;
 }
 
+/** The least width a card is cut to so it fits beside another one, and the least height the top left card shrinks to (64 px units). */
+const FIRST_MIN = { w: 4, h: 5 } as const;
+
+/**
+ * Where to show a default tab in a window it does not fit, so the cards of `first` (ids, the most important one first)
+ * are in the first `rows` rows.  A first card right under the top left card stays there, and the top left card (the
+ * Field) gets shorter; the others go beside the top left card, or in a row above it when there is no room beside it.
+ * The rest stay in their columns when they can, moved up over free cells, or go to the first free cells, where they
+ * are cut to the width that is free while they start in view.
+ * `own` says which cards a person placed: they stay where reflowIntoCols shows them, and when one is in the way,
+ * nothing changes.  `min` is a card's smallest size and `unit` the cells of a 64 px unit.  Returns the places of all
+ * cards in reading order (the top cards, then row by row), or null when every first card is in view already or there is
+ * no way to show them.
+ */
+export function showFirst(
+  widgets: readonly ({ id: string } & Box)[],
+  cols: number,
+  rows: number,
+  first: readonly string[],
+  own: (id: string) => boolean,
+  min: (id: string) => { w: number; h: number },
+  unit = 1,
+): Map<string, Box> | null {
+  const boxOf = ({ x, y, w, h }: Box): Box => ({ x, y, w, h });
+  const plain = reflowIntoCols(widgets, cols, true);
+  const at = (w: { id: string } & Box): Box => plain.get(w.id) ?? boxOf(w);
+  const below = (r: Box) => r.y + r.h > rows;
+  const cards = first.flatMap((id) => widgets.filter((w) => w.id === id && !own(id)));
+  const unseen = cards.filter((c) => below(at(c)));
+  if (!unseen.length) return null;
+  const minW = Math.round(FIRST_MIN.w * unit);
+
+  const beside = (): Map<string, Box> | null => {
+    const lead = widgets.find((w) => w.x === 0 && w.y === 0);
+    if (!lead || unseen.includes(lead)) return null;
+    const out = new Map([[lead.id, at(lead)]]);
+    const room = cols - lead.w;
+    let y = 0;
+    for (const c of unseen) {
+      const under = c.x === 0 && c.w === lead.w && c.y === lead.h && c.w <= cols;
+      if (under && !own(lead.id) && rows - c.h >= FIRST_MIN.h * unit) {
+        out.set(lead.id, { ...boxOf(lead), h: rows - c.h });
+        out.set(c.id, { ...boxOf(c), y: rows - c.h });
+        continue;
+      }
+      const h = Math.min(c.h, rows - y);
+      if (room < Math.max(minW, min(c.id).w) || h < min(c.id).h) return null;
+      out.set(c.id, { x: lead.w, y, w: Math.min(c.w, room), h });
+      y += h;
+    }
+    return out;
+  };
+  const above = (): Map<string, Box> | null => {
+    const w = Math.floor(cols / cards.length);
+    const h = Math.min(rows, ...cards.map((c) => c.h));
+    if (cards.some((c) => w < min(c.id).w || h < min(c.id).h)) return null;
+    return new Map(cards.map((c, i) => [c.id, { x: i * w, y: 0, w: Math.min(c.w, w), h }]));
+  };
+
+  const out = beside() ?? above();
+  if (!out) return null;
+  const placed = widgets.filter((w) => own(w.id) && !out.has(w.id)).map(at);
+  if (placed.some((p) => [...out.values()].some((r) => overlaps(p, r)))) return null;
+  const taken = [...out.values(), ...placed];
+  const rest: [string, Box][] = [];
+  for (const c of widgets) {
+    if (out.has(c.id)) continue;
+    if (own(c.id)) {
+      rest.push([c.id, at(c)]);
+      continue;
+    }
+    const full = Math.min(c.w, cols);
+    const cut = Math.min(full, Math.max(minW, min(c.id).w));
+    const free = (r: Box) => !taken.some((t) => overlaps(t, r));
+    const end = taken.reduce((m, r) => Math.max(m, r.y + r.h), 0);
+    let place: Box = { x: 0, y: end, w: full, h: c.h };
+    if (c.x + c.w <= cols && free(c)) {
+      place = boxOf(c);
+      while (place.y > 0 && free({ ...place, y: place.y - 1 })) place = { ...place, y: place.y - 1 };
+    } else search: for (let y = 0; y < end; y++) {
+      for (let x = 0; x + cut <= cols; x++) {
+        let w = Math.min(full, cols - x);
+        while (w >= cut && !free({ x, y, w, h: c.h })) w--;
+        if (w < (y < rows ? cut : full)) continue;
+        place = { x, y, w, h: c.h };
+        break search;
+      }
+    }
+    rest.push([c.id, place]);
+    taken.push(place);
+  }
+  for (const [id, r] of rest.sort(([, a], [, b]) => a.y - b.y || a.x - b.x)) out.set(id, r);
+  return out;
+}
+
 /** The scroll position that shows `top` to `bottom` in a view of `height` px at `at` (its top when it is taller). */
 export function scrollToShow(top: number, bottom: number, at: number, height: number): number {
   if (top < at || bottom - top > height) return top;
