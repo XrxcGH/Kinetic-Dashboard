@@ -503,3 +503,26 @@ test('the panel: one panels.ts line last, its audit states gated with a made-up 
     assert.doesNotMatch(read(f), /^import (?!type )[^;]*from '[^']*shared\/cad\/(align|glbWrite)(\.ts)?';$/m, f);
   }
 });
+
+test('a save that would replace another model is known before it, and the panel asks', async () => {
+  const dir = '/data/robot3d';
+  const io = fakeIo({ geometryBBox: BOX_MM });
+  M.setModelStoreIo(io);
+  const load = () => ms().setModel({ name: 'Arm bot', bytes: new Uint8Array(300), sidecar: previewSidecar(), key: null, origin: 'import' });
+  load();
+  assert.equal(await M.otherModelIn(), null, 'an empty folder');
+  assert.equal(await ms().save(), true);
+  assert.equal(await M.otherModelIn(), null, 'its own files');
+  load();
+  assert.equal(await M.otherModelIn(), dir, 'a new import over the saved model');
+  io.files.delete(`${dir}/robot3d.json`);
+  assert.equal(await M.otherModelIn(), dir, 'also when only the GLB is there');
+  io.files.set(`${dir}/robot3d.json`, robot3dToJson(previewSidecar()));
+  assert.equal(await ms().openSaved(), true);
+  assert.equal(await M.otherModelIn(), null, 'the saved model, opened');
+  load();
+  io.exists = async () => { throw new Error('denied'); };
+  assert.equal(await M.otherModelIn(), dir, 'a folder that cannot be checked');
+  M.setModelStoreIo(null);
+  assert.match(read('src/pages/field3d/AlignStep.tsx'), /const dir = await otherModelIn\(\)[^\n]*\n\s*if \(dir && !\(await askConfirm\([^\n]*\)\)\) return;\n\s*await useModelStore\.getState\(\)\.save\(\);/);
+});

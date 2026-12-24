@@ -355,6 +355,13 @@ export async function saveLayoutAs(name: string): Promise<void> {
   await saveNow(false);
 }
 
+/** Why a rename failed.  The messages about a file that is in use speak of reading or deleting it, not of a rename. */
+export function renameFailedText(name: string, e: unknown): string {
+  const why = ipcErrorText(e);
+  if (!/another program is using it/.test(why)) return why;
+  return `"${name}" keeps its name, because another program is using its file, or access is denied. Close any program that has ${name}.json open, then rename the layout again.`;
+}
+
 /** Renames a layout.  Throws, with nothing changed, when another layout has the name (also in other capitals). */
 export async function renameLayout(oldName: string, newName: string): Promise<void> {
   const problem = layoutNameProblem(newName, await takenLayoutNames(oldName));

@@ -35,6 +35,7 @@ import { SOUND_SLOTS, countdownSchedule, matchSoundSchedule, soundStatusText, ty
 import { prepareSounds, previewSlot, setSoundSettings, testSounds, useSoundSettings, useSoundStatus } from './tones';
 import { customSoundsSupported, pickCustomSound, removeCustomSound } from './soundFiles';
 import { phaseGlyph } from './match';
+import { plural } from '../lib/text';
 import './matchRuntime';
 
 /** The phase class of the clock (colors and the pill); the words are always shown as well. */
@@ -240,7 +241,7 @@ export function ClockPanel({
   const shown = Math.max(0, Math.ceil(view.displayS - 1e-6));
   const spoken = face?.digits
     ? `Countdown, ${face.digits}`
-    : `Match clock, ${pill}, ${Math.floor(shown / 60)} minutes ${shown % 60} seconds${view.status === 'ended' ? '' : ' left'}`;
+    : `Match clock, ${pill}, ${plural(Math.floor(shown / 60), 'minute')} ${plural(shown % 60, 'second')}${view.status === 'ended' ? '' : ' left'}`;
   const showCaption = running || flow.phase === 'countdown';
 
   const setUp = () => {

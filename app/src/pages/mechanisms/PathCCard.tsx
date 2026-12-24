@@ -1,8 +1,9 @@
 // The Save step's values-only card (path C): the gains in the form the team's own code uses, to copy or write.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { TargetEdit, TargetEditResult } from '@shared/ipc';
 import { Icon } from '../../components/icons';
 import { askConfirm } from '../../components/Modal';
+import { useFocusAfterWork } from '../../lib/hooks';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { parseDecimal } from '../../lib/num';
 import { listText, plural } from '../../lib/text';
@@ -127,6 +128,9 @@ export function PathCCard({
   const [error, setError] = useState<string | null>(null);
   const [found, setFound] = useState<string | null>(null);
   const [done, setDone] = useState<{ lines: string[]; backups: string[]; manual: { id: string; text: string }[] } | null>(null);
+
+  const actions = useRef<HTMLDivElement>(null);
+  useFocusAfterWork(actions, !!busy, '[data-pathc-preview]');
 
   // any change of the form, its values, or the target makes the preview stale
   useEffect(() => {
@@ -487,7 +491,7 @@ export function PathCCard({
               </label>
             )}
           </div>
-          <div className="mx-actions">
+          <div className="mx-actions" ref={actions}>
             <button type="button" className="btn small" onClick={() => void chooseFile()} disabled={!!busy}>
               <Icon name="file" size={14} /> Choose the file
             </button>
@@ -498,8 +502,9 @@ export function PathCCard({
               <button
                 type="button"
                 className="btn primary small"
-                onClick={() => void write()}
-                disabled={!!busy || !preview.results.some((r) => r.status === 'ok' || r.status === 'unchanged')}
+                onClick={() => !busy && void write()}
+                aria-disabled={!!busy || undefined}
+                disabled={!preview.results.some((r) => r.status === 'ok' || r.status === 'unchanged')}
                 data-pathc-write
               >
                 <Icon name="pencil" size={14} /> Write the values

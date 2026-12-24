@@ -13,6 +13,7 @@ import { useTopicValues } from '../../dashboard/widgetEnv';
 import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { usePersistentConfig } from '../../lib/storage';
+import { plural } from '../../lib/text';
 import { Icon, Stat } from '../../components/panelKit';
 import { missingTitle, useOpModeSeen, WidgetState } from '../basic/common';
 import { useShooterTopic } from '../../tuning/shooterTopics';
@@ -296,7 +297,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
       return;
     }
     setModel({ efficiency: Math.round(meanEff * 1000) / 1000 });
-    notify(`Efficiency set to ${meanEff.toFixed(3)} (average of ${effs.length} table rows).`, 'ok');
+    notify(`Efficiency set to ${meanEff.toFixed(3)} (average of ${plural(effs.length, 'table row')}).`, 'ok');
   }
 
   useStyleVersion(); // re-render the legend after a theme or team-color change

@@ -291,6 +291,20 @@ export function groupByFolder<T extends BrowserItem>(items: T[], query = ''): Br
   }));
 }
 
+/** Why the folder `from` cannot be named `typed` (null: it can).  `folders`: the folders of that kind of file; two are never merged by a rename. */
+export function folderNameError(typed: string, from: string, folders: Iterable<string | null | undefined>): string | null {
+  const n = typed.trim();
+  if (!n) return 'Type a name';
+  if (n.length > 64) return 'Use at most 64 characters';
+  if (n === from) return null;
+  for (const f of folders) {
+    const other = f?.trim();
+    if (!other || other === from || other.toLowerCase() !== n.toLowerCase()) continue;
+    return other === n ? 'A folder with this name already exists' : `“${other}” already exists, and the names differ only by capitals`;
+  }
+  return null;
+}
+
 /** "Name copy", then "Name copy 2", ... (kept a valid file name: at most 64 characters). */
 export function copyName(name: string, taken: (n: string) => boolean): string {
   const base = `${name.slice(0, 64 - 5)} copy`;

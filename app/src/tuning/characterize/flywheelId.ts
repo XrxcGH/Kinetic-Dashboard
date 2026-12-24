@@ -11,6 +11,7 @@
 import { fitLine, rSquared } from './fit.ts';
 import { firstOrderId, firstOrderKp, type FirstOrderRefusal, type FirstOrderResult } from './firstOrder.ts';
 import { coastDistance, coastDownFit, coastTime } from './quadOrigin.ts';
+import { plural } from '../../lib/text.ts';
 
 /** aux1 of a STEP, MAX_SPEED, or COAST row: 1 while it drives (spins up), 2 while it coasts. */
 export const DRIVE_PHASE = 1;
@@ -294,7 +295,7 @@ export function flywheelCoast(run: FlyRun, opts: { tpu: number | null }): FlyCoa
     return coastRefused(
       { ...base, n: used },
       'too-few',
-      `Only ${used} coast samples were fast enough to fit; at least ${COAST_MIN_SAMPLES} are needed. Spin it up faster or coast longer.`,
+      `Only ${plural(used, 'coast sample')} ${used === 1 ? 'was' : 'were'} fast enough to fit; at least ${COAST_MIN_SAMPLES} are needed. Spin it up faster or coast longer.`,
     );
   }
   if (!fit.ok) return coastRefused({ ...base, n: used }, 'fit', fit.reason ?? 'The coast-down fit was refused.');
