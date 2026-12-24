@@ -1160,6 +1160,58 @@ test('an owed STOP never reaches a run started later, a run that ended, or a rob
   assert.deepEqual(stopRuns(), []);
 });
 
+/** A match whose link goes silent (still "connected") at `cutMs`, so the STOP goes into the dead link; it is back at `backMs`. */
+async function matchIntoDeadLink(name, cutMs, backMs, { startMs, during = async () => {}, state } = {}) {
+  sockets.length = 0;
+  robot = newRobot();
+  connect();
+  last().say(LIST);
+  const notes = [];
+  M.onPracticeClockEvent((e) => e.type === 'note' && !e.code.startsWith('transition') && e.code !== 'afterEnd' && notes.push(e.label));
+  assert.equal(M.startPracticeMatch(), true);
+  const start = clock;
+  await run(startMs);
+  const ts = clock;
+  last().say(op('RUNNING', ts, name));
+  await run(start + cutMs - clock);
+  robot.freeze();
+  await run(12_000);
+  assert.ok(stopRuns().length >= 1, 'sent into the dead link');
+  assert.notEqual(st().status, 'connected');
+  await during();
+  await run(start + backMs - clock);
+  robot.frozen = false;
+  for (const s of sockets) s.held.length = 0; // the laptop gave up on what was in the old link
+  last().open();
+  last().say(LIST);
+  await run(200);
+  last().say(state ? state(clock) : op('RUNNING', ts, name));
+  await run(5000);
+  const stops = robot.stops;
+  M.abortPracticeMatch();
+  M.resetPracticeClock();
+  st().disconnect();
+  return { stops, notes };
+}
+
+test('a STOP sent into a link that just died has the same limits: a minute after 0:00, and no longer than its match', async () => {
+  const sent = 'Kinetic sent STOP: Drive was running at 0:00';
+  const lost = 'The robot did not confirm STOP: Drive may still be running. Kinetic sends it again while that run goes on, until 60 s after 0:00';
+  const drive = (backMs, more) => matchIntoDeadLink('Drive', 155_000, backMs, { startMs: 38_000, ...more });
+  const soon = await drive(190_000);
+  assert.ok(soon.stops >= 1, 'back in time');
+  assert.deepEqual(soon.notes, [sent, lost, 'Kinetic sent STOP: Drive was still running when the connection came back']);
+  assert.deepEqual(await drive(240_000), { stops: 0, notes: [sent, lost, 'No other STOP sent: it is more than 60 s after 0:00, and Drive is still running'] });
+  assert.deepEqual(await drive(190_000, { state: (t) => op('STOPPED', t - 1000) }), { stops: 0, notes: [sent, lost, 'No other STOP sent: that run of Drive has ended'] });
+  assert.deepEqual(await drive(190_000, { during: async () => assert.equal(M.startPracticeMatch(), true) }), { stops: 0, notes: [sent, lost] }, 'a new match');
+  const aborted = await matchIntoDeadLink('Left auto', 28_500, 45_000, { startMs: 24_000, during: async () => M.abortPracticeMatch() });
+  assert.equal(aborted.stops, 0, 'aborted');
+  assert.deepEqual(aborted.notes.slice(1), [
+    'The robot did not confirm STOP: Left auto may still be running. Kinetic sends it again while that run goes on',
+    'No other STOP sent: the match was aborted, and Left auto may still be running',
+  ]);
+});
+
 test('no connection for the first time at 0:00, back within 5 s: a run that began after 0:00 is left alone', async () => {
   const seenBefore = (t) => op('RUNNING', t - 500, 'Drive');
   connect();

@@ -69,7 +69,11 @@ export function guestDialogs(show: (d: GuestDialog) => void, close: (id: number)
       open.delete(id);
       if (stop) stopped.add(d.guest);
       d.answer(ok, '');
-      if (stop) drop(d.guest);
+      if (!stop) return;
+      // Its other open messages (frames in the page have their own) wait for an answer too.
+      const others = [...open.values()].filter((o) => o.guest === d.guest);
+      drop(d.guest);
+      for (const o of others) o.answer(false, '');
     },
   };
 }

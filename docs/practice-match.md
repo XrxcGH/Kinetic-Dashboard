@@ -124,13 +124,13 @@ Like the field, Kinetic leaves INIT and START to the drivers, who press them on 
 | 0:00 | Sends STOP to the OpMode that is running. |
 | **Abort match** | Sends nothing. Use the connection bar's STOP or the Driver Station. |
 
-If a STOP is refused, gets lost, or does not end the OpMode, Kinetic sends it again while that same run goes on. A new run is left alone.
+If a STOP is refused, gets lost, or does not end the OpMode, Kinetic sends it again while that same run goes on (a TeleOp's, until 60 seconds after 0:00). A new run is left alone. When the robot did not confirm the STOP, for example because the link had just gone silent, the event list says so.
 
 If Kinetic is **not connected** at one of these moments, it cannot stop the robot: press **STOP** on the Driver Station. The event list names the OpMode that was running when the connection was lost. When the connection comes back, Kinetic sends STOP if that same run is still going, and the event list says what happened. The limits:
 
 - At 0:00, a TeleOp gets that late STOP only within 60 seconds, because a driver may have gone on driving on purpose. An Autonomous OpMode has no such limit.
 - A run that started while Kinetic was not connected gets no STOP for the moment it missed, unless the connection is back within 5 seconds.
-- **Abort match** and the start of a new match drop a STOP that could not be sent.
+- **Abort match** and the start of a new match drop a STOP that could not be sent, and Kinetic does not send one again that was not confirmed.
 - A laptop that slept or froze for more than 5 seconds past the moment sends nothing for it.
 
 An Autonomous OpMode that starts after AUTO has ended, or that the match did not stop, gets the usual STOP at the end of its own 30 seconds, as without a match (**Stop Autonomous OpModes after 30 seconds** on [Drive Station](drive-station.md)).

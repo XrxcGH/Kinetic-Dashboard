@@ -160,8 +160,8 @@ export type OwedEnd = 'sent' | 'ended' | 'late';
  * Takes over the STOP of a timed run that ended without the robot reporting its end: `stopSent` when a STOP just went
  * out (it is sent again only if the run still runs), false when the link is lost (it is sent on the reconnect).  A START
  * that fails because the link just dropped gets here first, before its page knows: that STOP did not go out.
- * `forMs`: how long a STOP that did not go out stays owed (null: no limit).  `done`: told once what became of it.
- * Returns how to take it back while it has not gone out.
+ * `forMs`: how long the STOP stays owed (null: no limit).  `done`: told once what became of it ('sent': after a reconnect).
+ * Returns how to take it back until then.
  */
 export function oweStop(name: string, ts: number | null, stopSent: boolean, opts: { forMs?: number | null; done?: (end: OwedEnd) => void } = {}): () => void {
   const now = performance.now();
@@ -172,7 +172,7 @@ export function oweStop(name: string, ts: number | null, stopSent: boolean, opts
   tickAutoStop();
   // A reconnect copies the owed STOP, so the callback tells whether it is still this one.
   return () => {
-    if (owed && owed.lost && owed.done === mine.done && owed.ts === ts && owed.name === name) owed = null;
+    if (owed && owed.done === mine.done && owed.ts === ts && owed.name === name) owed = null;
   };
 }
 
