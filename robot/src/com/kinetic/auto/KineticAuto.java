@@ -318,6 +318,25 @@ public final class KineticAuto {
         return project != null ? project : KineticProject.defaults();
     }
 
+    /**
+     * The field side (inches) of the project on the robot, for frame conversions; {@code fallback} when the robot has no
+     * kinetic.project.json. Reads the file, so call it once at INIT, not in a loop. Never throws.
+     */
+    public static double fieldSizeIn(double fallback) {
+        String text;
+        try {
+            text = readText(AutoFiles.PROJECT_FILE);
+        } catch (Throwable t) {
+            return fallback;
+        }
+        if (text == null) return fallback;
+        try {
+            return KineticProject.parse(text, new ArrayList<String>()).fieldSizeIn;
+        } catch (RuntimeException e) {
+            return KineticProject.DEFAULT_FIELD_SIZE_IN; // what the autos use for a file that cannot be read
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ files
 
     private static String readText(String rel) {

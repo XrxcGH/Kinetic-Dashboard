@@ -33,6 +33,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Saved tuned values** now reach an object that your code creates or replaces in `init()`: they are applied at START, never while the OpMode runs. The robot log says so when a saved value has no object yet.
 - **Saved tuned values**: after a power loss at the very end of a save, the robot starts with the newer values and says so in its log. It used the older ones. The same goes for the dashboard layout and the port settings.
 - **Tunables**: a value you changed after saving no longer jumps back to the saved one when the robot code registers more constants.
+- **Pose estimator** (`KineticPoseEstimator`): camera poses are converted with your Auto Builder project's field size, as the autos are. It used 144 in, so with a 141.348 in project a perfect camera pose moved the fused pose by 1.3 in on each axis. With `fieldBounds(...)` or no project on the robot nothing changes, and `fieldSizeIn(...)` sets your own size.
+- **Autos** (`KineticAuto`): when the default auto (`defaultAuto`) is not on the robot, or a picked auto is removed, the robot no longer runs another one. The Driver Station says so, and START runs nothing until you pick an auto. An empty default still means the first auto by name.
 - **Show in robot log** finds the right time after the Driver Station has set the robot's clock, and in a recording that you started some time after connecting.
 
 ## 1.9.25

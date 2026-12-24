@@ -608,6 +608,7 @@ fused.send();
 | `correctedThisLoop()`, `correctionX()`, `correctionY()`, `correctionHeading()` | In APPLY, whether a frame was accepted since the last `addOdometry`, and how far vision moved the pose this loop. **Your code applies it**, in the loop it was made: `if (est.correctedThisLoop()) follower.setPose(new Pose(est.x(), est.y(), est.heading()));` for Pedro Pathing, or `localizer.setPose(...)` for Road Runner. Kinetic never calls a localizer. |
 | `lastDecision()`, `count(reason)`, `KineticPoseEstimator.reasonName(reason)` | The latest decision, how many frames got each one, and its name (`"accepted"`, `"jump"`, and so on). |
 | `odometryStdDevs(x, y, heading)`, `visionStdDevs(x, y, heading)`, `multiTagScale(f)`, `distanceScaleIn2(kd)`, `bufferSeconds(s)` | How much to trust each source (inches and radians), how much two or more tags shrink the vision std devs (default 0.25), how fast distance grows them (default 46,500 in squared), and how much odometry the estimator keeps (default 1.5 s). |
+| `fieldSizeIn(in)` | The field size that converts vision poses to the estimator's frame. Without it: twice the half width in `fieldBounds`, else the `fieldSizeIn` of the project on the robot (`kinetic.project.json`), else 144 in. |
 | `maxAgeMs`, `maxRangeIn`, `maxJumpIn(in, recoverFrames)`, `maxSpinDegPerSec`, `maxSpeedInPerSec`, `minArea`, `allowedTags(ids)`, `fieldBounds(halfWidthIn, halfLengthIn, marginIn)`, `minIntervalMs`, `enabled(boolean)` | The gates. Each is described, with its default, in the table of decisions in the [Vision guide](vision.md#fusing-vision-with-odometry). |
 | `tunable(true)` | Publishes the gates and weights as tunables under `<name>/` so the Tunables page can change them. Off by default. |
 | `send()` | Publishes the topics below. Call it once per loop. In competition mode the math runs and nothing is published. |
@@ -621,6 +622,7 @@ fused.send();
 | `<name>/counts` | none | One count per decision, in the order above, `accepted` first. |
 | `<name>/correction` | none | `[dx, dy, dHeading]`: the correction of this loop, in inches and radians. It is published in both modes: in SHADOW it is what APPLY would have given. |
 | `<name>/mode` | none | `shadow` or `apply`. |
+| `<name>/fieldSizeIn` | none | The field size in use, in inches. |
 | `<name>/stdDevs` | none | `[vision x, y, heading, odometry x, y, heading]`, in inches and radians: the vision std devs of the latest accepted frame (the base ones before any), then the odometry std devs. |
 
 The estimator allocates nothing per loop and never throws. Use one instance per name, from one thread.

@@ -1,5 +1,8 @@
 package com.kinetic;
 
+import com.kinetic.auto.KineticAuto;
+import com.kinetic.auto.KineticFrames;
+import com.kinetic.core.AutoFiles;
 import com.kinetic.core.CoreTestAccess;
 import com.kinetic.core.Json;
 import com.kinetic.core.KineticCore;
@@ -7,7 +10,9 @@ import com.kinetic.core.KineticCore;
 import org.junit.After;
 import org.junit.Assume;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
 import java.io.IOException;
@@ -46,8 +51,12 @@ public class KineticPoseEstimatorTest {
             "SPINNING", "MOVING", "LOW_AREA", "TAG_NOT_ALLOWED", "HIGH_STDDEV", "OUT_OF_FIELD", "RATE_LIMIT",
             "DISABLED"};
 
+    @Rule
+    public TemporaryFolder tmp = new TemporaryFolder();
+
     @Before
     public void setUp() {
+        KineticAuto.setFiles(new AutoFiles(new File(tmp.getRoot(), "robot"), null)); // no project file
         KineticTestSupport.reset();
         Kinetic.competitionMode(false);
     }
@@ -55,7 +64,40 @@ public class KineticPoseEstimatorTest {
     @After
     public void tearDown() {
         Kinetic.competitionMode(false);
+        KineticAuto.setFiles(null);
         KineticTestSupport.reset();
+    }
+
+    /** Feeds a camera that sees the robot's true pose (pedro, field size s) and returns how far the fused pose moved. */
+    private static double errorOfAPerfectCamera(KineticPoseEstimator est, double s) {
+        est.frame("pedro").visionFrame("ftc");
+        est.reset(60, 12, Math.PI / 2);
+        est.addOdometry(60, 12, Math.PI / 2, 1000000000L);
+        est.addOdometry(60, 12, Math.PI / 2, 1020000000L);
+        double[] v = KineticFrames.fromPedro("ftc", s, 60, 12);
+        assertEquals(KineticPoseEstimator.ACCEPTED,
+                est.addVision(v[0], v[1], Math.PI, 1020000000L, 2, 40, 1, 0, 0, 0)); // std devs 0: vision is exact
+        return Math.hypot(est.x() - 60, est.y() - 12);
+    }
+
+    @Test
+    public void framesAreConvertedWithTheProjectsFieldSize() throws IOException {
+        AutoFiles files = new AutoFiles(new File(tmp.getRoot(), "robot"), null);
+        assertEquals("no project file: 144, as before", 0,
+                errorOfAPerfectCamera(new KineticPoseEstimator("Size"), 144), 1e-9);
+        files.write(AutoFiles.PROJECT_FILE, "{\"version\": 1, \"frame\": \"pedro\", \"fieldSizeIn\": 141.348}"
+                .getBytes(Charset.forName("UTF-8")));
+        KineticPoseEstimator est = new KineticPoseEstimator("Size");
+        assertEquals("the project's", 0, errorOfAPerfectCamera(est, 141.348), 1e-9);
+        est.send();
+        assertEquals(141.348, (Double) value("Size/fieldSizeIn"), 0);
+        // the project's size turns no gate on: a pose far outside the field is not OUT_OF_FIELD
+        est.maxJumpIn(0, 3).addOdometry(60, 12, Math.PI / 2, 1100000000L);
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(200, 200, 0, 1100000000L, 2, 40, 1));
+        // your own size wins, then fieldBounds, then the project's
+        assertEquals(0, errorOfAPerfectCamera(new KineticPoseEstimator("Size").fieldBounds(72, 72, 6), 144), 1e-9);
+        assertEquals(0, errorOfAPerfectCamera(
+                new KineticPoseEstimator("Size").fieldBounds(72, 72, 6).fieldSizeIn(140), 140), 1e-9);
     }
 
     // ------------------------------------------------------------------------------------------------ fixtures

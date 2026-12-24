@@ -196,7 +196,7 @@ if (fused.correctedThisLoop()) {
 
 Kinetic never calls your localizer: your code decides what to do with the correction, and it must do it in the loop the correction was made. The estimator notices that the next odometry pose jumped by the correction, so it does not count it twice. If the robot starts or stops sharply in that same loop, the jump can be missed, and that one correction counts twice until the next frames remove it.
 
-**Frames.** The estimator's own poses are in the frame you give `frame(...)` (`"pedro"` or `"ftc"`; with no call, the frame from `Kinetic.setFieldFrame`). Vision poses are in `visionFrame(...)`, `"ftc"` by default, which is what the Limelight and AprilTag adapters publish. See [Field frames](robot-api.md#field-frames).
+**Frames.** The estimator's own poses are in the frame you give `frame(...)` (`"pedro"` or `"ftc"`; with no call, the frame from `Kinetic.setFieldFrame`). Vision poses are in `visionFrame(...)`, `"ftc"` by default, which is what the Limelight and AprilTag adapters publish. See [Field frames](robot-api.md#field-frames). The conversion needs the field size: the estimator takes it from the Auto Builder project on the robot, so the autos and the camera agree, or from `fieldSizeIn(...)`. With neither, it uses 144 in.
 
 **Name.** The estimator's name (`"Fused"` here) must differ from every vision name (`"Limelight"`, `"Webcam"`), because a name is one set of topics.
 

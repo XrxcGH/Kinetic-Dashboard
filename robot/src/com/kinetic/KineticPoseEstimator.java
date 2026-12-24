@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.kinetic;
 
+import com.kinetic.auto.KineticAuto;
 import com.kinetic.auto.KineticFrames;
 
 /**
@@ -37,15 +38,16 @@ import com.kinetic.auto.KineticFrames;
  * "&lt;name&gt;/decision" (role {@link KineticRoles#VISION_DECISION}: {@link #reasonName(int)} of the latest frame),
  * "&lt;name&gt;/correction" [dx, dy, dHeading] (the would-be correction of this loop, in both modes), and
  * "&lt;name&gt;/counts" (one count per reason, indexed by the reason constants), "&lt;name&gt;/mode" ("shadow" or
- * "apply"), and "&lt;name&gt;/stdDevs" [vision x, y, heading, odometry x, y, heading] in inches and radians (the vision
- * std devs of the latest accepted frame, or the base {@link #visionStdDevs(double, double, double)} before one, and the
+ * "apply"), "&lt;name&gt;/fieldSizeIn" (the field size S that converts the poses), and "&lt;name&gt;/stdDevs"
+ * [vision x, y, heading, odometry x, y, heading] in inches and radians (the vision std devs of the latest accepted frame, or the base {@link #visionStdDevs(double, double, double)} before one, and the
  * {@link #odometryStdDevs(double, double, double)}). The default name is "Fused". The name must not equal a vision
  * instance name, or their leaves would share a prefix.
  *
  * <p>Units: inches and radians, heading counter-clockwise. Odometry poses and the output are in {@link #frame(String)};
  * vision poses are in {@link #visionFrame(String)} (default "ftc", what the Limelight and AprilTag adapters publish).
  * Each vision pose is converted to the estimator's frame before any gate runs, through {@link KineticFrames} with field
- * size S = 144 in, or 2 x halfWidthIn when {@link #fieldBounds(double, double, double)} is set.
+ * size S: {@link #fieldSizeIn(double)}, else 2 x halfWidthIn when {@link #fieldBounds(double, double, double)} is set, else
+ * the fieldSizeIn of the kinetic.project.json that is on the robot when the estimator is made, else 144 in.
  *
  * <p>The order of the math, which the app's TypeScript port follows step for step:
  * <ol>
@@ -118,6 +120,7 @@ public final class KineticPoseEstimator {
             "spinning", "moving", "lowArea", "tagNotAllowed", "highStdDev", "outOfField", "rateLimit", "disabled"};
     private static final String[] MODE_NAMES = {"shadow", "apply"};
     private static final String DEFAULT_NAME = "Fused";
+    /** The field size without a project file, as in Pedro Pathing. */
     private static final double DEFAULT_S = 144;
     private static final double TWO_PI = 2 * Math.PI;
     /** Odometry rates (SPINNING, MOVING) use the poses this far either side of the capture. */
@@ -133,7 +136,7 @@ public final class KineticPoseEstimator {
 
     private final String name;
     private final FieldPose pose;
-    private KineticTopic decisionTopic, correctionTopic, countsTopic, modeTopic, stdDevsTopic;
+    private KineticTopic decisionTopic, correctionTopic, countsTopic, modeTopic, stdDevsTopic, sizeTopic;
 
     // configuration
     private int mode = SHADOW;
@@ -155,6 +158,8 @@ public final class KineticPoseEstimator {
     private int[] allowedTags;
     private boolean bounds;
     private double halfWidthIn, halfLengthIn, marginIn;
+    private final double projectSizeIn;
+    private double fieldSizeIn; // 0 = not set
     private double minIntervalMs;
     private boolean enabled = true;
 
@@ -205,6 +210,8 @@ public final class KineticPoseEstimator {
         this.name = name == null || name.isEmpty() ? DEFAULT_NAME : name;
         pose = new FieldPose(this.name, KineticRoles.FUSED_POSE, this.name);
         allocate(capacityFor(bufferSeconds));
+        double s = KineticAuto.fieldSizeIn(DEFAULT_S);
+        projectSizeIn = s > 0 && !Double.isInfinite(s) ? s : DEFAULT_S;
     }
 
     /** The estimator's name. Example: {@code est.name()} is "Fused" for {@code new KineticPoseEstimator(null)}. */
@@ -418,6 +425,17 @@ public final class KineticPoseEstimator {
         this.halfWidthIn = halfWidthIn;
         this.halfLengthIn = halfLengthIn;
         this.marginIn = marginIn;
+        return this;
+    }
+
+    /**
+     * The field size S (inches, one side) for frame conversion, when it is not the project's: poses near the walls are
+     * off by half of any difference on each axis. It turns no gate on. 0 (the default) = 2 x halfWidthIn of
+     * {@link #fieldBounds(double, double, double)}, else the project's fieldSizeIn, else 144. Example:
+     * {@code est.fieldSizeIn(141.348);}
+     */
+    public KineticPoseEstimator fieldSizeIn(double in) {
+        if (nonNegative(in) && !Double.isInfinite(in)) fieldSizeIn = in;
         return this;
     }
 
@@ -641,6 +659,7 @@ public final class KineticPoseEstimator {
                 correctionTopic = Kinetic.topic(name + "/correction").group(name).units("in, in, rad");
                 countsTopic = Kinetic.topic(name + "/counts").group(name);
                 modeTopic = Kinetic.topic(name + "/mode").group(name);
+                sizeTopic = Kinetic.topic(name + "/fieldSizeIn").group(name).units("in");
                 stdDevsTopic = Kinetic.topic(name + "/stdDevs").group(name).units("in, in, rad, in, in, rad");
             }
             if (decision >= 0) decisionTopic.put(NAMES[decision]);
@@ -650,6 +669,7 @@ public final class KineticPoseEstimator {
             correctionTopic.putDoubles(correctionOut, 3);
             for (int i = 0; i < REASONS; i++) countsOut[i] = counts[i];
             countsTopic.putDoubles(countsOut, REASONS);
+            sizeTopic.put(fieldSize());
             modeTopic.put(MODE_NAMES[mode]); // a static string: the store sends it only when it changes
             stdDevsOut[0] = hasStd ? lastSx : visSx;
             stdDevsOut[1] = hasStd ? lastSy : visSy;
@@ -928,7 +948,7 @@ public final class KineticPoseEstimator {
     }
 
     private double fieldSize() {
-        return bounds ? 2 * halfWidthIn : DEFAULT_S;
+        return fieldSizeIn > 0 ? fieldSizeIn : bounds ? 2 * halfWidthIn : projectSizeIn;
     }
 
     private int oldest() {

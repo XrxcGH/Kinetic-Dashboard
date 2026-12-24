@@ -196,6 +196,7 @@ The adapters in `com.kinetic.adapt` (and `KineticTelemetry`) publish these topic
 | `<name>/counts` | `double[14]`, no role | Frames per decision, in the order above with `accepted` first. |
 | `<name>/correction` | `double[3]`, no role | `[dx, dy, dHeading]` of this loop in inches and radians, in both modes. |
 | `<name>/mode` | text, no role | `shadow` or `apply`. |
+| `<name>/fieldSizeIn` | `double`, no role | The field size (inches, one side) that converts the camera's frame to the estimator's. Libraries before 1.9.26 do not send it, and use 144 or the size of `fieldBounds`. |
 | `<name>/stdDevs` | `double[6]`, no role | `[vision x, y, heading, odometry x, y, heading]`, in inches and radians. |
 
 An app that does not know the two roles ignores them, and a robot library older than the topics `<name>/mode` and `<name>/stdDevs` does not send them: the Fusion card then says **Not reported**.

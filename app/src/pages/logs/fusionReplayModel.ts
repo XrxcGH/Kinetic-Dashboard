@@ -20,7 +20,7 @@
 //     odometry std devs ("<estimator>/stdDevs"), the base vision std devs (the first "<estimator>/stdDevs" when the
 //     robot's counts show no accepted frame yet: after one it carries that frame's scaled std devs), the tunable gates
 //     ("<estimator>/maxJumpIn" and the rest; min area stays off without a recorded target area), and for the Kinetic
-//     simulator's estimator ("Fused"), its field bounds.
+//     simulator's estimator ("Fused"), its field bounds.  "<estimator>/fieldSizeIn" is the field size it converts with.
 //
 // NEES (sim only): with the actual pose ("Field/Truth"), e = actual minus fused after each loop, and
 // NEES = Σ e² / q over x, y, and heading, where q = odometryStd² × (1 + seconds since the last accepted capture), the
@@ -177,9 +177,9 @@ export function convertPose(p: readonly number[], from: FieldFrame, to: FieldFra
   return [s / 2 - p[1], p[0] - s / 2, wrap(p[2] + Math.PI / 2)]; // pedro -> ftc
 }
 
-/** The field size the estimator converts frames with: 2 × halfWidthIn when field bounds are set, else 144. */
+/** The field size the estimator converts frames with: its own, 2 × halfWidthIn when field bounds are set, else 144. */
 export function fieldSizeOfConfig(c: FusionConfig): number {
-  return c.fieldBounds ? 2 * c.fieldBounds[0] : 144;
+  return c.fieldSizeIn ?? (c.fieldBounds ? 2 * c.fieldBounds[0] : 144);
 }
 
 // ------------------------------------------------------------------------------------------------ the recording
@@ -249,9 +249,12 @@ export function recordedFusion(rec: ParsedRecording, camera?: string | null): Re
   let sim = false;
   for (const { m } of rec.entries) if (m.t === 'hello' && m.robot?.sim) sim = true;
 
-  // The starting settings (the field bounds first: they set the field size the poses are converted with).
+  // The starting settings (the field size and bounds first: they set how the poses are converted).
   const input: FusionConfigInput = { mode: SHADOW, frame, visionFrame };
   if (sim && est === SIM_ESTIMATOR_NAME) input.fieldBounds = [SIM_FIELD_IN / 2, SIM_FIELD_IN / 2, SIM_FIELD_MARGIN_IN];
+  const sizeTopic = est ? `${est}/fieldSizeIn` : null; // robot libraries before 1.9.26 do not send it, and use 144
+  const sizes = sizeTopic ? rec.entries.map(({ m }) => (m.t === 'values' ? m.v?.[sizeTopic] : undefined)) : [];
+  input.fieldSizeIn = sizes.find((x): x is number => typeof x === 'number' && x > 0) ?? null;
 
   const numeric = [tagCountTopic, rangeTopic, areaTopic, ageTopic, ...tunableTopics].filter((n): n is string => !!n);
   const latest = new Map<string, number>();
