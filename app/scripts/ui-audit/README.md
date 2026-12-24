@@ -95,7 +95,7 @@ built yet and exits; then there is nothing to run.
   layer, so text under one would also be `text-overlap`.
 - **The title bar** is opened with `?titlebar=desktop` in every combo (the shipped app is installer-only, so the
   desktop's 138 px caption-button reserve is always there), except the plain-browser run.
-- **Dashboard extras**: side panel closed, Add widget (the Widgets gallery), Topics, each menu of the title bar,
+- **Dashboard extras**: side panel closed, Add card (the Cards gallery), Topics, each menu of the title bar,
   Keyboard shortcuts, About, and the settings dialog of three widgets (a Field widget first when there is one). Then
   the **Edit menu** with the layout locked through "Lock layout" ("Menu: Edit (layout locked)": the item must show
   the closed padlock and the ✓; the layout is unlocked again) and **Clear layout…** ("Dialog: Clear layout": the

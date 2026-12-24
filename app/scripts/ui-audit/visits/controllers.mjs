@@ -44,15 +44,15 @@ export async function visitControllers(page, combo, p) {
   }
   if (!combo.deep) return;
   await step(combo, p, 'Dialog: Label editor', async () => {
-    // a callout, else a compact list row, else (compact mode with no labels yet) "Add binding"
+    // a callout, else a compact list row, else (compact mode with no labels yet) "Add label"
     const ok = await page.evaluate(() => {
       const t =
         [...document.querySelectorAll('main.page .ctl-callout, main.page .ctl-compact-row')].find((x) => x.getBoundingClientRect().width > 0) ||
-        [...document.querySelectorAll('main.page .ctl-bind-actions button')].find((x) => /add binding/i.test(x.textContent || ''));
+        [...document.querySelectorAll('main.page .ctl-bind-actions button')].find((x) => /add label/i.test(x.textContent || ''));
       t?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       return !!t;
     });
-    if (!ok) throw new Error('No callout, compact row, or Add binding button to open the label editor from');
+    if (!ok) throw new Error('No callout, compact row, or Add label button to open the label editor from');
     await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
     await settle(page, 300);
     await capture(page, combo, p, 'Dialog: Label editor', { shotAlways: true });

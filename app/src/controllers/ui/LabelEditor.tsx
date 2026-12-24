@@ -1,5 +1,5 @@
 // The action label editor: opened from a callout, a control on the diagram, a
-// compact list row, a table row, or "Add binding".  Fields: gamepad and control (the control picker uses the same names
+// compact list row, a table row, or "Add label".  Fields: gamepad and control (the control picker uses the same names
 // as the diagram, so a PlayStation pad never shows a bare "X"), Action (a combobox: the Auto Builder's named commands,
 // the robot's labels, then this profile's, de-duplicated; free text is always allowed), Modifiers (any other controls
 // held first), Mode, INIT only, and Note.  With several bindings on one control it lists them, with "Add another".
