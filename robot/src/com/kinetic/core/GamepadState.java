@@ -41,6 +41,18 @@ public final class GamepadState {
         return s;
     }
 
+    /** No button held, and every stick and trigger within 5% of rest: many sticks do not return to exactly 0. */
+    boolean atRest() {
+        return still(left_stick_x) && still(left_stick_y) && still(right_stick_x) && still(right_stick_y)
+                && still(left_trigger) && still(right_trigger) && !(a || b || x || y || dpad_up || dpad_down || dpad_left
+                || dpad_right || left_bumper || right_bumper || back || start || guide || left_stick_button
+                || right_stick_button);
+    }
+
+    private static boolean still(float v) {
+        return Math.abs(v) < 0.05f;
+    }
+
     private static float axis(Map<String, Object> m, String k, float min) {
         Double d = Json.num(m, k);
         if (d == null || Double.isNaN(d)) return 0f;

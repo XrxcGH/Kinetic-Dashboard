@@ -31,6 +31,8 @@ final class GamepadInjector {
         GamepadState state;
         WsClient owner; // whose frames drive the slot; counts only while enabled
         volatile long lastMs;
+        int timeouts; // how often the slot timed out
+        boolean mustRest; // it timed out, and nobody drove it since
 
         Slot(int n) {
             this.n = n;
@@ -42,6 +44,23 @@ final class GamepadInjector {
          */
         boolean drivenByOther(WsClient c) {
             return enabled && owner != c && !owner.isClosed() && c.connectedMs < lastMs;
+        }
+
+        /** The gamepad went silent: whoever drives next, a stick that is still held must not. The caller holds the slot. */
+        void timeOut() {
+            enabled = false;
+            zeroPending = true;
+            timeouts++;
+            mustRest = true;
+            owner.padTimedOut[n - 1] = true;
+        }
+
+        /**
+         * True while c drives only from a frame at rest: after a timeout, unless c turned its gamepad off since. A client
+         * that timed out itself waits even when another one drove meanwhile. The caller holds the slot.
+         */
+        boolean mustRest(WsClient c) {
+            return c.padTimedOut[n - 1] || mustRest && c.padOffAt[n - 1] != timeouts;
         }
     }
 
@@ -60,6 +79,8 @@ final class GamepadInjector {
     /**
      * One frame of a laptop gamepad, or its end. A slot that another client drives is refused, and stays refused until
      * this client turned its gamepad off: a stick it still holds must not start to drive when the other one lets go.
+     * After a timeout, frames are ignored until one is at rest or the client turned its gamepad off ({@link
+     * Slot#mustRest(WsClient)}).
      *
      * @param answered the client waits for an answer; if not (the app's 30 frames a second), it is told once
      */
@@ -75,28 +96,46 @@ final class GamepadInjector {
         Slot s = slots[slot - 1];
         boolean changed;
         String refusedFor = null;
+        boolean paused = false, tellPaused = false;
         synchronized (s) {
             boolean other = s.drivenByOther(c);
             if (!enabled) {
                 c.padRefused &= ~slot;
+                c.padTimedOut[slot - 1] = false;
+                c.padOffAt[slot - 1] = s.timeouts;
                 if (other) return; // it had nothing to turn off
             } else if (other || (c.padRefused & slot) != 0) {
                 refusedFor = other ? s.owner.remote : "";
             }
-            changed = refusedFor == null && s.enabled != enabled;
-            if (refusedFor != null) {
-                // the slot stays as it is
-            } else if (enabled) {
+            GamepadState next = null;
+            if (enabled && refusedFor == null) {
                 Object st = m.get("state");
-                s.state = GamepadState.fromJson(st instanceof Map ? (Map<String, Object>) st : null);
+                next = GamepadState.fromJson(st instanceof Map ? (Map<String, Object>) st : null);
+                paused = s.mustRest(c) && !next.atRest();
+            }
+            changed = refusedFor == null && !paused && s.enabled != enabled;
+            if (paused) {
+                tellPaused = c.padToldAt[slot - 1] != s.timeouts;
+                c.padToldAt[slot - 1] = s.timeouts;
+            } else if (next != null) {
+                s.state = next;
+                s.mustRest = false;
+                c.padTimedOut[slot - 1] = false;
                 s.lastMs = KineticCore.monoMs();
                 s.owner = c;
                 s.enabled = true;
                 s.zeroPending = false;
-            } else if (s.enabled) {
+            } else if (refusedFor == null && s.enabled) {
                 s.enabled = false;
                 s.zeroPending = true;
             }
+        }
+        if (paused) {
+            if (tellPaused || answered) {
+                tell(c, "Virtual gamepad " + slot + " is paused after a gap in its messages. Let go of its sticks, triggers,"
+                        + " and buttons to drive again, or turn it off and on.", answered);
+            }
+            return;
         }
         if (refusedFor != null) {
             refuse(c, slot, refusedFor, answered);
@@ -108,7 +147,7 @@ final class GamepadInjector {
         }
     }
 
-    /** Tells c that another client drives the slot: as the answer, else once as a notification only c gets. */
+    /** Tells c that another client drives the slot. */
     private void refuse(WsClient c, int slot, String driver, boolean answered) {
         boolean first = (c.padRefused & slot) == 0;
         c.padRefused |= slot;
@@ -119,6 +158,11 @@ final class GamepadInjector {
             core.logInternal("warn", "Virtual gamepad " + slot + " of " + c.remote + " refused: " + driver
                     + " is driving it");
         }
+        tell(c, msg, answered);
+    }
+
+    /** Why a frame does not drive: as the answer, else as a notification only c gets. */
+    private void tell(WsClient c, String msg, boolean answered) {
         if (answered) throw new IllegalStateException(msg);
         core.broadcaster.sendTo(c, Json.write(Json.obj("t", "log", "ts", KineticCore.round3(KineticCore.now()),
                 "level", "warn", "src", "notify", "msg", msg)));
@@ -142,8 +186,7 @@ final class GamepadInjector {
                         synchronized (s) {
                             if (s.enabled) {
                                 if (KineticCore.monoMs() - s.lastMs > GAMEPAD_TIMEOUT_MS) {
-                                    s.enabled = false;
-                                    s.zeroPending = true;
+                                    s.timeOut();
                                     timedOut = true;
                                 } else {
                                     apply = s.state;
