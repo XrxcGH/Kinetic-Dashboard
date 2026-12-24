@@ -51,6 +51,9 @@
 .dt-note-warn > svg {
   color: var(--warn);
 }
+.dt-note-ok > svg {
+  color: var(--go);
+}
 .dt-actions {
   display: flex;
   flex-wrap: wrap;
@@ -117,7 +120,7 @@
 }
 .dt-checkline > input {
   flex: none;
-  margin-top: 3px;
+  margin-top: 0;
 }
 .dt-checkline > span {
   min-width: 0;

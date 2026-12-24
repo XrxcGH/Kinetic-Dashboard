@@ -32,7 +32,14 @@
 }
 .dt-profile > input {
   flex: none;
-  margin-top: 3px;
+  margin-top: 1px;
+}
+/* The library cards of a row are equally high: a one-line name sits in the middle of its card. */
+.dt-profile-list .dt-profile {
+  align-items: center;
+}
+.dt-profile-list .dt-profile > input {
+  margin-top: 0;
 }
 .dt-profile-text {
   display: flex;

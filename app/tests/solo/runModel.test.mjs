@@ -118,6 +118,9 @@ test('stop reasons are plain sentences, each distinct; the run view words and le
   assert.equal(R.legendText('powered', true), R.LEGENDS.powered);
   assert.equal(R.legendText('opmode', false), R.LEGENDS.opmode);
   for (const k of ['powered', 'hand', 'band', 'opmode']) assert.doesNotMatch(R.legendText(k, false), /gamepad/);
+  // the practice drill stops a countdown, not the robot, and never promises that every test stops with any key
+  assert.equal(R.legendText('drill', true), 'To stop the countdown: any key, a click, STOP, or gamepad X. Most tests stop the same way, and each test shows how.');
+  assert.equal(R.legendText('drill', false), 'To stop the countdown: any key, a click, or STOP. Most tests stop the same way, and each test shows how.');
   assert.deepEqual(R.plainPhase('waiting for a push'), { state: 'push', text: 'Push the robot now' });
   assert.deepEqual(R.plainPhase('pushed: hold still to finish'), { state: 'still', text: 'Hold still' });
   assert.deepEqual(R.plainPhase('Ramping'), { state: 'running', text: 'Ramping' });

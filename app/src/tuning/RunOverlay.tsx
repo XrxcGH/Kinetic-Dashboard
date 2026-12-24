@@ -279,7 +279,7 @@ export function RunOverlay(p: RunOverlayProps) {
             </button>
           ) : (
             <button key="stop" ref={stopRef} type="button" className="btn stop ro-stop" data-run-stop="" aria-keyshortcuts="Escape" onClick={() => p.onStop()}>
-              <LineIcon className="ro-stop-ic" d={LINE_ICONS.stop} size={band ? 20 : 36} solid />
+              <LineIcon className="ro-stop-ic" d={LINE_ICONS.stop} size={band ? 26 : 56} solid />
               STOP
             </button>
           )}
