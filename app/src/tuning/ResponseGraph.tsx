@@ -29,7 +29,7 @@ import { knownAt, plotTimes } from './stepResponse';
 import { suggestFeedforward, velocityError, type FeedforwardGains, type Suggestion, type VelocityError } from './ffOverlay';
 import type { MechModel } from './characterize/mechanismFit';
 import { Icon, type IconName } from '../components/icons';
-import { palette, useStyleVersion } from '../lib/canvas';
+import { AXIS_TITLE_MIN_H, palette, uiFont, useStyleVersion } from '../lib/canvas';
 import { plural } from '../lib/text';
 import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
 import { xTicks } from '../widgets/basic/TimeChart';
@@ -47,6 +47,8 @@ export interface ResponseGraphProps {
   setpointLabel?: string;
   measLabel?: string;
   units?: string;
+  /** What the values are ("Speed"), for the value axis's title with the units. */
+  valueName?: string;
   /** The feedforward overlay under the graph (a speed graph: the setpoint is the target speed). */
   overlay?: FeedforwardOverlayProps;
 }
@@ -161,6 +163,24 @@ export function ResponseGraph(p: ResponseGraphProps) {
       },
       series,
       axes,
+      // the value axis's title gets a line over the plot, except on a graph too low to give it one
+      padding: [(u) => (u.height >= AXIS_TITLE_MIN_H ? 22 : 8), null, null, null],
+      hooks: {
+        draw: [
+          (u) => {
+            const { units, valueName = 'Value' } = propsRef.current;
+            if (!units || u.height < AXIS_TITLE_MIN_H) return;
+            const k = u.ctx.canvas.width / u.width; // the canvas is in device pixels
+            u.ctx.save();
+            u.ctx.font = uiFont(11 * k, 500);
+            u.ctx.fillStyle = text;
+            u.ctx.textAlign = 'left';
+            u.ctx.textBaseline = 'top';
+            u.ctx.fillText(`${valueName} (${units})`, 4 * k, 4 * k);
+            u.ctx.restore();
+          },
+        ],
+      },
       plugins: [marksPlugin(() => marksRef.current)],
     };
     const data: uPlot.AlignedData = series.map(() => []) as unknown as uPlot.AlignedData;

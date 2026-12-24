@@ -333,11 +333,16 @@ export function GainEditor({ id, source, quick, onSent, label, units, powerAt12V
           {name}
         </span>
         {unitBadge(unitText)}
-        {g.modified && (
-          <span className="text-warn" title="Changed from the value in the code" aria-label="Changed from the value in the code">
-            ●
-          </span>
-        )}
+        {/* The dot keeps its place while the gain is unchanged, so every stepper of the list starts at the same x. */}
+        <span
+          className="text-warn"
+          style={g.modified ? undefined : { visibility: 'hidden' }}
+          title="Changed from the value in the code"
+          role="img"
+          aria-label="Changed from the value in the code"
+        >
+          ●
+        </span>
         {g.live && (
           <span className="badge info" title="A gain the robot code publishes as a live input. A change lasts until the robot app restarts; to keep it, change the value in the code.">
             Live (code)

@@ -209,6 +209,12 @@
   border-radius: 50%;
   background: currentColor;
 }
+.sp-legend .swatch.ring {
+  width: 11px;
+  height: 11px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
 .sp-legend .swatch.diamond {
   width: 9px;
   height: 9px;

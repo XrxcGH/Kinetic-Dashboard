@@ -23,7 +23,7 @@ import { useWriteToCode } from '../../tuning/writeCode';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { MissingState, WidgetState } from '../basic/common';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
-import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
+import { AXIS_TITLE_MIN_H, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { readJSON, readLS, writeJSON } from '../../lib/storage';
 import { listText, plural } from '../../lib/text';
@@ -709,7 +709,7 @@ export function ShotTableEditor({
             <div className="sp-col" style={narrow ? { flex: 'none', minWidth: 0, gap: 6 } : { flex: 1, minWidth: 0, minHeight: 0, gap: 6 }}>
               <ShotFitBar mode={fitMode} onMode={setFitMode} fit={fit} better={fits.better} units={units} />
               <div style={narrow ? { flex: 'none', height: 220, minWidth: 0 } : { flex: 1, minWidth: 0, minHeight: 0 }}>
-                <ShotChart rows={sorted} rangeTopic={config.rangeTopic} targetTopic={config.targetTopic} actualTopic={config.actualTopic} fit={fit} scale={scale} />
+                <ShotChart rows={sorted} rangeTopic={config.rangeTopic} targetTopic={config.targetTopic} actualTopic={config.actualTopic} fit={fit} scale={scale} units={units} />
               </div>
             </div>
           )}
@@ -1046,6 +1046,7 @@ export function ShotChart({
   actualTopic,
   fit = null,
   scale = speedScale(DEFAULT_SPEED_UNITS),
+  units = DEFAULT_SPEED_UNITS,
 }: {
   rows: ShotRow[];
   rangeTopic: string;
@@ -1055,6 +1056,8 @@ export function ShotChart({
   fit?: ShotFit | null;
   /** The sizes that go with the speeds' unit. */
   scale?: SpeedScale;
+  /** The speeds' unit, for the axis title. */
+  units?: string;
 }) {
   const [ref, size] = useElementSize<HTMLDivElement>();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1070,6 +1073,8 @@ export function ShotChart({
   fitRef.current = fit;
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
+  const unitsRef = useRef(units);
+  unitsRef.current = units;
 
   const markDirty = useCanvasLoop(() => {
     const c = canvasRef.current;
@@ -1117,7 +1122,9 @@ export function ShotChart({
     v1 += vp;
     const L = 54;
     const R = 12;
-    const T = 12;
+    // the speed axis's title gets a line over the plot, except on a chart too low to give it one
+    const titled = h >= AXIS_TITLE_MIN_H;
+    const T = titled ? 24 : 12;
     const B = 36;
     const X = (d: number) => L + ((d - d0) / (d1 - d0)) * (w - L - R);
     const Y = (v: number) => T + (1 - (v - v0) / (v1 - v0)) * (h - T - B);
@@ -1167,7 +1174,12 @@ export function ShotChart({
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.font = uiFont(11, 500);
-    ctx.fillText('Distance (in)', L + (w - L - R) / 2, h - 2);
+    ctx.fillText('Distance (in)', L + (w - L - R) / 2, h - 4);
+    if (titled) {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`Speed (${unitsRef.current})`, 4, 4);
+    }
     // interpolation (clipped to the rounded plot area)
     const accent = P.accent;
     ctx.save();
@@ -1277,7 +1289,7 @@ export function ShotChart({
       }),
     [markDirty],
   );
-  useEffect(markDirty, [rows, fit, scale, size.width, size.height, fitK, markDirty]);
+  useEffect(markDirty, [rows, fit, scale, units, size.width, size.height, fitK, markDirty]);
 
   useStyleVersion(); // re-render the legend after a theme or team-color change
   const P = palette();
@@ -1301,6 +1313,10 @@ export function ShotChart({
           Table (robot math)
         </span>
         <span className="item">
+          <span className="swatch ring" style={{ color: P.accent }} />
+          Table at this distance
+        </span>
+        <span className="item">
           <span className="swatch diamond" style={{ color: P.warn }} />
           Target
         </span>
@@ -1319,7 +1335,7 @@ function ShotTableWidget({ config, setConfig }: WidgetProps<ShotTableWidgetConfi
 
 export function ShotTableSettings({ config: raw, setConfig }: WidgetSettingsProps<ShotTableWidgetConfig>) {
   const config: ShotTableWidgetConfig = { ...SHOT_TABLE_DEFAULTS, ...raw };
-  const byRole = 'Empty or the built-in name: found by role in the mechanism.';
+  const byRole = 'Leave empty to find it automatically.';
   const d = SHOT_TABLE_DEFAULTS;
   const group = (config.group ?? '').trim();
   const range = useShooterTopic(config.rangeTopic, d.rangeTopic, 'range', group).name;
@@ -1328,7 +1344,7 @@ export function ShotTableSettings({ config: raw, setConfig }: WidgetSettingsProp
   const units = useRobot((s) => unitsSent(s.topics, [target, actual]));
   return (
     <div className="form-grid">
-      <Row label="Table tunable" hint="A double[][] of {distance_in, speed_tps} rows.">
+      <Row label="Table tunable" hint="A list of rows, each with a distance (in) and a speed. In the code: a double[][].">
         <TunablePicker value={config.tunableId} onChange={(v) => setConfig({ tunableId: v })} accept={(f) => f.type === 'double[][]' || f.type === 'int[][]'} autoLabel="(Automatic: SHOT_TABLE)" />
       </Row>
       <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} />
