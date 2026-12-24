@@ -1,0 +1,280 @@
+/* The match clock: digits, phase, bar, sound controls, and the list of sounds. */
+
+.pm-clock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.pm-clock-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.pm-clock-face {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.pm-clock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.pm-digits {
+  font-family: var(--font-mono);
+  font-size: 56px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.pm-digits.auto {
+  color: var(--accent);
+}
+.pm-digits.transition,
+.pm-digits.endgame {
+  color: var(--warn);
+}
+.pm-digits.last {
+  color: var(--stop);
+}
+.pm-digits.ended {
+  color: var(--muted);
+}
+.pm-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 1px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+.pm-phase-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pm-phase.auto,
+.pm-phase.teleop {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.pm-phase.transition,
+.pm-phase.endgame {
+  background: var(--warn-soft);
+  border-color: transparent;
+  color: var(--warn);
+}
+.pm-phase.last {
+  background: var(--stop-soft);
+  border-color: transparent;
+  color: var(--stop);
+}
+.pm-bar {
+  position: relative;
+  height: 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.pm-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+  transition: width 120ms linear;
+}
+.pm-bar-fill.transition,
+.pm-bar-fill.endgame {
+  background: var(--warn-btn);
+}
+.pm-bar-fill.last {
+  background: var(--stop-btn);
+}
+.pm-bar-fill.ended {
+  background: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-bar-fill {
+    transition: none;
+  }
+}
+.pm-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text-2);
+}
+.pm-tick.period {
+  background: var(--border-input);
+}
+.pm-tick.cue {
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--text);
+}
+.pm-tick.cue.endgame {
+  background: var(--warn);
+}
+.pm-next {
+  color: var(--text-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pm-handsoff {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--warn-soft);
+  color: var(--text);
+  font-weight: 600;
+}
+.pm-handsoff > .kicon {
+  flex: none;
+  color: var(--warn);
+}
+.pm-tones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  font-size: 13px;
+}
+.pm-tones .pm-sound-test {
+  margin-left: auto;
+}
+.pm-tones .pm-sound-test + .pm-sound-files {
+  margin-left: calc(var(--space-2) - var(--space-4));
+}
+.pm-volume {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+}
+.pm-volume input[type='range'] {
+  width: 120px;
+}
+.pm-volume-num {
+  min-width: 4ch;
+  text-align: right;
+}
+/* Sound ready, waiting for a click, or the fallback in use (nothing while off). */
+.pm-sound-status {
+  margin-top: calc(var(--space-1) - var(--space-3));
+  color: var(--text-2);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pm-sound-status:empty {
+  display: none;
+}
+/* The 3-2-1 before AUTO (and "Go" while waiting for the robot's START). */
+.pm-digits.countdown {
+  color: var(--accent);
+}
+.pm-phase.countdown {
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+/* Every sound moment in words; the line keeps its height while a match runs, so nothing jumps. */
+.pm-caption {
+  min-height: 1.5em;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.pm-clock.full .pm-caption {
+  font-size: clamp(16px, 2.2vw, 32px);
+}
+.pm-setup-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pm-setup-list ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pm-setup-head {
+  color: var(--text);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.pm-check {
+  align-items: flex-start;
+  max-width: 100%;
+}
+.pm-check > input {
+  flex: none;
+  margin-top: 2px;
+}
+.pm-check-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pm-check-hint {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.pm-sound-list {
+  display: flex;
+  flex-direction: column;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pm-sound-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.pm-sound-row:first-child {
+  border-top: 0;
+}
+.pm-sound-text {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pm-sound-name {
+  font-weight: 600;
+}
+.pm-sound-error {
+  color: var(--stop);
+  font-size: 12px;
+}
+.pm-sound-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

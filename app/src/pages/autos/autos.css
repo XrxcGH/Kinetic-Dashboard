@@ -34,8 +34,8 @@
 }
 
 /* ------------------------------------------------------------------------------------------------ layout */
-/* Very wide windows give the Planned route card a full-height column of its own (panelKit.css) only when the robot
-   publishes a route; with none, the empty card stays above the other cards, as on narrower windows. */
+/* Very wide windows give the Planned route card a full-height column of its own (components/styles/pages.css) only
+   when the robot publishes a route; with none, the empty card stays above the other cards, as on narrower windows. */
 @media (min-width: 1800px) {
   .sp-autos:not(.has-route) {
     grid-template-columns: minmax(0, 1fr) minmax(330px, 430px);

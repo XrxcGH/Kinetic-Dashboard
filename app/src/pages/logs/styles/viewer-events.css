@@ -1,0 +1,182 @@
+/* The viewer's Events list and the legend of the marks on the plot. */
+
+/* The plot, and the Events list under it, which keeps a few rows in view.  Each row is a button (time, icon,
+   text), plus an icon button to the robot log when the robot's clock was recorded. */
+.rec-plot-col {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.rec-plot-col > .rec-plot-wrap {
+  flex: 1;
+}
+.rec-events {
+  flex: none;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rec-events-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: var(--space-2, 8px);
+  row-gap: 2px;
+  min-width: 0;
+}
+.rec-events-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.rec-event-list {
+  list-style: none;
+  margin: 0;
+  max-height: 172px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.rec-event {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  border-radius: var(--radius-xs, 6px);
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.rec-event:hover {
+  background: var(--panel-hover);
+}
+.rec-event.on {
+  background: var(--accent-soft);
+}
+.rec-event-btn {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(8ch, auto) 14px minmax(0, 1fr);
+  column-gap: var(--space-2, 8px);
+  align-items: start;
+  padding: 5px var(--space-2, 8px);
+  border: 0;
+  border-radius: var(--radius-xs, 6px);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+}
+/* An inset ring: the list scrolls (it would clip an outside ring) and the next row would paint over it. */
+.rec-event-btn:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.rec-event-time {
+  font-size: 12px;
+  color: var(--text-2);
+  text-align: right;
+  white-space: nowrap;
+}
+.rec-event-icon {
+  display: flex;
+  margin-top: 2px;
+  color: var(--text-2);
+}
+.rec-event-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.rec-event-detail {
+  font-size: 12px;
+  color: var(--muted);
+}
+.rec-event-log {
+  flex: none;
+  margin-right: 2px;
+}
+/* The legend: one toggle button per event kind in the recording (pressed = drawn on the plot and listed), with a swatch
+   of its plot tick, or of a band for "Match phases". */
+.rec-events-export {
+  margin-left: auto;
+}
+.rec-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.rec-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  max-width: 100%;
+  padding: 2px 10px 2px 8px;
+  border: 1px solid var(--border-input, var(--border-strong));
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast, 120ms) var(--ease, ease-out),
+    border-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.rec-legend-item:hover {
+  background: var(--panel-hover);
+}
+.rec-legend-item:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 3px var(--accent-soft));
+}
+.rec-legend-item[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* Hidden kinds: the name struck through and the swatch hollow, so the state is not shown by color alone. */
+.rec-legend-item[aria-pressed='false'] > span:not(.rec-legend-tick):not(.rec-legend-band) {
+  text-decoration: line-through;
+}
+.rec-legend-item[aria-pressed='false'] .rec-legend-tick,
+.rec-legend-item[aria-pressed='false'] .rec-legend-band {
+  opacity: 0.45;
+}
+.rec-legend-tick {
+  flex: none;
+  width: 0;
+  height: 14px;
+  border-left: 2px dashed currentColor;
+}
+.rec-legend-band {
+  flex: none;
+  width: 12px;
+  height: 14px;
+  border-left: 2px solid currentColor;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+.rec-legend-icon {
+  color: var(--text-2);
+}
+.rec-legend-count {
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+.rec-events-none {
+  padding: 8px 10px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm, 8px);
+}

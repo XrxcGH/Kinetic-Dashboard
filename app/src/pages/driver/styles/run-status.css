@@ -1,0 +1,263 @@
+/* The run card: the state, the clock, and the three steps. */
+
+/* ------------------------------------------------------------------ run status */
+.ds-status {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+.ds-status-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4, 16px);
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ds-status-left {
+  min-width: 0;
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.ds-status-right {
+  flex: none;
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+@keyframes ds-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes ds-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ds-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px 8px 14px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1.5px solid var(--border-strong);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-family: var(--font-head);
+  font-weight: 800;
+  font-size: clamp(18px, 2.4cqw, 24px);
+  letter-spacing: -0.01em;
+  line-height: 1.15;
+  white-space: nowrap;
+  animation: ds-pop var(--dur-slow, 260ms) var(--ease-spring, ease-out) both;
+}
+.ds-pill.run {
+  background: var(--go-soft);
+  border-color: var(--go);
+  color: var(--go);
+}
+.ds-pill.init {
+  background: var(--warn-soft);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.ds-pill.off {
+  color: var(--muted);
+  border-style: dashed;
+}
+@keyframes ds-live {
+  0% {
+    box-shadow: 0 0 0 0 var(--go);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 9px transparent;
+  }
+}
+.ds-pill-live {
+  width: 12px;
+  height: 12px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: ds-live 1.6s var(--ease, ease-out) infinite;
+}
+.ds-active {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.ds-active-kind {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: var(--track-label, 0.12em);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ds-active-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+.ds-clock {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: clamp(34px, 5.2cqw, 60px);
+  line-height: 1;
+  color: var(--muted);
+  transition: color var(--dur, 180ms) var(--ease, ease-out);
+}
+.ds-clock.live {
+  color: var(--text);
+}
+/* Idle: 0:00 is a placeholder, not a reading, so it is muted and lighter. */
+.ds-clock:not(.live) {
+  font-weight: 500;
+}
+.ds-clock.low {
+  color: var(--stop);
+}
+.ds-auto-bar {
+  height: 10px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.ds-auto-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--warn);
+  transform-origin: left center;
+  transition: transform 100ms linear, background-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.ds-auto-fill.low {
+  background: var(--stop);
+}
+.ds-autostop {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  /* When the hint wraps under its switch, it sits right below it (no group gap). */
+  gap: 2px 12px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* ------------------------------------------------------------------ steps (choose -> INIT -> START) */
+.ds-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3, 12px);
+}
+.ds-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--muted);
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), border-color var(--dur, 180ms) var(--ease, ease-out),
+    color var(--dur, 180ms) var(--ease, ease-out);
+}
+/* Connector to the next step. */
+.ds-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  width: var(--space-3, 12px);
+  height: 2px;
+  margin-left: 1px;
+  background: var(--border-strong);
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.ds-step.done:not(:last-child)::after {
+  background: var(--go);
+}
+.ds-step-dot {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-head);
+  font-weight: 800;
+  font-size: 12.5px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text-2);
+  transition: inherit;
+}
+.ds-step-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.ds-step-label {
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.ds-step-detail {
+  font-size: 11.5px;
+}
+.ds-step.current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text-2);
+}
+.ds-step.current .ds-step-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.ds-step.current .ds-step-label {
+  color: var(--text);
+}
+.ds-step.done {
+  border-color: var(--border-strong);
+  color: var(--text-2);
+}
+.ds-step.done .ds-step-dot {
+  border-color: var(--go);
+  background: var(--go-soft);
+  color: var(--go);
+}
+.ds-step.done .ds-step-label {
+  color: var(--text);
+}
+@container ds (max-width: 900px) {
+  .ds-step-detail {
+    display: none;
+  }
+}

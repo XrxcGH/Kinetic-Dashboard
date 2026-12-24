@@ -1,0 +1,23 @@
+/* The remove button inside a topic chip (settings forms). */
+
+.sp-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: -3px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted, #aa9fc2);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.sp-chip-x:hover {
+  background: var(--stop-soft, rgba(240, 142, 119, 0.14));
+  color: var(--stop, #f08e77);
+}

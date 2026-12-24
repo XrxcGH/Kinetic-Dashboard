@@ -1,0 +1,64 @@
+/* Animations, reduced motion, and narrow windows. */
+
+/* ---------------------------------------------------------------- motion */
+@keyframes rec-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+@keyframes rec-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.82);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-hero.on .rec-orb::after,
+  .rec-hero.on .rec-orb-dot,
+  .log-row.new,
+  .log-paused-banner {
+    animation: none !important;
+  }
+  .rec-hero.on .rec-orb::after {
+    opacity: 0.5;
+    transform: scale(1.18);
+  }
+  .lvl-toggle,
+  .lvl-toggle .lvl-mark > .kicon,
+  .log-row,
+  .rec-topic,
+  .rec-legend-item {
+    transition: none !important;
+  }
+}
+
+/* ---------------------------------------------------------------- responsive */
+@media (max-width: 1180px) {
+  .rec-grid {
+    grid-template-columns: minmax(0, 1fr);
+    flex: none;
+  }
+  .rec-grid > .rec-library {
+    max-height: none;
+  }
+}
+@media (max-width: 900px) {
+  .rec-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(180px, 34vh) minmax(260px, 1fr);
+  }
+  .log-row {
+    grid-template-columns: 100px 74px minmax(0, 1fr);
+  }
+  .log-row .log-msg {
+    grid-column: 1 / -1;
+  }
+}

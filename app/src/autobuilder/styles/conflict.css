@@ -1,0 +1,109 @@
+/* The conflict view and the check before sending. */
+
+.ab-conflict {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.ab-conflict-lead {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.ab-sendcheck {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.ab-sendcheck strong {
+  color: var(--text);
+}
+.ab-sendcheck-list {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+.ab-sendcheck-more {
+  margin: var(--space-1) 0 0 var(--space-3);
+  color: var(--text);
+}
+.ab-conflict-loading {
+  color: var(--muted);
+  font-size: 13px;
+}
+.ab-conflict-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.ab-diff {
+  max-height: min(56vh, 520px);
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.ab-diff-row {
+  display: grid;
+  grid-template-columns: 40px 40px 18px minmax(0, 1fr);
+  min-width: 0;
+}
+.ab-diff-ln {
+  padding-right: 6px;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+.ab-diff-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text);
+}
+.ab-diff-sign {
+  font-weight: 700;
+  text-align: center;
+}
+/* Added (robot) and removed (here) lines: go and stop mixed into a neutral base, since the translucent --go-soft and
+   --stop-soft read as gray-lavender over --bg-2 in the light theme.  Text stays 4.5:1 or more on both tints. */
+.ab-conflict {
+  --ab-diff-base: #000;
+}
+:root[data-theme='light'] .ab-conflict {
+  --ab-diff-base: #fff;
+}
+.ab-diff-add {
+  background: color-mix(in srgb, var(--go) 18%, var(--ab-diff-base, #000));
+}
+.ab-diff-del {
+  background: color-mix(in srgb, var(--stop) 18%, var(--ab-diff-base, #000));
+}
+.ab-diff-row.ab-diff-add .ab-diff-sign,
+span.ab-diff-sign.ab-diff-add {
+  color: var(--go);
+}
+.ab-diff-row.ab-diff-del .ab-diff-sign,
+span.ab-diff-sign.ab-diff-del {
+  color: var(--stop);
+}
+span.ab-diff-sign.ab-diff-add,
+span.ab-diff-sign.ab-diff-del {
+  display: inline-block;
+  min-width: 16px;
+  border-radius: var(--radius-xs);
+}
+.ab-diff-skip {
+  display: block;
+  padding: 2px 12px;
+  border-block: 1px dashed var(--border);
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-style: italic;
+}

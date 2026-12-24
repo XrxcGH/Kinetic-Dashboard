@@ -1,0 +1,122 @@
+/* The live robot card. */
+
+.testday-side {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+.td-side-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  /* Wrap instead of clipping when the narrow side panel holds the title, "Not connected", and a battery badge. */
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  min-height: calc(var(--card-head-h, 36px) + 8px);
+  padding: 6px 12px 6px 14px;
+  background: var(--card-head-bg, var(--accent));
+  color: var(--card-head-text, var(--accent-text));
+}
+.td-side-head h2 {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.2;
+  color: inherit;
+}
+.td-side-head .badge {
+  background: var(--panel);
+  border-color: transparent;
+  white-space: nowrap;
+}
+.td-side-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  padding: var(--space-4, 16px);
+}
+.td-side-body p {
+  margin: 0;
+  line-height: 1.55;
+}
+.td-side-op {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.td-side-op > b {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.td-side-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.td-side-actions .btn.go,
+.td-side-actions .btn.stop {
+  flex: 1 1 120px;
+  min-height: 44px;
+  font-size: 15px;
+}
+.td-offline {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: max(0px, calc(var(--radius, 12px) - 2px));
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.td-offline > .kicon {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.td-offline strong {
+  display: block;
+  color: var(--text);
+}
+.td-tel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.testday-telemetry {
+  flex: 1;
+  min-height: 120px;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: max(0px, calc(var(--radius, 12px) - 2px));
+  padding: 10px 12px;
+}
+.testday-tel-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.testday-telemetry .nodata {
+  font-family: var(--font-ui);
+  min-height: 96px;
+  /* Left-aligned where the first telemetry line shows. */
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 0;
+  text-align: left;
+}

@@ -14,6 +14,13 @@ const SPLIT = {
   'autobuilder/panels/panels.css': 'autobuilder/panels/styles',
   'pages/drivetuning/drivetuning.css': 'pages/drivetuning/styles',
   'pages/mechanisms/mechanisms.css': 'pages/mechanisms/styles',
+  'components/tunables/tunables.css': 'components/tunables/styles',
+  'components/panelKit.css': 'components/styles',
+  'pages/driver/driver.css': 'pages/driver/styles',
+  'pages/logs/logs.css': 'pages/logs/styles',
+  'pages/testday/testday.css': 'pages/testday/styles',
+  'autobuilder/shell.css': 'autobuilder/styles',
+  'practice/practice.css': 'practice/styles',
 };
 const src = new URL('../src/', import.meta.url);
 

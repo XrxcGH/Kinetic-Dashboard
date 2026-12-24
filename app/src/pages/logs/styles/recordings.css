@@ -1,0 +1,239 @@
+/* The recorder and the list of recordings. */
+
+.rec-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: var(--space-5, 20px);
+  min-height: 0;
+  flex: 1;
+  align-items: start;
+}
+.rec-grid > .panel {
+  min-height: 0;
+  min-width: 0;
+}
+.rec-grid > .rec-library {
+  align-self: stretch;
+  max-height: 100%;
+}
+.rec-control {
+  /* lays out by its own width: a column beside the library, or the page width under 1180 px */
+  container-type: inline-size;
+  transition: border-color var(--dur, 180ms) var(--ease, ease-out), box-shadow var(--dur, 180ms) var(--ease, ease-out);
+}
+.rec-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+/* A wide card puts the button beside the status. */
+@container (min-width: 560px) {
+  .rec-main {
+    flex-direction: row;
+    align-items: stretch;
+  }
+  .rec-main > .rec-hero {
+    flex: 1 1 auto;
+  }
+  .rec-main > .rec-big-btn {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 220px;
+  }
+}
+.rec-control.on {
+  border-color: var(--stop);
+}
+.rec-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4, 16px);
+  padding: var(--space-4, 16px);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  min-width: 0;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), border-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.rec-hero.on {
+  background: var(--stop-soft);
+  border-color: transparent;
+}
+.rec-orb {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+}
+.rec-orb-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--stop);
+  opacity: 0.55;
+  transition: opacity var(--dur, 180ms) var(--ease, ease-out), transform var(--dur, 180ms) var(--ease-spring, ease-out);
+}
+.rec-hero.on .rec-orb {
+  border-color: var(--stop);
+}
+.rec-hero.on .rec-orb-dot {
+  opacity: 1;
+  animation: rec-beat 1.6s var(--ease-in-out, ease-in-out) infinite;
+}
+.rec-hero.on .rec-orb::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  border: 2px solid var(--stop);
+  animation: rec-ring 1.6s var(--ease, ease-out) infinite;
+  pointer-events: none;
+}
+.rec-hero-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rec-hero-title {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--text);
+}
+.rec-hero.on .rec-hero-title {
+  color: var(--stop);
+}
+.rec-hero-time {
+  font-family: var(--font-mono);
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.rec-hero:not(.on) .rec-hero-time {
+  color: var(--muted);
+}
+.rec-big-btn {
+  min-height: 52px;
+  width: 100%;
+  padding: 0 20px;
+  font-size: 16px;
+  font-weight: 700;
+  gap: 10px;
+  border-radius: var(--radius, 12px);
+}
+.rec-big-btn .rec-icon {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--stop);
+  box-shadow: 0 0 0 3px var(--stop-soft);
+  flex: none;
+  transition: border-radius var(--dur, 180ms) var(--ease, ease-out);
+}
+.rec-big-btn.stop .rec-icon {
+  background: var(--on-stop, currentColor);
+  border-radius: 3px;
+  box-shadow: none;
+}
+.rec-live {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2, 8px);
+}
+.rec-live .rec-stat {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  padding: 10px var(--space-3, 12px);
+  min-width: 0;
+}
+.rec-live .rec-stat .num-big {
+  font-size: 19px;
+  display: block;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rec-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.rec-note > .pg-path {
+  flex: 1 1 0;
+  font-size: 12px;
+}
+.rec-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.rec-steps li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.rec-steps li > .kicon {
+  color: var(--accent);
+  margin-top: 2px;
+}
+.rec-header-btn {
+  gap: 8px;
+}
+.rec-header-btn .rec-dot {
+  box-shadow: 0 0 0 3px var(--stop-soft);
+}
+.rec-list {
+  flex: 1;
+  min-height: 140px;
+  max-height: max(320px, calc(100vh - 340px));
+  border-radius: var(--radius-sm, 8px);
+}
+.rec-list .table td {
+  white-space: nowrap;
+}
+.rec-list .table td.rec-name {
+  max-width: 1px;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.rec-list .table td.rec-name > .kicon {
+  color: var(--accent);
+  margin-right: 8px;
+}
+.rec-list .rec-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+.rec-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--muted);
+  padding: var(--space-8, 32px) var(--space-5, 20px);
+  font-family: var(--font-ui);
+  font-size: 14px;
+}

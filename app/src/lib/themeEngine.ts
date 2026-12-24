@@ -19,7 +19,7 @@
 //
 // AA enforcement (section 2.4) runs on the written values (rounded #rrggbb; rgba composited over its rounded base):
 //   1-2   --card-head-text on the title bar, active, and with --card-head-hover on top ............ 4.5
-//         (a panel head's subtitle is drawn at full strength under a theme: components/panelKit.css .sp-panel-sub)
+//         (a panel head's subtitle is drawn at full strength under a theme: components/styles/pages.css .sp-panel-sub)
 //   3-5   tab text on the strip, a hovered tab, and a mode tag; --gold on the strip (3); the active pill (3) and its text
 //   6     --text, --text-2, --muted on the five surfaces and on --bg under --bg-glow ............... 4.5
 //   7     --accent, --accent-strong, --info on the same six and on their own tints ................... 4.5

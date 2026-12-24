@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCss } from '../helpers/css.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = (p) => fs.readFileSync(path.join(APP, p), 'utf8');
@@ -22,7 +23,7 @@ test('LogsPage keeps the Robot log mounted and keys its tab effect on the params
 });
 
 test('a hidden tab body is really hidden, and robot log rows wrap inside the row by default', () => {
-  const css = read('src/pages/logs/logs.css');
+  const css = readCss('pages/logs/logs.css');
   assert.match(css, /\.logs-tab-body\[hidden\]\s*\{\s*display: none;/);
   const text = /\.robot-log \.rl-text \{([^}]*)\}/.exec(css)?.[1] ?? '';
   assert.match(text, /white-space: pre-wrap/);

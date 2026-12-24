@@ -42,11 +42,11 @@ test('Drive Station: the OpMode chip ellipsizes inside, with the full name in it
   assert.match(chip, /data-audit-allow-truncate/);
   assert.match(chip, /<span className="sr-only">OpMode: <\/span>/);
   assert.match(chip, /<span className="truncate">\{telemetry\.opMode\}<\/span>/);
-  const css = rule(src('pages/driver/driver.css'), '.ds-tel-head .chip.ds-tel-op');
+  const css = rule(readCss('pages/driver/driver.css'), '.ds-tel-head .chip.ds-tel-op');
   assert.match(css, /min-width:\s*0/);
   assert.match(css, /max-width:\s*100%/);
   assert.match(css, /position:\s*relative/, 'the sr-only label is placed inside the chip');
-  assert.match(rule(src('pages/driver/driver.css'), '.ds-tel-head'), /flex-wrap:\s*wrap/, 'a long name moves to its own row first');
+  assert.match(rule(readCss('pages/driver/driver.css'), '.ds-tel-head'), /flex-wrap:\s*wrap/, 'a long name moves to its own row first');
 });
 
 test('Dashboard: a widget title that does not fit wraps to two lines, with the full title as its tooltip', () => {
@@ -137,7 +137,7 @@ test('Dashboard B2: locked, the card buttons and the Found automatically marker 
 });
 
 test('Logs: the hovered info pill drops its tint and draws an outline in --info', () => {
-  const css = src('pages/logs/logs.css');
+  const css = readCss('pages/logs/logs.css');
   const r = rule(css, '.log-row.info:hover .log-lvl');
   assert.match(r, /background:\s*transparent/);
   assert.match(r, /box-shadow:\s*inset 0 0 0 1px var\(--info/);
