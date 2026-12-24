@@ -292,7 +292,7 @@ export function confirmInstruction(run: ValidationRun | string): string {
   return run === 'Hold' ? 'Walk to the robot. Push it when it starts holding.' : 'Stand back.';
 }
 
-/** Tests whose robot procedure needs a pose (DriveTests.needsPose: not IMU, DIRECTIONS, or RAMP_ANGULAR). */
+/** Tests whose robot procedure needs a pose (DriveProc.needsPose: not IMU, DIRECTIONS, or RAMP_ANGULAR). */
 export function needsPose(test: TestName): boolean {
   return test !== 'IMU' && test !== 'DIRECTIONS' && test !== 'RAMP_ANGULAR';
 }

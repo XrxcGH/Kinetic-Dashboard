@@ -34,7 +34,7 @@ import java.util.Map;
  * (rad/s); rv and ra are 0 and mv is the forward drift. Result: RMS angular velocity error per pass, the lever, and
  * the turn's peak rate. No allocation in the loop.
  */
-final class DriveFfCheck extends DriveTests.Proc {
+final class DriveFfCheck extends DriveProc {
     static final int RUN = 0, REST = 1, REPOSITION = 2;
     static final String[] COLS = {"pass", "rv", "ra", "mv"};
     static final String[] COLS_TURN = {"pass", "rv", "ra", "mv", "rw", "rwa", "mw"};

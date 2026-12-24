@@ -29,13 +29,13 @@ public class DriveLoopTestsTest {
     static final double DT = 0.01;
     static final String FACTORY = Constants.class.getName() + "#createFollower";
 
-    static DriveTests.Proc start(DriveTests dt, String kind, Map<String, Object> p) throws Exception {
-        DriveTests.Proc proc = (DriveTests.Proc) dt.create(kind);
+    static DriveProc start(DriveTests dt, String kind, Map<String, Object> p) throws Exception {
+        DriveProc proc = (DriveProc) dt.create(kind);
         proc.start(p, dt.io().nanoTime());
         return proc;
     }
 
-    static int run(DriveTests.Proc p, FakeDriveIO io, double maxS) {
+    static int run(DriveProc p, FakeDriveIO io, double maxS) {
         int steps = (int) Math.ceil(maxS / DT);
         for (int i = 0; i < steps; i++) {
             int r = p.step(io.nanoTime());
@@ -45,7 +45,7 @@ public class DriveLoopTestsTest {
         return TestProcedure.RUNNING;
     }
 
-    static void steps(DriveTests.Proc p, FakeDriveIO io, double seconds) {
+    static void steps(DriveProc p, FakeDriveIO io, double seconds) {
         int n = (int) Math.round(seconds / DT);
         for (int i = 0; i < n; i++) {
             assertEquals(String.valueOf(p.result()), TestProcedure.RUNNING, p.step(io.nanoTime()));
@@ -90,7 +90,7 @@ public class DriveLoopTestsTest {
         return ((Number) o).doubleValue();
     }
 
-    static String error(DriveTests.Proc p) {
+    static String error(DriveProc p) {
         return String.valueOf(p.result().get("error"));
     }
 
@@ -114,7 +114,7 @@ public class DriveLoopTestsTest {
     public void columnsStartWithTimeAndStayWithinTheBudget() throws Exception {
         for (String kind : Arrays.asList("PREDICTIVE_BRAKE", "PIDF_LOOP", "CENTRIPETAL")) {
             FakeDriveIO io = new FakeDriveIO(4);
-            DriveTests.Proc p = start(withFollower(io), kind, Json.obj());
+            DriveProc p = start(withFollower(io), kind, Json.obj());
             String[] cols = p.columns();
             assertEquals(kind, "t", cols[0]);
             assertTrue(kind, cols.length <= 32);
@@ -135,7 +135,7 @@ public class DriveLoopTestsTest {
     @Test
     public void predictiveBrakeRunsTwelveAlternatingTrialsAndBrakesAtMinusPointTwo() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "PREDICTIVE_BRAKE", Json.obj());
+        DriveProc p = start(new DriveTests(io), "PREDICTIVE_BRAKE", Json.obj());
         boolean sawBrake = false;
         int steps = 0;
         while (steps++ < 10000) {
@@ -201,7 +201,7 @@ public class DriveLoopTestsTest {
     @Test
     public void predictiveBrakeStopsAtTheEndOfTheLane() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "PREDICTIVE_BRAKE",
+        DriveProc p = start(new DriveTests(io), "PREDICTIVE_BRAKE",
                 Json.obj("distanceIn", 20.0, "powers", Arrays.asList(1.0), "driveS", 3.0));
         assertEquals(TestProcedure.FAULT, run(p, io, 10));
         assertTrue(error(p), error(p).contains("past the end of the lane"));
@@ -244,7 +244,7 @@ public class DriveLoopTestsTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = withFollower(io);
         Follower f = Constants.last;
-        DriveTests.Proc p = start(dt, "PIDF_LOOP", Json.obj("limits", Json.obj("timeoutS", 3.0)));
+        DriveProc p = start(dt, "PIDF_LOOP", Json.obj("limits", Json.obj("timeoutS", 3.0)));
         assertTrue(f.translational);
         assertFalse(f.heading || f.drive || f.centripetal);
         steps(p, io, 0.3);
@@ -278,7 +278,7 @@ public class DriveLoopTestsTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = withFollower(io);
         Follower f = Constants.last;
-        DriveTests.Proc p = start(dt, "PIDF_LOOP", Json.obj("holdScaling", true, "limits", Json.obj("timeoutS", 1.0)));
+        DriveProc p = start(dt, "PIDF_LOOP", Json.obj("holdScaling", true, "limits", Json.obj("timeoutS", 1.0)));
         assertTrue(f.holdScaled);
         assertEquals(TestProcedure.DONE, run(p, io, 3));
         assertEquals("on", p.result().get("holdScaling"));
@@ -290,7 +290,7 @@ public class DriveLoopTestsTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = withFollower(io);
         Follower f = Constants.last;
-        DriveTests.Proc p = start(dt, "PIDF_LOOP", Json.obj("loop", "heading", "limits", Json.obj("timeoutS", 3.0)));
+        DriveProc p = start(dt, "PIDF_LOOP", Json.obj("loop", "heading", "limits", Json.obj("timeoutS", 3.0)));
         assertTrue(f.heading);
         assertFalse(f.translational || f.drive);
         steps(p, io, 0.2);
@@ -311,7 +311,7 @@ public class DriveLoopTestsTest {
         DriveTests dt = withFollower(io);
         Follower f = Constants.last;
         int lines = BezierLine.built;
-        DriveTests.Proc p = start(dt, "PIDF_LOOP", Json.obj("loop", "drive", "passes", 2.0));
+        DriveProc p = start(dt, "PIDF_LOOP", Json.obj("loop", "drive", "passes", 2.0));
         assertTrue(f.drive);
         assertFalse(f.translational || f.heading);
         assertEquals("the two-point path is the line class", lines + 2, BezierLine.built);
@@ -371,7 +371,7 @@ public class DriveLoopTestsTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = withFollower(io);
         Follower f = Constants.last;
-        DriveTests.Proc p = start(dt, "PIDF_LOOP", Json.obj("loop", "drive", "passes", 1.0,
+        DriveProc p = start(dt, "PIDF_LOOP", Json.obj("loop", "drive", "passes", 1.0,
                 "limits", Json.obj("powerCap", 0.5)));
         assertEquals(0.5, f.maxPower, 0);
         steps(p, io, 0.5);
@@ -417,7 +417,7 @@ public class DriveLoopTestsTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = withFollower(io);
         Follower f = Constants.last;
-        DriveTests.Proc p = start(dt, "PIDF_LOOP", Json.obj());
+        DriveProc p = start(dt, "PIDF_LOOP", Json.obj());
         steps(p, io, 0.1);
         f.broken = true;
         assertEquals(TestProcedure.FAULT, run(p, io, 1));
@@ -433,7 +433,7 @@ public class DriveLoopTestsTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = withFollower(io);
         Follower f = Constants.last;
-        DriveTests.Proc p = start(dt, "PIDF_LOOP", Json.obj("loop", "drive"));
+        DriveProc p = start(dt, "PIDF_LOOP", Json.obj("loop", "drive"));
         steps(p, io, 0.5);
         assertTrue(f.isBusy());
         assertTrue(io.maxAbsPower() > 0.1);
@@ -454,7 +454,7 @@ public class DriveLoopTestsTest {
         DriveTests dt = withFollower(io);
         Follower f = Constants.last;
         f.centripetalScaling = scaling;
-        DriveTests.Proc p = start(dt, "CENTRIPETAL", Json.obj("passes", 2.0));
+        DriveProc p = start(dt, "CENTRIPETAL", Json.obj("passes", 2.0));
         assertTrue(f.translational && f.heading && f.drive && f.centripetal);
         int end = run(p, io, 30);
         assertEquals(String.valueOf(p.result()), TestProcedure.DONE, end);

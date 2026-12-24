@@ -532,8 +532,8 @@ abstract class MechanismProc implements TestProcedure, KineticTestRunner.GuardFe
      * Kinetic virtual gamepad's key stops only).
      */
     private String stopAnswer() {
-        if ((personHeld & (KineticTestGuard.B | KineticTestGuard.BACK)) != 0) return DriveTests.Proc.REVIEW_DISCARD;
-        if ((personHeld & KineticTestGuard.X) != 0) return DriveTests.Proc.REVIEW_AGAIN;
+        if ((personHeld & (KineticTestGuard.B | KineticTestGuard.BACK)) != 0) return DriveProc.REVIEW_DISCARD;
+        if ((personHeld & KineticTestGuard.X) != 0) return DriveProc.REVIEW_AGAIN;
         return null;
     }
 
@@ -553,8 +553,8 @@ abstract class MechanismProc implements TestProcedure, KineticTestRunner.GuardFe
             pausedS += t - gateT0;
             prompt = null;
             phaseT0 = t; // the phase starts now
-        } else if (t - gateT0 >= DriveTests.Proc.GATE_WAIT_S || t >= wallCapS) {
-            message = DriveTests.Proc.GATE_TIMEOUT;
+        } else if (t - gateT0 >= DriveProc.GATE_WAIT_S || t >= wallCapS) {
+            message = DriveProc.GATE_TIMEOUT;
             return finish(FAULT);
         }
         safeZero(); // the motors stay at zero while the gate waits
@@ -568,7 +568,7 @@ abstract class MechanismProc implements TestProcedure, KineticTestRunner.GuardFe
      */
     private boolean reviewAllowed() {
         return solo && reviewed() && !"hold".equals(attend) && !"read".equals(attend) && !"hand".equals(attend)
-                && wallCapS - t >= DriveTests.Proc.REVIEW_MIN_S && !Kinetic.isCompetitionMode();
+                && wallCapS - t >= DriveProc.REVIEW_MIN_S && !Kinetic.isCompetitionMode();
     }
 
     /** Ends the test with {@code r}, or, for a solo result, stops the motors and waits for A, X, or B first. */
@@ -579,7 +579,7 @@ abstract class MechanismProc implements TestProcedure, KineticTestRunner.GuardFe
         restoreOnce(); // the motors are put back as the team's code left them while the person answers
         reviewing = true;
         reviewT0 = t;
-        prompt = DriveTests.Proc.REVIEW_PROMPT;
+        prompt = DriveProc.REVIEW_PROMPT;
         cue();
         return RUNNING;
     }
@@ -597,10 +597,10 @@ abstract class MechanismProc implements TestProcedure, KineticTestRunner.GuardFe
             return finish(FAULT);
         }
         if (pressedNow(KineticTestGuard.A)) {
-            review = DriveTests.Proc.REVIEW_KEEP;
+            review = DriveProc.REVIEW_KEEP;
             return finish(DONE);
         }
-        if (t - reviewT0 >= DriveTests.Proc.REVIEW_S || t >= wallCapS || Kinetic.isCompetitionMode()) {
+        if (t - reviewT0 >= DriveProc.REVIEW_S || t >= wallCapS || Kinetic.isCompetitionMode()) {
             return finish(DONE);
         }
         power = 0; // the motors were zeroed and put back when the review began

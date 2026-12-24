@@ -22,7 +22,7 @@ final class DriveTeamFollowTests {
      * Shared glue for runs through the team's own follower or drive: binds the follower that {@code testRebuild}
      * built ({@link DriveTests#follower()}), builds every path once at the start through {@link FollowerBridge.TeamPaths},
      * steps the follower once per loop, and measures each leg with Kinetic's localizer in the start frame. While the
-     * follower drives, the base sends no power ({@link DriveTests.Proc#commandsMotors()}); every end zeroes the motors
+     * follower drives, the base sends no power ({@link DriveProc#commandsMotors()}); every end zeroes the motors
      * directly and stops the follower. A missing class or member, or a missing follower, ends the test on its first loop
      * with the bridge's one sentence (never a throw). Columns {@code leg, ex, ey, eh, cross}: the offset from the leg's
      * planned end (start frame: forward in, left in, heading deg) and the cross-track offset from its path (in, left
@@ -34,7 +34,7 @@ final class DriveTeamFollowTests {
      * follower without them ends the run on its first loop with a sentence that says why. Outside a solo run a power
      * cap below 1 is refused.
      */
-    abstract static class TeamRun extends DriveTests.Proc {
+    abstract static class TeamRun extends DriveProc {
         static final int MOVE = 0, PAUSE = 1;
         static final String[] COLS = {"leg", "ex", "ey", "eh", "cross"};
         final String library;

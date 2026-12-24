@@ -50,7 +50,7 @@ final class DriveFollowTests {
      * Drives a {@link DriveProfile} with the Kinetic follower from the start pose. Columns {@code seg, rx, ry, rh, ea,
      * ec, eh}: the reference pose (project frame) and the along-track, cross-track (in), and heading (deg) errors.
      */
-    abstract static class Follow extends DriveTests.Proc {
+    abstract static class Follow extends DriveProc {
         static final String[] COLS = {"seg", "rx", "ry", "rh", "ea", "ec", "eh"};
         KineticProject project;
         KineticHolonomicController controller;
@@ -313,9 +313,9 @@ final class DriveFollowTests {
      * {@link DriveTeamFollowTests.TeamValidate}, and {@link DriveTeamFollowTests.TeamFeedback} for "rr1"), then hands
      * every call to it. Nothing here touches the drive.
      */
-    static final class ByFollower extends DriveTests.Proc {
+    static final class ByFollower extends DriveProc {
         private static final String[] NONE = new String[0];
-        private DriveTests.Proc delegate;
+        private DriveProc delegate;
 
         ByFollower(DriveTests owner, String kind) {
             super(owner, kind);
@@ -330,7 +330,7 @@ final class DriveFollowTests {
         public synchronized void start(Map<String, Object> p, long nowNanos) throws Exception {
             if (delegate != null) throw new IllegalStateException(kind + " was already started.");
             String f = DriveTests.str(p, "follower", "kinetic");
-            DriveTests.Proc d;
+            DriveProc d;
             if ("kinetic".equals(f)) {
                 d = "FEEDBACK".equals(kind) ? new Feedback(owner) : new Validate(owner);
             } else if (FollowerBridge.isTeamLibrary(f)) {
@@ -349,79 +349,79 @@ final class DriveFollowTests {
 
         @Override
         public String[] columns() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d == null ? NONE : d.columns();
         }
 
         @Override
         public int step(long nowNanos) {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d == null ? RUNNING : d.step(nowNanos);
         }
 
         @Override
         public void stopOutputs() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             if (d == null) super.stopOutputs();
             else d.stopOutputs();
         }
 
         @Override
         public Map<String, Object> result() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d == null ? super.result() : d.result();
         }
 
         @Override
         public int row(double[] dst) {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d == null ? 0 : d.row(dst);
         }
 
         @Override
         public Map<String, Object> progress() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d == null ? super.progress() : d.progress();
         }
 
         @Override
         public boolean powered() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d == null || d.powered();
         }
 
         @Override
         synchronized boolean isActive() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d != null && d.isActive();
         }
 
         @Override
         public double guardPower() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d == null ? 0 : d.guardPower();
         }
 
         @Override
         public double guardSpeed() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d == null ? Double.NaN : d.guardSpeed();
         }
 
         @Override
         public double guardTurnRate() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d == null ? Double.NaN : d.guardTurnRate();
         }
 
         @Override
         public boolean guardStallAfterMotion() {
-            DriveTests.Proc d = delegate;
+            DriveProc d = delegate;
             return d != null && d.guardStallAfterMotion();
         }
 
         /** The procedure that runs (null before the start). For tests. */
-        DriveTests.Proc delegate() {
+        DriveProc delegate() {
             return delegate;
         }
     }

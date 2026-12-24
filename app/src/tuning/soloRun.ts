@@ -58,7 +58,7 @@ export function robotRequiresHold(hello: HelloLike | null | undefined): boolean 
 
 // ------------------------------------------------------------------------------------------------ the run descriptor
 
-/** The loop tests: params.run.loopS ends them (DriveTests.Proc.LOOP_KINDS). */
+/** The loop tests: params.run.loopS ends them (DriveProc.LOOP_KINDS). */
 export const LOOP_TESTS: ReadonlySet<string> = new Set(['FF_CHECK', 'FEEDBACK', 'PIDF_LOOP', 'CENTRIPETAL', 'LOCALIZATION']);
 
 /** How a run was started (TestAttend): 'hold' whenever the hold-to-run control is used, else the start kind. */
@@ -116,8 +116,8 @@ export function soloStartParams<P>(test: string, params: P, level: SoloRunLevel,
 export type SoloPromptKind = 'gate' | 'checkIn' | 'review' | 'mark' | 'resume';
 
 /**
- * The released prompt strings (DriveTests.Proc CHECK_IN_PROMPT and REVIEW_PROMPT, the "press A to start " prefix of
- * DriveTests and MechanismProc gateTrial, DriveSetupTests' push phase, and DriveFfCheck's solo reposition).  A test
+ * The released prompt strings (DriveProc CHECK_IN_PROMPT and REVIEW_PROMPT, the "press A to start " prefix of
+ * DriveProc and MechanismProc gateTrial, DriveSetupTests' push phase, and DriveFfCheck's solo reposition).  A test
  * reads the Java sources and pins every entry.
  */
 export const PROMPTS = {

@@ -20,7 +20,7 @@ final class DriveRampTests {
     /** A linear ramp that moved this far the wrong way stops: the directions are wrong. */
     static final double WRONG_WAY_IN = 6;
 
-    static final class Ramp extends DriveTests.Proc {
+    static final class Ramp extends DriveProc {
         final int axis;
         double rate, max, turns, power, imuTurned, lastImuT;
         String endReason = "stopped";

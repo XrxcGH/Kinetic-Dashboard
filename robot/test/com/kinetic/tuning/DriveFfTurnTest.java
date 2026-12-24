@@ -82,8 +82,8 @@ public class DriveFfTurnTest {
     public void theLinearCheckIsUnchanged() throws Exception {
         FakeDriveIO a = new FakeDriveIO(4), b = new FakeDriveIO(4);
         Map<String, Object> ff = Json.obj("kV", KV, "kA", 0.002, "kStatic", 0.05);
-        DriveTests.Proc pa = start(new DriveTests(a), "FF_CHECK", params("passes", 2.0, "feedforward", ff));
-        DriveTests.Proc pb = start(new DriveTests(b), "FF_CHECK", params("passes", 2.0, "feedforward", ff,
+        DriveProc pa = start(new DriveTests(a), "FF_CHECK", params("passes", 2.0, "feedforward", ff));
+        DriveProc pb = start(new DriveTests(b), "FF_CHECK", params("passes", 2.0, "feedforward", ff,
                 "variant", "linear"));
         assertEquals(TestProcedure.DONE, run(pa, a, 20));
         assertEquals(TestProcedure.DONE, run(pb, b, 20));
@@ -160,7 +160,7 @@ public class DriveFfTurnTest {
     @Test
     public void leavingTheTurningCircleStopsTheTest() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "FF_CHECK", turn());
+        DriveProc p = start(new DriveTests(io), "FF_CHECK", turn());
         steps(p, io, 20);
         io.teleport(DriveFfCheck.TURN_DRIFT_IN + 1, 0);
         assertEquals(TestProcedure.FAULT, run(p, io, 1));
@@ -172,7 +172,7 @@ public class DriveFfTurnTest {
     public void turningTheWrongWayStopsTheTest() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         io.inverted = true; // every motor reversed: the robot turns right when told left
-        DriveTests.Proc p = start(new DriveTests(io), "FF_CHECK", turn());
+        DriveProc p = start(new DriveTests(io), "FF_CHECK", turn());
         assertEquals(TestProcedure.FAULT, run(p, io, 10));
         assertTrue(error(p), error(p).contains("past the reference turn"));
         assertEnded(io);
@@ -182,7 +182,7 @@ public class DriveFfTurnTest {
     public void repositionPausesAndResumesAndKeepsTheCircle() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTestsTest.Pad pad = new DriveTestsTest.Pad();
-        DriveTests.Proc p = start(new DriveTests(io, pad), "FF_CHECK", turn());
+        DriveProc p = start(new DriveTests(io, pad), "FF_CHECK", turn());
         steps(p, io, 20);
         pad.buttons = GamepadSnapshot.BIT_Y;
         steps(p, io, 2);
@@ -212,7 +212,7 @@ public class DriveFfTurnTest {
         DriveTestsTest.Pad gamepad = new DriveTestsTest.Pad();
         Map<String, Object> p0 = turn();
         p0.put("run", Json.obj("attend", "stand", "countdownS", 3.0));
-        DriveTests.Proc p = start(new DriveTests(io, gamepad), "FF_CHECK", p0);
+        DriveProc p = start(new DriveTests(io, gamepad), "FF_CHECK", p0);
         DriveSoloRulesTest.steps(p, io, 0.3);
         assertEquals(TestProcedure.RUNNING, DriveSoloRulesTest.tap(p, io, pads.g1, "y"));
         assertEquals("repositioning: press A to resume", DriveSoloRulesTest.phase(p));

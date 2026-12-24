@@ -65,8 +65,8 @@ test('soloStartParams: older robots get the same params object; VALIDATE moves i
   assert.equal(S.soloStartParams('VALIDATE', v, 'none', run), v);
 });
 
-test('the prompt table matches the library strings (DriveTests, MechanismProc, DriveSetupTests, DriveFfCheck)', () => {
-  const drive = readRepo('robot/src/com/kinetic/tuning/DriveTests.java');
+test('the prompt table matches the library strings (DriveProc, MechanismProc, DriveSetupTests, DriveFfCheck)', () => {
+  const drive = readRepo('robot/src/com/kinetic/tuning/DriveProc.java');
   const mech = readRepo('robot/src/com/kinetic/tuning/MechanismProc.java');
   const setup = readRepo('robot/src/com/kinetic/tuning/DriveSetupTests.java');
   const ffCheck = readRepo('robot/src/com/kinetic/tuning/DriveFfCheck.java');
