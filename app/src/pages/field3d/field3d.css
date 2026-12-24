@@ -11,6 +11,20 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
+@property --f3-side-fade {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes f3-side-fade {
+  from,
+  95% {
+    --f3-side-fade: 24px;
+  }
+  to {
+    --f3-side-fade: 0px;
+  }
+}
 @container f3-page (min-width: 860px) {
   .f3-body {
     grid-template-columns: minmax(0, 1fr) 272px;
@@ -27,6 +41,10 @@
     scrollbar-gutter: stable;
     margin: -8px -14px -8px -6px;
     padding: 8px 2px 8px 6px;
+    /* While there is more below, the last 24 px fade out; at the end (or with nothing to scroll) they do not. */
+    mask-image: linear-gradient(#000 calc(100% - var(--f3-side-fade)), transparent);
+    animation: f3-side-fade linear both;
+    animation-timeline: scroll(self);
   }
   .f3-side > * {
     flex: none;
@@ -68,6 +86,13 @@
   min-width: 0;
   color: var(--text-2);
   font-size: 13px;
+}
+/* The switch beside them, and a ghost button that opens a line, start and read like the other tools. */
+.f3-tools .switch {
+  font-size: 13px;
+}
+.f3-tools > [data-f3-reset] {
+  margin-left: -11px;
 }
 .f3-field input[type='range'] {
   width: 120px;

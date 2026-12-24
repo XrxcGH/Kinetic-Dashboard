@@ -190,7 +190,7 @@ export function portReasonText(info: ServerPortInfo | null | undefined, def: num
     };
   }
   if (port === def) return null;
-  return { short: `${port} (set on the robot)`, tip: "Set in the robot's server settings." };
+  return { short: `${port} (set on the robot)`, tip: 'Set in the robot’s server settings.' };
 }
 
 /** The robot's saved port settings, or the defaults when the robot did not report them. */

@@ -511,7 +511,7 @@ export function OpModeRunner({
             {active ? (
               <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span>
             ) : (
-              <span className="badge off">{unknownOp ? '? Unknown' : '■ Stopped'}</span>
+              <span className="badge off">{unknownOp ? (connected ? '? No report yet' : '? Not connected') : '■ Stopped'}</span>
             )}
           </span>
           {active && active.name !== sel && <AutoTransitionLine info={activeInfo} />}

@@ -65,7 +65,7 @@ import { getRunSettings } from '../../tuning/runSettings';
 import { playCue, prepareCues } from '../../tuning/runCues';
 
 /** Shown until the on-robot Robot check with a team confirms the sensor reads on a hub. */
-export const ROBOT_CHECK_NOT_HUB_TESTED = 'Not yet hub-tested: the sensor reads are checked on the simulator so far, so a result on a real robot may need a second look.';
+export const ROBOT_CHECK_NOT_HUB_TESTED = 'New: this check has only been tried on the simulator. On a real robot, check each result yourself.';
 
 /**
  * Where Test Day keeps its open checklist (TestDayPage.tsx LAST_FILE_KEY and UNSAVED_KEY): the last file's path, or an

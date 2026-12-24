@@ -185,9 +185,15 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
 
   const posed = merged.tags.filter((t) => t.pose).length;
   const total = merged.tags.length + merged.clusters.reduce((n, c) => n + c.members.length, 0);
+  const posedText =
+    posed === 0
+      ? `None of the ${total} tags has a field pose. The export lists them without one.`
+      : posed === total
+        ? `All ${total} tags have a field pose.`
+        : `${posed} of ${total} tags have a field pose; the others are listed in the export without one.`;
   const frameText = kinetic.frame.turned
-    ? `Shown in Kinetic's FTC frame (the DECODE frame): the ${layout.name} poses are turned 180 degrees.`
-    : "Shown in Kinetic's FTC frame (the DECODE frame).";
+    ? `Shown in the FTC field frame: the ${layout.name} poses are turned 180 degrees.`
+    : 'Shown in the FTC field frame.';
 
   return (
     <Modal
@@ -214,7 +220,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
           <TagFieldView layout={merged} layoutId={layoutId} teamIds={teamTags.map((t) => t.id)} selectedId={sel?.id ?? null} />
           <TagLegend />
           <p className="hint" style={{ margin: 0 }}>
-            {frameText} {posed} of {total} tags have a field pose; the others are listed in the export without one.
+            {frameText} {posedText}
           </p>
         </div>
 
@@ -336,8 +342,8 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
           </div>
 
           <p className="hint" style={{ margin: 0 }}>
-            Team tags are saved in this app on this computer, one list per layout; saving them with the project comes in a
-            later version. The Java export builds an SDK AprilTagLibrary in inches for AprilTagProcessor.
+            Team tags are saved in Kinetic on this laptop, one list per layout, and not with the project. To use them in your
+            robot code, copy or save the Java: it builds an SDK AprilTagLibrary in inches for AprilTagProcessor.
           </p>
         </div>
       </div>

@@ -173,7 +173,7 @@ Three names come up when you run autonomous, and each is a different thing:
 | Name | What it is | Where it comes from | Where you choose it |
 |---|---|---|---|
 | **OpMode** | The program the robot runs in the autonomous period. Only an OpMode can be initialized and started. | Your robot code (`@Autonomous`) | **OpMode Control**, the OpMode list on this page, or the Driver Station app |
-| **Route** | One of the choices your own code offers for where to drive. | Your robot code, as a [chooser](robot-api.md#get-input-from-the-laptop) (for example `Auto/Route`) | The **Choosers** panel on this page, or the **Auto choices** card |
+| **Route** | One of the choices your own code offers for where to drive. | Your robot code, as a [chooser](robot-api.md#get-input-from-the-laptop) (for example `Auto/Route`) | The **Auto choices** card on this page, or the **Auto choices** card |
 | **Auto** | A file you draw in the [Auto Builder](auto-builder.md): paths, named commands, and waits. | The Auto Builder. It is saved in your project, and you can send it to the robot | The **Auto/Routine** chooser, in the same places |
 
 - **An OpMode runs one route or one auto.** An OpMode with its own route chooser runs the routes written in its code. An OpMode built on `KineticAutoOpMode` runs the autos from the Auto Builder. An OpMode with neither always does the same thing.
@@ -183,7 +183,7 @@ Three names come up when you run autonomous, and each is a different thing:
 
 ## Pick and run an auto
 
-- Every **chooser** the robot offers (for example **Route** and **Alliance**) appears as a dropdown or as buttons. The robot's own menu (D-pad) keeps working; whichever changed last wins. Robot code usually offers its choosers when an Autonomous OpMode is in INIT, so until an OpMode runs the card reads **No choosers yet**.
+- Every **chooser** the robot offers (for example **Route** and **Alliance**) appears as a dropdown or as buttons. The robot's own menu (D-pad) keeps working; whichever changed last wins. Robot code usually offers its choosers when an Autonomous OpMode is in INIT, so until an OpMode runs the card reads **No choices yet**.
 - When you change the route or the alliance, the robot sends the new plan and the field redraws it, so you can check the whole route before INIT and START.
 - The Autonomous OpModes are listed with **INIT**, **START** (with a countdown of the season rules' AUTO period: 30 seconds for BIOBUZZ and with **None**), and **STOP**.
 - Telemetry lines with READY, REFUSED, PROBLEM, Waiting, or Stopped are highlighted, so a refused route is obvious.

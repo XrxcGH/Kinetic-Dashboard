@@ -166,7 +166,7 @@ test('portReasonText: the words for each reason', () => {
   assert.equal(portReasonText({ port: 5810, reason: 'fallback-busy' }, 5810).short, '5810 (first port in use)');
   assert.deepEqual(portReasonText({ port: 5900, reason: 'configured' }, 5810), {
     short: '5900 (set on the robot)',
-    tip: "Set in the robot's server settings.",
+    tip: 'Set in the robot’s server settings.',
   });
   // nothing to say: the default port as configured, or a robot that does not report it
   assert.equal(portReasonText({ port: 5810, reason: 'configured' }, 5810), null);

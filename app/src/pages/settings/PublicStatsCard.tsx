@@ -52,7 +52,7 @@ export function PublicStatsCard() {
             </button>
           )}
         </Row>
-        <Row label="Saved answers" hint="Each Load keeps a copy on this computer, so the numbers show again without asking. Refresh on the Practice page asks again.">
+        <Row label="Saved answers" hint="Each Load keeps a copy on this laptop, so the numbers show again without asking. Refresh on the Practice page asks again.">
           <button type="button" className="btn small" disabled={!isElectron || clearing} onClick={() => void clearSaved()}>
             Clear saved stats
           </button>

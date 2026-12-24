@@ -84,7 +84,7 @@ export default function RenderModeRow() {
         </select>
       </label>
       {readout.battery && (
-        <span className="f3-field" title="Automatic low power: the view uses Low power while this computer runs on battery" data-f3-render-battery>
+        <span className="f3-field" title="Automatic low power: the view uses Low power while this laptop runs on battery" data-f3-render-battery>
           On battery
         </span>
       )}

@@ -265,6 +265,7 @@ function TunerGraph({ mode, config, gainGroup, gainIds }: { mode: 'flywheel' | '
       setpointLabel={mode === 'flywheel' ? 'Target' : 'Setpoint'}
       measLabel={mode === 'flywheel' ? 'Actual' : 'Measured'}
       units={config.units}
+      valueName={mode === 'flywheel' ? 'Speed' : undefined}
       overlay={mode === 'flywheel' && !off ? { voltsTopic, model: 'simple', current } : undefined}
     />
   );
@@ -770,7 +771,7 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
   const only = useRobot((s) => (fly ? '' : pidAutoGroup(s.topics, config)));
   const group = (config.group ?? '').trim() || only;
   // flywheel: empty or the built-in name is found by role; PID: empty is found by role once a mechanism is chosen
-  const byRoleHint = fly ? 'Empty or the built-in name: found by role in the mechanism.' : group ? `Empty: found by role in ${group}.` : undefined;
+  const byRoleHint = fly ? 'Leave empty to find it automatically.' : group ? `Leave empty to find it automatically in ${group}.` : undefined;
   return (
     <div className="form-grid">
       <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} auto={fly ? 'shooter' : 'none'} only={only} />
@@ -781,11 +782,11 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
         <TopicInput value={config.measTopic} onChange={(v) => setConfig({ measTopic: v })} reads={found.measTopic} />
       </Row>
       {mode === 'pid' ? (
-        <Row label="Output topic" hint={group ? `Optional: motor power, drawn on its own axis. Empty: found by role in ${group}.` : 'Optional: motor power, drawn on its own axis.'}>
+        <Row label="Output topic" hint={group ? `Optional: motor power, drawn on its own axis. Leave empty to find it automatically in ${group}.` : 'Optional: motor power, drawn on its own axis.'}>
           <TopicInput value={config.outputTopic} onChange={(v) => setConfig({ outputTopic: v })} reads={found.outputTopic} />
         </Row>
       ) : (
-        <Row label="At-speed topic" hint="Optional boolean.">
+        <Row label="At-speed topic" hint="Optional. True or false.">
           <TopicInput value={config.atSpeedTopic} onChange={(v) => setConfig({ atSpeedTopic: v })} reads={found.atSpeedTopic} />
         </Row>
       )}

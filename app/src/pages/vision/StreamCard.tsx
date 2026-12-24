@@ -52,11 +52,11 @@ function CameraRow({ cam, off }: { cam: CameraInfo; off: boolean }) {
       <div className="vp-cam-head">
         <Icon name={limelight ? 'eye' : 'video'} size={16} />
         <span className="vp-cam-name">{cam.name}</span>
-        <span className="badge">{limelight ? 'Limelight' : /^https?:/i.test(cam.url) ? 'Link' : 'Robot stream'}</span>
+        {!limelight && <span className="badge">{/^https?:/i.test(cam.url) ? 'Link' : 'Robot stream'}</span>}
       </div>
       {live ? (
         <div className="sp-stats dense vp-stats" role="group" aria-label={`${cam.name}: live stream`}>
-          <Stat label="Frame rate" title="The highest frame rate among this camera's viewers in the last second">
+          <Stat label="Stream rate" title="The highest frame rate among this camera's viewers in the last second">
             {live.fps.toFixed(live.fps < 10 ? 1 : 0)} fps
           </Stat>
           <Stat label="Data rate" title="What the robot sent to this camera's viewers in the last second, added up">
@@ -74,7 +74,7 @@ function CameraRow({ cam, off }: { cam: CameraInfo; off: boolean }) {
           Live frame rate, data rate, and viewers come from robots that serve the camera themselves.
         </p>
       )}
-      <p className="hint vp-note">{caps ? `Stream caps: ${caps}.` : 'Stream caps: Not reported.'}</p>
+      <p className="hint vp-note">{caps ? `Stream limits: ${caps}.` : 'Stream limits: not reported.'}</p>
     </li>
   );
 }
@@ -122,7 +122,7 @@ export default function StreamCard() {
         {bandwidthWarning(total) && (
           <Callout kind="warn" icon="alert" role="status">
             The streams use {kbpsText(total ?? 0)} in total, above {kbpsText(BANDWIDTH_WARN_KBPS)}. That much video can slow the robot&rsquo;s Wi-Fi: close a
-            viewer or lower the stream caps.
+            viewer or lower the stream limits.
           </Callout>
         )}
         {opMode && cameras.length > 0 && !blocked && (

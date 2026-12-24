@@ -325,7 +325,7 @@ This covers the **Robot check** card on the **Hardware** page (see [Robot check]
 | **Color: Fail** | The values did not change. Hold a colored card close to the sensor, then a plain surface, and press **Done**. |
 | **IMU drift at rest** | This is information, not a pass or fail: how many degrees the heading drifts in a minute. Keep the robot completely still while it measures. |
 
-The card says **Not yet hub-tested**, so a result on a real robot may need a second look. Test Day's Robot check step shows **Try again** or **Failed** for the session's last report, and **Not run this session** until you run a test.
+The card says **New: this check has only been tried on the simulator**, so a result on a real robot may need a second look. Test Day's Robot check step shows **Try again** or **Failed** for the session's last report, and **Not run this session** until you run a test.
 
 ## I2C device errors
 
@@ -453,7 +453,7 @@ Kinetic is reading your poses in the wrong field frame. Without a frame named in
 
 | What you see | What to do |
 |---|---|
-| **The 3D view cannot start on this computer** | The 3D view needs WebGL 2. Update the graphics driver, then restart Kinetic. In a browser, turn on hardware acceleration. Every other page works without the 3D view. |
+| **The 3D view cannot start on this laptop** | The 3D view needs WebGL 2. Update the graphics driver, then restart Kinetic. In a browser, turn on hardware acceleration. Every other page works without the 3D view. |
 | The 3D view is slow, or the laptop gets hot | Set **Render mode** to **Low power**, close other 3D views (a **3D Field** card on the dashboard has its own), and import the robot at **Low** quality. On battery, the view uses Low power by itself. |
 | **This file may need more memory than is free** | Close other apps and import again, or choose **Import anyway** and keep Kinetic open until it ends. A smaller file helps more: export the robot without fasteners and small hardware. |
 | A STEP file over 200 MB is refused | Export the robot without fasteners and small hardware, export only the parts you need to see, or export it as STL. |

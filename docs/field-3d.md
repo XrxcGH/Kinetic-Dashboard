@@ -37,7 +37,7 @@ The page is for practice, test days, and the pit only: no laptop on robot Wi-Fi 
 
 Until a pose arrives, the robot stands at the field center, and a note above the view says to connect to the robot or play a recording. In a replay, the note reads **Replay: the view follows the recording.**
 
-If the computer cannot run the 3D view, the card says **The 3D view cannot start on this computer**, with the steps to try: update the graphics driver and restart Kinetic, or, in a browser, turn on hardware acceleration. Every other page works without it.
+If the computer cannot run the 3D view, the card says **The 3D view cannot start on this laptop**, with the steps to try: update the graphics driver and restart Kinetic, or, in a browser, turn on hardware acceleration. Every other page works without it.
 
 ## Move the camera
 
@@ -124,10 +124,10 @@ If the command fails, the message says **The sim run failed** with its exit code
 
 ## Main pose and ghost
 
-The **Main pose** button above the view picks which pose the main robot follows. Its menu (**Main robot**) lists:
+The **Main pose** button above the view picks which pose the main robot follows. Its menu lists:
 
-- **Automatic**, which says what it picked: **Truth, with the estimate as a ghost**, **Truth**, the name of the pose it uses, or **No pose yet**.
-- Each pose topic, with a **Truth** or **Estimate** tag.
+- **Automatic**, which says what it picked: **Actual, with the estimate as a ghost**, **Actual**, the name of the pose it uses, or **No pose yet**.
+- Each pose topic, with an **Actual** or **Estimate** tag.
 
 When you pick a pose, the pose **Automatic** would use becomes the ghost: a dimmed copy of the robot model. A choice the source does not have reads **Not in this source, so Automatic applies**. The choice is kept per project folder.
 

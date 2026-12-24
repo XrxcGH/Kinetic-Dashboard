@@ -37,7 +37,7 @@ export const REV_I2C_LINK: WiringLink = {
 };
 
 /** The card's note until DIAG T10 confirms the connection format on a hub. */
-export const WIRING_NOT_HUB_TESTED = "Not yet hub-tested: these rules come from REV's documentation and FTC Docs.";
+export const WIRING_NOT_HUB_TESTED = 'New: these rules come from REV’s documentation and FTC Docs, and have not been tried on a real robot yet. Check each result yourself.';
 
 // ------------------------------------------------------------------------------------------------ results
 

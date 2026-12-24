@@ -340,6 +340,13 @@
 .rs-autos > .sp-autos-side {
   grid-area: side;
 }
+/* Beside the field the column scrolls: its bar stands in the page padding, so the cards end where the route card does. */
+@media (min-width: 1241px) {
+  .rs-autos > .sp-autos-side {
+    scrollbar-gutter: stable;
+    margin-right: -16px;
+  }
+}
 .rs-autos > .rs-autos-route .rs-list {
   max-height: min(32vh, 340px);
 }

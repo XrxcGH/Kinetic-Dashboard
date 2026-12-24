@@ -249,7 +249,7 @@ function AutoInspector({ name }: { name: string }) {
         dirty={dirty}
         extra={
           <div className={`ab-total${over ? ' over' : ''}`}>
-            <span className="ab-stat-k">Total</span> <span className="mono">{formatSeconds(total)}</span>
+            <span className="ab-stat-k">Total</span> <span className="mono">{`${total.toFixed(2)} s`}</span>
             {over && (
               <span className="badge warn">
                 <span aria-hidden>⚠</span> {`Over ${secondsLabel(autoS)}`}

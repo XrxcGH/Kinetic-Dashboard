@@ -131,6 +131,11 @@
   gap: var(--space-2);
   margin-top: var(--space-4);
 }
+/* four of them: two and two, never one alone on a second line */
+.ab-firstrun-more:has(> :nth-child(4)) {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+}
 
 .ab-empty-overlay {
   position: absolute;

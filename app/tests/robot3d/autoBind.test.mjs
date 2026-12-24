@@ -282,7 +282,7 @@ test('pose source, a chosen topic: the main robot with the automatic main as its
   // not in this source, or not a pose: Automatic, and it says which topic was missing
   assert.deepEqual(B.resolvePoseSource({ mode: 'topic', topic: 'Gone' }, LOG, b), { main: 'Team/Field/Truth', ghost: 'Team/Field/Robot', mainRole: 'truth', chosenMissing: 'Gone' });
   assert.equal(B.resolvePoseSource({ mode: 'topic', topic: 'Drive/Speed' }, LOG, b).chosenMissing, 'Drive/Speed');
-  assert.equal(B.poseWord('Team/Field/Truth', b), 'Truth');
+  assert.equal(B.poseWord('Team/Field/Truth', b), 'Actual');
   assert.equal(B.poseWord('Team/Field/Robot', b), 'Estimate');
   assert.equal(B.poseWord('Field/Fused', b), 'Fused');
 });

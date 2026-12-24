@@ -163,8 +163,8 @@ export function stick(which: 'left' | 'right', cx: number, cy: number, r: number
   ];
 }
 
-/** A trigger (rounded rectangle with a fill bar); the anchor is on the outer edge. */
-export function trigger(id: 'left_trigger' | 'right_trigger', x: number, y: number, w: number, h: number): ControlGeom {
+/** A trigger (rounded rectangle with a fill bar, or its name on paper); the anchor is on the outer edge. */
+export function trigger(id: 'left_trigger' | 'right_trigger', x: number, y: number, w: number, h: number, text: string): ControlGeom {
   const left = id === 'left_trigger';
   return {
     id,
@@ -172,6 +172,7 @@ export function trigger(id: 'left_trigger' | 'right_trigger', x: number, y: numb
     d: rr(x, y, w, h, 10),
     box: { x, y, w, h },
     anchor: [left ? x : x + w, y + h / 2],
+    glyph: { text, at: [x + w / 2, y + h / 2] },
     bar: { x: x + 8, y: y + 5, w: w - 16, h: h - 10 },
     side: left ? 'left' : 'right',
   };

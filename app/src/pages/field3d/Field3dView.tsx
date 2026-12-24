@@ -88,7 +88,7 @@ export const FIELD3D_TEXT = {
   previewLabel: 'Robot (no pose yet)',
   noPose: 'No robot pose yet, so the robot stands at the field center. Connect to the robot or play a recording.',
   replay: 'Replay: the view follows the recording.',
-  missingTitle: 'The 3D view cannot start on this computer',
+  missingTitle: 'The 3D view cannot start on this laptop',
   missingSteps: [
     'Update the graphics driver, then restart Kinetic.',
     'In a browser, turn on hardware acceleration (graphics acceleration) in its settings.',

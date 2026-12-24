@@ -304,6 +304,6 @@ test('the status line: nothing while off, a hint before the first click, and the
   assert.equal(st({ audio: 'none' }), 'Sound starts with your first click on this page.');
   assert.equal(st({}), 'Sound ready.');
   assert.equal(st({ recorded: 'loading' }), 'Getting the sounds ready…');
-  assert.equal(st({ recorded: 'failed' }), "Sound ready, with simple tones and this computer's voice.");
+  assert.equal(st({ recorded: 'failed' }), "Sound ready, with simple tones and this laptop's voice.");
   assert.equal(st({ recorded: 'failed', voice: false }), 'Sound ready, with simple tones. No voice is installed, so spoken lines play as beeps.');
 });

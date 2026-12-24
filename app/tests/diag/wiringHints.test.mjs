@@ -251,7 +251,7 @@ test('the not-checked line lists the rules with an Oxford comma', () => {
     uncheckedText(['encoderPort', 'i2cImuBus', 'colorDistanceBus']),
     "Not checked: dead-wheel encoder ports (Drive Tuning's Setup names them), I2C bus 0 (the robot did not report the I2C buses), and color and distance sensors on one bus (the robot did not report the I2C buses).",
   );
-  assert.match(WIRING_NOT_HUB_TESTED, /^Not yet hub-tested: /);
+  assert.match(WIRING_NOT_HUB_TESTED, /not been tried on a real robot yet/);
 });
 
 // ------------------------------------------------------------------------------------------------ the page
@@ -379,7 +379,7 @@ const devicesMsg = (devices) => ({ t: 'devices', devices, configName: 'Test robo
 test('the card: not connected, waiting for the configuration, and always the hub-tested note', () => {
   const off = html({ status: 'disconnected', devices: null });
   assert.match(off, /Wiring hints/);
-  assert.match(off, /Not yet hub-tested: these rules come from REV&#x27;s documentation and FTC Docs\./);
+  assert.match(off, /New: these rules come from REV’s documentation and FTC Docs/);
   assert.match(off, /Not connected|Competition mode is on/);
   const waiting = html({ status: 'connected', devices: null });
   assert.match(waiting, /The robot has not listed its active configuration yet\./);

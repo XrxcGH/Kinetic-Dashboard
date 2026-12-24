@@ -44,7 +44,7 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 0 4px;
+  gap: 0 6px;
 }
 .fu-decision.ok {
   color: var(--go);

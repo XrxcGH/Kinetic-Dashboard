@@ -396,7 +396,7 @@ test('the card bundles in node: the sensors, the 4-watch cap, live readings, and
   await connect();
   const html = render();
   assert.match(html, /<section[^>]*aria-label="Robot check"/);
-  assert.ok(html.includes('Not yet hub-tested'));
+  assert.ok(html.includes('only been tried on the simulator'));
   assert.ok(html.includes('● Reading sensors'));
   for (const name of ['chassisImu', 'liftLimit', 'frontRange', 'intakeColor', 'beamBreak']) assert.ok(html.includes(`data-rc-sensor="${name}"`), name);
   assert.ok(!html.includes('data-rc-sensor="leftDrive"'), 'motors are not sensors');

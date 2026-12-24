@@ -610,7 +610,7 @@ export function autoEstimate(input: AutoEstimateInput): AutoEstimate | null {
 /** The chip text: "Estimated AUTO: LEAVE 3 + PARK 5 + 1 HIVE TIP 20 = 28" (parts that score points only). */
 export function estimateText(e: AutoEstimate): string {
   const bits = e.parts.filter((p) => p.points > 0).map((p) => (p.kind === 'pieces' ? `${p.count} ${p.label} ${p.points}` : `${p.label} ${p.points}`));
-  const sum = bits.length ? `${bits.join(' + ')} = ${e.total}` : `${e.total}`;
+  const sum = bits.length > 1 ? `${bits.join(' + ')} = ${e.total}` : (bits[0] ?? `${e.total}`);
   return `Estimated AUTO: ${sum}${e.pastAuto ? ' (time past AUTO left out)' : ''}`;
 }
 

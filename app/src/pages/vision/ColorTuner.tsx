@@ -951,7 +951,7 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
                       : 'Whole picture'}
                 </span>
                 <button type="button" className="btn ghost small" onClick={() => setDrawnRoi(null)} disabled={!roi}>
-                  <Icon name="undo" size={13} /> Whole picture
+                  <Icon name="undo" size={13} /> Clear the region
                 </button>
               </div>
               <label className="vp-ct-field">

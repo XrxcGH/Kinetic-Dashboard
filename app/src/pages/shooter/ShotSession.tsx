@@ -931,25 +931,28 @@ export function ShotSession({
           />
         )}
         <span className="spacer" />
-        <button className="btn small" disabled={!shots.length} onClick={() => exportAs('md')}>
-          <Icon name="download" size={14} /> Markdown
-        </button>
-        <button className="btn small" disabled={!shots.length} onClick={() => exportAs('csv')}>
-          <Icon name="download" size={14} /> CSV
-        </button>
-        <button
-          className="btn small ghost"
-          disabled={!shots.length}
-          onClick={() =>
-            navigator.clipboard?.writeText(toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows, table.units)).then(
-              () => notify('Session copied as Markdown.', 'ok'),
-              () => notify('Could not copy.', 'err'),
-            )
-          }
-          title="Copy the session as Markdown"
-        >
-          <Icon name="copy" size={14} /> Copy
-        </button>
+        {/* The exports stay together when the row wraps. */}
+        <div className="row" style={{ flexWrap: 'nowrap', gap: 8 }}>
+          <button className="btn small" disabled={!shots.length} onClick={() => exportAs('md')}>
+            <Icon name="download" size={14} /> Markdown
+          </button>
+          <button className="btn small" disabled={!shots.length} onClick={() => exportAs('csv')}>
+            <Icon name="download" size={14} /> CSV
+          </button>
+          <button
+            className="btn small ghost"
+            disabled={!shots.length}
+            onClick={() =>
+              navigator.clipboard?.writeText(toMarkdown(shots, table.field?.id ?? '', pack, undefined, table.rows, table.units)).then(
+                () => notify('Session copied as Markdown.', 'ok'),
+                () => notify('Could not copy.', 'err'),
+              )
+            }
+            title="Copy the session as Markdown"
+          >
+            <Icon name="copy" size={14} /> Copy
+          </button>
+        </div>
         <button
           className="btn small ghost"
           disabled={!shots.length}
