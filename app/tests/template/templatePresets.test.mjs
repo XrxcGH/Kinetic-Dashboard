@@ -4,7 +4,7 @@
 // kinetic.project.json and each preset target's id into RobotConstants through javaPatterns.  A preset writes only
 // values its target's enumValues list, and a motor only when Kinetic's motor catalog has it.  Tiers are read by the
 // app's map reader but never offered here until lane fb-auto.
-// Pinned on the bundled zip (app/resources/template/kinetic-ftc-template.zip, template 1.0.0 at c8bc5c6), plus a
+// Pinned on the bundled zip (app/resources/template/kinetic-ftc-template.zip, template 1.0.0 at f70733d), plus a
 // synthetic template (./fixture.mjs) for the refusals.
 // Run: npm test   (node --test; Node runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
@@ -17,6 +17,7 @@ import { parseMotorCatalog } from '../../shared/motorCatalog.ts';
 import {
   buildFromTemplate,
   checkTemplateRequest,
+  DRIVETRAINS,
   DRIVE_CHOICE_BAD,
   DRIVE_MOTOR_TARGET,
   DRIVETRAIN_BAD,
@@ -130,6 +131,20 @@ test('a new drive motor is written as a literal, and the project file follows it
   assert.equal(driveMotorLine(moved.files, RC_PATH.replace('org/firstinspires/ftc/teamcode', 'org/example/robot')), 'public static String DRIVE_MOTOR = "sdk";');
   assert.equal(json(moved.files, PROJECT_FILE_PATH).robot.drivetrain, 'tank');
   assert.equal(json(moved.files, PROJECT_FILE_PATH).robot.motor.rpm, 312, 'sdk changes no motor value');
+});
+
+// The Java tests themselves need Gradle, so this reads them: what New project may change, they must not expect as shipped.
+test("the template's own unit tests fit a tank project and a project with its own package", () => {
+  const r = buildFromTemplate(shipped(), { ...REQ, drivetrain: 'tank', javaPackage: 'org.example.robot' }, MOTORS);
+  assert.equal(r.ok, true, r.problems.join(' '));
+  const tests = Object.keys(r.files).filter((f) => f.startsWith('TeamCode/src/test/java/') && f.endsWith('.java'));
+  assert.ok(tests.length > 10, `${tests.length} test files`);
+  const typedIn = tests.filter((f) => dec.decode(r.files[f]).includes('org/firstinspires/ftc/teamcode'));
+  assert.deepEqual(typedIn, [], 'no test has the original package folder typed in');
+  const mapTest = dec.decode(r.files[tests.find((f) => f.endsWith('/TemplateMapTest.java'))]);
+  const allowed = /DRIVETRAINS = new HashSet<String>\(Arrays\.asList\(([^)]*)\)\)/.exec(mapTest)?.[1] ?? '';
+  assert.deepEqual([...allowed.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort(), [...DRIVETRAINS].sort());
+  assert.doesNotMatch(mapTest, /assertEquals\("[^"]*", robot\.get\("drivetrain"\)\)/, 'no single drivetrain is expected');
 });
 
 test('no drive in the request changes nothing', () => {
