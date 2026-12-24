@@ -167,7 +167,7 @@ Kinetic on a Mac (Apple Silicon or Intel) builds and deploys with the same tools
 
 - **Limelight 3A**: it must be plugged into the Control Hub (the blue USB 3 port), show a green light, and be in the **active hardware configuration**: Kinetic adds the Limelight camera only then (check the **Hardware** page). Kinetic shows the stream through the robot (`/camera/limelight`). If the Limelight UI does not open on **Robot Web Apps**, try the direct address with the Limelight plugged into the laptop's USB instead. With Panels' or FTC Dashboard's Limelight proxy in your code, that tool may serve the Limelight UI instead of Kinetic (see [Running alongside other tools](integrations.md#running-alongside-other-tools)).
 - **USB webcam** (VisionPortal or the AprilTag processor): there is **no webcam image yet**: Kinetic cannot show it. Send what it detects as topics, and see the image in the Driver Station's camera preview or FTC Dashboard. See [Streams and bandwidth](vision.md#streams-and-bandwidth) and [Cameras](robot-api.md#cameras).
-- **Another MJPEG camera**: register it with `Kinetic.camera("Name", url)`, and if it is not the robot's first camera, set the Camera widget's source to a custom URL. See [Cameras](robot-api.md#cameras).
+- **Another MJPEG camera**: register it with `Kinetic.camera("Name", url)`, and if it is not the robot's first camera, set the Camera card's source to a custom URL. See [Cameras](robot-api.md#cameras).
 - **No camera**: nothing to fix. Delete the Camera card if you do not need it.
 
 ## The Vision page's Limelight card does not show the Limelight
@@ -216,13 +216,13 @@ Finding other tools' classes and keys has not been tested on a Control Hub yet, 
 - **Panels' fields are missing.** Call `KineticPanels.configurables()` from `init`, not from a hook or a static block, so Panels has found its classes first. A field of a type Kinetic cannot tune yet (a boxed number, a list, a map, or a library object) is skipped with a warning in the robot log.
 - **A Panels graph is missing.** Only a telemetry line of the form `name: number` becomes a topic (`Telemetry/<name>`), for up to 64 names per OpMode, unless `KineticTelemetry.setNumberLines(false)` turned it off.
 - **NextFTC telemetry is missing.** `KineticNextFtc` is experimental and not yet hub-tested. Call `KineticNextFtc.telemetry()` once at init, and read Kinetic's lines in the robot log: one says when NextFTC's telemetry is not in the app or its names do not match.
-- **FTC Dashboard's drawing is missing.** Call `KineticAdapters.ftcDashboardPacket(packet)` with the packet you send, and check the **Overlays** tool on the Field widget: the layer may be turned off. The drawing is updated at most every 100 ms.
+- **FTC Dashboard's drawing is missing.** Call `KineticAdapters.ftcDashboardPacket(packet)` with the packet you send, and check the **Overlays** tool on the Field card: the layer may be turned off. The drawing is updated at most every 100 ms.
 
 The robot log lines are in **Logs & Recordings**, or `robotControllerLog.txt`. See [Connecting other libraries](integrations.md#connecting-other-libraries).
 
-## A widget says it has no data from the robot
+## A card says it has no data from the robot
 
-The card reads **... isn't sent yet** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The card reads **... isn't sent yet** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting cards](widgets.md#empty-and-waiting-cards).
 
 A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for its data by role instead, and says the same about the value it needs, for example **No loop time from the robot yet**. Click **Show me how** on it for the few lines of robot code that send that value, or **Choose topic** in that dialog when your robot sends it under another name. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
 

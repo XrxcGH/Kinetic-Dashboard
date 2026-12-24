@@ -352,7 +352,7 @@ export function StepAnalysis({ rec }: { rec: ParsedRecording }) {
         <h3 id={headId} style={{ margin: 0, fontSize: 14 }}>
           Step response
         </h3>
-        <span className="hint">The step stats the tuner widgets show live, worked out for every setpoint step in this recording.</span>
+        <span className="hint">The step stats the tuner cards show live, worked out for every setpoint step in this recording.</span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 }}>
         {mechs.length > 1 && (

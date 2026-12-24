@@ -43,7 +43,7 @@ export interface PageDef {
 }
 
 export const pages: PageDef[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: '▦', section: 'Drive', component: DashboardPage, hint: 'Tabs of live widgets: drag robot values onto the grid, then move and resize them' },
+  { id: 'dashboard', label: 'Dashboard', icon: '▦', section: 'Drive', component: DashboardPage, hint: 'Tabs of live cards: drag robot values onto the grid, then move and resize them' },
   { id: 'driver', label: 'OpMode Control', icon: '▶', section: 'Drive', component: DriverPage, hint: 'Choose an OpMode, then INIT, START, and STOP it; see its telemetry and drive with a laptop gamepad' },
   { id: 'controllers', label: 'Controllers', icon: '◎', section: 'Drive', component: ControllersPage, hint: 'Test controllers and label what each button does' },
   { id: 'practice', label: 'Practice Match', icon: '⏱', section: 'Drive', component: PracticePage, hint: 'A solo practice match: the match clock, scoring from your season rules, ranking point progress, and an event list' },

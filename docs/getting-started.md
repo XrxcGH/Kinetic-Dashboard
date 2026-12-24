@@ -48,7 +48,7 @@ No robot code yet? On **Code & Deploy**, open the **Template** tab and choose **
 
 The quick install is for **Android Studio** projects (a folder with `gradlew`, `TeamCode`, and `FtcRobotController`). If your team writes OnBot Java or Blocks, read [OnBot Java and Blocks](robot-setup.md#onbot-java-and-blocks) first. You can also skip this step and look around first: see [Without the Kinetic library](#without-the-kinetic-library) for what works before the library is on the robot.
 
-Kinetic does not need any particular hardware or code style. A Limelight, a shooter, Pedro Pathing, Road Runner, or a constants class are all optional: the pages and widgets for them simply stay empty until your code sends something.
+Kinetic does not need any particular hardware or code style. A Limelight, a shooter, Pedro Pathing, Road Runner, or a constants class are all optional: the pages and cards for them simply stay empty until your code sends something.
 
 ## 3. Connect
 
@@ -73,7 +73,7 @@ From top to bottom, the window has:
 
 | Part | What it is |
 |---|---|
-| **Title bar** (the top row of the window) | Kinetic's title bar: the menus, the name of the page, layout, and robot in the middle, **Add widget** (on the Dashboard) and **Settings**, and the window buttons. See [Kinetic's title bar](#kinetics-title-bar). |
+| **Title bar** (the top row of the window) | Kinetic's title bar: the menus, the name of the page, layout, and robot in the middle, **Add card** (on the Dashboard) and **Settings**, and the window buttons. See [Kinetic's title bar](#kinetics-title-bar). |
 | **Side menu** (left) | The pages below, in the groups **Drive**, **Robot**, **Autos & Field**, **Code**, and **App**. The button at its bottom collapses it to icons (or **View > Collapse the side menu**). |
 | **Connection bar** | The robot address, **Connect** or **Disconnect**, the robot's name and the latency, the OpMode and its state, a red **STOP** button while an OpMode may be running, the battery, the alliance chip (**Red** or **Blue**: one alliance for the Field cards, Practice, Shooter, and the robot; locked while an OpMode runs), and the mode button (it switches between the dark and light modes). |
 | **Page** | The page you opened. |
@@ -81,7 +81,7 @@ From top to bottom, the window has:
 
 | Page | What it is for |
 |---|---|
-| **Dashboard** | Tabs of widget cards: graphs, green/red indicators, the field, the camera, the match timer. Drag a card by its title bar, resize it from any edge, and add more from the side panel. It switches tabs by itself between Setup, Autonomous, TeleOp, and Testing. See [Dashboard and widgets](dashboard.md). |
+| **Dashboard** | Tabs of cards: graphs, green/red indicators, the field, the camera, the match timer. Drag a card by its title bar, resize it from any edge, and add more from the side panel. It switches tabs by itself between Setup, Autonomous, TeleOp, and Testing. See [Dashboard and cards](dashboard.md). |
 | **OpMode Control** | Choose an OpMode, then INIT, START, and STOP from the laptop; see the telemetry in large type; drive with a laptop gamepad. |
 | **Controllers** | Test controllers and label what each button does: a button checklist, a stick drift check, and a printable controller sheet. See [Controllers](controllers.md). |
 | **Practice Match** | A practice match against the clock, with scoring from your season rules. See [Practice Match](practice-match.md). |
@@ -120,16 +120,16 @@ The keyboard works too: Alt or F10 opens the menus (Alt+F, Alt+E, Alt+V, Alt+R, 
 
 Drag the title bar to move the window; Snap Layouts and the window buttons work as usual. To use the standard Windows title bar instead, turn on **Use the Windows title bar** in **Settings > Appearance > Window** and restart Kinetic. On a Mac, Kinetic's title bar has the macOS window buttons at its left end; **Use the macOS title bar** (same place) shows the standard macOS title bar above Kinetic's menus after a restart. On Linux, and with a Windows high-contrast theme, Kinetic always uses the system title bar.
 
-### Your first widget
+### Your first card
 
 1. Open the **Dashboard** and pick a tab (or press **+** in the tab strip to add one).
-2. Click **Add widget** (or press **A**). The **Widgets** tab of the side panel opens.
+2. Click **Add card** (or press **A**). The **Cards** tab of the side panel opens.
 3. Drag a card, for example **Number**, onto the grid, or click it. Its settings open: pick the robot value (topic) to show and click **Save**.
 4. Move the card by dragging its title bar, and resize it by dragging any edge or corner.
 
 Faster: open the **Topics** tab (press **T**) and drag a robot value straight onto the grid. When you are done arranging, click **Lock layout** (or press **L**) so nothing moves by accident.
 
-A card can name a topic your robot does not send, for example a card from a layout another team shared. Such a card says so (**"AtSpeed" isn't sent yet**, then after an OpMode has run **No At speed from the robot yet** on a card titled **At speed**) instead of showing a made-up value. Click **Choose topic** on it to point it at one of your own values, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+A card can name a topic your robot does not send, for example a card from a layout another team shared. Such a card says so (**"AtSpeed" isn't sent yet**, then after an OpMode has run **No At speed from the robot yet** on a card titled **At speed**) instead of showing a made-up value. Click **Choose topic** on it to point it at one of your own values, or delete the card. See [Empty and waiting cards](widgets.md#empty-and-waiting-cards).
 
 ## 5. Try it without a robot
 
@@ -181,7 +181,7 @@ You can install the app and use parts of it before the library is in your robot 
 
 **Needs the library on the robot:**
 
-- Live telemetry, graphs, the field, the camera, and every other widget that shows robot values.
+- Live telemetry, graphs, the field, the camera, and every other card that shows robot values.
 - INIT, START, and STOP from the laptop, the match timer following the OpMode, automatic tab switching, and the laptop gamepad.
 - The **Robot** source of the Controllers page (the Driver Station's controllers as the robot gets them) and labels declared in robot code.
 - Tunables, the hardware list and name check, the hardware monitor, robot health, the Device Tester, and Drive Tuning.

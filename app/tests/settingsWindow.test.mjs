@@ -44,7 +44,7 @@ test('the Send button row uses the shared key and hook from widgetEnv (no repeat
   assert.match(dash, /data-setting=\{TEXT_SEND_BUTTON_KEY\}/);
   assertOrder(dash, ['label="Lock layout"', 'label="Always show a Send button on text inputs"'], 'Dashboard card');
   assert.match(dash, /Off: the Send button appears only while a text input has text that is not sent yet\. Enter always sends\./);
-  assert.match(dash, /sub="The grid that widgets snap to, and text inputs\."/);
+  assert.match(dash, /sub="The grid that cards snap to, and text inputs\."/);
 });
 
 test('Remember window position moved from the Dashboard card to the Window card', () => {

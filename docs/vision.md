@@ -48,7 +48,7 @@ Kinetic keeps the manual's rule numbers in one place, [Match rules](controllers.
 | Where the image is processed | On the Limelight itself | On the Control Hub (or the Robot Controller phone), in your OpMode's process |
 | Setup | Pipelines, exposure, and tag filters in its web page; your code reads the latest result | Your code builds the `VisionPortal` and each processor |
 | Robot CPU | Almost none | Real: a bigger image or a lower decimation costs frames |
-| Image in Kinetic | Yes: the Cameras card and the Camera widget (`/camera/limelight`) | **No webcam image yet** (see [Streams and bandwidth](#streams-and-bandwidth)) |
+| Image in Kinetic | Yes: the Cameras card and the Camera card (`/camera/limelight`) | **No webcam image yet** (see [Streams and bandwidth](#streams-and-bandwidth)) |
 | What Kinetic shows | Everything below, plus the Limelight card's status, pipelines, and live results | The values your code sends: tags, detections, boxes, poses |
 | Robot code | `KineticAdapters.limelight(limelight, "Limelight")` | `KineticAdapters.aprilTags(processor, "Webcam", false, portal)` and `KineticAdapters.colorBlobs(...)` |
 
@@ -99,12 +99,12 @@ The **Health** card gives hints, not verdicts, because Kinetic cannot see the ca
 
 The **Detections** card shows the rows as your robot code sent them:
 
-- The array values are kept after the camera loses the target, so the table says **Not current** while the camera sees no target and after its data is a second old, like the Camera widget's overlays.
+- The array values are kept after the camera loses the target, so the table says **Not current** while the camera sees no target and after its data is a second old, like the Camera card's overlays.
 - A row with the tag id **Cluster** is a group of tags measured as one target (see [AprilTag frames](#apriltag-frames)).
 - **Tag has no field pose** marks a tag that the current season's tag layout does not place on the field. Such a tag cannot give a robot pose.
 - The axes depend on who sent the row (see [AprilTag frames](#apriltag-frames)), so check one tag by hand before you rely on x, y, and z.
 
-The Link and power widget's **Open vision health** button opens the Health card.
+The Link and power card's **Open vision health** button opens the Health card.
 
 ## MegaTag 1 and MegaTag 2
 
@@ -125,7 +125,7 @@ When every drawn pose is within 1 inch of the others, the map shows one label fo
 
 **MegaTag 2 needs the robot heading every frame.** When MegaTag 1 is published but MegaTag 2 is missing, the card says so: send the heading to the Limelight every loop. The **MegaTag and odometry** card draws a camera pose as stale (dashed and hollow) when its camera sees no target, when its capture age reaches a second, or when it has had no new value for a second.
 
-Both poses are in the `ftc` field frame; the app converts them to the frame of the field it shows (see [Field frames](robot-api.md#field-frames)). The Limelight widget shows the same two poses and the standard deviations as rows (see [Widgets](widgets.md)). More: [Limelight's MegaTag guide](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltag-robot-localization-megatag2).
+Both poses are in the `ftc` field frame; the app converts them to the frame of the field it shows (see [Field frames](robot-api.md#field-frames)). The Limelight card shows the same two poses and the standard deviations as rows (see [Cards](widgets.md)). More: [Limelight's MegaTag guide](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltag-robot-localization-megatag2).
 
 ## AprilTag frames
 
@@ -136,7 +136,7 @@ An AprilTag detection from the FTC SDK carries its position twice, in two sets o
 | `ftcPose` | right | out of the lens | up | The SDK's FTC convention. `bearing` is positive to the **left**; `range` is the distance from the camera to the tag |
 | `rawPose` | right | down | out of the lens | The SDK's raw camera frame |
 
-`KineticAdapters.aprilTags` reads the nearest tag's `ftcPose` for `rangeIn`, `bearingDeg`, `yawDeg`, `tx` (minus the bearing, so positive is right like the Limelight's), and `ty` (the elevation). For the per-detection arrays (`<name>/det/x`, `y`, and `z`) it publishes the **`rawPose`** position, and the `ftcPose` yaw, pitch, and roll. The simulator's camera publishes the `ftcPose` axes in those arrays instead. The Detections card and the Camera widget's tag outlines work from either: they tell the two apart from the numbers.
+`KineticAdapters.aprilTags` reads the nearest tag's `ftcPose` for `rangeIn`, `bearingDeg`, `yawDeg`, `tx` (minus the bearing, so positive is right like the Limelight's), and `ty` (the elevation). For the per-detection arrays (`<name>/det/x`, `y`, and `z`) it publishes the **`rawPose`** position, and the `ftcPose` yaw, pitch, and roll. The simulator's camera publishes the `ftcPose` axes in those arrays instead. The Detections card and the Camera card's tag outlines work from either: they tell the two apart from the numbers.
 
 Other conventions:
 
@@ -182,7 +182,7 @@ fused.send();                                      // publishes Field/Fused and 
 
 The capture time is the moment of the picture on the `System.nanoTime()` clock, the same clock as `addOdometry`: for a Limelight, now minus the result's staleness and latencies. `KineticVisionExample.java` (in `robot/examples/` of the Kinetic repository) shows a full loop with the Limelight.
 
-**Shadow first, then Apply.** The estimator starts in **SHADOW**: it runs every gate and publishes the fused pose, but its correction methods return 0, so nothing about your robot changes. Watch the **Fusion** card and the fused pose on the [Field widget](widgets.md) (a dotted trace and a diamond labeled **Fused**, drawn beside the robots, never as the main pose). When the fused pose tracks the robot, switch to **APPLY**:
+**Shadow first, then Apply.** The estimator starts in **SHADOW**: it runs every gate and publishes the fused pose, but its correction methods return 0, so nothing about your robot changes. Watch the **Fusion** card and the fused pose on the [Field card](widgets.md) (a dotted trace and a diamond labeled **Fused**, drawn beside the robots, never as the main pose). When the fused pose tracks the robot, switch to **APPLY**:
 
 ```java
 fused.mode(KineticPoseEstimator.APPLY);
@@ -240,7 +240,7 @@ With no estimator on the robot, the card does not show. A robot library older th
 
 ## Range sensors
 
-A distance sensor (time of flight, ultrasonic, or any sensor that measures a straight line) can show on the [Field widget](widgets.md) as a line from the sensor to the point it measured. That makes it easy to see what the sensor is looking at: a wall, a game element, or your own robot's arm. `KineticRangeSensor` draws it for you. Tell it once where the sensor sits on the robot, then give it the robot pose each loop and either the reading your code uses or the reason it does not:
+A distance sensor (time of flight, ultrasonic, or any sensor that measures a straight line) can show on the [Field card](widgets.md) as a line from the sensor to the point it measured. That makes it easy to see what the sensor is looking at: a wall, a game element, or your own robot's arm. `KineticRangeSensor` draws it for you. Tell it once where the sensor sits on the robot, then give it the robot pose each loop and either the reading your code uses or the reason it does not:
 
 ```java
 KineticRangeSensor front = new KineticRangeSensor("Front distance")
@@ -262,7 +262,7 @@ front.robotPose(p.getX(), p.getY(), p.getHeading()).send();
 
 **The reason is yours.** Kinetic never decides whether a reading is good. Your code checks it (too far, too close, a sudden jump, or the sensor sees your own mechanism) and calls `reject(...)` with a short reason, and Kinetic shows that text as you wrote it. Keep it to a few words, since it is drawn on the field.
 
-**What the Field widget shows.**
+**What the Field card shows.**
 
 | Your call | Drawing |
 |---|---|
@@ -270,7 +270,7 @@ front.robotPose(p.getX(), p.getY(), p.getHeading()).send();
 | `reject(reason)` with `maxRangeIn` | A dashed line as long as the maximum range, with the reason at its end |
 | `reject(reason)` without `maxRangeIn` | The reason at the sensor |
 
-A rejected reading is dashed, so it reads differently from a good one without relying on color. The drawing uses the Field widget's default color; `color("#rrggbb")` picks another. Nothing is drawn until the first `robotPose(...)`, and the drawing is sent again only when it changes.
+A rejected reading is dashed, so it reads differently from a good one without relying on color. The drawing uses the Field card's default color; `color("#rrggbb")` picks another. Nothing is drawn until the first `robotPose(...)`, and the drawing is sent again only when it changes.
 
 **Topics.** `send()` publishes `<name>/valid` (true after a reading, false after a rejection), `<name>/distanceIn` (in inches, only after a reading), `<name>/reason` (your text, or empty after a reading), and the drawing `Field/<name>`. Plot `<name>/distanceIn` on a graph to watch the sensor's noise. In your own code, `hitX()` and `hitY()` give the field point of the latest reading. The name must differ from your camera and pose estimator names, because a name is one set of topics. In competition mode nothing is published, and `hitX()` and `hitY()` still work.
 
@@ -323,7 +323,7 @@ The color tuner does not save anything on the robot: use **Keep on robot** and *
 
 **Frame library.** **Frame library** keeps pictures with the telemetry at their moment, to build pipelines and compare runs later. It adds frames three ways:
 
-- **Camera picture** takes a PNG from a robot camera's stream (the Camera widget's **Snapshot** button adds its picture here too).
+- **Camera picture** takes a PNG from a robot camera's stream (the Camera card's **Snapshot** button adds its picture here too).
 - **Limelight snapshot** asks the Limelight to save a snapshot (the Limelight keeps the picture; the library keeps the moment and its telemetry).
 - **Add frames** pulls a number of frames, spread evenly, from a recording with camera video (desktop app only). In the recording viewer, **Add to frame library** adds one frame.
 

@@ -191,7 +191,7 @@ test('the anchor reader follows the docs page: duplicates, code fences, links, a
   );
   // The robot API keeps the old section name as a working link (an explicit anchor) after the rename.
   const api = docAnchors('robot-api.md');
-  for (const a of ['roles', 'how-widgets-find-your-data', 'how-the-default-tabs-find-your-data', 'topic-names-the-built-in-widgets-look-for'])
+  for (const a of ['roles', 'how-cards-find-your-data', 'how-the-default-tabs-find-your-data', 'topic-names-the-built-in-widgets-look-for'])
     assert.ok(api.has(a), `robot-api.md#${a}`);
 });
 

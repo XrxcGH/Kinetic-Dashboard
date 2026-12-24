@@ -302,7 +302,7 @@
 .rdout-under .rdout-value {
   text-wrap: balance;
 }
-/* "Not sent: …" and Show how: the button wraps under the words when the card is too narrow for both. */
+/* "Not sent: …" and Show me how: the button wraps under the words when the card is too narrow for both. */
 .rdout-foot {
   flex: none;
   display: flex;

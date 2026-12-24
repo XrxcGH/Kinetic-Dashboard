@@ -48,7 +48,7 @@ function buildEntries(): Entry[] {
   out.push({
     type: LIST_LAYOUT_TYPE,
     name: 'List layout',
-    description: 'A card that stacks several widgets. Drop widgets or topics onto it.',
+    description: 'A card that holds other cards. Drop cards or topics onto it.',
     category: 'Layout',
     icon: 'list',
     ...listLayoutSize(),
@@ -110,7 +110,7 @@ export function WidgetGallery({ onAdd, focusKey = 0 }: WidgetGalleryProps) {
     <div className="wg">
       <PanelSearch
         inputRef={searchRef}
-        label="Search widgets"
+        label="Search cards"
         value={query}
         onChange={setQuery}
         onArrowDown={() => listRef.current?.querySelector<HTMLElement>('.wg-card')?.focus()}
@@ -120,7 +120,7 @@ export function WidgetGallery({ onAdd, focusKey = 0 }: WidgetGalleryProps) {
           if (first) onAdd(first.type);
         }}
       />
-      <div className="wg-cats" role="group" aria-label="Widget categories">
+      <div className="wg-cats" role="group" aria-label="Card categories">
         {(['All', ...categories] as (GalleryCategory | 'All')[]).map((c) => (
           <button
             key={c}
@@ -142,7 +142,7 @@ export function WidgetGallery({ onAdd, focusKey = 0 }: WidgetGalleryProps) {
             <div className="sd-empty-icon" aria-hidden>
               <DashIcon name="search" size={22} />
             </div>
-            <div className="sd-empty-title">No widget matches</div>
+            <div className="sd-empty-title">No card matches</div>
             <div className="sd-empty-hint">Try another word, such as "graph", "button", or "camera".</div>
             <button className="btn small" onClick={() => setQuery('')}>
               Clear the search

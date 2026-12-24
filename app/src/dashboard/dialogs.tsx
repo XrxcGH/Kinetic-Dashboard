@@ -56,7 +56,7 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
 
 const MERGE_MODES: { mode: MergeMode; label: string; desc: string }[] = [
   { mode: 'overwrite', label: 'Overwrite matching tabs', desc: 'Tabs with the same name are replaced by the version on the robot. Your other tabs stay.' },
-  { mode: 'merge', label: 'Merge', desc: 'Widgets from the robot are added to free spots of the tabs with the same name. Nothing of yours is removed.' },
+  { mode: 'merge', label: 'Merge', desc: 'Cards from the robot are added to free spots of the tabs with the same name. Nothing of yours is removed.' },
   { mode: 'full', label: 'Full reload', desc: 'All of your tabs are replaced by the robot layout.' },
 ];
 

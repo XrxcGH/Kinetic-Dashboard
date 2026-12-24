@@ -4,7 +4,7 @@
 // topic as a number, a yes or no, text, or a position; a row may carry a role bind on items.N.topic, so the default
 // tabs' rows find the status line, the heading, the position, the tags seen, the game piece, and the camera target on
 // any team's robot.  Rows that the robot does not send (once its topic list is
-// complete) fold into one footer, "Not sent: Tags seen, Game piece", with Show how.  Rows scroll inside the card when
+// complete) fold into one footer, "Not sent: Tags seen, Game piece", with Show me how.  Rows scroll inside the card when
 // it is shorter than its rows; nothing clips: a value too wide for its row wraps (a position between x and y, its units
 // always with the last number), and a long label wraps too.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -256,7 +256,7 @@ interface RowView {
   shown: ReadoutText | null;
 }
 
-/** The binds of the rows that found nothing, once each, in row order: what "Show how" lists for this card. */
+/** The binds of the rows that found nothing, once each, in row order: what "Show me how" lists for this card. */
 export function rowsHelp(rows: readonly { bind?: RoleBind }[]): BindId[] {
   const out: BindId[] = [];
   for (const r of rows) {

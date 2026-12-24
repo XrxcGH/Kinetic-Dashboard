@@ -115,7 +115,7 @@ export default function DetectionsCard() {
         </p>
         <p className="hint vp-note">
           The table keeps the last rows the camera sent. It shows &ldquo;Not current&rdquo; while the camera sees no target, or once its data is{' '}
-          {OVERLAY_STALE_MS / 1000} s old, as the Camera widget overlays do.
+          {OVERLAY_STALE_MS / 1000} s old, as the Camera card overlays do.
         </p>
         {rows.length === 0 ? (
           <InlineState kind="empty" title="No tag in the last rows" hint="The camera sent empty detection arrays." />

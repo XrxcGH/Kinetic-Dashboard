@@ -116,7 +116,7 @@ Turn on **Record camera video** (the switch under the recorder, off by default, 
 
 **In the recording viewer.** A **Camera video** section shows the frame nearest the plot's cursor, or the **Time** slider. With several cameras, choose one. The **Sync offset** slider (plus or minus 500 ms, **Reset** puts it back to 0) shifts which frame goes with the telemetry: a positive offset shows a later frame, for video that arrives behind the data. Each camera keeps its own offset. If no frame is within a second of the time, the section says how far away the nearest one is. **Add to frame library** keeps the frame, with the telemetry at its time, in the [Frame library](vision.md#camera-video-and-the-frame-library) on the Vision page.
 
-**In a replay.** A **Camera** widget plays the recorded video instead of a live stream (see [Widgets](widgets.md)), at a sync offset of 0: the offset slider is in the recording viewer only. A recording with no video says so in the widget.
+**In a replay.** A **Camera** card plays the recorded video instead of a live stream (see [Cards](widgets.md)), at a sync offset of 0: the offset slider is in the recording viewer only. A recording with no video says so in the card.
 
 The Vision page's **Frame library** can also add several frames at once from a recording: **Add frames** spreads the number you choose evenly over the recording's camera video.
 
@@ -209,7 +209,7 @@ The **Statistics** view compares one topic (**Measured**) with another (**Refere
 
 For a mechanism whose group has a setpoint and a measured topic (as `Kinetic.mechanism` and `Kinetic.pidf` publish them), the viewer has a **Step response** section with two buttons. A mechanism picker appears when the recording has more than one.
 
-**Analyze step** lists every setpoint step of the mechanism, one row each: the time of the step, the change, **Rise 10–90%**, **Dead time**, **Overshoot**, **Peak time**, **Settle 5%**, **Settle 2%**, and **ITAE**, the same numbers the tuner widgets show live (see [Step response numbers](tuning.md#step-response-numbers)). A step is a setpoint change of at least 2% of its range. When the group also has a goal topic (`KineticMechanismControl` with a motion profile, whose setpoint moves along the profile), the steps are the goal's changes. Pick a row's time to plot that step, with marks for the step, 90%, and settled, and the recording's gain and test marks. A recording with no steps says so.
+**Analyze step** lists every setpoint step of the mechanism, one row each: the time of the step, the change, **Rise 10–90%**, **Dead time**, **Overshoot**, **Peak time**, **Settle 5%**, **Settle 2%**, and **ITAE**, the same numbers the tuner cards show live (see [Step response numbers](tuning.md#step-response-numbers)). A step is a setpoint change of at least 2% of its range. When the group also has a goal topic (`KineticMechanismControl` with a motion profile, whose setpoint moves along the profile), the steps are the goal's changes. Pick a row's time to plot that step, with marks for the step, 90%, and settled, and the recording's gain and test marks. A recording with no steps says so.
 
 **Compare runs** overlays 2 to 4 runs, and needs at least 2. **Align at** has two choices:
 

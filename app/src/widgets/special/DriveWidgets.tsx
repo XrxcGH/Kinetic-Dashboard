@@ -147,7 +147,7 @@ function describeMotion(a: ReturnType<typeof analyzeMecanum>): string {
 
 /** Content width (px) the three Forward, Strafe, and Turn tiles need side by side: each fits its caption and "-0.00". */
 const MECANUM_TILES_MIN_W = 224;
-const PICK_MOTORS = 'This card draws two or four drive motors. Name two like left_drive and right_drive, or pick four in the widget settings.';
+const PICK_MOTORS = 'This card draws two or four drive motors. Name two like left_drive and right_drive, or pick four in the card settings.';
 /** Content size (px) a two-sided drive's picture needs with its legend (about the Wheel vectors card's 4 x 4 minimum). */
 const TWO_SIDED_MIN = { w: 200, h: 168 };
 

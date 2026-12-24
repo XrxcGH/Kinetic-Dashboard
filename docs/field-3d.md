@@ -412,7 +412,7 @@ A number moves the component through `scale`, `offset`, and the limits. A pose (
 
 ## 3D Field card
 
-The dashboard has a **3D Field** card (under **Field & vision** on the **Widgets** tab that **Add widget** opens) with the same view: the robot, its ghosts and trail, the planned routes, and the no-go areas. See [Widget reference](widgets.md#field--vision).
+The dashboard has a **3D Field** card (under **Field & vision** on the **Cards** tab that **Add card** opens) with the same view: the robot, its ghosts and trail, the planned routes, and the no-go areas. See [Card reference](widgets.md#field--vision).
 
 ## For robot code
 

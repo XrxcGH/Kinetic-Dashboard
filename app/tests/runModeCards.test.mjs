@@ -256,7 +256,7 @@ test('locked: the Edit menu entries that change the arrangement are disabled; Lo
     assert.ok(at > 0, label);
     return menus.slice(at, menus.indexOf('onSelect', at));
   };
-  for (const label of ['Paste widgets', 'Cards for this robot…', 'New tab…', 'Clear this tab…', 'Clear layout…', 'Select all widgets']) {
+  for (const label of ['Paste cards', 'Cards for this robot…', 'New tab…', 'Clear this tab…', 'Clear layout…', 'Select all cards']) {
     assert.match(entry(label), /disabled: c\.locked( \|\||,)/, label);
   }
   for (const label of ['Lock layout', 'Fit to window']) assert.doesNotMatch(entry(label), /disabled/, label);

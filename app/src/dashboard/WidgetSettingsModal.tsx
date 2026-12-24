@@ -347,7 +347,7 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
     <Modal
       title={
         <>
-          Widget settings{' '}
+          Card settings{' '}
           <span className="ws-kind">
             {!isList && def?.icon && <Icon name={def.icon} size={14} />}
             {' '}
@@ -446,12 +446,12 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
           <Settings config={draft.config} setConfig={(patch) => setDraft((d) => (d ? { ...d, config: { ...d.config, ...patch } } : d))} />
         </div>
       )}
-      {!isList && !def && <p className="hint">This widget type is not installed, so only the title and size can be changed.</p>}
+      {!isList && !def && <p className="hint">This card type is not installed, so only the title and size can be changed.</p>}
 
       {isList && (
         <div className="ws-own">
-          <div className="panel-title">Widgets in this list</div>
-          {!(draft.children ?? []).length && <div className="hint">This list is empty. Drop topics or drag widgets onto it (the layout must be unlocked).</div>}
+          <div className="panel-title">Cards in this list</div>
+          {!(draft.children ?? []).length && <div className="hint">This list is empty. Drop topics or drag cards onto it (the layout must be unlocked).</div>}
           <ol className="ws-children">
             {(draft.children ?? []).map((c, i) => (
               <li key={c.id} className="ws-child">
@@ -475,7 +475,7 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
                   className="btn small ghost icon"
                   onClick={() => setChildSettings(c.id)}
                   aria-label={`Settings for ${c.title}`}
-                  title="Widget settings"
+                  title="Card settings"
                 >
                   <DashIcon name="gear" size={14} />
                 </button>
