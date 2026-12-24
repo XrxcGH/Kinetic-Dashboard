@@ -68,6 +68,22 @@ test('with only spots that cover labels, a kept label is still shown (the least 
   assert.ok(boxes.c, 'never dropped');
 });
 
+test('the line from a far label to its robot does not run through a tile letter', () => {
+  const pl = new M.Placer(400, 300, { deferred: true });
+  let at;
+  const robot = (leaderFrom) => {
+    pl.reset(400, 300);
+    pl.label({ prio: 10, w: 8, h: 12, cands: [[146, 94]], keep: true, draw: () => {} }); // the letter beside the field
+    pl.moving = true;
+    pl.label({ prio: 100, w: 60, h: 18, keep: true, leader: [100, 100], leaderFrom, cands: [[180, 91], [180, 140]], draw: () => {}, placed: (b) => (at = b.y) });
+    pl.flush();
+  };
+  robot(30);
+  assert.equal(at, 140, 'the spot straight behind the letter would draw the line through it');
+  robot(90);
+  assert.equal(at, 91, 'near enough for no line: nothing to cross');
+});
+
 test('a legend corner with a name under it is more crowded than one with four dots', () => {
   const pl = new M.Placer(400, 300, { deferred: true });
   pl.label({ prio: 1, w: 40, h: 14, cands: [[10, 10]], keep: true, draw: () => {} });

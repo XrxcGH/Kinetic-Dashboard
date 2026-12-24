@@ -9,7 +9,7 @@ import { speedColor } from '../../field/fieldInk';
 import { chipBox, drawChipText, LABEL_MIN_PX } from '../../field/fieldText';
 import { frameHeadingToPedro, fromFrame, toScreen, type Frame } from '../../field/fieldView';
 import { aroundCands } from '../../field/labelCands';
-import { drawRobot } from '../../field/robotDraw';
+import { drawRobot, labelLeader, LEADER_GAP } from '../../field/robotDraw';
 import { estimateErrorText, posePairError, samePose } from '../../field/poseStyle';
 import { mixColor, tagGlyph } from '../../field/routeDraw';
 import { fmt1, footprintReach, fusedDecisionOf, poseSourceOf, type PoseSource } from '../../field/routePlan';
@@ -336,7 +336,12 @@ export function drawFusedPoses(f: FieldFrame) {
         cands: aroundCands(mx, my, r + 2, cb.w, cb.h, 3, placer),
         lineCost: 0.2,
         keep: false,
-        draw: (box) => drawChipText(ctx, text, box, { font, color: P.text, bg: P.panel, border: withAlpha(col, 0.9), padX: 5, padY: 2, radius: 6, src: 'field:fused' }),
+        leader: [mx, my],
+        leaderFrom: r + LEADER_GAP,
+        draw: (box) => {
+          labelLeader(ctx, box, mx, my, r + LEADER_GAP, withAlpha(col, 0.9));
+          drawChipText(ctx, text, box, { font, color: P.text, bg: P.panel, border: withAlpha(col, 0.9), padX: 5, padY: 2, radius: 6, src: 'field:fused' });
+        },
       });
     }
   });

@@ -10,7 +10,7 @@ import { parseRows, sortRows, velocityAt } from '../../tuning/shotTable';
 import { exitSpeed, hits, impliedEfficiency, MODEL_DEFAULTS, simulate, solveSpeed, tpsFor, type ShooterModel } from '../../tuning/trajectory';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
 import { useTopicValues } from '../../dashboard/widgetEnv';
-import { AXIS_TITLE_MIN_H, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
+import { AXIS_TITLE_MIN_H, AXIS_TITLE_ROOM, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { usePersistentConfig } from '../../lib/storage';
 import { plural } from '../../lib/text';
@@ -185,7 +185,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     const L = 42;
     const B = 40;
     const titled = h >= AXIS_TITLE_MIN_H; // the height axis's title gets a line over the plot when there is room
-    const T = titled ? 24 : 12;
+    const T = titled ? AXIS_TITLE_ROOM : 12;
     const R = 12;
     // independent scales (fills the plot); the arc is stretched when the plot is not square
     const sx = (w - L - R) / xMax;

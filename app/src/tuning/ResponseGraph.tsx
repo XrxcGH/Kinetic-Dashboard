@@ -29,7 +29,7 @@ import { knownAt, plotTimes } from './stepResponse';
 import { suggestFeedforward, velocityError, type FeedforwardGains, type Suggestion, type VelocityError } from './ffOverlay';
 import type { MechModel } from './characterize/mechanismFit';
 import { Icon, type IconName } from '../components/icons';
-import { AXIS_TITLE_MIN_H, palette, uiFont, useStyleVersion } from '../lib/canvas';
+import { AXIS_TITLE_MIN_H, AXIS_TITLE_ROOM, palette, uiFont, useStyleVersion } from '../lib/canvas';
 import { plural } from '../lib/text';
 import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
 import { xTicks } from '../widgets/basic/TimeChart';
@@ -164,7 +164,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
       series,
       axes,
       // the value axis's title gets a line over the plot, except on a graph too low to give it one
-      padding: [(u) => (u.height >= AXIS_TITLE_MIN_H ? 22 : 8), null, null, null],
+      padding: [(u) => (u.height >= AXIS_TITLE_MIN_H ? AXIS_TITLE_ROOM : 8), null, null, null],
       hooks: {
         draw: [
           (u) => {
