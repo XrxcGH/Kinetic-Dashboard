@@ -649,7 +649,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
                         ? gateAll
                         : runs.length > 0
                           ? 'Reset first to run all three again.'
-                          : 'About 30 seconds.'}
+                          : 'About 30 seconds when you press A on the gamepad after each run, which keeps its result. Without a press, each result waits 20 seconds: about 90 seconds in all.'}
               </span>
             </p>
             {paused && !runBusy && (

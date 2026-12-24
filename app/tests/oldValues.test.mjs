@@ -95,6 +95,30 @@ for (const page of ['HardwarePage', 'AutosPage', 'ShooterPage', 'DriverPage']) {
   });
 }
 
+test('Drive Station: while the robot is silent nothing says Running, and the time stands still', async () => {
+  const sock = await start(state('Drive', 'RUNNING'));
+  const p = await D.mount(M.createElement(M.DriverPage));
+  const q = (s) => p.host.querySelector(s);
+  assert.equal(q('.ds-pill').textContent, 'Running');
+  assert.ok(q('.ds-clock.live'));
+  await goSilent();
+  assert.equal(q('.ds-pill').textContent, 'Not responding');
+  assert.ok(q('.ds-pill.off'));
+  assert.doesNotMatch(p.host.querySelector('.ds-run').textContent, /Running/);
+  assert.match(q('.ds-status-right').textContent, /Last known time/);
+  assert.equal(q('.ds-clock.live'), null);
+  assert.equal(p.host.querySelector('.ds-item .badge.ok'), null);
+  const held = q('.ds-clock').textContent;
+  await wait(400);
+  assert.equal(q('.ds-clock').textContent, held);
+  await M.act(async () => {
+    M.useRobot.setState({ notResponding: false });
+    sock.deliver(state('Drive', 'RUNNING'));
+  });
+  assert.equal(q('.ds-pill').textContent, 'Running');
+  await p.unmount();
+});
+
 test('hubs: an old input voltage is not Good, and a low one keeps its warning', async () => {
   const sock = await start();
   const p = await D.mount(M.createElement(M.HubTable, { page: true }));

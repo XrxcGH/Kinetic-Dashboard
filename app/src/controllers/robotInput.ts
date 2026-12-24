@@ -6,6 +6,8 @@
 // Decoding and statuses are the pure snapshot.ts; this module only wires the robot store.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GAMEPAD_MONITOR_RENEW_MS, GAMEPAD_TOPICS } from '@shared/protocol';
+import { useNotResponding } from '../robot/reach';
+import { useOldSince } from '../robot/selectors';
 import { isConnecting, useRobot, type RobotStore } from '../robot/store';
 import type { FamilyVariant, PadInput } from './types';
 import {
@@ -99,9 +101,9 @@ export function useRobotPadFrame(slot: 1 | 2, enabled: boolean, cb: (f: RobotPad
 
 /**
  * The status chip for one slot.  It re-renders when the status, flags, or type change (not on every stick or button
- * value), and once a second while waiting for the first snapshot.  monitorStartedAt comes from useGamepadMonitor.
+ * value), and once a second while waiting for the first snapshot.  oldAt says since when the snapshot is old (null: live).  monitorStartedAt comes from useGamepadMonitor.
  */
-export function useRobotPadStatus(slot: 1 | 2, enabled: boolean, monitorStartedAt: number | null, playstation: boolean): RobotPadStatus & { type: string; detected: FamilyVariant | null } {
+export function useRobotPadStatus(slot: 1 | 2, enabled: boolean, monitorStartedAt: number | null, playstation: boolean): RobotPadStatus & { oldAt: number | null; type: string; detected: FamilyVariant | null } {
   const live = useRobot(connected);
   const replay = useRobot((s) => s.source === 'replay');
   const connecting = useRobot((s) => isConnecting(s.status) && s.source !== 'replay');
@@ -110,6 +112,8 @@ export function useRobotPadStatus(slot: 1 | 2, enabled: boolean, monitorStartedA
   // a short key, not the value: no render when only the sticks or buttons change
   const summaryKey = useRobot((s) => snapshotSummaryKey(s.values[PAD_TOPIC[slot]]));
   const typeValue = useRobot((s) => s.values[TYPE_TOPIC[slot]]);
+  const silent = useNotResponding();
+  const oldAt = useOldSince([PAD_TOPIC[slot]]);
   const [now, setNow] = useState(() => performance.now());
   const decoded = useMemo(() => summaryFromKey(summaryKey), [summaryKey]);
   const waiting = enabled && decoded.status === 'none';
@@ -120,6 +124,6 @@ export function useRobotPadStatus(slot: 1 | 2, enabled: boolean, monitorStartedA
   }, [waiting]);
   const type = typeof typeValue === 'string' ? typeValue : '';
   const waitedMs = decoded.status === 'none' && monitorStartedAt != null ? Math.max(0, now - monitorStartedAt) : 0;
-  const status = robotPadStatus({ live, connecting, replay, feature, decoded, waitedMs, type, playstation });
-  return { ...status, type, detected: familyFromType(type) };
+  const status = robotPadStatus({ live, connecting, replay, feature, decoded, waitedMs, silent, old: oldAt != null, type, playstation });
+  return { ...status, oldAt, type, detected: familyFromType(type) };
 }

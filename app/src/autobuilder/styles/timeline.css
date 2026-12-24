@@ -115,6 +115,10 @@
   border-color: var(--border-strong);
   background: var(--panel-2);
 }
+/* Another step ends this one early (its tooltip says "cut short"): the end is dashed. */
+.ab-tl-cut {
+  border-right: 2px dashed var(--text-2);
+}
 /* Instant commands and event markers: a pin (line + head), not just a color. */
 .ab-tl-point {
   width: 0;

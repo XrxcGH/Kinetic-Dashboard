@@ -12,6 +12,7 @@ import { controlName, drawnControl, familyChoices } from '../families.ts';
 import { pressedControls, sameInput } from '../checks.ts';
 import { pressedText, readoutLine, relTime, actionText } from '../text.ts';
 import { useLaptopFrame, type LaptopPad } from '../laptopInput';
+import { LastValues } from '../../components/LastValues';
 import { useRobotPadFrame, useRobotPadStatus } from '../robotInput';
 import { ControllerDiagram, type DiagramHandle } from './ControllerDiagram';
 import { TestPanel, type TestHandle } from './TestPanel';
@@ -155,6 +156,8 @@ export function PadCard(p: PadCardProps) {
   useRobotPadFrame(slot, source === 'robot', (f) => onSample(f.input, f.lastInputAt));
 
   const robotStatus = useRobotPadStatus(slot, source === 'robot', p.monitorStartedAt, family.id === 'playstation');
+  /** The robot's input is not live: since when. */
+  const oldAt = source === 'robot' ? robotStatus.oldAt : null;
   const chip: Chip =
     source === 'robot'
       ? { text: robotStatus.chip, tone: robotStatus.tone, hint: robotStatus.hint }
@@ -188,7 +191,7 @@ export function PadCard(p: PadCardProps) {
         </>
       }
     >
-      <div className="ctl-pad-body">
+      <div className={`ctl-pad-body${oldAt == null ? '' : ' is-old'}`}>
         <div className="ctl-pad-main">
           <div className="ctl-status">
             {/* a polite status: the chip changes rarely (plugged in, assigned), unlike the readout */}
@@ -202,7 +205,7 @@ export function PadCard(p: PadCardProps) {
                 {device}
               </span>
             )}
-            <LastInput at={lastInputAt} />
+            {oldAt == null ? <LastInput at={lastInputAt} /> : <LastValues since={oldAt} className="ctl-last" />}
           </div>
           {chip.hint && chip.hint !== `Type: ${device}` && <p className="hint ctl-status-hint">{chip.hint}</p>}
           {source === 'laptop' && laptop.pad?.detection.warning && (
