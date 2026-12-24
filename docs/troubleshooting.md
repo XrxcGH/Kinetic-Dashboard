@@ -17,7 +17,7 @@
 
 Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it. After 8 s without an answer, the bar says that Kinetic can't reach that address, when it last heard from the robot, and what to check first, and the robot pages say **Can't reach the robot**. It keeps trying until you press **Stop trying**.
 
-When a connected robot loses power or drives out of Wi-Fi range, the connection bar says **Not responding** after about 2.5 s without any message, and Dashboard cards mark their values as old. **Hardware**, **Autos & Field**, **3D Field**, **Shooter & Vision**, **Vision**, **Mechanisms**, **Tunables**, **Test Day**, and the **Drive Station** telemetry say how old their values are in one line, such as **Last values, 0:20 ago**, and show them in gray. An old battery or hub voltage is never rated **Good**: it reads **Not live**, or keeps its warning. The line stays after the connection is lost, until the robot sends values again. One message from a silent robot clears it. Until then, INIT and START, motor and servo commands, tuning tests, and changed values are refused, not kept for later, and a running test, tester run, or laptop gamepad is turned off. **STOP** and **STOP ALL** are still sent. After 6 s Kinetic closes the connection and reconnects as above. If an OpMode was in INIT or running, the connection bar names it until the robot reports again, such as **Unknown, last seen: Drive (running)**: it may still run, so use the Driver Station to stop it.
+When a connected robot loses power or drives out of Wi-Fi range, the connection bar says **Not responding** after about 2.5 s without any message, and Dashboard cards mark their values as old. **Hardware**, **Autos & Field**, **3D Field**, **Shooter & Vision**, **Vision**, **Mechanisms**, **Tunables**, **Test Day**, and the **OpMode Control** telemetry say how old their values are in one line, such as **Last values, 0:20 ago**, and show them in gray. An old battery or hub voltage is never rated **Good**: it reads **Not live**, or keeps its warning. The line stays after the connection is lost, until the robot sends values again. One message from a silent robot clears it. Until then, INIT and START, motor and servo commands, tuning tests, and changed values are refused, not kept for later, and a running test, tester run, or laptop gamepad is turned off. **STOP** and **STOP ALL** are still sent. After 6 s Kinetic closes the connection and reconnects as above. If an OpMode was in INIT or running, the connection bar names it until the robot reports again, such as **Unknown, last seen: Drive (running)**: it may still run, so use the Driver Station to stop it.
 
 What you press in those first 2.5 s, before Kinetic knows, can still reach the robot late: the laptop keeps trying to deliver it, also after Kinetic closed the connection, so it can arrive many seconds later. If an INIT or START got no answer, Kinetic sends a STOP right behind it and says **STOP not confirmed**. The OpMode can then start for a moment before it stops, and a run that somebody started on the Driver Station meanwhile stops too. A changed value has no such STOP. Keep people away from the robot, and press **STOP** on the Driver Station before you go near it.
 
@@ -104,15 +104,15 @@ ftc-docs explains this in more depth: [troubleshooting wireless at events](https
 ## The OpMode does not start from Kinetic
 
 - The Driver Station must be connected to the robot. It stays the emergency stop.
-- An OpMode must be INIT before START. The Drive Station page only enables START after INIT.
+- An OpMode must be INIT before START. The OpMode Control page only enables START after INIT.
 - A crash in the OpMode's `init()` shows on the Driver Station and in **Logs & Recordings**.
 
 ## The robot keeps driving or does not stop
 
 Press **STOP** on the Driver Station first: it works without Kinetic. If the robot still moves, switch off its power. In Kinetic, **STOP** and the **Esc** key stop the OpMode too, while Kinetic is connected to the robot.
 
-- **It kept driving when the connection to Kinetic dropped**: with a robot library older than 1.9.14, the robot can keep the laptop gamepad's last stick position. [Update the library](robot-setup.md#update-the-library). See [Laptop gamepad](drive-station.md#laptop-gamepad).
-- **An Autonomous OpMode runs past its time**: turn on **Stop Autonomous OpModes after 30 seconds** on **Drive Station** (the number follows the season rules). See [Run an OpMode](drive-station.md#run-an-opmode).
+- **It kept driving when the connection to Kinetic dropped**: with a robot library older than 1.9.14, the robot can keep the laptop gamepad's last stick position. [Update the library](robot-setup.md#update-the-library). See [Laptop gamepad](opmode-control.md#laptop-gamepad).
+- **An Autonomous OpMode runs past its time**: turn on **Stop Autonomous OpModes after 30 seconds** on **OpMode Control** (the number follows the season rules). See [Run an OpMode](opmode-control.md#run-an-opmode).
 - **It creeps with nobody at the sticks**: a stick may drift. Run **Check drift** on **Controllers**. See [Test a controller](controllers.md#test-a-controller).
 
 ## A tuned value does nothing
@@ -374,7 +374,7 @@ The status line on the **Drive Tuning** page says what blocks the robot:
 | **Competition mode is on**, or **The robot is in competition mode** | Drive Tuning is a practice and pit tool. Turn competition mode off in **Settings > Network**, or on the robot (see [At competitions](getting-started.md#at-competitions)), then tune in the pit or at practice. |
 | **Kinetic isn't in the robot's code** | Install the Kinetic library from **Code & Deploy**, then build and deploy. |
 | **This robot's Kinetic library has no Drive Tuning**, or **The robot does not list "Kinetic Drive Tuning"** | Update Kinetic in the robot code (**Update Kinetic in this project** in **Settings > About**), then build and deploy. |
-| **"…" is running** or **"…" is in INIT** (another OpMode) | Stop it from the Driver Station or the Drive Station page, then INIT **Kinetic Drive Tuning**. |
+| **"…" is running** or **"…" is in INIT** (another OpMode) | Stop it on the OpMode Control page or on the Driver Station, then INIT **Kinetic Drive Tuning**. |
 | **No Drive Tuning OpMode is running** | INIT **Kinetic Drive Tuning** with the button on the page or on the Driver Station. |
 | **This simulator cannot run Drive Tuning** | The simulator that **Start the simulator** runs is a demo robot with no drive tests. Stop it, then run the simulator from Kinetic's source code with `--profile drive` (see [Try it without a robot](getting-started.md#5-try-it-without-a-robot)). |
 

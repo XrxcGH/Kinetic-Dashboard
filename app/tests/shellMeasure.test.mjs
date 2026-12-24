@@ -66,7 +66,7 @@ test('vite.config.ts keeps the dev server from watching build output (L10: EBUSY
   assert.match(src, /ignored:\s*\[[^\]]*'\*\*\/dist-electron\/\*\*'/);
 });
 
-test('competition mode copy: the status bar and the Drive Station say competition mode is on, not "connect"', () => {
+test('competition mode copy: the status bar and OpMode Control say competition mode is on, not "connect"', () => {
   const nc = readFileSync(new URL('../src/components/notConnected.tsx', import.meta.url), 'utf8');
   assert.match(nc, /COMPETITION_SETTINGS_PLACE = 'Settings > Network'/);
   assert.match(nc, /title: 'Competition mode is on'/);

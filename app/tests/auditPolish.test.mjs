@@ -1,5 +1,5 @@
 // S2W7 audit polish: the layout and contrast fixes behind four UI audit findings, guarded as source and as colors.
-//   Drive Station  the Telemetry header's OpMode chip shortens any team's OpMode name with an ellipsis (an inner
+//   OpMode Control  the Telemetry header's OpMode chip shortens any team's OpMode name with an ellipsis (an inner
 //                  .truncate: the chip is a flex box, so text-overflow on the chip itself clipped without one), may
 //                  take the header's whole row first, and keeps the full name in its tooltip and for screen readers
 //   Dashboard      a widget title longer than its card is an intended ellipsis with the full title in the tooltip;
@@ -33,7 +33,7 @@ function fontPx(decls) {
   return Number(t[1]);
 }
 
-test('Drive Station: the OpMode chip ellipsizes inside, with the full name in its tooltip and for screen readers', () => {
+test('OpMode Control: the OpMode chip ellipsizes inside, with the full name in its tooltip and for screen readers', () => {
   const tsx = src('pages/DriverPage.tsx');
   const at = tsx.indexOf('ds-tel-op');
   const chip = tsx.slice(tsx.lastIndexOf('<span', at), at + 320);

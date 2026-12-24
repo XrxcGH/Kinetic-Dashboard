@@ -197,7 +197,7 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 
 ### Season rules
 
-**Season rules** chooses the season pack: the game's match periods, timer cues, and scoring for practice. The Match timer, Drive Station, Autos & Field, Auto Builder, the shot log, and the [Practice Match](practice-match.md) page time and score matches with it. How packs work, and how to write or update one, is in [Season packs](seasons.md).
+**Season rules** chooses the season pack: the game's match periods, timer cues, and scoring for practice. The Match timer, OpMode Control, Autos & Field, Auto Builder, the shot log, and the [Practice Match](practice-match.md) page time and score matches with it. How packs work, and how to write or update one, is in [Season packs](seasons.md).
 
 | Item | What it does |
 |---|---|

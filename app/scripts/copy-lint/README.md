@@ -80,14 +80,14 @@ through a glob; `copyLint.test.mjs` fails on a file in no area or in two, so a *
 | `ui-shell` | 6-ui-shell | 6 S5 | B1 | `app/src/{shell,components}/**`, `App.tsx`, `main.tsx`, `pages/index.ts` |
 | `ui-core` | 6-ui-core | 6 S6 | B1 | `app/src/{lib,field,robot,mechanisms}/**` |
 | `ui-pb` | 6-ui-pb | 6 S7 | B1 | Hardware, Logs & Recordings, Code & Deploy, Code Editor, Robot Web Apps, Help, and Settings pages |
-| `ui-pa` | 6-ui-pa | 6 S8 | B1 | Drive Station, Controllers, Test Day, Practice Match, Autos & Field, and Shooter & Vision pages, `app/src/{controllers,practice}/**` |
+| `ui-pa` | 6-ui-pa | 6 S8 | B1 | OpMode Control, Controllers, Test Day, Practice Match, Autos & Field, and Shooter & Vision pages, `app/src/{controllers,practice}/**` |
 | `ui-tune` | 6-ui-tune | 6 S9 | B1 | Drive Tuning, Mechanisms, and Tunables pages, `app/src/tuning/**` |
 | `ui-elec` | 6-ui-elec | 6 S10 | B1 | `app/electron/**`, `app/shared/**` (minus twins), `index.html`, `package.json` |
 | `lib` | 6-lib | 6 S11 | B2 (W3) | `robot/src/com/kinetic/**` (minus twins) |
 | `doc-start` | 6-doc-start | 6 S12 | B2 | `README.md`, `docs/{README,getting-started,robot-setup,dashboard,widgets}.md` |
 | `doc-api` | 6-doc-api | 6 S13 | B2 | `docs/robot-api.md` |
 | `doc-ref` | 6-doc-ref | 6 S14 | B2 | `docs/{protocol,integrations,code-deploy,code-editor,logs-replay,settings,troubleshooting}.md` |
-| `doc-auto` | 6-doc-auto | 6 S15 | B2 | `docs/{auto-builder,autos-field,drive-station,controllers}.md` |
+| `doc-auto` | 6-doc-auto | 6 S15 | B2 | `docs/{auto-builder,autos-field,opmode-control,drive-station,controllers}.md` |
 | `doc-guides` | 6-doc-guides | 6 S16 | B2 | `docs/{drive-tuning,hardware,tuning,shooter-vision,test-day,mechanisms,practice-match,seasons}.md` |
 | `doc-meta` | 6-doc-meta | 6 S17 | B2 | `DESIGN.md`, `robot/README.md`, `robot/sdkstubs/README.md`, `docs/changelog.md`, `docs/examples/**` |
 | `java-sim` | 6-twins | 6 S18 | C (W4) | `robot/sim/src/**` |

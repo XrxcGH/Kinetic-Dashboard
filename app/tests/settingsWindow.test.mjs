@@ -137,7 +137,7 @@ test('the new classes have CSS', () => {
   }
 });
 
-test('Fit beside the Driver Station copy never says a bare "Driver Station" (it is not the Drive Station page)', () => {
+test('Fit beside the Driver Station copy names the FTC app in full, never a bare "Driver Station"', () => {
   const src = `${fnBody(appearance, 'fitResultText')}\n${fnBody(appearance, 'FitBesideDsRows')}`;
   const bare = [...src.matchAll(/Driver Station/g)].filter((m) => {
     const before = src.slice(Math.max(0, m.index - 16), m.index);

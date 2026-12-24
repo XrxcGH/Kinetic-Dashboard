@@ -1,8 +1,8 @@
 // The app-wide STOP (1.9.13 plan, lane 1 B1 to B4; robot/autoStop.ts): the Autonomous auto-stop (flavor, the setting,
 // a practice match, once per run, an unknown robot clock, competition mode, a replay, and a "Start in 5 s" run that
 // claims it), the Esc rule (known idle, unknown state, the 2 s after INIT or START, a link lost after RUNNING versus
-// after STOPPED, a replay), the setting's migration, and the static single-STOP check: App.tsx owns both, and Drive
-// Station and the Autos & Field runner send no untimed STOP of their own.  Fixtures are generic; no team's names.
+// after STOPPED, a replay), the setting's migration, and the static single-STOP check: App.tsx owns both, and OpMode
+// Control and the Autos & Field runner send no untimed STOP of their own.  Fixtures are generic; no team's names.
 // Run: npm test
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -213,7 +213,7 @@ test('run time: Esc sends STOP only while an OpMode may run, never prevents the 
     const e = key();
     assert.deepEqual(r.calls, ['stop']);
     assert.equal(e.defaultPrevented, false, 'the page still gets Esc');
-    assert.deepEqual(pings, [A.ESC_STOP_EVENT], 'Drive Station flashes its STOP button');
+    assert.deepEqual(pings, [A.ESC_STOP_EVENT], 'OpMode Control flashes its STOP button');
 
     // INIT just sent through the store, the state still says STOPPED: Esc stops (the fail-safe)
     S.setState({ opModeState: { t: 'opmodeState', name: 'Drive', state: 'STOPPED', ts: 9 } });
@@ -536,7 +536,7 @@ test('static: App.tsx owns Esc and the auto-stop; no page keeps an untimed STOP 
   assert.match(app, /window\.addEventListener\('focus', resetEscKey\)/);
 
   const ds = read('src/pages/DriverPage.tsx');
-  assert.doesNotMatch(ds, /addEventListener\('keydown'/, 'Drive Station has no Esc listener of its own');
+  assert.doesNotMatch(ds, /addEventListener\('keydown'/, 'OpMode Control has no Esc listener of its own');
   assert.doesNotMatch(ds, /kinetic\.driver\.autoStop/, 'no page-local auto-stop setting');
   assert.doesNotMatch(ds, /while this page is open/i);
   assert.equal(ds.match(/sendStop\(\)/g)?.length, 1, 'only the STOP button sends STOP');

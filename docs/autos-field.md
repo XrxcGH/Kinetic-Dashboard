@@ -172,7 +172,7 @@ Three names come up when you run autonomous, and each is a different thing:
 
 | Name | What it is | Where it comes from | Where you choose it |
 |---|---|---|---|
-| **OpMode** | The program the robot runs in the autonomous period. Only an OpMode can be initialized and started. | Your robot code (`@Autonomous`) | **Drive Station**, the OpMode list on this page, or the Driver Station app |
+| **OpMode** | The program the robot runs in the autonomous period. Only an OpMode can be initialized and started. | Your robot code (`@Autonomous`) | **OpMode Control**, the OpMode list on this page, or the Driver Station app |
 | **Route** | One of the choices your own code offers for where to drive. | Your robot code, as a [chooser](robot-api.md#get-input-from-the-laptop) (for example `Auto/Route`) | The **Choosers** panel on this page, or the **Auto choices** card |
 | **Auto** | A file you draw in the [Auto Builder](auto-builder.md): paths, named commands, and waits. | The Auto Builder. It is saved in your project, and you can send it to the robot | The **Auto/Routine** chooser, in the same places |
 

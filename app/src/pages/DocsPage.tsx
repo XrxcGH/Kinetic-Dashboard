@@ -7,7 +7,7 @@ import { isElectron, native, openExternal } from '../lib/ipc';
 import { useNav } from '../lib/nav';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
-import { canOpenWithSystem, docTitle, folderOf, isExampleDoc, linkOrder, linkTargetAllowed, renderMarkdown, type DocEntry } from './docs/markdown';
+import { canOpenWithSystem, docTitle, folderOf, isExampleDoc, linkOrder, linkTargetAllowed, movedGuide, renderMarkdown, type DocEntry } from './docs/markdown';
 import { searchDocs, type DocHit } from './docs/search';
 import { PRODUCT } from '@shared/names';
 import { Icon } from '../components/icons';
@@ -34,7 +34,8 @@ async function loadDocs(dir: string, group: DocEntry['group'], recursive: boolea
 
 /** The doc Help opens on its own: the index with `home`, else the last one open, else the index. */
 export function startDoc(home: boolean, last: string | null, appDocs: DocEntry[], exampleDocs: DocEntry[], projDocs: DocEntry[]): DocEntry | undefined {
-  const again = !home && last ? [...appDocs, ...exampleDocs, ...projDocs].find((d) => sameFile(d.path, last)) : undefined;
+  const find = (path: string | null) => (path ? [...appDocs, ...exampleDocs, ...projDocs].find((d) => sameFile(d.path, path)) : undefined);
+  const again = !home && last ? (find(last) ?? find(movedGuide(last))) : undefined;
   return again ?? appDocs[0] ?? projDocs[0];
 }
 
@@ -76,7 +77,7 @@ function DocsDesktop() {
       const info = await native.app.info();
       const [top, moved] = await Promise.all([loadDocs(info.docsDir, 'app', false), loadDocs(joinPath(info.docsDir, 'examples'), 'example', false)]);
       // One team's notes are examples, listed apart from the guides so they never read as setup steps.
-      const docs = top.filter((d) => !isExampleDoc(d.path));
+      const docs = top.filter((d) => !isExampleDoc(d.path) && !movedGuide(d.path));
       const examples = [...top.filter((d) => isExampleDoc(d.path)).map((d) => ({ ...d, group: 'example' as const })), ...moved];
       examples.sort((a, b) => a.title.localeCompare(b.title));
       const readme = docs.find((d) => /readme\.md$/i.test(d.path));

@@ -82,6 +82,8 @@ test('startDoc: the index for F1, else the last doc open, else the index', () =>
   assert.equal(pick(false, 'C:\\docs\\tunables.md'), app[1].path);
   assert.equal(pick(false, 'C:\\proj\\README.md'), proj[0].path);
   assert.equal(pick(false, 'C:\\gone.md'), app[0].path);
+  const moved = d('C:\\docs\\opmode-control.md', 'app');
+  assert.equal(pick(false, 'C:\\docs\\drive-station.md', [...app, moved]), moved.path, 'a guide with a new file name');
   assert.equal(pick(false, null), app[0].path);
   assert.equal(pick(true, null, []), proj[0].path, 'no app docs: the project ones');
   assert.equal(pick(true, null, [], []), undefined);

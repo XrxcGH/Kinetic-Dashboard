@@ -239,7 +239,7 @@ export function driveRobotGate(f: DriveRobotFacts): DriveGate {
       'otherOpMode',
       'warn',
       `"${f.activeOpMode}" is ${f.activeState === 'INIT' ? 'in INIT' : 'running'}`,
-      `Stop it from the Driver Station or Drive Station first, then INIT "${DRIVE_TUNING_OPMODE}". Drive tests run only inside that OpMode.`,
+      `Stop it on the OpMode Control page or on the Driver Station first, then INIT "${DRIVE_TUNING_OPMODE}". Drive tests run only inside that OpMode.`,
     );
   }
   if (f.activeOpMode === DRIVE_TUNING_OPMODE) {

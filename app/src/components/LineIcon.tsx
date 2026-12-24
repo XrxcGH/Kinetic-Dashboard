@@ -1,5 +1,5 @@
 /**
- * Kinetic's 24-grid line icons for the page bodies (Drive Station, Settings, Tunables): one path per icon, drawn with
+ * Kinetic's 24-grid line icons for the page bodies (OpMode Control, Settings, Tunables): one path per icon, drawn with
  * currentColor.  Each page passes its own class (ds-ic, set-ic, tn-ic) and default size.
  */
 

@@ -1,6 +1,6 @@
 # Controllers
 
-The **Controllers** page tests controllers and labels what each button does. Open it from **Controllers** in the left menu (under **Drive**, after **Drive Station**), or with **Test on Controllers** under the laptop gamepad on the Drive Station page.
+The **Controllers** page tests controllers and labels what each button does. Open it from **Controllers** in the left menu (under **Drive**, after **OpMode Control**), or with **Test on Controllers** under the laptop gamepad on the OpMode Control page.
 
 Use it to:
 
@@ -58,7 +58,7 @@ Kinetic remembers your choice on this laptop. Before you choose, it shows **Robo
 | **Connected through the Driver Station** | Nothing: press buttons and watch them light up. The hint shows the controller type the SDK reports. |
 | **No controller assigned on the Driver Station** | On the controller, press **Start + A** for gamepad 1 or **Start + B** for gamepad 2. On PlayStation controllers it is usually **Options + Cross** or **Options + Circle**. |
 | **Choose or INIT an OpMode on the Driver Station to read its gamepads** | The robot reads the gamepads of the OpMode that is selected or running. |
-| **Kinetic virtual gamepad is driving this slot** | A Kinetic laptop gamepad (the Drive Station page, in another window or on another laptop) is sending to this slot. Turn it off there to test the real controller. |
+| **Kinetic virtual gamepad is driving this slot** | A Kinetic laptop gamepad (the OpMode Control page, in another window or on another laptop) is sending to this slot. Turn it off there to test the real controller. |
 | **Connecting to the robot** | Kinetic is trying to reach the robot and keeps trying until it answers; the gamepads show as soon as it does. Press **Disconnect** to stop, or switch to **This laptop**. |
 | **Not connected to a robot** | Press **Connect** in the connection bar (or choose **Robot > Connect**), or switch to **This laptop**. |
 | **The robot is not responding** | The page shows the last input the robot sent, in gray, and how old it is. Kinetic keeps trying to reach the robot. |
@@ -79,7 +79,7 @@ Kinetic remembers your choice on this laptop. Before you choose, it shows **Robo
 
 A stick held when the controller is plugged in reads 0 until it returns to the center once.
 
-**Why there is no "virtual" source.** The laptop gamepad of the Drive Station page stops when you leave that page, so the Controllers page cannot show it: test it on the Drive Station page (see [Laptop gamepad](drive-station.md#laptop-gamepad)). When another Kinetic window is sending its laptop gamepad, the Robot source says so (**Kinetic virtual gamepad is driving this slot**), so it never looks like a working Driver Station controller.
+**Why there is no "virtual" source.** The laptop gamepad of the OpMode Control page stops when you leave that page, so the Controllers page cannot show it: test it on the OpMode Control page (see [Laptop gamepad](opmode-control.md#laptop-gamepad)). When another Kinetic window is sending its laptop gamepad, the Robot source says so (**Kinetic virtual gamepad is driving this slot**), so it never looks like a working Driver Station controller.
 
 ## Controller types
 

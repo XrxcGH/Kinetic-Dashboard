@@ -192,8 +192,8 @@ function GateActions({ gate, busy, onInit }: { gate: DriveGate; busy: string; on
   }
   if (gate.kind === 'notRunning' || gate.kind === 'otherOpMode') {
     buttons.push(
-      <button key="ds" type="button" className="btn small" onClick={() => navigate('driver')} title="Drive Station: choose, INIT, START, and STOP OpModes">
-        <Icon name="play" size={14} /> Open Drive Station
+      <button key="ds" type="button" className="btn small" onClick={() => navigate('driver')} title="OpMode Control: choose, INIT, START, and STOP OpModes">
+        <Icon name="play" size={14} /> Open OpMode Control
       </button>,
     );
   }

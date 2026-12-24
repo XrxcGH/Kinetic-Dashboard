@@ -39,7 +39,7 @@ After you update Kinetic, update the copy of the library in your robot code too:
 2. When the project's copy is older, click **Update Kinetic in this project**. It asks first, then copies the new library in. The same button is on **Code & Deploy**, in the **Overview** tab of the **Project** card.
 3. Click **Build & Deploy** on **Code & Deploy**. The robot keeps the old library until you deploy.
 
-When a connected robot has a library older than 1.9.14, Kinetic says why to update: the robot can keep driving after the [laptop gamepad](drive-station.md#laptop-gamepad) loses its connection. The message comes back each time that robot connects, until you close it with **×**.
+When a connected robot has a library older than 1.9.14, Kinetic says why to update: the robot can keep driving after the [laptop gamepad](opmode-control.md#laptop-gamepad) loses its connection. The message comes back each time that robot connects, until you close it with **×**.
 
 If you added the library by hand, you can also replace `TeamCode/src/main/java/com/kinetic` with the new `robot/src/com/kinetic`, then build and deploy.
 
@@ -133,7 +133,7 @@ Deploying an Android Studio build replaces the Robot Controller app, not your pr
 
 ## Safety and competition
 
-- The Driver Station remains in charge: the DS can stop any OpMode, and a real DS gamepad overrides the laptop gamepad while someone uses it (see [Laptop gamepad](drive-station.md#laptop-gamepad)).
+- The Driver Station remains in charge: the DS can stop any OpMode, and a Driver Station gamepad overrides the laptop gamepad while someone uses it (see [Laptop gamepad](opmode-control.md#laptop-gamepad)).
 - If no laptop is connected, Kinetic only keeps a small server waiting. It reads no hub, except the battery voltage once a second when an auto drives in volts mode. In competition mode, the server is off too, and nothing is read.
 - Values saved on the robot from the **Tunables** page are applied at every start until you clear them: see [Values saved on the robot](troubleshooting.md#values-saved-on-the-robot).
 - FTC rules keep laptops off the robot's Wi-Fi during matches: see [At competitions](getting-started.md#at-competitions) for the rules and the steps before an event. Turn on competition mode on the robot (the Driver Station OpMode **Kinetic Competition Mode**) and in the app (**Settings > Network > Competition mode**, which can also tell a connected robot to turn its server off).

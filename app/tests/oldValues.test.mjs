@@ -95,7 +95,7 @@ for (const page of ['HardwarePage', 'AutosPage', 'ShooterPage', 'DriverPage']) {
   });
 }
 
-test('Drive Station: while the robot is silent nothing says Running, and the time stands still', async () => {
+test('OpMode Control: while the robot is silent nothing says Running, and the time stands still', async () => {
   const sock = await start(state('Drive', 'RUNNING'));
   const p = await D.mount(M.createElement(M.DriverPage));
   const q = (s) => p.host.querySelector(s);

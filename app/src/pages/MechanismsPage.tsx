@@ -612,8 +612,8 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
           </button>
         )}
         {op.other && (
-          <button type="button" className="btn small mx-init" onClick={() => navigate('driver')} title="Drive Station: choose, INIT, START, and STOP OpModes">
-            <Icon name="play" size={14} /> Open Drive Station
+          <button type="button" className="btn small mx-init" onClick={() => navigate('driver')} title="OpMode Control: choose, INIT, START, and STOP OpModes">
+            <Icon name="play" size={14} /> Open OpMode Control
           </button>
         )}
         {kinetic && (

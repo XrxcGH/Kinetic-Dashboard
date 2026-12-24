@@ -25,7 +25,7 @@ const CHOICES: { id: FirstRunChoice; label: string; icon: IconName }[] = [
 const DONE_TEXT: Record<FirstRunChoice, string> = {
   code: 'Your robot is connected.',
   template: 'Your robot is connected.',
-  simulator: 'On Drive Station, pick an OpMode, then press INIT and START.',
+  simulator: 'Open OpMode Control, pick an OpMode, then press INIT and START.',
 };
 
 /** What the chosen folder is (read when the Dashboard opens and when the folder changes); null until it is read. */
@@ -146,7 +146,7 @@ function Card() {
         {choice && next && <StepAction id={next.id} />}
         {choice === 'simulator' && !next && (
           <button type="button" className="btn small primary" onClick={() => navigate('driver')}>
-            <Icon name="play" size={14} /> Open Drive Station
+            <Icon name="play" size={14} /> Open OpMode Control
           </button>
         )}
         {choice === 'simulator' && simOn && next?.id !== 'simulator' && <SimulatorButton className="small" />}

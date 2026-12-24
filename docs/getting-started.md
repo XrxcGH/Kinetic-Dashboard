@@ -82,7 +82,7 @@ From top to bottom, the window has:
 | Page | What it is for |
 |---|---|
 | **Dashboard** | Tabs of widget cards: graphs, green/red indicators, the field, the camera, the match timer. Drag a card by its title bar, resize it from any edge, and add more from the side panel. It switches tabs by itself between Setup, Autonomous, TeleOp, and Testing. See [Dashboard and widgets](dashboard.md). |
-| **Drive Station** | Choose an OpMode, then INIT, START, and STOP from the laptop; see the telemetry in large type; drive with a laptop gamepad. |
+| **OpMode Control** | Choose an OpMode, then INIT, START, and STOP from the laptop; see the telemetry in large type; drive with a laptop gamepad. |
 | **Controllers** | Test controllers and label what each button does: a button checklist, a stick drift check, and a printable controller sheet. See [Controllers](controllers.md). |
 | **Practice Match** | A practice match against the clock, with scoring from your season rules. See [Practice Match](practice-match.md). |
 | **Hardware** | Robot health (each hub's voltage, current, and temperature, the laptop link and power, and the loop time), every configured device, a name check, live readings, and the Device Tester. See [Hardware](hardware.md). |
@@ -135,7 +135,7 @@ A card can name a topic your robot does not send, for example a card from a layo
 
 The simulator plays a demo shooter robot for the 2026-27 BIOBUZZ season, so almost every page has something to show. It has that robot's OpModes, telemetry, a flywheel and shot table, a moving robot with its planned autonomous route on the BIOBUZZ field, a fake Limelight that reports the goal's AprilTags that its camera would see from where the robot is, the `DemoConstants` tunables, and a hardware list.
 
-In the desktop app, press **Start the simulator**: on the setup card that a new install shows on the **Dashboard** (**I have no robot**), on the **Robot status** card while no robot is connected (once the setup card is closed), or in **Settings > Network**. Kinetic starts it, connects to it, and shows its values. Then pick an OpMode on **Drive Station** and press **INIT** and **START**.
+In the desktop app, press **Start the simulator**: on the setup card that a new install shows on the **Dashboard** (**I have no robot**), on the **Robot status** card while no robot is connected (once the setup card is closed), or in **Settings > Network**. Kinetic starts it, connects to it, and shows its values. Then open **OpMode Control**, pick an OpMode, and press **INIT** and **START**.
 
 - It runs on this laptop only: other computers on the network cannot reach it.
 - **Stop the simulator**, in **Settings > Network** or on the setup card, ends it and brings your robot address back. Quitting Kinetic ends it too.
@@ -208,4 +208,4 @@ Kinetic is for practice, test days, and the pit. During matches, the FTC rules a
 
 ## Keyboard shortcuts
 
-On every page: Alt or F10 opens the menus of Kinetic's title bar, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale. On a Mac, F10 opens the menus (Option does not), Control+Command+F turns full screen on or off, and Command replaces Ctrl. **Esc** stops the running OpMode on every page (see [Drive Station](drive-station.md)). Some pages have their own keys: **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step; and the **Code Editor** has its own (see [Shortcuts](code-editor.md#shortcuts)). On the Dashboard, press **?** for the full list (it is also in **Settings > Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).
+On every page: Alt or F10 opens the menus of Kinetic's title bar, Ctrl+, opens Settings, F1 opens Help, F11 switches to full screen, and Ctrl+= / Ctrl+- / Ctrl+0 change the UI scale. On a Mac, F10 opens the menus (Option does not), Control+Command+F turns full screen on or off, and Command replaces Ctrl. **Esc** stops the running OpMode on every page (see [OpMode Control](opmode-control.md)). Some pages have their own keys: **P**, **F**, and **S** on the Test Day page pass, fail, or skip the selected step; and the **Code Editor** has its own (see [Shortcuts](code-editor.md#shortcuts)). On the Dashboard, press **?** for the full list (it is also in **Settings > Shortcuts**); the dashboard keys are in [Keyboard shortcuts](dashboard.md#keyboard-shortcuts).
