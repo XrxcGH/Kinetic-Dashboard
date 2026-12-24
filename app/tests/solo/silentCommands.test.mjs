@@ -27,6 +27,7 @@ before(async () => {
     `export { default as MechanismsPage, useMechPage } from './src/pages/MechanismsPage.tsx';`,
     `export { default as DriveTuningPage } from './src/pages/DriveTuningPage.tsx';`,
     `export { OpModesMenu } from './src/pages/shooter/OpModesMenu.tsx';`,
+    `export { sendPause } from './src/pages/driver/gamepad/state.ts';`,
     `export { GamepadPanel } from './src/pages/driver/gamepad/GamepadPanel.tsx';`,
     `export { ControlTuner, PID_DEFAULTS } from './src/widgets/special/TunerWidgets.tsx';`,
     `export { DialogHost } from './src/components/Modal.tsx';`,
@@ -251,6 +252,50 @@ test('the virtual gamepad: silence turns it off with "stop injecting" behind the
   await quiet(false);
   await M.act(async () => sleep(200));
   assert.equal(sock.of('gamepad').length, n);
+});
+
+test('the virtual gamepad: a page that stood still for longer than the robot waits turns it off, centers the sticks, and says why', async () => {
+  const sock = connect(opmode('Drive'));
+  const page = await mount(M.createElement(M.GamepadPanel));
+  const box = () => page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]');
+  const on = () => box().checked ?? box().getAttribute('aria-checked') === 'true';
+  const held = () => [...page.host.querySelectorAll('button')].some((b) => /^Release all$/.test(b.textContent.trim()));
+  const freeze = (ms) => M.act(async () => {
+    const end = performance.now() + ms;
+    while (performance.now() < end);
+    await sleep(120);
+  });
+  const latch = () => M.act(async () => {
+    const b = page.host.querySelector('.ds-pad-visual .vg-l3');
+    for (const type of ['pointerdown', 'pointerup']) b.dispatchEvent(new D.win.MouseEvent(type, { bubbles: true, shiftKey: true }));
+  });
+  await latch();
+  assert.ok(held(), 'a button stays down');
+  await freeze(700);
+  assert.ok(held(), 'off: nothing to turn off, so nothing changes');
+  await click(box());
+  await M.act(async () => sleep(150));
+  assert.equal(on(), true, 'the pause was before it was turned on');
+  await freeze(350);
+  assert.equal(on(), true, 'a busy page goes on');
+  assert.ok(held());
+  const n = sock.of('gamepad').length;
+  await freeze(700);
+  assert.equal(on(), false);
+  assert.ok(!held(), 'nothing is held any more');
+  assert.deepEqual(sock.of('gamepad').slice(n).filter((m) => m.enabled), [], 'no frame after the pause');
+  assert.equal(sock.of('gamepad').at(-1).enabled, false);
+});
+
+test('the pause of the send loop: by the steady clock, or a long one by the wall clock (a sleep the steady clock missed)', async () => {
+  const { sendPause } = M;
+  const t = (mono, wall) => ({ mono, wall });
+  assert.equal(sendPause(null, t(9000, 9000)), null);
+  assert.equal(sendPause(t(0, 0), t(500, 500)), null);
+  assert.equal(sendPause(t(0, 0), t(501, 501)), 501);
+  assert.equal(sendPause(t(0, 0), t(33, 600_000)), 600_000);
+  assert.equal(sendPause(t(0, 0), t(33, 3000)), null, 'the clock was set');
+  assert.equal(sendPause(t(0, 9000), t(33, 0)), null, 'and set back');
 });
 
 test('the step test: silence ends it, and the setpoint does not move again when the robot is back', async () => {

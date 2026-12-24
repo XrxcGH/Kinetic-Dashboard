@@ -1,7 +1,8 @@
 // Virtual gamepad panel for the Drive Station page.
 // Source: on-screen controller, laptop keyboard, or a physical controller plugged into the laptop (browser Gamepad API).
 // While enabled it sends a GamepadCmd at 30 Hz; it sends enabled:false when turned off, on unmount, on window blur,
-// when the source or slot changes, and when the robot stops responding (the robot also zeroes the gamepad if nothing arrives for 500 ms).
+// when the source or slot changes, when the robot stops responding, and when this page itself stood still for longer than
+// the robot waits (a sleep or a freeze: the robot zeroes the gamepad if nothing arrives for 500 ms).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GamepadState } from '@shared/protocol';
 import { useRobot } from '../../../robot/store';
@@ -18,7 +19,7 @@ import { readLS, writeLS } from '../../../lib/storage';
 import { navigate } from '../../../lib/nav';
 import {
   BUTTONS, KEYBOARD_HELP, MAPPED_KEYS, gamepadApiAvailable, keyboardState, listPads, neutralGamepad, readPad,
-  sameGamepad, samePadList, type GamepadButton, type GamepadSource, type PadInfo,
+  sameGamepad, samePadList, sendPause, type FrameTime, type GamepadButton, type GamepadSource, type PadInfo,
 } from './state';
 
 const SEND_INTERVAL_MS = 33; // ~30 Hz
@@ -93,6 +94,17 @@ export function GamepadPanel() {
     keysRef.current.clear();
   }, []);
 
+  /** Switches off by itself: also centers the sticks and lets go of the buttons, so switching on again moves nothing. */
+  const turnOff = useCallback(
+    (why: string) => {
+      resetInputs();
+      if (!enabledRef.current) return;
+      setEnabled(false);
+      notify(`Virtual gamepad turned off: ${why}.`, 'warn');
+    },
+    [resetInputs, setEnabled],
+  );
+
   const setSource = (s: GamepadSource) => {
     if (s === sourceRef.current) return;
     if (enabledRef.current) {
@@ -129,6 +141,7 @@ export function GamepadPanel() {
   // ------------------------------------------------------------------ the 30 Hz loop: read input, send while enabled
   useEffect(() => {
     let padCheck = 0;
+    let lastFrame: FrameTime | null = null;
     const id = window.setInterval(() => {
       if (sourceRef.current === 'physical' && ++padCheck >= 30) {
         padCheck = 0;
@@ -138,6 +151,11 @@ export function GamepadPanel() {
           setPads(list);
         }
       }
+      const frame = { mono: performance.now(), wall: Date.now() };
+      const pause = enabledRef.current ? sendPause(lastFrame, frame) : null;
+      // The robot let go during the pause, and this frame would drive it again with nobody at the laptop.
+      if (pause != null) turnOff(`Kinetic or the laptop stood still for ${(pause / 1000).toFixed(1)} s. Turn it on again when ready`);
+      lastFrame = enabledRef.current ? frame : null;
       const s = refresh();
       if (enabledRef.current) {
         const ok = useRobot.getState().send({ t: 'gamepad', slot: slotRef.current, enabled: true, state: s });
@@ -148,7 +166,7 @@ export function GamepadPanel() {
       }
     }, SEND_INTERVAL_MS);
     return () => window.clearInterval(id);
-  }, [refresh]);
+  }, [refresh, turnOff]);
 
   // Turning off (or switching slot, or leaving the page) tells the robot to stop injecting right away.
   useEffect(() => {
@@ -163,15 +181,9 @@ export function GamepadPanel() {
 
   // Safety: turn off when the window loses focus or is hidden, and when the robot disconnects.
   useEffect(() => {
-    const off = (why: string) => {
-      resetInputs();
-      if (!enabledRef.current) return;
-      setEnabled(false);
-      notify(`Virtual gamepad turned off: ${why}.`, 'warn');
-    };
-    const onBlur = () => off('the Kinetic window lost focus');
+    const onBlur = () => turnOff('the Kinetic window lost focus');
     const onVis = () => {
-      if (document.visibilityState === 'hidden') off('the Kinetic window was hidden');
+      if (document.visibilityState === 'hidden') turnOff('the Kinetic window was hidden');
     };
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVis);
@@ -179,23 +191,17 @@ export function GamepadPanel() {
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [resetInputs, setEnabled]);
+  }, [turnOff]);
 
   useEffect(() => {
-    if (status !== 'connected' && enabledRef.current) {
-      setEnabled(false);
-      notify('Virtual gamepad turned off: the robot disconnected.', 'warn');
-    }
-  }, [status, setEnabled]);
+    if (status !== 'connected' && enabledRef.current) turnOff('the robot disconnected');
+  }, [status, turnOff]);
 
   // The robot times a frame by when it arrives, so frames held in a dead link drive it for half a second once the link is
   // back.  Off now puts "stop injecting" right behind them, and the person turns it on again.
   useEffect(() => {
-    if (quiet && enabledRef.current) {
-      setEnabled(false);
-      notify('Virtual gamepad turned off: the robot is not responding.', 'warn');
-    }
-  }, [quiet, setEnabled]);
+    if (quiet && enabledRef.current) turnOff('the robot is not responding');
+  }, [quiet, turnOff]);
 
   // The title bar ignores Alt, F10, and the menu keys while the keyboard drives (robot/drivingStore.ts).
   useEffect(() => {
