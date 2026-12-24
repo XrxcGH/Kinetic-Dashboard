@@ -5,7 +5,7 @@
 //
 // Followers.  The Kinetic follower (DriveFollowTests.Validate) drives Line, Strafe, Square, and Turn over the team's
 // localizer and sends along-track, cross-track, and heading peak and RMS errors.  The team's own follower
-// (DriveFollowTests.TeamValidate, params.follower "pedro3", "pedro2", or "rr1") drives the shapes FollowerBridge.runsFor
+// (DriveTeamFollowTests.TeamValidate, params.follower "pedro3", "pedro2", or "rr1") drives the shapes FollowerBridge.runsFor
 // lists and sends, per leg, the end pose error, the peak and RMS cross-track error, the overshoot, the settle time, and
 // the move time (Hold: per push, the peak offset, the overshoot back, and the settle time).  It sends no along-track or
 // heading tracking error: Road Runner follows a time-based reference Kinetic cannot see, and Pedro Pathing steers to the
@@ -86,7 +86,7 @@ export function confirmChecklist(f: ConfirmFacts): ConfirmItem[] {
 /** Who drives a validation run: the Kinetic follower, or the team's own (testStart params.follower). */
 export type ValidationFollower = 'kinetic' | 'pedro3' | 'pedro2' | 'rr1';
 
-/** The shapes each team follower takes (DriveFollowTests.TeamValidate through FollowerBridge.runsFor). */
+/** The shapes each team follower takes (DriveTeamFollowTests.TeamValidate through FollowerBridge.runsFor). */
 export const TEAM_FOLLOWER_PATHS: Record<Exclude<ValidationFollower, 'kinetic'>, ValidationRun[]> = {
   pedro3: ['Line', 'Curve', 'Interpolation', 'Hold'],
   pedro2: ['Line', 'Hold', 'Circle', 'Triangle'],

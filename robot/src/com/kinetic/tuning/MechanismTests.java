@@ -78,7 +78,7 @@ import static com.kinetic.tuning.MechanismValues.num;
  * which the app sends to a robot with {@code hello.features.soloRun}). Without {@code run} nothing below applies.
  * <ul>
  *   <li>Each procedure reports its power and encoder speed to the runner's {@link KineticTestGuard}
- *       ({@link KineticTestRunner.GuardFeed}), which stops a stall: 0.3 power or more for 0.75 s while the encoder
+ *       ({@link GuardFeed}), which stops a stall: 0.3 power or more for 0.75 s while the encoder
  *       turns slower than 2% of the motor's top speed. The power reported is the power beyond the gravity hold, and
  *       only while the test's own stall rule is armed (commanded motion, not stopped by a soft limit or the limit
  *       switch), so holding a lift or arm still, and the searches for where motion starts (HOLD PROBE, the slow start
@@ -383,7 +383,7 @@ public final class MechanismTests {
 
     /** The {@link TuneIO.Extras} of {@code io} (also behind the runner's guard, which guards only power), or null. */
     static TuneIO.Extras extras(TuneIO io) {
-        TuneIO x = io instanceof KineticTestRunner.GuardedTuneIO ? ((KineticTestRunner.GuardedTuneIO) io).io : io;
+        TuneIO x = io instanceof GuardedTuneIO ? ((GuardedTuneIO) io).io : io;
         return x instanceof TuneIO.Extras ? (TuneIO.Extras) x : null;
     }
 

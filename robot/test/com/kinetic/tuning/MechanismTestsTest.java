@@ -1022,7 +1022,7 @@ public class MechanismTestsTest {
     @Test
     public void aNonFinitePowerIsNeverSentAndStopsTheTest() throws Exception {
         io = new FakeTuneIO(2);
-        KineticTestRunner.GuardedTuneIO g = new KineticTestRunner.GuardedTuneIO(io, 2);
+        GuardedTuneIO g = new GuardedTuneIO(io, 2);
         io.bind(MechanismTests.channels(lift(2)));
         g.setPower(0, 0.3);
         g.setPower(1, 0.3);
@@ -1036,7 +1036,7 @@ public class MechanismTestsTest {
         io = new FakeTuneIO(1);
         io.kG = 0;
         io.x = 1500;
-        KineticTestRunner.MechanismFamily fam = new KineticTestRunner.MechanismFamily(io);
+        MechanismFamily fam = new MechanismFamily(io);
         KineticTestRunnerTest.Sink sink = new KineticTestRunnerTest.Sink();
         KineticTestRunner r = new KineticTestRunner(fam, null, null);
         r.attach(sink);

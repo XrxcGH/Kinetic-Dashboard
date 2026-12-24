@@ -74,7 +74,7 @@ public class DriveSoloRulesTest {
     }
 
     /** A drive procedure the test shapes: it drives forward at {@code power} and needs no pose of its own. */
-    static final class Custom extends DriveTests.Proc {
+    static final class Custom extends DriveProc {
         double power;
 
         Custom(DriveTests owner, String kind, double power) {
@@ -125,32 +125,32 @@ public class DriveSoloRulesTest {
         return p;
     }
 
-    static DriveTests.Proc start(DriveTests dt, String kind, Map<String, Object> p) throws Exception {
-        DriveTests.Proc proc = (DriveTests.Proc) dt.create(kind);
+    static DriveProc start(DriveTests dt, String kind, Map<String, Object> p) throws Exception {
+        DriveProc proc = (DriveProc) dt.create(kind);
         proc.start(p, dt.io().nanoTime());
         return proc;
     }
 
-    static int step(DriveTests.Proc p, FakeDriveIO io) {
+    static int step(DriveProc p, FakeDriveIO io) {
         int r = p.step(io.nanoTime());
         io.step(DT);
         return r;
     }
 
     /** Steps for {@code s} seconds or until the procedure ends; returns the last state. */
-    static int steps(DriveTests.Proc p, FakeDriveIO io, double s) {
+    static int steps(DriveProc p, FakeDriveIO io, double s) {
         int r = RUNNING;
         int k = (int) Math.round(s / DT);
         for (int i = 0; i < k && r == RUNNING; i++) r = step(p, io);
         return r;
     }
 
-    static String phase(DriveTests.Proc p) {
+    static String phase(DriveProc p) {
         return (String) p.progress().get("message");
     }
 
     /** Steps until the phase starts with {@code prefix} (fails after {@code maxS}). */
-    static void until(DriveTests.Proc p, FakeDriveIO io, String prefix, double maxS) {
+    static void until(DriveProc p, FakeDriveIO io, String prefix, double maxS) {
         int k = (int) Math.round(maxS / DT);
         for (int i = 0; i < k; i++) {
             if (phase(p).startsWith(prefix)) return;
@@ -171,7 +171,7 @@ public class DriveSoloRulesTest {
     }
 
     /** Presses and releases a key on {@code g}, one step each; returns the state after the press step. */
-    static int tap(DriveTests.Proc p, FakeDriveIO io, GamepadState g, String key) {
+    static int tap(DriveProc p, FakeDriveIO io, GamepadState g, String key) {
         set(g, key, true);
         int r = step(p, io);
         set(g, key, false);
@@ -179,7 +179,7 @@ public class DriveSoloRulesTest {
         return r;
     }
 
-    static String error(DriveTests.Proc p) {
+    static String error(DriveProc p) {
         return String.valueOf(p.result().get("error"));
     }
 
@@ -198,7 +198,7 @@ public class DriveSoloRulesTest {
     @Test
     public void aSoloRunSendsNoPowerAboveTheOutputCapAndAPlainRunIsUnchanged() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("hold", "power", 1.0, "limits",
+        DriveProc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("hold", "power", 1.0, "limits",
                 Json.obj("powerCap", 1.0)));
         assertEquals(0.6, p.powerCap, E); // the Kinetic default output cap
         assertEquals(1.0, p.requestedCap, E);
@@ -226,7 +226,7 @@ public class DriveSoloRulesTest {
     @Test
     public void theGuardFeedReportsPowerPoseSpeedAndTurnRateInASoloRunOnly() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
+        DriveProc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
         assertTrue(Double.isNaN(p.guardSpeed())); // unknown until the first window: counts as not moving
         steps(p, io, 0.6);
         assertEquals(0.4, p.guardPower(), 1e-9);
@@ -269,7 +269,7 @@ public class DriveSoloRulesTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = FollowerBridgePathsTest.rebuilt(io, FollowerBridgePathsTest.PEDRO2);
         TuneLimits.setTeamMax(1.0);
-        DriveTests.Proc p = start(dt, "VALIDATE", solo("stand", "follower", "pedro2", "path", "Line", "distanceIn", 24.0));
+        DriveProc p = start(dt, "VALIDATE", solo("stand", "follower", "pedro2", "path", "Line", "distanceIn", 24.0));
         steps(p, io, 0.5);
         assertEquals(0, p.guardPower(), 0);
         assertTrue(p.guardSpeed() > 1); // the delegate's pose speed
@@ -282,9 +282,9 @@ public class DriveSoloRulesTest {
     public void wheelsThatTurnWhileThePoseStaysPutStopASoloRun() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         io.deadLocalizer = true;
-        DriveTests.Proc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
+        DriveProc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
         assertEquals(FAULT, steps(p, io, 2.0));
-        assertEquals(DriveTests.Proc.STOP_FROZEN, error(p));
+        assertEquals(DriveProc.STOP_FROZEN, error(p));
         assertEquals(0, io.maxAbsPower(), E);
 
         io = new FakeDriveIO(4); // without params.run the test runs on
@@ -309,7 +309,7 @@ public class DriveSoloRulesTest {
             new Custom(dt, "CUSTOM", 0.4).start(solo("stand"), io.nanoTime());
             fail("a stand-back run without a pose must be refused");
         } catch (IllegalStateException e) {
-            assertEquals(DriveTests.Proc.REFUSED_NO_POSE, e.getMessage());
+            assertEquals(DriveProc.REFUSED_NO_POSE, e.getMessage());
         }
         assertEquals(1, io.restoreCalls);
         new Custom(dt, "CUSTOM", 0.4).start(solo("hold"), io.nanoTime()); // held: allowed
@@ -322,7 +322,7 @@ public class DriveSoloRulesTest {
         assertEquals(RUNNING, steps(c, io, 0.2));
         io.poseAvailable = false;
         assertEquals(FAULT, step(c, io));
-        assertEquals(DriveTests.Proc.STOP_NO_POSE, error(c));
+        assertEquals(DriveProc.STOP_NO_POSE, error(c));
     }
 
     // ------------------------------------------------------------------------------------------------ hands-on
@@ -373,22 +373,22 @@ public class DriveSoloRulesTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = FollowerBridgePathsTest.rebuilt(io, FollowerBridgePathsTest.PEDRO2);
         com.kinetic.tuning.fakes.pedro2.Follower f = (com.kinetic.tuning.fakes.pedro2.Follower) dt.follower();
-        DriveTests.Proc p = start(dt, "VALIDATE", solo("walk", "follower", "pedro2", "path", "Hold", "holdS", 2.0));
+        DriveProc p = start(dt, "VALIDATE", solo("walk", "follower", "pedro2", "path", "Hold", "holdS", 2.0));
         assertEquals(0.5, ((DriveFollowTests.ByFollower) p).delegate().powerCap, E);
         assertEquals(RUNNING, steps(p, io, 0.5));
         assertEquals(0.5, f.maxPower, E);
-        until(p, io, DriveTests.Proc.REVIEW_PROMPT, 5);
+        until(p, io, DriveProc.REVIEW_PROMPT, 5);
         assertEquals(1.0, f.maxPower, E); // restored when the result was ready
         assertEquals(DONE, tap(p, io, pads.g1, "a"));
         assertEquals(Boolean.TRUE, p.result().get("maxPowerCapped"));
-        assertEquals(DriveTests.Proc.REVIEW_KEEP, p.result().get("review"));
+        assertEquals(DriveProc.REVIEW_KEEP, p.result().get("review"));
     }
 
     @Test
     public void aFollowerWithoutSetMaxPowerSaysWhyASoloRunCannotGoOn() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = FollowerBridgePathsTest.rebuilt(io, FollowerBridgePathsTest.PEDRO3);
-        DriveTests.Proc p = start(dt, "VALIDATE", solo("walk", "follower", "pedro3", "path", "Hold"));
+        DriveProc p = start(dt, "VALIDATE", solo("walk", "follower", "pedro3", "path", "Hold"));
         assertEquals(FAULT, step(p, io));
         assertTrue(error(p), error(p).endsWith("so Kinetic cannot hold a power limit of 0.5 on it: run it without the "
                 + "limit."));
@@ -416,13 +416,13 @@ public class DriveSoloRulesTest {
         FakeDriveIO io = new FakeDriveIO(4);
         Map<String, Object> params = solo("walk");
         map(params.get("run")).put("loopS", 20.0);
-        DriveTests.Proc p = start(new DriveTests(io, new DriveTestsTest.Pad()), "LOCALIZATION", params);
+        DriveProc p = start(new DriveTests(io, new DriveTestsTest.Pad()), "LOCALIZATION", params);
         assertFalse(p.checkIns); // 20 s: no check-in needed
         assertEquals(RUNNING, steps(p, io, 19.9));
-        until(p, io, DriveTests.Proc.REVIEW_PROMPT, 0.5);
+        until(p, io, DriveProc.REVIEW_PROMPT, 0.5);
         assertEquals(DONE, tap(p, io, pads.g1, "a"));
         assertEquals("Ended at the run length (20 s).", p.result().get("note"));
-        assertEquals(DriveTests.Proc.REVIEW_KEEP, p.result().get("review"));
+        assertEquals(DriveProc.REVIEW_KEEP, p.result().get("review"));
     }
 
     @Test
@@ -430,15 +430,15 @@ public class DriveSoloRulesTest {
         FakeDriveIO io = new FakeDriveIO(4);
         Map<String, Object> params = solo("stand");
         map(params.get("run")).put("loopS", 100.0);
-        DriveTests.Proc p = start(new DriveTests(io, new DriveTestsTest.Pad()), "LOCALIZATION", params);
+        DriveProc p = start(new DriveTests(io, new DriveTestsTest.Pad()), "LOCALIZATION", params);
         assertTrue(p.checkIns);
         assertEquals(RUNNING, steps(p, io, 29.9));
         assertEquals("driving (0 marks)", phase(p));
         steps(p, io, 0.2);
-        assertEquals(DriveTests.Proc.CHECK_IN_PROMPT, phase(p));
+        assertEquals(DriveProc.CHECK_IN_PROMPT, phase(p));
         assertTrue(pads.cues.contains("1:CONFIRM"));
         assertEquals(DONE, steps(p, io, 10)); // no answer: the run ends with its data
-        assertEquals(DriveTests.Proc.CHECK_IN_MISSED, p.result().get("note"));
+        assertEquals(DriveProc.CHECK_IN_MISSED, p.result().get("note"));
         assertNull(p.result().get("review"));
 
         io = new FakeDriveIO(4);
@@ -463,7 +463,7 @@ public class DriveSoloRulesTest {
     @Test
     public void vmaxWaitsForAPersonsABeforeEachRun() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "VMAX", solo("stand", "limits", Json.obj("powerCap", 1.0)));
+        DriveProc p = start(new DriveTests(io), "VMAX", solo("stand", "limits", Json.obj("powerCap", 1.0)));
         assertEquals(RUNNING, steps(p, io, 5));
         assertEquals(0, io.maxAbsPower(), E);
         assertEquals("press A to start the forward run (power up to 0.6)", phase(p));
@@ -476,7 +476,7 @@ public class DriveSoloRulesTest {
         assertTrue(p.result().containsKey("forward"));
         steps(p, io, 18); // waiting never runs into the test's own 20 s cap
         assertEquals(RUNNING, tap(p, io, pads.g1, "a"));
-        until(p, io, DriveTests.Proc.REVIEW_PROMPT, 10);
+        until(p, io, DriveProc.REVIEW_PROMPT, 10);
         assertEquals(DONE, tap(p, io, pads.g1, "a"));
         assertTrue(p.result().containsKey("left"));
     }
@@ -484,17 +484,17 @@ public class DriveSoloRulesTest {
     @Test
     public void theGateEndsTheTestAfterThirtySecondsWithoutA() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "DECEL", solo("walk"));
+        DriveProc p = start(new DriveTests(io), "DECEL", solo("walk"));
         assertEquals("press A to start trial 1 of 3 (power up to 0.6)", phase(p));
         assertEquals(FAULT, steps(p, io, 31)); // no trial ran
-        assertEquals(DriveTests.Proc.GATE_TIMEOUT, error(p));
+        assertEquals(DriveProc.GATE_TIMEOUT, error(p));
 
         io = new FakeDriveIO(4);
         p = start(new DriveTests(io), "DECEL", solo("walk"));
         tap(p, io, pads.g1, "a");
         until(p, io, "press A to start trial 2 of 3", 10);
         assertEquals(DONE, steps(p, io, 31)); // the first trial is kept
-        assertEquals(DriveTests.Proc.GATE_TIMEOUT, p.result().get("note"));
+        assertEquals(DriveProc.GATE_TIMEOUT, p.result().get("note"));
         assertEquals(1, list(p.result().get("trials")).size());
     }
 
@@ -502,7 +502,7 @@ public class DriveSoloRulesTest {
     public void heldAOrAVirtualGamepadsANeverOpensTheGate() throws Exception {
         pads.g1.a = true; // held before the start
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "BRAKE", solo("stand"));
+        DriveProc p = start(new DriveTests(io), "BRAKE", solo("stand"));
         assertEquals(RUNNING, steps(p, io, 1));
         assertTrue(p.gateWaiting);
         pads.g1.a = false;
@@ -534,7 +534,7 @@ public class DriveSoloRulesTest {
         for (String key : new String[] {"x", "b", "back"}) {
             FakeDriveIO io = new FakeDriveIO(4);
             pads.injected2 = "b".equals(key);
-            DriveTests.Proc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
+            DriveProc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
             steps(p, io, 0.3);
             set(pads.g2, key, true);
             assertEquals(key, FAULT, step(p, io));
@@ -544,7 +544,7 @@ public class DriveSoloRulesTest {
         }
         // without params.run the procedures do not read the stop keys (the app's own stops apply)
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "TRANSLATIONAL_ID", Json.obj());
+        DriveProc p = start(new DriveTests(io), "TRANSLATIONAL_ID", Json.obj());
         pads.g1.b = true;
         assertEquals(RUNNING, steps(p, io, 0.5));
         p.stopOutputs();
@@ -556,7 +556,7 @@ public class DriveSoloRulesTest {
     public void ffCheckRepositionResumesOnAPersonsA() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTestsTest.Pad gamepad = new DriveTestsTest.Pad();
-        DriveTests.Proc p = start(new DriveTests(io, gamepad), "FF_CHECK",
+        DriveProc p = start(new DriveTests(io, gamepad), "FF_CHECK",
                 solo("stand", "feedforward", Json.obj("kV", 0.015)));
         steps(p, io, 0.3);
         assertEquals(RUNNING, tap(p, io, pads.g1, "y"));
@@ -590,14 +590,14 @@ public class DriveSoloRulesTest {
     @Test
     public void aSoloPushEndsAfterTwoStillSecondsNearTheTape() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "PUSH_FORWARD", solo("hand", "distanceIn", 48.0));
+        DriveProc p = start(new DriveTests(io), "PUSH_FORWARD", solo("hand", "distanceIn", 48.0));
         assertEquals("waiting for a push", phase(p));
         io.hand = new double[] {24, 0, 0};
         steps(p, io, 1.9); // about 46 in: past 90% of the tape
         io.hand = new double[] {0, 0, 0};
         assertEquals("pushed: press A at the mark, or hold still to finish", phase(p));
         assertEquals(RUNNING, steps(p, io, 1.8));
-        until(p, io, DriveTests.Proc.REVIEW_PROMPT, 0.5);
+        until(p, io, DriveProc.REVIEW_PROMPT, 0.5);
         double d = ((Number) p.result().get("distanceIn")).doubleValue();
         io.teleport(10, 0); // the result stands as it was while the person answers
         assertEquals(d, ((Number) p.result().get("distanceIn")).doubleValue(), E);
@@ -610,7 +610,7 @@ public class DriveSoloRulesTest {
     @Test
     public void aShortSoloPushWaitsTenStillSecondsOrA() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "PUSH_FORWARD", solo("hand", "distanceIn", 48.0));
+        DriveProc p = start(new DriveTests(io), "PUSH_FORWARD", solo("hand", "distanceIn", 48.0));
         assertEquals(RUNNING, tap(p, io, pads.g1, "a")); // before any push, A does nothing
         io.hand = new double[] {20, 0, 0};
         steps(p, io, 1.0);
@@ -638,12 +638,12 @@ public class DriveSoloRulesTest {
 
     @Test
     public void afterAResultAKeepsXRunsAgainAndBOrBackDiscard() throws Exception {
-        String[][] cases = {{"a", DriveTests.Proc.REVIEW_KEEP}, {"x", DriveTests.Proc.REVIEW_AGAIN},
-                {"b", DriveTests.Proc.REVIEW_DISCARD}, {"back", DriveTests.Proc.REVIEW_DISCARD}};
+        String[][] cases = {{"a", DriveProc.REVIEW_KEEP}, {"x", DriveProc.REVIEW_AGAIN},
+                {"b", DriveProc.REVIEW_DISCARD}, {"back", DriveProc.REVIEW_DISCARD}};
         for (String[] c : cases) {
             FakeDriveIO io = new FakeDriveIO(4);
-            DriveTests.Proc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
-            until(p, io, DriveTests.Proc.REVIEW_PROMPT, 10);
+            DriveProc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
+            until(p, io, DriveProc.REVIEW_PROMPT, 10);
             assertEquals(0, io.maxAbsPower(), E);
             assertEquals(1, io.restoreCalls); // the drive is released while the person answers
             assertEquals(0, p.guardPower(), 0);
@@ -659,15 +659,15 @@ public class DriveSoloRulesTest {
 
         // no answer in 20 s: the result stands, unreviewed
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
-        until(p, io, DriveTests.Proc.REVIEW_PROMPT, 10);
+        DriveProc p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
+        until(p, io, DriveProc.REVIEW_PROMPT, 10);
         assertEquals(DONE, steps(p, io, 21));
         assertNull(p.result().get("review"));
 
         // a virtual gamepad's X stops the review with no answer
         io = new FakeDriveIO(4);
         p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
-        until(p, io, DriveTests.Proc.REVIEW_PROMPT, 10);
+        until(p, io, DriveProc.REVIEW_PROMPT, 10);
         pads.injected2 = true;
         assertEquals(FAULT, tap(p, io, pads.g2, "x"));
         assertNull(p.result().get("review"));
@@ -676,7 +676,7 @@ public class DriveSoloRulesTest {
         // and a virtual gamepad's B stops it with no answer too (it never discards)
         io = new FakeDriveIO(4);
         p = start(new DriveTests(io), "TRANSLATIONAL_ID", solo("stand"));
-        until(p, io, DriveTests.Proc.REVIEW_PROMPT, 10);
+        until(p, io, DriveProc.REVIEW_PROMPT, 10);
         assertEquals(FAULT, tap(p, io, pads.g2, "b"));
         assertNull(p.result().get("review"));
         set(pads.g2, "b", false);
@@ -694,7 +694,7 @@ public class DriveSoloRulesTest {
     @Test
     public void competitionModeStopsASoloRunAndPlaysNoCue() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "VMAX", solo("stand"));
+        DriveProc p = start(new DriveTests(io), "VMAX", solo("stand"));
         Kinetic.competitionMode(true);
         assertEquals(FAULT, step(p, io));
         assertEquals(KineticTestGuard.STOP_COMPETITION, error(p));
@@ -739,7 +739,7 @@ public class DriveSoloRulesTest {
             loop(runner, io);
             max = Math.max(max, io.maxAbsPower());
             Map<String, Object> prog = sink.last("testProgress");
-            if (prog != null && DriveTests.Proc.REVIEW_PROMPT.equals(prog.get("message"))) break;
+            if (prog != null && DriveProc.REVIEW_PROMPT.equals(prog.get("message"))) break;
         }
         assertTrue(runner.running());
         assertEquals(0.6, max, 1e-9);
@@ -749,7 +749,7 @@ public class DriveSoloRulesTest {
         assertFalse(runner.running());
         Map<String, Object> res = sink.last("testResult");
         assertEquals(KineticTestGuard.STOP_KEY, res.get("message"));
-        assertEquals(DriveTests.Proc.REVIEW_AGAIN, map(res.get("values")).get("review"));
+        assertEquals(DriveProc.REVIEW_AGAIN, map(res.get("values")).get("review"));
         assertTrue(map(res.get("values")).containsKey("forward"));
     }
 }

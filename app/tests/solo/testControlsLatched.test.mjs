@@ -324,7 +324,7 @@ test('useRunBusy: a countdown or an open run view marks the run activity; it cle
   assert.equal(M.useRunActivity.getState().busy, 0);
 });
 
-// DriveTests.Proc columns (frozenPose.ts): wheels turning (pos rising, p NaN as on a team-follower run) with the pose still.
+// DriveProc columns (frozenPose.ts): wheels turning (pos rising, p NaN as on a team-follower run) with the pose still.
 const COLUMNS = ['t', 'phase', 'p0', 'p1', 'p2', 'p3', 'vbatt', 'x', 'y', 'h', 'vx', 'vy', 'w', 'pos0', 'pos1', 'pos2', 'pos3', 'gx', 'gy', 'gz'];
 function frozenRows(seconds) {
   const rows = [];

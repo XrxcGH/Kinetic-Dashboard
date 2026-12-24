@@ -100,7 +100,7 @@ function rrPassEndOffset(p: Record<string, unknown>): number {
 }
 
 /**
- * Road Runner 1.0 FEEDBACK through the team's own drive (DriveFollowTests.TeamFeedback): per pass the end
+ * Road Runner 1.0 FEEDBACK through the team's own drive (DriveTeamFollowTests.TeamFeedback): per pass the end
  * offset along the line, the peak and RMS cross-track and heading error, the overshoot, and the settle time; the
  * accepted values are the gains in effect at the end (`gains`, applied live, applies immediate), else the ones typed.
  * Road Runner's along-track error is not measured (ALONG_NOT_MEASURED).

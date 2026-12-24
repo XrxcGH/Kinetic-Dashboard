@@ -26,7 +26,7 @@ import java.util.Map;
  * one-argument constructor takes the curve type), so they are never hard-coded either; {@code params.pedro.curveClass}
  * and {@code params.pedro.lineClass} name them when the curve type is an interface and the classes are not beside it.
  * Paths are built in the follower's own frame from its pose at the start, so Kinetic's and Pedro's frames never have
- * to agree. While the follower drives, the base sends no power ({@link DriveTests.Proc#commandsMotors()}); every end
+ * to agree. While the follower drives, the base sends no power ({@link DriveProc#commandsMotors()}); every end
  * (done, fault, STOP, or heartbeat loss) zeroes the motors directly, stops the follower ({@code breakFollowing}),
  * turns all its PIDFs back on, and puts its max power back.
  */
@@ -50,7 +50,7 @@ final class DriveLoopTests {
      * braking distance (start to end of the braking, and along the travel direction), the braking time, the heading
      * change, and the end reason. The app fits braking distance = kLinear·speed + kQuadratic·speed².
      */
-    static final class PredictiveBrake extends DriveTests.Proc {
+    static final class PredictiveBrake extends DriveProc {
         static final int DRIVE = 0, BRAKE = 1, REST = 2;
         static final double[] POWERS = {1, 1, 1, 0.9, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2};
         double[] powers;
@@ -160,7 +160,7 @@ final class DriveLoopTests {
      * per loop, and undoes everything at the end. No allocation per loop: the members are cached and each per-loop call
      * passes a shared empty argument array.
      */
-    abstract static class TeamFollow extends DriveTests.Proc {
+    abstract static class TeamFollow extends DriveProc {
         Object follower;
         String followerName = "";
         Method update, isBusy, followPath, holdPoint, holdPointScaled, breakFollowing, activateAll, deactivateAll, getPose,

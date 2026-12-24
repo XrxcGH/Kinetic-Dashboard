@@ -159,7 +159,7 @@ function checks(after: ResultKey[]): OrderStep[] {
 function rr1Order(ctx: OrderContext): OrderStep[] {
   const tank = ctx.drive === 'tank';
   const loc = ctx.localizer ?? 'driveEncoders';
-  // A Kinetic run through the team's Road Runner drive (DriveFollowTests.TeamFeedback): the six gains (four for tank)
+  // A Kinetic run through the team's Road Runner drive (DriveTeamFollowTests.TeamFeedback): the six gains (four for tank)
   // are applied live while it runs, and the ones in effect at the end are the result.
   const feedback = s('FEEDBACK', ['kS', 'kV', 'kA', 'trackWidth'], ['feedback'], { follower: 'rr1' });
   const validate = s('VALIDATE', ['feedback'], ['validation']);
@@ -434,7 +434,7 @@ export function gateSteps(input: GateInput): GatedStep[] {
 
 /**
  * Validation paths.  The Kinetic follower drives Line, Strafe, Square, and Turn; the team's own followers take
- * the shapes DriveFollowTests.TeamValidate reads (FollowerBridge.runsFor): Pedro Pathing 3 Line, Curve, Interpolation,
+ * the shapes DriveTeamFollowTests.TeamValidate reads (FollowerBridge.runsFor): Pedro Pathing 3 Line, Curve, Interpolation,
  * and Hold; Pedro Pathing 2.x Line, Hold, Circle, and Triangle; Road Runner 1.0 Line and RR spline.
  */
 export type ValidationRun = 'Line' | 'Strafe' | 'Square' | 'Turn' | 'Curve' | 'Interpolation' | 'Hold' | 'Circle' | 'Triangle' | 'RR spline';
