@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as A from '../../shared/cad/align.ts';
 import { GLB_WARN_BYTES, metersPerUnit } from '../../shared/cad/glbWrite.ts';
+import { readZip } from '../../electron/lib/zip.ts';
 import { emptyRobot3d, newPoi, parseRobot3d, robot3dToJson } from '../../shared/robot3d.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -504,6 +505,25 @@ test('the panel: one panels.ts line last, its audit states gated with a made-up 
   }
 });
 
+test('the first save in a new project replaces only its example points and asks nothing; points of the team ask', async () => {
+  const dir = '/p/TeamCode/src/main/assets/kinetic/robot';
+  const zip = readZip(fs.readFileSync(path.join(APP, 'resources', 'template', 'kinetic-ftc-template.zip')));
+  const starter = zip.find((e) => e.name.endsWith('assets/kinetic/robot/robot3d.json')).read().toString('utf8');
+  const io = fakeIo({ project: '/p', geometryBBox: BOX_MM });
+  M.setModelStoreIo(io);
+  ms().setModel({ name: 'Arm bot', bytes: new Uint8Array(300), sidecar: previewSidecar(), key: null, origin: 'import' });
+  const withFile = (text) => (io.files.set(`${dir}/robot3d.json`, text), M.otherModelIn());
+  assert.equal(await withFile(starter), null, 'the starter of a new project');
+  const own = JSON.parse(starter);
+  own.pois[1].xIn = 7;
+  assert.deepEqual(await withFile(JSON.stringify(own)), { dir, has: 'points' }, 'a point was moved');
+  assert.equal(await withFile(JSON.stringify({ ...own, pois: [] })), null, 'nothing in it');
+  assert.deepEqual(await withFile('{'), { dir, has: 'points' }, 'it cannot be read');
+  io.files.set(`${dir}/robot.glb`, new Uint8Array(3));
+  assert.deepEqual(await withFile(starter), { dir, has: 'model' });
+  M.setModelStoreIo(null);
+});
+
 test('a save that would replace another model is known before it, and the panel asks', async () => {
   const dir = '/data/robot3d';
   const io = fakeIo({ geometryBBox: BOX_MM });
@@ -514,15 +534,15 @@ test('a save that would replace another model is known before it, and the panel 
   assert.equal(await ms().save(), true);
   assert.equal(await M.otherModelIn(), null, 'its own files');
   load();
-  assert.equal(await M.otherModelIn(), dir, 'a new import over the saved model');
+  assert.deepEqual(await M.otherModelIn(), { dir, has: 'model' }, 'a new import over the saved model');
   io.files.delete(`${dir}/robot3d.json`);
-  assert.equal(await M.otherModelIn(), dir, 'also when only the GLB is there');
+  assert.deepEqual(await M.otherModelIn(), { dir, has: 'model' }, 'also when only the GLB is there');
   io.files.set(`${dir}/robot3d.json`, robot3dToJson(previewSidecar()));
   assert.equal(await ms().openSaved(), true);
   assert.equal(await M.otherModelIn(), null, 'the saved model, opened');
   load();
   io.exists = async () => { throw new Error('denied'); };
-  assert.equal(await M.otherModelIn(), dir, 'a folder that cannot be checked');
+  assert.deepEqual(await M.otherModelIn(), { dir, has: 'model' }, 'a folder that cannot be checked');
   M.setModelStoreIo(null);
-  assert.match(read('src/pages/field3d/AlignStep.tsx'), /const dir = await otherModelIn\(\)[^\n]*\n\s*if \(dir && !\(await askConfirm\([^\n]*\)\)\) return;\n\s*await useModelStore\.getState\(\)\.save\(\);/);
+  assert.match(read('src/pages/field3d/AlignStep.tsx'), /const other = await otherModelIn\(\)[^\n]*\n\s*const ask = [^\n]*\n\s*if \(ask && !\(await askConfirm\([^\n]*\)\)\) return;\n\s*await useModelStore\.getState\(\)\.save\(\);/);
 });
