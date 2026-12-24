@@ -5,6 +5,15 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 ## Unreleased
 
 - **OpMode Control** is the new name of the **Drive Station** page. The old name was one letter away from the FTC Driver Station, which is the emergency stop. Nothing else changes: your settings, layouts, and shortcuts stay as they are.
+- **Field** and **3D Field** labels no longer cover each other or the robot, and they stay in place much better while the robot moves. Auto steps at one place share a mark, such as "3, 7, 11, 15".
+- **Charts** of the shot table, the trajectory, and the flywheel response name their axes and units.
+- **Code & Deploy** says when no project is open to compare with, and shows more clearly if the robot is connected.
+- **Code Editor**: Save, Check, and Collapse each have their own icon.
+- **Logs & Recordings**: levels without messages are dimmed.
+- **Vision** uses plainer words, and one name for each rate.
+- **3D Field** says "Actual" everywhere for the true position of the robot.
+- **Autos & Field**: the card for choosing an auto is now called **Auto choices**.
+- **Controller sheets** print the right trigger names for each controller: LT and RT, L2 and R2, or ZL and ZR.
 
 ## 1.9.25
 
