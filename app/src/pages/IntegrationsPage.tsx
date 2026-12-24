@@ -21,6 +21,7 @@ import { PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../components/icons';
 import { Callout, CardHead } from '../components/pageKit';
 import { PageMessage } from './integrations/PageMessage';
+import { watchPage, type PageHealth, type WatchedPage } from './integrations/pageHealth';
 import { RunningAlongside } from './integrations/RunningAlongside';
 import { reachAtStart, type Reach } from './integrations/reachCheck';
 import './code/code.css';
@@ -490,16 +491,18 @@ type WebviewEl = HTMLElement & {
   getURL(): string;
   stop(): void;
   getWebContentsId(): number;
-};
+} & WatchedPage;
 
 function Viewer() {
   const { tabs, active } = useTabs();
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   const views = useRef(new Map<number, WebviewEl>());
-  const [state, setState] = useState<Record<number, { url: string; loading: boolean; error?: string; back: boolean; fwd: boolean }>>({});
+  const [state, setState] = useState<Record<number, { url: string; loading: boolean; error?: string; health?: PageHealth; back: boolean; fwd: boolean }>>({});
 
   // The messages (alert, confirm) that robot pages wait on, oldest first (electron/lib/guestDialogs.ts).
   const [messages, setMessages] = useState<(GuestDialog & { tab: number })[]>([]);
+  const asking = useRef(new Set<number>());
+  asking.current = new Set(messages.map((m) => m.tab));
   const answer = (m: GuestDialog & { tab: number }, ok: boolean, stop = false) => {
     setMessages((all) => all.filter((x) => x.id !== m.id));
     void native.window.pageMessageAnswer(m.id, ok, stop).catch(() => undefined);
@@ -528,7 +531,7 @@ function Viewer() {
     }
     if (views.current.get(id) === wv) return;
     views.current.set(id, wv);
-    const update = (patch: Partial<{ url: string; loading: boolean; error?: string }>) =>
+    const update = (patch: Partial<{ url: string; loading: boolean; error?: string; health: PageHealth }>) =>
       setState((s) => {
         let back = false;
         let fwd = false;
@@ -541,6 +544,7 @@ function Viewer() {
         const prev = s[id] ?? { url: '', loading: false };
         return { ...s, [id]: { ...prev, ...patch, back, fwd } };
       });
+    watchPage(wv, (health) => update(health === 'stopped' ? { health, loading: false } : { health }), () => asking.current.has(id));
     wv.addEventListener('did-start-loading', () => update({ loading: true, error: undefined }));
     wv.addEventListener('did-stop-loading', () => update({ loading: false }));
     wv.addEventListener('did-navigate', (e) => update({ url: (e as unknown as { url: string }).url }));
@@ -615,6 +619,7 @@ function Viewer() {
           <strong>The page did not load:</strong> {st.error}. Is the laptop on the robot Wi-Fi, and is this app running on the robot?
         </Callout>
       )}
+      {!message && (st?.health === 'stopped' || st?.health === 'hung') && <PageHealthNote health={st.health} reload={() => wv()?.reload()} close={() => closeTab(current.id)} />}
       <div className="wa-frame">
         {st?.loading && <div className="wa-loading" aria-hidden />}
         {message && <PageMessage key={message.id} message={message} from={current.title} answer={(ok, stop) => answer(message, ok, stop)} />}
@@ -625,6 +630,28 @@ function Viewer() {
         ))}
       </div>
     </section>
+  );
+}
+
+function PageHealthNote({ health, reload, close }: { health: 'stopped' | 'hung'; reload(): void; close(): void }) {
+  return (
+    <Callout kind="warn" role="alert">
+      {health === 'stopped' ? (
+        <>
+          <strong>This page stopped.</strong> It may have run out of memory. {PRODUCT} itself still works.{' '}
+          <button type="button" className="btn small" onClick={reload}>
+            Reload
+          </button>
+        </>
+      ) : (
+        <>
+          <strong>This page is not responding.</strong> It may be busy. {PRODUCT} itself still works.{' '}
+          <button type="button" className="btn small" onClick={close}>
+            Close tab
+          </button>
+        </>
+      )}
+    </Callout>
   );
 }
 

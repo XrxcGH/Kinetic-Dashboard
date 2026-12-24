@@ -14,7 +14,7 @@ import java.util.Map;
  * {@code trial} column. The app computes the written values (last-10 mean, finite differences, first-order ID, and
  * the through-origin quadratics). In a solo run ({@code params.run}) the full-power tests
  * (VMAX, DECEL, HEADING_BRAKE, and BRAKE) wait for a person's A before every trial
- * ({@link DriveTests.Proc#gateTrial(String)}). Package-private.
+ * ({@link DriveProc#gateTrial(String)}). Package-private.
  */
 final class DriveCoastTests {
     private DriveCoastTests() {
@@ -43,7 +43,7 @@ final class DriveCoastTests {
      * brakes when {@code manualBrakeMode} is on (Pedro 3). Written value: the mean of the last 10 abs(robot-frame
      * velocity) samples before the distance was passed; fewer than 10 samples is refused.
      */
-    static final class Vmax extends DriveTests.Proc {
+    static final class Vmax extends DriveProc {
         static final int DRIVE = 0, STOP = 1;
         static final int SAMPLES = 10;
         boolean manualBrake;
@@ -152,7 +152,7 @@ final class DriveCoastTests {
      * slow to the floor ends at its cap. Three trials, alternating out and back. Result per trial: the cutoff speed,
      * the coast time and distance, and the end reason.
      */
-    static final class Decel extends DriveTests.Proc {
+    static final class Decel extends DriveProc {
         static final int ACCEL = 0, COAST = 1, REST = 2;
         double trigger, floor, accelTimeoutS, coastTimeoutS, restS;
         int trials, axis;
@@ -257,7 +257,7 @@ final class DriveCoastTests {
      * toward high power, bias 1.5); each spins 2 s (FLOAT), records abs(omega), then a tiny opposite power (0.001)
      * until abs(omega) is at most 0.001 rad/s or 3 s, recording the unwrapped angle. This measures coasting.
      */
-    static final class HeadingBrake extends DriveTests.Proc {
+    static final class HeadingBrake extends DriveProc {
         static final int SPIN = 0, BRAKE = 1;
         int trials;
         double maxP, minP, bias, spinS, brakePower, stopRate, brakeTimeoutS;
@@ -359,7 +359,7 @@ final class DriveCoastTests {
     // ------------------------------------------------------------------------------------------------ HEADING_ID
 
     /** HEADING_ID: 0.4 turn power, FLOAT, 1.2 s, then zero power for 1 s. The app runs the first-order ID. */
-    static final class HeadingId extends DriveTests.Proc {
+    static final class HeadingId extends DriveProc {
         static final int SPIN = 0, SETTLE = 1;
         double power, spinS, settleS;
         final double[] ring = new double[15];
@@ -431,7 +431,7 @@ final class DriveCoastTests {
      * HEADING_BRAKE; 0 when absent). Result per trial: power, the speed at the cut, the braking distance (start to end
      * of the brake), and the time.
      */
-    static final class Brake extends DriveTests.Proc {
+    static final class Brake extends DriveProc {
         static final int DRIVE = 0, BRAKE = 1, IDLE = 2;
         int axis;
         double[] powers;
@@ -563,7 +563,7 @@ final class DriveCoastTests {
      * TRANSLATIONAL_ID: 0.4 power, FLOAT, 1.2 s forward, then (mecanum) 1.2 s strafing left, each followed by 1 s at
      * zero power. The app runs the first-order ID on robot-frame abs(v).
      */
-    static final class TranslationalId extends DriveTests.Proc {
+    static final class TranslationalId extends DriveProc {
         double power, moveS, settleS;
         int[] order;
         int step;

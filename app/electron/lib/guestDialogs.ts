@@ -54,6 +54,7 @@ export function guestDialogs(show: (d: GuestDialog) => void, close: (id: number)
         show({ id, guest: guest.id, asks: info.dialogType === 'confirm', message: String(info.messageText ?? '').slice(0, MAX_TEXT), repeated: n > 1 });
       });
       guest.on('-cancel-dialogs', () => drop(guest)); // the page is going away: nobody waits for the answer
+      guest.on('render-process-gone', () => drop(guest));
       guest.on('destroyed', () => drop(guest));
       guest.on('did-navigate', () => {
         shown.delete(guest);

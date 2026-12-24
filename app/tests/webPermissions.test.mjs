@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { isRobotPageUrl, mayAttachWebview, OWN_PAGE_PERMISSIONS, popupGate, restrictPermissions, ROBOT_PAGES_PARTITION } from '../electron/lib/webPermissions.ts';
+import { copyGate, isRobotPageUrl, mayAttachWebview, OWN_PAGE_PERMISSIONS, popupGate, restrictPermissions, ROBOT_PAGES_PARTITION } from '../electron/lib/webPermissions.ts';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const APP = 'file:///C:/Kinetic/index.html';
@@ -10,7 +10,7 @@ const ROBOT = 'http://192.168.43.1:8080/';
 const REFUSED = ['media', 'geolocation', 'notifications', 'clipboard-read', 'fullscreen', 'pointerLock', 'keyboardLock', 'openExternal', 'display-capture', 'midi', 'usb', 'hid', 'serial', 'fileSystem', 'unknown', 'a-later-permission'];
 
 /** Electron's session, as far as it is used, with Kinetic's window as the only owner of its page. */
-function restricted(isOwnPage) {
+function restricted(isOwnPage, mayCopy) {
   const h = {};
   const own = { name: 'Kinetic window' };
   restrictPermissions(
@@ -20,6 +20,7 @@ function restricted(isOwnPage) {
       setDevicePermissionHandler: (f) => (h.device = f),
     },
     isOwnPage ?? ((contents, url) => contents === own && url === APP),
+    mayCopy,
   );
   const ask = (contents, permission, requestingUrl) => {
     let granted;
@@ -39,6 +40,23 @@ test("Kinetic's own page gets the permissions it uses, and no other", () => {
   const { own, ask } = restricted();
   for (const p of OWN_PAGE_PERMISSIONS) assert.equal(ask(own, p, APP), true, p);
   for (const p of REFUSED) assert.equal(ask(own, p, APP), false, p);
+});
+
+test('a robot web page may copy right after a click or a key in it, and do nothing else then', () => {
+  let now = 1000;
+  const gate = copyGate(() => now);
+  const { ask } = restricted(undefined, gate.mayCopy);
+  const page = { name: 'webview' };
+  const COPY = 'clipboard-sanitized-write';
+  assert.equal(ask(page, COPY, ROBOT), false, 'no click yet');
+  gate.input(page, 'mouseMove');
+  assert.equal(ask(page, COPY, ROBOT), false);
+  gate.input(page, 'mouseDown');
+  assert.equal(ask(page, COPY, ROBOT), true);
+  assert.equal(ask({ name: 'other webview' }, COPY, ROBOT), false);
+  for (const p of [...REFUSED, ...OWN_PAGE_PERMISSIONS]) if (p !== COPY) assert.equal(ask(page, p, ROBOT), false, p);
+  now += 5000;
+  assert.equal(ask(page, COPY, ROBOT), false, 'too late');
 });
 
 test("another page in Kinetic's window, or Kinetic's address elsewhere, gets nothing", () => {

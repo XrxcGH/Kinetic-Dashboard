@@ -102,6 +102,29 @@ test('a repeated warning that stays is one message, and its button does the newe
   assert.deepEqual([done, texts()], [[3], []]);
 });
 
+test('a repeated message shows once, as a new one with its full time', () => {
+  dom.window.innerHeight = 1000;
+  notify('The target speed is 0', 'warn');
+  pass(4000);
+  const before = document.querySelector('.toast');
+  notify('The target speed is 0', 'warn');
+  assert.deepEqual(texts(), ['The target speed is 0']);
+  assert.ok(document.querySelector('.toast') !== before, 'it slides in again: this happened again');
+  notify('INIT was refused', 'err');
+  notify('The target speed is 0', 'info');
+  assert.equal(texts().length, 3, 'another text or kind is another message');
+  pass(4000);
+  assert.equal(texts().length, 3);
+  pass(1500);
+  assert.deepEqual(texts(), ['INIT was refused']);
+});
+
+test('two Undo messages with the same words both stay: each brings back something else', () => {
+  dom.window.innerHeight = 1000;
+  for (let i = 0; i < 2; i++) notify('Card deleted', 'info', { action: { label: 'Undo', onClick() {} } });
+  assert.equal(texts().length, 2);
+});
+
 test('the locked layout says so in a note that goes away, once', () => {
   const src = readFileSync(new URL('../src/dashboard/layoutStore.ts', import.meta.url), 'utf8');
   assert.ok(/The layout is locked\. Unlock it to \$\{what\}\.`, 'info', \{\s+timeoutMs: 4500,\s+once: true,/.test(src));

@@ -49,7 +49,7 @@ test('stopped messages are canceled at once, until the page loads again', () => 
 });
 
 test('a page that goes away takes its message with it, and Electron without these events keeps its own box', () => {
-  for (const end of ['-cancel-dialogs', 'destroyed']) {
+  for (const end of ['-cancel-dialogs', 'render-process-gone', 'destroyed']) {
     const s = setup();
     s.say('confirm', 'a');
     s.page.emit(end);

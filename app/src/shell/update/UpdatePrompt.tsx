@@ -1,6 +1,6 @@
 // The update pop-up, mounted once in App:
 //   - "Kinetic X is ready" when an update is downloaded: release date, release notes, "Restart and update" and "Later"
-//     (Later = nothing installs, and Kinetic asks again the next time it starts).  Never mid-run: while the robot is in INIT or running an OpMode, only
+//     (Later = nothing installs, and Kinetic asks again the next time it starts with internet access).  Never mid-run: while the robot is in INIT or running an OpMode, only
 //     the status-bar chip shows, and the prompt appears after the OpMode stops.  Opened from the chip during a run, it
 //     warns that the robot keeps running its OpMode while Kinetic restarts.
 //   - "Kinetic X is available" on a Mac app that cannot install updates itself (status.manualInstall: no Developer ID
@@ -89,7 +89,7 @@ function ReadyDialog({ version, notes, date, current, busy }: { version: string;
             View on GitHub
           </button>
           <span style={{ flex: 1 }} />
-          <button type="button" className="btn" onClick={() => deferUpdate(version)} disabled={restarting} title="Reminds you the next time Kinetic starts (Esc)">
+          <button type="button" className="btn" onClick={() => deferUpdate(version)} disabled={restarting} title="Reminds you the next time Kinetic starts with internet access (Esc)">
             Later
           </button>
           <button ref={primary} type="button" className="btn primary" onClick={() => void restart()} disabled={restarting}>
@@ -112,7 +112,7 @@ function ReadyDialog({ version, notes, date, current, busy }: { version: string;
         )}
         <h3 className="update-notes-title">What&apos;s new</h3>
         <ReleaseNotes notes={notes} version={version} />
-        <p className="update-meta small">“Later” installs nothing. Kinetic asks again the next time it starts.</p>
+        <p className="update-meta small">“Later” installs nothing. Kinetic asks again the next time it starts with internet access.</p>
       </div>
     </Modal>
   );
@@ -151,7 +151,7 @@ function AvailableDialog({ version, notes, date, current, note }: { version: str
             View on GitHub
           </button>
           <span style={{ flex: 1 }} />
-          <button type="button" className="btn" onClick={() => deferUpdate(version)} disabled={opening} title="Reminds you the next time Kinetic starts (Esc)">
+          <button type="button" className="btn" onClick={() => deferUpdate(version)} disabled={opening} title="Reminds you the next time Kinetic starts with internet access (Esc)">
             Later
           </button>
           <button ref={primary} type="button" className="btn primary" onClick={() => void download()} disabled={opening}>

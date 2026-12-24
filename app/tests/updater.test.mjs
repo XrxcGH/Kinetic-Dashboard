@@ -30,10 +30,24 @@ test('classifyUpdateError: offline, rate limit, no releases, other', () => {
   assert.equal(classifyUpdateError(Object.assign(new Error('getaddrinfo'), { code: 'ENOTFOUND' })).kind, 'offline');
   assert.equal(classifyUpdateError(new Error('HttpError: 403 Forbidden "API rate limit exceeded"')).kind, 'rateLimited');
   assert.equal(classifyUpdateError(new Error('Unable to find latest version on GitHub')).kind, 'noReleases');
-  const other = classifyUpdateError(new Error('sha512 checksum mismatch\nmore'));
+  const other = classifyUpdateError(new Error('A new failure\nmore'));
   assert.equal(other.kind, 'other');
   assert.equal(other.quiet, false);
-  assert.equal(other.message, 'sha512 checksum mismatch');
+  assert.equal(other.message, 'A new failure');
+  // electron-updater's own words for a download that fails.
+  for (const [raw, shown] of [
+    ['Cannot download "https://example.com/Kinetic-1.0.1-setup.exe", status 404: Not Found', /missing its installer/],
+    ['sha512 checksum mismatch, expected pKvUR, got x', /damaged and was deleted/],
+    ['net::ERR_CONTENT_LENGTH_MISMATCH', /stopped before it was complete/],
+    ["ENOTDIR: not a directory, mkdir 'C:\\\\x'", /could not be saved/],
+    ['ENOSPC: no space left on device, write', /disk is full/],
+  ]) {
+    const c = classifyUpdateError(new Error(raw));
+    assert.deepEqual([c.kind, c.quiet], ['other', false], raw);
+    assert.match(c.message, shown);
+    assert.doesNotMatch(c.message, /sha512|net::|ENO|status/);
+  }
+  assert.doesNotMatch(classifyUpdateError(new Error('connect EACCES 1.2.3.4:443')).message, /saved/);
 });
 
 class FakeUpdater extends EventEmitter {

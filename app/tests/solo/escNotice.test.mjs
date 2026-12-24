@@ -125,7 +125,7 @@ test('the hint of a field says what Esc does now', async () => {
 test('the tips of the measure tools say so while Esc also stops the robot', async () => {
   const measure = (escStops) => M.fieldToolList({ config: {}, setConfig() {}, tool: 'measure', escStops, setTool() {}, clearMeasure() {} })[0].title;
   assert.match(measure(false), /; Esc stops$/);
-  assert.match(measure(true), /click Measure again to end it, because Esc stops the robot$/);
+  assert.match(measure(true), /end it with this button, because Esc stops the robot$/);
   const tip = () => M.hudNotes({ s: { tool: 'measure' } }, { P: {} }).at(-1).text;
   await open('autobuilder', 'Drive');
   await state('Drive', 'RUNNING', 8000);

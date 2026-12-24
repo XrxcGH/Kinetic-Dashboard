@@ -214,7 +214,32 @@ test('Vision: the cards are muted under one line while the robot is silent, and 
   assert.equal(muted(p, '[data-vp="health"]'), true);
   assert.equal(muted(p, '.vp-tools'), false, 'the tools are not readings');
   await lose(sock);
-  assert.equal(linesIn(p), 0, 'lost: no reading shows');
+  assert.equal(linesIn(p), 1, 'lost');
+  assert.match(p.host.textContent, /31 fps/);
+  assert.equal(muted(p, '[data-vp="health"]'), true);
+  assert.match(p.host.textContent, /reach the robot|Not connected/, 'and the page says why');
+  await p.unmount();
+});
+
+test('Vision: no camera value says that it is current once the connection is lost', async () => {
+  const sock = await start();
+  await M.act(async () => {
+    sock.deliver({
+      t: 'topics',
+      topics: [topic('Cam/valid', 'boolean', { role: 'visionValid', group: 'Cam' }), topic('Field/Cam', 'pose', { role: 'visionPose', group: 'Cam', frame: 'ftc' }), ...['id', 'x', 'y', 'z'].map((k) => topic(`Cam/det/${k}`, 'double[]'))],
+    });
+    sock.deliver({ t: 'values', ts: 1100, v: { 'Cam/valid': true, 'Field/Cam': [0, 3, 1], 'Cam/det/id': [20], 'Cam/det/x': [1], 'Cam/det/y': [30], 'Cam/det/z': [3] } });
+  });
+  await wait(60);
+  const p = await D.mount(M.createElement(M.VisionPage));
+  assert.match(p.host.querySelector('[data-vp="det-state"]').textContent, /^Current: 1 row/);
+  await lose(sock);
+  M.useRobot.getState().disconnect(); // no new try, so nothing in the store changes from here on
+  await M.act(async () => wait(1800));
+  assert.match(p.host.querySelector('[data-vp="det-state"]').textContent, /^Not current/);
+  const pose = [...p.host.querySelectorAll('.mt-state')].map((x) => x.textContent);
+  assert.ok(pose.length > 0, 'the camera pose stays');
+  assert.ok(!pose.some((x) => /Fresh/.test(x)), pose.join());
   await p.unmount();
 });
 

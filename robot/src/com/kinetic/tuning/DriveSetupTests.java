@@ -38,14 +38,14 @@ final class DriveSetupTests {
         double tapeIn;
         String endReason;
 
-        void begin(DriveTests.Proc p) {
+        void begin(DriveProc p) {
             tapeIn = p.distanceIn;
         }
 
-        int step(DriveTests.Proc p) {
-            if (p.pressedNow(KineticTestGuard.DPAD_UP)) tapeIn = Math.min(tapeIn + DriveTests.Proc.TAPE_STEP_IN, 2 * p.distanceIn);
+        int step(DriveProc p) {
+            if (p.pressedNow(KineticTestGuard.DPAD_UP)) tapeIn = Math.min(tapeIn + DriveProc.TAPE_STEP_IN, 2 * p.distanceIn);
             if (p.pressedNow(KineticTestGuard.DPAD_DOWN)) {
-                tapeIn = Math.max(tapeIn - DriveTests.Proc.TAPE_STEP_IN, DriveTests.Proc.TAPE_STEP_IN);
+                tapeIn = Math.max(tapeIn - DriveProc.TAPE_STEP_IN, DriveProc.TAPE_STEP_IN);
             }
             if (!p.moved) return TestProcedure.RUNNING;
             if (p.pressedNow(KineticTestGuard.A)) {
@@ -53,8 +53,8 @@ final class DriveSetupTests {
                 return TestProcedure.DONE;
             }
             boolean near = p.hasPose && Math.hypot(p.pose[0] - p.start[0], p.pose[1] - p.start[1])
-                    >= DriveTests.Proc.PUSH_NEAR_SHARE * tapeIn;
-            if (p.stillFor() >= (near ? DriveTests.Proc.PUSH_NEAR_STILL_S : DriveTests.Proc.PUSH_FAR_STILL_S)) {
+                    >= DriveProc.PUSH_NEAR_SHARE * tapeIn;
+            if (p.stillFor() >= (near ? DriveProc.PUSH_NEAR_STILL_S : DriveProc.PUSH_FAR_STILL_S)) {
                 endReason = "still";
                 return TestProcedure.DONE;
             }
@@ -62,12 +62,12 @@ final class DriveSetupTests {
         }
 
         /** The phase words; "waiting for a push" and "hold still" keep the app's push and still views. */
-        String phase(DriveTests.Proc p) {
+        String phase(DriveProc p) {
             String tape = Math.abs(tapeIn - p.distanceIn) > 1e-9 ? " (tape " + TuneLimits.oneDecimal(tapeIn) + " in)" : "";
             return (p.moved ? "pushed: press A at the mark, or hold still to finish" : "waiting for a push") + tape;
         }
 
-        void addResult(DriveTests.Proc p, Map<String, Object> r) {
+        void addResult(DriveProc p, Map<String, Object> r) {
             r.put("tapeIn", tapeIn);
             r.put("endReason", endReason != null ? endReason : p.stopped ? "stopped" : "timeCap");
         }
@@ -80,7 +80,7 @@ final class DriveSetupTests {
      * rates with the configured orientation, then 0.5 s to settle. Result: mean rates while spinning, the dominant
      * axis and its sign (the app proposes the logo and USB pair).
      */
-    static final class Imu extends DriveTests.Proc {
+    static final class Imu extends DriveProc {
         static final int SPIN = 0, SETTLE = 1;
         double power, spinS;
         final double[] sum = new double[3];
@@ -157,7 +157,7 @@ final class DriveSetupTests {
      * The localizer runs with FORWARD directions and zero offsets (restored after). Result: per motor the wheel and
      * pod deltas; per pattern the robot-frame pose delta and the wheel and pod deltas. The app diagnoses.
      */
-    static final class Directions extends DriveTests.Proc {
+    static final class Directions extends DriveProc {
         double power, motorS, patternS, settleS;
         boolean blocks;
         boolean settling;
@@ -298,7 +298,7 @@ final class DriveSetupTests {
      * 1.0 for the measurement (Pinpoint custom pods). Result: wheel and pod deltas and the robot-frame pose delta. A solo
      * run ends by the {@link PushRule} instead of {@code stillS}.
      */
-    static final class Push extends DriveTests.Proc {
+    static final class Push extends DriveProc {
         final boolean lateral;
         boolean raw;
         double stillS;
@@ -376,7 +376,7 @@ final class DriveSetupTests {
      * Accepted when abs(heading change) is over 175°. Result: the apparent displacement in the start frame
      * ({@code dx}, {@code dy}), {@code dh}, and {@code accepted}.
      */
-    static final class SpinOffsets extends DriveTests.Proc {
+    static final class SpinOffsets extends DriveProc {
         static final int SPIN = 0, SETTLE = 1;
         boolean hand;
         double power, targetRad, stillS;
@@ -456,7 +456,7 @@ final class DriveSetupTests {
      * reports the hub IMU's integrated turn ({@code imuTurnedRad}) as the reference. Result: accumulated heading,
      * displacement (start frame and project frame), and the distance. The app computes the scalars and offsets.
      */
-    static final class Otos extends DriveTests.Proc {
+    static final class Otos extends DriveProc {
         static final int MOVE = 0, SETTLE = 1;
         String mode;
         boolean hand, angular;
@@ -574,7 +574,7 @@ final class DriveSetupTests {
      * followed by 0.75 s to settle, then 5 s still for the drift at rest. Result per move {dx, dy, dh} in the frame of
      * the move's start, and {@code rest}. The app applies Pedro's pass rules.
      */
-    static final class OdometryCheck extends DriveTests.Proc {
+    static final class OdometryCheck extends DriveProc {
         double power, moveS, settleS, restS;
         boolean settling;
         int step;
@@ -668,7 +668,7 @@ final class DriveSetupTests {
      * STOP or the time cap (300 s); a STOP is its normal end. No geofence unless {@code limits.distanceIn} is given. In a
      * solo run a mark takes a person's A (on either gamepad; a Kinetic virtual gamepad's A does not mark).
      */
-    static final class Localization extends DriveTests.Proc {
+    static final class Localization extends DriveProc {
         final List<Object> marks = new ArrayList<Object>();
         boolean lastA;
         boolean fenced;
@@ -753,7 +753,7 @@ final class DriveSetupTests {
      * {@code distanceIn}; {@code podDirection} and {@code ticksPerInch} by axis (the first pod on each axis); and the
      * localizer's own distances when it gave a pose. The app redoes the math with the tape distance.
      */
-    static final class OctoQuadPods extends DriveTests.Proc {
+    static final class OctoQuadPods extends DriveProc {
         static final int FORWARD = 0, LEFT = 1;
         /** The message when the localizer reads no pod channels. */
         static final String NO_PODS = "No OctoQuad pod channels were read. Name the parallel and perpendicular pod "

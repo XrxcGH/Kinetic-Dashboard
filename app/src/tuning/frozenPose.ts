@@ -1,6 +1,6 @@
 // The frozen-position watchdog and the stalled-stream stop, app side.  It replaces the person
 // who used to let go of the button when the localizer froze.  It reads the streamed test samples of a latched powered
-// run (DriveTests.Proc columns: t, p0..pN, x, y, h, pos0..pN, gz; NaN where the robot has no value).
+// run (DriveProc columns: t, p0..pN, x, y, h, pos0..pN, gz; NaN where the robot has no value).
 //   Motion     the pose moved over the window: x or y by moveIn or more, or the heading (h, or gz integrated when h is
 //              NaN) by turnDeg or more.
 //   Encoders   (primary; works for team-follower runs whose p is NaN) any wheel encoder moved more than movedTicks, or

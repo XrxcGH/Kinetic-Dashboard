@@ -107,6 +107,14 @@ ftc-docs explains this in more depth: [troubleshooting wireless at events](https
 - An OpMode must be INIT before START. The Drive Station page only enables START after INIT.
 - A crash in the OpMode's `init()` shows on the Driver Station and in **Logs & Recordings**.
 
+## The robot keeps driving or does not stop
+
+Press **STOP** on the Driver Station first: it works without Kinetic. If the robot still moves, switch off its power. In Kinetic, **STOP** and the **Esc** key stop the OpMode too, while Kinetic is connected to the robot.
+
+- **It kept driving when the connection to Kinetic dropped**: with a robot library older than 1.9.14, the robot can keep the laptop gamepad's last stick position. [Update the library](robot-setup.md#update-the-library). See [Laptop gamepad](drive-station.md#laptop-gamepad).
+- **An Autonomous OpMode runs past its time**: turn on **Stop Autonomous OpModes after 30 seconds** on **Drive Station** (the number follows the season rules). See [Run an OpMode](drive-station.md#run-an-opmode).
+- **It creeps with nobody at the sticks**: a stick may drift. Run **Check drift** on **Controllers**. See [Test a controller](controllers.md#test-a-controller).
+
 ## A tuned value does nothing
 
 - Read-only (gray) fields are `static final`; remove `final` in the code to make them tunable (see [Tuning](tuning.md)).
@@ -419,8 +427,9 @@ If a Kinetic that is already open does not answer, starting Kinetic again shows 
 
 ## Kinetic says the settings file was damaged or could not be read
 
-- **Damaged** (for example, the laptop lost power): Kinetic starts with a new `settings.json` and keeps the damaged file beside it as `settings.damaged-<date>-<time>.json`. Check your choices in **Settings**. **Settings > Developer > Open the app data folder** shows both files.
+- **Damaged** (for example, the laptop lost power, or a setting holds the wrong kind of value after a hand edit): Kinetic uses the defaults for what it cannot read and keeps the damaged file beside it as `settings.damaged-<date>-<time>.json`. Check your choices in **Settings**. **Settings > Developer > Open the app data folder** shows both files.
 - **Could not be read**: another program has the file open, or access is denied. Kinetic does not write over it. Close that program, then restart Kinetic.
+- **Settings are not saved**: Kinetic could not write `settings.json`, because it is read-only, another program has it open, or the disk is full. Kinetic tries again by itself, and the message goes away once a save works. Until then, closing Kinetic loses the settings you changed. If it stays, open the folder with **Settings > Developer > Open the app data folder**, right-click `settings.json`, choose **Properties**, and clear **Read-only**.
 
 ## The title bar or window buttons look wrong
 
@@ -432,7 +441,7 @@ Kinetic draws its own title bar (the top row of the window) with the Windows win
 
 ## Kinetic does not update itself on a Mac
 
-Versions after 1.9.15 need macOS 13 or later. On macOS 11 or 12, Kinetic stays on 1.9.15 and offers no update.
+Versions after 1.9.20 need macOS 13 or later. On macOS 11 or 12, install Kinetic [1.9.20](https://github.com/XrxcGH/Kinetic-Dashboard/releases/tag/v1.9.20) by hand, the last version for them. An older Kinetic there does not offer it by itself.
 
 Mac builds that are not signed with an Apple Developer ID cannot replace themselves, so Kinetic only says that a new version is available. Click **Download** in the **Kinetic X.Y.Z is available** message (the **Update available** chip in the status bar opens it again) or **Download X.Y.Z** in **Settings > About > Updates**, quit Kinetic, open the downloaded `Kinetic-X.Y.Z-mac.dmg`, and drag Kinetic onto the **Applications** folder to replace the old copy. Layouts and settings stay. A signed build that still does not update is probably running from the disk image or straight from Downloads: drag it to **Applications** and start it from there. See [Updates on a Mac](settings.md#updates-on-a-mac). The updater's log is `logs/updater.log` in the data folder shown in **Settings > About**.
 

@@ -106,7 +106,7 @@ const ROBOT_CAP_S: Readonly<Partial<Record<string, number>>> = Object.freeze({
   PUSH_LATERAL: 60,
 });
 
-/** Confirm Hold's computed cap: holdS 10 + settle 1 + pause 0.5 + 5 (DriveFollowTests.TeamValidate). */
+/** Confirm Hold's computed cap: holdS 10 + settle 1 + pause 0.5 + 5 (DriveTeamFollowTests.TeamValidate). */
 export const CONFIRM_HOLD_CAP_S = 16.5;
 
 /** The cap the run view's progress bar shows: the budget when one is sent, else what the robot uses when known. */
@@ -292,7 +292,7 @@ export function confirmInstruction(run: ValidationRun | string): string {
   return run === 'Hold' ? 'Walk to the robot. Push it when it starts holding.' : 'Stand back.';
 }
 
-/** Tests whose robot procedure needs a pose (DriveTests.needsPose: not IMU, DIRECTIONS, or RAMP_ANGULAR). */
+/** Tests whose robot procedure needs a pose (DriveProc.needsPose: not IMU, DIRECTIONS, or RAMP_ANGULAR). */
 export function needsPose(test: TestName): boolean {
   return test !== 'IMU' && test !== 'DIRECTIONS' && test !== 'RAMP_ANGULAR';
 }

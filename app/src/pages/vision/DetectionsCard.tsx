@@ -13,6 +13,8 @@
 // visionValid topic is false, or once its data is OVERLAY_STALE_MS (1 s) old: captureAgeMs plus the time since the
 // newest of captureAgeMs and det/x last arrived.
 import { useEffect, useMemo, useState } from 'react';
+import { ANY_VALUES } from '../../robot/contact';
+import { useOldSince } from '../../robot/selectors';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useThrottledRobot } from '../../dashboard/widgetEnv';
 import { InlineState, PanelCard } from '../../components/panelKit';
@@ -33,6 +35,7 @@ const unitWords = (u: string) => UNIT_WORDS[u] ?? u;
 
 export default function DetectionsCard() {
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
+  const lastValues = useOldSince([ANY_VALUES]) != null; // after the connection is lost, they stay
   const topics = useRobot((s) => s.topics);
   const sources = useMemo(() => detectionSources(Object.keys(topics)), [topics]);
   const [picked, setPicked] = useState('');
@@ -56,13 +59,13 @@ export default function DetectionsCard() {
     });
   }
 
-  // The stale rule needs the clock to move while no new data arrives.
+  // The stale rule needs the clock to move while no new data arrives, also after the connection is lost.
   const [, setTick] = useState(0);
   useEffect(() => {
-    if (!connected || !src) return;
+    if ((!connected && !lastValues) || !src) return;
     const id = window.setInterval(() => setTick((n) => (n + 1) % 1_000_000), 500);
     return () => window.clearInterval(id);
-  }, [connected, src]);
+  }, [connected, lastValues, src]);
 
   const rows: DetectionRow[] = src ? readDetectionRows(vals, src) : [];
   const freshness = src && fresh ? overlayFreshness(vals[fresh.valid], vals[fresh.captureAge], [ts[fresh.captureAge], ts[`${src}/det/x`]], robotNowMs()) : { show: true };
@@ -75,7 +78,7 @@ export default function DetectionsCard() {
   const angSym = angUnit === 'deg' ? '°' : ` ${angUnit}`;
 
   let body;
-  if (!connected) {
+  if (!connected && !lastValues) {
     body = <InlineState kind="offline" title="Not connected" hint="Connect to the robot to see the tags its cameras detect." what="its detections" />;
   } else if (!src) {
     body = <InlineState kind="empty" title="No detections" hint="The robot code sends no per-tag values (KineticVision detection)." />;

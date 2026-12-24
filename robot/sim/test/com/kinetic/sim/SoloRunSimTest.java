@@ -40,7 +40,7 @@ import static org.junit.Assert.assertTrue;
  */
 public class SoloRunSimTest {
     static final double DT = 0.02;
-    /** The library's review prompt and answers (DriveTests.Proc, package-private there). */
+    /** The library's review prompt and answers (DriveProc, package-private there). */
     static final String REVIEW_PROMPT = "press A to keep the result, X to run again, or B to discard it";
     static final String KEEP = "keep", AGAIN = "again", DISCARD = "discard";
 

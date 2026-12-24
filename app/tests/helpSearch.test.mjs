@@ -102,6 +102,25 @@ test('plain questions about a problem find Troubleshooting first', () => {
   assert.equal(M.searchDocs(list, 'try without a robot')[0].hash, '5-try-it-without-a-robot');
 });
 
+test('plain beginner questions open the section that answers them', () => {
+  const list = guides();
+  const answers = {
+    'troubleshooting#the-robot-keeps-driving-or-does-not-stop': ['robot keeps driving', 'My robot keeps moving!', 'stop the robot', 'how do I stop my robot?', "robot won't stop", 'robot wont stop', 'emergency stop'],
+    'getting-started#3-connect': ['how do I connect to the robot', 'How do I connect to the robot?', 'connect to robot'],
+    'getting-started#5-try-it-without-a-robot': ['simulator', 'no robot', 'try without a robot'],
+    'troubleshooting#possible-brownout': ['battery low', 'low battery'],
+    'tuning#a-good-tuning-loop': ['how do I tune pid', 'tune PID', 'pid tuning'],
+  };
+  for (const [answer, questions] of Object.entries(answers))
+    for (const q of questions) {
+      const hits = M.searchDocs(list, q);
+      const [hit] = hits;
+      assert.equal(`${hit.doc.path.replace(/^.*\/|\.md$/g, '')}#${hit.hash}`, answer, q);
+      assert.equal(hits.filter((h) => h.doc === hit.doc).length, 1, 'each page once');
+    }
+  assert.equal(titles(list, 'how do I stop the simulator')[0] === 'Troubleshooting', false);
+});
+
 test('no preview shows HTML or a link address, and every section a hit names is in the page', () => {
   const list = guides();
   M.setDomWindow(new JSDOM('').window);
