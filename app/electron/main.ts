@@ -11,7 +11,7 @@ import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
 import { openCopyAnswer, openCopyIsSilent } from './lib/openCopy';
 import { claimSingleInstance } from './lib/singleInstance';
-import { isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
+import { copyGate, isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
 import { flushSettingsAtQuit, getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
@@ -372,9 +372,10 @@ function createWindow() {
   return win;
 }
 
-/** Refuses every permission in a session, except what Kinetic's own page in the main window uses. */
+const robotPageCopy = copyGate<Electron.WebContents>();
+/** Refuses every permission in a session, except what Kinetic's own page in the main window uses, and a copy after a click in a robot page. */
 function restrictSession(s: Electron.Session) {
-  restrictPermissions<Electron.WebContents>(s, (contents, url) => contents === getMainWindow()?.webContents && isAppPageUrl(url, appPage, isDev));
+  restrictPermissions<Electron.WebContents>(s, (contents, url) => contents === getMainWindow()?.webContents && isAppPageUrl(url, appPage, isDev), robotPageCopy.mayCopy);
 }
 app.on('session-created', restrictSession);
 
@@ -402,7 +403,10 @@ app.on('web-contents-created', (_e, contents) => {
     // Ctrl+comma, F1, and (development builds) reload and the developer tools for it, always on the app page (Command
     // instead of Ctrl, and no Option-alone menus, on macOS).
     contents.on('before-input-event', (e, input) => handleInput(contents, e, input, true));
-    contents.on('input-event', (_e, input) => guestMouseInput(contents, input));
+    contents.on('input-event', (_e, input) => {
+      robotPageCopy.input(contents, input.type);
+      guestMouseInput(contents, input);
+    });
     contents.on('blur', () => guestBlur(contents));
   }
 });
