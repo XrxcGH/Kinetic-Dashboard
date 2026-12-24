@@ -25,9 +25,15 @@ public final class TesterClockCheck {
     private static volatile long changedNs;
 
     public static void main(String[] args) throws Exception {
-        HardwareMap hm = new HardwareMap(null, null);
-        hm.dcMotor.put("left", motor(true));
-        hm.dcMotor.put("right", motor(false));
+        final DcMotor left = motor(true), right = motor(false);
+        // the SDK's own lookup needs an Android device
+        HardwareMap hm = new HardwareMap(null, null) {
+            @Override
+            public <T> T tryGet(Class<? extends T> type, String name) {
+                Object d = "left".equals(name) ? left : "right".equals(name) ? right : null;
+                return type.isInstance(d) ? type.cast(d) : null;
+            }
+        };
         final KineticDeviceTester tester = new KineticDeviceTester();
         tester.hardwareMap = hm;
         tester.telemetry = (Telemetry) Proxy.newProxyInstance(TesterClockCheck.class.getClassLoader(),
