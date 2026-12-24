@@ -10,6 +10,7 @@ import { guestKeyAction, sanitizeTitleBarRequest, titleBarColors } from '../../s
 import { macKeyInput, trafficLightPosition } from '../../shared/macos';
 import { PRODUCT } from '../../shared/names';
 import { fitBesideDsBounds, sanitizeDsFit } from '../../shared/windowFit';
+import { guestDialogs } from '../lib/guestDialogs';
 import { unloadAsk } from '../lib/unloadAsk';
 import { unloadQuestion } from '../lib/unloadQuestion';
 import { getFrame, getMainWindow, getOverlayHeight, getOverlayPalette, getTitleBarTheme, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from '../windowRef';
@@ -68,6 +69,14 @@ export const unload = unloadAsk({
   },
   canceled: cancelPendingRelaunch,
 });
+
+// ---------------------------------------------------------------------------------------------- robot page messages
+
+/** The messages of the robot web pages, shown in the app page (main.ts hands each page over). */
+export const pageMessages = guestDialogs(
+  (d) => broadcast('window.pageMessage', d),
+  (id) => broadcast('window.pageMessageGone', id),
+);
 
 // ---------------------------------------------------------------------------------------------- state and overlay
 
@@ -294,6 +303,7 @@ export const windowHandlers = {
   },
   'window.unloadShown': () => unload.shown(),
   'window.unloadAnswer': (leave) => unload.answer(leave === true),
+  'window.pageMessageAnswer': (id, ok, stop) => pageMessages.answer(Number(id), ok === true, stop === true),
   'window.busy': () => ({ jobs: runningJobs() }),
   'window.relaunch': () => {
     // Relaunch only once the quit is final (will-quit, after every window closed): the Code Editor's unsaved-changes

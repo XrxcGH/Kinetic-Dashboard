@@ -110,9 +110,9 @@ export class FieldEditorController implements EditHost {
     );
     this.unsub.push(
       useRobot.subscribe((s, prev) => {
-        if (s.values === prev.values && s.status === prev.status && s.topics === prev.topics) return;
+        if (s.values === prev.values && s.status === prev.status && s.topics === prev.topics && s.opModeState === prev.opModeState) return;
         const keys = [AUTO_TOPICS.pose, AUTO_TOPICS.target, AUTO_TOPICS.status, AUTO_TOPICS.name, AUTO_TOPICS.path, AUTO_TOPICS.trajectory, PATHFIND_TOPICS.status, PATHFIND_TOPICS.goal, PATHFIND_TOPICS.run];
-        if (s.status !== prev.status || keys.some((k) => s.values[k] !== prev.values[k])) this.schedule();
+        if (s.status !== prev.status || s.opModeState !== prev.opModeState || keys.some((k) => s.values[k] !== prev.values[k])) this.schedule();
       }),
     );
   }

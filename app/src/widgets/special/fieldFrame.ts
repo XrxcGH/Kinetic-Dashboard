@@ -110,6 +110,8 @@ export interface FrameInput {
   layers: readonly FieldLayer[] | undefined;
   project: FieldProject | null;
   tool: FieldTool;
+  /** Esc also stops the robot now (robot/autoStop.ts), for the tool's tip. */
+  escStops: boolean;
   /** The pointer, in Pedro inches. */
   hover: [number, number] | null;
   measure: { a: [number, number] | null; b: [number, number] | null };

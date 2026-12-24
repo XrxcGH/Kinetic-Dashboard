@@ -7,15 +7,16 @@
 //              not known yet.  A run the robot still reports RUNNING after that STOP was answered, refused, or lost with
 //              the link gets it again (AUTO_STOP_RESEND_MS apart, at most AUTO_STOP_RESENDS times per connection).  The
 //              robot's messages and the main process (lib/steadyInterval.ts) drive the check too, because a minimized
-//              window's timers slow to one a minute.  Skipped for a replay, in competition mode (no connection), while a
-//              practice match runs (practice/matchRuntime.ts sends those STOPs), when the app setting `autoStopAuto` is off, and while a "Start in 5 s" run holds
-//              claimAutoStop() (OpModeRunner and Test Day's AutoCountdown own that run's STOP, retries, and message, so
-//              a timed run never gets two STOPs or two toasts).  When a claim or a practice match ends, the auto-stop
-//              waits HANDOVER_MS, so the STOP its owner just sent can take effect.
+//              window's timers slow to one a minute.  Skipped for a replay, in competition mode (no connection), during
+//              the AUTO of a practice match (practice/matchRuntime.ts sends the STOP at its end), when the app setting
+//              `autoStopAuto` is off, and while a "Start in 5 s" run holds claimAutoStop() (OpModeRunner and Test Day's
+//              AutoCountdown own that run's STOP, retries, and message, so a timed run never gets two STOPs or two
+//              toasts).  When a claim or that AUTO ends, the auto-stop waits HANDOVER_MS, so the STOP its owner just
+//              sent can take effect.
 //   Owed STOP  A timed run that lost the link, or whose page went away before the run ended, hands its STOP over with
-//              oweStop(), and so does a practice match after each STOP it sent: it goes out while that same run (its
-//              opModeState.ts) still runs, again when it did not end the run, also after a reconnect and with
-//              `autoStopAuto` off.  Any other run or state drops it.  A START that
+//              oweStop(), and so does a practice match after each STOP it sent and for each it could not send: it goes
+//              out while that same run (its opModeState.ts) still runs, again when it did not end the run, also after a
+//              reconnect and with `autoStopAuto` off.  Any other run or state drops it.  A START that
 //              left just before the link went silent can reach the robot after the reconnect: when the link was lost
 //              before the run was reported, a run of that name that starts soon after counts as the same one.
 //   Esc        onEscStop, a capture-phase keydown listener App.tsx registers: Esc sends STOP unless the robot is known
@@ -53,7 +54,7 @@ const TICK_MS = 100;
 export const AUTO_STOP_RESEND_MS = 2000;
 /** How many times it is sent again per connection. */
 export const AUTO_STOP_RESENDS = 5;
-/** After a timed run or a practice match lets go, the auto-stop waits this long (their own STOP may be on its way). */
+/** After a timed run or a practice match's AUTO, the auto-stop waits this long (their own STOP may be on its way). */
 export const HANDOVER_MS = 2000;
 /** Esc counts the OpMode as running this long after Kinetic sent INIT or START (its state may not have arrived yet). */
 export const ESC_FRESH_MS = 2000;
@@ -67,7 +68,7 @@ export interface AutoStopInput {
   enabled: boolean;
   /** A "Start in 5 s" run owns this run's STOP. */
   claimed: boolean;
-  /** A practice match runs (its runtime sends the STOPs). */
+  /** A practice match is in AUTO (its runtime sends the STOP when AUTO ends). */
   practiceBusy: boolean;
   /** Connected to the live robot (not a replay; competition mode never connects). */
   linkLive: boolean;
@@ -123,7 +124,7 @@ export function escStopAction(i: EscInput): 'stop' | 'notice' | 'none' {
 // ------------------------------------------------------------------------------------------------ claims
 
 let claims = 0;
-/** The auto-stop holds off until this time (performance.now()) after a claim or a practice match ended. */
+/** The auto-stop holds off until this time (performance.now()) after a claim or a practice match's AUTO ended. */
 let holdUntil = 0;
 
 /** Holds off the auto-stop while a timed run owns its STOP.  Returns the release (safe to call more than once). */
@@ -148,19 +149,38 @@ const OWED_LATE_MS = 30_000;
 /**
  * `ts`: the run's opModeState.ts, or null when it never reported RUNNING.  `again`: not before then.  `lost`: sent after a
  * lost link.  `until`: a run that began later is a newer one.  `starts`: so is one Kinetic sent INIT or START for since.
+ * `expires`: a STOP that has not gone out by then (Date.now(), so a sleeping laptop counts too) is dropped.
  */
-let owed: { name: string; ts: number | null; until: number; starts: number; again: number; lost: boolean } | null = null;
+let owed: { name: string; ts: number | null; until: number; starts: number; again: number; lost: boolean; expires: number | null; done?: (end: OwedEnd) => void } | null = null;
+
+/** What became of a STOP that could not go out: sent after the reconnect, the run had ended, or it came too late. */
+export type OwedEnd = 'sent' | 'ended' | 'late';
 
 /**
  * Takes over the STOP of a timed run that ended without the robot reporting its end: `stopSent` when a STOP just went
  * out (it is sent again only if the run still runs), false when the link is lost (it is sent on the reconnect).  A START
  * that fails because the link just dropped gets here first, before its page knows: that STOP did not go out.
+ * `forMs`: how long a STOP that did not go out stays owed (null: no limit).  `done`: told once what became of it.
+ * Returns how to take it back while it has not gone out.
  */
-export function oweStop(name: string, ts: number | null, stopSent: boolean): void {
+export function oweStop(name: string, ts: number | null, stopSent: boolean, opts: { forMs?: number | null; done?: (end: OwedEnd) => void } = {}): () => void {
   const now = performance.now();
   const sentNow = stopSent && linkUp(useRobot.getState());
-  owed = { name, ts, until: now + (sentNow ? OWED_START_MS : OWED_LATE_MS), starts, again: sentNow ? now + AUTO_STOP_RESEND_MS : 0, lost: !sentNow };
+  const expires = opts.forMs == null ? null : Date.now() + opts.forMs;
+  const mine: typeof owed = { name, ts, until: now + (sentNow ? OWED_START_MS : OWED_LATE_MS), starts, again: sentNow ? now + AUTO_STOP_RESEND_MS : 0, lost: !sentNow, expires, done: opts.done };
+  owed = mine;
   tickAutoStop();
+  // A reconnect copies the owed STOP, so the callback tells whether it is still this one.
+  return () => {
+    if (owed && owed.lost && owed.done === mine.done && owed.ts === ts && owed.name === name) owed = null;
+  };
+}
+
+/** Tells the owner once what became of its STOP; only a sent one stays owed.  First the state: the owner's answer ticks. */
+function owedDone(end: OwedEnd): void {
+  const done = owed?.done;
+  owed = owed && end === 'sent' ? { ...owed, done: undefined, expires: null } : null;
+  done?.(end);
 }
 
 /** Whether `st` is the run `o` owes a STOP. */
@@ -193,6 +213,11 @@ let lostWhileActive = false;
 /** The OpMode state kept from before this connection: it says nothing about the robot now. */
 let staleState: OpModeStateMsg | null = null;
 
+/** A practice match is in AUTO: it sends the STOP at the end.  Later, an Autonomous it did not stop gets the ordinary one. */
+function matchAuto({ status, timing, periodIndex }: ReturnType<typeof usePracticeClock.getState>['clock']): boolean {
+  return status === 'running' && (timing.periods[periodIndex]?.kind ?? 'auto') === 'auto';
+}
+
 type Robot = ReturnType<typeof useRobot.getState>;
 const linkUp = (r: Robot) => r.status === 'connected' && r.source === 'live';
 const linkLive = (r: Robot) => linkUp(r) && !r.competitionLocal;
@@ -216,7 +241,9 @@ export function tickAutoStop(now: number = performance.now()): void {
   if (owed && live && st) {
     if (!owes(owed, st, now)) {
       // Another run, or it ended: nothing is owed.  Its START can still be on its way while it reports INIT.
-      if (!(owed.ts == null && st.state === 'INIT' && st.name === owed.name)) owed = null;
+      if (!(owed.ts == null && st.state === 'INIT' && st.name === owed.name)) owedDone('ended');
+    } else if (owed.expires != null && Date.now() > owed.expires) {
+      owedDone('late');
     } else if (sent?.ts !== st.ts) sent = { ts: st.ts, busy: false, again: owed.again, left: AUTO_STOP_RESENDS + (owed.lost ? 1 : 0) };
   }
   const forced = !!owed && live && st?.state === 'RUNNING';
@@ -228,7 +255,7 @@ export function tickAutoStop(now: number = performance.now()): void {
       autoStopDue({
         enabled: peekAutoStopAuto(),
         claimed: claims > 0,
-        practiceBusy: usePracticeClock.getState().clock.status === 'running',
+        practiceBusy: matchAuto(usePracticeClock.getState().clock),
         linkLive: live,
         state: st,
         flavor,
@@ -243,6 +270,7 @@ export function tickAutoStop(now: number = performance.now()): void {
     if (owed?.lost) {
       owed.lost = false;
       notify(`${st.name} was running after the reconnect: STOP sent.`, 'info');
+      owedDone('sent');
     } else if (!mine) notify(`Autonomous reached ${secondsWords(autoS)}: STOP sent.`, 'info');
     // sendStop never throws, and it says so itself when STOP failed.
     void sendStop({ name: st.name!, ts: st.ts }).then(() => {
@@ -281,9 +309,12 @@ function escAction(): 'stop' | 'notice' | 'none' {
   });
 }
 
+/** Whether Esc sends STOP now, for text on a canvas. */
+export const escStopsNow = (): boolean => escAction() === 'stop';
+
 /** Whether Esc sends STOP now (hook), for the STOP buttons and the hint of a field that Esc also clears. */
 export function useEscStops(): boolean {
-  return useRobot(() => escAction() === 'stop');
+  return useRobot(escStopsNow);
 }
 
 /** Sends the STOP of an Esc press, and names the OpMode it stopped where no STOP button flashes. */
@@ -404,7 +435,7 @@ onRobotMessage(() => {
 });
 usePracticeClock.subscribe((s, p) => {
   if (s.clock === p.clock) return;
-  if (p.clock.status === 'running' && s.clock.status !== 'running') holdUntil = performance.now() + HANDOVER_MS;
+  if (matchAuto(p.clock) && !matchAuto(s.clock)) holdUntil = performance.now() + HANDOVER_MS;
   tickAutoStop();
 });
 void migrateAutoStopSetting();

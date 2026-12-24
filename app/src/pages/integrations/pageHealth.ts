@@ -13,8 +13,11 @@ export interface WatchedPage {
   addEventListener(type: string, listener: () => void): void;
 }
 
-/** Calls `onChange` when the page stops, hangs, or runs again.  It ends by itself once the element is gone. */
-export function watchPage(page: WatchedPage, onChange: (health: PageHealth) => void): void {
+/**
+ * Calls `onChange` when the page stops, hangs, or runs again.  It ends by itself once the element is gone.
+ * `asksPerson`: the page shows a message (PageMessage.tsx) and stands still until it is answered, which is no hang.
+ */
+export function watchPage(page: WatchedPage, onChange: (health: PageHealth) => void, asksPerson: () => boolean = () => false): void {
   let health: PageHealth = 'ok';
   let ready = false;
   /** The number of the question that waits for an answer (0: none), and how often it was found waiting. */
@@ -40,6 +43,10 @@ export function watchPage(page: WatchedPage, onChange: (health: PageHealth) => v
   });
   const timer = setInterval(() => {
     if (!page.isConnected) return clearInterval(timer);
+    if (asksPerson() && health !== 'stopped') {
+      missed = 0;
+      return say('ok');
+    }
     // While it loads, a question waits for the end of the load, which can take long on robot Wi-Fi.
     if (!ready || page.isLoading()) return;
     if (waiting) {

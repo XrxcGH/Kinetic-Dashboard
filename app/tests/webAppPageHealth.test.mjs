@@ -15,9 +15,10 @@ function start(t) {
     isLoading: () => page.loading,
     executeJavaScript: () => new Promise((r) => (page.hangs ? answers.push(r) : r(0))),
     addEventListener: (type, f) => (on[type] = f),
+    asks: false,
   };
   const said = [];
-  watchPage(page, (h) => said.push(h));
+  watchPage(page, (h) => said.push(h), () => page.asks);
   const pass = async (n) => {
     for (let i = 0; i < n; i++) {
       t.mock.timers.tick(ASK_MS);
@@ -51,6 +52,29 @@ test('a page whose process ended has stopped, until it loads again', async (t) =
   assert.deepEqual(said, ['stopped']);
   on['did-start-loading']();
   assert.deepEqual(said, ['stopped', 'ok']);
+});
+
+test('a page that waits for the answer to its message is not a hang, but one that hangs afterward is', async (t) => {
+  const { page, on, said, answers, pass } = start(t);
+  on['dom-ready']();
+  page.hangs = true;
+  await pass(2);
+  page.asks = true;
+  await pass(20);
+  assert.deepEqual(said, []);
+  page.asks = false;
+  await pass(1);
+  assert.deepEqual(said, [], 'the time with the message does not count');
+  await pass(1);
+  assert.deepEqual([said, answers.length], [['hung'], 1]);
+  page.asks = true;
+  await pass(1);
+  assert.deepEqual(said, ['hung', 'ok']);
+  page.asks = false;
+  on['render-process-gone']();
+  page.asks = true;
+  await pass(3);
+  assert.deepEqual(said, ['hung', 'ok', 'stopped']);
 });
 
 test('a slow load is not a hang, and a closed tab is not asked', async (t) => {
