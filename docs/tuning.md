@@ -97,12 +97,12 @@ Kinetic uses the same three steps everywhere, left to right: **Try (live)**, **K
 
 > Saved values make the robot differ from the code. The Driver Station shows a line at INIT while that is true. Before an event, write them into the code and revert the saved values.
 
-## Tuning widgets on the dashboard
+## Tuning cards on the dashboard
 
-- **Number slider / number input / toggle / tunable** widgets edit one tunable or one robot input right on a dashboard tab. A slider takes its range from `@KineticTunable` when you set none.
+- **Number slider / number input / toggle / tunable** cards edit one tunable or one robot input right on a dashboard tab. A slider takes its range from `@KineticTunable` when you set none.
 - **Tunables**: every tunable constant in one card, with search, **Changed only**, **Revert all**, and a button that opens this page. The default **Testing** tab has one.
 - **PID tuner**: pick a mechanism in **Mechanism** (its topics and live `Kinetic.pidf` gains follow), or pick a setpoint topic and a measurement topic, then the gains (kP, kI, kD, kF). It graphs setpoint, measurement, and error, measures rise time, overshoot, settling time, and steady-state error (and more: see [Step response numbers](#step-response-numbers)), and keeps a history of the gain sets you tried (click one to restore it). Quick buttons halve, double, or nudge a gain by 10%.
-- **Flywheel tuner**: target vs. measured speed, the at-speed band, the dip when a ball is fed, the flywheel PIDF gains, the RMS speed error over the graph's window, and **Suggest kV and kA**, which fits the feedforward from the speed and applied volts the graph shows and says how far each gain is from the one in use (it needs the `appliedVolts` role). **Mechanism** is **Automatic** (your shooter group) or any other mechanism. Its gains are the live gains your code sends with `Kinetic.pidf` until you pick others; **Back to automatic** returns to them. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+- **Flywheel tuner**: target vs. measured speed, the at-speed band, the dip when a ball is fed, the flywheel PIDF gains, the RMS speed error over the graph's window, and **Suggest kV and kA**, which fits the feedforward from the speed and applied volts the graph shows and says how far each gain is from the one in use (it needs the `appliedVolts` role). **Mechanism** is **Automatic** (your shooter group) or any other mechanism. Its gains are the live gains your code sends with `Kinetic.pidf` until you pick others; **Back to automatic** returns to them. See [How cards find your data](robot-api.md#how-cards-find-your-data).
 
 ## Step response numbers
 

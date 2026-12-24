@@ -61,14 +61,14 @@ On a Mac, Kinetic also looks in Homebrew's folders (`/opt/homebrew` on Apple Sil
 
 | Feature | How it works |
 |---|---|
-| Telemetry, live, and graphable | Every `telemetry.addData("Caption", value)` of every OpMode becomes a topic `Telemetry/Caption` that any widget can show or graph. The Driver Station still gets the same telemetry. |
+| Telemetry, live, and graphable | Every `telemetry.addData("Caption", value)` of every OpMode becomes a topic `Telemetry/Caption` that any card can show or graph. The Driver Station still gets the same telemetry. |
 | OpMode list and control | Kinetic lists your OpModes and can INIT, START, and STOP them. |
 | Devices and battery | The robot configuration's devices, battery voltage, and (when you turn it on) live motor and servo readings. |
 | Laptop gamepad | A controller plugged into the laptop, or the on-screen one, can act as gamepad 1 or 2. |
 | Limelight (if you have one) | When the active configuration has a Limelight 3A, its camera stream and web UI are forwarded to the laptop. Robots without one get no camera and no extra ports. |
 | Code on the robot | The commit, branch, build time, and source code of what is deployed (needs `kinetic.gradle`). |
 
-Telemetry captions are the easiest way to feed widgets: `telemetry.addData("Arm angle", angle)` is the topic `Telemetry/Arm angle`, and a number keeps its type, so it can be graphed.
+Telemetry captions are the easiest way to feed cards: `telemetry.addData("Arm angle", angle)` is the topic `Telemetry/Arm angle`, and a number keeps its type, so it can be graphed.
 
 ## Recommended: make your constants tunable
 
@@ -106,7 +106,7 @@ String route = Kinetic.chooser("Auto/Route", new String[]{"Left", "Right"}, "Lef
 if (Kinetic.button("Arm/Zero")) { /* ... */ }                  // a button on the laptop
 ```
 
-Every call is cheap, thread-safe, and never throws into your code. Name topics after your own mechanisms. The structured calls (`mechanism`, `vision`, `odometry`, `drive`, `status`, and `battery`) send a role with each topic, and widgets find their data by those roles, so the default tabs work with your own names. Older names such as `Shooter/VelocityTps` or `Limelight/tx` still work, and any widget can be pointed at other names in its settings. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+Every call is cheap, thread-safe, and never throws into your code. Name topics after your own mechanisms. The structured calls (`mechanism`, `vision`, `odometry`, `drive`, `status`, and `battery`) send a role with each topic, and cards find their data by those roles, so the default tabs work with your own names. Older names such as `Shooter/VelocityTps` or `Limelight/tx` still work, and any card can be pointed at other names in its settings. See [How cards find your data](robot-api.md#how-cards-find-your-data).
 
 ### Which field frame?
 

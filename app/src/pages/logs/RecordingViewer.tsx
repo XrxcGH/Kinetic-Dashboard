@@ -189,7 +189,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
           <Icon name="download" /> Export CSV
         </button>
         <WpilogExport rec={rec} />
-        <button className="btn primary rec-replay-btn" onClick={onReplay} title="Play this recording back through every page and widget">
+        <button className="btn primary rec-replay-btn" onClick={onReplay} title="Play this recording back through every page and card">
           <Icon name="play" size={14} /> Replay
         </button>
       </div>

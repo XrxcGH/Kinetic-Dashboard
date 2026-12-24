@@ -128,9 +128,9 @@ test('status bar and Settings: no team number is assumed anywhere', () => {
 
 test('Settings > Network: the Team card comes first, with its scroll id', () => {
   const src = read('../src/pages/settings/NetworkTab.tsx');
-  const order = ['<TeamCard />', '<ConnectionCard />', '<RatesCard />'].map((s) => src.indexOf(s));
+  const order = ['<TeamCard />', '<ConnectionCard />', '<CompetitionCard />'].map((s) => src.indexOf(s));
   assert.ok(order.every((i) => i >= 0), 'all three cards are rendered');
-  assert.deepEqual([...order].sort((a, b) => a - b), order, 'Team, then Robot connection, then Update rates');
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'Team, then Robot connection, then Competition mode');
   assert.match(src, /<Card id="team" title="Team" sub="Shown in the status bar and on exported images\."/);
   // keyboard order inside the card: Team number, Team name, Clear
   const card = src.slice(src.indexOf('function TeamCard'), src.indexOf('function TeamField'));

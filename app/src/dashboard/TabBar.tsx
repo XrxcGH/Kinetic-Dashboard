@@ -166,7 +166,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
     if (t.widgets.length) {
       const ok = await askConfirm({
         title: `Delete the tab "${t.name}"?`,
-        message: shortcutLabel(`It has ${plural(t.widgets.length, 'widget')}. Ctrl+Z brings it back.`),
+        message: shortcutLabel(`It has ${plural(t.widgets.length, 'card')}. Ctrl+Z brings it back.`),
         okLabel: 'Delete tab',
         danger: true,
       });

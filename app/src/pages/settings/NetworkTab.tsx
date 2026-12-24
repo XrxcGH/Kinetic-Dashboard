@@ -1,8 +1,7 @@
 // Settings > Network: the team (number and name), the robot address and port, Connect over (Wi-Fi or a USB cable,
 // ConnectOver.tsx) and the laptop adapter on the robot network, auto-reconnect, the robot's own server
 // port settings (ServerPortCard.tsx, while connected), competition mode (CompetitionCard.tsx), robot health (hub
-// readings, the motor current warning, and the Device Tester's starting current limit), and the widget and graph update
-// periods.
+// readings, the motor current warning, and the Device Tester's starting current limit).
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from 'react';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT } from '@shared/protocol';
 import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/reach';
@@ -11,9 +10,8 @@ import { addressProblem, parseAddress } from '../../robot/portProbe';
 import { ROBOT_HOSTS } from '../../robot/selectors';
 import { DIAG_SETTING_DEFAULTS, MOTOR_WARN_AMPS_RANGE, setDiagSetting, TESTER_LIMIT_AMPS_RANGE, useAppSetting, useDiagSettings, useTeamIdentity } from '../../lib/appSettings';
 import { normalizeTeamName, normalizeTeamNumber, TEAM_NAME_MAX_LENGTH, TEAM_NUMBER_MAX_DIGITS } from '../../lib/teamIdentity';
-import { DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS, DEFAULT_UPDATE_PERIOD_KEY, DEFAULT_UPDATE_PERIOD_MS } from '../../dashboard/widgetEnv';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
-import { Card, IC, Icon, num, Row, Toggle } from './blocks';
+import { Card, IC, Icon, Row, Toggle } from './blocks';
 import { CompetitionCard } from './CompetitionCard';
 import { ConnectOverRows } from './ConnectOver';
 import { usbLinkTip } from '../../robot/link';
@@ -33,7 +31,6 @@ export function NetworkTab() {
       <ServerPortCard />
       <CompetitionCard />
       <RobotHealthCard />
-      <RatesCard />
     </div>
   );
 }
@@ -324,10 +321,10 @@ function ConnectionCard() {
 
       <div className="toolbar settings-actions">
         <button className={`btn ${status === 'connected' && !dirty ? '' : 'primary'}`} onClick={connect} disabled={source === 'replay'}>
-          <Icon d={IC.plug} size={15} /> {status === 'connected' && dirty ? 'Connect to this address' : 'Connect'}
+          <Icon d={IC.plug} size={15} /> {status !== 'connected' ? 'Connect' : dirty ? 'Connect to this address' : 'Reconnect'}
         </button>
         <button className="btn" onClick={() => useRobot.getState().disconnect()} disabled={status === 'disconnected'}>
-          Disconnect
+          {isConnecting(status) ? 'Stop trying' : 'Disconnect'}
         </button>
         {source === 'replay' && <span className="hint">Stop the replay to connect to a robot.</span>}
       </div>
@@ -346,23 +343,23 @@ function RobotHealthCard() {
     diag.motorWarnAmps === DIAG_SETTING_DEFAULTS.motorWarnAmps &&
     diag.testerLimitAmps === DIAG_SETTING_DEFAULTS.testerLimitAmps;
   return (
-    <Card id="robothealth" title="Robot health" sub="The Hubs card and the Device Tester card on the Hardware page, and the Hub health widget." icon={IC.power} wide>
+    <Card id="robothealth" title="Robot health" sub="The Hubs card and the Device Tester card on the Hardware page, and the Hub health card." icon={IC.pulse} wide>
       <div className="settings-rows">
         <Row
           label="Read hub health automatically"
-          hint="While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second. Each reading costs a few hub commands during your OpMode."
+          hint="While a Hubs card or Hub health card is on screen, read each hub's voltage, current, and temperature once a second. Each reading costs a few hub commands during your OpMode."
         >
           <Toggle name="Read hub health automatically" checked={diag.autoHubSampling} onChange={(v) => void setDiagSetting('autoHubSampling', v)} />
         </Row>
         <Row
-          label="Warn above (A)"
+          label="Motor current warning"
           hint={`A motor above this current on two readings in a row is flagged as over-current. ${MOTOR_WARN_AMPS_RANGE.min} to ${MOTOR_WARN_AMPS_RANGE.max} A; REV rates a motor port for 10 A continuous.`}
           htmlFor="set-motor-warn"
         >
           <AmpsField id="set-motor-warn" value={diag.motorWarnAmps} range={MOTOR_WARN_AMPS_RANGE} onCommit={(v) => void setDiagSetting('motorWarnAmps', v)} />
         </Row>
         <Row
-          label="Device Tester current limit (A)"
+          label="Device Tester current limit"
           hint={`The Device Tester stops a motor that stays above this current for 0.3 s. Each tester session starts here. ${TESTER_LIMIT_AMPS_RANGE.min} to ${TESTER_LIMIT_AMPS_RANGE.max} A; below 2 A only for checking the guard on a free-spinning motor.`}
           htmlFor="set-tester-limit"
         >
@@ -371,7 +368,7 @@ function RobotHealthCard() {
       </div>
       <div className="toolbar settings-actions">
         <button
-          className="btn ghost"
+          className="btn"
           disabled={isDefault}
           title={`Read hub health on, warn above ${DIAG_SETTING_DEFAULTS.motorWarnAmps} A, and a tester limit of ${DIAG_SETTING_DEFAULTS.testerLimitAmps} A`}
           onClick={() => {
@@ -380,7 +377,7 @@ function RobotHealthCard() {
             void setDiagSetting('testerLimitAmps', DIAG_SETTING_DEFAULTS.testerLimitAmps);
           }}
         >
-          Reset to the defaults
+          Reset to defaults
         </button>
       </div>
     </Card>
@@ -421,88 +418,5 @@ function AmpsField({ id, value, range, onCommit }: { id: string; value: number; 
         A
       </span>
     </span>
-  );
-}
-
-function PeriodField({ id, value, onChange, presets, min = 10, max = 2000 }: { id: string; value: number; onChange(v: number): void; presets: number[]; min?: number; max?: number }) {
-  const [text, setText] = useState(String(value));
-  useEffect(() => setText(String(value)), [value]);
-  const commit = () => {
-    const n = Math.round(parseDecimal(text));
-    if (!Number.isFinite(n)) {
-      if (text.trim()) refuseNumber(numberProblem(text));
-      setText(String(value));
-      return;
-    }
-    const v = Math.max(min, Math.min(max, n));
-    setText(String(v));
-    if (v !== value) onChange(v);
-  };
-  const hz = 1000 / value;
-  return (
-    <div className="settings-period">
-      <div className="settings-period-top">
-        <span className="settings-unit-wrap">
-          <NumberBox
-            id={id}
-            className="input mono settings-period-input"
-            min={min}
-            max={max}
-            text={text}
-            onText={setText}
-            onBlur={commit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-              else if (e.key === 'Escape') setText(String(value));
-            }}
-            aria-describedby={`${id}-hz`}
-          />
-          <span className="settings-unit" aria-hidden="true">
-            ms
-          </span>
-        </span>
-        <span className="settings-period-hz mono" id={`${id}-hz`}>
-          ≈ {hz >= 10 ? hz.toFixed(0) : hz.toFixed(1)} per second
-        </span>
-      </div>
-      <div className="seg settings-seg" role="group" aria-label="Common values in milliseconds">
-        {presets.map((x) => (
-          <button key={x} className={value === x ? 'active' : ''} aria-pressed={value === x} onClick={() => onChange(x)}>
-            {x}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function RatesCard() {
-  const [widgetRaw, setWidget] = useAppSetting<number>(DEFAULT_UPDATE_PERIOD_KEY, DEFAULT_UPDATE_PERIOD_MS);
-  const [graphRaw, setGraph] = useAppSetting<number>(DEFAULT_GRAPH_PERIOD_KEY, DEFAULT_GRAPH_PERIOD_MS);
-  const widget = num(widgetRaw, 50);
-  const graph = num(graphRaw, 33);
-  return (
-    <Card id="rates" title="Update rates" sub="How often widgets redraw. Shorter periods look smoother and use more of the laptop's CPU." icon={IC.clock} wide>
-      <div className="settings-rows">
-        <Row label="Default widget period" hint="Used by every widget that does not set its own update period." htmlFor="set-period" stack>
-          <PeriodField id="set-period" value={widget} onChange={setWidget} presets={[20, 33, 50, 100, 200, 500]} />
-        </Row>
-        <Row label="Default graph period" hint="Used by every graph that does not set its own update period." htmlFor="set-graph-period" stack>
-          <PeriodField id="set-graph-period" value={graph} onChange={setGraph} presets={[16, 33, 50, 100, 200]} />
-        </Row>
-      </div>
-      <div className="toolbar settings-actions">
-        <button
-          className="btn ghost"
-          disabled={widget === 50 && graph === 33}
-          onClick={() => {
-            setWidget(50);
-            setGraph(33);
-          }}
-        >
-          Reset to 50 ms and 33 ms
-        </button>
-      </div>
-    </Card>
   );
 }

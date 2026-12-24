@@ -142,7 +142,7 @@ export function typedToRestore(typed: { from: number | null; to: number | null }
   return formatNumber(typed.to, decimals) === formatNumber(now, decimals) ? typed.from : undefined;
 }
 
-/** Unit widths in a number box (px: the 11.5 px UI font plus the unit's 6 px right padding). */
+/** Unit widths in a number box (px: the 11 px UI font plus the unit's 6 px right padding). */
 const UNIT_PX: Record<string, number> = {
   in: 16, '°': 12, 'in/s': 26, 'in/s²': 31, '°/s': 22, '°/s²': 27, s: 12, lb: 16, 'lb·in²': 34, RPM: 32, '%': 18, ':1': 14,
 };

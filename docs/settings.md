@@ -4,8 +4,8 @@ Open **Settings** with the **Settings** button in Kinetic's title bar (the top r
 
 | Tab | What is in it |
 |---|---|
-| **Network** | Your team number and name, where the robot is and how to reach it (Wi-Fi or a USB cable), competition mode, and how often widgets redraw. |
-| **Appearance** | The mode (dark or light), UI scale, the window and its title bar, the theme colors, corner radius, and the dashboard grid. |
+| **Network** | Your team number and name, where the robot is and how to reach it (Wi-Fi or a USB cable), competition mode, and robot health. |
+| **Appearance** | The mode (dark or light), UI scale, the window and its title bar, the theme colors, corner radius, the dashboard grid, and how often cards redraw. |
 | **Layouts** | Named dashboard layouts, layouts on the robot, and automatic tabs. |
 | **Project** | Your robot code folder, the field and robot defaults, and the season rules. |
 | **Developer** | Advanced options for troubleshooting. |
@@ -44,7 +44,7 @@ Kinetic reaches the robot in one of two ways. Over **Wi-Fi**, the laptop joins t
 | **Wi-Fi** | The robot address, as typed, over whatever network the laptop is on. |
 | **USB cable** | The device picked under **USB devices**, or the only one plugged in. Use this for a phone Robot Controller (Automatic picks only a Control Hub). |
 
-Over USB, Kinetic uses adb (from the Android SDK platform-tools, the same adb that **Code & Deploy** uses to install your code). It runs `adb forward` for each robot port it opens: the Kinetic server (5810, and 5812 for the fallback), the Robot Controller console (8080, which also serves FTC Dashboard), the Limelight pages and stream that the robot forwards (5801 and 5800), Panels (8001), and Pedro Pathing's tuner (10158 and 12649). Each one goes to a free port on this laptop (`127.0.0.1`). Everything in Kinetic that reaches the robot uses these forwards: the connection, the **Robot Web Apps** page, the Limelight card on **Vision**, camera widgets, the robot logs and autos that Kinetic reads, downloading the robot's code (**Code & Deploy**) or log files (**Logs**) to a folder, the **Open Robot Controller console** button on **Hardware**, and Road Runner's tuning import and the Pedro Pathing AutoTune bridge on **Drive Tuning**. A camera on another port gets its forward when the camera widget first asks for it. On **Drive Tuning**, the forwards are used when the address box there holds the robot address; any other address is reached as typed.
+Over USB, Kinetic uses adb (from the Android SDK platform-tools, the same adb that **Code & Deploy** uses to install your code). It runs `adb forward` for each robot port it opens: the Kinetic server (5810, and 5812 for the fallback), the Robot Controller console (8080, which also serves FTC Dashboard), the Limelight pages and stream that the robot forwards (5801 and 5800), Panels (8001), and Pedro Pathing's tuner (10158 and 12649). Each one goes to a free port on this laptop (`127.0.0.1`). Everything in Kinetic that reaches the robot uses these forwards: the connection, the **Robot Web Apps** page, the Limelight card on **Vision**, camera cards, the robot logs and autos that Kinetic reads, downloading the robot's code (**Code & Deploy**) or log files (**Logs**) to a folder, the **Open Robot Controller console** button on **Hardware**, and Road Runner's tuning import and the Pedro Pathing AutoTune bridge on **Drive Tuning**. A camera on another port gets its forward when the camera card first asks for it. On **Drive Tuning**, the forwards are used when the address box there holds the robot address; any other address is reached as typed.
 
 - **Set up**: plug the Control Hub's USB-C port into the laptop with a data cable (a charge-only cable shows nothing). A phone Robot Controller needs USB debugging turned on in its developer options, and asks once to allow this laptop.
 - **What changes on the robot**: nothing. Kinetic sends only host-side adb commands (`devices`, `forward`, `forward --list`, and `forward --remove`). It removes its own forwards when you switch to **Wi-Fi**, turn on competition mode, or quit Kinetic, and leaves other programs' forwards alone. If Kinetic stopped without quitting, it reuses or removes its old forwards the next time it connects over USB.
@@ -73,32 +73,23 @@ One Wi-Fi adapter joins one network at a time, so the laptop's built-in Wi-Fi ca
 | **Fallback port** | The port the robot tries when the first one is in use (5812 by default). |
 | **When NextFTC is in the robot code** | **Move Kinetic to the fallback port** (the default) lets NextFTC's server keep 5810. **Keep Kinetic on this port** keeps Kinetic on the first port, and NextFTC's server will not start. |
 
-**Save on robot** stores these settings on the robot (in `server.json`; see [Server port](protocol.md#server-port)). They take effect when you restart the Robot Controller app. Ports must be from 1024 to 65535 and differ, and cannot be the Limelight's (5800 to 5809), FTC Dashboard's (8000), Panels' (8001 and 8002), or the Robot Controller's web server (8080); the card says what to fix. The form is locked while an OpMode runs. **Use 5810 and 5812** fills in the defaults. Most teams never need to change these.
+**Save on robot** stores these settings on the robot (in `server.json`; see [Server port](protocol.md#server-port)). They take effect when you restart the Robot Controller app. Ports must be from 1024 to 65535 and differ, and cannot be the Limelight's (5800 to 5809), FTC Dashboard's (8000), Panels' (8001 and 8002), or the Robot Controller's web server (8080); the card says what to fix. The form is locked while an OpMode runs. **Reset to defaults** fills in 5810 and 5812. Most teams never need to change these.
 
 **Competition mode** is for events: the FTC rules allow only the Driver Station on the robot's network during matches (see [Match rules](controllers.md#match-rules)).
 
 | Setting | What it does |
 |---|---|
-| **Competition mode** | While it is on, Kinetic does not connect to the robot or open its web pages, a banner under the connection bar says so (with **Turn off**), and the connection bar reads **Off: competition mode**. Replays of recordings still work. You can also turn it on with **Robot > Competition mode** or on the **Controllers** page; turn it off here or on the banner. Turning it on while connected asks first, then tells the robot to turn its Kinetic server off; only the Driver Station OpMode **Kinetic Competition Mode** turns that back on. See [At competitions](getting-started.md#at-competitions). |
+| **Turn on competition mode** | While it is on, Kinetic does not connect to the robot or open its web pages, a banner under the connection bar says so (with **Turn off**), and the connection bar reads **Off: competition mode**. Replays of recordings still work. You can also turn it on with **Robot > Competition mode** or on the **Controllers** page; turn it off here or on the banner. Turning it on while connected asks first, then tells the robot to turn its Kinetic server off; only the Driver Station OpMode **Kinetic Competition Mode** turns that back on. See [At competitions](getting-started.md#at-competitions). |
 
-**Robot health** sets the Hubs card and the Device Tester on the **Hardware** page, and the **Hub health** widget (see [Robot health](hardware.md#robot-health)).
-
-| Setting | What it does |
-|---|---|
-| **Read hub health automatically** | While a Hubs card or Hub health widget is on screen, read each hub's voltage, current, and temperature once a second (on by default). Each reading costs a few hub commands during your OpMode. Each card's **Live hub readings** switch starts from this setting and can turn the hub readings on or off until you close Kinetic. With them off, the hubs show readings only while **Live readings** (top right of the **Hardware** page) is on. |
-| **Warn above (A)** | A motor above this current on two readings in a row is flagged as over-current (8 A by default, 1 to 15 A). REV rates a motor port for 10 A continuous. |
-| **Device Tester current limit (A)** | The Device Tester stops a motor that stays above this current for 0.3 s (8 A by default, 0.1 to 15 A), and sets each motor's current alert on its hub to it while the tester runs. The **Current limit** field on the tester starts here; a value typed there lasts until you leave the **Hardware** page. Below 2 A is only for checking the guard on a free-spinning motor. See [Current limit and faults](hardware.md#current-limit-and-faults). |
-
-**Reset to the defaults** turns reading on and sets **Warn above** and the tester's current limit back to 8 A.
-
-**Update rates** (the last card) set how often widgets redraw.
+**Robot health** sets the Hubs card and the Device Tester on the **Hardware** page, and the **Hub health** card (see [Robot health](hardware.md#robot-health)).
 
 | Setting | What it does |
 |---|---|
-| **Default widget period** | How often widgets redraw when they do not set their own update period (50 ms by default). |
-| **Default graph period** | How often graphs redraw (33 ms by default). |
+| **Read hub health automatically** | While a Hubs card or Hub health card is on screen, read each hub's voltage, current, and temperature once a second (on by default). Each reading costs a few hub commands during your OpMode. Each card's **Live hub readings** switch starts from this setting and can turn the hub readings on or off until you close Kinetic. With them off, the hubs show readings only while **Live readings** (top right of the **Hardware** page) is on. |
+| **Motor current warning** | A motor above this current on two readings in a row is flagged as over-current (8 A by default, 1 to 15 A). REV rates a motor port for 10 A continuous. |
+| **Device Tester current limit** | The Device Tester stops a motor that stays above this current for 0.3 s (8 A by default, 0.1 to 15 A), and sets each motor's current alert on its hub to it while the tester runs. The **Current limit** field on the tester starts here; a value typed there lasts until you leave the **Hardware** page. Below 2 A is only for checking the guard on a free-spinning motor. See [Current limit and faults](hardware.md#current-limit-and-faults). |
 
-Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms and 33 ms** brings back the defaults.
+**Reset to defaults** turns reading on and sets **Motor current warning** and the tester's current limit back to 8 A.
 
 ## Appearance
 
@@ -108,12 +99,23 @@ Shorter periods look smoother and use more of the laptop's CPU. **Reset to 50 ms
 | **UI scale** | Makes everything bigger or smaller, the Dashboard's cards too, for reading the screen from a step away. The Dashboard scrolls when its cards no longer fit. (Also **View > UI scale**, or Ctrl+= / Ctrl+- / Ctrl+0.) |
 | **Shooter & Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera, vision topics, a shot table, or a flywheel. **Always** and **Never** override that. See [Shooter & Vision](shooter-vision.md#when-the-page-appears). |
 | **Vision page in the menu** | **Automatic** (the default) lists the page when the robot, or the last robot this laptop connected to, has a camera or vision topics, and until a robot has connected. **Always** and **Never** override that. |
-| **Corner radius** | How round the cards, panels, and widgets are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
-| **Show grid** | **Automatic** (the default), **On**, or **Off** for the faint grid lines behind the widgets. **Automatic** shows them while you build a new layout, until you first lock it. |
-| **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place widgets more precisely; saved layouts keep their cell positions. |
+| **Corner radius** | How round the cards and panels are: 0 px (square) to 20 px (round). The default is 12 px. A preview shows the result. |
+| **Show grid** | **Automatic** (the default), **On**, or **Off** for the faint grid lines behind the cards. **Automatic** shows them while you build a new layout, until you first lock it. |
+| **Grid size** | The size of one grid cell: 48, 56, 64 (the default), 80, 96, or 128 px. Smaller cells place cards more precisely; saved layouts keep their cell positions. |
 | **Fit to window** | On (the default): every layout, text included, is scaled to the dashboard (at most 1.35 times), but never so small that text is hard to read. In a small window, the cards past the right edge show below the others, and the page scrolls down; the default tabs keep the match time and the battery in view. Off: cards keep their size and place, and the grid scrolls. See [Fit to window](dashboard.md#fit-to-window). |
-| **Lock layout** | Widgets stay where they are, and the editing controls hide; values and robot buttons still work. Same as **L** on the Dashboard. See [Locked layout](dashboard.md#locked-layout). |
-| **Always show a Send button on text inputs** | On (the default): every text input widget shows **Send**. Off: **Send** appears only while a text input has text that is not sent yet. **Enter** always sends. |
+| **Lock layout** | Cards stay where they are, and the editing controls hide; values and robot buttons still work. Same as **L** on the Dashboard. See [Locked layout](dashboard.md#locked-layout). |
+| **Always show a Send button on text inputs** | On (the default): every text input card shows **Send**. Off: **Send** appears only while a text input has text that is not sent yet. **Enter** always sends. |
+
+### Update rates
+
+**Update rates** set how often cards redraw.
+
+| Setting | What it does |
+|---|---|
+| **Default card period** | How often cards redraw when they do not set their own update period (50 ms by default). |
+| **Default graph period** | How often graphs redraw (33 ms by default). |
+
+Shorter periods look smoother and use more of the laptop's CPU. **Reset to defaults** brings back 50 ms and 33 ms.
 
 Animations follow the system's reduce motion setting; turn that on to switch them off.
 
@@ -151,7 +153,7 @@ Text stays readable on any choice, in both modes. When Kinetic has to make a tit
 
 The green, red, and yellow of go, stop, and warnings never change with the theme, and neither do the graph, path, and pose colors. When an accent looks like one of the status colors (for example **Moss** and go), a note says so; status buttons and chips keep their icons and labels, so they stay clear.
 
-**Revert to default** goes back to Iris; **Undo** on the notice brings your theme back. Your custom colors are kept when you pick a preset, so **Custom** returns to them. Exported images use the theme too.
+**Reset to defaults** goes back to Iris; **Undo** on the notice brings your theme back. Your custom colors are kept when you pick a preset, so **Custom** returns to them. Exported images use the theme too.
 
 ### Window
 
@@ -175,9 +177,9 @@ The **Window** card sets Kinetic's title bar and where its window opens. These s
 | **Add from a file…** | Adds a layout JSON file from this laptop to the list, and offers to use it. Kinetic asks before it replaces a layout that has that name. |
 | **Download from robot…** | Loads the layout stored on the robot: overwrite matching tabs, merge, or full reload. |
 | **Upload to robot** | Stores this layout on the robot, so other laptops can download it. |
-| **Pick the widget for me** | When you drop a topic on the dashboard, use the best-fitting widget without asking. |
+| **Pick the card for me** | When you drop a topic on the dashboard, use the best-fitting card without asking. |
 
-**Auto tabs** turns automatic tab switching on or off (the same as the **Auto tabs** switch on the Dashboard). See [Dashboard and widgets](dashboard.md#automatic-tab-switching).
+**Auto tabs** turns automatic tab switching on or off (the same as the **Auto tabs** switch on the Dashboard). See [Dashboard and cards](dashboard.md#automatic-tab-switching).
 
 ## Project
 
@@ -185,7 +187,7 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 
 **Sim command** and **Sim log folder** (in the project folder's card, kept per project folder) are what **Run sim** on the [3D Field](field-3d.md#run-sim) page runs, such as `gradlew :TeamCode:sim`, and the folder inside the project where its `.wpilog` files go, such as `build/sim-runs`. Kinetic asks before it runs a command the first time and after any change. Both need a project folder.
 
-**Field and robot** sets the defaults of every Field widget and the Autos & Field page. A Field widget can still override them in its own settings.
+**Field and robot** sets the defaults of every Field card and the Autos & Field page. A Field card can still override them in its own settings.
 
 | Setting | What it does |
 |---|---|
@@ -193,7 +195,7 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 | **Field frame** | How to read poses when the robot code names no frame: **Automatic** (Pedro), **Pedro**, or **FTC field frame** (Road Runner, SparkFun OTOS, SDK AprilTag poses). Code that calls `Kinetic.setFieldFrame` always wins. See [Field frames](robot-api.md#field-frames). |
 | **Robot size** | **Automatic** uses the size the robot code publishes (`Kinetic.setRobotSize`, or a route's robot size), else the Auto Builder project's robot (with bumpers), else 18 × 18 in. **Custom** sets a width and length in inches for robots whose code does not publish one and that have no Auto Builder project. |
 
-**Reset field and robot defaults** brings back all three.
+**Reset to defaults** brings back all three.
 
 ### Season rules
 

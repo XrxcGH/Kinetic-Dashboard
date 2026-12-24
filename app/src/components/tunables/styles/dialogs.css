@@ -10,11 +10,11 @@
 .tn-snap-intro {
   margin: 0;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--t-text);
   line-height: 1.5;
 }
 .tn-snap-count {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   color: var(--muted);
 }
 .tn-snap-text {
@@ -26,7 +26,7 @@
   border-radius: var(--radius-sm, 8px);
   background: var(--bg-2);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.55;
   white-space: pre;
   tab-size: 4;
@@ -49,7 +49,7 @@
 .tn-diff-intro {
   margin: 0;
   color: var(--text-2);
-  font-size: 13.5px;
+  font-size: var(--t-text);
   line-height: 1.5;
 }
 .tn-diff-meta {
@@ -70,7 +70,7 @@
   gap: 2px;
 }
 .tn-diff-path {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   color: var(--text);
 }
 .tn-diff-summary {
@@ -117,7 +117,7 @@
 }
 .tn-diff-name {
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: var(--t-text);
 }
 .tn-diff-class {
   color: var(--muted);
@@ -148,7 +148,7 @@
   background: var(--bg-2);
   overflow: hidden;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.55;
 }
 .tn-diff-line {

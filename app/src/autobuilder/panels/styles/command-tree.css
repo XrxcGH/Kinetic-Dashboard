@@ -143,7 +143,7 @@ button.ab-cmd-chev:hover {
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -158,7 +158,7 @@ button.ab-cmd-chev:hover {
 }
 .ab-cmd-count {
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--t-small);
   white-space: nowrap;
 }
 .ab-cmd-spacer {
@@ -168,7 +168,7 @@ button.ab-cmd-chev:hover {
 .ab-cmd-time {
   flex: none;
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: var(--t-small);
   white-space: nowrap;
 }
 .ab-cmd-issue {
@@ -199,7 +199,7 @@ button.ab-cmd-chev:hover {
 .ab-cmd-hint {
   margin: 2px 0 0 40px;
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--t-small);
   line-height: 1.4;
 }
 .ab-cmd-msgs {
@@ -234,7 +234,7 @@ button.ab-cmd-chev:hover {
 }
 .ab-keys {
   margin: 0;
-  font-size: 11.5px;
+  font-size: var(--t-small);
 }
 .ab-keys .kbd {
   min-width: 18px;

@@ -379,7 +379,7 @@ function HubGrid({ rows, status, opRunning, verdict, old, missing }: HubGridProp
 const MOTOR_CURRENT_MAX_HZ = 5;
 
 /**
- * One bar per motor, grouped by hub and sorted by port, on a 0 to 10 A scale with a marker at the "Warn above" setting.
+ * One bar per motor, grouped by hub and sorted by port, on a 0 to 10 A scale with a marker at the "Motor current warning" setting.
  * A motor above the setting on two readings in a row gets an "Over-current" chip (the latched fault).  Shown while
  * the Hardware page's Live readings run at 5 Hz or slower; otherwise a hint says so, with a button that turns them on
  * at 5 Hz in place and their cost beside it.  With `page` (the Hardware page itself) the hint also points to the

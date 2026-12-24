@@ -40,11 +40,13 @@ export interface SlotStateProps {
   slot?: string;
   /** Always the one-row form (for a status line under other content). */
   compact?: boolean;
+  /** What the offline text says the card shows, when it is not the bind itself (a graph of a mechanism). */
+  see?: string;
   /** Extra class on the state's root. */
   className?: string;
 }
 
-export function SlotState({ bind, compact, className }: SlotStateProps) {
+export function SlotState({ bind, compact, see, className }: SlotStateProps) {
   const kind = useSlotStateKind();
   const openSettings = useOpenSettings();
   const [helpOpen, setHelpOpen] = useState(false);
@@ -52,7 +54,7 @@ export function SlotState({ bind, compact, className }: SlotStateProps) {
 
   const showHow = { label: 'Show me how', icon: 'help' as const, onClick: () => setHelpOpen(true) };
   let props: WidgetStateProps;
-  if (kind === 'offline') props = { kind: 'offline', hint: `Connect to the robot to see ${entry.label}.`, action: null };
+  if (kind === 'offline') props = { kind: 'offline', hint: `Connect to the robot to see ${see ?? entry.label}.`, action: null };
   else if (kind === 'looking') props = { kind: 'waiting', title: 'No value yet', hint: `Connected. Looking for ${entry.label}.`, action: null };
   else if (kind === 'notSent')
     props = {

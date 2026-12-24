@@ -11,7 +11,7 @@ export type SidePanelTab = 'topics' | 'widgets';
 
 const TABS: { id: SidePanelTab; label: string; icon: DashIconName; key: string }[] = [
   { id: 'topics', label: 'Topics', icon: 'topics', key: 'T' },
-  { id: 'widgets', label: 'Widgets', icon: 'widgets', key: 'A' },
+  { id: 'widgets', label: 'Cards', icon: 'widgets', key: 'A' },
 ];
 
 export interface SidePanelProps {
@@ -88,7 +88,7 @@ export function SidePanel({ tab, onTab, width, onWidth, closing, onClose, onAddW
       ref={ref}
       className={`side-panel${closing ? ' closing' : ''}${resizing ? ' resizing' : ''}`}
       style={{ width }}
-      aria-label="Topics and widgets"
+      aria-label="Topics and cards"
     >
       <div
         className="sd-resize"

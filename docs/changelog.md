@@ -14,6 +14,14 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **3D Field** says "Actual" everywhere for the true position of the robot.
 - **Autos & Field**: the card for choosing an auto is now called **Auto choices**.
 - **Controller sheets** print the right trigger names for each controller: LT and RT, L2 and R2, or ZL and ZR.
+- **Dashboard**: its boxes are called cards everywhere. Some were called widgets.
+- **Text sizes** are even across the app, and all drop-down fields have the same arrow.
+- **Menus** use the height of the window and show when there are more items below.
+- **Settings**: every reset button says **Reset to defaults**, and the update rates are under **Appearance**.
+- **Connection bar**: while Kinetic looks for a robot, the button says **Stop trying**.
+- **Cards**: Battery and similar cards say what time their small graph covers, and Match time says **Stopped** when it does not run.
+- **Help**: the list of guides fits the window, and tables line up.
+- **Icons** for Settings and OpMode Control are easier to tell apart, and a locked alliance button has a padlock.
 
 ## 1.9.25
 

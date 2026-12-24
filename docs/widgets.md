@@ -1,16 +1,16 @@
-# Widget reference
+# Card reference
 
-Click **Add widget** in Kinetic's title bar (or press **A**) on the Dashboard page to open the **Widgets** tab of the side panel, then drag a card onto the grid or click it. Or drag a topic from the **Topics** tab onto the grid: Kinetic picks the widget that fits the topic best and asks when several fit. Drop more topics on a graph to add lines. Open a widget's settings with the gear (⚙) in its title bar. See [Dashboard and widgets](dashboard.md) for moving, resizing, and locking.
+Click **Add card** in Kinetic's title bar (or press **A**) on the Dashboard page to open the **Cards** tab of the side panel, then drag a card onto the grid or click it. Or drag a topic from the **Topics** tab onto the grid: Kinetic picks the card that fits the topic best and asks when several fit. Drop more topics on a graph to add lines. Open a card's settings with the gear (⚙) in its title bar. See [Dashboard and cards](dashboard.md) for moving, resizing, and locking.
 
-A widget that has nothing to show says why, with an icon and a short line (and a hint and a button when the card is large enough). See [Empty and waiting widgets](#empty-and-waiting-widgets).
+A card that has nothing to show says why, with an icon and a short line (and a hint and a button when the card is large enough). See [Empty and waiting cards](#empty-and-waiting-cards).
 
-Many widgets find their data by themselves, by what the data means (its role), so they work on any robot without picking topics. A topic you pick in the settings always wins. See [Found automatically](#found-automatically) and [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+Many cards find their data by themselves, by what the data means (its role), so they work on any robot without picking topics. A topic you pick in the settings always wins. See [Found automatically](#found-automatically) and [How cards find your data](robot-api.md#how-cards-find-your-data).
 
-The names below are the ones in the Widgets tab, grouped by its categories. Type part of a name in the tab's search box to find a widget.
+The names below are the ones in the Cards tab, grouped by its categories. Type part of a name in the tab's search box to find a card.
 
 ## Values
 
-| Widget | Shows | Good for |
+| Card | Shows | Good for |
 |---|---|---|
 | **Text display** | Any value as text over a thin rule, with units. | States, short strings, any topic. |
 | **Large text** | One value in the biggest font that fits. | A number you read from across the shop. |
@@ -25,7 +25,7 @@ The names below are the ones in the Widgets tab, grouped by its categories. Type
 
 ## Graphs
 
-| Widget | Shows |
+| Card | Shows |
 |---|---|
 | **Graph** | Numbers over time (10 s by default). Several lines, live values in the legend, hover to read any moment, and **Freeze** to hold the plot while the robot keeps running (**Unfreeze** goes back to the live plot). It uses every sample the robot recorded, even faster than the screen updates. A value that stands still is a level line up to now, and a jump after it is a step. The line stops where the connection was lost. Legend values use decimals that fit their units, and the time axis has at most 8 labels. A line with no topic draws nothing and has no legend row, so a graph such as **Target vs. actual** shows only the lines your robot sends. |
 | **Value with sparkline** | The current value large, with the last 30 s as a small line. |
@@ -34,9 +34,9 @@ The names below are the ones in the Widgets tab, grouped by its categories. Type
 
 Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `chooser`, or `button` in the robot code) or a **tunable constant** directly.
 
-| Widget | Does |
+| Card | Does |
 |---|---|
-| **Number slider** | Drag to set a number (sends on release, or while dragging). The scale underneath shows the range, from the widget's settings, the tunable's `@KineticTunable` range, or the range the robot code declares. With no range anywhere, it says **No range for this setpoint**; **Open settings** sets one. |
+| **Number slider** | Drag to set a number (sends on release, or while dragging). The scale underneath shows the range, from the card's settings, the tunable's `@KineticTunable` range, or the range the robot code declares. With no range anywhere, it says **No range for this setpoint**; **Open settings** sets one. |
 | **Number input** | Type a number and press Enter, or step with − / + and the arrow keys. |
 | **Toggle switch** / **Toggle button** | Turn something on or off. |
 | **Text input** | Type text; Enter or **Send** applies it. **Send** shows all the time, or only while you have unsent text when **Always show a Send button on text inputs** is off (**Settings > Appearance > Dashboard**). |
@@ -49,7 +49,7 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 
 ## Robot
 
-| Widget | Shows |
+| Card | Shows |
 |---|---|
 | **Robot status** | The connection, the OpMode, the loop time, Kinetic's link to the laptop, and the robot's status line in one card, with the one next step to take. On the default tabs it also counts the data they found ("Dashboard data: 9 of 13 found") and offers **What's missing?**. |
 | **Mechanisms** | A dial for each mechanism the robot sends (`Kinetic.mechanism`): its measured value, a notch at its target, and the same status as the **Mechanism view** card, in words. The dial uses the mechanism's range or soft limits when the robot sends them; otherwise it grows to fit the values. As many dials as fit, with a pager for the rest. |
@@ -73,18 +73,18 @@ Inputs control a **robot input** (from `Kinetic.number`, `toggle`, `text`, `choo
 
 ## Field & vision
 
-| Widget | Shows |
+| Card | Shows |
 |---|---|
-| **Field** | The season field (a built-in drawing of the 2026-27 BIOBUZZ field, or plain tiles of any size; pick one in the widget's settings) with the robot, paths, the target, the start pose, a fading trail colored by speed, the planned autonomous route with a shape for each step, whether the pose is a tag fix or an odometry estimate, and anything the robot draws. Turn it to look from either alliance's side, hover for coordinates, measure between two clicks, drop labeled markers, and save the field with its route as an image (**Export PNG**, see [Export the field as a PNG](autos-field.md#export-the-field-as-a-png)). |
+| **Field** | The season field (a built-in drawing of the 2026-27 BIOBUZZ field, or plain tiles of any size; pick one in the card's settings) with the robot, paths, the target, the start pose, a fading trail colored by speed, the planned autonomous route with a shape for each step, whether the pose is a tag fix or an odometry estimate, and anything the robot draws. Turn it to look from either alliance's side, hover for coordinates, measure between two clicks, drop labeled markers, and save the field with its route as an image (**Export PNG**, see [Export the field as a PNG](autos-field.md#export-the-field-as-a-png)). |
 | **3D Field** | The [3D Field](field-3d.md) page's view in a card: the field, the same robot as the page (the box from the robot configuration, the demo robot, or your model), its ghosts and trail, the planned routes, the no-go areas, and the shot arc, live or from a recording. **Camera view** picks one of the page's views, and **Layers** (**Show in this 3D view**) shows or hides each kind of thing. It finds the robot's pose by itself, and when a true pose and an estimate both exist, it draws both (see [Actual and estimated position](#actual-and-estimated-position)). The view starts only when the card is on screen, and pauses when it scrolls away or the window is hidden. The page's **Objects** list is not drawn here. Practice and pit use only (see [Match rules](controllers.md#match-rules)). |
-| **Camera** | A camera stream with a crosshair and an aim marker from `tx` and `ty` topics. **Source**: **Robot camera** (a camera the robot code registers: a Limelight 3A, or any MJPEG camera your code adds with `Kinetic.camera`), **Robot port** (a port on the robot address, such as 5800), or **Custom URL** (any MJPEG or image URL). With **Robot camera**, the **Camera** choice **Automatic** shows the camera your **tx** topic belongs to, then your own cameras, then the Limelight. A USB webcam used with VisionPortal has no stream Kinetic can show yet (no webcam image yet): see [Cameras](robot-api.md#cameras). **Camera overlays**: over the picture, the widget draws the AprilTags the camera detects (an outline and the tag id, or a center mark and the id when the tag's size is not known) and the color blobs it finds (dashed boxes), from the camera's `det/` and `box/` values; the crosshair; and, when you turn it on, a region of interest you can size. The tags and boxes are hidden while the camera sees no target and once its data is more than a second old. Choose what to draw with **Detections**, **Detections from**, and **Tag layout** in the widget's settings. See [Vision](vision.md#apriltag-frames). **In a replay**, the widget plays the recording's camera video instead of a live stream, when the recording was made with **Record camera video** on (see [Camera video](logs-replay.md#camera-video)): it shows the frame nearest the replay position, for the camera the widget is set to, or the closest match among the recorded cameras, and says **No camera video in this recording** when there is none. **Data rate**: a robot camera on a dashboard card asks for at most 10 frames per second (the Vision page shows the full rate), the stream stops while the Kinetic window is hidden or minimized, and the status dot in the picture's bottom-right corner turns amber when the robot's streams use more than 2 Mbps in total (hover it for the rate). |
-| **Vision target (Limelight)** | Target found or not, tx with an aim bar (green when centered), ty, ta, AprilTag IDs (sent as numbers or text), tag distance (from the camera to the tag, not to the goal), and frame rate, with the latency beside it when the card is wide enough. It reads a camera group by role (`Kinetic.vision("Name")`, any name), else the topics under its prefix (`Limelight/valid`, `Limelight/tx`, and so on, or another prefix you set), and says **Found automatically: Name** when it picked the camera itself. Where the card has room it also shows a row for each camera pose the robot sends, labeled **MegaTag 2** and **MegaTag 1** (or **Pose** and **Other pose** when the names say neither), and a **Std devs** row (x and y in inches, heading in degrees). The poses are in the field frame the dashboard shows, named in a **Frame** row, with the pose as the camera sent it in each row's tooltip; the rows dim when the camera sees no target. Its settings list the cameras the robot sends under **Sources**. See [How widgets find your data](robot-api.md#how-widgets-find-your-data) and [MegaTag 1 and MegaTag 2](vision.md#megatag-1-and-megatag-2). |
+| **Camera** | A camera stream with a crosshair and an aim marker from `tx` and `ty` topics. **Source**: **Robot camera** (a camera the robot code registers: a Limelight 3A, or any MJPEG camera your code adds with `Kinetic.camera`), **Robot port** (a port on the robot address, such as 5800), or **Custom URL** (any MJPEG or image URL). With **Robot camera**, the **Camera** choice **Automatic** shows the camera your **tx** topic belongs to, then your own cameras, then the Limelight. A USB webcam used with VisionPortal has no stream Kinetic can show yet (no webcam image yet): see [Cameras](robot-api.md#cameras). **Camera overlays**: over the picture, the card draws the AprilTags the camera detects (an outline and the tag id, or a center mark and the id when the tag's size is not known) and the color blobs it finds (dashed boxes), from the camera's `det/` and `box/` values; the crosshair; and, when you turn it on, a region of interest you can size. The tags and boxes are hidden while the camera sees no target and once its data is more than a second old. Choose what to draw with **Detections**, **Detections from**, and **Tag layout** in the card's settings. See [Vision](vision.md#apriltag-frames). **In a replay**, the card plays the recording's camera video instead of a live stream, when the recording was made with **Record camera video** on (see [Camera video](logs-replay.md#camera-video)): it shows the frame nearest the replay position, for the camera the card is set to, or the closest match among the recorded cameras, and says **No camera video in this recording** when there is none. **Data rate**: a robot camera on a dashboard card asks for at most 10 frames per second (the Vision page shows the full rate), the stream stops while the Kinetic window is hidden or minimized, and the status dot in the picture's bottom-right corner turns amber when the robot's streams use more than 2 Mbps in total (hover it for the rate). |
+| **Vision target (Limelight)** | Target found or not, tx with an aim bar (green when centered), ty, ta, AprilTag IDs (sent as numbers or text), tag distance (from the camera to the tag, not to the goal), and frame rate, with the latency beside it when the card is wide enough. It reads a camera group by role (`Kinetic.vision("Name")`, any name), else the topics under its prefix (`Limelight/valid`, `Limelight/tx`, and so on, or another prefix you set), and says **Found automatically: Name** when it picked the camera itself. Where the card has room it also shows a row for each camera pose the robot sends, labeled **MegaTag 2** and **MegaTag 1** (or **Pose** and **Other pose** when the names say neither), and a **Std devs** row (x and y in inches, heading in degrees). The poses are in the field frame the dashboard shows, named in a **Frame** row, with the pose as the camera sent it in each row's tooltip; the rows dim when the camera sees no target. Its settings list the cameras the robot sends under **Sources**. See [How cards find your data](robot-api.md#how-cards-find-your-data) and [MegaTag 1 and MegaTag 2](vision.md#megatag-1-and-megatag-2). |
 
-Drag a route topic (such as `Field/Auto`) from the Topics tab onto the grid to get a Field widget that shows it.
+Drag a route topic (such as `Field/Auto`) from the Topics tab onto the grid to get a Field card that shows it.
 
 ### Actual and estimated position
 
-When the robot or a recording sends its true position as well as its own estimate, every field view shows both the same way: the Field widget, the Autos page field, the Auto Builder live view, the 3D Field page, and the 3D Field card. The **actual** pose is the solid robot. The **estimate** (the robot's own pose, for example `Field/Robot`) is see-through with a dashed outline. The vision pose stays the fading dashed ghost (**measured**). A small legend says which is which, in words, while both are drawn (in the Field widget, under **Details**), with the error: the distance in inches and the heading difference in degrees. The Field widget has the distance in the line under the field, and screen readers read the whole error out.
+When the robot or a recording sends its true position as well as its own estimate, every field view shows both the same way: the Field card, the Autos page field, the Auto Builder live view, the 3D Field page, and the 3D Field card. The **actual** pose is the solid robot. The **estimate** (the robot's own pose, for example `Field/Robot`) is see-through with a dashed outline. The vision pose stays the fading dashed ghost (**measured**). A small legend says which is which, in words, while both are drawn (in the Field card, under **Details**), with the error: the distance in inches and the heading difference in degrees. The Field card has the distance in the line under the field, and screen readers read the whole error out.
 
 The actual pose is a pose topic named `Field/Truth` (under any log folder, such as `Logs/Field/Truth`), or any pose topic whose metadata has the role `truthPose`. The Kinetic simulator sends `Field/Truth` when it runs with a simulated camera. A real robot has no true position unless your team adds one (an external tracker, for example), so on a real robot the estimate stays the solid robot, as before.
 
@@ -92,7 +92,7 @@ On the 3D Field page, **Main pose** can make another pose the main robot, and th
 
 ### Field settings
 
-Besides the topics to draw (robots, paths, and overlays), the frame, the view, the robot size, the field drawing, the trail, and the markers, the Field widget has these settings for routes, the pose source, and the Auto Builder project's no-go areas. See [Autos & Field](autos-field.md) for what each shape and color means.
+Besides the topics to draw (robots, paths, and overlays), the frame, the view, the robot size, the field drawing, the trail, and the markers, the Field card has these settings for routes, the pose source, and the Auto Builder project's no-go areas. See [Autos & Field](autos-field.md) for what each shape and color means.
 
 | Setting | Default | Does |
 |---|---|---|
@@ -109,11 +109,11 @@ Besides the topics to draw (robots, paths, and overlays), the frame, the view, t
 | **Show: Pose box** | On | The box in a field corner with how far the robot is from the reference point. While the text readout is not shown, it also has the pose source, the vision ghost, and how far the estimate is from the actual pose. Turn it off when it covers the tiles on a small card. Measure and hover lines still show there while you use them. |
 | **Show: No-go areas** | Off | Draws the no-go areas of your [Auto Builder](auto-builder.md#no-go-areas-and-collision-warnings) project, hatched and named (also the **No-go areas** tool on the field). The hint says where the project came from: the open Auto Builder project, the project folder, or the robot. A project made for a field of another size is not drawn. |
 
-The field stays usable at the smallest widget size: when there is no room, it hides labels and decorations instead of cutting them off.
+The field stays usable at the smallest card size: when there is no room, it hides labels and decorations instead of cutting them off.
 
 ## Tuning
 
-| Widget | Does |
+| Card | Does |
 |---|---|
 | **Tunable** | Edits one constant of any type, with its default and saved state. |
 | **Tunables** | Every tunable constant in one card: search, **Changed only**, edit, **Revert** a row or **Revert all**, and a button to open the **Tunables** page. The default **Testing** tab has one. |
@@ -139,13 +139,13 @@ A card with more mechanisms than fit has a pager. Dragging a lift, arm, or turre
 
 ## Layout
 
-| Widget | Does |
+| Card | Does |
 |---|---|
-| **List layout** | A card that stacks several widgets in one column. Drop widgets or topics onto it; drag them out to remove them. |
+| **List layout** | Stacks several other cards in one column. Drop cards or topics onto it; drag them out to remove them. |
 
-## Empty and waiting widgets
+## Empty and waiting cards
 
-Instead of a blank card or a made-up value, a widget with nothing to draw shows one of these states. Each has its own icon and words, so color is never the only sign. On the smallest cards only the icon shows; hover it for the full text.
+Instead of a blank card or a made-up value, a card with nothing to draw shows one of these states. Each has its own icon and words, so color is never the only sign. On the smallest cards only the icon shows; hover it for the full text.
 
 | State | What it says | What it means | What to do |
 |---|---|---|---|
@@ -155,9 +155,9 @@ Instead of a blank card or a made-up value, a widget with nothing to draw shows 
 | No topic | **Choose a topic** | The card has no topic yet. | Drop a topic from the **Topics** tab on it, or click **Choose topic**. |
 | Empty | For example **No telemetry yet** or **No messages yet** | A list, log, or telemetry card with nothing in it so far. | Nothing: it fills as the robot sends lines. |
 | All clear | **All clear** | Alerts with nothing to report. | Nothing. |
-| Problem | For example **Not a number**, **Not a true/false value**, or **Something went wrong** | The value has the wrong type for this widget, or the widget failed. | Choose a topic of the right type, or click **Try again**. |
+| Problem | For example **Not a number**, **Not a true/false value**, or **Something went wrong** | The value has the wrong type for this card, or the card failed. | Choose a topic of the right type, or click **Try again**. |
 
-A topic name your robot does not send usually comes from a card made for another robot: a shared layout file, or a card for a mechanism your robot does not have, such as a shooter or a Limelight. Every widget can be pointed at any topic, so you never need to rename things in your code to match a card. To see what your robot does send, open the **Topics** tab of the side panel. For the roles and names the built-in widgets look for, see [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+A topic name your robot does not send usually comes from a card made for another robot: a shared layout file, or a card for a mechanism your robot does not have, such as a shooter or a Limelight. Every card can be pointed at any topic, so you never need to rename things in your code to match a card. To see what your robot does send, open the **Topics** tab of the side panel. For the roles and names the built-in cards look for, see [How cards find your data](robot-api.md#how-cards-find-your-data).
 
 While the robot is disconnected, a card with no value to show says **Waiting for the robot**. A card that still shows a value then, or while a connected robot is not responding, turns gray with a dashed edge, and its title bar says how old the value is, such as **Last value, 0:20 ago** (a narrow card shows only the clock and the age). The mark goes away when the robot sends one of the card's values again, which can be a moment after it reconnects. Recordings are never marked.
 
@@ -178,11 +178,11 @@ The cards on the default **Setup**, **Autonomous**, **TeleOp**, and **Testing** 
 
 ## Found automatically
 
-A widget finds each of its topics in this order (see [How widgets find your data](robot-api.md#how-widgets-find-your-data)):
+A card finds each of its topics in this order (see [How cards find your data](robot-api.md#how-cards-find-your-data)):
 
 1. The topic you chose in its settings.
-2. A topic your robot code marks with the role the widget needs (for example `batteryVolts` or `heading`), in the right group when the widget shows one mechanism or camera.
+2. A topic your robot code marks with the role the card needs (for example `batteryVolts` or `heading`), in the right group when the card shows one mechanism or camera.
 3. The usual name for that value, such as `Robot/Battery` or `Shooter/VelocityTps`.
-4. For a few widgets, a guess by name (such as a topic named like a flywheel speed) or the robot's main pose.
+4. For a few cards, a guess by name (such as a topic named like a flywheel speed) or the robot's main pose.
 
-A widget that found a topic by a guess shows a small **Found automatically** icon in its title bar; point at it to see which topic. The widget's settings show where each topic comes from under **Data source**: "Automatic: Robot/Battery (found by role batteryVolts)", "found by its usual name", "found automatically by its name", "from the robot's main pose", "Automatic: nothing found yet", or "Your choice", with **Use automatic** to go back.
+A card that found a topic by a guess shows a small **Found automatically** icon in its title bar; point at it to see which topic. The card's settings show where each topic comes from under **Data source**: "Automatic: Robot/Battery (found by role batteryVolts)", "found by its usual name", "found automatically by its name", "from the robot's main pose", "Automatic: nothing found yet", or "Your choice", with **Use automatic** to go back.

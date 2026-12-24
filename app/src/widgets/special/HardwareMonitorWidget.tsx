@@ -78,7 +78,7 @@ export function HwMonitorTable({ filter }: { filter: string }) {
   const props = sortProps(Array.from(new Set(devices.flatMap((d) => groups.get(d) ?? []))));
   if (!devices.length) {
     if (f && groups.size)
-      return <WidgetState kind="empty" icon="gauge" title="No device matches the filter" hint={`No device name contains "${filter.trim()}". Change the filter in the widget settings.`} />;
+      return <WidgetState kind="empty" icon="gauge" title="No device matches the filter" hint={`No device name contains "${filter.trim()}". Change the filter in the card settings.`} />;
     if (!live) return <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see its motors and sensors." />;
     if (monitorOn || replay)
       return <WidgetState kind="waiting" icon="gauge" title="No readings yet" hint="Live readings are on. Motors and sensors show as soon as the robot sends them." />;

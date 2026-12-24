@@ -731,7 +731,7 @@ test('any team: the Readouts card shows the Pedro heading and position by role, 
   const cfg = M.effectiveConfig(M.readoutsDefaults(), { topics: PEDRO_LAUNCHER.topics }).config;
   assert.deepEqual(cfg.items.map((i) => i.topic), ['Robot/HeadingDeg', 'Field/Robot', '', '', '']);
   const html = renderCard(M, 'readouts', cfg, pedroConnected(), { width: 222, height: 186 });
-  assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">\u00a0deg<\/span>/);
+  assert.match(html, /<span class="rdout-text">90\.0<\/span><span class="rdout-units">°<\/span>/);
   assert.match(html, /<span class="rdout-text">x\u00a072\.5, y\u00a036\.0<\/span><span class="rdout-units">\u00a0in<\/span>/);
   assert.match(html, /Not sent: Tags seen, Game piece, Target in view/);
   assert.doesNotMatch(html, /Limelight|Shooter\//);
@@ -764,11 +764,11 @@ test('any team: the real PID tuner finds the roles-only Arm by role, chosen or a
   assert.match(row, /None: choose the topics below/);
   // With Mechanism Arm (useTunerTopics: by role in the group, no fallback names) the card names what it found.
   const tuner = render(M.createElement(M.ControlTuner, { mode: 'pid', config: { group: 'Arm' }, setConfig() {} }));
-  assert.match(tuner, /title="Found by role in group Arm\. Change them in the widget settings\."/);
+  assert.match(tuner, /title="Found by role in group Arm\. Change them in the card settings\."/);
   assert.match(tuner, /Found automatically: (<!-- -->)?Arm\/Goal(<!-- -->)? and (<!-- -->)?Arm\/Pos/);
   // With nothing chosen, it reads Arm too: the robot's only mechanism, so there is nothing to guess.
   const only = render(M.createElement(M.ControlTuner, { mode: 'pid', config: {}, setConfig() {} }));
-  assert.match(only, /title="Found by role in group Arm\. Change them in the widget settings\."/);
+  assert.match(only, /title="Found by role in group Arm\. Change them in the card settings\."/);
   // A topic chosen by hand turns that off: the PID tuner never pairs it with a mechanism's.
   const byHand = render(M.createElement(M.ControlTuner, { mode: 'pid', config: { measTopic: 'Arm/Pos' }, setConfig() {} }));
   assert.doesNotMatch(byHand, /Found automatically/);

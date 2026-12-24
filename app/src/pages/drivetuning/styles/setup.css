@@ -48,12 +48,12 @@
   column-gap: var(--space-3);
 }
 .dt-profile-label {
-  font-size: 13.5px;
+  font-size: var(--t-text);
   font-weight: 650;
   overflow-wrap: anywhere;
 }
 .dt-profile-hint {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.4;
   color: var(--text-2);
   overflow-wrap: anywhere;

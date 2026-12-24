@@ -79,7 +79,7 @@ export function readField(c: ResolvedFieldConfig, topics: LiveTopics, frame: Fra
   let pairError = '';
   if (err) {
     pairError = estimateErrorText(err);
-    error = `Error ${err.d.toFixed(1)} in`; // how far the pose is off goes before a follower's error; Details has the heading
+    error = `Error\u00a0${err.d.toFixed(1)}\u00a0in`; // how far the pose is off goes before a follower's error; Details has the heading
   }
   // up to two fused poses, with their distance to the main robot while both are live
   const mp = mainName ? fusedMarker(st.values[mainName], topicFrameOf(st.topics[mainName], c.frame), S) : null;

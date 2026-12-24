@@ -608,10 +608,12 @@ export function assessList(a: Achievement): AssessKind[] {
   return Array.isArray(a.assess) ? a.assess : [a.assess];
 }
 
-/** The pack's source line: "Rules from Competition Manual TU11 (checked 2026-12-02)". */
+/** The pack's source line: "Rules from Competition Manual TU11 (checked Dec 2, 2026)". */
 export function sourceLine(pack: SeasonPack): string {
   const s = pack.source;
-  return `Rules from ${s.document} ${s.version} (checked ${s.checkedOn})`;
+  const day = new Date(`${s.checkedOn}T12:00:00`);
+  const checked = Number.isNaN(day.getTime()) ? s.checkedOn : day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return `Rules from ${s.document} ${s.version} (checked ${checked})`;
 }
 
 // ------------------------------------------------------------------------------------------------ validator

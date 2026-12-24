@@ -21,6 +21,14 @@ export function detectMac(nav: NavigatorLike | null | undefined): boolean {
 /** This computer runs macOS (the desktop app or a browser on a Mac). */
 export const IS_MAC = detectMac(typeof navigator === 'undefined' ? null : (navigator as unknown as NavigatorLike));
 
+/** The name of an operating system for people: "Windows" for win32 (Electron) or Win32 (a browser). */
+export function platformName(id: string | undefined = typeof navigator === 'undefined' ? '' : navigator.platform): string {
+  if (/^win/i.test(id)) return 'Windows';
+  if (/^(mac|darwin)/i.test(id)) return 'macOS';
+  if (/^linux/i.test(id)) return 'Linux';
+  return id;
+}
+
 /** The modifier fields of a KeyboardEvent or MouseEvent. */
 export interface ModKeyEvent {
   ctrlKey: boolean;

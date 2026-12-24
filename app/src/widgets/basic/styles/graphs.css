@@ -25,6 +25,13 @@
 .bw-spark-value {
   font-weight: 700;
 }
+/* Above the trend of the battery card. */
+.bw-battery-caption {
+  height: 16px;
+  line-height: 16px;
+  font-size: var(--t-small, 12px);
+  color: var(--muted);
+}
 .bw-battery-head {
   flex: none;
   display: flex;

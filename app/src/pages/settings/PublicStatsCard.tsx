@@ -30,11 +30,11 @@ export function PublicStatsCard() {
   };
 
   return (
-    <Card id="public-stats" title="Public stats" sub="Optional, read-only season numbers from FTCScout for the Practice page." icon={IC.grid} wide>
+    <Card id="public-stats" title="Public stats" sub="Optional, read-only season numbers from FTCScout for the Practice Match page." icon={IC.chart} wide>
       <div className="settings-rows">
         <Row
           label="Team number"
-          hint={following ? 'Follows the team number in Settings > Network. Change it here to look up another team.' : `The team the Practice page looks up, up to ${TEAM_NUMBER_MAX_DIGITS} digits.`}
+          hint={following ? 'Follows the team number in Settings > Network. Change it here to look up another team.' : `The team the Practice Match page looks up, up to ${TEAM_NUMBER_MAX_DIGITS} digits.`}
           htmlFor="set-public-stats-team"
         >
           <input
@@ -47,20 +47,20 @@ export function PublicStatsCard() {
             onChange={(e) => setTeam(e.target.value)}
           />
           {!following && identity.number && team !== identity.number && (
-            <button type="button" className="btn ghost small" onClick={() => setTeam(null)}>
+            <button type="button" className="btn small" onClick={() => setTeam(null)}>
               Use {identity.number} from Settings &gt; Network
             </button>
           )}
         </Row>
-        <Row label="Saved answers" hint="Each Load keeps a copy on this laptop, so the numbers show again without asking. Refresh on the Practice page asks again.">
+        <Row label="Saved answers" hint="Each Load keeps a copy on this laptop, so the numbers show again without asking. Refresh on the Practice Match page asks again.">
           <button type="button" className="btn small" disabled={!isElectron || clearing} onClick={() => void clearSaved()}>
             Clear saved stats
           </button>
         </Row>
       </div>
       <p className="hint settings-note">
-        Kinetic asks FTCScout only when you click Load or Refresh in Season stats on the Practice page, never during competition mode.{' '}
-        <button type="button" className="btn small ghost" onClick={() => openExternal(FTCSCOUT_SITE, (e) => notifyError('Could not open the page', e))} title={FTCSCOUT_SITE}>
+        Kinetic asks FTCScout only when you click Load or Refresh in Season stats on the Practice Match page, never during competition mode.{' '}
+        <button type="button" className="settings-link" onClick={() => openExternal(FTCSCOUT_SITE, (e) => notifyError('Could not open the page', e))} title={FTCSCOUT_SITE}>
           Data from FTCScout
         </button>
       </p>

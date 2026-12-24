@@ -213,14 +213,14 @@ const COLUMN_GAP = 20;
 const BUTTON_H = 40;
 const SLIDER_H = 40;
 
-/** The row's name, cut with an ellipsis when narrow (the full name is in the tooltip); the units after it stay whole. */
+/** The row's name, cut with an ellipsis when narrow (the full name is in the tooltip); the units after it stay whole (left out when the name ends with them). */
 function RowLabel({ label, title, units, chip }: { label: string; title: string; units?: string; chip?: string }) {
   return (
     <div className="row" style={{ gap: 6, minWidth: 0, flexWrap: 'nowrap', alignItems: 'center' }}>
       <span className="sp-ellipsis" style={{ fontWeight: 600, flex: '0 1 auto' }} title={title} data-audit-allow-truncate>
         {label}
       </span>
-      {units ? (
+      {units && !label.toLowerCase().endsWith(` ${units.toLowerCase()}`) ? (
         <span className="muted" style={{ fontWeight: 400, flex: 'none', marginLeft: -2 }}>
           ({units})
         </span>
@@ -497,7 +497,7 @@ function InputGroupSettings({ config, setConfig }: WidgetSettingsProps<InputGrou
           </div>
         </Field>
       )}
-      <Field label="Shows" group hint="Writable topics of these kinds, from Kinetic.button, Kinetic.toggle, and Kinetic.number.">
+      <Field label="Shows" group hint="The buttons, switches, and sliders that your robot code adds.">
         <div className="row" style={{ gap: 16 }}>
           {INPUT_KINDS.map((k) => (
             <Check key={k} checked={kinds.includes(k)} onChange={(on) => setKind(k, on)}>
@@ -509,7 +509,7 @@ function InputGroupSettings({ config, setConfig }: WidgetSettingsProps<InputGrou
       <Check checked={tunablesOn} onChange={(on) => setConfig({ tunableRoles: on ? ['setpoint'] : undefined })}>
         Add setpoint tunables as sliders (declared with a minimum and maximum)
       </Check>
-      <Field label="Group" hint="Only topics whose group or first folder is this, like Arm. Empty = every group.">
+      <Field label="Group" hint="Show only one group, for example Arm. Leave empty to show all.">
         <input className="input" value={config.group ?? ''} placeholder="Every group" onChange={(e) => setConfig({ group: e.target.value || undefined })} />
       </Field>
       <Field label="Topics" group hint="Choose topics to show only those, in this order.">

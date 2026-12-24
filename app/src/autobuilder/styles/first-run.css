@@ -44,7 +44,7 @@
   max-width: 60ch;
   margin: 0 auto var(--space-5);
   color: var(--muted);
-  font-size: 13.5px;
+  font-size: var(--t-text);
   line-height: 1.55;
   text-wrap: balance;
 }
@@ -109,7 +109,7 @@
 }
 .ab-option-hint {
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   overflow-wrap: anywhere;
 }
 /* A folder path wraps after a separator (its <wbr>), never inside a name. */
@@ -121,7 +121,7 @@
   max-width: 60ch;
   margin: var(--space-3) auto 0;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.5;
 }
 .ab-firstrun-more {
@@ -163,7 +163,7 @@
 .ab-empty-title {
   margin: 0 0 var(--space-1);
   font-family: var(--font-head);
-  font-size: 17px;
+  font-size: var(--t-head);
   font-weight: 700;
   color: var(--text);
 }

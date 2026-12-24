@@ -94,7 +94,7 @@
   flex-wrap: wrap;
 }
 .logs-count {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

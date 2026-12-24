@@ -1,15 +1,15 @@
-# Dashboard and widgets
+# Dashboard and cards
 
-The **Dashboard** page is a set of tabs. Each tab is a grid of widget cards that you place, resize, and bind to live robot values. Tabs can follow the robot, so the right one opens for INIT, Autonomous, TeleOp, and testing.
+The **Dashboard** page is a set of tabs. Each tab is a grid of cards that you place, resize, and bind to live robot values. Tabs can follow the robot, so the right one opens for INIT, Autonomous, TeleOp, and testing.
 
 ## The dashboard window
 
 | Part | What it is |
 |---|---|
-| **Title bar** (the top row of the window) | Kinetic's title bar: the **File**, **Edit**, **View**, **Robot**, and **Help** menus, **Add widget**, and **Settings**. On the Dashboard, each menu starts with the Dashboard's own items (below). |
+| **Title bar** (the top row of the window) | Kinetic's title bar: the **File**, **Edit**, **View**, **Robot**, and **Help** menus, **Add card**, and **Settings**. On the Dashboard, each menu starts with the Dashboard's own items (below). |
 | **Tab strip** | The bar above the grid, in the theme's primary color (see [Theme](settings.md#theme)): one pill per tab, each with a small menu button, and **+** to add a tab. At its right end are the Dashboard tools: the **Auto tabs** switch, **Lock layout**, **Saved**, **Saving…**, or **Not saved**, and the side-panel button. |
-| **Grid** | The widgets of the open tab. Widgets snap to its cells. |
-| **Side panel** (right) | **Topics** (everything the robot sends) and **Widgets** (the widget gallery). Hide it when you need the room. |
+| **Grid** | The cards of the open tab. Cards snap to its cells. |
+| **Side panel** (right) | **Topics** (everything the robot sends) and **Cards** (the card gallery). Hide it when you need the room. |
 
 In a narrow window the tools get smaller: **Lock layout** becomes a padlock icon, **Saved** becomes an icon (**Not saved** keeps its words), and the **Auto tabs** switch drops its label. Point at a tool to see its name. On every page, the connection bar under the title bar shows the connection, the robot and its OpMode, the latency, and the battery. The status bar at the bottom of the window says whether Kinetic is connected and shows the team label, messages, and the version. See [Look around](getting-started.md#4-look-around) for the whole window.
 
@@ -20,11 +20,11 @@ On the Dashboard, each menu of the title bar starts with the Dashboard's items u
 | Menu | Dashboard items |
 |---|---|
 | **File** | **New layout…** (Ctrl+N), **Open from a file…** (Ctrl+O), **Save now** (Ctrl+S), **Save a copy as a file…** (Ctrl+Shift+S), **Download from robot…** (Ctrl+D), **Upload to robot**, **Import tabs from a file…**, **Open the default tabs as a new layout**, and **Reset to the default layout…** |
-| **Edit** | **Undo** (Ctrl+Z), **Redo** (Ctrl+Y; Command+Shift+Z on a Mac), **Copy selected widgets** (Ctrl+C), **Paste widgets** (Ctrl+V), **Select all widgets** (Ctrl+A), **Lock layout** (L; a closed or open padlock shows the layout's state), **Cards for this robot…**, **New tab…**, **Clear this tab…**, and **Clear layout…** |
-| **View** | **Side panel** (**Topics**, T, and **Widgets**, A), **Show grid**, **Fit to window**, **Grid size**, and **Auto tabs** |
-| **Help** | **Dashboard shortcuts** (?), **Dashboard guide** (this page), **Widget reference**, and **Show the getting-started tip** |
+| **Edit** | **Undo** (Ctrl+Z), **Redo** (Ctrl+Y; Command+Shift+Z on a Mac), **Copy selected cards** (Ctrl+C), **Paste cards** (Ctrl+V), **Select all cards** (Ctrl+A), **Lock layout** (L; a closed or open padlock shows the layout's state), **Cards for this robot…**, **New tab…**, **Clear this tab…**, and **Clear layout…** |
+| **View** | **Side panel** (**Topics**, T, and **Cards**, A), **Show grid**, **Fit to window**, **Grid size**, and **Auto tabs** |
+| **Help** | **Dashboard shortcuts** (?), **Dashboard guide** (this page), **Card reference**, and **Show the getting-started tip** |
 
-**Clear layout…** removes the widgets from every tab after you confirm. The tabs stay, and **Ctrl+Z** brings the widgets back. **File > Manage layouts…** (opens **Settings > Layouts**) and **Help > About Kinetic** are among the items for every page; see [Kinetic's title bar](getting-started.md#kinetics-title-bar).
+**Clear layout…** removes the cards from every tab after you confirm. The tabs stay, and **Ctrl+Z** brings the cards back. **File > Manage layouts…** (opens **Settings > Layouts**) and **Help > About Kinetic** are among the items for every page; see [Kinetic's title bar](getting-started.md#kinetics-title-bar).
 
 Every menu works with the keyboard: Alt or F10 opens the menus (Alt+F, Alt+E, Alt+V, Alt+R, and Alt+H open each one), Left and Right move between the menus, Down or Enter opens one, Enter chooses an item, and Esc closes it. On a Mac, F10 opens the menus (Option does not), and Command replaces Ctrl.
 
@@ -34,7 +34,7 @@ Every menu works with the keyboard: Alt or F10 opens the menus (Alt+F, Alt+E, Al
 - Click a tab to open it, or press **1** … **9** for the first nine tabs (**Ctrl+1** … **Ctrl+9** also work).
 - Double-click a tab (or press **F2** on it) to rename it.
 - Drag a tab to reorder it, or press **Alt+←** / **Alt+→** on it.
-- Open a tab's menu (its small button, or right-click the tab) to rename, duplicate, move, export, or delete it (**Delete tab…**), or to choose when it opens automatically. Middle-click a tab, or press **Delete** on it, to delete it too. A tab with widgets asks first, and **Ctrl+Z** brings it back.
+- Open a tab's menu (its small button, or right-click the tab) to rename, duplicate, move, export, or delete it (**Delete tab…**), or to choose when it opens automatically. Middle-click a tab, or press **Delete** on it, to delete it too. A tab with cards asks first, and **Ctrl+Z** brings it back.
 - A tab that opens by itself shows a small tag (Auto, TeleOp, Test, or Setup) unless its name already says it.
 
 The first time, Kinetic makes five tabs for you. Their cards work with any robot that runs the Kinetic library:
@@ -59,7 +59,7 @@ The cards on **Setup**, **Autonomous**, **TeleOp**, and **Testing** are the same
 2. Otherwise the card takes the topic your robot code marks with that role. The Kinetic library's mechanism, vision, odometry, drive, and battery calls mark their topics for you.
 3. Otherwise it tries the usual names, such as `Robot/Battery` or `Shooter/VelocityTps`.
 
-A card that found its data by a guess (by the topic's name, or from the robot's main pose) shows a small **Found automatically** icon in its title bar. Its settings say where the data comes from under **Data source**, with **Use automatic** when you chose a topic yourself. See [How widgets find your data](robot-api.md#how-widgets-find-your-data) for the roles each card uses.
+A card that found its data by a guess (by the topic's name, or from the robot's main pose) shows a small **Found automatically** icon in its title bar. Its settings say where the data comes from under **Data source**, with **Use automatic** when you chose a topic yourself. See [How cards find your data](robot-api.md#how-cards-find-your-data) for the roles each card uses.
 
 A card with nothing to show says why: **Waiting for the robot** (not connected), **No value yet** (connected, still looking), or that the value is not there yet, because many robots send it only while an OpMode runs, so press INIT. A default tab's card says, for example, **The loop time isn't sent yet**; a card that names its topic says **"LoopMs" isn't sent yet**, and once an OpMode has run, **No Loop time from the robot yet** (with the card's own name). **Show me how** opens the few lines of robot code that send that value, with **Copy**, **Choose topic** (when your robot already sends it under another name), and **Open the guide**. The **Robot status** card counts what the cards found, including the topics a card names itself ("Dashboard data: 9 of 13 found"; before an OpMode has run, "9 of 13 found, 4 not sent yet"), and **What's missing?** lists the rest. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
 
@@ -109,28 +109,28 @@ If the connection drops while an OpMode runs, the current tab stays open, with i
 
 Clicking a tab yourself pauses the switching until the next OpMode starts or stops (the switch then reads **Auto tabs · Paused**). Click **Resume** beside it to turn switching back on at once: Kinetic opens the tab for the robot's state now. Turn switching off with the **Auto tabs** switch at the right end of the tab strip (or **View > Auto tabs**). Robot code can also switch tabs with `Kinetic.selectTab("Name")`.
 
-## Widgets
+## Cards
 
-The layout is unlocked by default: you can move and resize widgets at any time.
+The layout is unlocked by default: you can move and resize cards at any time.
 
 | To | Do |
 |---|---|
-| Add a widget | Click **Add widget** (or press **A**) to open the **Widgets** tab of the side panel. Search or pick a category, then drag a card onto the grid, or click it (or press Enter) to add it at the first free spot. Most widgets then open their settings so you can pick a topic; **Cancel** there removes the new card again. |
-| Add a widget for a robot value | Drag a topic from the **Topics** tab onto the grid. A green outline means it fits there; red means the cells are taken. Kinetic asks which widget to use when several fit (hold **Alt** while dropping to take the best one). You can also double-click a topic. |
+| Add a card | Click **Add card** (or press **A**) to open the **Cards** tab of the side panel. Search or pick a category, then drag a card onto the grid, or click it (or press Enter) to add it at the first free spot. Most cards then open their settings so you can pick a topic; **Cancel** there removes the new card again. |
+| Add a card for a robot value | Drag a topic from the **Topics** tab onto the grid. A green outline means it fits there; red means the cells are taken. Kinetic asks which card to use when several fit (hold **Alt** while dropping to take the best one). You can also double-click a topic. |
 | Add a line to a graph | Drag another topic onto the graph. |
-| Move | Drag the widget's title bar. Widgets snap to the grid and never overlap. |
-| Resize | Drag any edge or corner of the widget. A badge shows the new size in cells (for example 4 × 3). |
-| Rename | Double-click the title (or press **F2** on the focused widget). |
-| Change settings | The gear (⚙) in the title bar, or **Enter** on the focused widget. Every widget has a title, a size, and an update period (how often it redraws; by default the period set in **Settings > Network**). |
-| More actions | The **⋯** in the title bar (or right-click the widget): settings, duplicate, copy, show the value as another widget, move to another tab, and remove. |
-| Select several | Click a title bar to select a widget, **Shift**+click to add more, or **Ctrl+A** for all. **Duplicate**, **Copy**, and **Remove** appear at the right end of the tab strip, so they never cover a card. |
-| Use the keyboard | **Tab** to a widget, **Space** to select it, then the arrow keys move it one cell and **Shift**+arrow resizes it. |
-| Remove | The **×** in the title bar, or select widgets and press **Delete**. |
+| Move | Drag the card's title bar. Cards snap to the grid and never overlap. |
+| Resize | Drag any edge or corner of the card. A badge shows the new size in cells (for example 4 × 3). |
+| Rename | Double-click the title (or press **F2** on the focused card). |
+| Change settings | The gear (⚙) in the title bar, or **Enter** on the focused card. Every card has a title, a size, and an update period (how often it redraws; by default the period set in **Settings > Appearance**). |
+| More actions | The **⋯** in the title bar (or right-click the card): settings, duplicate, copy, show the value as another card, move to another tab, and remove. |
+| Select several | Click a title bar to select a card, **Shift**+click to add more, or **Ctrl+A** for all. **Duplicate**, **Copy**, and **Remove** appear at the right end of the tab strip, so they never cover a card. |
+| Use the keyboard | **Tab** to a card, **Space** to select it, then the arrow keys move it one cell and **Shift**+arrow resizes it. |
+| Remove | The **×** in the title bar, or select cards and press **Delete**. |
 | Copy | Duplicate, or copy and paste (also onto another tab). |
 | Undo or redo | **Ctrl+Z**, and **Ctrl+Y** (or **Ctrl+Shift+Z**). |
-| Lock | Click **Lock layout** at the right end of the tab strip (or **Edit > Lock layout**, or press **L**). Widgets cannot be moved, resized, added, or removed by accident, but buttons, sliders, and choosers still work. The button then reads **Locked**; click it or press **L** again to unlock. Kinetic remembers the lock. |
+| Lock | Click **Lock layout** at the right end of the tab strip (or **Edit > Lock layout**, or press **L**). Cards cannot be moved, resized, added, or removed by accident, but buttons, sliders, and choosers still work. The button then reads **Locked**; click it or press **L** again to unlock. Kinetic remembers the lock. |
 
-The gear, **⋯**, and **×** appear over the end of the title when you point at a widget or focus it. While the robot is disconnected, a widget with nothing to show says **Waiting for the robot** in its body; one that already shows a value keeps it, but turns gray with a dashed edge, and its title bar says how old the value is, such as **Last value, 0:20 ago**. A widget whose topic the robot does not send says so, with a **Choose topic** button, or with **Use** and a topic name when exactly one topic of the same mechanism clearly stands in for it (after an OpMode has run; **Undo** on the notice takes it back). When part of a card scrolls and has more below, that part fades at its bottom edge. Scroll it, or make the card taller. A long list, such as the log or **Tunables**, just scrolls. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The gear, **⋯**, and **×** appear over the end of the title when you point at a card or focus it. While the robot is disconnected, a card with nothing to show says **Waiting for the robot** in its body; one that already shows a value keeps it, but turns gray with a dashed edge, and its title bar says how old the value is, such as **Last value, 0:20 ago**. A card whose topic the robot does not send says so, with a **Choose topic** button, or with **Use** and a topic name when exactly one topic of the same mechanism clearly stands in for it (after an OpMode has run; **Undo** on the notice takes it back). When part of a card scrolls and has more below, that part fades at its bottom edge. Scroll it, or make the card taller. A long list, such as the log or **Tunables**, just scrolls. See [Empty and waiting cards](widgets.md#empty-and-waiting-cards).
 
 Messages close by themselves: most within 5 s, an error after 12 s, and one with a button after 15 s. An error or a warning with a button, **Undo**, and a message about **STOP** or unsaved work stay until you close them or use the button. At most four messages show at once (two in a short window). An error or a warning that stays and has no room comes back when another message closes. Dashboard tips close when you leave the Dashboard.
 
@@ -140,7 +140,7 @@ A locked layout is for driving: it shows values and the buttons that act on the 
 
 - The cards' gear, **⋯**, and **×**, and the **Found automatically** icon. Right-click a card (or long-press it on a touch screen) for its menu.
 - Tab editing: the tabs' menu buttons, **+**, renaming, reordering, and **Delete tab…**. A tab's menu (right-click) keeps **Open this tab automatically** and **Export tab as JSON…**.
-- The **Edit** menu's **Paste widgets**, **Cards for this robot…**, **New tab…**, **Clear this tab…**, and **Clear layout…** (disabled).
+- The **Edit** menu's **Paste cards**, **Cards for this robot…**, **New tab…**, **Clear this tab…**, and **Clear layout…** (disabled).
 - Setup helpers on the cards, such as **Choose topic**, **Show me how**, and **What's missing?**.
 - Explanatory hints: an empty card, or one with no topic yet, shows its icon and a short title. A card that is offline, waiting, or missing data keeps its hint, since it says what to do.
 
@@ -158,19 +158,19 @@ New cards go in the columns you can see beside the side panel. Editing works at 
 
 ### List layouts
 
-A **List layout** (in the **Layout** category of the Widgets tab) is a card that holds several widgets stacked in one column. Drop widgets or topics onto it to add them, drag them out to remove them, and reorder them in its settings. Use it to group related values.
+A **List layout** (in the **Layout** category of the Cards tab) is a card that holds several cards stacked in one column. Drop cards or topics onto it to add them, drag them out to remove them, and reorder them in its settings. Use it to group related values.
 
 ### The grid
 
-**View > Grid size** sets the size of one cell: Compact (48 px), Cozy (56 px), Standard (64 px, the default), Large (80 px), Extra large (96 px), or Giant (128 px). Smaller cells place widgets more precisely. Widgets keep their cell positions when you change it. **View > Show grid** turns the faint grid lines on or off, and Kinetic keeps your choice. On **Automatic** (the default, and the choice in **Settings > Appearance** that goes back to it), the lines show only while you build a new layout (**File > New layout…**, **Clear layout…**, or the first tab of a layout with no tabs), up to the first time you lock it. They always brighten while you drag a card. Both are also in **Settings > Appearance**.
+**View > Grid size** sets the size of one cell: Compact (48 px), Cozy (56 px), Standard (64 px, the default), Large (80 px), Extra large (96 px), or Giant (128 px). Smaller cells place cards more precisely. Cards keep their cell positions when you change it. **View > Show grid** turns the faint grid lines on or off, and Kinetic keeps your choice. On **Automatic** (the default, and the choice in **Settings > Appearance** that goes back to it), the lines show only while you build a new layout (**File > New layout…**, **Clear layout…**, or the first tab of a layout with no tabs), up to the first time you lock it. They always brighten while you drag a card. Both are also in **Settings > Appearance**.
 
 ## The side panel
 
-The side panel on the right has two tabs. Show or hide it with the side-panel button at the right end of the tab strip, or from **View > Side panel**. **T** shows or hides the Topics tab, and **A** (or **Add widget**) opens the Widgets tab with the search box ready. Drag its left edge to make it wider or narrower (double-click the edge to reset the width). Kinetic remembers whether it is open, which tab is showing, and its width. While [Fit to window](#fit-to-window) is on, the panel starts closed, and it lies over the right side of the grid when you open it; when it is off, the panel sits beside the grid. In a very narrow window it sits under the grid.
+The side panel on the right has two tabs. Show or hide it with the side-panel button at the right end of the tab strip, or from **View > Side panel**. **T** shows or hides the Topics tab, and **A** (or **Add card**) opens the Cards tab with the search box ready. Drag its left edge to make it wider or narrower (double-click the edge to reset the width). Kinetic remembers whether it is open, which tab is showing, and its width. While [Fit to window](#fit-to-window) is on, the panel starts closed, and it lies over the right side of the grid when you open it; when it is off, the panel sits beside the grid. In a very narrow window it sits under the grid.
 
 ### Topics
 
-The **Topics** tab lists everything the robot publishes, as folders split on `/`, with live values and types. Search to filter. Drag a topic onto the grid, or double-click it, to add a widget for it. Right-click a topic to choose the widget. Right-click a folder and choose **Fill a new tab** (one fitting widget per topic, on a new tab) or **Add all to this tab** (into the free spots of the open tab).
+The **Topics** tab lists everything the robot publishes, as folders split on `/`, with live values and types. Search to filter. Drag a topic onto the grid, or double-click it, to add a card for it. Right-click a topic to choose the card. Right-click a folder and choose **Fill a new tab** (one fitting card per topic, on a new tab) or **Add all to this tab** (into the free spots of the open tab).
 
 Where topics come from:
 
@@ -182,9 +182,9 @@ Where topics come from:
 | `Field/` | Poses, paths, and field drawings sent by the robot code. |
 | Anything else | `Kinetic.put(...)` and the input calls in your robot code. |
 
-### Widgets
+### Cards
 
-The **Widgets** tab is the widget gallery: search, categories (Values, Graphs, Inputs, Robot, Field & vision, Tuning, and Layout), and one card per widget with its icon, name, one-line description, and default size. See the [widget reference](widgets.md) for what each one shows.
+The **Cards** tab is the card gallery: search, categories (Values, Graphs, Inputs, Robot, Field & vision, Tuning, and Layout), and one entry per card with its icon, name, one-line description, and default size. See the [card reference](widgets.md) for what each one shows.
 
 ## Layouts
 
@@ -206,7 +206,7 @@ Kinetic saves the layout on this laptop by itself as you change it. The right en
 | Choice | What happens |
 |---|---|
 | **Overwrite matching tabs** | Tabs with the same name are replaced by the version on the robot. Your other tabs stay. |
-| **Merge** | Widgets from the robot are added to free spots of the tabs with the same name. Nothing of yours is removed. |
+| **Merge** | Cards from the robot are added to free spots of the tabs with the same name. Nothing of yours is removed. |
 | **Full reload** | All of your tabs are replaced by the robot layout. |
 
 **Ctrl+Z** undoes a download. A layout can also ship in the APK as the asset `kinetic/layout.json`; the robot serves it when no uploaded layout exists.
@@ -222,11 +222,11 @@ Press **?** on the Dashboard for the full list (it is also in **Settings > Short
 | Keys | Action |
 |---|---|
 | **L** (or **E**) | Lock or unlock the layout |
-| **A** / **T** | Open the Widgets panel / show or hide the Topics panel |
+| **A** / **T** | Open the Cards panel / show or hide the Topics panel |
 | **1** … **9** | Switch to dashboard tab 1 to 9 |
 | **Ctrl+Z** / **Ctrl+Y** | Undo / redo the last layout change |
-| **Ctrl+C** / **Ctrl+V** | Copy / paste the selected widgets (any tab) |
-| **Delete** | Remove the selected widgets |
+| **Ctrl+C** / **Ctrl+V** | Copy / paste the selected cards (any tab) |
+| **Delete** | Remove the selected cards |
 | **Ctrl+S** / **Ctrl+Shift+S** | Save the layout now / save a copy as a JSON file |
 | **Ctrl+N** | Start a new, blank layout |
 | **Ctrl+O** / **Ctrl+D** | Open a layout file / download the layout stored on the robot |

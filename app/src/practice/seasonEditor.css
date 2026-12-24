@@ -71,14 +71,14 @@
   overflow-wrap: anywhere;
 }
 .season-edit-hint {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.45;
   color: var(--muted);
 }
 .season-edit-err {
   display: flex;
   flex-direction: column;
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.45;
   color: var(--stop);
   overflow-wrap: anywhere;

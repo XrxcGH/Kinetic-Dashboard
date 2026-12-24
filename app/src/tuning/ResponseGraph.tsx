@@ -459,7 +459,7 @@ function useFeedforwardOverlay(
             </button>
           </div>
           {g ? (
-            <ul className="sp-col mono" style={{ gap: 2, listStyle: 'none', margin: 0, padding: 0, fontSize: 12.5 }}>
+            <ul className="sp-col mono" style={{ gap: 2, listStyle: 'none', margin: 0, padding: 0, fontSize: 13 }}>
               <li>
                 kS {sig3(g.kS)} V{result.change.kS != null ? ` (${changeText(result.change.kS)})` : ''}
               </li>

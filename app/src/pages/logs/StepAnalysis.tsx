@@ -352,7 +352,7 @@ export function StepAnalysis({ rec }: { rec: ParsedRecording }) {
         <h3 id={headId} style={{ margin: 0, fontSize: 14 }}>
           Step response
         </h3>
-        <span className="hint">The step stats the tuner widgets show live, worked out for every setpoint step in this recording.</span>
+        <span className="hint">The step stats the tuner cards show live, worked out for every setpoint step in this recording.</span>
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 }}>
         {mechs.length > 1 && (
@@ -462,7 +462,7 @@ function AnalyzeStep({ rec, mech, runs, data }: { rec: ParsedRecording; mech: St
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
       <div className="table-box" role="region" aria-label={`Step stats of ${mech.name}`} tabIndex={0} style={{ maxHeight: 260 }}>
-        <table className="table" style={{ fontSize: 12.5 }}>
+        <table className="table" style={{ fontSize: 13 }}>
           <thead>
             <tr>
               <th style={cellStyle}>Step at</th>
@@ -609,7 +609,7 @@ function CompareRuns({ rec, mech, steps, data }: { rec: ParsedRecording; mech: S
                   : `Seconds from each START; the measured value in ${u || 'its units'}. Stats are each run's first step.`}
               </p>
               <div className="table-box" role="region" aria-label={`Compare ${chosen.length} runs of ${mech.name}`} tabIndex={0}>
-                <table className="table" style={{ fontSize: 12.5 }}>
+                <table className="table" style={{ fontSize: 13 }}>
                   <thead>
                     <tr>
                       <th style={cellStyle}>Stat</th>
@@ -634,7 +634,7 @@ function CompareRuns({ rec, mech, steps, data }: { rec: ParsedRecording; mech: S
                             textTransform: 'none',
                             letterSpacing: 0,
                             fontFamily: 'var(--font-ui)',
-                            fontSize: 12.5,
+                            fontSize: 13,
                             color: 'var(--text-2)',
                           }}
                           title={row.hint}

@@ -80,8 +80,8 @@ test('pack rows: one per named version, with the pack source and rule', () => {
   );
   assert.equal(m.sdkBelow, true);
   assert.equal(m.firmwareBelow, true);
-  assert.equal(m.source, 'Rules from Test manual TU1 (checked 2026-01-02)');
-  assert.equal(packMinimumSource(m), 'Season minimums from rule R0. Rules from Test manual TU1 (checked 2026-01-02)');
+  assert.equal(m.source, 'Rules from Test manual TU1 (checked Jan 2, 2026)');
+  assert.equal(packMinimumSource(m), 'Season minimums from rule R0. Rules from Test manual TU1 (checked Jan 2, 2026)');
   for (const r of m.rows) assert.ok(r.icon && VERSION_BADGE[r.tone].word, 'icon and word for every row');
 });
 
@@ -90,7 +90,7 @@ test('pack rows: only the named versions, and unknown when the robot did not rep
   const pass = packMinimums(pack, { sdk: '10.1.1', rcApp: '9.0' }, CURRENT);
   assert.deepEqual(pass.rows.map((r) => [r.id, r.tone]), [['sdk', 'ok']], 'no RC app row: the pack does not name one');
   assert.equal(pass.sdkBelow, false);
-  assert.equal(packMinimumSource({ rule: null, source: pass.source }), 'Season minimums from the season pack. Rules from Test manual TU1 (checked 2026-01-02)');
+  assert.equal(packMinimumSource({ rule: null, source: pass.source }), 'Season minimums from the season pack. Rules from Test manual TU1 (checked Jan 2, 2026)');
   const none = packMinimums(pack, null, CURRENT);
   assert.deepEqual(none.rows.map((r) => [r.tone, r.text]), [['unknown', 'SDK not reported (season minimum 10.1)']]);
   const fw = packMinimums({ minVersions: { hubFirmware: '1.8.4' }, source: PACK_SOURCE }, null, [hub('Control Hub', '1.8.4'), hub('Expansion Hub 2', null)]);

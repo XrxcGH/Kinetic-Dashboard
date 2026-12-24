@@ -11,7 +11,7 @@ The robot code sends its pose (`Kinetic.pose("Robot", x, y, heading)`) and the p
 - the **planned route** of the chosen auto, step by step: the drive legs, where the robot intakes and scores, waits, parks, and ends (see [The planned route](#the-planned-route));
 - the **path** being driven, the **target** pose it holds, and the chosen route's **start pose** as a ghost;
 - the **target pose** of a path follower: where it is driving the robot right now, as a long-dashed outline with a cross at its center, in the color of the robot's pose and labeled "Target" (or "Drive target" for a group named Drive), with a **Target** entry under the route legend. Pedro Pathing's `KineticAdapters.pedro(follower)` sends it while the follower has a path, and Road Runner's `KineticAdapters.roadRunnerPacket(packet)` sends it with the pose error. When the code sends the error too, the line under the field has it, and its **Details** has a row such as "Drive pose error: 2.4 in (x 2.0 in, y -1.3 in, robot frame), heading 3.1°";
-- **overlays**: drawings your code already makes for FTC Dashboard (`packet.fieldOverlay()`), when it sends them with `KineticAdapters.ftcDashboardPacket(packet)` (see [FTC Dashboard packets and Road Runner](robot-api.md#ftc-dashboard-packets-and-road-runner)). The **Overlays** tool lists each source as a layer (**FTC Dashboard drawing**, or the name of the source followed by "drawing" for another prefix); check or uncheck a layer to show or hide it. The tool shows only when the robot sends at least one overlay layer, and each Field widget keeps its own choices;
+- **overlays**: drawings your code already makes for FTC Dashboard (`packet.fieldOverlay()`), when it sends them with `KineticAdapters.ftcDashboardPacket(packet)` (see [FTC Dashboard packets and Road Runner](robot-api.md#ftc-dashboard-packets-and-road-runner)). The **Overlays** tool lists each source as a layer (**FTC Dashboard drawing**, or the name of the source followed by "drawing" for another prefix); check or uncheck a layer to show or hide it. The tool shows only when the robot sends at least one overlay layer, and each Field card keeps its own choices;
 - the **vision ghost**: the pose your camera computes, drawn dashed beside the robot with the distance between the two. It fades as it ages and hides 1 second after the last vision pose, or when the camera sees no target. The field's **Vision ghost** setting is **Automatic** (the vision pose your code sends, found by role), **Topic** (one you name), or **Off**;
 - the **BIOBUZZ 2026-27 field** (141.35 in square, 23.5 in tiles): the HIVE frame, its feet and keep-out, both alliances' UP and DOWN cells with their tag IDs and aim points, the FLOWERs, GARDENs, and LOADING ZONEs. This is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed). Kinetic does not read your code's field constants: your code's coordinates place the robot, so check a known pose, such as a start position, against the drawing. For another season or a practice field, choose **Plain tiles** (see [Field and robot settings](#field-and-robot-settings));
 - anything else the robot draws (`Kinetic.field(...)`), such as the aim line.
@@ -28,13 +28,13 @@ On a small field (under about 220 px), the info box in the bottom-right corner s
 
 ## Field and robot settings
 
-**Settings > Project > Field and robot** sets the defaults for every Field widget and the Autos & Field page:
+**Settings > Project > Field and robot** sets the defaults for every Field card and the Autos & Field page:
 
 - **Field drawing**: BIOBUZZ 2026-27 (the default) or **Plain tiles** (a plain 12 ft field of 6 × 6 tiles; a field's own settings can change its size and tile count).
 - **Field frame**: how to read poses whose robot code does not name a frame (see [Field frames](#field-frames)). **Automatic** (the default) uses Pedro for them.
 - **Robot size**: **Automatic** (the default) uses the size the robot code publishes (`Kinetic.setRobotSize(width, length)`, or the robot size of a planned route), else the Auto Builder project's robot (with bumpers), else 18 × 18 in, the FTC maximum. **Custom** sets your robot's width and length for when the code does not publish them and there is no Auto Builder project.
 
-Each Field widget, and the Autos & Field page (the **Field settings** button), can override any of these; **Use the app defaults** clears the overrides. Fields saved by an older version of Kinetic keep the values they saved.
+Each Field card, and the Autos & Field page (the **Field settings** button), can override any of these; **Use the app defaults** clears the overrides. Fields saved by an older version of Kinetic keep the values they saved.
 
 ## Field frames
 
@@ -80,7 +80,7 @@ When the robot code sends a planned route (`Kinetic.route(...)`, see the [Robot 
 - A step whose pose is decided at run time (**nominal**, for example a shooting spot the robot picks on the field) is drawn **dashed**.
 - A step the robot code's own checker flagged (**error**) gets an **amber outline and a "!" badge**.
 - Every step has a numbered badge (a drive's badge sits at the middle of its leg); badges that would overlap are nudged apart.
-- Step labels are drawn only when the field is large enough to read them, with an outline behind the text so it reads in both themes. Turn them off with **Step labels** under **Route display** in the widget's settings.
+- Step labels are drawn only when the field is large enough to read them, with an outline behind the text so it reads in both themes. Turn them off with **Step labels** under **Route display** in the card's settings.
 
 ### Progress
 
@@ -97,7 +97,7 @@ The **Planned route** card on the Autos & Field page lists the same steps: one r
 
 ### Legend
 
-The legend names each shape: Drive (dashed line), Start (S), Intake (diamond), Score (star), Wait (clock), Park (flag), End (checkered flag), Marker (pin), Approximate (a dashed, hollow shape for a nominal step), Flagged (the "!" for a checker error), and the two pose sources, Tag fix and Odometry (shown while the robot says where its pose comes from). It sits in a corner of the field. Show or hide it with the **Legend** tool or the **Legend** check box under **Route display** in the settings. It lists only the shapes on the field. When the field is small (under about 260 px), or the legend would cover more than a fifth of the field or not fit beside the info box, it is left out so it never covers the field or gets cut off; on a small widget the **Legend** tool shows as an icon or moves into **More tools**.
+The legend names each shape: Drive (dashed line), Start (S), Intake (diamond), Score (star), Wait (clock), Park (flag), End (checkered flag), Marker (pin), Approximate (a dashed, hollow shape for a nominal step), Flagged (the "!" for a checker error), and the two pose sources, Tag fix and Odometry (shown while the robot says where its pose comes from). It sits in a corner of the field. Show or hide it with the **Legend** tool or the **Legend** check box under **Route display** in the settings. It lists only the shapes on the field. When the field is small (under about 260 px), or the legend would cover more than a fifth of the field or not fit beside the info box, it is left out so it never covers the field or gets cut off; on a small card the **Legend** tool shows as an icon or moves into **More tools**.
 
 ## Export the field as a PNG
 
@@ -105,7 +105,7 @@ Save the field with a route as an image, to print for the drive team, post for s
 
 | Where | How |
 |---|---|
-| **Field** widget (Dashboard) | **Tools > Export PNG**. A card that always shows its tools has it among them, or in **More tools** when the card is small. |
+| **Field** card (Dashboard) | **Tools > Export PNG**. A card that always shows its tools has it among them, or in **More tools** when the card is small. |
 | **Autos & Field** page | **Export PNG** in the Field card's title bar. Its **⋯** menu (**Export choices**) has **Options…**, **Copy to clipboard**, **Save PNG…**, and **All routes…**. |
 | **Auto Builder** | The location menu (the first toolbar button): **Export \<auto\> as PNG…** and **Export all autos as PNG…** (see [Auto Builder](auto-builder.md#export-autos-as-images)). |
 
@@ -123,8 +123,8 @@ The first time, **Export PNG** opens the options (**Export field PNG**); after t
 | **Alliance** | In the Auto Builder: **As shown**, **Red**, or **Blue**. |
 | **Date** | Adds today's date. |
 | **Orientation** | **As on screen** (the view's rotation and mirror) or **Audience view (rotation 0)**. |
-| **Include robot position now** | On the Field widget and the Autos & Field page: draws the live robot, labeled "Robot now" (off by default). |
-| **Include progress** | On the Field widget and the Autos & Field page: shows finished steps and the current step, as on screen (off by default). |
+| **Include robot position now** | On the Field card and the Autos & Field page: draws the live robot, labeled "Robot now" (off by default). |
+| **Include progress** | On the Field card and the Autos & Field page: shows finished steps and the current step, as on screen (off by default). |
 
 The image uses the theme colors from **Settings > Appearance**, adjusted so they stay readable on the chosen mode (Dark, Light, or Print).
 
@@ -142,7 +142,7 @@ The image uses the theme colors from **Settings > Appearance**, adjusted so they
 
 ## Pose source: tag fix or odometry
 
-The main robot shows where its pose comes from. The main robot is the pose your odometry sends (see [the main pose](robot-api.md#how-widgets-find-your-data)): an odometry pose comes first, then `Field/Robot`, and a vision pose only when it is the only pose. So the field keeps following odometry even while an auto runs and the camera sees tags. The robot code says how many AprilTags the pose is checked against right now, as a 4th number in the pose (`Kinetic.pose("Robot", x, y, heading, tagsInView)`):
+The main robot shows where its pose comes from. The main robot is the pose your odometry sends (see [the main pose](robot-api.md#how-cards-find-your-data)): an odometry pose comes first, then `Field/Robot`, and a vision pose only when it is the only pose. So the field keeps following odometry even while an auto runs and the camera sees tags. The robot code says how many AprilTags the pose is checked against right now, as a 4th number in the pose (`Kinetic.pose("Robot", x, y, heading, tagsInView)`):
 
 | Source | When | How it looks | Info box |
 |---|---|---|---|
@@ -152,7 +152,7 @@ The main robot shows where its pose comes from. The main robot is the pose your 
 
 The uncertainty ring is a rough guide, not a measurement. It sits outside the robot's corners by 1 in, plus 2% of the distance driven since the last tag fix, plus 0.25 in for every second since that fix, up to 12 in. It resets as soon as a tag is seen again. The change between the two looks fades over about 0.2 s.
 
-When the pose has no 4th number, the widget reads the tag count from the tags topic in its **Pose source** setting. Left empty ("Tags topic: automatic"), it uses a topic with the `poseSource` or `tagCount` role, else `Limelight/tagCount`, else a topic with the `visionValid` role, else `Limelight/valid` (true counts as one tag). A pose that has a 4th number always wins. Set **Pose source** to **Off** to draw the robot in its usual color always.
+When the pose has no 4th number, the card reads the tag count from the tags topic in its **Pose source** setting. Left empty ("Tags topic: automatic"), it uses a topic with the `poseSource` or `tagCount` role, else `Limelight/tagCount`, else a topic with the `visionValid` role, else `Limelight/valid` (true counts as one tag). A pose that has a 4th number always wins. Set **Pose source** to **Off** to draw the robot in its usual color always.
 
 Screen readers hear the pose source and the route too. After the robot's position, the field's description says, for example, "Pose: odometry only, 4.2 s since tags." For the route, it says "Route Shoot and park: 7 steps, about 8.4 s, ends at x 22.0, y 120.5." While the auto runs, it adds the current step ("Now on step 3: …"), and it names any steps the checker flagged.
 
@@ -162,7 +162,7 @@ When the robot also sends its true position (`Field/Truth`, from the simulator, 
 
 1. Click **Zero here** on the odometry readout. Only the readout's reference point moves; the robot's pose does not change.
 2. Push the robot a known distance along a tape, for example 48 in forward.
-3. Read **Moved** (the straight-line distance from the reference point). It should match the tape within about 1.5 in (the widget's tolerance). For a second leg, press **Zero here** again first, then **Zero here** in the question.
+3. Read **Moved** (the straight-line distance from the reference point). It should match the tape within about 1.5 in (the card's tolerance). For a second leg, press **Zero here** again first, then **Zero here** in the question.
 
 After an autonomous path test, the readout shows how far the robot ended from where it started. Watch the pose source while you push: when the camera sees tags, the robot turns green (tag fix); when it loses them, it turns amber and the uncertainty ring starts to grow.
 

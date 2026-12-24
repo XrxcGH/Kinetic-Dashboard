@@ -147,7 +147,7 @@ function describeMotion(a: ReturnType<typeof analyzeMecanum>): string {
 
 /** Content width (px) the three Forward, Strafe, and Turn tiles need side by side: each fits its caption and "-0.00". */
 const MECANUM_TILES_MIN_W = 224;
-const PICK_MOTORS = 'This card draws two or four drive motors. Name two like left_drive and right_drive, or pick four in the widget settings.';
+const PICK_MOTORS = 'This card draws two or four drive motors. Name two like left_drive and right_drive, or pick four in the card settings.';
 /** Content size (px) a two-sided drive's picture needs with its legend (about the Wheel vectors card's 4 x 4 minimum). */
 const TWO_SIDED_MIN = { w: 200, h: 168 };
 
@@ -331,13 +331,13 @@ export function MecanumView({
                     <polygon strokeWidth={2} strokeLinejoin="round" points={headPoints(x, y - len, 0, -s, hs, 9)} />
                   </g>
                 )}
-                {showValues && (
+                {showValues && known && (
                   <text className={`sp-mec-value ${bad ? 'bad' : ''}`} x={left ? x - textDx : x + textDx} y={y + 6} textAnchor={left ? 'end' : 'start'}>
                     {vals[w] == null ? '—' : vals[w]!.toFixed(digits)}
                   </text>
                 )}
                 {bad && (
-                  <text className="sp-mec-value bad" x={left ? x - textDx : x + textDx} y={y + 6} dy={showValues ? '1.2em' : undefined} textAnchor={left ? 'end' : 'start'}>
+                  <text className="sp-mec-value bad" x={left ? x - textDx : x + textDx} y={y + 6} dy={showValues && known ? '1.2em' : undefined} textAnchor={left ? 'end' : 'start'}>
                     ✕
                   </text>
                 )}
@@ -361,7 +361,7 @@ export function MecanumView({
       {showStatus &&
         known &&
         (plain ? (
-          <div className="sp-note">{type === 'other' ? `Each wheel's ${config.source} only: this drive type has no check.` : `${plainName}: each wheel's ${config.source} only, without a check.`}</div>
+          <div className="sp-note sp-note-mid">{type === 'other' ? `Each wheel's ${config.source} only: this drive type has no check.` : `${plainName}: each wheel's ${config.source} only, without a check.`}</div>
         ) : flagged.length ? (
           <div className="sp-warn err" role="alert">
             <span aria-hidden>✕</span>
@@ -371,16 +371,16 @@ export function MecanumView({
             </span>
           </div>
         ) : a.maxAbs > 0.15 && !a.judged ? (
-          <div className="sp-note">{`${assumed ? 'As a mecanum drive: the' : 'The'} wheels add up to ${describeMotion(a)}.`}</div>
+          <div className="sp-note sp-note-mid">{`${assumed ? 'As a mecanum drive: the' : 'The'} wheels add up to ${describeMotion(a)}.`}</div>
         ) : a.maxAbs > 0.15 ? (
-          <div className="sp-note go">
+          <div className="sp-note sp-note-mid go">
             <span aria-hidden>✓</span>
             <span>{`${assumed ? 'As a mecanum drive: all' : 'All'} four wheels agree (${describeMotion(a)}).`}</span>
           </div>
         ) : (
-          <div className="sp-note">Wheels are stopped.</div>
+          <div className="sp-note sp-note-mid">Wheels are stopped.</div>
         ))}
-      {known && wheels.extra.length > 0 && (showStatus ? <div className="sp-note">{extraMotorsText(wheels.extra, assumed, true)}</div> : <span className="sr-only">{extraMotorsText(wheels.extra, assumed, true)}</span>)}
+      {known && wheels.extra.length > 0 && (showStatus ? <div className="sp-note sp-note-mid">{extraMotorsText(wheels.extra, assumed, true)}</div> : <span className="sr-only">{extraMotorsText(wheels.extra, assumed, true)}</span>)}
     </div>
   );
 }
@@ -762,7 +762,7 @@ function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps
         focusable
       />
       {turnText && (
-        <div className="muted sp-ellipsis" style={{ height: lineH, lineHeight: `${lineH}px`, fontSize: 12.5, maxWidth: '100%', flex: 'none' }} title={turnLine} aria-hidden>
+        <div className="muted sp-ellipsis" style={{ height: lineH, lineHeight: `${lineH}px`, fontSize: 13, maxWidth: '100%', flex: 'none' }} title={turnLine} aria-hidden>
           {turnLine}
         </div>
       )}

@@ -7,7 +7,7 @@ import { fetchRobotLayout } from './layoutFiles';
 import { noteLayoutFrom } from './widgetFactory';
 import { Modal } from '../components/Modal';
 import { shortcutLabel } from '../lib/platform';
-import { SHORTCUTS } from './dashKeys';
+import { keyParts, SHORTCUTS } from './dashKeys';
 import { notify } from '../components/toast';
 import { robotRequestsBlocked, useRobot } from '../robot/store';
 
@@ -33,12 +33,14 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
           {SHORTCUTS.map((s) => (
             <tr key={s.keys}>
               <td>
-                {s.keys.split(' / ').map((k, i) => (
-                  <span key={k}>
-                    {i > 0 && <span className="muted"> or </span>}
-                    <span className="kbd">{shortcutLabel(k)}</span>
-                  </span>
-                ))}
+                {s.plain
+                  ? s.keys
+                  : keyParts(s.keys).map((p) => (
+                      <span key={p.key}>
+                        {p.word && <span className="muted"> {p.word} </span>}
+                        <span className="kbd">{shortcutLabel(p.key)}</span>
+                      </span>
+                    ))}
               </td>
               <td>{s.what}</td>
             </tr>
@@ -54,7 +56,7 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
 
 const MERGE_MODES: { mode: MergeMode; label: string; desc: string }[] = [
   { mode: 'overwrite', label: 'Overwrite matching tabs', desc: 'Tabs with the same name are replaced by the version on the robot. Your other tabs stay.' },
-  { mode: 'merge', label: 'Merge', desc: 'Widgets from the robot are added to free spots of the tabs with the same name. Nothing of yours is removed.' },
+  { mode: 'merge', label: 'Merge', desc: 'Cards from the robot are added to free spots of the tabs with the same name. Nothing of yours is removed.' },
   { mode: 'full', label: 'Full reload', desc: 'All of your tabs are replaced by the robot layout.' },
 ];
 

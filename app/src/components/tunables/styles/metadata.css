@@ -7,7 +7,7 @@
 }
 .tn-java {
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--t-small);
   line-height: 1.35;
   color: var(--muted);
   overflow-wrap: break-word;
@@ -24,7 +24,7 @@
 }
 .tn-meta-chips .chip.tn-meta-chip {
   max-width: 100%;
-  font-size: 11.5px;
+  font-size: var(--t-small);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -32,7 +32,7 @@
   gap: 4px;
   min-height: 20px;
   padding: 0 8px;
-  font-size: 11.5px;
+  font-size: var(--t-small);
 }
 /* A unit read from the field name (the robot sent none): a dashed outline, so it reads as a guess. */
 .tn-meta-chips .chip.tn-unit-guess {
@@ -40,7 +40,7 @@
   color: var(--text-2);
 }
 .tn-meta-muted {
-  font-size: 11.5px;
+  font-size: var(--t-small);
   line-height: 1.35;
   color: var(--muted);
 }
@@ -55,7 +55,7 @@
 }
 .tn-group-desc {
   margin: 2px 12px 6px 16px;
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.45;
   color: var(--text-2);
   overflow-wrap: break-word;

@@ -70,7 +70,7 @@ test('a store snapshot maps to the CheckInput the checks read', () => {
   assert.deepEqual(input.robot, { name: '4242-RC', sdk: '10.2', rcApp: '10.2' });
   assert.deepEqual(input.team, { number: '4242', name: '' });
   assert.deepEqual(input.minVersions, PACK.minVersions);
-  assert.equal(input.minVersionsSource, 'Rules from Competition Manual TU1 (checked 2026-01-02)');
+  assert.equal(input.minVersionsSource, 'Rules from Competition Manual TU1 (checked Jan 2, 2026)');
   assert.equal(input.devices, DEVICES);
   assert.equal(input.configName, 'TestBot');
   assert.deepEqual(input.expectedNames, ['leftDrive', 'rightDrive']);

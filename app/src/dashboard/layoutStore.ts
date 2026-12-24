@@ -66,8 +66,8 @@ export function cloneTab(t: DashboardTab, name?: string): DashboardTab {
 /** The note after widgets were enlarged; `canUndo` adds an Undo button (one Ctrl+Z restores the saved sizes). */
 function noteGrown(grown: number, moved: number, canUndo: boolean) {
   if (grown <= 0) return;
-  const what = `${plural(grown, 'widget')} ${grown === 1 ? 'was' : 'were'} enlarged to the smallest size that shows ${grown === 1 ? 'its' : 'their'} content`;
-  const rest = moved ? `, and ${plural(moved, 'nearby widget')} moved to make room.` : '.';
+  const what = `${plural(grown, 'card')} ${grown === 1 ? 'was' : 'were'} enlarged to the smallest size that shows ${grown === 1 ? 'its' : 'their'} content`;
+  const rest = moved ? `, and ${plural(moved, 'nearby card')} moved to make room.` : '.';
   notify(`${what}${rest}${canUndo ? shortcutLabel(' Undo (Ctrl+Z) restores the saved sizes.') : ''}`, 'info', {
     timeoutMs: 9000,
     action: canUndo ? { label: 'Undo', onClick: () => undo() } : undefined,
@@ -918,9 +918,9 @@ export function resizeWidget(
   const nested = !!parentOf(tab, id);
   const next = nested ? { w: inst.w, h: Math.max(min.h, Math.round(h)) } : { w: Math.min(40, Math.max(min.w, Math.round(w))), h: Math.min(40, Math.max(min.h, Math.round(h))) };
   const sizeChanged = next.w !== inst.w || next.h !== inst.h;
-  if (sizeChanged && !ensureUnlocked('resize widgets')) return false;
+  if (sizeChanged && !ensureUnlocked('resize cards')) return false;
   if (sizeChanged && !nested && !isFree(tab.widgets, { x: inst.x, y: inst.y, ...next }, id)) {
-    notify('There is no room to make this widget that size here. Make room or move it first.', 'warn', { timeoutMs: 4000 });
+    notify('There is no room to make this card that size here. Make room or move it first.', 'warn', { timeoutMs: 4000 });
     return false;
   }
   const patch: Partial<WidgetInstance> = { ...opts.patch, ...next };
@@ -973,13 +973,13 @@ export function copyWidgets(tabId: string, ids: string[]) {
   } catch {
     /* clipboard permission */
   }
-  notify(shortcutLabel(`Copied ${plural(ws.length, 'widget')}. Press Ctrl+V on any tab to paste.`), 'info', { timeoutMs: 2500 });
+  notify(shortcutLabel(`Copied ${plural(ws.length, 'card')}. Press Ctrl+V on any tab to paste.`), 'info', { timeoutMs: 2500 });
 }
 
 export function pasteWidgets(tabId: string) {
   const clip = get().clipboard;
   if (!clip?.length) {
-    notify(shortcutLabel('The widget clipboard is empty. Select widgets and press Ctrl+C first.'), 'info', { timeoutMs: 2500 });
+    notify(shortcutLabel('The card clipboard is empty. Select cards and press Ctrl+C first.'), 'info', { timeoutMs: 2500 });
     return;
   }
   const tab = tabById(tabId);
