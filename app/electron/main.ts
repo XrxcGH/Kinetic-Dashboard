@@ -13,7 +13,7 @@ import { openCopyAnswer, openCopyIsSilent } from './lib/openCopy';
 import { claimSingleInstance } from './lib/singleInstance';
 import { isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
-import { flushSettings, getSettings, setSettings } from './ipc/settings';
+import { flushSettingsAtQuit, getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, guestBlur, guestMouseInput, handleInput, startupFitBounds, unload } from './ipc/window';
@@ -449,7 +449,7 @@ holdQuitFor(
     killSimulator();
     removeTempRoot(app.getPath('userData')); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
   },
-  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettings()])),
+  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettingsAtQuit()])),
 );
 
 // Kinetic is a single-window tool, so closing its window quits it on macOS too (as System Settings and Calculator do):
