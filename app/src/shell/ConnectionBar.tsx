@@ -30,7 +30,7 @@ import { useRecorder } from '../robot/recorder';
 import { formatDuration } from '../lib/format';
 import { formatWhen } from '../pages/code/logic';
 import { useNow } from '../lib/hooks';
-import { sendStop } from '../robot/stopOpMode';
+import { StopButton } from '../robot/StopButton';
 import { cssZoomFactor } from '../lib/uiScale';
 import { Age } from '../components/Age';
 import { notify } from '../components/toast';
@@ -91,7 +91,6 @@ export function ConnectionBar() {
   const [recent, setRecent] = useState<string[]>([]);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [stopping, setStopping] = useState(false);
   const barRef = useRef<HTMLElement>(null);
   const addrRef = useRef<HTMLDivElement>(null);
   const addrInputRef = useRef<HTMLInputElement>(null);
@@ -133,15 +132,6 @@ export function ConnectionBar() {
     const { host: h, port: p } = parseAddress(text, DEFAULT_PORT);
     setDraft(null);
     useRobot.getState().connect(h, p);
-  };
-
-  const stopOpMode = async () => {
-    setStopping(true);
-    try {
-      await sendStop();
-    } finally {
-      setStopping(false);
-    }
   };
 
   const replay = source === 'replay';
@@ -453,11 +443,7 @@ export function ConnectionBar() {
                 )}
               </span>
             )}
-            {canStop && (
-              <button className={`btn stop small op-stop connbar-stop ${stopping ? 'busy' : ''}`} onClick={() => void stopOpMode()} title="Stop the OpMode now (Esc)">
-                <span aria-hidden>■</span> STOP
-              </button>
-            )}
+            <StopButton className="connbar-stop" />
             {typeof battery === 'number' && (
               <span className={`badge ${batteryInfo?.tone} connbar-battery`} title={`Battery ${formatVolts(battery)} (${batteryWord})`}>
                 <span aria-hidden>{batteryInfo?.icon}</span> {formatVolts(battery)}

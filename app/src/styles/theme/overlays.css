@@ -68,6 +68,25 @@
   flex: none;
   font-size: 18px;
 }
+/* STOP while an OpMode may be running (robot/StopButton.tsx): beside the close button, or at the foot of a menu that
+   lies over the connection bar's STOP (in view while the menu scrolls). */
+.modal .modal-head .modal-stop {
+  margin-left: auto;
+  flex: none;
+}
+.modal .modal-head .modal-stop + .modal-x {
+  margin-left: 0;
+}
+.menu-stop {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  margin-top: 6px;
+  box-shadow: 0 0 0 6px var(--panel); /* the items that scroll behind it do not show in the menu's padding */
+}
+.menu:has(> .menu-stop) {
+  scroll-padding-bottom: 46px;
+}
 .modal .modal-actions {
   display: flex;
   justify-content: flex-end;

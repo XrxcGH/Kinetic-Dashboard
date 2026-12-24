@@ -11,6 +11,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { createPortal } from 'react-dom';
 import { captureReturnFocus, focusIsLost, menuOpeners, restoreFocus } from '../lib/focus';
 import { shortcutLabel } from '../lib/platform';
+import { useOwnStop } from '../robot/ownStop';
+import { StopButton } from '../robot/StopButton';
 import { cssZoomFactor, useUiScale } from '../lib/uiScale';
 
 export type MenuEntry =
@@ -81,6 +83,9 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
     }
   });
 
+  // A menu over the STOP button has one of its own at its foot, where it moves no item.
+  const ownStop = useOwnStop(ref);
+
   // Keep inside the viewport.  Measured with the menu at the origin, so a menu near the right edge is not squeezed
   // before it is measured; then converted from viewport px to CSS px (divided by the CSS zoom), which is what
   // left / top / max-height are in.
@@ -107,7 +112,9 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
     el.style.top = `${next.top}px`;
     el.style.maxHeight = next.maxHeight != null ? `${next.maxHeight}px` : '';
     setPos(next);
-  }, [x, y, items.length, scale]);
+    el.classList.toggle('menu-up', up); // now, for the check
+    ownStop.check();
+  }, [x, y, items.length, scale, ownStop.needed, ownStop.check]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -266,6 +273,7 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
         );
       })}
       {footer}
+      {ownStop.needed && <StopButton className="menu-stop" role="menuitem" />}
     </div>,
     document.body,
   );
