@@ -6,7 +6,7 @@ import type { ControlId } from '@shared/protocol';
 import type { Binding } from './types';
 import type { ControlGeom, FamilyDef } from './families.ts';
 import { comboName, controlName, drawnControl } from './families.ts';
-import { CALLOUT_METRICS, LEADER_STUB, layoutCallouts, type CalloutIn, type CalloutOut, type Obstacle } from './calloutLayout.ts';
+import { CALLOUT_METRICS, LEADER_STUB, layoutCallouts, leaderRoutes, type CalloutIn, type CalloutOut } from './calloutLayout.ts';
 import { glyphPath } from './geometry/shapes.ts';
 import { actionText } from './text.ts';
 import type { StyleRole } from './diagramStyle.ts';
@@ -16,7 +16,7 @@ export type { StyleRole } from './diagramStyle.ts';
 interface Live {
   control?: ControlId;
   /**
-   * shape, glyph, ring, bar, tick, value, well, deadzone, crosshair, dot, badge, modifier, callout, leader, name,
+   * shape, glyph, tag, ring, bar, tick, value, well, deadzone, crosshair, dot, badge, modifier, callout, leader, name,
    * action, more, and body.  ring, bar, value, deadzone, crosshair, and dot are screen-only live layers.
    */
   part?: string;
@@ -51,7 +51,7 @@ export const COL_W = 300;
 /** Space between two callouts in a column. */
 export const CALLOUT_GAP = 8;
 /**
- * Text sizes in diagram units (section 4.3: names 15, actions 18).  placeholder: the unbound "Add action" / "Not used"
+ * Text sizes in diagram units (section 4.3: names 15, actions 18).  placeholder: the unbound "Add label" / "Not used"
  * line, no larger than the name (compact mode keys off the name, still the smallest callout text).
  */
 export const TEXT_SIZE = { name: 15, action: 18, placeholder: 15, more: 15, glyph: 16, bumper: 13, value: 14, badge: 14, modifier: 16 } as const;
@@ -108,7 +108,7 @@ export interface SceneOptions {
   showUnbound: boolean;
   /** Compact mode: no callout columns; numbered badges on bound controls and the HTML list under the diagram. */
   compact: boolean;
-  /** true = the page (live layers, "Add action" callouts); false = the PNG sheet. */
+  /** true = the page (live layers, "Add label" callouts); false = the PNG sheet. */
   screen: boolean;
 }
 
@@ -191,7 +191,7 @@ function calloutContent(family: FamilyDef, geom: ControlGeom, bs: Binding[], scr
   const name = wrapLabel(measure, nameText, TEXT_SIZE.name, 600, CALLOUT_TEXT_W, 1)[0] ?? '';
   const full = bs.map((b) => fullText(family, geom, b, !!shared && shared.length > 0));
   let actions: string[];
-  if (!bs.length) actions = [screen ? 'Add action' : 'Not used'];
+  if (!bs.length) actions = [screen ? 'Add label' : 'Not used'];
   else if (bs.length === 1) actions = wrapLabel(measure, full[0], TEXT_SIZE.action, 400, CALLOUT_TEXT_W, 2);
   else actions = full.slice(0, 2).map((t) => wrapLabel(measure, t, TEXT_SIZE.action, 400, CALLOUT_TEXT_W, 1)[0] ?? '');
   const more = bs.length > 2 ? `+${bs.length - 2} more` : null;
@@ -201,7 +201,7 @@ function calloutContent(family: FamilyDef, geom: ControlGeom, bs: Binding[], scr
 const lineH = (size: number) => Math.round(size * 1.25);
 
 /** The base layer of one control, and its overlay (drawn after every control: stick marks and the pressed ring). */
-function controlPrims(g: ControlGeom, screen: boolean, bodyX: number, bodyY: number): { base: Primitive[]; overlay: Primitive[] } {
+function controlPrims(g: ControlGeom, screen: boolean, compact: boolean, bodyX: number, bodyY: number): { base: Primitive[]; overlay: Primitive[] } {
   const ox = (x: number) => x + bodyX;
   const oy = (y: number) => y + bodyY;
   const out: Primitive[] = [];
@@ -230,7 +230,8 @@ function controlPrims(g: ControlGeom, screen: boolean, bodyX: number, bodyY: num
     out.push({
       k: 'text',
       x: left ? ox(g.box.x + g.box.w + 8) : ox(g.box.x - 8),
-      y: oy(g.box.y + g.box.h / 2) - lineH(size) / 2,
+      // in compact mode the trigger's name stands over its value
+      y: oy(g.box.y + g.box.h / 2) - (compact ? 0 : lineH(size) / 2),
       lines: ['0.00'],
       size,
       weight: 600,
@@ -378,6 +379,35 @@ function compactSpots(family: FamilyDef, prims: readonly Primitive[], measure: M
 }
 
 /**
+ * Compact mode has no callouts, so the controls without a letter on them get their short name: beside a trigger (over its
+ * value), and under Back, Start, Guide, the touchpad, and the D-pad.
+ */
+function compactNames(family: FamilyDef): Primitive[] {
+  const size = TEXT_SIZE.value;
+  const h = lineH(size);
+  const out: Primitive[] = [];
+  const add = (control: ControlId, name: string, x: number, y: number, align: 'left' | 'right' | 'center') =>
+    out.push({ k: 'text', x, y, lines: [name], size, weight: 600, role: 'nameText', align, lineH: h, control, part: 'tag' });
+  for (const g of family.controls) {
+    const { x, y, w, h: gh } = g.box;
+    const name = controlName(family, g.id).replace(/ \(.*\)$/, '');
+    if (g.kind === 'trigger') add(g.id, name, g.side === 'left' ? x + w + 8 : x - 8, y + gh / 2 - h, g.side === 'left' ? 'left' : 'right');
+    else if (g.id === 'back' || g.id === 'start' || g.id === 'guide') add(g.id, name, x + w / 2, y + gh + 3, 'center');
+    else if (g.id === 'touchpad') add(g.id, name, x + w / 2, y + gh / 2 - h / 2, 'center');
+    else if (g.id === 'dpad_down') add(g.id, 'D-pad', x + w / 2, y + gh + 4, 'center');
+  }
+  return out;
+}
+
+/** The leaders' ways over each drawing, found once (variants share their family's controls). */
+const ROUTES = new WeakMap<ControlGeom[], ReturnType<typeof leaderRoutes>>();
+function routesFor(family: FamilyDef): ReturnType<typeof leaderRoutes> {
+  let r = ROUTES.get(family.controls);
+  if (!r) ROUTES.set(family.controls, (r = leaderRoutes(family.controls, family.viewBox[1])));
+  return r;
+}
+
+/**
  * Builds the diagram for one pad: the body, every control, and one callout per drawn control (the screen always shows
  * them; the PNG only bound ones unless showUnbound).  bindings are this pad's; a binding whose control the family does
  * not draw goes to offDiagram.
@@ -405,22 +435,20 @@ export function buildDiagramScene(family: FamilyDef, bindings: readonly Binding[
   let placed: CalloutOut[] = [];
   let height = bodyH;
   if (!opts.compact) {
+    const routes = routesFor(family);
     const inputs = (by: number): CalloutIn[] =>
       contents.map((c) => ({
         key: c.geom.id,
-        anchor: [c.geom.anchor[0] + bodyX, c.geom.anchor[1] + by] as [number, number],
+        route: routes.get(c.geom.id)!.map(([x, y]): [number, number] => [x + bodyX, y + by]),
         side: c.geom.side,
         actionLines: Math.min(2, c.actions.length) as 0 | 1 | 2,
         more: !!c.more,
       }));
-    // every drawn control, so no leader runs through another control (a circle around its center)
-    const obstacles = (by: number): Obstacle[] =>
-      family.controls.map((g) => ({ key: g.id, cx: g.box.x + g.box.w / 2 + bodyX, cy: g.box.y + g.box.h / 2 + by, r: (g.round ? g.box.w : Math.min(g.box.w, g.box.h)) / 2 }));
     const o = { bodyX, bodyW, colW: COL_W, gap: CALLOUT_GAP, top: 0 };
-    const first = layoutCallouts(inputs(0), { ...o, bodyH, obstacles: obstacles(0) });
+    const first = layoutCallouts(inputs(0), { ...o, bodyH });
     // center the body when the columns are taller than it
     bodyY = Math.round(Math.max(0, (first.height - bodyH) / 2));
-    const second = bodyY ? layoutCallouts(inputs(bodyY), { ...o, bodyH: bodyY + bodyH, obstacles: obstacles(bodyY) }) : first;
+    const second = bodyY ? layoutCallouts(inputs(bodyY), { ...o, bodyH: bodyY + bodyH }) : first;
     placed = second.items;
     height = Math.max(second.height, bodyY + bodyH);
   }
@@ -428,8 +456,9 @@ export function buildDiagramScene(family: FamilyDef, bindings: readonly Binding[
 
   const prims: Primitive[] = [];
   family.body.forEach((d, i) => prims.push({ k: 'path', d: shift(d, bodyX, bodyY), fill: i === 0 ? 'body' : 'control', stroke: 'bodyStroke', width: 2, part: 'body' }));
-  const layers = family.controls.map((g) => controlPrims(g, opts.screen, bodyX, bodyY));
+  const layers = family.controls.map((g) => controlPrims(g, opts.screen, opts.compact, bodyX, bodyY));
   for (const l of layers) prims.push(...l.base);
+  if (opts.compact) prims.push(...compactNames(family));
   for (const l of layers) prims.push(...l.overlay);
 
   const byKey = new Map(contents.map((c) => [c.geom.id as string, c]));

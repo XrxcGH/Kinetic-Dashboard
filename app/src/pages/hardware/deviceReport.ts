@@ -40,7 +40,7 @@ export interface DeviceReportRobot {
   rcApp?: string | null;
   /** The Kinetic simulator rather than a robot. */
   sim?: boolean;
-  /** The Hardware page's Live readings switch. */
+  /** The Hardware page's Device readings switch. */
   monitorOn?: boolean;
 }
 
@@ -163,11 +163,11 @@ export function deviceReportText(devices: DeviceInfo[], readings: Record<string,
   lines.push(
     robotInfo.monitorOn
       ? hasReadings
-        ? 'Live readings: on (the latest values)'
-        : 'Live readings: on (none received yet)'
+        ? 'Device readings: on (the latest values)'
+        : 'Device readings: on (none received yet)'
       : hasReadings
-        ? 'Live readings: off (hub readings only; turn on Live readings on the Hardware page for power, position, velocity, and current)'
-        : 'Live readings: off (turn on Live readings on the Hardware page for power, position, velocity, and current)',
+        ? 'Device readings: off (hub readings only; turn on Device readings on the Hardware page for power, position, velocity, and current)'
+        : 'Device readings: off (turn on Device readings on the Hardware page for power, position, velocity, and current)',
   );
   if (!devices.length) {
     lines.push('', 'No devices: the robot has not listed its active configuration, or the configuration is empty.');

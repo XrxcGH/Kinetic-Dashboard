@@ -37,7 +37,7 @@ One laptop at a time drives each gamepad. When a second laptop or Kinetic window
 
 With a robot library older than 1.9.17, most OpModes with a `loop()` method miss the laptop gamepad: the robot does not move, or a button counts many times. An OpMode with `runOpMode()` can miss it for moments, and the laptop can win over a Driver Station gamepad in use. [Update the library](robot-setup.md#update-the-library) before you drive with the laptop gamepad.
 
-> Buttons use Xbox names: A, B, X, Y, LB, RB, LT, RT, View (back), Menu (start), and the D-pad.
+> Buttons use Xbox names: A, B, X, Y, LB, RB, LT, RT, Back, Start, LSB, RSB (the stick buttons), and the D-pad.
 
 Use it for menus at INIT (for example, an autonomous menu that picks the alliance with the D-pad) and for slow, careful tests. Keep a person at the Driver Station.
 

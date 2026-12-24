@@ -40,9 +40,9 @@ export const REMOTE_HZ = 25;
 export const REFUSE_VIRTUAL_PAD = 'Only a real gamepad on the Driver Station can start a test.';
 
 export const REMOTE_CHIP = {
-  ready: (pad: 1 | 2) => `Gamepad remote ready (gamepad ${pad})`,
-  off: 'Gamepad remote off: register a gamepad on the Driver Station',
-  old: 'Gamepad remote needs a newer Kinetic library',
+  ready: (pad: 1 | 2) => `Gamepad remote ready (gamepad ${pad}).`,
+  off: 'Gamepad remote off: register a gamepad on the Driver Station.',
+  old: 'Gamepad remote needs a newer Kinetic library.',
 } as const;
 
 // ------------------------------------------------------------------------------------------------ pure: pad reader

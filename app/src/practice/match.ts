@@ -475,7 +475,7 @@ export function scoreSheet(pack: SeasonPack, sheet: MatchSheet, o: SheetOptions)
 export function totalsSummary(r: Pick<ScoreResult, 'total' | 'auto' | 'teleop' | 'foulsReceived' | 'foulsCommitted'>): string {
   const pts = (n: number) => `${n} ${n === 1 ? 'point' : 'points'}`;
   let s = `Total ${pts(r.total)}: AUTO ${r.auto}, TELEOP ${r.teleop}, fouls credited to us ${r.foulsReceived}.`;
-  if (r.foulsCommitted) s += ` Fouls we gave away: ${r.foulsCommitted}.`;
+  if (r.foulsCommitted) s += ` Fouls we committed: ${r.foulsCommitted}.`;
   return s;
 }
 
@@ -627,7 +627,7 @@ export function tipAssist(pack: SeasonPack, sheet: MatchSheet, feeds: ShotFeeds,
 }
 
 /** The note the assist shows while its param is not set. */
-export const TIP_ASSIST_UNSET = 'Set your tip counts in Season rules to see this';
+export const TIP_ASSIST_UNSET = 'Set your tip counts in Season rules to see this.';
 
 // ------------------------------------------------------------------------------------------------ counters
 

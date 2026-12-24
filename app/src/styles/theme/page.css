@@ -20,14 +20,14 @@
   min-height: 0;
   min-width: 0;
   overflow: auto;
-  /* the scroll bar's room is always there: the page does not move sideways between tabs and pages */
+  /* The place of the scroll bar is always kept, so the cards end at the same edge on every page. */
   scrollbar-gutter: stable;
   padding: var(--page-pad);
 }
 .page.fill {
+  scrollbar-gutter: auto;
   padding: 0;
   overflow: hidden;
-  scrollbar-gutter: auto;
 }
 /* <main class="page"> takes the focus only programmatically (tabIndex -1), as the fallback when the control that
    had it goes away; it is not a control, so it shows no ring. */

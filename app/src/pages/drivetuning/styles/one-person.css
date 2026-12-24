@@ -71,6 +71,33 @@
   font-weight: 600;
   cursor: pointer;
 }
+/* The drawn arrow of the Hardware page's "More" (components/styles/states.css .sp-details). */
+.dt-more > summary,
+.dt-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.dt-more > summary::-webkit-details-marker,
+.dt-details > summary::-webkit-details-marker {
+  display: none;
+}
+.dt-more > summary::before,
+.dt-details > summary::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.dt-more[open] > summary::before,
+.dt-details[open] > summary::before {
+  transform: rotate(45deg);
+}
 .dt-more > summary:focus-visible,
 .dt-details > summary:focus-visible {
   outline: none;

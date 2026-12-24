@@ -1,9 +1,9 @@
 // Callout layout contract for every family x {all bound, none bound, maximum callout}:
 // no two boxes overlap (gap included), no leader crosses another leader or a box other than its own, every box is
-// inside the diagram, and the result is deterministic.  Run: npm test.
+// inside the diagram, no leader touches a control other than its own, and the result is deterministic.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CALLOUT_METRICS, OBSTACLE_CLEARANCE, calloutHeight, layoutCallouts, polylinesIntersect, segmentHitsBox } from '../../src/controllers/calloutLayout.ts';
+import { CALLOUT_METRICS, OBSTACLE_CLEARANCE, calloutHeight, hitsControl, insideControl, layoutCallouts, leaderRoutes, polylinesIntersect, segmentHitsBox } from '../../src/controllers/calloutLayout.ts';
 import { FAMILIES, FAMILY_VARIANTS } from '../../src/controllers/families.ts';
 import { COL_W } from '../../src/controllers/diagramScene.ts';
 
@@ -16,40 +16,36 @@ const CASES = {
   mixed: { mixed: true },
 };
 
-/** Every control as an obstacle, the way diagramScene passes them (a circle around its center). */
-function obstaclesOf(family, by = 0) {
-  return family.controls.map((g) => ({ key: g.id, cx: g.box.x + g.box.w / 2 + COL_W, cy: g.box.y + g.box.h / 2 + by, r: (g.round ? g.box.w : Math.min(g.box.w, g.box.h)) / 2 }));
+const ROUTES = new Map();
+function routesOf(f) {
+  if (!ROUTES.has(f.controls)) ROUTES.set(f.controls, leaderRoutes(f.controls, f.viewBox[1]));
+  return ROUTES.get(f.controls);
 }
 
-function run(family, c, { obstacles = true, by = 0 } = {}) {
+function run(family, c, { by = 0 } = {}) {
   const [bodyW, bodyH] = family.viewBox;
+  const routes = routesOf(family);
   const items = family.controls.map((g, i) => ({
     key: g.id,
-    anchor: [g.anchor[0] + COL_W, g.anchor[1] + by],
+    route: routes.get(g.id).map(([x, y]) => [x + COL_W, y + by]),
     side: g.side,
     actionLines: c.mixed ? i % 3 : c.actionLines,
     more: c.mixed ? i % 4 === 0 : c.more,
   }));
-  const o = { bodyX: COL_W, bodyW, bodyH: bodyH + by, colW: COL_W, gap: GAP, top: 0, ...(obstacles ? { obstacles: obstaclesOf(family, by) } : {}) };
+  const o = { bodyX: COL_W, bodyW, bodyH: bodyH + by, colW: COL_W, gap: GAP, top: 0 };
   return { ...layoutCallouts(items, o), width: COL_W * 2 + bodyW, bodyH: bodyH + by };
 }
 
-function distToSegment(p, a, b) {
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const len = dx * dx + dy * dy;
-  const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
-  return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dy - p[1]);
-}
-
-/** "leader key -> control" for every leader that runs within r + clearance of another control's center. */
+/** "leader key -> control" for every leader that comes closer to another control than the clearance. */
 function hitsOf(family, r, by = 0) {
   const out = [];
   for (const it of r.items) {
-    const anchor = it.leader[it.leader.length - 1];
-    for (const ob of obstaclesOf(family, by)) {
-      if (ob.key === it.key || Math.hypot(anchor[0] - ob.cx, anchor[1] - ob.cy) <= ob.r) continue;
-      if (it.leader.some((p, s) => s + 1 < it.leader.length && distToSegment([ob.cx, ob.cy], p, it.leader[s + 1]) < ob.r + OBSTACLE_CLEARANCE)) out.push(`${it.key}->${ob.key}`);
+    const leader = it.leader.map(([x, y]) => [x - COL_W, y - by]);
+    const own = family.controls.find((g) => g.id === it.key);
+    for (const g of family.controls) {
+      // a stick's click sits inside the stick's well
+      if (g.id === it.key || insideControl(own.anchor, g)) continue;
+      if (hitsControl(leader, g, OBSTACLE_CLEARANCE)) out.push(`${it.key}->${g.id}`);
     }
   }
   return out;
@@ -74,12 +70,12 @@ for (const v of FAMILY_VARIANTS) {
         const b = it.box;
         assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= r.width + 1e-9 && b.y + b.h <= r.height + 1e-9, `${it.key} box inside`);
         assert.ok(b.w > 0 && b.h > 0);
-        assert.ok(it.leader.length >= 3 && it.leader.length <= 5, `${it.key} leader points`);
+        assert.ok(it.leader.length >= 4 && it.leader.length <= 6, `${it.key} leader points`);
         assert.equal(Math.abs(it.leader[1][0] - it.leader[0][0]), 12, `${it.key} stub`);
-        if (it.leader.length > 3) {
-          // an elbow: along at the label's height, then straight down or up (then level into the anchor)
-          assert.equal(it.leader[2][1], it.leader[1][1], `${it.key} elbow along`);
-          assert.equal(it.leader[3][0], it.leader[2][0], `${it.key} elbow drop`);
+        // over the controls every part is level or upright
+        for (let s = 2; s + 1 < it.leader.length; s++) {
+          const [p, q] = [it.leader[s], it.leader[s + 1]];
+          assert.ok(p[0] === q[0] || p[1] === q[1], `${it.key} part ${s} is level or upright`);
         }
       }
       for (let i = 0; i < r.items.length; i++) {
@@ -101,22 +97,22 @@ for (const v of FAMILY_VARIANTS) {
   }
 }
 
-test('obstacles: leaders run through no more controls than without them, for every family and case', () => {
+test('no leader touches a control other than its own, for every controller type and case', () => {
   for (const v of FAMILY_VARIANTS) {
     for (const [name, c] of Object.entries(CASES)) {
-      const f = FAMILIES[v];
-      const before = hitsOf(f, run(f, c, { obstacles: false }));
-      const after = hitsOf(f, run(f, c));
-      assert.ok(after.length <= before.length, `${v}, ${name}: ${after.join(', ')} vs ${before.join(', ')}`);
+      for (const by of [0, 60]) assert.deepEqual(hitsOf(FAMILIES[v], run(FAMILIES[v], c, { by }), by), [], `${v}, ${name}`);
     }
   }
 });
 
-test('obstacles: the Back (View) leader clears the left stick on the Xbox layout, as the page lays it out', () => {
-  // the page centers the body when the columns are taller than it (diagramScene's second pass)
-  const f = FAMILIES.xbox;
-  const by = Math.round(Math.max(0, (run(f, CASES['none bound']).height - f.viewBox[1]) / 2));
-  assert.ok(by > 0);
-  const hits = hitsOf(f, run(f, CASES['none bound'], { by }), by);
-  assert.ok(!hits.some((h) => h.startsWith('back->')), hits.join(', '));
+test('every leader ends on its own control', () => {
+  for (const v of FAMILY_VARIANTS) {
+    const f = FAMILIES[v];
+    const routes = routesOf(f);
+    for (const g of f.controls) {
+      const [x, y] = routes.get(g.id).at(-1);
+      const b = g.box;
+      assert.ok(x >= b.x - 0.01 && x <= b.x + b.w + 0.01 && y >= b.y - 0.01 && y <= b.y + b.h + 0.01, `${v} ${g.id}`);
+    }
+  }
 });

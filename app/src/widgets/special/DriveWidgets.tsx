@@ -250,7 +250,7 @@ export function MecanumView({
           overlay
           icon="gauge"
           title="No wheel readings"
-          hint="Wheel values come from the hardware monitor. Turn on its live readings."
+          hint="Wheel values come from the hardware monitor. Turn on its device readings."
           action={replay ? null : { label: monitorBusy ? 'Turning on…' : 'Turn on readings', onClick: () => void useHwMonitor.getState().set(true), icon: 'play' }}
         />
       );

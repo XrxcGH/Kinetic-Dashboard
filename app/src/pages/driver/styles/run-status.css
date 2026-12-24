@@ -194,6 +194,7 @@
   left: 100%;
   width: var(--space-3, 12px);
   height: 2px;
+  margin-top: -1px;
   margin-left: 1px;
   background: var(--border-strong);
   transition: background-color var(--dur, 180ms) var(--ease, ease-out);
@@ -212,6 +213,9 @@
   font-family: var(--font-head);
   font-weight: 800;
   font-size: var(--t-body);
+  /* Its own line box and 1 px: the digit sits in the middle of the circle. */
+  line-height: 1;
+  padding-top: 1px;
   border: 1.5px solid var(--border-strong);
   background: var(--panel);
   color: var(--text-2);

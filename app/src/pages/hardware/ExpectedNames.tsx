@@ -84,7 +84,7 @@ export function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; che
                 </span>
               ) : (
                 <span className="badge ok" aria-live="polite">
-                  ✓ All {expected.length} present
+                  <span aria-hidden>✓</span> All {expected.length} present
                 </span>
               ))}
             <span className="hint" style={{ flex: '1 1 260px', minWidth: 0 }}>
@@ -146,9 +146,13 @@ export function ExpectedNames({ devices, checked }: { devices: DeviceInfo[]; che
                       {!checked ? (
                         <span className="badge off">○ Not checked</span>
                       ) : r.present ? (
-                        <span className="badge ok">✓ Present</span>
+                        <span className="badge ok">
+                          <span aria-hidden>✓</span> Present
+                        </span>
                       ) : (
-                        <span className="badge err">✕ Missing</span>
+                        <span className="badge err">
+                          <span aria-hidden>✕</span> Missing
+                        </span>
                       )}
                     </td>
                     <td>

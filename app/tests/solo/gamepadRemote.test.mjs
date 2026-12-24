@@ -186,7 +186,7 @@ test('stale: 2.5 s without a snapshot (the robot resends every 1 s); ready needs
   const pads = { 1: { lastAt: 1000, real: false }, 2: { lastAt: 1000, real: true } };
   assert.equal(M.readyPad(pads, 2000), 2);
   assert.equal(M.readyPad(pads, 4000), null);
-  assert.equal(M.REMOTE_CHIP.ready(1), 'Gamepad remote ready (gamepad 1)');
+  assert.equal(M.REMOTE_CHIP.ready(1), 'Gamepad remote ready (gamepad 1).');
   assert.equal(M.remoteChip({ holders: 1, enabled: true, feature: false, ready: false, pad: null }), M.REMOTE_CHIP.old);
   assert.equal(M.remoteChip({ holders: 1, enabled: true, feature: true, ready: false, pad: null }), M.REMOTE_CHIP.off);
   assert.equal(M.remoteChip({ holders: 0, enabled: true, feature: true, ready: true, pad: 1 }), null, 'no page holds it');

@@ -86,7 +86,7 @@ From top to bottom, the window has:
 | **Controllers** | Test controllers and label what each button does: a button checklist, a stick drift check, and a printable controller sheet. See [Controllers](controllers.md). |
 | **Practice Match** | A practice match against the clock, with scoring from your season rules. See [Practice Match](practice-match.md). |
 | **Hardware** | Robot health (each hub's voltage, current, and temperature, the laptop link and power, and the loop time), every configured device, a name check, live readings, and the Device Tester. See [Hardware](hardware.md). |
-| **Test Day** | Run your Markdown checklist with live values, notes, and a report. |
+| **Test Day** | Work through a checklist with live values, notes, and a report. |
 | **Tunables** | Change constants while the robot runs; write them back into your code. |
 | **Mechanisms** | Set up, check, and tune a lift, arm, turret, flywheel, roller, or servo, step by step. See [Mechanisms](mechanisms.md). |
 | **Drive Tuning** | Measure your drivetrain and tune its constants, step by step, for your drive library, then write them into your code. See [Drive Tuning](drive-tuning.md). |

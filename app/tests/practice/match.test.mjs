@@ -200,7 +200,7 @@ test('lists use the Oxford comma; alliance ids show capitalized', () => {
 
 test('the totals summary and period labels', () => {
   assert.equal(totalsSummary({ total: 48, auto: 28, teleop: 20, foulsReceived: 0, foulsCommitted: 0 }), 'Total 48 points: AUTO 28, TELEOP 20, fouls credited to us 0.');
-  assert.equal(totalsSummary({ total: 1, auto: 1, teleop: 0, foulsReceived: 0, foulsCommitted: 20 }), 'Total 1 point: AUTO 1, TELEOP 0, fouls credited to us 0. Fouls we gave away: 20.');
+  assert.equal(totalsSummary({ total: 1, auto: 1, teleop: 0, foulsReceived: 0, foulsCommitted: 20 }), 'Total 1 point: AUTO 1, TELEOP 0, fouls credited to us 0. Fouls we committed: 20.');
   const timing = { totalS: 158, periods: [{ label: 'AUTO', startS: 0 }, { label: 'Transition', startS: 30 }, { label: 'TELEOP', startS: 38 }] };
   assert.equal(periodLabelAt(timing, null), null);
   assert.equal(periodLabelAt(timing, 31), 'Transition');

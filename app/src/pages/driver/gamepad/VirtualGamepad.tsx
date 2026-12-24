@@ -213,15 +213,15 @@ function VirtualGamepadImpl({ state, interactive, latched, onButton, onStick, on
       {/* center buttons */}
       <g className={cls('guide')} {...btnHandlers('guide')}>
         <circle className="vg-shape" cx={210} cy={84} r={13} />
-        <text x={210} y={88} className="vg-small">⌂</text>
+        <path className="vg-icon" d="M203.5 84 L210 78 L216.5 84 M205.5 82.5 V89.5 H214.5 V82.5" />
       </g>
       <g className={cls('back')} {...btnHandlers('back')}>
         <rect className="vg-shape" x={159} y={106} width={40} height={20} rx={10} />
-        <text x={179} y={120} className="vg-small">View</text>
+        <text x={179} y={120} className="vg-small">Back</text>
       </g>
       <g className={cls('start')} {...btnHandlers('start')}>
         <rect className="vg-shape" x={221} y={106} width={40} height={20} rx={10} />
-        <text x={241} y={120} className="vg-small">Menu</text>
+        <text x={241} y={120} className="vg-small">Start</text>
       </g>
 
       {/* left stick */}
@@ -235,7 +235,7 @@ function VirtualGamepadImpl({ state, interactive, latched, onButton, onStick, on
       </g>
       <g className={cls('left_stick_button', 'vg-l3')} {...btnHandlers('left_stick_button')}>
         <circle className="vg-shape" cx={52} cy={156} r={13} />
-        <text x={52} y={160} className="vg-small">L3</text>
+        <text x={52} y={160} className="vg-small">LSB</text>
       </g>
 
       {/* d-pad */}
@@ -268,7 +268,7 @@ function VirtualGamepadImpl({ state, interactive, latched, onButton, onStick, on
       </g>
       <g className={cls('right_stick_button', 'vg-r3')} {...btnHandlers('right_stick_button')}>
         <circle className="vg-shape" cx={318} cy={202} r={13} />
-        <text x={318} y={206} className="vg-small">R3</text>
+        <text x={318} y={206} className="vg-small">RSB</text>
       </g>
 
       {/* face buttons */}

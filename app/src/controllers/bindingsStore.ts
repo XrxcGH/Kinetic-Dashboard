@@ -296,7 +296,7 @@ export function deleteBindingWithUndo(profileId: string, mapId: string, bindingI
   });
   const gone = removed;
   if (!gone) return;
-  notify('Binding deleted', 'info', {
+  notify('Label deleted', 'info', {
     action: { label: 'Undo', onClick: () => updateControls((s) => ({ settings: restoreBinding(s, profileId, mapId, gone, Date.now()) })) },
   });
 }

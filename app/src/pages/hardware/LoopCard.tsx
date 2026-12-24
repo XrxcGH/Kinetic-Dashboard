@@ -26,26 +26,27 @@ export function heapText(usedMB: unknown, maxMB: unknown): string | null {
   const max = num(maxMB);
   if (used == null) return null;
   const mb = (v: number) => (v < 10 ? String(Math.round(v * 10) / 10) : String(Math.round(v)));
-  return max != null && max > 0 ? `JVM heap: ${mb(used)} of ${mb(max)} MB` : `JVM heap: ${mb(used)} MB used`;
+  return max != null && max > 0 ? `Robot app memory: ${mb(used)} of ${mb(max)} MB` : `Robot app memory: ${mb(used)} MB used`;
 }
 
 function LoopTrend() {
   const [ref, size] = useBoxSize<HTMLDivElement>();
   return (
-    <div ref={ref} className="diag-loop-chart">
-      {size.width > 20 && (
+    <div className="sp-col" style={{ gap: 4 }}>
+      <span className="hint">Loop time (ms), last 60 seconds</span>
+      <div ref={ref} className="diag-loop-chart">
+        {size.width > 20 && (
         <TimeChart
           series={[{ topic: DIAG_TOPICS.loopMs, color: 'var(--accent)' }]}
           width={size.width}
           height={size.height}
           windowSec={60}
-          axes={false}
-          grid={false}
           fill
           lineWidth={2}
           ariaLabel="Loop time over the last 60 seconds"
         />
-      )}
+        )}
+      </div>
     </div>
   );
 }
@@ -87,11 +88,11 @@ export function LoopCard() {
       <>
         <div className={`sp-stats ${old ? 'is-old' : ''}`} role="group" aria-label="Loop time">
           <Stat label="Mean">{msText(r.loopMs)}</Stat>
-          <Stat label="95th percentile" title="95 of 100 loops were this fast or faster">
+          <Stat label="95 of 100 within" title="95 of 100 loops were this fast or faster">
             {msText(r.p95Ms)}
           </Stat>
           <Stat label="Slowest">{msText(r.maxMs)}</Stat>
-          <Stat label="Loops per second">{hzText(r.hz)}</Stat>
+          <Stat label="Loops per second">{hzText(r.hz).replace(/ Hz$/, '')}</Stat>
         </div>
         <LoopTrend />
       </>

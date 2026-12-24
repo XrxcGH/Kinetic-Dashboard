@@ -81,8 +81,8 @@ test('names cover every control, and the default Xbox shows both name sets', () 
   assert.equal(FAMILIES.xbox.names.back, 'Back (View)');
   assert.equal(FAMILIES.xbox.names.start, 'Start (Menu)');
   assert.equal(FAMILIES.xbox360.names.back, 'Back');
-  assert.equal(FAMILIES.xboxone.names.back, 'View');
-  assert.equal(FAMILIES.xboxone.names.start, 'Menu');
+  assert.equal(FAMILIES.xboxone.names.back, 'Back (View)');
+  assert.equal(FAMILIES.xboxone.names.start, 'Start (Menu)');
   assert.equal(FAMILIES.ds4.names.back, 'Share');
   assert.equal(FAMILIES.dualsense.names.back, 'Create');
   assert.equal(FAMILIES.switchpro.names.a, 'B (SDK a)');

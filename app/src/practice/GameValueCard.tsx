@@ -257,7 +257,7 @@ export function GameValueCard({ pack, className }: { pack: SeasonPack | null; cl
       <div className="gv-body">
         <p className="gv-note">
           <Icon name="info" size={15} />
-          <span>An estimate from a simple linear model: it ignores defense and partners. Every input below can be changed.</span>
+          <span>A simple estimate. It leaves out defense and your partner. You can change every number under Inputs.</span>
         </p>
 
         <section className="gv-section">
@@ -356,7 +356,7 @@ export function GameValueCard({ pack, className }: { pack: SeasonPack | null; cl
             ))}
           </div>
           {pack && est.model && pack.valueModels.length === 1 && <p className="hint gv-p">{`Scoring with: ${est.model.label}.`}</p>}
-          {est.piece && <p className="hint gv-p">{pieceText(est.piece, params)}</p>}
+          {est.piece?.value != null && <p className="hint gv-p">{pieceText(est.piece, params)}</p>}
         </section>
 
         <section className="gv-section">
@@ -445,7 +445,7 @@ function ParamRow({ param, value, onCommit }: { param: SeasonParam; value: numbe
         {param.label}
       </label>
       <NumberField id={id} label={param.label} unit={param.unit} value={value} onCommit={onCommit} />
-      <span className="hint gv-field-hint">{value == null ? `Not set: ${paramSource(param)}. Saved with your Season rules.` : 'Saved with your Season rules.'}</span>
+      <span className="hint gv-field-hint">{value == null ? `Not set. ${param.kind === 'rule' ? `I${paramSource(param).slice(1)}` : 'Measure it on your field'}. It is saved with your Season rules.` : 'Saved with your Season rules.'}</span>
     </div>
   );
 }

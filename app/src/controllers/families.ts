@@ -46,8 +46,8 @@ const GEOM: Record<FamilyId, FamilyGeom> = {
 };
 
 const XBOX_SHARED: Partial<Record<ControlId, string>> = {
-  left_stick_button: 'Left stick click (LS)',
-  right_stick_button: 'Right stick click (RS)',
+  left_stick_button: 'Left stick button',
+  right_stick_button: 'Right stick button',
 };
 
 const PS_SHARED: Partial<Record<ControlId, string>> = {
@@ -81,7 +81,7 @@ const VARIANTS: Record<FamilyVariant, VariantSpec> = {
     names: { ...XBOX_SHARED, back: 'Back (View)', start: 'Start (Menu)', guide: 'Guide' },
   },
   xbox360: { id: 'xbox', name: 'Xbox 360', names: { ...XBOX_SHARED, back: 'Back', start: 'Start', guide: 'Guide' } },
-  xboxone: { id: 'xbox', name: 'Xbox One / Series', names: { ...XBOX_SHARED, back: 'View', start: 'Menu', guide: 'Guide' } },
+  xboxone: { id: 'xbox', name: 'Xbox One / Series', names: { ...XBOX_SHARED, back: 'Back (View)', start: 'Start (Menu)', guide: 'Guide' } },
   ds4: { id: 'playstation', name: 'PlayStation DualShock 4', names: { ...PS_SHARED, back: 'Share' }, sdkNote: PS_NOTE },
   dualsense: { id: 'playstation', name: 'PlayStation DualSense', names: { ...PS_SHARED, back: 'Create' }, sdkNote: PS_NOTE },
   ps4compat: {
@@ -111,8 +111,8 @@ const VARIANTS: Record<FamilyVariant, VariantSpec> = {
       back: 'Minus',
       start: 'Plus',
       guide: 'Home',
-      left_stick_button: 'Left stick click (LS)',
-      right_stick_button: 'Right stick click (RS)',
+      left_stick_button: 'Left stick button',
+      right_stick_button: 'Right stick button',
     },
     sdkNote: 'Buttons are named by position: the bottom button (B on this controller) is SDK a.',
   },

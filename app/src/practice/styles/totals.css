@@ -134,6 +134,9 @@
   padding-top: var(--space-3);
   border-top: 1px solid var(--border);
 }
+.pm-reserve-open {
+  align-self: flex-start;
+}
 .pm-reserve-now {
   display: flex;
   flex-wrap: wrap;

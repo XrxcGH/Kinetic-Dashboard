@@ -15,7 +15,7 @@ import { TESTER_CARD } from './device-tester.mjs';
  * (the fault is turned off again), (8) the paired-motor nudge (the lift pair when there is one, which must move
  * together), (9) the servo range finder on the first servo card (quick positions, Mark min and Mark max, the clamp line,
  * a named position, Go limp, the PWM range with its warning), (10) the "Widen the PWM range" confirmation (cancelled),
- * and (11) the strip charts with live readings at 5 Hz (position, velocity, and current).  The marks, the named position,
+ * and (11) the strip charts with device readings at 5 Hz (position, velocity, and current).  The marks, the named position,
  * the fault, and the monitor are put back.
  */
 export async function visitHardwareQuickWins(page, combo, p) {
@@ -284,7 +284,7 @@ export async function visitHardwareQuickWins(page, combo, p) {
         });
       }
       await step(combo, p, 'Device Tester: strip charts', async () => {
-        // live readings at 5 Hz: the monitor sends the current too, so the motor cards show their current strip (the
+        // device readings at 5 Hz: the monitor sends the current too, so the motor cards show their current strip (the
         // switch and the rate are disabled while the robot answers, so each waits for the other)
         const monitorSwitch = 'main.page .page-header [role="switch"]';
         const idle = () => page.waitForFunction((s) => !document.querySelector(s)?.disabled, { timeout: 4000 }, monitorSwitch);
@@ -294,7 +294,7 @@ export async function visitHardwareQuickWins(page, combo, p) {
           if (sw && !sw.checked) sw.click();
         }, monitorSwitch);
         await page.waitForFunction((s) => document.querySelector(s)?.checked && !document.querySelector(s).disabled, { timeout: 4000 }, monitorSwitch);
-        await page.select('select[aria-label="Live readings rate"]', '5');
+        await page.select('select[aria-label="Device readings rate"]', '5');
         await idle();
         const card = signName ? signCard : `${TESTER_CARD} .sp-dev`;
         await page.waitForFunction((s) => document.querySelectorAll(`${s} .sp-dev-strip canvas`).length > 0, { timeout: 6000 }, card);
@@ -314,12 +314,12 @@ export async function visitHardwareQuickWins(page, combo, p) {
           for (const k of Object.keys(localStorage)) if (k.startsWith('kinetic.hw.motorModel.') || k.startsWith('kinetic.hw.driveMode.')) localStorage.removeItem(k);
         }, motorCard)
         .catch(() => {});
-      // no marks or named positions left on this laptop, the live readings off at their usual rate
+      // no marks or named positions left on this laptop, the device readings off at their usual rate
       const monitorOff = async () => {
         const sw = 'main.page .page-header [role="switch"]';
         const idle = () => page.waitForFunction((s) => !document.querySelector(s)?.disabled, { timeout: 4000 }, sw);
         await idle();
-        await page.select('select[aria-label="Live readings rate"]', '10');
+        await page.select('select[aria-label="Device readings rate"]', '10');
         await idle();
         await page.evaluate((s) => {
           const el = document.querySelector(s);

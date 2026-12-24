@@ -53,6 +53,8 @@
   font-weight: 800;
 }
 .tn-group-path {
+  margin-left: 4px;
+  font-size: 12px;
   color: var(--muted);
   font-weight: 500;
 }

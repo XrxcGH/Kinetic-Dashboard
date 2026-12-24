@@ -638,7 +638,7 @@ function OpModeChooser({ opModes, selected, active, activeState, quiet, recent, 
       </div>
       <div className="ds-chooser-foot hint">
         <span>
-          <span className="kbd">↑</span> <span className="kbd">↓</span> move the selection
+          <span className="kbd">↑</span> <span className="kbd">↓</span> Move the selection
         </span>
         <span>Double-click to INIT</span>
       </div>

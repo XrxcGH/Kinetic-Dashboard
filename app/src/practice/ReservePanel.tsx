@@ -30,8 +30,13 @@ export function ReservePanel({ pack, reserve, assist }: { pack: SeasonPack; rese
             </span>
           </p>
           <p className="pm-item-note">
-            Ref Tablet minimum out of play: <span className="mono">{reserve.minOutOfPlay}</span>
-            {reserve.allIn ? '. Every staged piece may be entered now.' : '.'}
+            {reserve.allIn ? (
+              'Every staged piece may be entered now.'
+            ) : (
+              <>
+                At least <span className="mono">{reserve.minOutOfPlay}</span> must still be out of play (the minimum on the Ref Tablet).
+              </>
+            )}
           </p>
           <div className="row">
             <button className="btn small" onClick={() => applyMatchChange({ kind: 'reserve', delta: 1 })} disabled={reserve.stillStaged <= 0}>
@@ -46,7 +51,7 @@ export function ReservePanel({ pack, reserve, assist }: { pack: SeasonPack; rese
               <Icon name="alert" size={14} /> {`More than allowed so far: ${reserve.risk}.`}
             </p>
           )}
-          {reserve.derived && <p className="pm-item-note" title={`Derived from rule ${reserve.rule}`}>Kinetic’s reading of the manual, not a manual formula.</p>}
+          {reserve.derived && <p className="pm-item-note" title={`Derived from rule ${reserve.rule}`}>Kinetic worked this out from the manual. The manual has no formula for it.</p>}
         </div>
       )}
       {assist && (
@@ -56,12 +61,12 @@ export function ReservePanel({ pack, reserve, assist }: { pack: SeasonPack; rese
           </div>
           <p className="pm-assist">{assist.text}</p>
           {assist.need === null ? (
-            <p className="pm-item-note">
-              {TIP_ASSIST_UNSET}{' '}
-              <button className="btn small" onClick={() => navigate('settings', { section: 'season' })}>
+            <>
+              <p className="pm-item-note">{TIP_ASSIST_UNSET}</p>
+              <button className="btn small pm-reserve-open" onClick={() => navigate('settings', { section: 'season' })}>
                 Open Season rules
               </button>
-            </p>
+            </>
           ) : (
             <p className="pm-item-note">{`From the Shot session card or the robot’s launch count. It never adds a ${pack.achievements.find((a) => a.id === assist.achievement)?.label ?? 'tip'} by itself.`}</p>
           )}

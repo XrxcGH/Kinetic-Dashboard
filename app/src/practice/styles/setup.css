@@ -26,6 +26,16 @@
   color: var(--text-2);
   font-weight: 600;
 }
+/* The fields of the setup card start on one line, under each other. */
+.pm-setup .pm-field-label {
+  min-width: 56px;
+}
+.pm-setup-switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  align-items: center;
+  justify-items: start;
+}
 .pm-field .seg {
   flex-wrap: wrap;
 }

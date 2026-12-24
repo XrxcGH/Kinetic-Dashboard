@@ -22,6 +22,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Cards**: Battery and similar cards say what time their small graph covers, and Match time says **Stopped** when it does not run.
 - **Help**: the list of guides fits the window, and tables line up.
 - **Icons** for Settings and OpMode Control are easier to tell apart, and a locked alliance button has a padlock.
+- **Controllers**: the lines on the gamepad drawing and on the exported sheet no longer cross other buttons, and a small window names every button. Gamepad buttons have the same names on every page.
+- **Practice Match** has less empty space and simpler text.
+- **Drive Tuning**: the safety card says clearly when Kinetic cannot stop a test for you, and the practice screen says what a key really stops.
+- **Hardware**: the two switches are now called **Device readings** and **Hub readings**. The loop time chart has a scale, and the device tables line up.
+- **Tunables**: live gains with a step have minus and plus buttons, and a value you cannot change says why in plain words.
+- **Test Day** starts with plain steps.
 
 ## 1.9.25
 

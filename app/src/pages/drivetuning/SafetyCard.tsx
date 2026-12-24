@@ -66,7 +66,7 @@ export function SafetyCard({
           },
           {
             level: 'unknown' as Level,
-            text: 'If the wheels turn but the position does not change, Kinetic stops the test. Directions and the tests you do by hand have no such check, and neither has a run through your own follower when Kinetic cannot read the drive encoders.',
+            text: 'If the wheels turn but the position does not change, Kinetic stops the test. It cannot do this in the Directions test, in a test you do by hand, or in a test through your own follower when Kinetic cannot read the drive encoders. In those tests, watch the robot and stop it yourself.',
           },
           ...(wakeLockAvailable() ? [] : [{ level: 'unknown' as Level, text: WAKE_FALLBACK }]),
         ]),

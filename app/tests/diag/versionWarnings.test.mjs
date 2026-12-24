@@ -211,6 +211,6 @@ test('one copy of the download page and one launcher in the app; every hand-off 
     assert.match(read(f), /<Rhc2Handoff small/, f);
   }
   const setup = read('pages/drivetuning/SetupStep.tsx');
-  assert.ok(setup.includes('No known-old hub firmware'));
+  assert.ok(setup.includes('Kinetic knows no problem with it.'));
   assert.ok(!/will accept/i.test(setup), 'never says a drive library will accept the firmware');
 });

@@ -12,7 +12,7 @@ While the robot is not responding, or after the connection is lost, the page say
 
 One row per REV hub (the Control Hub's built-in hub and each Expansion Hub) in the active configuration. The top line names the configuration and the SDK and RC app versions (RC is short for Robot Controller).
 
-While the card is on screen, Kinetic reads each hub's voltage, current, and temperature once a second. The card's **Live hub readings** switch turns these hub readings on or off; it covers the hubs only and has no rate. It starts from **Settings > Network > Robot health > Read hub health automatically** (on by default), and a change lasts until you close Kinetic, for every Hubs card and **Hub health** card. With it off, the hubs show readings only while [Live readings](#live-readings) (top right of the page) is on. Each reading costs about three hub commands per hub, so it takes a little bus time from your OpMode. Kinetic never asks for hub readings during a replay, while the window is hidden, or in competition mode.
+While the card is on screen, Kinetic reads each hub's voltage, current, and temperature once a second. The card's **Hub readings** switch turns these hub readings on or off; it covers the hubs only and has no rate. It starts from **Settings > Network > Robot health > Read hub health automatically** (on by default), and a change lasts until you close Kinetic, for every Hubs card and **Hub health** card. With it off, the hubs show readings only while [Device readings](#device-readings) (top right of the page) is on. Each reading costs about three hub commands per hub, so it takes a little bus time from your OpMode. Kinetic never asks for hub readings during a replay, while the window is hidden, or in competition mode.
 
 | Part | What it does |
 |---|---|
@@ -39,7 +39,7 @@ The hub table:
 
 A dash (**—**) means no reading has arrived yet. **Not reported by this SDK** means no hub sent that reading for several seconds: the FTC SDK on the robot does not offer it.
 
-When the season pack limits actuators, the Hubs card header counts the configured motors and servos, such as "Motors 6 of 8, servos 9 of 8", with a warning mark over a limit. It counts the configuration only, so unconfigured hardware is not seen.
+When the season pack limits actuators, the Hubs card header counts the configured motors and servos, such as "Motors 6 of 8, servos 9 of 8", with a warning mark over a limit. Only devices in the robot configuration are counted.
 
 #### Version warnings
 
@@ -53,7 +53,7 @@ Kinetic reads the versions the robot reports and compares them. It never changes
 
 Kinetic has no season minimum of its own. With no season pack, or a pack that names no minimums, only the two firmware warnings show. A version Kinetic cannot read shows as unknown, never as a pass. The warnings show only while Kinetic is connected live.
 
-The **Hub health** card shows the same firmware note and the same button, and Drive Tuning's Setup step shows a hub firmware line with the button too. Drive Tuning says **No known-old hub firmware** when every hub is at 1.8.2 or newer: that is not a promise that your drive library's own firmware check will pass, because a library can set its own floor.
+The **Hub health** card shows the same firmware note and the same button, and Drive Tuning's Setup step shows a hub firmware line with the button too. Drive Tuning says **Kinetic knows no problem with it** when every hub is on the same version, 1.8.2 or newer: that is not a promise that your drive library's own firmware check will pass, because a library can set its own floor.
 
 #### Input voltage verdicts
 
@@ -78,18 +78,18 @@ The words are the same ones the status bar and the **Battery** card use. The hub
 
 One bar per DC motor, grouped by hub and sorted by port, on a 0 to 10 A scale (10 A is REV's continuous rating for a motor port). The line on each bar marks **Motor current warning** from **Settings > Network > Robot health** (8 A by default). A motor above it shows **! Above 8.0 A**; above it on two readings in a row, it latches an **Over-current** fault.
 
-Motor current comes from [Live readings](#live-readings) at 5 Hz or slower. Without them the card says so and offers **Turn on live readings (5 Hz)** (or **Slow live readings to 5 Hz** when they run faster), which works while an OpMode runs too and adds to the robot's loop time. You can also turn on **Live readings** at the top right of the page and choose 5 Hz or slower in its rate menu.
+Motor current comes from [Device readings](#device-readings) at 5 Hz or slower. Without them the card says so and offers **Turn on device readings (5 Hz)** (or **Slow device readings to 5 Hz** when they run faster), which works while an OpMode runs too and adds to the robot's loop time. You can also turn on **Device readings** at the top right of the page and choose 5 Hz or slower in its rate menu.
 
 ### Link and power card
 
 Two plots on one time axis, over the last 2, 5, or 10 minutes:
 
-- **Round trip (ms)**: the laptop link, Kinetic's own connection to the robot. Missed pongs (no answer within 2 seconds) are ticks, and lost links are shaded **Link lost**. Dashed guides at 5, 50, and 250 ms follow ftc-docs' advice for the Driver Station's ping: 5 ms or less is very good, under 50 ms is responsive, and 250 ms or more for a while is poor. They are a yardstick only.
+- **Round trip (ms)**: the laptop link, Kinetic's own connection to the robot. Missed replies (no answer within 2 seconds) are ticks, and lost links are shaded **Link lost**. Dashed guides at 5, 50, and 250 ms follow ftc-docs' advice for the Driver Station's ping: 5 ms or less is very good, under 50 ms is responsive, and 250 ms or more for a while is poor. They are a yardstick only.
 - **Battery and hub input (V)**: the battery and each hub's input voltage, with a dashed line at 9 V, the brownout sign. Hub inputs show while a Hubs card or Hub health card reads the hubs.
 
 A short **Link and power** card shows one of the two plots (the round trip, or the power in a replay).
 
-Under the plots: the round trip's median and worst, missed pongs, lost links, and robot value messages per second. While a camera sends its frame rate, latency, or capture age (by role), a **Vision link** row shows them.
+Under the plots: the round trip's median and worst, missed replies, lost links, and robot value messages each second. While a camera sends its frame rate, latency, or capture age (by role), a **Vision link** row shows them.
 
 > **Laptop link (Kinetic's own connection), not the Driver Station link.** The card always says so: it measures Kinetic's Wi-Fi connection from the laptop. Kinetic cannot see the Driver Station's own link, ping, or signal strength; read those on the Driver Station.
 
@@ -97,14 +97,14 @@ The card sends nothing to the robot. The round trip is measured live only: a rec
 
 ### Loop time card
 
-How long one pass of your OpMode's loop takes, once a second: **Mean**, **95th percentile** (95 of 100 loops were this fast or faster), **Slowest**, and **Loops per second**, with a 60-second trend. It shows numbers only, never good or bad colors: a good loop time depends on the robot.
+How long one pass of your OpMode's loop takes, once a second: **Mean**, **95 of 100 within** (95 of 100 loops were this fast or faster), **Slowest**, and **Loops per second**, with a chart of the last 60 seconds. It shows numbers only, never good or bad colors: a good loop time depends on the robot.
 
 Under the numbers:
 
 - Where the timing comes from. Without any code, Kinetic times your OpMode's `telemetry.update()`, which is right when the OpMode calls it once per loop. An iterative `OpMode` that calls `telemetry.update()` in `loop()` is counted twice (the SDK calls it after each `loop()` too) and shows about half its real loop time. If your OpMode calls `Kinetic.loop()` once per loop, that gives the exact loop time instead (see [Loop time and robot health topics](robot-api.md#loop-time-and-robot-health-topics)).
 - **Bulk reads**: each hub's bulk caching mode.
 - **Kinetic's monitor**: how long one pass of Kinetic's hardware monitor takes, and its rate. This is the bus time the monitor costs.
-- **JVM heap**: how much of the robot app's memory is in use.
+- **Robot app memory**: how much of the robot app's memory is in use.
 
 ### Hub LED codes and limits
 
@@ -155,7 +155,7 @@ While a recording runs, each new fault and each lost and restored laptop link is
 
 Without bulk caching, each motor or encoder read is its own hub command. With it, one command reads the whole hub. gm0 recommends `AUTO` on every hub; see [gm0: bulk reads](https://gm0.org/en/latest/docs/software/tutorials/bulk-reads.html). When a hub reads **OFF** while an OpMode is in INIT or running, the Hubs card says so with that link. Before INIT the SDK leaves every hub OFF, which is normal: the OpMode sets the mode it uses. With `MANUAL`, your code clears the cache on each hub once per loop.
 
-A motor's current in amps (`getCurrent`) and I2C devices are not in the bulk data, so each such read costs its own hub command whatever the mode. Libraries that read the hubs in their own background threads may compete with Kinetic's monitor for bus time; turn **Live readings** and **Live hub readings** off while you measure loop time.
+A motor's current in amps (`getCurrent`) and I2C devices are not in the bulk data, so each such read costs its own hub command whatever the mode. Libraries that read the hubs in their own background threads may compete with Kinetic's monitor for bus time; turn **Device readings** and **Hub readings** off while you measure loop time.
 
 #### Match-safe over-current check
 
@@ -194,11 +194,11 @@ Until you name the dead-wheel encoders in Drive Tuning's Setup in this Kinetic s
 
 The card says that the rules are new: they come from REV's documentation and FTC Docs, and have not been tried on a real robot yet. Treat a suggestion as a prompt to look, not as a fault.
 
-## Live readings
+## Device readings
 
-**Live readings** (the switch at the top right of the page, also on the **Hardware monitor** card) turns on Kinetic's hardware monitor for every device. It reads every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). The rate menu beside the switch sets how often the robot sends the readings (1, 2, 5, 10, or 20 Hz; 10 Hz at first), and works while the switch is on. The line beside them states the cost: **Adds to the robot's loop time**, because each reading takes a little time on the robot's bus. It is off by default; turn it off when you test loop timing. It turns off when the robot disconnects, and it cannot be turned on during a replay or in competition mode. Readings also appear as `HW/<device>/…` topics for graphs. With it on, the robot also reads each hub's input voltage and current, at most twice a second. When a card stops asking for readings, Kinetic keeps them on for 5 seconds more, so moving between pages does not switch the monitor off and on.
+**Device readings** (the switch at the top right of the page, also on the **Hardware monitor** card) turns on Kinetic's hardware monitor for every device. It reads every motor's power, encoder position, velocity, and (at 5 Hz or slower) current, every servo's position, and every analog input's voltage (at most 5 times a second). The rate menu beside the switch sets how often the robot sends the readings (1, 2, 5, 10, or 20 Hz; 10 Hz at first), and works while the switch is on. The line beside them states the cost: **Adds to the robot's loop time**, because each reading takes a little time on the robot's bus. It is off by default; turn it off when you test loop timing. It turns off when the robot disconnects, and it cannot be turned on during a replay or in competition mode. Readings also appear as `HW/<device>/…` topics for graphs. With it on, the robot also reads each hub's input voltage and current, at most twice a second. When a card stops asking for readings, Kinetic keeps them on for 5 seconds more, so moving between pages does not switch the monitor off and on.
 
-The Hubs card's and the **Hub health** card's once-a-second hub readings do not need it: their own **Live hub readings** switch turns on the hubs only (see [Hubs card](#hubs-card)).
+The Hubs card's and the **Hub health** card's once-a-second hub readings do not need it: their own **Hub readings** switch turns on the hubs only (see [Hubs card](#hubs-card)).
 
 ## Device Tester
 
@@ -215,7 +215,7 @@ Use it to check wiring, directions, and encoders one device at a time, before an
 
 One click runs a motor (or a continuous servo), so one person can step back and watch the mechanism. The general rules are in [Starting and stopping a test](tuning.md#starting-and-stopping-a-test).
 
-- **Practice stop**: the first run in each app session waits until you practice stopping once. Until then the tester card shows **Practice stopping** under the safety banner, and the run buttons are disabled. A practice on another page counts too.
+- **Practice stopping**: the first run in each app session waits until you practice stopping once. Until then the tester card shows **Practice stopping** under the safety banner, and the run buttons are disabled. A practice on another page counts too.
 - **Run 3 s** starts a 3 s countdown, and nothing is sent to the robot before 0. Then the motor runs at the card's power or velocity and stops by itself. Under **More** on each motor card, **Run time** sets the run from 1 to 10 s (3 s until you change it), and the button names it (for example **Run 5 s**). Each motor keeps its own.
 - The run view shows the countdown, the time used, and a large **STOP**. **To stop:** any key (Space included), a click, or **STOP**. **STOP** on the Driver Hub always works. **Esc** stops every device and ends the tester OpMode too: press **Start Device Tester** to go on. Switching to another window, leaving the page, a connection change, the tester OpMode stopping, or a guard fault stops it too.
 - When the run ends, the view says **Done**, **Stopped**, or **Canceled** and closes by itself after 3 s. **Fault** and **Not started** stay with the reason (for example **Start the Device Tester first.** or **Click the Kinetic window first.**) until you close them.
@@ -227,7 +227,7 @@ One click runs a motor (or a continuous servo), so one person can step back and 
 - **Power or velocity.** A motor card has a **Power** and a **Velocity** mode (a continuous servo has power only). Velocity is in encoder ticks per second, and the hub's own velocity loop holds it (the motor runs in RUN_USING_ENCODER until the next power command; see [Hardware tester commands](protocol.md#device-tester)). Pick the motor from Kinetic's motor list, or **Other** and type its encoder counts per revolution, and the card shows the speed in **RPM** as well. Without a motor picked it says so instead of guessing.
 - **Identify.** Spins the motor (or continuous servo) at 15% power for 0.3 s, so you can see which one the name belongs to. On a positional servo it wiggles the servo a little around the position you last set, then back, so set a position first.
 - **Sign check.** Runs the motor forward at a low power for 0.3 s and reads its encoder: **ok** (the encoder counted up), **reversed** (it counted down), **no encoder change** (check the encoder cable), or **current with no motion** (the motor pulled current but did not move: it is stuck, or its power cable is loose). It runs only while nothing else moves, and the result clears when something interrupts it.
-- **Strip chart.** With the live readings on (top right), each card draws the last 10 seconds of its device: a motor's position and velocity (and its current, when the monitor sends it), a continuous servo's power, and a servo's commanded position. The numbers under it are the live readings.
+- **Strip chart.** With the device readings on (top right), each card draws the last 10 seconds of its device: a motor's position and velocity (and its current, when the monitor sends it), a continuous servo's power, and a servo's commanded position. The numbers under it are the device readings.
 
 ### Paired motors
 
@@ -289,7 +289,7 @@ When a test cannot start, the card says why next to **Start**: competition mode 
 
 Kinetic keeps the session's last result for each test. **Save to Test Day** adds the report to the open checklist's robot check step as evidence (see [Test Day](test-day.md#step-suggestions)), and **Clear results** removes it. The card is marked **Not yet hub-tested**: the sensor reads work on the simulator, and a result on a real robot may need a second look. The simulator has a synthetic IMU, touch sensor, and distance sensor, so you can try the card without a robot.
 
-Under **More checks** the card links the checks that live elsewhere: motor and encoder direction (**Sign check** on each motor card of the Device Tester), each mechanism's Checks step ([Mechanisms](mechanisms.md)), and the IMU orientation and odometry pods in the Setup step of [Drive Tuning](drive-tuning.md). If a check does not pass, see [Robot check fails or shows no reading](troubleshooting.md#robot-check-fails-or-shows-no-reading).
+Under **More checks** the card links the checks that live elsewhere: motor and encoder direction (**Sign check** on each motor card of the Device Tester), each mechanism's Check step ([Mechanisms](mechanisms.md)), and the IMU orientation and odometry pods in the Setup step of [Drive Tuning](drive-tuning.md). If a check does not pass, see [Robot check fails or shows no reading](troubleshooting.md#robot-check-fails-or-shows-no-reading).
 
 ## Settings snapshot
 

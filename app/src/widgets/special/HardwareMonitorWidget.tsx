@@ -26,13 +26,13 @@ export function HwValue({ name, digits }: { name: string; digits?: number }) {
   return <span className="mono">{text}</span>;
 }
 
-/** The cost of live readings, said once beside the switch (the monitor's hub commands share the bus with the OpMode). */
+/** The cost of device readings, said once beside the switch (the monitor's hub commands share the bus with the OpMode). */
 export const LIVE_READINGS_COST = "Adds to the robot's loop time";
 
 /**
- * The one Live readings control: a switch with its rate beside it (enabled only while on) and the cost in one
+ * The one Device readings control: a switch with its rate beside it (enabled only while on) and the cost in one
  * short line.  The switch is the user's request for every device's readings (scope 'all', robot/hw.ts), the same
- * request as before; the Robot health cards' own Live hub readings switch asks for hub readings only.
+ * request as before; the Robot health cards' own Hub readings switch asks for hub readings only.
  * Disabled while no robot is connected live: a replay or competition mode (no robot connection) sends nothing.
  */
 export function HwMonitorSwitch({ small, cost = true }: { /** Compact controls for a widget card. */ small?: boolean; /** Show the cost line. */ cost?: boolean }) {
@@ -42,14 +42,14 @@ export function HwMonitorSwitch({ small, cost = true }: { /** Compact controls f
   return (
     <div className="row hw-live" style={{ gap: small ? '6px 10px' : '6px 12px', minWidth: 0, flexWrap: 'wrap' }}>
       <span className="row" style={{ gap: 8, flexWrap: 'nowrap', minWidth: 0 }}>
-        <Switch checked={enabled} disabled={off} onChange={(v) => set(v)} label="Live readings" title={connected ? 'Read every device at the chosen rate' : 'Connect to the robot to turn on live readings'} />
+        <Switch checked={enabled} disabled={off} onChange={(v) => set(v)} label="Device readings" title={connected ? 'Read every device at the chosen rate' : 'Connect to the robot to turn on device readings'} />
         <select
           className="select small"
           value={hz}
           disabled={off || !enabled}
           onChange={(e) => set(true, Number(e.target.value))}
-          aria-label="Live readings rate"
-          title={enabled ? 'How often the robot sends the readings' : 'Turn on Live readings to change the rate'}
+          aria-label="Device readings rate"
+          title={enabled ? 'How often the robot sends the readings' : 'Turn on Device readings to change the rate'}
         >
           {[1, 2, 5, 10, 20].map((r) => (
             <option key={r} value={r}>
@@ -81,14 +81,14 @@ export function HwMonitorTable({ filter }: { filter: string }) {
       return <WidgetState kind="empty" icon="gauge" title="No device matches the filter" hint={`No device name contains "${filter.trim()}". Change the filter in the card settings.`} />;
     if (!live) return <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see its motors and sensors." />;
     if (monitorOn || replay)
-      return <WidgetState kind="waiting" icon="gauge" title="No readings yet" hint="Live readings are on. Motors and sensors show as soon as the robot sends them." />;
+      return <WidgetState kind="waiting" icon="gauge" title="No readings yet" hint="Device readings are on. Motors and sensors show as soon as the robot sends them." />;
     return (
       <WidgetState
         kind="empty"
         icon="gauge"
-        title="Live readings are off"
+        title="Device readings are off"
         hint="Turn them on to see the power, position, velocity, and current of every device. They use some of the robot's bus time."
-        action={{ label: monitorBusy ? 'Turning on…' : 'Turn on readings', onClick: () => void useHwMonitor.getState().set(true), icon: 'play' }}
+        action={{ label: monitorBusy ? 'Turning on…' : 'Turn on device readings', onClick: () => void useHwMonitor.getState().set(true), icon: 'play' }}
       />
     );
   }

@@ -19,7 +19,7 @@ import { Switch } from '../../components/Switch';
 
 export interface EditorTarget {
   pad: 1 | 2;
-  /** null = "Add binding": the control is picked in the editor. */
+  /** null = "Add label": the control is picked in the editor. */
   control: string | null;
   /** The binding to open first (a table row). */
   bindingId?: string | null;
@@ -229,7 +229,7 @@ export function LabelEditor({ target, families, rows, roles, suggestions, onSave
   const modifierChoices = family.controls.filter((c) => isDigitalControl(c.id) || c.kind === 'trigger').filter((c) => c.id !== draft.control);
   const choices = controlChoices(family);
   if (!choices.some((c) => c.value === draft.control)) choices.push({ value: draft.control, label: `${draft.control} (not on the diagram)` });
-  const title = picking ? 'Add binding' : `${current ? 'Edit' : 'Add'} action for ${controlName(family, draft.control)}`;
+  const title = picking ? 'Add label' : `${current ? 'Edit' : 'Add'} label for ${controlName(family, draft.control)}`;
   // Opened from a diagram callout that rendered again after Save: the same control's callout in that pad's card.
   const calloutBack = () =>
     target.control ? document.querySelectorAll('.ctl-pad')[target.pad - 1]?.querySelector<SVGElement>(`.ctl-callout[data-ctl="${CSS.escape(target.control)}"]`) : null;
@@ -265,7 +265,7 @@ export function LabelEditor({ target, families, rows, roles, suggestions, onSave
     >
       <div className="ctl-editor">
         {here.length > 0 && !picking && (
-          <div className="ctl-editor-list" role="group" aria-label={`Bindings on ${controlName(family, draft.control)}`}>
+          <div className="ctl-editor-list" role="group" aria-label={`Labels on ${controlName(family, draft.control)}`}>
             {here.map((r) => (
               <button
                 key={r.binding.id}

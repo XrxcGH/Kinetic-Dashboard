@@ -232,7 +232,7 @@ A brownout is a short drop in battery voltage, usually when motors pull hard, th
 
 1. Charge or swap the battery. Check it with the Hubs card while no OpMode runs: **✓ Good** is 12.6 V or more. While an OpMode runs, badges read **Under load** instead.
 2. Check the XT30 plugs and power cables: a plug that is loose, has bent or spread contacts, or has a damaged wire drops voltage under load. If the Hubs card says **Check the XT30 plug and cable on** a hub, start there.
-3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (press **Turn on live readings (5 Hz)** there).
+3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (press **Turn on device readings (5 Hz)** there).
 4. Open the recording of the run, if you made one: the fault is in its **Events** list, so you can see what the robot did right before it (see [Events](logs-replay.md#events)). Search the robot log for `battery` and `voltage` (both are in the saved searches).
 5. Press **Clear** on the Hubs card when you have fixed the cause.
 
@@ -258,7 +258,7 @@ The Hubs card shows **Firmware older than 1.8.2**, **The hubs run different firm
 - **SDK or RC app below the season minimum.** These come from your project, and Kinetic does not edit your Gradle files. Update the FTC SDK in your project (the line under the rows links the SDK releases), then build and deploy.
 - **Unknown rows.** The robot did not report that version, or Kinetic cannot compare its text with the season minimum. An older robot library may not send versions; update the library and deploy (see [Update the library](robot-setup.md#update-the-library)).
 - **Different firmware that you cannot update.** The warning stays until every hub reports the same version. It is a warning, not a fault: update the remaining hub when you can.
-- **Drive Tuning says "No known-old hub firmware", but your drive library still complains.** A library can run its own firmware check with its own floor. Update the hubs to the current firmware.
+- **Drive Tuning says "Kinetic knows no problem with it" about the hub firmware, but your drive library still complains.** A library can run its own firmware check with its own floor. Update the hubs to the current firmware.
 
 ## The Device Tester stopped
 
@@ -301,7 +301,7 @@ A step with a Kinetic check shows **Kinetic cannot check this yet** and the reas
 | The chip says | What to do |
 |---|---|
 | No chip on any step | Connect to the robot. The chips need live data, so a replay has none. |
-| **Hub sampling is off** | Press **Read now** on the chip (hub readings for 3 seconds), or turn on **Live hub readings** on the Hardware page. |
+| **Hub sampling is off** | Press **Read now** on the chip (hub readings for 3 seconds), or turn on **Hub readings** on the Hardware page. |
 | **Stop the OpMode to read the battery at rest**, or **to compare the hubs at rest** | Stop the OpMode: these checks compare resting values. |
 | **Set your team number in Settings > Network** | Type your team number there, so Kinetic can check the Robot Controller name. |
 | **No expected names** | Add the device names on the Hardware page (see [Name check](hardware.md#name-check)). |

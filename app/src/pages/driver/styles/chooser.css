@@ -192,6 +192,7 @@
 }
 .ds-chooser-foot {
   display: flex;
+  align-items: baseline;
   flex-wrap: wrap;
   justify-content: space-between;
   /* The two hints read as one block when they wrap onto two lines. */

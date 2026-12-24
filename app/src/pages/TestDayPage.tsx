@@ -25,6 +25,7 @@ import { askConfirm } from '../components/Modal';
 import { COMPETITION_SETTINGS_PLACE } from '../components/notConnected';
 import { browserDownload, fileStamp } from '../lib/files';
 import { Icon, type IconName } from '../components/icons';
+import { NavIcon } from '../shell/NavIcons';
 import { rovingKeyDown, rovingTabIndex, scrollBehavior } from '../lib/a11y';
 import { blockHtml, dirOf, handleLink, inlineHtml, joinPath } from './testday/markdown';
 import {
@@ -551,7 +552,7 @@ export default function TestDayPage() {
         <div className="testday-empty fade-in">
           <div className="page-header">
             <h1>Test Day</h1>
-            <span className="page-sub">Run a Markdown checklist next to the live robot.</span>
+            <span className="page-sub">Work through a checklist beside the live robot.</span>
           </div>
           <div className="panel td-welcome">
             <div className="td-welcome-top">
@@ -561,8 +562,8 @@ export default function TestDayPage() {
               <div style={{ minWidth: 0 }}>
                 <h2>{candidates.length ? 'Open a checklist to begin' : 'Start a checklist'}</h2>
                 <p>
-                  Pick a checklist written in Markdown, such as <code>docs/TEST_DAY.md</code>. Every <code>- [ ]</code> box becomes a step you
-                  work through next to the live robot. Results are saved as you go, and they export as a report.
+                  {candidates.length ? 'Open one of your checklists, or create a new one below.' : 'Create a checklist below, or open one you already have.'} Mark each
+                  step Pass, Fail, or Skip. Your results are saved as you go.
                 </p>
               </div>
             </div>
@@ -586,14 +587,14 @@ export default function TestDayPage() {
                 <Icon name="folder" /> Open a checklist…
               </button>
               <button className="btn ghost" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
-                <Icon name="robot" /> Drive Tuning
+                <NavIcon id="drivetuning" size={16} /> Open Drive Tuning
               </button>
               <button className="btn ghost" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
-                <Icon name="chart" /> Mechanisms
+                <NavIcon id="mechanisms" size={16} /> Open Mechanisms
               </button>
               {isElectron && !projectDir && (
                 <button className="btn ghost" onClick={() => void chooseProjectDir()}>
-                  Choose the project folder
+                  <Icon name="folder" /> Choose the project folder…
                 </button>
               )}
             </div>
@@ -675,7 +676,7 @@ export default function TestDayPage() {
               {file ? file.split(/[\\/]/).slice(-2).join('/') : ''}
             </span>
             <div className="toolbar">
-              <button className="btn" onClick={openFile} title="Open another Markdown checklist">
+              <button className="btn" onClick={openFile} title="Open another checklist file">
                 <Icon name="folder" /> Open…
               </button>
               {isElectron && file && (
@@ -687,10 +688,10 @@ export default function TestDayPage() {
                 New session
               </button>
               <button className="btn" onClick={() => navigate('drivetuning')} title="Drive Tuning: measure the drivetrain and tune its constants, step by step">
-                <Icon name="robot" /> Drive Tuning
+                <NavIcon id="drivetuning" size={16} /> Open Drive Tuning
               </button>
               <button className="btn" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a lift, arm, turret, flywheel, roller, or servo">
-                <Icon name="chart" /> Mechanisms
+                <NavIcon id="mechanisms" size={16} /> Open Mechanisms
               </button>
               {/* Practice Match: opened for the checklist's practice match step, if it has one,
                   so the saved match's summary attaches to that step as a capture. */}

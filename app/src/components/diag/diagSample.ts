@@ -159,11 +159,11 @@ export function hzText(hz: number | null | undefined): string {
   return hz >= 100 ? `${Math.round(hz)} Hz` : `${oneDecimal(hz)} Hz`;
 }
 
-/** "Kinetic's monitor: 1.4 ms per tick at 1 Hz" (null without a reading). */
+/** "Kinetic's monitor: 1.4 ms, once each second" (null without a reading). */
 export function monitorText(monitorMs: number | null, hz: number | null | undefined): string | null {
   if (monitorMs == null) return null;
-  const rate = hz != null && hz > 0 ? ` at ${hz} Hz` : '';
-  return `Kinetic's monitor: ${msText(monitorMs).replace(/^Under /, 'under ')} per tick${rate}`;
+  const rate = hz != null && hz > 0 ? (hz === 1 ? ', once each second' : `, ${hz} times each second`) : '';
+  return `Kinetic's monitor: ${msText(monitorMs).replace(/^Under /, 'under ')}${rate}`;
 }
 
 /**
