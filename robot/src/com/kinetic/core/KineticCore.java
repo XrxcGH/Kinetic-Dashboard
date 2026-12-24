@@ -778,9 +778,14 @@ public final class KineticCore {
         broadcaster.tunablesDirty = true;
     }
 
-    void onTunableChanged(String id, Object value) {
+    /** Sends one tunable to the apps as it is now. */
+    void sendTunable(String id) {
         Map<String, Object> f = tunables.fieldJson(id);
         if (f != null) broadcaster.broadcast(Json.write(Json.obj("t", "tunable", "field", f)), false);
+    }
+
+    void onTunableChanged(String id, Object value) {
+        sendTunable(id);
         for (Tunables.Listener l : tunableListeners) {
             try {
                 l.onChanged(id, value);
