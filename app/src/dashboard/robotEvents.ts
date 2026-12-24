@@ -11,6 +11,7 @@ import { robotNowMs, useRobot, type RobotStore } from '../robot/store';
 import { activeOpModeName } from '../robot/selectors';
 import { opModeKind } from '../robot/opMode';
 import { addRobotLogMarks } from '../robot/events';
+import { padNotice, useDriving } from '../robot/drivingStore';
 import { notify, type ToastKind } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
@@ -132,6 +133,8 @@ function handleLogs(newLogs: LogMsg[]) {
   for (const m of newLogs) {
     if (m.src !== 'notify' && m.src !== 'selectTab') continue;
     if (now > 0 && now - m.ts > 10000) continue; // old message from a backlog
+    // Kinetic turned that gamepad off by itself and said why: "let go to drive again" would be wrong now.
+    if (padNotice(m)?.why === 'paused' && useDriving.getState().padSlot == null) continue;
     if (m.src === 'notify') {
       const nl = m.msg.indexOf('\n');
       const title = nl >= 0 ? m.msg.slice(0, nl) : m.msg;

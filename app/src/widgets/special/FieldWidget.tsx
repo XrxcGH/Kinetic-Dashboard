@@ -2,6 +2,7 @@
 // reference point for drift checks ("Zero here"), and the vision ghost. FieldView is also the Autos page's field.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
+import { useEscStops } from '../../robot/autoStop';
 import { useRobot } from '../../robot/store';
 import { useOldSince, useRobotLive } from '../../robot/selectors';
 import { useRoleGroups, useTopicNames } from '../../robot/discover';
@@ -157,6 +158,9 @@ export function FieldView({
   listsRef.current = lists;
   const toolRef = useRef(tool);
   toolRef.current = tool;
+  const escStops = useEscStops();
+  const escStopsRef = useRef(escStops);
+  escStopsRef.current = escStops;
   /** The canvas box in CSS px, as last measured by fitCanvas (the size the canvas is drawn at). */
   const sizeRef = useRef({ width: 0, height: 0 });
   const zoomRef = useRef(zoom);
@@ -211,6 +215,7 @@ export function FieldView({
         layers: layersRef.current,
         project: projectRef.current,
         tool: toolRef.current,
+        escStops: escStopsRef.current,
         hover: hover.current,
         measure: measure.current,
         readoutShown: readoutShown.current,
@@ -277,6 +282,7 @@ export function FieldView({
     routeTopics.join(),
     allRouteTopics.join(),
     tool,
+    escStops,
     fp.project,
     layers,
     markDirty,
@@ -413,6 +419,7 @@ export function FieldView({
     config,
     setConfig,
     tool,
+    escStops,
     setTool,
     clearMeasure: () => {
       measure.current = { a: null, b: null };

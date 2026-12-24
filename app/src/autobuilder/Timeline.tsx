@@ -255,7 +255,7 @@ export function Timeline() {
               const sel = nodeKey !== undefined && nodeKey === selectedNode;
               const style = point ? { left: pct(m.t0) } : { left: pct(m.t0), width: `calc(${pct(m.t1)} - ${pct(m.t0)})` };
               const title = `${m.label}: ${m.t0.toFixed(2)} s${point ? '' : ` to ${m.t1.toFixed(2)} s`}${m.interrupted ? ' (cut short)' : ''}`;
-              const cls = `ab-tl-mark ab-tl-${m.kind} ab-tl-lane${m.lane}${point ? ' ab-tl-point' : ''}${m.node ? ' ab-tl-pick' : ''}${sel ? ' selected' : ''}${m.interrupted ? ' cut' : ''}`;
+              const cls = `ab-tl-mark ab-tl-${m.kind} ab-tl-lane${m.lane}${point ? ' ab-tl-point' : ''}${m.node ? ' ab-tl-pick' : ''}${sel ? ' selected' : ''}${m.interrupted ? ' ab-tl-cut' : ''}`;
               return (
                 <span key={m.key} className={cls} style={style} title={title} data-mark={m.key}>
                   {!point && <span className="ab-tl-mark-label">{m.label}</span>}

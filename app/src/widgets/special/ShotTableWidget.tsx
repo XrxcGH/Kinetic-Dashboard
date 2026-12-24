@@ -26,7 +26,7 @@ import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../componen
 import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { readJSON, readLS, writeJSON } from '../../lib/storage';
-import { listText } from '../../lib/text';
+import { listText, plural } from '../../lib/text';
 import { useActiveSeason } from '../../lib/season';
 import { Icon, InlineState } from '../../components/panelKit';
 import { useShooterTopic } from '../../tuning/shooterTopics';
@@ -171,7 +171,7 @@ export function shotBins(
       let why: string;
       if (!n && older) {
         status = 'stale';
-        why = `All ${older} shots here are from before the setup changed. Shoot this distance again.`;
+        why = `${older === 1 ? 'The one shot here is' : `All ${older} shots here are`} from before the setup changed. Shoot this distance again.`;
       } else if (n < PROMOTE_MIN_SHOTS) {
         status = 'few';
         why = `Needs ${PROMOTE_MIN_SHOTS} shots since the setup changed; it has ${n}.`;
@@ -740,7 +740,7 @@ function EvidenceCell({ evidence, row, stale }: { evidence?: RowEvidence; row?: 
             <span aria-hidden>
               {evidence!.hits}/{n}
             </span>
-            <span className="sp-sr-only">{`${evidence!.hits} of ${n} shots scored`}</span>
+            <span className="sp-sr-only">{`${evidence!.hits} of ${plural(n, 'shot')} scored`}</span>
           </span>
         ) : (
           <span>
@@ -1289,7 +1289,7 @@ export function ShotChart({
             ref={canvasRef}
             className="sp-canvas"
             role="img"
-            aria-label={`Shot table chart: ${rows.length} rows from ${rows[0]?.d ?? '-'} to ${rows[rows.length - 1]?.d ?? '-'} in, with the live range and speeds${
+            aria-label={`Shot table chart: ${plural(rows.length, 'row')} from ${rows[0]?.d ?? '-'} to ${rows[rows.length - 1]?.d ?? '-'} in, with the live range and speeds${
               fit?.ok ? ` and a ${fit.degree === 1 ? 'line' : 'curve'} fit (a guide only)` : ''
             }.`}
           />

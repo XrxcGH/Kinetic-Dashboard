@@ -60,6 +60,7 @@ import { useTargets } from './driveData';
 import { drivePage, useDrivePage } from './pageStore';
 import type { DriveGate } from './pageState';
 import { parseDecimal } from '../../lib/num';
+import { plural } from '../../lib/text';
 
 // ------------------------------------------------------------------------------------------------ copy
 
@@ -163,7 +164,7 @@ export function bridgeInputValues(fields: PedroInputField[], text: Record<string
 export function bridgeFieldHint(f: PedroInputField): string {
   if (f.type === 'STRING') return 'Text';
   if (f.type === 'BOOLEAN') return 'Yes or no';
-  if (f.type === 'ENUM') return f.options?.length ? `One of ${f.options.length} options` : 'One of the options';
+  if (f.type === 'ENUM') return f.options?.length ? `One of ${plural(f.options.length, 'option')}` : 'One of the options';
   const kind = f.type === 'INT' ? 'Whole number' : 'Number';
   if (f.min !== undefined && f.max !== undefined) return `${kind} from ${f.min} to ${f.max}`;
   if (f.min !== undefined) return `${kind}, at least ${f.min}`;

@@ -9,7 +9,7 @@ import { findShotTable } from '../robot/discover';
 import { notify } from '../components/toast';
 import { num } from '../lib/num';
 import { readJSON, writeJSON } from '../lib/storage';
-import { errorText } from '../lib/text';
+import { errorText, plural } from '../lib/text';
 import { useShooterTopic } from './shooterTopics';
 import { DEFAULT_SPEED_UNITS, roundSpeed, speedScale, unitsSent } from './speedUnits.ts';
 import { outputCount, outputsAt, parseTableValue } from './shotFit.ts';
@@ -321,7 +321,7 @@ export function useShotTable(raw: ShotTableConfig) {
       const r = await useRobot.getState().tune(field.id, value);
       if (!r.ok) throw new Error(r.error || 'refused');
       useShotDrafts.getState().reset(field.id, value);
-      notify(`Sent ${rows.length} rows to the robot (live, not kept on the robot yet).`, 'ok');
+      notify(`Sent ${plural(rows.length, 'row')} to the robot (live, not kept on the robot yet).`, 'ok');
       return true;
     } catch (e) {
       notify(`Send failed: ${errorText(e)}`, 'err');

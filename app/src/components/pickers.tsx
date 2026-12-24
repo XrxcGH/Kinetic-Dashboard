@@ -101,7 +101,7 @@ export function TopicListInput({
       {list.map((n) => (
         <ListedTopicNote key={n} name={n} filter={filter} />
       ))}
-      <div className="row" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+      <div className="row" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start' }} data-own-enter>
         <TopicInput value={draft} onChange={setDraft} filter={filter} placeholder="Add a topic…" />
         <button
           className="btn small"
@@ -154,7 +154,7 @@ export function TunablePicker({
   }, [byId, q, accept, score]);
   return (
     <div className="col" style={{ gap: 6, minWidth: 0 }}>
-      <input className="input" placeholder="Search tunables (for example kP or FLYWHEEL P)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search tunables" />
+      <input className="input" placeholder="Search tunables (for example kP or FLYWHEEL P)…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search tunables" data-own-enter />
       <select className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} style={{ width: '100%' }} aria-label="Tunable">
         <option value="">{autoLabel ?? '(Automatic)'}</option>
         {value && !byId[value] && <option value={value}>{value} (not on the robot)</option>}

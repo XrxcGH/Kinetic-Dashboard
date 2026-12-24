@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoFileHash } from '../../shared/protocol.ts';
 import {
-  autoPathNames, autosUsingPath, collapseDiff, compareWithRobot, copyName, filesForSend, formatClockSeconds, freshProject, groupByFolder,
+  autoPathNames, autosUsingPath, collapseDiff, compareWithRobot, copyName, filesForSend, folderNameError, formatClockSeconds, freshProject, groupByFolder,
   lineDiff, matchesQuery, parseImported, parseLoaded,
 } from '../../src/autobuilder/ioCore.ts';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from '../../src/autobuilder/examples.ts';
@@ -190,4 +190,13 @@ test('example autos: valid, collision-free for both alliances in both frames (al
       assert.ok(tl.totalS > 0 && tl.totalS < 30, `${a.name} takes ${tl.totalS} s`);
     }
   }
+});
+
+test('a folder cannot take the name of another one, capitals ignored; its own name in other capitals works', () => {
+  const folders = ['Red', 'Blue', null, undefined, 'Blue'];
+  assert.match(folderNameError(' Blue ', 'Red', folders), /already exists/);
+  assert.match(folderNameError('blue', 'Red', folders), /“Blue” already exists.*capitals/);
+  for (const ok of ['RED', 'Red', 'Green']) assert.equal(folderNameError(ok, 'Red', folders), null, ok);
+  assert.equal(folderNameError('red', 'red', ['Red', 'red']), null, 'nothing to rename');
+  assert.match(folderNameError(' ', 'Red', folders), /Type a name/);
 });

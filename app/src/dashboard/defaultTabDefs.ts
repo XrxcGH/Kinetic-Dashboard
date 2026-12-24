@@ -326,3 +326,17 @@ export function slotDef(slot: string): SlotDef | undefined {
 export function allSlotIds(): string[] {
   return DEFAULT_TAB_DEFS.flatMap((t) => t.columns.flatMap((c) => c.slots.map((s) => s.slot)));
 }
+
+/**
+ * The cards a driver needs without scrolling, the most important one first.  In a window that is too small for the
+ * whole tab, Grid.tsx shows them in the first screen (layoutGeometry.showFirst).
+ */
+export const FIRST_SLOTS: readonly string[] = ['auto.timer', 'teleop.timer', 'teleop.battery', 'setup.opMode', 'setup.battery'];
+
+/** Whether a card is still at the default place and size of its slot, on a grid of `cell` px (as placeSpec maps it). */
+export function atSlotPlace(slot: unknown, r: Rect, cell: number): boolean {
+  const s = typeof slot === 'string' ? slotDef(slot) : undefined;
+  if (!s) return false;
+  const c = (n: number) => Math.round((n * 64) / cell);
+  return r.x === c(s.x) && r.y === c(s.y) && r.x + r.w === c(s.x + s.w) && r.y + r.h === c(s.y + s.h);
+}

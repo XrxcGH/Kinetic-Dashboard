@@ -13,7 +13,7 @@ const BIOBUZZ = seasonTiming(validateSeason(JSON.parse(readFileSync(new URL('../
 const T0 = 100_000;
 const at = (s) => T0 + s * 1000;
 const clock = (over = {}) => ({ status: 'running', matchId: 'm1', startLt: T0, endLt: null, aborted: false, timing: BIOBUZZ, ...over });
-const robot = (over = {}) => ({ allowed: true, opMode: null, state: null, flavor: undefined, pose: null, ...over });
+const robot = (over = {}) => ({ allowed: true, known: true, lost: false, opMode: null, state: null, flavor: undefined, pose: null, ts: null, ageMs: null, ...over });
 const auto = (state = 'RUNNING') => robot({ opMode: 'Left auto', state, flavor: 'AUTONOMOUS' });
 const drive = (pose = null) => robot({ opMode: 'Drive', state: 'RUNNING', flavor: 'TELEOP', pose });
 

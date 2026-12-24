@@ -158,6 +158,10 @@
 .ctl-last {
   color: var(--muted);
 }
+.ctl-last.last-values {
+  display: inline-flex;
+  gap: 6px;
+}
 .ctl-status-hint {
   margin: 0;
 }

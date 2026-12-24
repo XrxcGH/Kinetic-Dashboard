@@ -22,7 +22,7 @@ import { listText } from '../../lib/text';
 import { Icon, InlineState, Stat } from '../../components/panelKit';
 import { askConfirm } from '../../components/Modal';
 import { ZERO_HERE_CONFIRM } from './fieldToolbar';
-import { builtInWheelTopics, declaredDriveType, hwSides, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
+import { builtInWheelTopics, declaredDriveType, extraDriveMotors, extraMotorsText, hwSides, hwWheelTopics, isAutomaticWheels, mecanumRoleTopics, wheelOfDevice, WHEELS, type Wheel } from './mecanumTopics';
 import { dialPrecision, growRange, type GrowingRange } from './MechanismWidgets';
 import { DrivePicture, WheelVectorsView } from './WheelVectorsWidget';
 import '../../components/panelKit.css';
@@ -61,6 +61,8 @@ interface WheelTopics {
   twoSided: boolean;
   /** The type the robot code declares for these wheels. */
   declared: DriveType | undefined;
+  /** More drive motors by name than the four wheels. */
+  extra: string[];
 }
 
 /**
@@ -82,12 +84,12 @@ function useWheelTopics(config: MecanumConfig): WheelTopics {
   const declaredFor = (t: Record<Wheel, string>) => declaredDriveType(allTopics, WHEELS.map((w) => t[w]));
   if (byRole?.kind === 'mecanum') {
     const present = { fl: true, fr: true, bl: true, br: true };
-    return { topics: byRole.topics, present, motors, hwCount: hw.length, twoSided: false, declared: declaredFor(byRole.topics) };
+    return { topics: byRole.topics, present, motors, hwCount: hw.length, twoSided: false, declared: declaredFor(byRole.topics), extra: [] };
   }
   const named: Record<Wheel, string> = { fl: config.fl, fr: config.fr, bl: config.bl, br: config.br };
   const topics = byRole?.kind === 'twoSided' ? named : hwWheelTopics(named, config.source, hw, groups);
   const present = { fl: hw.includes(topics.fl), fr: hw.includes(topics.fr), bl: hw.includes(topics.bl), br: hw.includes(topics.br) };
-  return { topics, present, motors, hwCount: hw.length, twoSided: byRole?.kind === 'twoSided' || (auto && !!hwSides(groups)), declared: declaredFor(topics) };
+  return { topics, present, motors, hwCount: hw.length, twoSided: byRole?.kind === 'twoSided' || (auto && !!hwSides(groups)), declared: declaredFor(topics), extra: extraDriveMotors(WHEELS.map((w) => topics[w]), groups) };
 }
 
 // expected sign of each wheel for each motion (standard mecanum, X roller pattern)
@@ -378,6 +380,7 @@ export function MecanumView({
         ) : (
           <div className="sp-note">Wheels are stopped.</div>
         ))}
+      {known && wheels.extra.length > 0 && (showStatus ? <div className="sp-note">{extraMotorsText(wheels.extra, assumed, true)}</div> : <span className="sr-only">{extraMotorsText(wheels.extra, assumed, true)}</span>)}
     </div>
   );
 }

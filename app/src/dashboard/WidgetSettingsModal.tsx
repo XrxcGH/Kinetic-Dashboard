@@ -6,7 +6,8 @@
 // it again (settleRoles): a key still equal to what was found goes back to empty, so a save never bakes a found name
 // into the layout; a key the user changed keeps its value, and the store drops its bind.  Show as carries the binds
 // to the new type (carryRoles).  "Use automatic" gives a key the user chose back to its bind.
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
 import type { WidgetInstance } from './types';
 import { widgetDef } from './registry';
 import { LIST_LAYOUT_TYPE, findWidget, minCellsOf, resizeWidget, updateWidget, useGridSize, useLayout, useLayoutLocked } from './layoutStore';
@@ -150,6 +151,9 @@ function DataSource({ rows, onAutomatic }: { rows: DataSourceRow[]; onAutomatic(
 }
 
 // ------------------------------------------------------------------------------------------------ dialog
+
+/** Input types with a line of text: Enter in one saves the dialog. */
+const ONE_LINE = new Set(['text', 'search', 'url', 'tel', 'email', 'password']);
 
 /** One size field (W or H) in cells.  A typed size counts at once: Enter saves the dialog.  The store applies the minimum on Save. */
 function CellInput({ letter, label, min, disabled, value, onChange }: CellInputProps) {
@@ -297,6 +301,20 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
     onClose();
   };
 
+  const saveNow = useRef(save);
+  saveNow.current = save;
+  /** Enter in a one-line box saves, unless Enter means something else there (data-own-enter: a box to search or add with). */
+  const saveOnEnter = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const box = e.target as HTMLInputElement;
+    if (e.key !== 'Enter' || e.defaultPrevented || e.nativeEvent.isComposing) return;
+    if (box.tagName !== 'INPUT' || !ONE_LINE.has(box.type) || !e.currentTarget.contains(box) || box.closest('[data-own-enter]')) return;
+    e.preventDefault(); // the same press must not click the button that gets the focus back
+    // Some boxes store their text only when they are left; Save then needs the draft with it.
+    flushSync(() => box.blur());
+    saveNow.current();
+    if (box.isConnected && document.activeElement === document.body) box.focus();
+  };
+
   const changeType = (type: string) => {
     const nd = widgetDef(type);
     if (!nd) return;
@@ -353,11 +371,7 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
       <div
         ref={formRef}
         className="form-grid ws-common"
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' || (e.target as HTMLElement).tagName !== 'INPUT') return;
-          e.preventDefault(); // the same press must not click the button that gets the focus back
-          save();
-        }}
+        onKeyDown={saveOnEnter}
       >
         <label className="label" htmlFor="ws-title">
           Title
@@ -425,7 +439,7 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
       )}
 
       {Settings && (
-        <div className="ws-own">
+        <div className="ws-own" onKeyDown={saveOnEnter}>
           <div className="panel-title">Options</div>
           <Settings config={draft.config} setConfig={(patch) => setDraft((d) => (d ? { ...d, config: { ...d.config, ...patch } } : d))} />
         </div>

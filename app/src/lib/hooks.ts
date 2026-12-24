@@ -1,6 +1,7 @@
 // Small React hooks shared by widgets and pages.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { AppInfo } from '@shared/ipc';
+import { focusIsLost, restoreFocus } from './focus';
 import { isElectron, native } from './ipc';
 
 /** Calls cb about every `ms` while mounted (setInterval with the latest callback). */
@@ -32,6 +33,24 @@ export function useStableCallback<T extends (...args: never[]) => unknown>(fn: T
     ref.current = fn;
   });
   return useCallback(((...args) => ref.current(...args)) as T, []);
+}
+
+/**
+ * For a row with a button that starts some work (aria-disabled, not `disabled`, while `busy`) and may be gone after it:
+ * the keyboard focus it had then goes to `next` in the row, or to the row's first button.
+ */
+export function useFocusAfterWork(row: RefObject<HTMLElement | null>, busy: boolean, next: string) {
+  const held = useRef(false);
+  useEffect(() => {
+    const el = row.current;
+    if (busy) {
+      const a = document.activeElement;
+      held.current = !!el?.contains(a) && a?.getAttribute('aria-disabled') === 'true';
+    } else if (held.current) {
+      held.current = false;
+      if (el && focusIsLost()) restoreFocus(el.querySelector<HTMLElement>(next), () => el.querySelector<HTMLElement>('button:not(:disabled)'));
+    }
+  }, [row, busy, next]);
 }
 
 /**

@@ -6,9 +6,9 @@
 // of "No answer" cards.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
-import type { ToolsInfo } from '@shared/ipc';
+import type { GuestDialog, ToolsInfo } from '@shared/ipc';
 import { DEFAULT_PORT, FALLBACK_PORT } from '@shared/protocol';
-import { isElectron, native, openExternal } from '../lib/ipc';
+import { isElectron, native, onNative, openExternal } from '../lib/ipc';
 import { joinPath } from '../lib/paths';
 import { openRevClient, revClientFrom, RHC2_DOWNLOAD } from '../lib/revClient';
 import { useProjectDir } from '../lib/appSettings';
@@ -20,6 +20,7 @@ import { GRADLE_FILES, GRADLE_LIB_PATTERNS } from '../tuning/drive/detect';
 import { PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../components/icons';
 import { Callout, CardHead } from '../components/pageKit';
+import { PageMessage } from './integrations/PageMessage';
 import { watchPage, type PageHealth, type WatchedPage } from './integrations/pageHealth';
 import { RunningAlongside } from './integrations/RunningAlongside';
 import { reachAtStart, type Reach } from './integrations/reachCheck';
@@ -31,6 +32,7 @@ import '../components/panelKit.css';
 const VIEWS = ['apps', 'tabs'] as const;
 /** As text: React leaves out a true on an element it does not know. */
 const ALLOW_POPUPS = { allowpopups: 'true' } as object;
+const INERT = { inert: '' } as object;
 
 interface WebApp {
   id: string;
@@ -488,13 +490,55 @@ type WebviewEl = HTMLElement & {
   canGoForward(): boolean;
   getURL(): string;
   stop(): void;
+  getWebContentsId(): number;
 } & WatchedPage;
+
+/** Who signs a message: never the page's own title, which could say "Kinetic". */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || 'this page';
+  } catch {
+    return 'this page';
+  }
+}
 
 function Viewer() {
   const { tabs, active } = useTabs();
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   const views = useRef(new Map<number, WebviewEl>());
+  /** The elements that have their listeners: `bind` is a new ref on each render, so React calls it again with the same one. */
+  const bound = useRef(new WeakSet<HTMLElement>());
   const [state, setState] = useState<Record<number, { url: string; loading: boolean; error?: string; health?: PageHealth; back: boolean; fwd: boolean }>>({});
+
+  // The messages (alert, confirm) that robot pages wait on, oldest first (electron/lib/guestDialogs.ts).
+  const [messages, setMessages] = useState<(GuestDialog & { tab: number })[]>([]);
+  const asking = useRef(new Set<number>());
+  asking.current = new Set(messages.map((m) => m.tab));
+  const answer = (m: GuestDialog & { tab: number }, ok: boolean, stop = false) => {
+    setMessages((all) => all.filter((x) => x.id !== m.id));
+    void native.window.pageMessageAnswer(m.id, ok, stop).catch(() => undefined);
+    // The keys go back to the robot page, unless its next message or another control has them by then.
+    setTimeout(() => {
+      if (document.activeElement === document.body) views.current.get(m.tab)?.focus();
+    }, 300);
+  };
+  useEffect(() => {
+    const offs = [
+      onNative('window.pageMessage', (m: GuestDialog) => {
+        const tab = [...views.current].find(([, wv]) => {
+          try {
+            return wv.getWebContentsId() === m.guest;
+          } catch {
+            return false; // not attached yet
+          }
+        })?.[0];
+        if (tab == null) void native.window.pageMessageAnswer(m.id, false, false).catch(() => undefined);
+        else setMessages((all) => [...all, { ...m, tab }]);
+      }),
+      onNative('window.pageMessageGone', (id: number) => setMessages((all) => all.filter((x) => x.id !== id))),
+    ];
+    return () => offs.forEach((off) => off());
+  }, []);
 
   const bind = (id: number) => (el: HTMLElement | null) => {
     const wv = el as WebviewEl | null;
@@ -502,8 +546,9 @@ function Viewer() {
       views.current.delete(id);
       return;
     }
-    if (views.current.get(id) === wv) return;
     views.current.set(id, wv);
+    if (bound.current.has(wv)) return;
+    bound.current.add(wv);
     const update = (patch: Partial<{ url: string; loading: boolean; error?: string; health: PageHealth }>) =>
       setState((s) => {
         let back = false;
@@ -517,7 +562,7 @@ function Viewer() {
         const prev = s[id] ?? { url: '', loading: false };
         return { ...s, [id]: { ...prev, ...patch, back, fwd } };
       });
-    watchPage(wv, (health) => update(health === 'stopped' ? { health, loading: false } : { health }));
+    watchPage(wv, (health) => update(health === 'stopped' ? { health, loading: false } : { health }), () => asking.current.has(id));
     wv.addEventListener('did-start-loading', () => update({ loading: true, error: undefined }));
     wv.addEventListener('did-stop-loading', () => update({ loading: false }));
     wv.addEventListener('did-navigate', (e) => update({ url: (e as unknown as { url: string }).url }));
@@ -534,14 +579,27 @@ function Viewer() {
 
   if (!current) return null;
   const st = state[current.id];
+  const message = messages.find((m) => m.tab === current.id);
+  const waits = (id: number) => id !== current.id && messages.some((m) => m.tab === id);
   const wv = () => views.current.get(current.id);
+  /** The toolbar's buttons: a page that waits for an answer goes nowhere, so its message is canceled first. */
+  const leave = (go: (page: WebviewEl) => void, stop = false) => {
+    if (message) answer(message, false, stop);
+    const page = wv();
+    if (page) go(page);
+  };
   return (
     <section className="wa-viewer" aria-label="Embedded robot pages">
       <div className="wa-tabs" role="tablist" aria-label="Open pages">
         {tabs.map((t) => (
           <div key={t.id} className={`wa-tab ${t.id === current.id ? 'active' : ''}`}>
-            <button className="wa-tab-main" role="tab" aria-selected={t.id === current.id} onClick={() => useTabs.setState({ active: t.id })} title={`${t.title}\n${t.url}`}>
-              {state[t.id]?.loading ? <span className="spinner" aria-hidden /> : <Icon name="globe" size={14} />}
+            <button className="wa-tab-main" role="tab" aria-selected={t.id === current.id} onClick={() => useTabs.setState({ active: t.id })} title={`${t.title}\n${t.url}${waits(t.id) ? '\nThis page shows a message and waits for your answer.' : ''}`}>
+              {waits(t.id) ? (
+                <>
+                  <Icon name="alert" size={14} />
+                  <span className="sr-only">Waits for your answer: </span>
+                </>
+              ) : state[t.id]?.loading ? <span className="spinner" aria-hidden /> : <Icon name="globe" size={14} />}
               <span className="truncate">{t.title}</span>
             </button>
             <button className="wa-close" onClick={() => closeTab(t.id)} aria-label={`Close ${t.title}`} title="Close this tab">
@@ -560,13 +618,13 @@ function Viewer() {
         </button>
       </div>
       <div className="wa-toolbar">
-        <button className="btn ghost icon small" onClick={() => wv()?.goBack()} disabled={!st?.back} aria-label="Back" title="Back">
+        <button className="btn ghost icon small" onClick={() => leave((page) => page.goBack())} disabled={!st?.back} aria-label="Back" title="Back">
           <Icon name="arrowLeft" />
         </button>
-        <button className="btn ghost icon small" onClick={() => wv()?.goForward()} disabled={!st?.fwd} aria-label="Forward" title="Forward">
+        <button className="btn ghost icon small" onClick={() => leave((page) => page.goForward())} disabled={!st?.fwd} aria-label="Forward" title="Forward">
           <Icon name="arrowRight" />
         </button>
-        <button className={`btn ghost icon small ${st?.loading ? 'busy' : ''}`} onClick={() => wv()?.reload()} aria-label="Reload" title="Reload this page">
+        <button className={`btn ghost icon small ${st?.loading ? 'busy' : ''}`} onClick={() => leave((page) => page.reload(), true)} aria-label="Reload" title="Reload this page">
           {!st?.loading && <Icon name="refresh" />}
         </button>
         <label className="wa-address" title="The address of this page (read-only)">
@@ -585,12 +643,14 @@ function Viewer() {
           <strong>The page did not load:</strong> {st.error}. Is the laptop on the robot Wi-Fi, and is this app running on the robot?
         </Callout>
       )}
-      {(st?.health === 'stopped' || st?.health === 'hung') && <PageHealthNote health={st.health} reload={() => wv()?.reload()} close={() => closeTab(current.id)} />}
+      {!message && (st?.health === 'stopped' || st?.health === 'hung') && <PageHealthNote health={st.health} reload={() => wv()?.reload()} close={() => closeTab(current.id)} />}
       <div className="wa-frame">
         {st?.loading && <div className="wa-loading" aria-hidden />}
+        {message && <PageMessage key={message.id} message={message} from={hostOf(st?.url || current.url)} answer={(ok, stop) => answer(message, ok, stop)} />}
+        {/* inert: a page that waits for an answer, or that stopped, passes no key on, Esc included, so the focus must not get into it (Tab). */}
         {/* allowpopups: without it a link that opens a new window never reaches main.ts, which sends it to the browser. */}
         {tabs.map((t) => (
-          <webview key={t.id} ref={bind(t.id)} src={t.url} partition="persist:robot-web-apps" {...ALLOW_POPUPS} className={t.id === current.id ? '' : 'hidden'} />
+          <webview key={t.id} ref={bind(t.id)} src={t.url} partition="persist:robot-web-apps" {...ALLOW_POPUPS} {...(messages.some((m) => m.tab === t.id) || state[t.id]?.health === 'stopped' ? INERT : {})} className={t.id === current.id ? '' : 'hidden'} />
         ))}
       </div>
     </section>
@@ -609,7 +669,7 @@ function PageHealthNote({ health, reload, close }: { health: 'stopped' | 'hung';
         </>
       ) : (
         <>
-          <strong>This page is not responding.</strong> It is busy, or a message box of the page waits for an answer. {PRODUCT} itself still works.{' '}
+          <strong>This page is not responding.</strong> It may be busy. {PRODUCT} itself still works.{' '}
           <button type="button" className="btn small" onClick={close}>
             Close tab
           </button>

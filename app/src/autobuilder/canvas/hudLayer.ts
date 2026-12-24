@@ -13,6 +13,7 @@ import { monoFont } from '../../lib/canvas';
 import { numArray } from '../../lib/num';
 import { cssVar, useTheme } from '../../lib/theme';
 import { truthPoseTopic } from '../../robot/poseRank';
+import { escStopsNow } from '../../robot/autoStop';
 import { useRobot } from '../../robot/store';
 import { sampleAt, timeAtT } from '../math/trajectory';
 import type { AutoBuilderState } from '../store';
@@ -77,7 +78,7 @@ export function hudNotes(m: Model, C: EditorColors): NoteLine[] {
   if (pf?.status === 'failed') notes.push({ text: pathfindText(pf), color: P.text, icon: 'warn' });
   if (m.flipping) notes.push({ text: `${m.alliance === 'red' ? 'Red' : 'Blue'} alliance preview (flipped); edits change the ${m.project.defaultAlliance} drawing`, color: P.text2 });
   const hint = TOOL_HINT[m.s.tool];
-  if (hint && (m.pm || m.s.tool.startsWith('keepOut') || m.s.tool === 'measure')) notes.push({ text: `${hint}. Esc to stop.`, color: P.text });
+  if (hint && (m.pm || m.s.tool.startsWith('keepOut') || m.s.tool === 'measure')) notes.push({ text: `${hint}. ${escStopsNow() ? 'Esc stops the robot too.' : 'Esc to stop.'}`, color: P.text });
   return notes;
 }
 

@@ -24,6 +24,7 @@ import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
 import { WidgetState } from '../basic/common';
 import { formatNumber } from '../../lib/format';
 import { num } from '../../lib/num';
+import { declaredDriveType, extraDriveMotors, extraMotorsText } from './mecanumTopics';
 import {
   capital,
   chassisResultant,
@@ -224,6 +225,8 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
   const found = useMemo(() => wheelVectorTopics(allTopics, hw, groupHwNames(hw)), [allTopics, hw]);
   const kind: DriveKind = found?.kind ?? 'mecanum';
   const ids = found ? wheelsOf(found.kind) : NO_WHEELS;
+  // More drive motors by name than the four wheels drawn.
+  const extra = found?.via === 'monitor' && kind !== 'tank' ? extraDriveMotors(ids.map((w) => found.commanded[w] ?? found.measured[w]), groupHwNames(hw)) : [];
   // One throttled subscription: the commanded topics, then the measured ones, in wheel order.
   const names = [...ids.map((w) => found?.commanded[w]), ...ids.map((w) => found?.measured[w])];
   const raw = useTopicValues(names);
@@ -460,6 +463,12 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
             {hint}
             {showAdvice ? ` ${reversedAdvice(flagged.length)}` : <span className="sr-only"> {reversedAdvice(flagged.length)}</span>}
           </span>
+        </div>
+      )}
+      {known && extra.length > 0 && (
+        <div className="sp-note">
+          <span aria-hidden>ⓘ</span>
+          <span>{extraMotorsText(extra, !declaredDriveType(allTopics, names.filter((n): n is string => !!n)))}</span>
         </div>
       )}
       {known && !hint && missing && (

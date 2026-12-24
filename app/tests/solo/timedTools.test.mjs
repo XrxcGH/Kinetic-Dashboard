@@ -352,7 +352,7 @@ test('the Vision Tools card sits at the top of the page and keeps its audit mark
   const tools = src.indexOf('<ToolsCard />');
   assert.ok(tools > 0);
   assert.ok(tools < src.indexOf('{layout.state && ('), 'above the state panel');
-  assert.ok(tools < src.indexOf('{layout.grid && '), 'above the cards');
+  assert.ok(tools < src.indexOf('{cards.map('), 'above the cards');
   assert.equal((src.match(/<ToolsCard \/>/g) ?? []).length, 1);
   assert.match(src, /<PanelCard icon="list" title="Tools" className="vp-card">/, 'section[aria-label="Tools"]');
   assert.match(src, /<li key=\{t\.id\} className="vp-tool">\s*<button type="button" className="btn"/);
