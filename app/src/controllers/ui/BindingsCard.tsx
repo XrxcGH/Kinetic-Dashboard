@@ -80,7 +80,7 @@ export function BindingsCard(p: BindingsCardProps) {
       added = r.added;
       return { settings: r.added ? replaceMap(t.settings, t.profileId, r.map, now) : t.settings };
     });
-    notify(added ? `Copied ${plural(added, 'label')} from the robot map “${rm.value.name}”` : `Every label in “${rm.value.name}” is already here`, added ? 'ok' : 'info');
+    notify(added ? `Copied ${plural(added, 'label')} from “${rm.value.name}” on the robot` : `Every label in “${rm.value.name}” is already here`, added ? 'ok' : 'info');
   };
 
   const onImportRobot = (anchor: HTMLElement) => {
@@ -105,7 +105,7 @@ export function BindingsCard(p: BindingsCardProps) {
       if (!sugg.length) {
         notify(
           connected
-            ? 'No gamepad-button tunables found. A constants enum with button names (A, B, DPAD_UP, …) gives suggestions here.'
+            ? 'No tunable names a gamepad button, so there is nothing to suggest. Add the labels by hand, or use Import from robot.'
             : 'Not connected to a robot. Suggestions come from the robot\'s tunables.',
           'info',
         );
@@ -160,7 +160,7 @@ export function BindingsCard(p: BindingsCardProps) {
   };
 
   const exportItems: MenuEntry[] = [
-    { label: 'Export CSV…', desc: 'This map, for a spreadsheet', disabled: !map, onSelect: () => void exportCsv() },
+    { label: 'Export CSV…', desc: 'These labels, for a spreadsheet', disabled: !map, onSelect: () => void exportCsv() },
     { label: 'Export JSON…', desc: 'This profile, to share with a teammate', disabled: !p.profile, onSelect: () => void exportJson() },
     { label: 'Copy as Java', desc: 'Kinetic.controls(…) for your TeleOp', disabled: !map, onSelect: () => void copyJava() },
   ];
@@ -173,7 +173,7 @@ export function BindingsCard(p: BindingsCardProps) {
 
   return (
     <section className="panel pg-card ctl-bindings" aria-labelledby="ctl-bindings-title">
-      <CardHead icon="list" title="Action labels" id="ctl-bindings-title" sub={sub}>
+      <CardHead icon="list" title="Labels" id="ctl-bindings-title" sub={sub}>
         {project.status !== 'none' && (
           <span className={`badge ${CHIP[project.status].badge} ctl-project-chip`} title={project.error ?? project.dir}>
             <Icon name={CHIP[project.status].icon} size={13} />
@@ -185,7 +185,7 @@ export function BindingsCard(p: BindingsCardProps) {
       <div className="ctl-bind-actions">
         <button ref={addRef} type="button" className="btn small primary" onClick={() => p.onEdit({ pad: 1, control: null })}>
           <Icon name="plus" size={14} />
-          Add binding
+          Add label
         </button>
         <button type="button" className="btn small" onClick={(e) => onImportRobot(e.currentTarget)}
           aria-haspopup={p.robot ? undefined : 'menu'}
@@ -194,7 +194,7 @@ export function BindingsCard(p: BindingsCardProps) {
           <Icon name="robot" size={14} />
           Import from robot
         </button>
-        {robotMenu.at && <PopupMenu x={robotMenu.at.x} y={robotMenu.at.y} items={robotItems} onClose={robotMenu.close} label="Robot maps" minWidth={240} />}
+        {robotMenu.at && <PopupMenu x={robotMenu.at.x} y={robotMenu.at.y} items={robotItems} onClose={robotMenu.close} label="Labels on the robot" minWidth={240} />}
         <button type="button" className="btn small" disabled={busy} onClick={() => void onSuggest()} title="Guesses from gamepad-button tunables">
           <Icon name="filter" size={14} />
           Suggest from tunables
@@ -206,7 +206,7 @@ export function BindingsCard(p: BindingsCardProps) {
         <button type="button" className="btn small" aria-haspopup="menu" aria-expanded={!!exportMenu.at} onClick={(e) => exportMenu.openBelow(e.currentTarget)}>
           <Icon name="download" size={14} />
           Export
-          <Icon name="chevron" size={13} />
+          <Icon name="chevron" size={13} className="ctl-chevron" />
         </button>
         {exportMenu.at && <PopupMenu x={exportMenu.at.x} y={exportMenu.at.y} items={exportItems} onClose={exportMenu.close} label="Export labels" minWidth={240} />}
       </div>
@@ -240,7 +240,7 @@ function PadTable({
   profile: ControlProfile | null;
   map: ControlMap | null;
   onEdit(t: EditorTarget): void;
-  /** Add binding: where the focus goes when the last row is deleted. */
+  /** Add label: where the focus goes when the last row is deleted. */
   addRef: RefObject<HTMLButtonElement | null>;
 }) {
   const titleId = `ctl-bind-pad-${pad}`;
@@ -267,7 +267,7 @@ function PadTable({
       </h3>
       {rows.length === 0 ? (
         <p className="hint ctl-bind-empty">
-          No labels for gamepad {pad} yet. Pick a control on the diagram, or use Add binding.
+          No labels for gamepad {pad} yet. Pick a control on the diagram, or press Add label.
         </p>
       ) : (
         <div className="ctl-bind-box">

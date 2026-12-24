@@ -1,5 +1,5 @@
 /* Controllers page: the source bar, the gamepad cards with the SVG diagram, the test
-   panel, the label editor, the Action labels card, the laptop controllers card, and the scan and save dialogs.
+   panel, the label editor, the Labels card, the laptop controllers card, and the scan and save dialogs.
    Classes use the ctl- prefix; colors come from the brand.css tokens only (the diagram's roles map to tokens in
    controllers/diagramStyle.ts).  Nothing here clips text: long names wrap, and narrow cards stack (container queries). */
 
@@ -50,8 +50,10 @@
   overflow-wrap: anywhere;
   text-align: left;
 }
+/* The arrow of a button that opens a menu below it. */
 .ctl-chevron {
   flex: none;
+  transform: rotate(90deg);
 }
 /* Wraps onto its own line before it gets narrow (words are never split). */
 .ctl-map-hint {
@@ -676,7 +678,7 @@
   min-width: 0;
 }
 .ctl-bind-table td {
-  vertical-align: top;
+  vertical-align: middle;
   overflow-wrap: anywhere;
 }
 .ctl-bind-control {

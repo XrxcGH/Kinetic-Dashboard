@@ -83,12 +83,14 @@
 }
 .ds-btn-key {
   display: inline-block;
+  /* 14 px and the border, less 1 px each way: the line stays as tall as under INIT and START. */
+  margin: -1px 0 -1px 2px;
   padding: 0 6px;
   border-radius: var(--radius-xs, 6px);
   border: 1px solid currentColor;
   font-family: var(--font-mono);
   font-size: 11px;
-  line-height: 1.45;
+  line-height: 14px;
 }
 /* Pending: the icon becomes a spinner and the button breathes until the robot answers. */
 @keyframes ds-pend {
