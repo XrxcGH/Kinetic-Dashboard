@@ -115,9 +115,6 @@
   border-color: var(--border-strong);
   background: var(--panel-2);
 }
-.ab-tl-cut {
-  border-right-style: dashed;
-}
 /* Instant commands and event markers: a pin (line + head), not just a color. */
 .ab-tl-point {
   width: 0;
