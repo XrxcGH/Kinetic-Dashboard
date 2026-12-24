@@ -13,21 +13,19 @@ const NAV_ICONS: Record<string, ReactNode> = {
       <rect {...S} x="8.8" y="8.8" width="4.8" height="4.8" rx="1.2" />
     </>
   ),
-  // OpMode Control: a gamepad.
+  // OpMode Control: a play sign on a screen (it runs OpModes; the gamepad is the Controllers page).
   driver: (
     <>
-      <path {...S} d="M5.2 4.6h5.6a3.4 3.4 0 0 1 3.3 4.2l-.6 2.6a1.5 1.5 0 0 1-2.6.7L9.7 10.8H6.3l-1.2 1.3a1.5 1.5 0 0 1-2.6-.7l-.6-2.6a3.4 3.4 0 0 1 3.3-4.2z" />
-      <path {...S} d="M5.2 6.9v2.2M4.1 8h2.2" />
-      <circle {...F} cx="10.6" cy="7.2" r="0.75" />
-      <circle {...F} cx="11.6" cy="8.8" r="0.75" />
+      <rect {...S} x="1.9" y="2.9" width="12.2" height="10.2" rx="2" />
+      <path {...F} d="M6.4 5.7a.5.5 0 0 1 .76-.43l3.7 2.3a.5.5 0 0 1 0 .86l-3.7 2.3a.5.5 0 0 1-.76-.43z" />
     </>
   ),
   // Controllers: a gamepad with a check mark (tested and labeled).
   controllers: (
     <>
-      <path {...S} d="M5.2 4.6h5.6a3.4 3.4 0 0 1 3.3 4.2l-.6 2.6a1.5 1.5 0 0 1-2.6.7L9.7 10.8H6.3l-1.2 1.3a1.5 1.5 0 0 1-2.6-.7l-.6-2.6a3.4 3.4 0 0 1 3.3-4.2z" />
-      <path {...S} d="M3.9 7.9h2.4" />
-      <path {...S} d="M9.2 7.9l1.2 1.2 2.1-2.4" />
+      <path {...S} d="M5.2 4.2h5.6a3.4 3.4 0 0 1 3.3 4.2l-.6 2.6a1.5 1.5 0 0 1-2.6.7L9.7 10.8H6.3l-1.2 1.3a1.5 1.5 0 0 1-2.6-.7l-.6-2.6a3.4 3.4 0 0 1 3.3-4.2z" />
+      <path {...S} d="M3.9 7.5h2.4" />
+      <path {...S} d="M9.2 7.5l1.2 1.2 2.1-2.4" />
     </>
   ),
   // Test Day: a checklist.
@@ -147,11 +145,20 @@ const NAV_ICONS: Record<string, ReactNode> = {
   // Settings: the same gear the dashboard's Settings button uses.
   settings: (
     <>
-      <circle {...S} cx="8" cy="8" r="2.1" />
-      <path {...S} d="M8 1.9v1.6M8 12.5v1.6M1.9 8h1.6M12.5 8h1.6M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1" />
+      <circle {...S} cx="8" cy="8" r="1.8" />
+      <path {...S} d="M6.4 3.7L6.6 1.9L9.4 1.9L9.6 3.7L10.9 4.4L12.6 3.7L14 6.2L12.5 7.3L12.5 8.7L14 9.8L12.6 12.3L10.9 11.6L9.6 12.3L9.4 14.1L6.6 14.1L6.4 12.3L5.1 11.6L3.4 12.3L2 9.8L3.5 8.7L3.5 7.3L2 6.2L3.4 3.7L5.1 4.4z" />
     </>
   ),
 };
+
+/** The mark of the collapse toggle: two chevrons, to the right while the menu is collapsed. */
+export function CollapseIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg width={18} height={18} viewBox="0 0 16 16" aria-hidden focusable="false">
+      <path {...S} d={collapsed ? 'M3.8 4.2L7.6 8l-3.8 3.8M8.6 4.2L12.4 8l-3.8 3.8' : 'M7.4 4.2L3.6 8l3.8 3.8M12.2 4.2L8.4 8l3.8 3.8'} />
+    </svg>
+  );
+}
 
 export function NavIcon({ id, fallback }: { id: string; fallback: string }) {
   const icon = NAV_ICONS[id];

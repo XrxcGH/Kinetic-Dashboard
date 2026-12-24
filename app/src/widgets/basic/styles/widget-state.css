@@ -102,7 +102,7 @@
 .ws-title {
   color: var(--text-2);
   font-family: var(--font-ui, sans-serif);
-  font-size: var(--t-title, 13.5px);
+  font-size: var(--t-title, 14px);
   font-weight: 600;
   line-height: 1.3;
 }

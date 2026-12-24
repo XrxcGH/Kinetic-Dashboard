@@ -13,7 +13,7 @@
   border-radius: max(0px, calc(var(--radius, 12px) - 4px));
   background: var(--panel-2);
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--t-text);
   line-height: 1.45;
 }
 .td-suggest.v-pass {
@@ -81,7 +81,7 @@
   flex: 1 1 100%;
   min-width: 0;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   overflow-wrap: anywhere;
 }
 .td-suggest-actions {
@@ -97,7 +97,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  font-size: 12.5px;
+  font-size: var(--t-body);
   color: var(--text-2);
 }
 .td-suggest-checks > li {

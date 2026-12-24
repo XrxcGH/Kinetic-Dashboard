@@ -28,6 +28,7 @@ import {
 import { LoadFromRobotModal, saveLayoutToRobot } from '../../dashboard/dialogs';
 import { layoutNameProblem } from '../../dashboard/layoutRev';
 import { noteLayoutFrom } from '../../dashboard/widgetFactory';
+import { formatWhen } from '../code/logic';
 import { Card, IC, Icon, Row, Toggle } from './blocks';
 
 export function LayoutsTab({ goDeveloper }: { goDeveloper(): void }) {
@@ -192,7 +193,7 @@ function LayoutsCard() {
                     {l.name === current && <span className="badge info">● In use</span>}
                   </span>
                 </td>
-                <td className="settings-layout-date">{l.modified ? new Date(l.modified).toLocaleString() : '—'}</td>
+                <td className="settings-layout-date">{l.modified ? formatWhen(l.modified) : '—'}</td>
                 <td>
                   <div className="settings-layout-actions">
                     <button className="btn small" disabled={l.name === current} onClick={() => void switchLayout(l.name)} aria-label={`Load ${l.name}`}>
@@ -274,7 +275,7 @@ function AutoTabsCard({ goDeveloper }: { goDeveloper(): void }) {
       wide
     >
       <div className="settings-rows">
-        <Row label="Auto tabs" hint="Set a tab's mode by right-clicking it (Setup is the mode “Setup (no OpMode)”). A manual tab click while an OpMode runs pauses Auto tabs until the next OpMode starts or stops.">
+        <Row label="Switch tabs with the robot" hint="Set a tab's mode by right-clicking it (Setup is the mode “Setup (no OpMode)”). A manual tab click while an OpMode runs pauses Auto tabs until the next OpMode starts or stops.">
           <Toggle name="Auto tabs" checked={autoSwitch} onChange={setAutoSwitch} />
         </Row>
       </div>

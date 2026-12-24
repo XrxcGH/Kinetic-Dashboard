@@ -24,7 +24,7 @@ export function CompetitionCard() {
     >
       <div className="settings-rows">
         <Row
-          label="Competition mode"
+          label="Turn on competition mode"
           hint="While it is on, Kinetic does not connect to the robot or open its web pages, and a banner says so. Replays of recordings still work."
         >
           <Toggle name="Competition mode" checked={on} onChange={(v) => void (v ? turnOnCompetitionMode() : setCompetitionSetting(false))} />

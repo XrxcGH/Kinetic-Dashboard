@@ -58,7 +58,7 @@ export function StepGlyph({ kind, error, size = 22 }: { kind: RouteStepKind; err
       body = (
         <>
           <circle {...SW} cx="12" cy="12" r="9" fill="currentColor" fillOpacity={0.16} />
-          <text x="12" y="16" textAnchor="middle" fontSize="11.5" fontWeight={800} fill="currentColor" fontFamily="var(--font-ui)">
+          <text x="12" y="16" textAnchor="middle" fontSize="12" fontWeight={800} fill="currentColor" fontFamily="var(--font-ui)">
             S
           </text>
         </>

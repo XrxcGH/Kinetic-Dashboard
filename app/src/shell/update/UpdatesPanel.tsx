@@ -64,9 +64,11 @@ export function UpdatesPanel() {
     <div className="col" style={{ gap: 'var(--space-3)' }}>
       <div>
         <div className={`update-status ${d.tone}`} role="status" aria-live="polite">
-          <span className="update-status-icon" aria-hidden>
-            {st.kind === 'checking' ? <span className="spinner" /> : d.icon}
-          </span>
+          {(st.kind === 'checking' || d.icon) && (
+            <span className="update-status-icon" aria-hidden>
+              {st.kind === 'checking' ? <span className="spinner" /> : d.icon}
+            </span>
+          )}
           <span className="update-status-text">{status.supported ? d.text : status.unsupportedReason}</span>
         </div>
         {st.kind === 'downloading' && (
@@ -99,7 +101,7 @@ export function UpdatesPanel() {
               Release notes
             </button>
           )}
-          <button type="button" className="btn ghost" onClick={() => void native.update.openReleasePage().catch(() => {})} title="Opens github.com/XrxcGH/Kinetic-Dashboard/releases">
+          <button type="button" className="settings-link" onClick={() => void native.update.openReleasePage().catch(() => {})} title="Opens github.com/XrxcGH/Kinetic-Dashboard/releases">
             All releases
           </button>
         </div>
@@ -112,44 +114,46 @@ export function UpdatesPanel() {
         <span>{formatAgo(status.lastChecked)}</span>
       </div>
 
-      {!manual && (
+      <div className="settings-rows">
+        {!manual && (
+          <div className="settings-row">
+            <div className="settings-row-text">
+              <span className="settings-row-label">Download updates automatically</span>
+              <span className="settings-row-hint">Downloads in the background; nothing installs until you choose Restart and update.</span>
+            </div>
+            <div className="settings-row-control">
+              <Switch
+                checked={status.autoDownload}
+                onChange={(v) => setOpt({ autoDownload: v })}
+                label={
+                  <span className="settings-onoff">
+                    <span className="sr-only">Download updates automatically: </span>
+                    {status.autoDownload ? 'On' : 'Off'}
+                  </span>
+                }
+              />
+            </div>
+          </div>
+        )}
         <div className="settings-row">
           <div className="settings-row-text">
-            <span className="settings-row-label">Download updates automatically</span>
-            <span className="settings-row-hint">Downloads in the background; nothing installs until you choose Restart and update.</span>
+            <span className="settings-row-label">Beta updates</span>
+            <span className="settings-row-hint">
+              Also offers pre-releases. Kinetic never goes back to an older version, so after turning this off you keep the beta until the next release.
+            </span>
           </div>
           <div className="settings-row-control">
             <Switch
-              checked={status.autoDownload}
-              onChange={(v) => setOpt({ autoDownload: v })}
+              checked={status.allowPrerelease}
+              onChange={(v) => setOpt({ allowPrerelease: v })}
               label={
                 <span className="settings-onoff">
-                  <span className="sr-only">Download updates automatically: </span>
-                  {status.autoDownload ? 'On' : 'Off'}
+                  <span className="sr-only">Beta updates: </span>
+                  {status.allowPrerelease ? 'On' : 'Off'}
                 </span>
               }
             />
           </div>
-        </div>
-      )}
-      <div className="settings-row">
-        <div className="settings-row-text">
-          <span className="settings-row-label">Beta updates</span>
-          <span className="settings-row-hint">
-            Also offers pre-releases. Kinetic never goes back to an older version, so after turning this off you keep the beta until the next release.
-          </span>
-        </div>
-        <div className="settings-row-control">
-          <Switch
-            checked={status.allowPrerelease}
-            onChange={(v) => setOpt({ allowPrerelease: v })}
-            label={
-              <span className="settings-onoff">
-                <span className="sr-only">Beta updates: </span>
-                {status.allowPrerelease ? 'On' : 'Off'}
-              </span>
-            }
-          />
         </div>
       </div>
 

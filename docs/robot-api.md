@@ -1672,7 +1672,7 @@ Every widget shows whatever topic you choose in its settings. When you have not 
 3. **The usual name**: the names older robot code and the simulator send, listed below.
 4. **A guess**, for a few widgets only: a topic whose name looks right (such as a boolean named like "has sample"), or the robot's main pose. A widget that guessed shows a small **Found automatically** icon in its title bar.
 
-The widget's settings show what it found under **Data source** (for example "Automatic: Robot/Battery (found by role batteryVolts)"), with **Use automatic** after you chose a topic yourself. So you can send the roles, send the usual names, or keep your own names and choose them in the settings. Telemetry captions always start with `Telemetry/`, so they never match a role or a usual name; choose them in the settings instead.
+The widget's settings show what it found under **Data source** (for example "Found automatically: Robot/Battery"), with **Use automatic** after you chose a topic yourself. So you can send the roles, send the usual names, or keep your own names and choose them in the settings. Telemetry captions always start with `Telemetry/`, so they never match a role or a usual name; choose them in the settings instead.
 
 | Widget | Roles it looks for | Group | Usual names |
 |---|---|---|---|

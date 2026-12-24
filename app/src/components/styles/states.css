@@ -25,7 +25,7 @@
   color: var(--text-2, #d2c8e4);
 }
 .sp-empty .sub {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.45;
   max-width: 44ch;
 }
@@ -42,7 +42,7 @@
 
 /* warnings list */
 .sp-warn {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.4;
   color: var(--warn, #ffb81c);
   display: flex;
@@ -53,12 +53,16 @@
   color: var(--stop, #f08e77);
 }
 .sp-note {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.4;
   color: var(--muted, #aa9fc2);
   display: flex;
   gap: 6px;
   align-items: flex-start;
+}
+/* Under a centered drawing. */
+.sp-note.sp-note-mid {
+  justify-content: center;
 }
 .sp-note.go {
   color: var(--go, #7cc69a);
@@ -105,7 +109,7 @@
 }
 .sp-banner.slim {
   padding: 8px 12px;
-  font-size: 12.5px;
+  font-size: var(--t-body);
 }
 
 /* Collapsible block with a rounded summary row. */

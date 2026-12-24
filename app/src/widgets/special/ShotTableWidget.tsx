@@ -1031,7 +1031,7 @@ function ShotLive({ config, rows, narrow, units }: { config: ShotTableConfig; ro
       {/* At the right edge, like the tuner's at-speed badge, so a one-line strip has even inner space on both sides. */}
       {inside != null && (
         <span className={`badge ${inside ? 'ok' : 'warn'}`} style={{ marginLeft: 'auto' }}>
-          {inside ? '✓ Inside table' : '▲ Outside table (clamped)'}
+          {inside ? '✓ Inside table' : range! < rows[0].d ? '▲ Too close: using the first row' : '▲ Too far: using the last row'}
         </span>
       )}
     </div>

@@ -435,7 +435,7 @@ function WidgetFrameImpl({
   } else if (missingBind) {
     body = (
       <WidgetEnvContext.Provider value={env}>
-        <SlotState bind={missingBind.bind} slot={slot} />
+        <SlotState bind={missingBind.bind} slot={slot} see={inst.type === 'graph' ? 'this graph' : undefined} />
       </WidgetEnvContext.Provider>
     );
   } else if (size.width > 0 && size.height > 0) {

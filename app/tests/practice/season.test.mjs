@@ -379,7 +379,7 @@ test('generic results are today\'s shot-log set', () => {
 
 test('source line', () => {
   const { pack } = ok(biobuzzPack());
-  assert.equal(sourceLine(pack), 'Rules from Competition Manual TU11 (checked 2026-12-02)');
+  assert.equal(sourceLine(pack), 'Rules from Competition Manual TU11 (checked Dec 2, 2026)');
 });
 
 // ------------------------------------------------------------------------------------------------ 7b S2: shipped pack, fixtures, zones

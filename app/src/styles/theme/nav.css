@@ -199,8 +199,8 @@
   }
 }
 
-/* The collapse toggle, pinned to the foot of the nav (it stays in view when the nav scrolls): « and "Collapse" while
-   expanded, » alone in the rail (it expands).  32 px tall, its icon in the nav icons' 20 px column. */
+/* The collapse toggle, pinned to the foot of the nav (it stays in view when the nav scrolls): a mark and "Collapse" while
+   expanded, the mark alone in the rail (it expands).  32 px tall, its icon in the nav icons' 20 px column. */
 .nav-foot {
   position: sticky;
   bottom: 0;
@@ -256,8 +256,6 @@
   justify-content: center;
   width: 20px;
   flex: none;
-  font-size: 16px;
-  line-height: 1;
 }
 .nav-collapse-text {
   min-width: 0;

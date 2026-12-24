@@ -106,7 +106,7 @@
 }
 @container (max-width: 330px) {
   .sp-stats.sp-pose .sp-stat.big .v {
-    font-size: 16.5px;
+    font-size: 16px;
   }
   .sp-stats.sp-pose .sp-stat.big .u {
     display: none;

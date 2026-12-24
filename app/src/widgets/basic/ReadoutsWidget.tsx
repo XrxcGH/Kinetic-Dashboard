@@ -194,7 +194,7 @@ export function readoutText(item: ReadoutItem, v: unknown, opts: { metaUnits?: s
       const y = numberOf(v[1]);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return { text: '–', tone: 'off' };
       const p = item.precision ?? 1;
-      return { text: `x ${formatNumber(x, p)}, y ${formatNumber(y, p)}`, units: item.units?.trim() || metaUnits || 'in', tone: 'plain' };
+      return { text: `x ${formatNumber(x, p)}, y ${formatNumber(y, p)}`.replace(/-(?=\d)/g, '−'), units: item.units?.trim() || metaUnits || 'in', tone: 'plain' };
     }
     case 'text': {
       const text = typeof v === 'string' ? v : formatValue(v);
@@ -216,7 +216,7 @@ export function readoutText(item: ReadoutItem, v: unknown, opts: { metaUnits?: s
         }
       }
       if (!Number.isFinite(n)) return typeof v === 'string' ? { text: v, tone: 'plain' } : { text: '–', tone: 'off' };
-      return { text: formatNumber(n, item.precision), ...(units ? { units } : {}), tone: 'plain' };
+      return { text: formatNumber(n, item.precision).replace(/^-/, '−'), ...(units ? { units } : {}), tone: 'plain' };
     }
   }
 }
@@ -268,6 +268,11 @@ export function rowsHelp(rows: readonly { bind?: RoleBind }[]): BindId[] {
 
 const NBSP = ' ';
 
+/** The unit after a number: "°" right behind it for degrees, else a space and the unit. */
+function unitText(units: string, space: string): string {
+  return /^deg(rees)?$/i.test(units) ? '°' : space + units;
+}
+
 /**
  * A value's words as they wrap: a position ("x 12.3, y 45.6") may break only between x and y, so each coordinate keeps
  * its letter (a non-breaking space inside each); other values wrap at their own spaces.
@@ -281,7 +286,7 @@ function ReadoutValue({ row }: { row: RowView }) {
   const opModeSeen = useOpModeSeen();
   if (state === 'value' && shown) {
     const tone = shown.tone === 'plain' ? '' : ` tone-${shown.tone}`;
-    const full = `${shown.glyph ? shown.glyph + ' ' : ''}${shown.text}${shown.units ? ' ' + shown.units : ''}`;
+    const full = `${shown.glyph ? shown.glyph + ' ' : ''}${shown.text}${shown.units ? unitText(shown.units, ' ') : ''}`;
     return (
       // Nothing truncates: a value too wide for its row wraps, with the glyph on its first word and the units on its
       // last (non-breaking spaces join them).
@@ -293,7 +298,7 @@ function ReadoutValue({ row }: { row: RowView }) {
           </span>
         )}
         <span className="rdout-text">{wrapText(item.format, shown.text)}</span>
-        {shown.units && <span className="rdout-units">{NBSP + shown.units}</span>}
+        {shown.units && <span className="rdout-units">{unitText(shown.units, NBSP)}</span>}
       </span>
     );
   }
@@ -420,7 +425,7 @@ function ReadoutsWidget({ config, height, editing }: WidgetProps<ReadoutsConfig>
           kind="empty"
           title="No readouts yet"
           hint={`This robot does not send these rows yet: ${listText(unresolved.map((r) => r.item.label || 'Unnamed'))}.`}
-          action={{ label: 'Show how', onClick: showHow, icon: 'help' }}
+          action={{ label: 'Show me how', onClick: showHow, icon: 'help' }}
         />
         {dialog}
       </>
@@ -436,7 +441,7 @@ function ReadoutsWidget({ config, height, editing }: WidgetProps<ReadoutsConfig>
       {editing && (
         <button type="button" className="btn small ghost rstat-link" onClick={showHow}>
           <StateIcon name="help" size={14} />
-          Show how
+          Show me how
         </button>
       )}
     </div>

@@ -6,7 +6,7 @@
   overflow: auto;
   background: var(--bg-2);
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.55;
   padding: var(--space-2, 8px) 0;
   position: relative;
@@ -93,10 +93,10 @@
   width: 100px;
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--t-body);
 }
 .rl-dash {
-  font-size: 12.5px;
+  font-size: var(--t-body);
   color: var(--muted);
 }
 .log-card > .cd-callout.rl-jump-note .cd-callout-body {
@@ -160,7 +160,7 @@
 }
 .lf-note {
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.45;
   color: var(--muted);
   overflow-wrap: anywhere;

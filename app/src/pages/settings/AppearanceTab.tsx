@@ -1,6 +1,6 @@
 // Settings > Appearance: mode (dark or light) and size, page visibility, the window (the title bar, remember the window,
-// and fit beside the FTC Driver Station), the theme colors (ThemeCard.tsx), corners, and the dashboard grid and text
-// inputs.
+// and fit beside the FTC Driver Station), the theme colors (ThemeCard.tsx), corners, the dashboard grid and text
+// inputs, and the update rates (RatesCard.tsx).
 import { useEffect, useState } from 'react';
 import type { FrameMode } from '@shared/titlebar';
 import { windowFrame } from '@shared/macos';
@@ -23,6 +23,7 @@ import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 // A cycle (index.ts imports the Settings page), but these are only called while rendering, after both modules have loaded.
 import { optionalPages, setPageVisibility, usePageVisibility, type PageVisibility } from '../index';
 import { Card, IC, Icon, num, Row, Toggle } from './blocks';
+import { RatesCard } from './RatesCard';
 import { ThemeCard } from './ThemeCard';
 
 const THEMES: readonly ThemeName[] = ['dark', 'light'];
@@ -35,6 +36,7 @@ export function AppearanceTab() {
       <ThemeCard />
       <ShapeCard />
       <DashboardCard />
+      <RatesCard />
     </div>
   );
 }
@@ -406,7 +408,7 @@ function ShapeCard() {
   const [raw, setRadius] = useAppSetting<number>('cornerRadius', 12);
   const radius = Math.max(0, Math.min(20, Math.round(num(raw, 12))));
   return (
-    <Card id="shape" title="Corners" sub="How round the cards, panels, and widgets are." icon={IC.shape}>
+    <Card id="shape" title="Corners" sub="How round the cards and panels are." icon={IC.shape} wide>
       <div className="settings-shape">
         <div className="settings-shape-controls">
           {/* One group: the label, the slider, and its end labels (attached to the track). */}
@@ -438,8 +440,8 @@ function ShapeCard() {
             </div>
           </div>
           <div className="toolbar">
-            <button className="btn ghost small" onClick={() => setRadius(12)} disabled={radius === 12}>
-              Reset to 12 px
+            <button className="btn small" onClick={() => setRadius(12)} disabled={radius === 12} title="12 px">
+              Reset to defaults
             </button>
           </div>
         </div>
@@ -472,7 +474,7 @@ function DashboardCard() {
   const [sendButton, setSendButton] = useTextSendButton();
   const locked = lockedRaw === true;
   return (
-    <Card id="grid" title="Dashboard" sub="The grid that widgets snap to, and text inputs." icon={IC.grid}>
+    <Card id="grid" title="Dashboard" sub="The grid that cards snap to, and text inputs." icon={IC.grid} wide>
       <div className="settings-rows">
         <Row label="Show grid" hint="The faint grid lines behind the widgets. Automatic shows them while you build a new layout, until you first lock it." labelId="set-show-grid-label">
           <div className="seg settings-seg" role="radiogroup" aria-labelledby="set-show-grid-label" onKeyDown={(e) => rovingKeyDown(e, SHOW_GRID_MODES, gridMode, setGridMode)}>

@@ -177,9 +177,9 @@ function RobotTimer({ config, width, height }: WidgetProps<TimerCfg>) {
   let phase: string;
   if (!reported) phase = 'OpMode unknown';
   else if (stopwatch) phase = running ? 'Running' : inInit ? 'INIT' : 'Stopped';
-  else if (!running && !inInit) phase = 'No OpMode';
+  else if (!running && !inInit) phase = 'Stopped';
   else phase = `${auto ? 'Autonomous' : 'TeleOp'}${inInit ? ' · INIT' : over ? ' · Time' : endgame ? ` · ${endgameLabel}` : ''}`;
-  const glyph = !reported ? '○' : over ? '■' : running ? '●' : inInit ? '◐' : '○';
+  const glyph = !reported ? '○' : over ? '■' : running ? '●' : inInit ? '◐' : '■';
 
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
@@ -438,12 +438,12 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
             ? 'Press INIT to get the robot ready.'
             : 'Choose an OpMode, then press INIT.';
   // The hint under the buttons wraps (an OpMode's name can be long): 18 px lines, beside the 24 px state tile when
-  // offline (12.5 px semibold) or across the card (12 px).  Layouts by the room there is: micro (one row), compact
+  // offline (13 px semibold) or across the card (12 px).  Layouts by the room there is: micro (one row), compact
   // (two rows; the hint is the tooltip), or full (two rows and the whole hint).
   // Run mode: while the layout is locked the connected step hint and the step numbers are left out (the state badge
   // and the buttons say it; the hint stays the tooltip), so the buttons get the room.  Offline keeps its line.
   const stepHint = editing || !connected;
-  const hintLines = wrapLineCount(hint, connected ? width - 2 : width - 34, connected ? 12 : 12.5, connected ? 400 : 600);
+  const hintLines = wrapLineCount(hint, connected ? width - 2 : width - 34, connected ? 12 : 13, connected ? 400 : 600);
   const hintH = Math.max(connected ? 18 : 24, hintLines * 18);
   const hintRoom = stepHint ? 8 + hintH : 0;
   const micro = height < 52;
@@ -605,7 +605,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
           aria-label={`OpMode state: ${stateWord}`}
           title={`OpMode state: ${stateWord}`}
         >
-          {badge === 'word' && (connected ? <span aria-hidden>{isRunning ? '●' : isInit ? '◐' : '○'}</span> : <StateIcon name="offline" size={13} />)}
+          {badge === 'word' && (connected ? <span aria-hidden>{isRunning ? '●' : isInit ? '◐' : state ? '■' : '○'}</span> : <StateIcon name="offline" size={13} />)}
           {/* A live region announces its text, not its aria-label: the word stays in it (read out only) when the badge
               leaves the row. */}
           {badge === 'hidden' ? <span className="sr-only">{stateWord}</span> : stateWord}

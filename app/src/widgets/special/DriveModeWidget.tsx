@@ -10,6 +10,7 @@ import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { useCompetitionOff, useRobotLive } from '../../robot/selectors';
 import { notify, notifyError } from '../../components/toast';
+import { Icon } from '../../components/icons';
 import { CARD_HELP } from '../../dashboard/slotHelp';
 import { WidgetState } from '../basic/common';
 import { DRIVE_MODES, driveModeLabel, driveModeTopics, driveModeView, type DriveMode } from './driveMode';
@@ -156,7 +157,7 @@ function ResetHeadingButton({ topic, why }: { topic: string | undefined; why: st
       onClick={() => void press()}
     >
       <span className="dm-reset-mark" aria-hidden>
-        {done ? '✓' : '↺'}
+        <Icon name={done ? 'check' : 'refresh'} size={15} />
       </span>
       Reset heading
       <span className="sr-only" role="status">

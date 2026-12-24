@@ -10,6 +10,7 @@ import { getAppSetting, setAppSetting } from '../../lib/appSettings';
 import { DEFAULT_TESTING_PATTERNS, setTestingPatterns, TESTING_PATTERNS_KEY, type TestingPatterns } from '../../dashboard/robotEvents';
 import { Card, IC, Icon, Row } from './blocks';
 import { useAppInfo } from '../../lib/hooks';
+import { platformName } from '../../lib/platform';
 import { browserVersionText } from '../../lib/version';
 
 export function DeveloperTab() {
@@ -25,8 +26,10 @@ export function DeveloperTab() {
       <div className="settings-cards">
         <PatternsCard />
         <VersionsCard />
-        <DataFolderCard />
-        <DevToolsCard />
+        <div className="settings-cards-col">
+          <DataFolderCard />
+          <DevToolsCard />
+        </div>
       </div>
     </>
   );
@@ -88,7 +91,7 @@ function PatternsCard() {
         <button className="btn" onClick={save}>
           Save patterns
         </button>
-        <button className="btn ghost" onClick={reset}>
+        <button className="btn" onClick={reset}>
           Reset to defaults
         </button>
       </div>
@@ -106,7 +109,7 @@ function VersionsCard() {
         <span>App version</span>
         <span className="mono">{info ? `${info.version}${info.isPackaged ? '' : ' (development)'}` : isElectron ? '…' : browserVersionText()}</span>
         <span>Platform</span>
-        <span className="mono">{info?.platform ?? navigator.platform}</span>
+        <span className="mono">{platformName(info?.platform)}</span>
         <span>App protocol</span>
         <span className="mono">{PROTOCOL_VERSION}</span>
         <span>Robot protocol</span>

@@ -173,7 +173,7 @@
   padding: 8px 10px;
   border-radius: var(--bw-radius, 6px);
   background: var(--panel-2);
-  font-size: 12.5px;
+  font-size: var(--t-small, 12px);
 }
 .rstat-step.tone-info {
   background: var(--accent-soft);

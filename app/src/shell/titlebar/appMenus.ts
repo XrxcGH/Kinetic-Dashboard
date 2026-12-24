@@ -52,9 +52,9 @@ export function shownMenus(edit: boolean): typeof MENU_ORDER {
   return edit ? MENU_ORDER : MENU_ORDER.filter((m) => m.id !== 'edit');
 }
 
-/** "90 %" for 0.9. */
+/** "90%" for 0.9. */
 export function scaleLabel(z: number): string {
-  return `${Math.round(z * 100)} %`;
+  return `${Math.round(z * 100)}%`;
 }
 
 const SIDE_WORDS = { right: 'on the right', left: 'on the left', bottom: 'at the bottom' } as const;
@@ -152,13 +152,13 @@ function robotItems(c: AppMenuContext): MenuEntry[] {
   const linked = c.robot.status === 'connected' || isConnecting(c.robot.status);
   return [
     linked && !replay
-      ? { label: 'Disconnect', onSelect: () => useRobot.getState().disconnect() }
+      ? { label: c.robot.status === 'connected' ? 'Disconnect' : 'Stop trying', onSelect: () => useRobot.getState().disconnect() }
       : { label: 'Connect', disabled: replay, desc: replayHint, onSelect: () => useRobot.getState().connect() },
     { kind: 'title', label: 'Connect to' },
     ...ROBOT_HOSTS.map(
       (h): MenuEntry => ({
-        label: h.menuLabel,
-        desc: replayHint ?? h.addr,
+        label: h.label,
+        desc: replayHint ?? `${h.hint}, ${h.addr}`,
         checked: !replay && c.robot.host === h.addr,
         disabled: replay,
         onSelect: () => useRobot.getState().connect(h.addr, null),
@@ -181,7 +181,7 @@ function robotItems(c: AppMenuContext): MenuEntry[] {
     },
     { kind: 'sep' },
     { label: 'Robot Web Apps', onSelect: () => navigate('integrations') },
-    { label: 'Hardware and device check', onSelect: () => navigate('hardware') },
+    { label: 'Hardware', onSelect: () => navigate('hardware') },
   ];
 }
 

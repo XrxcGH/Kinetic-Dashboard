@@ -53,7 +53,8 @@
                 --series-1 … --series-8 (graph lines; defined here per theme and kept in step on <html> by
                 lib/theme.ts from SERIES_COLORS)
      misc       --overlay (modal scrim), --scroll-thumb / --scroll-thumb-hover, --bg-glow (ambient window tint),
-                --paper-grain (the body background image built from --bg-glow), --icon-check (checkbox mark)
+                --paper-grain (the body background image built from --bg-glow), --icon-check (checkbox mark),
+                --icon-chevron (the arrow of a drop-down field)
      brand      --iris #6b4a94, --iris-light #a98cd1, --iris-deep #4e356e, --moss #3f7355, --ember, --gold, --graphite
                 #1c2126, --paper #f7f4ef, --stone #7a756c, --hairline #dcd6ca, --alliance-red, --alliance-blue (the
                 Groundwork palette, fixed in both modes).  The dark --accent is Iris Light lifted to #b79ce0: #a98cd1 is
@@ -91,8 +92,10 @@
      in sentence case), --font-mono Spline Sans Mono (live numbers, code, and small eyebrow labels only: .label and
      table headers are 11 px capitals with tracking: 0.12em, 0.14em for .label, and --track-label 0.15em in
      Graphite).  Tabular numbers for live values.
-     Dashboard cards use three text sizes: --t-label 11 px (small labels, scale ticks, and times), --t-body 13 px
-     (rows, values in lists, hints, and chips), and --t-title 13.5 px (the card title bar).  Big live numbers fit the
+     Text sizes, for the whole app: --t-label 11 px (captions, scale ticks, and times), --t-small 12 px (badges, small
+     buttons, and keys), --t-body 13 px (buttons, tables, rows, hints, and chips), --t-text 14 px (body and row labels),
+     --t-title 14 px (the title bar of a Dashboard card), and --t-head 18 px (card titles on the pages).  No half pixels
+     between them (tests/textSizes.test.mjs).  Big live numbers fit the
      card but snap down to a display step (18, 24, 32, 44, 60, or 80 px: widgets/basic/textFit.ts DISPLAY_STEPS), so
      similar cards match.  Icon glyphs in fixed discs keep their own sizes.
 
@@ -520,8 +523,11 @@
   --font-mono: 'Spline Sans Mono', 'Cascadia Mono', Consolas, 'SF Mono', ui-monospace, Menlo, Monaco, monospace;
   /* Card text sizes (see TYPE above). */
   --t-label: 11px;
+  --t-small: 12px;
   --t-body: 13px;
-  --t-title: 13.5px;
+  --t-text: 14px;
+  --t-title: 14px;
+  --t-head: 18px;
 
   /* Shape */
   --radius-xs: 6px;
@@ -539,6 +545,10 @@
   --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
+
+  /* The arrow of a drop-down field: one gray for every theme (3:1 or more on the wells and cards of both modes), since
+     an image cannot use a color token. */
+  --icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.8 6L8 10.2 12.2 6' fill='none' stroke='%23817a90' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 
   /* Elevation (legacy alias) and focus */
   --shadow: var(--shadow-2);

@@ -12,7 +12,7 @@
   color: var(--muted);
   border-radius: var(--radius-pill, 999px);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--t-body);
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -44,7 +44,7 @@
 }
 .lvl-toggle .lvl-n {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: var(--t-small);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   /* Full strength: the count is text on a tinted fill and needs 4.5:1 like the label. */
@@ -92,7 +92,7 @@
   min-height: 0;
   overflow: auto;
   font-family: var(--font-mono);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.55;
   position: relative;
 }
@@ -204,7 +204,7 @@
   color: var(--warn);
   border-radius: var(--radius-pill, 999px);
   padding: 0 12px;
-  font-size: 12.5px;
+  font-size: var(--t-body);
   font-weight: 600;
   animation: kf-fade-in var(--dur, 180ms) var(--ease, ease-out) both;
 }

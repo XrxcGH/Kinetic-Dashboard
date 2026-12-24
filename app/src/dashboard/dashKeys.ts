@@ -4,10 +4,20 @@
 // (isModKey in lib/platform.ts).  Pure (no DOM, no React, no stores), so node tests load it with the platform injected.
 import { IS_MAC, isModKey } from '../lib/platform.ts';
 
-/** One row of the shortcut list: the keys (' / ' separates alternatives) and what they do. */
+/**
+ * One row of the shortcut list: the keys (' / ' separates alternatives, ', then ' keys pressed one after the other) and
+ * what they do.  `plain`: a mouse action, shown as text and not as a key.
+ */
 export interface ShortcutRow {
   keys: string;
   what: string;
+  plain?: boolean;
+}
+
+/** The keys of a row, each with the word before it ("or" or "then"; none before the first). */
+export function keyParts(keys: string): Array<{ word?: string; key: string }> {
+  const parts = keys.split(/( \/ |, then )/);
+  return parts.filter((_, i) => i % 2 === 0).map((key, i) => (i === 0 ? { key } : { word: parts[i * 2 - 1] === ' / ' ? 'or' : 'then', key }));
 }
 
 export const SHORTCUTS: ShortcutRow[] = [
@@ -26,8 +36,8 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: 'Ctrl+C', what: 'Copy the selected widgets' },
   { keys: 'Ctrl+V', what: 'Paste widgets (on any tab)' },
   { keys: 'Ctrl+A', what: 'Select every widget on the tab' },
-  { keys: 'Click a title bar', what: 'Select a widget; Shift+click adds to the selection; drag the title bar to move it' },
-  { keys: 'Double-click a title', what: 'Rename a widget or a tab (F2 on the focused one)' },
+  { keys: 'Click a title bar', plain: true, what: 'Select a widget; Shift+click adds to the selection; drag the title bar to move it' },
+  { keys: 'Double-click a title', plain: true, what: 'Rename a widget or a tab (F2 on the focused one)' },
   { keys: 'Delete', what: 'Remove the selected widgets' },
   { keys: 'Tab, then Space', what: 'Move the keyboard focus to a widget, then select it' },
   { keys: 'Arrow keys', what: 'Move the selected, focused widget by one cell; Shift+arrow resizes it' },
@@ -35,7 +45,7 @@ export const SHORTCUTS: ShortcutRow[] = [
   { keys: 'Alt+←', what: 'Move the focused tab left' },
   { keys: 'Alt+→', what: 'Move the focused tab right' },
   { keys: '?', what: 'Show this list' },
-  { keys: 'Alt+drop', what: 'Drop a topic with the best-fitting widget (no menu)' },
+  { keys: 'Alt+drop', plain: true, what: 'Drop a topic with the best-fitting widget (no menu)' },
 ];
 
 /** The Dashboard's modifier shortcuts (the Ctrl rows of SHORTCUTS). */

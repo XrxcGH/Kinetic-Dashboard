@@ -102,15 +102,15 @@ function sameValue(a: unknown, b: unknown): boolean {
 function viaText(r: Resolution): string {
   switch (r.via) {
     case 'role':
-      return r.role ? `found by role ${r.role}` : 'found by role';
+      return '';
     case 'name':
-      return 'found by its usual name';
+      return ' (by its usual name)';
     case 'match':
-      return 'found automatically by its name';
+      return ' (by its name)';
     case 'pose':
-      return "from the robot's main pose";
+      return " (from the robot's main pose)";
     case 'tunable':
-      return r.role ? `a tunable with role ${r.role}` : 'a tunable';
+      return ' (a tunable)';
   }
 }
 
@@ -250,7 +250,7 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
     const r = resolved.get(b.key);
     const bound = draftRoles.some((d) => d.key === b.key);
     const auto = bound && (isEmptyValue(b.key, v) || (!!r && sameValue(v, r.value)));
-    if (auto) return { bind: b, label, chosen: false, text: r ? `Automatic: ${valueText(r.value)} (${viaText(r)})` : 'Automatic: nothing found yet' };
+    if (auto) return { bind: b, label, chosen: false, text: r ? `Found automatically: ${valueText(r.value)}${viaText(r)}` : 'Automatic: nothing found yet' };
     return { bind: b, label, chosen: true, text: `Your choice: ${valueText(v) || 'none'}` };
   });
 
@@ -384,6 +384,8 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
               Show as
             </label>
             <select id="ws-type" className="select" value={draft.type} onChange={(e) => changeType(e.target.value)}>
+              {/* A card that finds its data by itself is not in the list of what shows one topic. */}
+              {def && !showAs.some((c) => c.def.type === draft.type) && <option value={draft.type}>{def.name}</option>}
               {showAs.map((c) => (
                 <option key={c.def.type} value={c.def.type}>
                   {c.def.name}
@@ -408,7 +410,7 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
 
         {!isList && (
           <>
-            <label className="label" htmlFor="ws-period">
+            <label className="label label-top" htmlFor="ws-period">
               Update period
             </label>
             <div className="row">
@@ -425,7 +427,7 @@ function SettingsDialog({ tabId, widgetId, onClose, onCancel = onClose }: Widget
                   </option>
                 ))}
               </select>
-              <span className="hint">A longer period is lighter on the laptop. The app-wide default is in Settings &gt; Network.</span>
+              <span className="hint">A longer period is easier on the laptop. Default: Settings&nbsp;&gt;&nbsp;Appearance.</span>
             </div>
           </>
         )}

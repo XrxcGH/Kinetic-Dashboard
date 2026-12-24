@@ -76,7 +76,7 @@ The words are the same ones the status bar and the **Battery** card use. The hub
 
 #### Motor current
 
-One bar per DC motor, grouped by hub and sorted by port, on a 0 to 10 A scale (10 A is REV's continuous rating for a motor port). The line on each bar marks **Warn above** from **Settings > Network > Robot health** (8 A by default). A motor above it shows **! Above 8.0 A**; above it on two readings in a row, it latches an **Over-current** fault.
+One bar per DC motor, grouped by hub and sorted by port, on a 0 to 10 A scale (10 A is REV's continuous rating for a motor port). The line on each bar marks **Motor current warning** from **Settings > Network > Robot health** (8 A by default). A motor above it shows **! Above 8.0 A**; above it on two readings in a row, it latches an **Over-current** fault.
 
 Motor current comes from [Live readings](#live-readings) at 5 Hz or slower. Without them the card says so and offers **Turn on live readings (5 Hz)** (or **Slow live readings to 5 Hz** when they run faster), which works while an OpMode runs too and adds to the robot's loop time. You can also turn on **Live readings** at the top right of the page and choose 5 Hz or slower in its rate menu.
 
@@ -140,7 +140,7 @@ Kinetic latches these faults and keeps each one until you clear it:
 |---|---|
 | **Possible brownout** | A hub's lowest input since INIT fell to 9 V or less. |
 | **Hub not responding** | A hub stopped answering. |
-| **Over-current** | A motor read above **Warn above** on two readings in a row. |
+| **Over-current** | A motor read above **Motor current warning** on two readings in a row. |
 | **Test stopped** | The Device Tester's guard stopped a test (see [Current limit and faults](#current-limit-and-faults)). |
 
 While a fault is latched, the status bar at the bottom of the window shows a fault chip with the newest fault and its time (for example **Possible brownout 14:02**, and **(+1)** for each other fault) on every page. Click it to open the Hubs card. On a narrow window the chip shortens to **Fault**. The chip only reads what Kinetic already knows, so it shows in competition mode too.

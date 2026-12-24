@@ -73,7 +73,9 @@ export function ProjectTab() {
           </button>
           {!isElectron && <span className="hint">Choosing a folder needs the Kinetic desktop app.</span>}
         </div>
-        <SimCommandSetting dir={dir} row={(label, hint, id, control) => <Row key={id} label={label} hint={hint} htmlFor={id}>{control}</Row>} />
+        <div className="settings-rows">
+          <SimCommandSetting dir={dir} row={(label, hint, id, control) => <Row key={id} label={label} hint={hint} htmlFor={id}>{control}</Row>} />
+        </div>
         <ul className="settings-uses">
           <li>
             <strong>Tunables</strong>: Write to code rewrites the constants in your Java files, and field docs come from your comments.
@@ -209,8 +211,8 @@ function FieldDefaultsCard() {
     <Card
       id="field"
       title="Field and robot"
-      sub="Defaults for every Field widget and the Autos & Field page. A field can still override them in its own settings."
-      icon={IC.grid}
+      sub="Defaults for every Field card and the Autos & Field page. A field can still override them in its own settings."
+      icon={IC.field}
       wide
     >
       <div className="settings-rows">
@@ -229,7 +231,7 @@ function FieldDefaultsCard() {
         </Row>
         <Row
           label="Field frame"
-          hint="How to read poses whose robot code names no frame. Use the FTC field frame for Road Runner, SparkFun OTOS, or SDK AprilTag poses, and Pedro for Pedro Pathing. Code that calls Kinetic.setFieldFrame always wins."
+          hint="Where 0, 0 is on the field when the robot code does not say. Use the FTC field frame for Road Runner, SparkFun OTOS, or SDK AprilTag poses, and Pedro for Pedro Pathing. Code that calls Kinetic.setFieldFrame always wins."
           labelId="set-field-frame-label"
           stack
         >
@@ -303,14 +305,14 @@ function FieldDefaultsCard() {
       </div>
       <div className="toolbar settings-actions">
         <button
-          className="btn ghost"
+          className="btn"
           disabled={isDefault}
           onClick={() => {
             if (rawExt != null) setRawExt(null);
             setFd({ preset: undefined, frame: undefined, robotW: undefined, robotL: undefined });
           }}
         >
-          Reset field and robot defaults
+          Reset to defaults
         </button>
       </div>
     </Card>
@@ -496,13 +498,13 @@ function SeasonCard() {
       id="season"
       title="Season rules"
       sub="The game's match periods, timer cues, and scoring for practice. The Match timer, OpMode Control, Autos & Field, and Auto Builder time the match with them."
-      icon={IC.clock}
+      icon={IC.book}
       wide
     >
       <div className="settings-rows">
         <Row
           label="Season"
-          hint="Automatic picks the pack for today's date. Kinetic never downloads rules: packs change only when you import one or update Kinetic."
+          hint="Automatic uses the rules for today's date. Kinetic never downloads rules: they change only when you import a season pack or update Kinetic."
           htmlFor="set-season"
         >
           <select id="set-season" className="select" style={{ maxWidth: '100%' }} value={selectValue} disabled={byProject} onChange={(e) => void setSeasonChoice(e.target.value || null)}>

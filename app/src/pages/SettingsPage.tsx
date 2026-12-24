@@ -1,9 +1,9 @@
 // Settings, as tabs with icons:
-//   Network     team (number and name), robot address and port (with presets), auto-reconnect, default widget and
-//               graph update periods, competition mode, robot health
+//   Network     team (number and name), robot address and port (with presets), auto-reconnect, competition
+//               mode, robot health
 //   Appearance  mode (Ink or Paper), UI scale, window (title bar, remember window, fit beside the FTC Driver
 //               Station), theme colors (presets, or a custom primary and accent), corner radius, grid (show, size),
-//               lock layout
+//               lock layout, default card and graph update periods
 //   Layouts     named dashboard layouts: load, rename, export, add from a file, download from / upload to the robot
 //   Project     the FTC project folder
 //   Developer   advanced: automatic-tab test patterns, protocol and version info, app data folder
@@ -49,7 +49,7 @@ const SECTION_TAB: Record<string, TabId> = {
   network: 'network',
   team: 'network',
   connection: 'network',
-  rates: 'network',
+  rates: 'appearance',
   competition: 'network',
   robothealth: 'network',
   appearance: 'appearance',

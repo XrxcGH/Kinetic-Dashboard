@@ -121,7 +121,7 @@ The layout is unlocked by default: you can move and resize widgets at any time.
 | Move | Drag the widget's title bar. Widgets snap to the grid and never overlap. |
 | Resize | Drag any edge or corner of the widget. A badge shows the new size in cells (for example 4 × 3). |
 | Rename | Double-click the title (or press **F2** on the focused widget). |
-| Change settings | The gear (⚙) in the title bar, or **Enter** on the focused widget. Every widget has a title, a size, and an update period (how often it redraws; by default the period set in **Settings > Network**). |
+| Change settings | The gear (⚙) in the title bar, or **Enter** on the focused widget. Every widget has a title, a size, and an update period (how often it redraws; by default the period set in **Settings > Appearance**). |
 | More actions | The **⋯** in the title bar (or right-click the widget): settings, duplicate, copy, show the value as another widget, move to another tab, and remove. |
 | Select several | Click a title bar to select a widget, **Shift**+click to add more, or **Ctrl+A** for all. **Duplicate**, **Copy**, and **Remove** appear at the right end of the tab strip, so they never cover a card. |
 | Use the keyboard | **Tab** to a widget, **Space** to select it, then the arrow keys move it one cell and **Shift**+arrow resizes it. |

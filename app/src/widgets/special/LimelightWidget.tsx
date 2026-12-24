@@ -359,7 +359,7 @@ export function LimelightReadout({
               </span>
             ))
           ) : (
-            <span className="muted" style={{ fontSize: 12.5 }}>
+            <span className="muted" style={{ fontSize: 13 }}>
               None in view
             </span>
           )}

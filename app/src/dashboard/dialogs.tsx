@@ -7,7 +7,7 @@ import { fetchRobotLayout } from './layoutFiles';
 import { noteLayoutFrom } from './widgetFactory';
 import { Modal } from '../components/Modal';
 import { shortcutLabel } from '../lib/platform';
-import { SHORTCUTS } from './dashKeys';
+import { keyParts, SHORTCUTS } from './dashKeys';
 import { notify } from '../components/toast';
 import { robotRequestsBlocked, useRobot } from '../robot/store';
 
@@ -33,12 +33,14 @@ export function ShortcutsModal({ onClose }: { onClose(): void }) {
           {SHORTCUTS.map((s) => (
             <tr key={s.keys}>
               <td>
-                {s.keys.split(' / ').map((k, i) => (
-                  <span key={k}>
-                    {i > 0 && <span className="muted"> or </span>}
-                    <span className="kbd">{shortcutLabel(k)}</span>
-                  </span>
-                ))}
+                {s.plain
+                  ? s.keys
+                  : keyParts(s.keys).map((p) => (
+                      <span key={p.key}>
+                        {p.word && <span className="muted"> {p.word} </span>}
+                        <span className="kbd">{shortcutLabel(p.key)}</span>
+                      </span>
+                    ))}
               </td>
               <td>{s.what}</td>
             </tr>

@@ -19,9 +19,23 @@ const ICONS = {
   minus: <path {...S} strokeWidth={2.1} d="M3.8 8h8.4" />,
   plus: <path {...S} strokeWidth={1.9} d="M8 3.4v9.2M3.4 8h9.2" />,
   chevron: <path {...S} strokeWidth={1.9} d="M6 3.8L10.2 8 6 12.2" />,
+  chevronDown: <path {...S} strokeWidth={1.9} d="M3.8 6L8 10.2 12.2 6" />,
+  more: (
+    <>
+      <circle {...F} cx="3.4" cy="8" r="1.25" />
+      <circle {...F} cx="8" cy="8" r="1.25" />
+      <circle {...F} cx="12.6" cy="8" r="1.25" />
+    </>
+  ),
   arrowLeft: <path {...S} d="M8.6 3.6L4.2 8l4.4 4.4M4.6 8h7.6" />,
   arrowRight: <path {...S} d="M7.4 3.6L11.8 8l-4.4 4.4M11.4 8H3.8" />,
   arrowDown: <path {...S} d="M3.6 8.4L8 12.8l4.4-4.4M8 12.4V3.2" />,
+  lock: (
+    <>
+      <rect {...S} x="3.4" y="7" width="9.2" height="6.4" rx="1.4" />
+      <path {...S} d="M5.4 7V5.3a2.6 2.6 0 0 1 5.2 0V7" />
+    </>
+  ),
   folder: <path {...S} d="M2 4.6A1.6 1.6 0 0 1 3.6 3h2.5l1.5 1.7h4.8A1.6 1.6 0 0 1 14 6.3v5.1a1.6 1.6 0 0 1-1.6 1.6H3.6A1.6 1.6 0 0 1 2 11.4z" />,
   file: (
     <>
@@ -281,8 +295,8 @@ const ICONS = {
   ),
   gear: (
     <>
-      <circle {...S} cx="8" cy="8" r="2.1" />
-      <path {...S} d="M8 1.9v1.6M8 12.5v1.6M1.9 8h1.6M12.5 8h1.6M3.7 3.7l1.1 1.1M11.2 11.2l1.1 1.1M12.3 3.7l-1.1 1.1M4.8 11.2l-1.1 1.1" />
+      <circle {...S} cx="8" cy="8" r="1.8" />
+      <path {...S} d="M6.4 3.7L6.6 1.9L9.4 1.9L9.6 3.7L10.9 4.4L12.6 3.7L14 6.2L12.5 7.3L12.5 8.7L14 9.8L12.6 12.3L10.9 11.6L9.6 12.3L9.4 14.1L6.6 14.1L6.4 12.3L5.1 11.6L3.4 12.3L2 9.8L3.5 8.7L3.5 7.3L2 6.2L3.4 3.7L5.1 4.4z" />
     </>
   ),
   wheel: (

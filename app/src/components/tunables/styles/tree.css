@@ -29,7 +29,7 @@
   border-radius: var(--radius-sm, 8px);
   color: var(--text-2);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--t-text);
   cursor: pointer;
   transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out),
     transform var(--dur-fast, 120ms) var(--ease, ease-out);

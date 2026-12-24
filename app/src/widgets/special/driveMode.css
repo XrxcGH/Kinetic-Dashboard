@@ -36,14 +36,11 @@
   flex: none;
 }
 .dm-reset-mark {
-  display: inline-block;
-  width: 1em;
-  text-align: center;
+  display: inline-flex;
   transition: color var(--dur-fast) var(--ease);
 }
 .dm-reset.done .dm-reset-mark {
   color: var(--go, var(--text));
-  font-weight: 800;
 }
 .dm-reset.busy {
   cursor: progress;

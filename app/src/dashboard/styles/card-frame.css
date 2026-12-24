@@ -74,7 +74,7 @@
   padding: 0 8px;
   background: var(--wf-bar);
   color: var(--card-head-text, #fbf8ff);
-  font: 600 var(--t-title, 13.5px)/1.2 var(--font-ui);
+  font: 600 var(--t-title, 14px)/1.2 var(--font-ui);
   user-select: none;
   transition: background-color var(--dur-fast) var(--ease);
 }
@@ -150,7 +150,7 @@
   width: 16px;
   height: 16px;
 }
-/* A long title wraps to a second line in the same 36 px bar (two lines of 13.5 px at 1.15 are 31 px); past two lines it
+/* A long title wraps to a second line in the same 36 px bar (two lines of 14 px at 1.15 are 32 px); past two lines it
    ends in an ellipsis, with the full title in its tooltip. */
 .wf-name {
   display: -webkit-box;

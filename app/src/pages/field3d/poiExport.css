@@ -108,7 +108,7 @@
 .pe-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.35;
 }
 .pe-table th,

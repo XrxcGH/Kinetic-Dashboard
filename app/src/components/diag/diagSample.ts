@@ -293,7 +293,7 @@ export interface PackMinimums {
   rows: PackMinimumRow[];
   /** The rule that requires them (the pack's minVersions.rule), or null. */
   rule: string | null;
-  /** The pack's source line ("Rules from Competition Manual TU11 (checked 2026-12-02)"), or null without a source. */
+  /** The pack's source line ("Rules from Competition Manual TU11 (checked Dec 2, 2026)"), or null without a source. */
   source: string | null;
   /** The SDK or the RC app is below its minimum (the fix is a new SDK in the team's project). */
   sdkBelow: boolean;
@@ -354,7 +354,7 @@ export function packMinimums(
   };
 }
 
-/** "Season minimums from rule R710. Rules from Competition Manual TU11 (checked 2026-12-02)" (the parts the pack has). */
+/** "Season minimums from rule R710. Rules from Competition Manual TU11 (checked Dec 2, 2026)" (the parts the pack has). */
 export function packMinimumSource(m: Pick<PackMinimums, 'rule' | 'source'>): string {
   const parts = [m.rule ? `Season minimums from rule ${m.rule}` : 'Season minimums from the season pack'];
   if (m.source) parts.push(m.source);

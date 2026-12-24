@@ -425,7 +425,7 @@ function Cell({
         boxShadow: selected ? 'inset 0 0 0 2px var(--border-strong)' : undefined,
       }}
     >
-      <div style={{ ...lineStyle, fontSize: 12.5, flex: 'none' }}>
+      <div style={{ ...lineStyle, fontSize: 13, flex: 'none' }}>
         <div className="row" style={{ gap: 6, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
           <span style={{ fontWeight: 700, minWidth: 0 }}>{c.r.label}</span>
           {words.badge && (
@@ -758,7 +758,7 @@ function MechanismViewCard({ config: raw, setConfig, width, height }: WidgetProp
   if (!visible.length) {
     const help = BIND_HELP.mechanism;
     if (config.items && items.length) return <WidgetState kind="empty" icon="gauge" title="Every mechanism is hidden" hint="Show one again in this card's settings." />;
-    if (!live) return <WidgetState kind="offline" icon="gauge" hint="Connect to the robot, or replay a recording, to see your mechanisms." />;
+    if (!live) return <WidgetState kind="offline" hint="Connect to the robot, or replay a recording, to see your mechanisms." />;
     if (!listed) return <WidgetState kind="waiting" icon="gauge" title="Looking for mechanisms" hint="Connected. Waiting for the robot's list of topics." />;
     if (!opModeSeen) return <WidgetState kind="empty" icon="gauge" title="Your mechanisms aren't sent yet" hint="Many robots send these only while an OpMode runs. INIT one to see them." action={null} />;
     return <WidgetState kind="empty" icon="gauge" title={help.notFound} hint="Send each mechanism's target and measured value, or a KineticMechanismView, and it is drawn here." action={null} />;

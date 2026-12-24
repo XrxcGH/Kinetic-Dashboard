@@ -107,11 +107,11 @@ const S = {
   },
   nameCell: { gridArea: 'name', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 6px', minWidth: 0 },
   name: { minWidth: 0, fontSize: 13, fontWeight: 600, color: 'var(--text)', overflowWrap: 'break-word' },
-  javaName: { flexBasis: '100%', minWidth: 0, fontSize: 11.5, color: 'var(--text-2)', overflowWrap: 'break-word' },
+  javaName: { flexBasis: '100%', minWidth: 0, fontSize: 12, color: 'var(--text-2)', overflowWrap: 'break-word' },
   editCell: { gridArea: 'editor', minWidth: 0 },
   revertCell: { gridArea: 'revert', display: 'flex', justifyContent: 'flex-end', minWidth: 28 },
   summary: { display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexWrap: 'wrap' },
-  summaryText: { flex: '1 1 80px', minWidth: 0, fontSize: 12.5, color: 'var(--text-2)' },
+  summaryText: { flex: '1 1 80px', minWidth: 0, fontSize: 13, color: 'var(--text-2)' },
   /** Wraps instead of clipping in the narrowest cards. */
   summaryBtn: { minWidth: 0, maxWidth: '100%', whiteSpace: 'normal', textAlign: 'center' },
   stateBox: { flex: '1 1 0', minHeight: 0, display: 'flex' },

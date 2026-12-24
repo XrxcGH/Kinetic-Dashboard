@@ -98,7 +98,7 @@
   padding: 0 8px;
   border-radius: var(--radius-xs, 6px);
   background: var(--bg-2);
-  font-size: 13.5px;
+  font-size: var(--t-text);
   line-height: 26px;
   text-align: center;
   vertical-align: baseline;

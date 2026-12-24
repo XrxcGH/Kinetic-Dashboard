@@ -57,6 +57,11 @@ export interface PopupMenuProps {
 const isSelectable = (i: MenuEntry) => (i.kind ?? 'item') === 'item' && !(i as { disabled?: boolean }).disabled;
 const firstSelectable = (items: MenuEntry[]) => items.findIndex(isSelectable);
 
+/** Marks a menu that has more items below its edge (the fade in overlays.css). */
+function markMore(el: HTMLElement): void {
+  el.toggleAttribute('data-more-below', el.scrollHeight - el.clientHeight - el.scrollTop > 6);
+}
+
 export function PopupMenu({ x, y, items, onClose, label, minWidth, header, footer, returnFocus }: PopupMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const menuId = useId();
@@ -89,17 +94,20 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
     if (!el) return;
     el.style.left = '0px';
     el.style.top = '0px';
-    el.style.maxHeight = '';
+    el.style.maxHeight = 'none';
     // offsetWidth / offsetHeight, not getBoundingClientRect: the pop-in animation scales the menu on this frame.
     const z = cssZoomFactor();
     const r = { width: el.offsetWidth * z, height: el.offsetHeight * z };
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const maxV = vh - 12;
+    const below = vh - 6 - y;
+    const up = r.height > below && y - r.height >= 6;
+    // Too tall for the room below and above: a menu near the top (the menu bar) keeps its place and scrolls; one that is
+    // opened lower moves up.
+    const maxV = !up && below >= vh / 2 ? below : vh - 12;
     const h = Math.min(r.height, maxV);
-    const up = y + h > vh - 6 && y - h >= 6;
     const leftV = Math.max(6, Math.min(x, vw - r.width - 6));
-    const topV = up ? Math.max(6, y - h) : Math.max(6, Math.min(y, vh - h - 6));
+    const topV = up ? y - h : Math.max(6, Math.min(y, vh - h - 6));
     const next = { left: leftV / z, top: topV / z, up, maxHeight: r.height > maxV ? maxV / z : undefined };
     // Write the result back at once: React skips style values that did not change, so the measuring reset above
     // must not be left behind when the position is the same as before.
@@ -107,6 +115,7 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
     el.style.top = `${next.top}px`;
     el.style.maxHeight = next.maxHeight != null ? `${next.maxHeight}px` : '';
     setPos(next);
+    markMore(el);
   }, [x, y, items.length, scale]);
 
   useEffect(() => {
@@ -224,6 +233,7 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
         if (kbd) setKbd(false);
       }}
       onContextMenu={(e) => e.preventDefault()}
+      onScroll={(e) => markMore(e.currentTarget)}
     >
       {header}
       {items.map((it, idx) => {

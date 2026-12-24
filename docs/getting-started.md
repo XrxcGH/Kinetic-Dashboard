@@ -8,13 +8,13 @@ Every [release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) has
 
 Kinetic needs 64-bit Windows 10 or later.
 
-Download the installer, **Kinetic-x.y.z-setup.exe**, from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) and run it. Windows SmartScreen may warn about an unrecognized app the first time, because the installer is not code-signed yet: choose **More info**, then **Run anyway**.
+Download the installer (the file whose name ends in **-setup.exe**) from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) and run it. Windows SmartScreen may warn about an unrecognized app the first time, because the installer is not code-signed yet: choose **More info**, then **Run anyway**.
 
 ### Install on a Mac
 
 Kinetic needs macOS 13 Ventura or later. On macOS 11 or 12, use Kinetic [1.9.20](https://github.com/XrxcGH/Kinetic-Dashboard/releases/tag/v1.9.20), the last version for them.
 
-1. Download **Kinetic-x.y.z-mac.dmg** from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest). It is one app for both Apple Silicon and Intel Macs.
+1. Download the file whose name ends in **-mac.dmg** from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest). It is one app for both Apple Silicon and Intel Macs.
 2. Open the DMG and drag **Kinetic** onto the **Applications** folder next to it. Then eject the disk image and start Kinetic from **Applications**.
 3. The Mac version is not signed by Apple yet, so the first time you open it, macOS warns that it cannot check Kinetic for malware and does not open it. You allow it once:
    - **macOS 15 Sequoia and later**: choose **Done** in the warning, open **System Settings > Privacy & Security**, scroll down to **Security**, and press **Open Anyway** next to the message about Kinetic. Confirm with your password or Touch ID, then choose **Open Anyway** again.

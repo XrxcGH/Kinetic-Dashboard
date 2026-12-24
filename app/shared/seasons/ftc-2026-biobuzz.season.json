@@ -55,8 +55,8 @@
     }
   },
   "params": [
-    { "id": "tipThreshold", "label": "POLLEN per tip after the first", "unit": "pieces", "default": null, "kind": "measured", "element": "pollen", "note": "Measured on your field. The manual does not state how many launched pieces tip a HIVE." },
-    { "id": "firstTipLaunches", "label": "POLLEN for the first tip", "unit": "pieces", "default": null, "kind": "measured", "element": "pollen", "note": "Measured on your field, with the 3 starting NECTAR in the CELL. Not derived from tipThreshold." }
+    { "id": "firstTipLaunches", "label": "POLLEN for the first tip", "unit": "pieces", "default": null, "kind": "measured", "element": "pollen", "note": "Measured on your field, with the 3 starting NECTAR in the CELL." },
+    { "id": "tipThreshold", "label": "POLLEN per tip after the first", "unit": "pieces", "default": null, "kind": "measured", "element": "pollen", "note": "Measured on your field. The manual does not state how many launched pieces tip a HIVE." }
   ],
   "achievements": [
     { "id": "leave", "label": "LEAVE", "rule": "10.5.4", "input": "toggle", "points": { "auto": 3 }, "assess": "endOfAuto", "note": "Table 10-2. Off the perimeter wall at the end of AUTO; touching it only through a game piece still counts (QA47), and how the robot got off does not matter (QA28)." },

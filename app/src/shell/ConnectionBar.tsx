@@ -22,6 +22,7 @@ import { formatVolts } from '../robot/format';
 import { useTheme } from '../lib/theme';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { AllianceMark } from '../components/AllianceMark';
+import { Icon } from '../components/icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { contact } from '../robot/store';
@@ -285,7 +286,7 @@ export function ConnectionBar() {
   const otherRecent = recent.filter((r) => !ROBOT_HOSTS.some((p) => p.addr === r));
   const recentItems: MenuEntry[] = [
     { kind: 'title', label: 'Robot addresses' },
-    ...ROBOT_HOSTS.map((p) => ({ label: p.addr, text: p.addr, desc: p.menuLabel, checked: addr === p.addr, onSelect: () => connectTo(p.addr) })),
+    ...ROBOT_HOSTS.map((p) => ({ label: p.addr, text: p.addr, desc: `${p.label}, ${p.hint}`, checked: addr === p.addr, onSelect: () => connectTo(p.addr) })),
     ...(otherRecent.length
       ? [{ kind: 'title' as const, label: 'Recent' }, ...otherRecent.map((r) => ({ label: r, text: r, checked: addr === r, onSelect: () => connectTo(r) }))]
       : []),
@@ -365,7 +366,7 @@ export function ConnectionBar() {
               setMenuAt({ x: r?.left ?? 0, y: (r?.bottom ?? 40) + 6 });
             }}
           >
-            <span aria-hidden>▾</span>
+            <Icon name="chevronDown" size={14} />
           </button>
         </div>
         {status === 'disconnected' || replay ? (
@@ -384,8 +385,8 @@ export function ConnectionBar() {
             Connect
           </button>
         ) : (
-          <button className="btn" onClick={() => useRobot.getState().disconnect()} title={noAnswer ? 'Stop trying to connect to the robot' : 'Disconnect from the robot and stop reconnecting'}>
-            {noAnswer ? 'Stop trying' : 'Disconnect'}
+          <button className="btn" onClick={() => useRobot.getState().disconnect()} title={connected ? 'Disconnect from the robot and stop reconnecting' : 'Stop trying to connect to the robot'}>
+            {connected ? 'Disconnect' : 'Stop trying'}
           </button>
         )}
       </div>
@@ -480,7 +481,7 @@ export function ConnectionBar() {
                 title="Robot details: name, round trip, battery, and the code on the robot"
                 onClick={() => setDetailsOpen((v) => !v)}
               >
-                <span aria-hidden>⋯</span>
+                <Icon name="more" />
               </button>
             )}
           </div>
@@ -640,6 +641,7 @@ function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
     >
       <AllianceMark alliance={alliance} />
       {!iconOnly && <span className="connbar-alliance-word">{word}</span>}
+      {locked && !iconOnly && <Icon name="lock" size={12} />}
     </button>
   );
 }

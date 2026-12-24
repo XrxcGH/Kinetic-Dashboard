@@ -1,6 +1,6 @@
 // The app-side robot health watcher: on every new batch of hub readings or motor
 // currents, robot/hubs.ts detectFaults looks for a possible brownout (a hub's minimum input at or below 9 V), a hub
-// that stopped responding, and a motor above the "Warn above" setting on two readings in a row, and each new fault is
+// that stopped responding, and a motor above the "Motor current warning" setting on two readings in a row, and each new fault is
 // latched in robot/diagFaults.ts (the Hubs card, the status bar, and Test Day read it there).  Display only: the
 // robot's own PowerGuard does any stopping.  Imported once for its side effect by shell/StatusBar.tsx (always mounted),
 // so it runs on every page.  It never sends anything to the robot, and it ignores replays (a recording's faults are

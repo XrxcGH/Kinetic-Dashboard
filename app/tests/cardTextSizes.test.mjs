@@ -1,5 +1,6 @@
-// 1.9.1 B12: three text sizes on dashboard cards, and display steps for big live numbers.
-//   tokens     brand.css sets --t-label 11 px, --t-body 13 px, and --t-title 13.5 px; the card title bar uses --t-title
+// 1.9.1 B12 and 1.9.26: the text sizes on dashboard cards, and display steps for big live numbers.
+//   tokens     brand.css sets --t-label 11 px, --t-small 12 px, --t-body 13 px, --t-text and --t-title 14 px, and
+//              --t-head 18 px; the card title bar uses --t-title
 //   card CSS   every font-size in the card stylesheets (widgets/**/*.css and the .wf card rules of dashboard.css) is a
 //              token or relative to the number it sits beside; the few fixed sizes left are listed below with the reason
 //   steps      fitSize snaps a fitted size down to 18, 24, 32, 44, 60, or 80 px, so similar cards match; under 18 and
@@ -22,7 +23,7 @@ function rules(css) {
   return [...noComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ sel: m[1].trim().replace(/\s+/g, ' '), body: m[2] }));
 }
 
-const TOKENS = { '--t-label': 11, '--t-body': 13, '--t-title': 13.5 };
+const TOKENS = { '--t-label': 11, '--t-small': 12, '--t-body': 13, '--t-text': 14, '--t-title': 14, '--t-head': 18 };
 
 /**
  * Fixed sizes that stay, by file and selector, with the reason.  A new fixed size in a card stylesheet fails the test:
@@ -47,11 +48,6 @@ const FIXED = {
     '.bw-opmode.compact .btn.bw-op': '12px',
     '.bw-opmode.tight .btn.bw-op': '12px',
     '.bw-opmode.micro .btn.bw-op': '12px',
-  },
-  'widgets/basic/robotStatus.css': {
-    // Six 21 px rows and a two-line step fit a 4x4 card with about 1 px to spare (tests/fix19/widgetFit.test.mjs):
-    // 13 px needs a live layout check first.
-    '.rstat-step': '12.5px',
   },
   'widgets/special/camera.css': {
     // CameraWidget.tsx measures the overlay labels at 12 px mono to place them.
@@ -81,10 +77,10 @@ function cardSheets() {
 
 /** A size the scale allows: a token, a size relative to its parent, or max(a token, a relative size). */
 // A token carries its own size as the fallback (the card stylesheets read alone too), and the fallback matches brand.css.
-const TOKEN = String.raw`var\(--t-(?:label, 11px|body, 13px|title, 13\.5px)\)`;
+const TOKEN = String.raw`var\(--t-(?:label, 11px|small, 12px|body, 13px|text, 14px|title, 14px|head, 18px)\)`;
 const scaled = (v) => new RegExp(`^${TOKEN}$`).test(v) || /^[\d.]+em$/.test(v) || /^max\(var\(--t-label, 11px\), [\d.]+em\)$/.test(v);
 
-test('brand.css: the three card text sizes', () => {
+test('brand.css: the card text sizes', () => {
   const root = noComments(read('src/styles/brand.css'));
   for (const [name, px] of Object.entries(TOKENS)) {
     const m = new RegExp(`\\n\\s*${name}:\\s*([\\d.]+)px;`).exec(root);
@@ -113,7 +109,7 @@ test('card stylesheets: every font-size is a size token or relative, except the 
       assert.doesNotMatch(r.body.replace(new RegExp(TOKEN, 'g'), 'var(--t)'), /(?:^|;|\s)font:\s*[^;]*\d+(?:\.\d+)?px/, `${rel} ${r.sel}: a font shorthand with a fixed size`);
     }
   }
-  assert.deepEqual(stray, [], 'use --t-label, --t-body, or --t-title (brand.css), or list the size with its reason');
+  assert.deepEqual(stray, [], 'use a --t- size (brand.css), or list the size with its reason');
   // The list stays honest: every listed size is still there.
   for (const [rel, sels] of Object.entries(FIXED)) for (const sel of Object.keys(sels)) assert.ok(seen.has(`${rel} ${sel}`), `${rel} ${sel} is listed but gone`);
 });
@@ -123,7 +119,7 @@ test('dashboard.css: the card frame uses the tokens (title bar, nested title, pi
   const card = rules(css).filter((r) => /(^|[\s,>])\.wf[\w-]*/.test(r.sel) && !/\.(dash|sd|tt|wg)-/.test(r.sel));
   const bySel = {};
   for (const r of card) bySel[r.sel] ??= r.body; // the first rule per selector (not a narrow-card override)
-  assert.match(bySel['.wf-title'], /font: 600 var\(--t-title, 13\.5px\)\/1\.2 var\(--font-ui\);/);
+  assert.match(bySel['.wf-title'], /font: 600 var\(--t-title, 14px\)\/1\.2 var\(--font-ui\);/);
   assert.match(bySel['.wf.wf-nested > .wf-title'], /font-size: var\(--t-body, 13px\);/);
   assert.match(bySel['.wf-pill'], /font-size: var\(--t-label, 11px\);/);
   // The captions over values are labels, not notes: 12 px in a card, whatever the shared kit has.
