@@ -45,6 +45,7 @@ import { fileStamp, saveTextFile } from '../../lib/files';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useActiveSeason } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
+import { plural } from '../../lib/text';
 import { mainPoseTopic } from '../../robot/poseRank';
 import { robotNowMs, useRobot, type RobotStore } from '../../robot/store';
 import {
@@ -582,7 +583,7 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
       // the tick already selected the next mark: select this one again, so the highlighted button records it
       const again = marksRef.current.findIndex((x) => x.id === markId);
       if (again >= 0) setSelected(again);
-      endFlow('fault', `Only ${samples} frames had a vision pose. Check that the camera sees the tag, then record this mark again.`);
+      endFlow('fault', `Only ${plural(samples, 'frame')} had a vision pose. Check that the camera sees the tag, then record this mark again.`);
       return;
     }
     const list = marksRef.current;

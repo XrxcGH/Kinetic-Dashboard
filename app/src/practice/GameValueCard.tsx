@@ -19,6 +19,7 @@ import { NumberBox } from '../components/NumberBox';
 import { parseDecimal } from '../lib/num';
 import { readLS, usePersistentState } from '../lib/storage';
 import { useSeasonParams } from '../lib/season';
+import { plural } from '../lib/text';
 import { rateText } from './shotStats';
 import { assistParams } from './match';
 import { usePracticeMatch } from './matchStore';
@@ -240,7 +241,7 @@ export function GameValueCard({ pack, className }: { pack: SeasonPack | null; cl
   });
   const shownParams = pack ? modelParams(pack, est.piece) : [];
 
-  const rough = rateCell.n > 0 && rateCell.n < ROUGH_RATE_SHOTS ? ` Only ${rateCell.n} shots: a rough number.` : '';
+  const rough = rateCell.n > 0 && rateCell.n < ROUGH_RATE_SHOTS ? ` Only ${plural(rateCell.n, 'shot')}: a rough number.` : '';
   const rateMeasured = measuredRate === null ? 'Not measured yet: record shots in the shot log.' : `Measured: ${rateText(rateCell)}.${rough}`;
   const cycleMeasured = m.cycles.cycleS
     ? `Measured: median ${fmt(m.cycles.cycleS.median)} s over ${m.cycles.cycleS.n} ${m.cycles.cycleS.n === 1 ? 'cycle' : 'cycles'}.`

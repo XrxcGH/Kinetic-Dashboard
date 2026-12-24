@@ -21,6 +21,7 @@ import type { PracticeFileInfo } from '@shared/ipc';
 import { isElectron, ipcErrorText, native } from '../lib/ipc';
 import { saveTextFile } from '../lib/files';
 import { useProjectDir } from '../lib/appSettings';
+import { plural } from '../lib/text';
 import { notify, notifyError } from '../components/toast';
 import { askConfirm } from '../components/Modal';
 import { Icon } from '../components/icons';
@@ -274,7 +275,7 @@ export function SaveExportPanel({
       const m = usePracticeMatch.getState();
       usePracticeLog.setState({ saved: { id: rec.id, sheet: m.doc.sheet, notes: m.notes } });
       const note = onSaved?.(rec) ?? '';
-      notify(`Practice match saved to the log (${rec.result.total} points).${note ? ` ${note}` : ''}`, 'ok');
+      notify(`Practice match saved to the log (${plural(rec.result.total, 'point')}).${note ? ` ${note}` : ''}`, 'ok');
     } catch (e) {
       notifyError('Could not save the practice match', e);
     } finally {
@@ -364,8 +365,8 @@ export function SessionView({ pack }: { pack: SeasonPack | null }) {
     const ok = await askConfirm({
       title: 'Delete this practice match?',
       message: isElectron
-        ? `The match from ${practiceTime(m.startedAt)} (${m.result.total} points) moves to the trash.`
-        : `The match from ${practiceTime(m.startedAt)} (${m.result.total} points) is removed from this browser. This cannot be undone.`,
+        ? `The match from ${practiceTime(m.startedAt)} (${plural(m.result.total, 'point')}) moves to the trash.`
+        : `The match from ${practiceTime(m.startedAt)} (${plural(m.result.total, 'point')}) is removed from this browser. This cannot be undone.`,
       okLabel: 'Delete',
       danger: true,
     });
@@ -488,7 +489,7 @@ export function SessionView({ pack }: { pack: SeasonPack | null }) {
                   <div>
                     <dt>Best</dt>
                     <dd>
-                      <span className="mono">{summary.best.result.total}</span> points at {practiceTime(summary.best.startedAt)}
+                      <span className="mono">{summary.best.result.total}</span> {summary.best.result.total === 1 ? 'point' : 'points'} at {practiceTime(summary.best.startedAt)}
                     </dd>
                   </div>
                 )}
@@ -496,7 +497,7 @@ export function SessionView({ pack }: { pack: SeasonPack | null }) {
                   <div>
                     <dt>Worst</dt>
                     <dd>
-                      <span className="mono">{summary.worst.result.total}</span> points at {practiceTime(summary.worst.startedAt)}
+                      <span className="mono">{summary.worst.result.total}</span> {summary.worst.result.total === 1 ? 'point' : 'points'} at {practiceTime(summary.worst.startedAt)}
                     </dd>
                   </div>
                 )}

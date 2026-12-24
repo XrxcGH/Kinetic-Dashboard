@@ -954,7 +954,7 @@ export function ShotSession({
           className="btn small ghost"
           disabled={!shots.length}
           onClick={async () => {
-            if (await askConfirm({ title: 'Start a new session?', message: `This clears the ${shots.length} recorded shots here (the shot table is not changed). Export first if you need them.`, okLabel: 'Clear shots', danger: true }))
+            if (await askConfirm({ title: 'Start a new session?', message: `This clears the ${plural(shots.length, 'recorded shot')} here (the shot table is not changed). Export first if you need them.`, okLabel: 'Clear shots', danger: true }))
               setShots(() => []);
           }}
         >

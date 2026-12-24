@@ -50,6 +50,7 @@ import { StepAnalysis } from './StepAnalysis';
 import { FusionReplay } from './FusionReplay';
 import { StatisticsView } from './StatisticsView';
 import { isElectron } from '../../lib/ipc';
+import { plural } from '../../lib/text';
 import { Seg } from '../../components/pickers';
 import { readSidecarFrame, useRecordingVideo, useSidecarFrame } from '../../widgets/special/CameraWidget';
 import {
@@ -196,9 +197,9 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
         <span className="chip" title="Length of the recording">
           <Icon name="clock" size={13} /> {formatDuration(summary.durationMs, true)}
         </span>
-        <span className="chip">{summary.messages.toLocaleString()} messages</span>
-        <span className="chip">{summary.topics.length} topics</span>
-        <span className="chip">{summary.logs.toLocaleString()} log lines</span>
+        <span className="chip">{summary.messages.toLocaleString()} {summary.messages === 1 ? 'message' : 'messages'}</span>
+        <span className="chip">{plural(summary.topics.length, 'topic')}</span>
+        <span className="chip">{summary.logs.toLocaleString()} log {summary.logs === 1 ? 'line' : 'lines'}</span>
         {summary.robotName && (
           <span className="chip">
             {summary.robotName}
@@ -211,7 +212,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
             OpModes: {summary.opModes.join(', ')}
           </span>
         )}
-        {rec.badLines > 0 && <span className="badge warn">{rec.badLines} unreadable lines skipped</span>}
+        {rec.badLines > 0 && <span className="badge warn">{plural(rec.badLines, 'unreadable line')} skipped</span>}
       </div>
       <div className="rec-body">
         <div className="rec-topics">

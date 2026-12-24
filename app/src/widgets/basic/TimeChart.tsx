@@ -22,6 +22,7 @@ import { MARK_BOX_H, MARK_FONT_PX, MARK_PAD_X, layoutMarkLabels } from '../../ro
 import { SERIES_COLORS, useTheme } from '../../lib/theme';
 import { formatNumber, leafName } from '../../lib/format';
 import { lowerBound } from '../../lib/num';
+import { plural } from '../../lib/text';
 import { normalizeGraphPeriod, useDefaultGraphPeriod, useDefaultUpdatePeriod, useWidgetEnv } from '../../dashboard/widgetEnv';
 
 export interface ChartSeries {
@@ -540,9 +541,9 @@ function drawGuideLabels(
 export function chartAriaLabel(series: readonly ChartSeries[], windowSec: number, rightLabel?: string): string {
   const name = (s: ChartSeries) => s.label || s.topic;
   const right = series.filter((s) => s.axis === 'right');
-  if (!right.length || right.length === series.length) return `Graph of ${series.map(name).join(', ')} over the last ${windowSec} seconds`;
+  if (!right.length || right.length === series.length) return `Graph of ${series.map(name).join(', ')} over the last ${plural(windowSec, 'second')}`;
   const title = rightLabel?.trim() ? ` (${rightLabel.trim()})` : '';
-  return `Graph of ${series.filter((s) => s.axis !== 'right').map(name).join(', ')}, with ${right.map(name).join(', ')} on the right axis${title}, over the last ${windowSec} seconds`;
+  return `Graph of ${series.filter((s) => s.axis !== 'right').map(name).join(', ')}, with ${right.map(name).join(', ')} on the right axis${title}, over the last ${plural(windowSec, 'second')}`;
 }
 
 export function TimeChart({

@@ -254,7 +254,7 @@ export function LiveLog() {
       {logs.length > 0 && (
         <div className="logs-status">
           <span className="logs-count" role="status">
-            Showing {filtered.length.toLocaleString()} of {logs.length.toLocaleString()} messages
+            Showing {filtered.length.toLocaleString()} of {logs.length.toLocaleString()} {logs.length === 1 ? 'message' : 'messages'}
             {filtered.length > MAX_ROWS ? ` (the last ${MAX_ROWS.toLocaleString()} are listed)` : ''}
           </span>
           {filtersChanged && (
