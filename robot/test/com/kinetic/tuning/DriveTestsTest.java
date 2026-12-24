@@ -730,7 +730,7 @@ public class DriveTestsTest {
     public void ffCheckVoltsPerTickMath() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         io.battery = 12.0;
-        DriveFollowTests.FfCheck p = (DriveFollowTests.FfCheck) start(new DriveTests(io), "FF_CHECK", params(
+        DriveFfCheck p = (DriveFfCheck) start(new DriveTests(io), "FF_CHECK", params(
                 "feedforward", Json.obj("kV", 0.002, "kA", 0.0004, "kStatic", 1.2, "units", "volts", "inPerTick", 0.01)));
         p.step(io.nanoTime());
         // V = 1.2 + 0.002 * (30 / 0.01) + 0.0004 * (10 / 0.01) = 1.2 + 6 + 0.4 = 7.6; power = 7.6 / 12
@@ -747,7 +747,7 @@ public class DriveTestsTest {
         steps(p, io, 20);
         pad.buttons = GamepadSnapshot.BIT_Y;
         steps(p, io, 2);
-        assertEquals(DriveFollowTests.FfCheck.REPOSITION, p.phase);
+        assertEquals(DriveFfCheck.REPOSITION, p.phase);
         pad.buttons = 0;
         pad.rx = -1; // turn counter-clockwise by hand
         steps(p, io, 2);
@@ -755,7 +755,7 @@ public class DriveTestsTest {
         pad.rx = 0;
         pad.buttons = GamepadSnapshot.BIT_B;
         steps(p, io, 2);
-        assertEquals(DriveFollowTests.FfCheck.RUN, p.phase);
+        assertEquals(DriveFfCheck.RUN, p.phase);
         p.stopOutputs();
         assertEnded(io);
     }
@@ -799,14 +799,14 @@ public class DriveTestsTest {
 
     @Test
     public void trapezoidProfiles() {
-        DriveFollowTests.Trapezoid t = new DriveFollowTests.Trapezoid(64, 40, 40, 20);
+        DriveProfile.Trapezoid t = new DriveProfile.Trapezoid(64, 40, 40, 20);
         double[] o = new double[3];
         t.sample(t.dur, o);
         assertEquals(64, o[0], 1e-9);
         assertEquals(0, o[1], 1e-9);
         t.sample(t.ta + 0.01, o);
         assertEquals(40, o[1], 1e-9);
-        DriveFollowTests.Trapezoid tri = new DriveFollowTests.Trapezoid(4, 40, 40, 40);
+        DriveProfile.Trapezoid tri = new DriveProfile.Trapezoid(4, 40, 40, 40);
         assertTrue(tri.peak < 40);
         tri.sample(tri.dur / 2, o);
         assertEquals(2, o[0], 1e-9);

@@ -60,7 +60,7 @@ function lineRun(scale: number): TestRun {
   return { test: 'VALIDATE', ok: true, message: null, values, columns: ['t', 'ea', 'ec', 'eh'], rows };
 }
 
-/** A team-follower Curve run (DriveFollowTests.TeamValidate's result shape): smaller errors with better values (`scale`). */
+/** A team-follower Curve run (DriveTeamFollowTests.TeamValidate's result shape): smaller errors with better values (`scale`). */
 function teamCurveRun(scale: number): TestRun {
   const rows: number[][] = [];
   for (let i = 0; i <= 200; i++) {

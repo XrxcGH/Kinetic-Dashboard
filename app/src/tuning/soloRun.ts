@@ -117,7 +117,7 @@ export type SoloPromptKind = 'gate' | 'checkIn' | 'review' | 'mark' | 'resume';
 
 /**
  * The released prompt strings (DriveTests.Proc CHECK_IN_PROMPT and REVIEW_PROMPT, the "press A to start " prefix of
- * DriveTests and MechanismProc gateTrial, DriveSetupTests' push phase, and DriveFollowTests' solo reposition).  A test
+ * DriveTests and MechanismProc gateTrial, DriveSetupTests' push phase, and DriveFfCheck's solo reposition).  A test
  * reads the Java sources and pins every entry.
  */
 export const PROMPTS = {

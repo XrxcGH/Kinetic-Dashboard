@@ -7,7 +7,7 @@
 // reads the team's names from source.  Tank motor directions are a manual edit with the exact line (the tank
 // quickstart sets them on motor lists).
 // The path gains (six for mecanum, four for tank) are measured by FEEDBACK, a Kinetic run through the team's own drive
-// (DriveFollowTests.TeamFeedback writes them live on <Drive>.PARAMS, applies "immediate").
+// (DriveTeamFollowTests.TeamFeedback writes them live on <Drive>.PARAMS, applies "immediate").
 // Data only: no I/O, no writer calls.
 import type { DriveKind, DriveTarget, TargetMap } from '../targetMap.ts';
 

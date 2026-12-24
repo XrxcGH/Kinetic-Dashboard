@@ -65,7 +65,7 @@ public class DriveFfTurnTest {
 
     @Test
     public void theVariantIsLinearOrTurnAndAnythingElseIsRefused() throws Exception {
-        DriveFollowTests.FfCheck p = (DriveFollowTests.FfCheck) start(new DriveTests(new FakeDriveIO(4)), "FF_CHECK", turn());
+        DriveFfCheck p = (DriveFfCheck) start(new DriveTests(new FakeDriveIO(4)), "FF_CHECK", turn());
         assertTrue(p.turn);
         assertTrue(Arrays.asList(p.columns()).containsAll(Arrays.asList("pass", "rv", "ra", "mv", "rw", "rwa", "mw")));
         p.stopOutputs();
@@ -90,7 +90,7 @@ public class DriveFfTurnTest {
         assertEquals(a.history.size(), b.history.size());
         for (int i = 0; i < a.history.size(); i++) assertArrayEquals(a.history.get(i), b.history.get(i), 0);
         assertEquals(Arrays.asList("pass", "rv", "ra", "mv"),
-                Arrays.asList(DriveFollowTests.FfCheck.COLS));
+                Arrays.asList(DriveFfCheck.COLS));
         assertFalse(pa.result().containsKey("variant"));
         assertTrue(pa.result().containsKey("peakVelocity"));
         assertFalse(pa.result().containsKey("leverIn"));
@@ -99,7 +99,7 @@ public class DriveFfTurnTest {
     @Test
     public void aTurnGoesLeftHalfATurnThenBackAndTracksTheProfile() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveFollowTests.FfCheck p = (DriveFollowTests.FfCheck) start(new DriveTests(io), "FF_CHECK", turn("passes", 2.0));
+        DriveFfCheck p = (DriveFfCheck) start(new DriveTests(io), "FF_CHECK", turn("passes", 2.0));
         steps(p, io, 20);
         assertSigns(new double[]{-1, 1, -1, 1}, io.power); // counter-clockwise first
         // pass 1 ends half a turn to the left
@@ -118,25 +118,25 @@ public class DriveFfTurnTest {
         for (Object o : passes) assertTrue(String.valueOf(o), num(map(o).get("rmsAngularVelocityError")) < 0.5);
         assertEquals("turn", p.result().get("variant"));
         assertEquals(13.5, num(p.result().get("leverIn")), 1e-9); // (14 + 13) / 2, the default project
-        assertEquals(Math.hypot(9, 9) + DriveFollowTests.FfCheck.TURN_DRIFT_IN, num(p.result().get("fenceRadiusIn")), 1e-9);
+        assertEquals(Math.hypot(9, 9) + DriveFfCheck.TURN_DRIFT_IN, num(p.result().get("fenceRadiusIn")), 1e-9);
         assertEnded(io);
     }
 
     @Test
     public void thePeakTurnRateStaysWithinWhatTheFeedforwardReaches() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveFollowTests.FfCheck p = (DriveFollowTests.FfCheck) start(new DriveTests(io), "FF_CHECK", turn());
+        DriveFfCheck p = (DriveFfCheck) start(new DriveTests(io), "FF_CHECK", turn());
         // power cap 0.9: reach 0.9 / kV in/s; 75% of it over the 13.5 in lever, below the default 270°/s
-        double cap = DriveFollowTests.FfCheck.TURN_SPEED_SHARE * 0.9 / KV / 13.5;
+        double cap = DriveFfCheck.TURN_SPEED_SHARE * 0.9 / KV / 13.5;
         assertTrue(cap < Math.toRadians(270));
         assertEquals(cap, p.prof.peak, 1e-9);
         assertEquals(cap, num(p.result().get("peakAngularVelocity")), 1e-9);
         // and the speed-up takes at least TURN_MIN_RAMP_S, below the default 540°/s²
-        assertEquals(cap / DriveFollowTests.FfCheck.TURN_MIN_RAMP_S, p.prof.accel, 1e-9);
+        assertEquals(cap / DriveFfCheck.TURN_MIN_RAMP_S, p.prof.accel, 1e-9);
         p.stopOutputs();
         // a gentle limit from params.constraints is kept as it is
         io = new FakeDriveIO(4);
-        p = (DriveFollowTests.FfCheck) start(new DriveTests(io), "FF_CHECK", turn("constraints",
+        p = (DriveFfCheck) start(new DriveTests(io), "FF_CHECK", turn("constraints",
                 Json.obj("maxAngVelDeg", 90.0, "maxAngAccDeg", 90.0)));
         assertEquals(Math.toRadians(90), p.prof.peak, 1e-9);
         assertEquals(Math.toRadians(90), p.prof.accel, 1e-9);
@@ -146,7 +146,7 @@ public class DriveFfTurnTest {
     @Test
     public void theWheelPowerIsKineticMecanumsFeedforward() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveFollowTests.FfCheck p = (DriveFollowTests.FfCheck) start(new DriveTests(io), "FF_CHECK", turn(
+        DriveFfCheck p = (DriveFfCheck) start(new DriveTests(io), "FF_CHECK", turn(
                 "feedforward", Json.obj("kV", 0.012, "kA", 0.003, "kStatic", 0.06)));
         KineticMecanum m = new KineticMecanum(60, 14, 13).feedforward(0.012, 0.003, 0.06);
         for (double[] wa : new double[][]{{2.0, 5.0}, {-1.5, 3.0}, {0.5, -8.0}, {0, 0}, {6.0, 10.0}}) {
@@ -162,7 +162,7 @@ public class DriveFfTurnTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests.Proc p = start(new DriveTests(io), "FF_CHECK", turn());
         steps(p, io, 20);
-        io.teleport(DriveFollowTests.FfCheck.TURN_DRIFT_IN + 1, 0);
+        io.teleport(DriveFfCheck.TURN_DRIFT_IN + 1, 0);
         assertEquals(TestProcedure.FAULT, run(p, io, 1));
         assertTrue(error(p), error(p).contains("turning circle"));
         assertEnded(io);
@@ -186,7 +186,7 @@ public class DriveFfTurnTest {
         steps(p, io, 20);
         pad.buttons = GamepadSnapshot.BIT_Y;
         steps(p, io, 2);
-        assertEquals(DriveFollowTests.FfCheck.REPOSITION, p.phase);
+        assertEquals(DriveFfCheck.REPOSITION, p.phase);
         pad.buttons = 0;
         pad.rx = 1; // turn back clockwise by hand
         steps(p, io, 2);
@@ -194,13 +194,13 @@ public class DriveFfTurnTest {
         pad.rx = 0;
         pad.buttons = GamepadSnapshot.BIT_B;
         steps(p, io, 2);
-        assertEquals(DriveFollowTests.FfCheck.RUN, p.phase);
+        assertEquals(DriveFfCheck.RUN, p.phase);
         assertEquals("pass 1, turning left", p.progress().get("message"));
         // driving out of the circle while repositioning stops it too
         pad.buttons = GamepadSnapshot.BIT_Y;
         steps(p, io, 2);
         pad.buttons = 0;
-        io.teleport(0, DriveFollowTests.FfCheck.TURN_DRIFT_IN + 1);
+        io.teleport(0, DriveFfCheck.TURN_DRIFT_IN + 1);
         assertEquals(TestProcedure.FAULT, run(p, io, 1));
         assertTrue(error(p), error(p).contains("turning circle"));
         assertEnded(io);
@@ -225,7 +225,7 @@ public class DriveFfTurnTest {
     @Test
     public void aTankTurnsWithHalfItsTrackWidth() throws Exception {
         FakeDriveIO io = new FakeDriveIO(2);
-        DriveFollowTests.FfCheck p = (DriveFollowTests.FfCheck) start(new DriveTests(io), "FF_CHECK", turn("passes", 2.0));
+        DriveFfCheck p = (DriveFfCheck) start(new DriveTests(io), "FF_CHECK", turn("passes", 2.0));
         assertEquals(7, p.leverIn, 1e-9); // the default project's 14 in track
         steps(p, io, 20);
         assertSigns(new double[]{-1, 1}, io.power);

@@ -26,8 +26,8 @@ import java.util.Map;
  * <p>Families (package-private): {@code DriveSetupTests} (IMU, DIRECTIONS, PUSH_FORWARD, PUSH_LATERAL, SPIN_OFFSETS,
  * OTOS, ODOMETRY_CHECK, LOCALIZATION, and OCTOQUAD), {@code DriveRampTests} (RAMP_FORWARD, RAMP_LATERAL,
  * RAMP_ANGULAR), {@code DriveCoastTests} (VMAX, DECEL, HEADING_BRAKE, HEADING_ID, BRAKE, TRANSLATIONAL_ID),
- * {@code DriveFollowTests} (FF_CHECK, FEEDBACK, VALIDATE), and {@code DriveLoopTests} (PREDICTIVE_BRAKE, PIDF_LOOP, and
- * CENTRIPETAL, for Pedro Pathing 2.x).
+ * {@code DriveFfCheck} (FF_CHECK), {@code DriveFollowTests} and {@code DriveTeamFollowTests} (FEEDBACK, VALIDATE), and
+ * {@code DriveLoopTests} (PREDICTIVE_BRAKE, PIDF_LOOP, and CENTRIPETAL, for Pedro Pathing 2.x).
  *
  * <p><b>Motor order.</b> Mecanum: {@code fl, fr, bl, br} (the {@code KineticMecanum} order). Tank: the left side's
  * motors (or groups) first, then the right side's, half and half. A positive power drives that wheel forward.
@@ -145,7 +145,7 @@ public final class DriveTests {
         else if ("HEADING_ID".equals(kind)) p = new DriveCoastTests.HeadingId(this);
         else if ("BRAKE".equals(kind)) p = new DriveCoastTests.Brake(this);
         else if ("TRANSLATIONAL_ID".equals(kind)) p = new DriveCoastTests.TranslationalId(this);
-        else if ("FF_CHECK".equals(kind)) p = new DriveFollowTests.FfCheck(this);
+        else if ("FF_CHECK".equals(kind)) p = new DriveFfCheck(this);
         else if ("FEEDBACK".equals(kind)) p = new DriveFollowTests.ByFollower(this, kind); // params.follower picks
         else if ("VALIDATE".equals(kind)) p = new DriveFollowTests.ByFollower(this, kind); // kinetic or the team's
         else if ("PREDICTIVE_BRAKE".equals(kind)) p = new DriveLoopTests.PredictiveBrake(this);

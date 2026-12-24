@@ -66,7 +66,7 @@ final class HelloInfo {
         features.put("tuning", core.tests.tuningKinds());
         features.put("soloRun", Json.obj("version", KineticCore.SOLO_RUN_VERSION, "requireHold",
                 core.tests.soloRequireHold));
-        features.put("driveFfTurn", true); // FF_CHECK runs params.variant "turn" (DriveFollowTests.FfCheck)
+        features.put("driveFfTurn", true); // FF_CHECK runs params.variant "turn" (DriveFfCheck)
         SimHandler sh = core.simHandler;
         if (sh != null) {
             features.put("simFaults", safeBool(sh, true));
