@@ -493,10 +493,21 @@ type WebviewEl = HTMLElement & {
   getWebContentsId(): number;
 } & WatchedPage;
 
+/** Who signs a message: never the page's own title, which could say "Kinetic". */
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host || 'this page';
+  } catch {
+    return 'this page';
+  }
+}
+
 function Viewer() {
   const { tabs, active } = useTabs();
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   const views = useRef(new Map<number, WebviewEl>());
+  /** The elements that have their listeners: `bind` is a new ref on each render, so React calls it again with the same one. */
+  const bound = useRef(new WeakSet<HTMLElement>());
   const [state, setState] = useState<Record<number, { url: string; loading: boolean; error?: string; health?: PageHealth; back: boolean; fwd: boolean }>>({});
 
   // The messages (alert, confirm) that robot pages wait on, oldest first (electron/lib/guestDialogs.ts).
@@ -514,7 +525,13 @@ function Viewer() {
   useEffect(() => {
     const offs = [
       onNative('window.pageMessage', (m: GuestDialog) => {
-        const tab = [...views.current].find(([, wv]) => wv.getWebContentsId() === m.guest)?.[0];
+        const tab = [...views.current].find(([, wv]) => {
+          try {
+            return wv.getWebContentsId() === m.guest;
+          } catch {
+            return false; // not attached yet
+          }
+        })?.[0];
         if (tab == null) void native.window.pageMessageAnswer(m.id, false, false).catch(() => undefined);
         else setMessages((all) => [...all, { ...m, tab }]);
       }),
@@ -529,8 +546,9 @@ function Viewer() {
       views.current.delete(id);
       return;
     }
-    if (views.current.get(id) === wv) return;
     views.current.set(id, wv);
+    if (bound.current.has(wv)) return;
+    bound.current.add(wv);
     const update = (patch: Partial<{ url: string; loading: boolean; error?: string; health: PageHealth }>) =>
       setState((s) => {
         let back = false;
@@ -628,7 +646,7 @@ function Viewer() {
       {!message && (st?.health === 'stopped' || st?.health === 'hung') && <PageHealthNote health={st.health} reload={() => wv()?.reload()} close={() => closeTab(current.id)} />}
       <div className="wa-frame">
         {st?.loading && <div className="wa-loading" aria-hidden />}
-        {message && <PageMessage key={message.id} message={message} from={current.title} answer={(ok, stop) => answer(message, ok, stop)} />}
+        {message && <PageMessage key={message.id} message={message} from={hostOf(st?.url || current.url)} answer={(ok, stop) => answer(message, ok, stop)} />}
         {/* inert: a page that waits for an answer, or that stopped, passes no key on, Esc included, so the focus must not get into it (Tab). */}
         {/* allowpopups: without it a link that opens a new window never reaches main.ts, which sends it to the browser. */}
         {tabs.map((t) => (

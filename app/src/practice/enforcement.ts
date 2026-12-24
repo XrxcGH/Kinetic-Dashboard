@@ -131,7 +131,8 @@ export interface GuardClock {
 }
 
 export type GuardAction =
-  | { kind: 'stop'; code: 'stopAuto' | 'stopEnd'; opMode: string; label: string; data: Record<string, unknown> }
+  /** `forMs`: how long that STOP may be sent again (null: no limit). */
+  | { kind: 'stop'; code: 'stopAuto' | 'stopEnd'; opMode: string; forMs: number | null; label: string; data: Record<string, unknown> }
   /** Not connected at the moment: the STOP goes to run `ts` once connected, at most `forMs` from now (null: no limit). */
   | { kind: 'owe'; code: 'stopOwed'; opMode: string; ts: number; forMs: number | null; label: string; data: Record<string, unknown> }
   | { kind: 'note'; code: 'transitionOpMode' | 'transitionMove' | 'afterEnd'; label: string; data: Record<string, unknown> };
@@ -180,7 +181,7 @@ export function guardStep(g0: GuardState, clock: GuardClock, lt: number, robot: 
     if (!g.autoEndDone && endAuto != null && matchS >= endAuto) {
       g = { ...g, autoEndDone: true };
       const name = fresh && !beganAfter(robot, lt, clock.startLt + endAuto * 1000) ? autoEndStop(robot) : null;
-      if (name) actions.push({ kind: 'stop', code: 'stopAuto', opMode: name, label: `Kinetic sent STOP: ${name} was still running when AUTO ended`, data: { opMode: name, matchS: round1(matchS) } });
+      if (name) actions.push({ kind: 'stop', code: 'stopAuto', opMode: name, forMs: null, label: `Kinetic sent STOP: ${name} was still running when AUTO ended`, data: { opMode: name, matchS: round1(matchS) } });
     }
     let index = -1;
     for (let i = 0; i < periods.length; i++) if (periods[i].startS <= matchS) index = i;
@@ -216,7 +217,7 @@ export function guardStep(g0: GuardState, clock: GuardClock, lt: number, robot: 
     }
     g = { ...g, endDone: true, afterEndAt: fresh ? clock.endLt + AFTER_END_S * 1000 : null };
     const name = fresh && !beganAfter(robot, lt, clock.endLt) ? endStop(robot) : null;
-    if (name) actions.push({ kind: 'stop', code: 'stopEnd', opMode: name, label: `Kinetic sent STOP: ${name} was running at 0:00`, data: { opMode: name } });
+    if (name) actions.push({ kind: 'stop', code: 'stopEnd', opMode: name, forMs: robot.flavor === 'AUTONOMOUS' ? null : clock.endLt + OWED_END_S * 1000 - lt, label: `Kinetic sent STOP: ${name} was running at 0:00`, data: { opMode: name } });
   }
   if (g.afterEndAt != null && lt >= g.afterEndAt && !robot.lost) {
     g = { ...g, afterEndAt: null };

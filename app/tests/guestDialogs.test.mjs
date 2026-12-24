@@ -48,6 +48,14 @@ test('stopped messages are canceled at once, until the page loads again', () => 
   assert.equal(s.shown[1].repeated, false);
 });
 
+test('stopping the messages also answers the other open ones of that page', () => {
+  const s = setup();
+  s.say('alert', 'a');
+  s.say('confirm', 'b');
+  s.g.answer(1, true, true);
+  assert.deepEqual([s.answers, s.gone], [[[true, ''], [false, '']], [2]]);
+});
+
 test('a page that goes away takes its message with it, and Electron without these events keeps its own box', () => {
   for (const end of ['-cancel-dialogs', 'render-process-gone', 'destroyed']) {
     const s = setup();
@@ -61,8 +69,17 @@ test('a page that goes away takes its message with it, and Electron without thes
 });
 
 let D;
+const invoked = [];
+const events = {};
 before(async () => {
-  D = await setupDom('page-message', [`export { PageMessage } from './src/pages/integrations/PageMessage.tsx';`]);
+  D = await setupDom('page-message', [`export { PageMessage } from './src/pages/integrations/PageMessage.tsx';`, `export { default as IntegrationsPage } from './src/pages/IntegrationsPage.tsx';`], {
+    beforeLoad: (win) => {
+      win.kineticNative = {
+        invoke: (channel, ...args) => (invoked.push([channel, ...args]), channel.startsWith('window.') ? Promise.resolve() : new Promise(() => {})),
+        on: (channel, cb) => ((events[channel] = cb), () => delete events[channel]),
+      };
+    },
+  });
 });
 after(() => D?.cleanup());
 
@@ -84,4 +101,52 @@ test('the message: OK alone or with Cancel, the safe button has the focus, Esc c
   for (const b of page.host.querySelectorAll('button')) await M.act(async () => b.click());
   assert.deepEqual(got.map((a) => a.map(Boolean)), [[false], [false, true], [false], [true]]);
   await page.unmount();
+});
+
+test('Robot Web Apps: one set of listeners per page, the address signs a message, and a tab that is not attached hides none', async () => {
+  const { M, win } = D;
+  // What Electron's <webview> has.
+  let added = 0;
+  const guests = new Map();
+  const make = win.document.createElement.bind(win.document);
+  win.document.createElement = (tag, ...rest) => {
+    const el = make(tag, ...rest);
+    if (tag !== 'webview') return el;
+    const listen = el.addEventListener.bind(el);
+    el.addEventListener = (type, f) => (type === 'did-navigate' && added++, listen(type, f));
+    return Object.assign(el, {
+      canGoBack: () => false,
+      canGoForward: () => false,
+      isLoading: () => false,
+      executeJavaScript: async () => 0,
+      getWebContentsId: () => {
+        if (!guests.has(el)) throw new Error('The WebView must be attached to the DOM');
+        return guests.get(el);
+      },
+    });
+  };
+  const timers = globalThis.setInterval;
+  let watches = 0;
+  globalThis.setInterval = (f, ms, ...rest) => (ms === 5000 && watches++, timers(f, ms, ...rest));
+  const page = await D.mount(M.createElement(M.IntegrationsPage));
+  const button = (re) => [...page.host.querySelectorAll('button')].find((b) => re.test(b.getAttribute('aria-label') ?? b.textContent));
+  const click = (re) => M.act(async () => button(re).click());
+  await click(/^Open Robot Controller console here/);
+  await click(/^Open another robot page/);
+  await click(/^Open Robot Controller console here/);
+  const views = [...page.host.querySelectorAll('webview')];
+  assert.equal(views.length, 2);
+  const [before, timersBefore] = [added, watches];
+  const el = views[1];
+  guests.set(el, 9); // the first one is not attached
+  const fire = (type, more) => M.act(async () => el.dispatchEvent(Object.assign(new win.Event(type), more)));
+  for (let i = 0; i < 5; i++) await fire('page-title-updated', { title: `Kinetic ${i}` });
+  await fire('did-navigate', { url: 'http://192.168.43.1:8080/manage.html' });
+  assert.deepEqual([added - before, watches - timersBefore], [0, 0], 'a redraw adds nothing');
+  await M.act(async () => events['window.pageMessage']({ id: 5, guest: 9, asks: false, repeated: false, message: 'Restart now' }));
+  assert.match(page.host.querySelector('.wa-message').textContent, /^Message from 192\.168\.43\.1:8080Restart now/);
+  assert.ok(!invoked.some(([c]) => c === 'window.pageMessageAnswer'));
+  await page.unmount();
+  globalThis.setInterval = timers;
+  win.document.createElement = make;
 });
