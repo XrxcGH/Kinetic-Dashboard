@@ -24,7 +24,7 @@ import org.junit.Test;
  * The runner's solo guard: only with testStart params.run; X, B, and BACK on
  * either Driver Station gamepad stop, other keys stay free for the procedures; requireHold refuses a powered run started
  * any other way than the hold control; competition mode refuses; a procedure that reports power and speed
- * (KineticTestRunner.GuardFeed) gets the output cap and the stall rule; and the rumble and light cues.
+ * (GuardFeed) gets the output cap and the stall rule; and the rumble and light cues.
  */
 public class KineticTestRunnerSoloTest {
     static final long MS = 1000000L;
@@ -52,7 +52,7 @@ public class KineticTestRunnerSoloTest {
     }
 
     /** A procedure that never ends and reports a power and a speed the test sets. */
-    static final class FeedProc implements TestProcedure, KineticTestRunner.GuardFeed {
+    static final class FeedProc implements TestProcedure, GuardFeed {
         double power, speed, top, turn = Double.NaN;
         boolean isPowered = true, stopped, afterMotion;
 
@@ -122,7 +122,7 @@ public class KineticTestRunnerSoloTest {
     }
 
     /** A family whose next procedure the test builds. */
-    static final class Family implements KineticTestRunner.Family {
+    static final class Family implements TestFamily {
         long now = 1000 * MS;
         String kind = "drive";
         FeedProc next = new FeedProc();

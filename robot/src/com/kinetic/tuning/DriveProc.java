@@ -31,7 +31,7 @@ import static com.kinetic.tuning.DriveTests.str;
  * {@code hello.features.soloRun}) add these robot-side rules to every drive test:
  * <ul>
  *   <li>Each procedure reports its power, pose speed, and turn rate to the runner's {@link KineticTestGuard}
- *       ({@link KineticTestRunner.GuardFeed}), which stops a stall or a frozen localizer (0.3 power for 0.75 s under
+ *       ({@link GuardFeed}), which stops a stall or a frozen localizer (0.3 power for 0.75 s under
  *       1 in/s); the ramps start the count after the first motion. DIRECTIONS (wheels off the floor on blocks) and a
  *       team follower's run (its power is unknown) report no power.</li>
  *   <li>Wheel encoders that move more than {@code MOVED_TICKS} in 0.75 s while the pose moves under 0.5 in and 2° stop
@@ -52,7 +52,7 @@ import static com.kinetic.tuning.DriveTests.str;
  * </ul>
  * None of this allocates per loop, and none of it acts in competition mode (a solo run stops).
  */
-abstract class DriveProc extends DriveReadings implements TestProcedure, KineticTestRunner.GuardFeed {
+abstract class DriveProc extends DriveReadings implements TestProcedure, GuardFeed {
     static final int FENCE_NONE = 0, FENCE_X = 1, FENCE_Y = 2, FENCE_RADIAL = 3;
     // solo rules
     /** The hands-on fence: a hold loop or Confirm Hold stops past this far, or turned this much, from its start. */

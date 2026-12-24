@@ -33,7 +33,7 @@ import static com.kinetic.tuning.MechanismValues.str;
  * Shared per-loop machinery for every mechanism test: reads, guards, power cap, sample row, restore, and result. A
  * kind sets {@link #cmd} (per motor channel, power) in {@link #tick()} and returns RUNNING, DONE, or FAULT.
  */
-abstract class MechanismProc implements TestProcedure, KineticTestRunner.GuardFeed {
+abstract class MechanismProc implements TestProcedure, GuardFeed {
     final MechanismTests owner;
     final String kind;
     Map<String, Object> params = Collections.emptyMap();
