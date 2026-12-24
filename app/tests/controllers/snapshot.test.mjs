@@ -60,6 +60,10 @@ test('status chips', () => {
   assert.match(notAssigned.hint, /usually Options \+ Cross/);
   assert.equal(robotPadStatus({ ...base, decoded: decodeSnapshot(values(3)) }).state, 'injected');
   assert.equal(robotPadStatus({ ...base, decoded: decodeSnapshot(values(9)) }).state, 'noOpMode');
+  // a silent robot, and one that has not sent its gamepad again since the reconnect: nothing reads as live
+  const silent = robotPadStatus({ ...base, silent: true, old: true });
+  assert.deepEqual([silent.state, silent.chip, silent.tone], ['notResponding', 'The robot is not responding', 'muted']);
+  assert.deepEqual([robotPadStatus({ ...base, old: true }).chip, robotPadStatus({ ...base, old: true }).tone], ['Waiting for the robot', 'info']);
   const connected = robotPadStatus({ ...base, type: 'XBOX_360' });
   assert.equal(connected.chip, 'Connected through the Driver Station');
   assert.equal(connected.hint, 'Type: XBOX_360');
