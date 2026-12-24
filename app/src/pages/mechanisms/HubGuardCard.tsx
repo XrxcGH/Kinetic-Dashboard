@@ -1,6 +1,7 @@
 // The Save step's card for a flywheel or roller whose code already uses the hub's velocity control.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Icon } from '../../components/icons';
+import { useFocusAfterWork } from '../../lib/hooks';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { listText, plural } from '../../lib/text';
 import { javaNumber } from '../../mechanisms/codegen';
@@ -61,6 +62,8 @@ export function HubGuardCard({
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const actions = useRef<HTMLDivElement>(null);
+  useFocusAfterWork(actions, !!busy, '[data-mech-guard-preview]');
   const type = MECHANISM_TYPE_LABELS[kinetic.type].toLowerCase();
   const more = hits.length - GUARD_SHOWN;
 
@@ -187,14 +190,14 @@ export function HubGuardCard({
                   {plan.text}
                 </pre>
               )}
-              <div className="mx-actions">
+              <div className="mx-actions" ref={actions}>
                 {canWriteFiles && !shown && (
-                  <button type="button" className="btn small" onClick={() => setShown(true)} disabled={!!busy}>
+                  <button type="button" className="btn small" onClick={() => setShown(true)} disabled={!!busy} data-mech-guard-preview>
                     <Icon name="eye" size={14} /> Preview {plan.className}.java
                   </button>
                 )}
                 {canWriteFiles && shown && (
-                  <button type="button" className="btn primary small" onClick={() => void create()} disabled={!!busy} data-mech-guard-write>
+                  <button type="button" className="btn primary small" onClick={() => !busy && void create()} aria-disabled={!!busy || undefined} data-mech-guard-write>
                     <Icon name="file" size={14} /> Create {plan.className}.java
                   </button>
                 )}
