@@ -199,12 +199,12 @@ public class KineticAutoCompetitionDefaultsTest {
         KineticAuto.configure(drive, o);
         assertEquals("red", KineticAuto.alliance());
 
-        // a defaultAuto that is not on the robot falls back to the first auto; a bad alliance to the project's
+        // a defaultAuto that is not on the robot gives none; a bad alliance falls back to the project's
         KineticAuto.reset();
         Kinetic.setAlliance(null); // the match-wide alliance (1.9.6) outlives a test
         KineticAuto.setFiles(files);
         KineticAuto.configure(drive, options("Gamma", "green"));
-        assertEquals("Alpha", KineticAuto.chooser());
+        assertEquals("", KineticAuto.chooser());
         assertEquals("red", KineticAuto.alliance());
 
         // the alliance is read without regard to case or spaces
@@ -217,6 +217,61 @@ public class KineticAutoCompetitionDefaultsTest {
         none.allianceChooser = false;
         KineticAuto.configure(drive, none);
         assertEquals("blue", KineticAuto.alliance());
+    }
+
+    private static boolean warned(String part) {
+        return Arrays.toString(KineticAuto.warnings()).contains(part);
+    }
+
+    @Test
+    public void aDefaultAutoThatIsNotOnTheRobotRunsNothingUntilSomebodyPicks() {
+        for (boolean competition : new boolean[]{true, false}) {
+            competition(competition);
+            KineticAuto.reset();
+            KineticAuto.setFiles(files);
+            KineticAuto.Options o = options("Bta", null);
+            o.chooserTopic = "Auto/MissingDefaultTestRoutine";
+            KineticCore.get().topics().remove(o.chooserTopic);
+            if (!competition) { // an earlier OpMode's default is still in the chooser: nobody picked it
+                Kinetic.chooser(o.chooserTopic, KineticAuto.autos(), "Alpha");
+            }
+            KineticAuto.configure(drive, o);
+            KineticAuto.initLoop();
+            KineticAuto.initLoop();
+            assertEquals("", KineticAuto.loadedAuto());
+            assertEquals(KineticAuto.STATUS_ERROR, KineticAuto.status());
+            assertTrue(warned("The default auto “Bta” is not on the robot"));
+            KineticAuto.start();
+            assertEquals("nothing runs", false, KineticAuto.isRunning());
+            assertEquals(KineticAuto.STATUS_ERROR, KineticAuto.status());
+
+            step(1); // a pick works, and the warning goes
+            KineticAuto.initLoop();
+            assertEquals("Alpha", KineticAuto.loadedAuto());
+            assertEquals(KineticAuto.STATUS_READY, KineticAuto.status());
+            assertEquals(false, warned("default auto"));
+            KineticAuto.start();
+            assertTrue(KineticAuto.isRunning());
+            KineticAuto.stop();
+            KineticCore.get().topics().remove(o.chooserTopic);
+        }
+    }
+
+    @Test
+    public void aPickedAutoThatIsRemovedIsNotReplacedByAnother() throws Exception {
+        competition(true);
+        KineticAuto.configure(drive, options("Alpha", "red"));
+        KineticAuto.initLoop();
+        step(1);
+        assertEquals("Beta", KineticAuto.loadedAuto());
+        assertTrue(new File(dir, "autos/Beta.kauto").delete());
+        clock.t += 5;
+        KineticAuto.initLoop();
+        clock.t += 5;
+        KineticAuto.initLoop();
+        assertTrue(warned("There is no auto “Beta” on the robot"));
+        KineticAuto.start();
+        assertEquals(false, KineticAuto.isRunning());
     }
 
     @Test

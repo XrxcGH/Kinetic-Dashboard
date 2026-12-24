@@ -31,7 +31,8 @@ import java.util.Locale;
  * In competition mode the dashboard choosers are off, so gamepad 1 picks during INIT instead: D-pad down and up step
  * through the autos, X picks blue, and B picks red. The Driver Station shows the choice. With nothing picked, the auto
  * is {@link KineticAuto.Options#defaultAuto} and the alliance {@link KineticAuto.Options#defaultAlliance} (set them in
- * {@link #configure}).
+ * {@link #configure}). A default auto that is not on the robot is a warning on the Driver Station, and START runs
+ * nothing until somebody picks one.
  */
 public abstract class KineticAutoOpMode extends OpMode {
     /** Builds the drivetrain (hardwareMap is ready). */
@@ -106,7 +107,8 @@ public abstract class KineticAutoOpMode extends OpMode {
             boolean picker = Kinetic.isCompetitionMode();
             if (picker) pick();
             String chosen = KineticAuto.loadedAuto();
-            telemetry.addData("Auto", chosen.isEmpty() ? "(none: send one from the Auto Builder)" : chosen);
+            telemetry.addData("Auto", !chosen.isEmpty() ? chosen
+                    : KineticAuto.autos().length > 0 ? "(none: pick one)" : "(none: send one from the Auto Builder)");
             telemetry.addData("Alliance", KineticAuto.alliance());
             telemetry.addData("Status", KineticAuto.status());
             if (picker) telemetry.addData("Pick", "D-pad: auto. X: blue. B: red.");
