@@ -394,6 +394,8 @@ test('before any run: the head card, the four parts not run yet, and the three c
   assert.match(html, /Run 3 of 3: quick step down \(dynamic\)/);
   assert.doesNotMatch(html, /data-mech-char-reset/);
   assert.doesNotMatch(html, /data-mech-char-result/);
+  // the robot waits up to 20 s after each run for A: the time names both, and how to skip the wait
+  assert.match(read('src/pages/mechanisms/CharacterizePanel.tsx'), /About 30 seconds when you press A on the gamepad after each run.*about 90 seconds in all/);
 });
 
 test('an open card waits for the one before it and starts with one click', () => {

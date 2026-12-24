@@ -30,6 +30,7 @@ import { suggestFeedforward, velocityError, type FeedforwardGains, type Suggesti
 import type { MechModel } from './characterize/mechanismFit';
 import { Icon, type IconName } from '../components/icons';
 import { palette, useStyleVersion } from '../lib/canvas';
+import { plural } from '../lib/text';
 import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
 import { xTicks } from '../widgets/basic/TimeChart';
 import '../components/panelKit.css';
@@ -275,7 +276,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
         <div
           ref={ref}
           role="img"
-          aria-label={`Graph of ${p.setpointLabel ?? 'setpoint'} and ${p.measLabel ?? 'measurement'} over the last ${p.windowSec} seconds`}
+          aria-label={`Graph of ${p.setpointLabel ?? 'setpoint'} and ${p.measLabel ?? 'measurement'} over the last ${plural(p.windowSec, 'second')}`}
           style={{ position: 'absolute', inset: '8px 8px 2px 2px', overflow: 'hidden' }}
         />
       </div>

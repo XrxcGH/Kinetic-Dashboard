@@ -6,7 +6,7 @@
 // under "Details".  A good powered result is accepted by itself with Undo (click mode only; "Require holding the button"
 // keeps the manual Accept); a hand or flagged result asks first.  "Next" selects the next test and never starts it.
 // Road Runner 1.0's feedback step runs through the team's own drive (OrderStep.follower "rr1":
-// DriveFollowTests.TeamFeedback with the typed gains applied live); a manual step, should a profile have one, has the
+// DriveTeamFollowTests.TeamFeedback with the typed gains applied live); a manual step, should a profile have one, has the
 // student type the gains from the library's own tuner.
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject } from 'react';
 import type { DriveTestKind } from '@shared/protocol';
@@ -328,7 +328,7 @@ function TestCard({
   const manual = step.state === 'manual';
   const startable = !!info && step.state !== 'later' && !manual && test !== 'VALIDATE';
   const kineticFeedback = test === 'FEEDBACK' && kineticFollower(profile);
-  // Road Runner 1.0's FEEDBACK runs through the team's own drive (OrderStep.follower "rr1"; DriveFollowTests.TeamFeedback).
+  // Road Runner 1.0's FEEDBACK runs through the team's own drive (OrderStep.follower "rr1"; DriveTeamFollowTests.TeamFeedback).
   const teamFeedback = test === 'FEEDBACK' && step.follower === 'rr1';
   const gainInputs = kineticFeedback || teamFeedback;
   const gainProblems = useMemo(() => (teamFeedback ? rrGainProblems(drive, typedGains) : []), [teamFeedback, drive, typedGains]);

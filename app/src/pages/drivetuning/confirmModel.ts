@@ -5,7 +5,7 @@
 //
 // Followers.  The Kinetic follower (DriveFollowTests.Validate) drives Line, Strafe, Square, and Turn over the team's
 // localizer and sends along-track, cross-track, and heading peak and RMS errors.  The team's own follower
-// (DriveFollowTests.TeamValidate, params.follower "pedro3", "pedro2", or "rr1") drives the shapes FollowerBridge.runsFor
+// (DriveTeamFollowTests.TeamValidate, params.follower "pedro3", "pedro2", or "rr1") drives the shapes FollowerBridge.runsFor
 // lists and sends, per leg, the end pose error, the peak and RMS cross-track error, the overshoot, the settle time, and
 // the move time (Hold: per push, the peak offset, the overshoot back, and the settle time).  It sends no along-track or
 // heading tracking error: Road Runner follows a time-based reference Kinetic cannot see, and Pedro Pathing steers to the
@@ -18,6 +18,7 @@ import { validationRuns } from '../../tuning/drive/order.ts';
 import type { DriveKind, ProfileId } from '../../tuning/drive/targetMap.ts';
 import type { TestRun } from './analysisTypes.ts';
 import { column, fmtValue } from './analysisHelpers.ts';
+import { plural } from '../../lib/text.ts';
 
 // ------------------------------------------------------------------------------------------------ checklist
 
@@ -58,7 +59,7 @@ export function confirmChecklist(f: ConfirmFacts): ConfirmItem[] {
             id: 'live',
             label: 'Updated on the robot',
             state: f.liveDone ? 'partial' : 'todo',
-            text: `${f.liveDone} of ${f.liveTotal} values are on the robot. Use Update on robot in Apply.`,
+            text: `${f.liveDone} of ${plural(f.liveTotal, 'value')} ${f.liveTotal === 1 ? 'is' : 'are'} on the robot. Use Update on robot in Apply.`,
           };
   const written: ConfirmItem =
     f.writeTotal === 0
@@ -69,7 +70,7 @@ export function confirmChecklist(f: ConfirmFacts): ConfirmItem[] {
             id: 'written',
             label: 'Written to your code',
             state: f.writeDone ? 'partial' : 'todo',
-            text: `${f.writeDone} of ${f.writeTotal} values are written. Until they are, the robot goes back to the old values when it restarts.`,
+            text: `${f.writeDone} of ${plural(f.writeTotal, 'value')} ${f.writeTotal === 1 ? 'is' : 'are'} written. Until ${f.writeTotal === 1 ? 'it is' : 'they are'}, the robot goes back to the old values when it restarts.`,
           };
   const deployed: ConfirmItem = f.simulator
     ? { id: 'deployed', label: 'Deployed', state: 'notNeeded', text: 'Deploy: simulator, not needed. The simulator builds your code itself when it starts.' }
@@ -86,7 +87,7 @@ export function confirmChecklist(f: ConfirmFacts): ConfirmItem[] {
 /** Who drives a validation run: the Kinetic follower, or the team's own (testStart params.follower). */
 export type ValidationFollower = 'kinetic' | 'pedro3' | 'pedro2' | 'rr1';
 
-/** The shapes each team follower takes (DriveFollowTests.TeamValidate through FollowerBridge.runsFor). */
+/** The shapes each team follower takes (DriveTeamFollowTests.TeamValidate through FollowerBridge.runsFor). */
 export const TEAM_FOLLOWER_PATHS: Record<Exclude<ValidationFollower, 'kinetic'>, ValidationRun[]> = {
   pedro3: ['Line', 'Curve', 'Interpolation', 'Hold'],
   pedro2: ['Line', 'Hold', 'Circle', 'Triangle'],

@@ -1,0 +1,180 @@
+/* First run, and the empty states over the canvas. */
+
+/* The page header on top, as on every page; the card under it, centered across the page. */
+.ab-firstrun {
+  height: 100%;
+  overflow: auto;
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding: var(--page-pad);
+}
+.ab-firstrun > .page-header {
+  justify-self: stretch;
+}
+.ab-firstrun-card {
+  width: min(640px, 100%);
+  margin-top: var(--space-3);
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-1);
+  text-align: center;
+  animation: ab-rise var(--dur-slow) var(--ease);
+}
+.ab-firstrun-icon {
+  width: 52px;
+  height: 52px;
+  margin: 0 auto var(--space-3);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ab-firstrun-title {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-head);
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--text);
+}
+.ab-firstrun-hint {
+  max-width: 60ch;
+  margin: 0 auto var(--space-5);
+  color: var(--muted);
+  font-size: 13.5px;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+.ab-firstrun-options {
+  display: grid;
+  gap: var(--space-3);
+  text-align: left;
+}
+.ab-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease), background-color var(--dur) var(--ease), transform var(--dur-fast) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+.ab-option:where(:hover:not(:disabled)) {
+  border-color: var(--accent);
+  background: var(--panel-hover);
+  box-shadow: var(--shadow-1);
+  transform: translateY(-1px);
+}
+.ab-option:where(:active:not(:disabled)) {
+  transform: scale(0.99);
+}
+.ab-option:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.ab-option:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.ab-option-icon {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ab-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ab-option-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+.ab-option-hint {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+/* A folder path wraps after a separator (its <wbr>), never inside a name. */
+.ab-option-path {
+  font-size: 12px;
+}
+/* The browser build only: why the project folder options are missing. */
+.ab-firstrun-note {
+  max-width: 60ch;
+  margin: var(--space-3) auto 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.ab-firstrun-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.ab-empty-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  pointer-events: none;
+}
+.ab-empty-card {
+  pointer-events: auto;
+  width: min(380px, 100%);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow-2);
+  text-align: center;
+  animation: ab-rise var(--dur-slow) var(--ease);
+}
+.ab-empty-soft .ab-empty-card {
+  box-shadow: var(--shadow-1);
+}
+.ab-empty-title {
+  margin: 0 0 var(--space-1);
+  font-family: var(--font-head);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+}
+.ab-empty-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  text-wrap: balance;
+}
+.ab-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.ab-empty-actions .btn {
+  gap: 5px;
+}

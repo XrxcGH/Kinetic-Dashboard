@@ -696,7 +696,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
                 : 'The Control Hub has not written anything yet.'
               : q && visible.length
                 ? `No line contains “${q}”.`
-                : `${lines.length.toLocaleString()} lines are hidden by the level, run, or time filter.`}
+                : `${lines.length === 1 ? 'The only line is' : `${lines.length.toLocaleString()} lines are`} hidden by the level, run, or time filter.`}
           </EmptyState>
         )}
         {drawn.map((l) => (
@@ -718,7 +718,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
       {fetchedAt != null && (
         <div className="logs-status">
           <span className="logs-count" role="status" title={new Date(fetchedAt).toLocaleString()}>
-            {`${lines.length.toLocaleString()} lines (${holds}) · ${heldFile ? 'opened' : 'loaded'} at ${new Date(fetchedAt).toLocaleTimeString()}`}
+            {`${lines.length.toLocaleString()} ${lines.length === 1 ? 'line' : 'lines'} (${holds}) · ${heldFile ? 'opened' : 'loaded'} at ${new Date(fetchedAt).toLocaleTimeString()}`}
             {shownList.length !== lines.length ? ` · ${shownList.length.toLocaleString()} shown` : ''}
           </span>
           {shownList.length > MAX_DRAWN && (

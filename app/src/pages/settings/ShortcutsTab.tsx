@@ -17,6 +17,7 @@ interface ShortcutRow {
  * (TabBar, TopicTree, WidgetFrame, and the Auto Builder).
  */
 const EVERYWHERE: ShortcutRow[] = [
+  { keys: 'Esc', what: 'Stop the running OpMode, and close an open menu or clear the selection' },
   ...(IS_MAC
     ? [{ keys: 'F10', what: "Move to the menus in Kinetic's title bar, and back" }]
     : [
@@ -27,7 +28,6 @@ const EVERYWHERE: ShortcutRow[] = [
         { keys: 'Alt+R', what: 'Open the Robot menu' },
         { keys: 'Alt+H', what: 'Open the Help menu' },
       ]),
-  { keys: 'Esc', what: 'Stop a running OpMode, and close a menu' },
   { keys: 'Ctrl+,', what: 'Open Settings' },
   { keys: 'F1', what: 'Open Help' },
   { keys: IS_MAC ? '⌃⌘F' : 'F11', what: 'Turn full screen on or off (desktop app)' },
@@ -35,6 +35,9 @@ const EVERYWHERE: ShortcutRow[] = [
   { keys: 'Ctrl+-', what: 'Make the UI smaller' },
   { keys: 'Ctrl+0', what: 'Set the UI scale back to 100%' },
 ];
+
+/** The Dashboard's own keys: Esc is in the first row of Everywhere. */
+const DASHBOARD = SHORTCUTS.filter((s) => !s.keys.startsWith('Esc'));
 
 /** Keys that work on one page each (named in their text). */
 const OTHER_PAGES: ShortcutRow[] = [
@@ -88,7 +91,7 @@ export function ShortcutsTab() {
               </tr>
             </thead>
             <Group title="Everywhere" rows={EVERYWHERE} />
-            <Group title="Dashboard" rows={SHORTCUTS} />
+            <Group title="Dashboard" rows={DASHBOARD} />
             <Group title="Other pages" rows={OTHER_PAGES} />
           </table>
         </div>

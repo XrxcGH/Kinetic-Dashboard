@@ -1,0 +1,180 @@
+/* The page: its grid at each width, and the card heads. */
+
+.ds-page {
+  container-type: inline-size;
+  container-name: ds;
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.ds-ic {
+  flex: none;
+  display: block;
+}
+.ds-esc-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: 6px 14px 6px 8px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--border);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ layout */
+.ds-grid {
+  flex: 1;
+  display: grid;
+  gap: var(--space-4, 16px);
+  grid-template-columns: clamp(270px, 36%, 400px) minmax(0, 1fr);
+  grid-template-rows: minmax(min-content, 1fr) auto;
+  grid-template-areas:
+    'ch run'
+    'pad pad';
+  align-items: stretch;
+}
+.ds-choose {
+  grid-area: ch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+.ds-col-run {
+  grid-area: run;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+.ds-run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+.ds-tel {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+  min-height: 280px;
+}
+.ds-pad {
+  grid-area: pad;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+}
+@container ds (min-width: 1500px) {
+  .ds-grid {
+    grid-template-columns: clamp(300px, 26%, 400px) minmax(0, 1fr) clamp(440px, 34%, 560px);
+    grid-template-rows: minmax(min-content, 1fr);
+    grid-template-areas: 'ch run pad';
+  }
+  /* The body takes the extra height of the stretched card, so the footer note sits at the bottom. */
+  .ds-pad-body {
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ds-pad-visual,
+  .ds-pad-side {
+    flex: none;
+    max-width: none;
+    width: 100%;
+  }
+}
+@container ds (max-width: 660px) {
+  .ds-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: none;
+  }
+  .ds-col-run {
+    display: contents;
+  }
+  .ds-run,
+  .ds-choose,
+  .ds-tel,
+  .ds-pad {
+    grid-area: auto;
+  }
+  .ds-run {
+    order: 1;
+  }
+  .ds-choose {
+    order: 2;
+  }
+  .ds-tel {
+    order: 3;
+    min-height: 340px;
+  }
+  .ds-pad {
+    order: 4;
+  }
+  .ds-list {
+    flex: none;
+    max-height: 360px;
+  }
+}
+
+/* ------------------------------------------------------------------ card heads (shared by the three cards) */
+.ds-card-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+  min-height: 28px;
+}
+.ds-card-title {
+  font-family: var(--font-head);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  margin: 0;
+  white-space: nowrap;
+}
+.ds-card-meta {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.ds-card-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-sm, 8px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ds-step-num {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-head);
+  font-weight: 800;
+  font-size: 13px;
+  background: var(--card-head-bg, var(--accent));
+  color: var(--card-head-text, var(--accent-text));
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out);
+}
+.ds-step-num.done {
+  background: var(--go-soft);
+  color: var(--go);
+  box-shadow: inset 0 0 0 1.5px var(--go);
+}

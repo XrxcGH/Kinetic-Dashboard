@@ -14,7 +14,7 @@ import { notify } from '../../components/toast';
 import { askConfirm, Modal } from '../../components/Modal';
 import { revertField } from '../../components/tunables/revertAll';
 import {
-  batterySpread, compareShotFits, fillOutputs, FIT_NOTE, fitAt, hasSetup, inRange, isSorted, markStale, outputCount, recordRow, rowBattery, rowEvidence, rowsToJava, rowsToValue,
+  batterySpread, compareShotFits, fillOutputs, FIT_NOTE, fitAt, goalDistance, hasSetup, inRange, isSorted, markStale, outputCount, recordRow, rowBattery, rowEvidence, rowsToJava, rowsToValue,
   SETUP_FIELDS, SHOT_TABLE_DEFAULTS, sortRows, staleText, useShotDrafts, useShotTable, velocityAt,
   type RowEvidence, type ShotFit, type ShotRow, type ShotSetup, type ShotTableConfig, type ShotTableRow, type SetupField,
 } from '../../tuning/shotTable';
@@ -26,7 +26,7 @@ import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../componen
 import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { readJSON, readLS, writeJSON } from '../../lib/storage';
-import { listText } from '../../lib/text';
+import { listText, plural } from '../../lib/text';
 import { useActiveSeason } from '../../lib/season';
 import { Icon, InlineState } from '../../components/panelKit';
 import { useShooterTopic } from '../../tuning/shooterTopics';
@@ -171,7 +171,7 @@ export function shotBins(
       let why: string;
       if (!n && older) {
         status = 'stale';
-        why = `All ${older} shots here are from before the setup changed. Shoot this distance again.`;
+        why = `${older === 1 ? 'The one shot here is' : `All ${older} shots here are`} from before the setup changed. Shoot this distance again.`;
       } else if (n < PROMOTE_MIN_SHOTS) {
         status = 'few';
         why = `Needs ${PROMOTE_MIN_SHOTS} shots since the setup changed; it has ${n}.`;
@@ -462,7 +462,7 @@ export function ShotTableEditor({
   const fit = fitMode === 'linear' ? fits.linear : fitMode === 'quadratic' ? fits.quadratic : null;
   // narrow subscription: re-render only when the nearest row changes (not at 50 Hz)
   const nearIdx = useRobot((state) => {
-    const range = num(state.values[config.rangeTopic]);
+    const range = goalDistance(state.values[config.rangeTopic]);
     if (range == null || !rows.length) return -1;
     let best = -1;
     let bd = Infinity;
@@ -740,7 +740,7 @@ function EvidenceCell({ evidence, row, stale }: { evidence?: RowEvidence; row?: 
             <span aria-hidden>
               {evidence!.hits}/{n}
             </span>
-            <span className="sp-sr-only">{`${evidence!.hits} of ${n} shots scored`}</span>
+            <span className="sp-sr-only">{`${evidence!.hits} of ${plural(n, 'shot')} scored`}</span>
           </span>
         ) : (
           <span>
@@ -1002,7 +1002,7 @@ function ShotLive({ config, rows, narrow, units }: { config: ShotTableConfig; ro
   const { digits } = speedScale(units);
   // One throttled subscription (the widget's update period) for the three fast topics.
   const [rangeRaw, targetRaw, actualRaw] = useTopicValues([config.rangeTopic, config.targetTopic, config.actualTopic]);
-  const range = num(rangeRaw);
+  const range = goalDistance(rangeRaw);
   const target = num(targetRaw);
   const actual = num(actualRaw);
   const tableV = range != null ? velocityAt(rows, range) : NaN;
@@ -1087,7 +1087,7 @@ export function ShotChart({
     const rs = rowsRef.current;
     const vals = useRobot.getState().values;
     const t = topicsRef.current;
-    const range = num(vals[t.rangeTopic]);
+    const range = goalDistance(vals[t.rangeTopic]);
     const target = num(vals[t.targetTopic]);
     const actual = num(vals[t.actualTopic]);
     const ds = rs.map((r) => r.d);
@@ -1289,7 +1289,7 @@ export function ShotChart({
             ref={canvasRef}
             className="sp-canvas"
             role="img"
-            aria-label={`Shot table chart: ${rows.length} rows from ${rows[0]?.d ?? '-'} to ${rows[rows.length - 1]?.d ?? '-'} in, with the live range and speeds${
+            aria-label={`Shot table chart: ${plural(rows.length, 'row')} from ${rows[0]?.d ?? '-'} to ${rows[rows.length - 1]?.d ?? '-'} in, with the live range and speeds${
               fit?.ok ? ` and a ${fit.degree === 1 ? 'line' : 'curve'} fit (a guide only)` : ''
             }.`}
           />

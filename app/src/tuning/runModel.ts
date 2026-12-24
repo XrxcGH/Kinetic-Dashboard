@@ -47,20 +47,35 @@ export const UNGUARDED_LINE = 'No frozen-position check on this run.';
 export const REFUSE_SPEC_CHANGED = 'The test changed during the countdown. Start it again.';
 export const WAKE_FALLBACK = 'Keep the laptop awake while you test.';
 
+/** Always true, whatever Kinetic does: the end of the stop sentence. */
+export const HUB_STOP = 'STOP on the Driver Hub always works.';
+
+/**
+ * The one sentence that says how to stop, for every page.  `any`: any key or click stops it too (a latched run or a
+ * countdown); `hand`: other keys and clicks stay free (a test done by hand, a run whose values you edit).  It names
+ * gamepad X only when X really stops the run (`pad`), and "X or B" when the robot reads B as a stop too (`b`: the
+ * robot's solo rules).
+ */
+export function howToStop(ways: 'any' | 'hand', pad = false, b = false): string {
+  const x = b ? 'gamepad X or B' : 'gamepad X';
+  if (ways === 'hand') return pad ? `To stop: Esc, STOP, or ${x}.` : 'To stop: Esc or STOP.';
+  return pad ? `To stop: any key, a click, STOP, or ${x}.` : 'To stop: any key, a click, or STOP.';
+}
+
 /** The run view's stop legend for each kind of run, when gamepad X stops it (a page holds the gamepad remote). */
 export const LEGENDS = {
-  powered: 'Any key, a click, STOP, or gamepad X stops the robot. STOP on the Driver Hub always works.',
-  hand: 'Esc, STOP, or gamepad X stops it.',
-  band: 'Esc, STOP, or gamepad X stops the robot. STOP on the Driver Hub always works.',
-  opmode: 'Any key, a click, or STOP stops the OpMode. STOP on the Driver Hub always works.',
+  powered: `${howToStop('any', true)} ${HUB_STOP}`,
+  hand: howToStop('hand', true),
+  band: `${howToStop('hand', true)} ${HUB_STOP}`,
+  opmode: `${howToStop('any')} ${HUB_STOP}`,
 } as const;
 export type LegendKind = keyof typeof LEGENDS;
 
 /** The same legends when gamepad X does nothing (no page holds the remote, it is off in Run options, or an older library). */
 export const LEGENDS_NO_PAD: Record<LegendKind, string> = {
-  powered: 'Any key, a click, or STOP stops the robot. STOP on the Driver Hub always works.',
-  hand: 'Esc or STOP stops it.',
-  band: 'Esc or STOP stops the robot. STOP on the Driver Hub always works.',
+  powered: LEGENDS.opmode,
+  hand: howToStop('hand'),
+  band: `${howToStop('hand')} ${HUB_STOP}`,
   opmode: LEGENDS.opmode,
 };
 
@@ -70,14 +85,14 @@ export const LEGENDS_NO_PAD: Record<LegendKind, string> = {
  */
 export function legendText(kind: LegendKind, pad: boolean, b = false): string {
   if (!pad) return LEGENDS_NO_PAD[kind];
-  return b ? LEGENDS[kind].replace('gamepad X stops', 'gamepad X or B stops') : LEGENDS[kind];
+  return b ? LEGENDS[kind].replace('gamepad X.', 'gamepad X or B.') : LEGENDS[kind];
 }
 
 /** The hint under a test card's Start; it names gamepad X only when X really stops the run (`pad`), and B with `b`. */
 export function hintFor(kind: StartKind, holdPath: boolean, pad = false, b = false): string {
-  if (holdPath) return 'Hold the button (or Enter) to run; letting go stops the test. STOP or Esc also stops it.';
-  if (kind === 'hand') return 'STOP or Esc stops the test.';
-  const stops = pad ? `Any key, a click, STOP, or gamepad ${b ? 'X or B' : 'X'} stops it.` : 'Any key, a click, or STOP stops it.';
+  if (holdPath) return `Hold the button (or Enter) to run; letting go stops the test. ${howToStop('hand')}`;
+  if (kind === 'hand') return howToStop('hand', pad, b);
+  const stops = howToStop('any', pad, b);
   if (kind === 'read') return stops;
   return `Starts after a short countdown. ${stops}`;
 }

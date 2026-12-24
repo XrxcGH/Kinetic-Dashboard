@@ -24,7 +24,8 @@
   color: var(--titlebar-text);
   font-family: var(--font-ui);
   font-size: 13px;
-  line-height: 1;
+  /* room for the tails of g, p, and y: the page name clips at its own box */
+  line-height: 20px;
   user-select: none;
   cursor: default;
   -webkit-app-region: drag;
@@ -152,6 +153,9 @@
   font-weight: 700;
   font-size: 13px;
   letter-spacing: 0;
+  /* the heading font stands 1 px higher in its line than the names beside it */
+  position: relative;
+  top: 1px;
 }
 .tb-seg {
   display: inline-flex;

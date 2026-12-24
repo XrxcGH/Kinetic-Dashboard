@@ -1,0 +1,101 @@
+/* The telemetry card. */
+
+.ds-tel-head {
+  flex-wrap: wrap;
+}
+/* The OpMode chip: as wide as its name, up to the header's whole row (the header wraps); past that the name ends in an
+   ellipsis on the inner .truncate, since text-overflow does not apply to the chip's own flex box. */
+.ds-tel-head .chip.ds-tel-op {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.ds-font {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+}
+.ds-font-n {
+  min-width: 24px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+.ds-tel-body {
+  flex: 1 1 0;
+  min-height: 170px;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 10px);
+  padding: 14px 18px;
+}
+.ds-tel-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 0.7em;
+  padding: 0.1em 0;
+  min-width: 0;
+}
+/* The caption is never cut: the value moves to the next line first, then the caption wraps. */
+.ds-tel-k {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+.ds-tel-k::after {
+  content: ':';
+  color: var(--muted);
+}
+.ds-tel-v {
+  flex: 1 1 10ch;
+  min-width: 0;
+  color: var(--text);
+  font-weight: 600;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ds-tel-line {
+  padding: 0.1em 0;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ds-tel-body.is-old :is(.ds-tel-k, .ds-tel-v, .ds-tel-line) {
+  color: var(--muted);
+}
+.ds-tel-log {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+  font-size: max(11px, 0.78em);
+  color: var(--text-2);
+}
+.ds-tel-log-title {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: var(--track-label, 0.12em);
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.ds-tel-logline {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ds-tel-logline.warn {
+  color: var(--warn);
+}
+.ds-tel-logline.error {
+  color: var(--stop);
+}

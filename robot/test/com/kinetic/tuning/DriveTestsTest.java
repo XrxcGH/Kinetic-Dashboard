@@ -39,14 +39,14 @@ public class DriveTestsTest {
         return Json.obj(kv);
     }
 
-    static DriveTests.Proc start(DriveTests dt, String kind, Map<String, Object> p) throws Exception {
-        DriveTests.Proc proc = (DriveTests.Proc) dt.create(kind);
+    static DriveProc start(DriveTests dt, String kind, Map<String, Object> p) throws Exception {
+        DriveProc proc = (DriveProc) dt.create(kind);
         proc.start(p, dt.io().nanoTime());
         return proc;
     }
 
     /** Steps until the procedure ends (or maxS of simulated time); returns the final state. */
-    static int run(DriveTests.Proc p, FakeDriveIO io, double maxS) {
+    static int run(DriveProc p, FakeDriveIO io, double maxS) {
         int steps = (int) Math.ceil(maxS / DT);
         for (int i = 0; i < steps; i++) {
             int r = p.step(io.nanoTime());
@@ -56,14 +56,14 @@ public class DriveTestsTest {
         return TestProcedure.RUNNING;
     }
 
-    static void steps(DriveTests.Proc p, FakeDriveIO io, int count) {
+    static void steps(DriveProc p, FakeDriveIO io, int count) {
         for (int i = 0; i < count; i++) {
             assertEquals(String.valueOf(p.result()), TestProcedure.RUNNING, p.step(io.nanoTime()));
             io.step(DT);
         }
     }
 
-    static String error(DriveTests.Proc p) {
+    static String error(DriveProc p) {
         return String.valueOf(p.result().get("error"));
     }
 
@@ -131,7 +131,7 @@ public class DriveTestsTest {
                 assertTrue(e.getMessage(), e.getMessage().contains("not built into this version"));
             }
         }
-        DriveTests.Proc p = start(dt, "IMU", params());
+        DriveProc p = start(dt, "IMU", params());
         assertTrue(dt.busy());
         try {
             dt.create("VMAX");
@@ -158,7 +158,7 @@ public class DriveTestsTest {
             DriveTests dt = new DriveTests(io, new Pad());
             Map<String, Object> p = "VALIDATE".equals(kind) ? params("run", "Line")
                     : "FF_CHECK".equals(kind) ? params("feedforward", Json.obj("kV", 0.015)) : params();
-            DriveTests.Proc proc = start(dt, kind, p);
+            DriveProc proc = start(dt, kind, p);
             String[] cols = proc.columns();
             assertEquals(kind, "t", cols[0]);
             assertTrue(kind + " " + cols.length, cols.length <= 32);
@@ -171,7 +171,7 @@ public class DriveTestsTest {
         }
         // a six-motor tank: the lower groups drop out, the row stays at 32 or less
         FakeDriveIO io = new FakeDriveIO(6);
-        DriveTests.Proc proc = start(new DriveTests(io), "RAMP_ANGULAR", params());
+        DriveProc proc = start(new DriveTests(io), "RAMP_ANGULAR", params());
         assertTrue(proc.columns().length <= 32);
         assertTrue(Arrays.asList(proc.columns()).contains("p5"));
         proc.stopOutputs();
@@ -182,7 +182,7 @@ public class DriveTestsTest {
     @Test
     public void imuSpinsCounterClockwiseAndFindsPlusZ() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "IMU", params());
+        DriveProc p = start(new DriveTests(io), "IMU", params());
         steps(p, io, 5);
         assertSigns(new double[]{-1, 1, -1, 1}, io.power);
         assertEquals(0.3, io.maxAbsPower(), 1e-9);
@@ -209,10 +209,10 @@ public class DriveTestsTest {
     @Test
     public void directionsRunsOneMotorAtATimeThenThePatterns() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "DIRECTIONS", params());
+        DriveProc p = start(new DriveTests(io), "DIRECTIONS", params());
         int seen = 0;
         for (int i = 0; i < 5000 && p.step(io.nanoTime()) == TestProcedure.RUNNING; i++) {
-            DriveTests.Proc d = p;
+            DriveProc d = p;
             if (d.phase == 0) {
                 int nonZero = 0;
                 for (double v : io.power) if (v != 0) nonZero++;
@@ -237,7 +237,7 @@ public class DriveTestsTest {
     @Test
     public void directionsOnBlocksSkipsThePatterns() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "DIRECTIONS", params("blocks", true));
+        DriveProc p = start(new DriveTests(io), "DIRECTIONS", params("blocks", true));
         assertEquals(TestProcedure.DONE, run(p, io, 10));
         assertEquals(Boolean.FALSE, p.result().get("chassisPatterns"));
         assertTrue(map(p.result().get("patterns")).isEmpty());
@@ -246,7 +246,7 @@ public class DriveTestsTest {
     @Test
     public void pushCoastsAndEndsWhenTheRobotIsStill() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "PUSH_FORWARD", params("zeroPower", "BRAKE"));
+        DriveProc p = start(new DriveTests(io), "PUSH_FORWARD", params("zeroPower", "BRAKE"));
         assertFalse(io.brake);
         io.hand = new double[]{12, 0, 0};
         steps(p, io, 200);
@@ -263,7 +263,7 @@ public class DriveTestsTest {
     @Test
     public void pushWithNoMovementHitsTheTimeCap() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "PUSH_LATERAL", params());
+        DriveProc p = start(new DriveTests(io), "PUSH_LATERAL", params());
         assertEquals(TestProcedure.FAULT, run(p, io, 61));
         assertTrue(error(p), error(p).contains("No movement"));
         assertEnded(io);
@@ -272,7 +272,7 @@ public class DriveTestsTest {
     @Test
     public void spinOffsetsSpinsHalfATurnWithOffsetsZeroed() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "SPIN_OFFSETS", params());
+        DriveProc p = start(new DriveTests(io), "SPIN_OFFSETS", params());
         assertEquals(TestProcedure.DONE, run(p, io, 10));
         assertEnded(io);
         assertArrayEquals(new boolean[]{true, false}, io.configureCalls.get(0));
@@ -284,7 +284,7 @@ public class DriveTestsTest {
     @Test
     public void otosAngularPoweredCountsTurns() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "OTOS", params("mode", "angular", "hand", false, "turns", 2.0));
+        DriveProc p = start(new DriveTests(io), "OTOS", params("mode", "angular", "hand", false, "turns", 2.0));
         assertEquals(TestProcedure.DONE, run(p, io, 30));
         assertTrue(num(p.result().get("accumulatedRad")) >= 4 * Math.PI);
         // the hub IMU's integrated turn is the powered run's reference
@@ -301,7 +301,7 @@ public class DriveTestsTest {
     @Test
     public void otosAngularByHandEndsOnlyOnStopOrTheTimeCap() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "OTOS", params("mode", "angular", "turns", 1.0));
+        DriveProc p = start(new DriveTests(io), "OTOS", params("mode", "angular", "turns", 1.0));
         assertFalse(p.powered());
         io.hand = new double[]{0, 0, 2 * Math.PI}; // three turns by hand: past turns + 1, which stops a powered run
         steps(p, io, 300);
@@ -324,7 +324,7 @@ public class DriveTestsTest {
     @Test
     public void odometryCheckMovesForwardLeftAndTurns() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "ODOMETRY_CHECK", params());
+        DriveProc p = start(new DriveTests(io), "ODOMETRY_CHECK", params());
         assertEquals(TestProcedure.DONE, run(p, io, 20));
         assertEnded(io);
         Map<String, Object> r = p.result();
@@ -344,7 +344,7 @@ public class DriveTestsTest {
         }
         FakeDriveIO io = new FakeDriveIO(4);
         Pad pad = new Pad();
-        DriveTests.Proc p = start(new DriveTests(io, pad), "LOCALIZATION", params());
+        DriveProc p = start(new DriveTests(io, pad), "LOCALIZATION", params());
         pad.ly = -1; // stick up = forward
         steps(p, io, 3);
         assertArrayEquals(new double[]{0.5, 0.5, 0.5, 0.5}, io.power, E);
@@ -363,7 +363,7 @@ public class DriveTestsTest {
     @Test
     public void rampPatternsAndTheDistanceStop() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "RAMP_FORWARD", params("distanceIn", 24.0));
+        DriveProc p = start(new DriveTests(io), "RAMP_FORWARD", params("distanceIn", 24.0));
         assertTrue(io.brake);
         steps(p, io, 50);
         assertSigns(new double[]{1, 1, 1, 1}, io.power);
@@ -393,7 +393,7 @@ public class DriveTestsTest {
     public void rampCompletesAtItsMaximum() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         io.wheelSpeedIn = 5; // a slow robot never reaches the end of the lane
-        DriveTests.Proc p = start(new DriveTests(io), "RAMP_FORWARD", params("rampRate", 0.5, "rampMax", 0.6));
+        DriveProc p = start(new DriveTests(io), "RAMP_FORWARD", params("rampRate", 0.5, "rampMax", 0.6));
         assertEquals(TestProcedure.DONE, run(p, io, 5));
         assertEquals("rampDone", p.result().get("endReason"));
         assertEquals(0.6, num(p.result().get("peakPower")), 1e-9);
@@ -403,7 +403,7 @@ public class DriveTestsTest {
     public void rampTheWrongWayStops() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         io.inverted = true;
-        DriveTests.Proc p = start(new DriveTests(io), "RAMP_FORWARD", params("rampRate", 0.5));
+        DriveProc p = start(new DriveTests(io), "RAMP_FORWARD", params("rampRate", 0.5));
         assertEquals(TestProcedure.FAULT, run(p, io, 10));
         assertTrue(error(p), error(p).contains("moved backward"));
         assertEnded(io);
@@ -412,7 +412,7 @@ public class DriveTestsTest {
     @Test
     public void tankRampsAndRefusesStrafing() throws Exception {
         FakeDriveIO io = new FakeDriveIO(2);
-        DriveTests.Proc p = start(new DriveTests(io), "RAMP_ANGULAR", params("rampRate", 0.5));
+        DriveProc p = start(new DriveTests(io), "RAMP_ANGULAR", params("rampRate", 0.5));
         steps(p, io, 10);
         assertSigns(new double[]{-1, 1}, io.power);
         p.stopOutputs();
@@ -439,7 +439,7 @@ public class DriveTestsTest {
     @Test
     public void vmaxZeroPowerModesAndTheLastTenMean() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "VMAX", params());
+        DriveProc p = start(new DriveTests(io), "VMAX", params());
         assertEquals(TestProcedure.DONE, run(p, io, 20));
         assertEnded(io);
         // the start's default (FLOAT), then forward BRAKE (manualBrakeMode) kept for its stop, strafe FLOAT, its stop BRAKE
@@ -454,7 +454,7 @@ public class DriveTestsTest {
     public void vmaxUsesThePoseWhenTheVelocityIsNaNAndRefusesANaNPose() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         io.nanVelocity = true; // the pose's finite difference stands in
-        DriveTests.Proc p = start(new DriveTests(io), "VMAX", params());
+        DriveProc p = start(new DriveTests(io), "VMAX", params());
         assertEquals(TestProcedure.DONE, run(p, io, 20));
         assertEquals(66.9, num(map(p.result().get("forward")).get("maxVelocity")), 2);
 
@@ -472,7 +472,7 @@ public class DriveTestsTest {
     public void decelTriggerNeverReachedIsATimeout() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         io.wheelSpeedIn = 10; // a robot slower than the 30 in/s trigger
-        DriveTests.Proc p = start(new DriveTests(io), "DECEL", params());
+        DriveProc p = start(new DriveTests(io), "DECEL", params());
         assertEquals(TestProcedure.FAULT, run(p, io, 10));
         assertTrue(error(p), error(p).contains("Never reached 30 in/s within 3 s"));
         assertTrue(num(p.result().get("durationS")) < 3.2);
@@ -482,7 +482,7 @@ public class DriveTestsTest {
     @Test
     public void decelRunsThreeTrialsOutAndBack() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "DECEL", params());
+        DriveProc p = start(new DriveTests(io), "DECEL", params());
         assertEquals(TestProcedure.DONE, run(p, io, 30));
         List<Object> trials = list(p.result().get("trials"));
         assertEquals(3, trials.size());
@@ -497,7 +497,7 @@ public class DriveTestsTest {
     @Test
     public void headingBrakeAlternatesAndStepsThePowerDown() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "HEADING_BRAKE", params("trials", 4.0, "brakeTimeoutS", 1.0));
+        DriveProc p = start(new DriveTests(io), "HEADING_BRAKE", params("trials", 4.0, "brakeTimeoutS", 1.0));
         assertEquals(TestProcedure.DONE, run(p, io, 30));
         List<Object> trials = list(p.result().get("trials"));
         assertEquals(4, trials.size());
@@ -518,7 +518,7 @@ public class DriveTestsTest {
     @Test
     public void headingIdAndTranslationalIdFinish() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "HEADING_ID", params());
+        DriveProc p = start(new DriveTests(io), "HEADING_ID", params());
         steps(p, io, 5);
         assertSigns(new double[]{-1, 1, -1, 1}, io.power);
         assertEquals(0.4, io.maxAbsPower(), E);
@@ -537,7 +537,7 @@ public class DriveTestsTest {
     @Test
     public void brakeRunsOutAndBackAndMeasuresBraking() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "BRAKE", params("powers", Arrays.asList(0.7, 0.5)));
+        DriveProc p = start(new DriveTests(io), "BRAKE", params("powers", Arrays.asList(0.7, 0.5)));
         assertEquals(TestProcedure.DONE, run(p, io, 30));
         List<Object> trials = list(p.result().get("trials"));
         assertEquals(2, trials.size());
@@ -557,7 +557,7 @@ public class DriveTestsTest {
     @Test
     public void geofenceOverrunAndDrift() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "RAMP_FORWARD", params("distanceIn", 48.0));
+        DriveProc p = start(new DriveTests(io), "RAMP_FORWARD", params("distanceIn", 48.0));
         steps(p, io, 10);
         io.teleport(80, 0); // past 48 + 24 in, beyond the distance stop's reach in one loop
         assertEquals(TestProcedure.FAULT, p.step(io.nanoTime()));
@@ -576,7 +576,7 @@ public class DriveTestsTest {
     @Test
     public void timeCapIsAFault() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "IMU", params("limits", limits("timeoutS", 1.0)));
+        DriveProc p = start(new DriveTests(io), "IMU", params("limits", limits("timeoutS", 1.0)));
         assertEquals(TestProcedure.FAULT, run(p, io, 3));
         assertTrue(error(p), error(p).contains("time cap (1 s)"));
         assertEnded(io);
@@ -585,7 +585,7 @@ public class DriveTestsTest {
     @Test
     public void aPoseThatTurnsNaNStopsTheTest() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "SPIN_OFFSETS", params());
+        DriveProc p = start(new DriveTests(io), "SPIN_OFFSETS", params());
         steps(p, io, 5);
         io.nanPose = true;
         assertEquals(TestProcedure.FAULT, p.step(io.nanoTime()));
@@ -606,7 +606,7 @@ public class DriveTestsTest {
     public void aNonFinitePowerIsNeverSent() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         io.battery = Double.NaN;
-        DriveTests.Proc p = start(new DriveTests(io), "FF_CHECK", params("feedforward",
+        DriveProc p = start(new DriveTests(io), "FF_CHECK", params("feedforward",
                 Json.obj("kV", 0.1, "units", "volts")));
         assertEquals(TestProcedure.FAULT, run(p, io, 2));
         assertTrue(error(p), error(p).contains("battery"));
@@ -616,7 +616,7 @@ public class DriveTestsTest {
     @Test
     public void stopOutputsZeroesAndRestoresOnce() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "VMAX", params());
+        DriveProc p = start(new DriveTests(io), "VMAX", params());
         steps(p, io, 10);
         assertTrue(io.maxAbsPower() > 0.5);
         p.stopOutputs();
@@ -631,7 +631,7 @@ public class DriveTestsTest {
     @Test
     public void powerCapScalesEveryOutput() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "VMAX", params("limits", limits("powerCap", 0.3)));
+        DriveProc p = start(new DriveTests(io), "VMAX", params("limits", limits("powerCap", 0.3)));
         steps(p, io, 3);
         assertEquals(0.3, io.maxAbsPower(), E);
         p.stopOutputs();
@@ -682,7 +682,7 @@ public class DriveTestsTest {
         FakeDriveIO io = new FakeDriveIO(4);
         Hubs hubs = new Hubs();
         PowerGuard guard = new PowerGuard(new PowerGuard.Settings());
-        DriveTests.Proc p = start(new DriveTests(io), "VMAX", params());
+        DriveProc p = start(new DriveTests(io), "VMAX", params());
         guard.start(io.nanoTime());
         assertEquals(null, guard.preRun(hubs));
         PowerGuard.Trip trip = null;
@@ -709,7 +709,7 @@ public class DriveTestsTest {
     @Test
     public void ffCheckTracksTheProfileWithTheRightKv() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "FF_CHECK", params("passes", 2.0,
+        DriveProc p = start(new DriveTests(io), "FF_CHECK", params("passes", 2.0,
                 "feedforward", Json.obj("kV", 1 / 66.9, "kA", 0.0, "kStatic", 0.0)));
         assertEquals(TestProcedure.DONE, run(p, io, 20));
         List<Object> passes = list(p.result().get("passes"));
@@ -730,7 +730,7 @@ public class DriveTestsTest {
     public void ffCheckVoltsPerTickMath() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         io.battery = 12.0;
-        DriveFollowTests.FfCheck p = (DriveFollowTests.FfCheck) start(new DriveTests(io), "FF_CHECK", params(
+        DriveFfCheck p = (DriveFfCheck) start(new DriveTests(io), "FF_CHECK", params(
                 "feedforward", Json.obj("kV", 0.002, "kA", 0.0004, "kStatic", 1.2, "units", "volts", "inPerTick", 0.01)));
         p.step(io.nanoTime());
         // V = 1.2 + 0.002 * (30 / 0.01) + 0.0004 * (10 / 0.01) = 1.2 + 6 + 0.4 = 7.6; power = 7.6 / 12
@@ -743,11 +743,11 @@ public class DriveTestsTest {
     public void ffCheckRepositionPausesAndResumes() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         Pad pad = new Pad();
-        DriveTests.Proc p = start(new DriveTests(io, pad), "FF_CHECK", params("feedforward", Json.obj("kV", 0.015)));
+        DriveProc p = start(new DriveTests(io, pad), "FF_CHECK", params("feedforward", Json.obj("kV", 0.015)));
         steps(p, io, 20);
         pad.buttons = GamepadSnapshot.BIT_Y;
         steps(p, io, 2);
-        assertEquals(DriveFollowTests.FfCheck.REPOSITION, p.phase);
+        assertEquals(DriveFfCheck.REPOSITION, p.phase);
         pad.buttons = 0;
         pad.rx = -1; // turn counter-clockwise by hand
         steps(p, io, 2);
@@ -755,7 +755,7 @@ public class DriveTestsTest {
         pad.rx = 0;
         pad.buttons = GamepadSnapshot.BIT_B;
         steps(p, io, 2);
-        assertEquals(DriveFollowTests.FfCheck.RUN, p.phase);
+        assertEquals(DriveFfCheck.RUN, p.phase);
         p.stopOutputs();
         assertEnded(io);
     }
@@ -763,7 +763,7 @@ public class DriveTestsTest {
     @Test
     public void feedbackLoopsOutAndBack() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "FEEDBACK", params("passes", 2.0));
+        DriveProc p = start(new DriveTests(io), "FEEDBACK", params("passes", 2.0));
         assertEquals(TestProcedure.DONE, run(p, io, 20));
         List<Object> passes = list(p.result().get("passes"));
         assertEquals(2, passes.size());
@@ -778,7 +778,7 @@ public class DriveTestsTest {
         String[] runs = {"Line", "Strafe", "Square", "Turn"};
         for (String run : runs) {
             FakeDriveIO io = new FakeDriveIO(4);
-            DriveTests.Proc p = start(new DriveTests(io), "VALIDATE", params("run", run));
+            DriveProc p = start(new DriveTests(io), "VALIDATE", params("run", run));
             assertEquals(run + " " + p.result(), TestProcedure.DONE, run(p, io, 60));
             Map<String, Object> r = p.result();
             int segs = "Line".equals(run) || "Strafe".equals(run) ? 2 : "Square".equals(run) ? 4 : 6;
@@ -799,14 +799,14 @@ public class DriveTestsTest {
 
     @Test
     public void trapezoidProfiles() {
-        DriveFollowTests.Trapezoid t = new DriveFollowTests.Trapezoid(64, 40, 40, 20);
+        DriveProfile.Trapezoid t = new DriveProfile.Trapezoid(64, 40, 40, 20);
         double[] o = new double[3];
         t.sample(t.dur, o);
         assertEquals(64, o[0], 1e-9);
         assertEquals(0, o[1], 1e-9);
         t.sample(t.ta + 0.01, o);
         assertEquals(40, o[1], 1e-9);
-        DriveFollowTests.Trapezoid tri = new DriveFollowTests.Trapezoid(4, 40, 40, 40);
+        DriveProfile.Trapezoid tri = new DriveProfile.Trapezoid(4, 40, 40, 40);
         assertTrue(tri.peak < 40);
         tri.sample(tri.dur / 2, o);
         assertEquals(2, o[0], 1e-9);

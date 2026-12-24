@@ -21,7 +21,7 @@
 //               from its pose when AUTO ends (the Auto Builder estimate's judge), and its gauges fill the Review's
 //               at-rest counts when the match ends (never during it).  Labeled "simulated, demo model".
 //
-// One column in a narrow page area, two columns when it is wide (a container query in practice.css).  With no pack: a
+// One column in a narrow page area, two columns when it is wide (practice/styles/page.css).  With no pack: a
 // plain clock and a note pointing to Season rules.  Competition mode (R704/R904): Kinetic sends nothing to the robot and
 // reads nothing from it (Follow the robot, the STOPs of practice/matchRuntime.ts, the recording, and robot events are
 // off); the clock, its sounds, scoring, and the practice log still work, because they use no radio.
@@ -42,6 +42,7 @@ import { isModKey } from '../lib/platform';
 import { useRobot } from '../robot/store';
 import { useRecorder } from '../robot/recorder';
 import { listText } from '../lib/text';
+import { AllianceMark } from '../components/AllianceMark';
 import { Icon } from '../components/icons';
 import { Switch } from '../components/Switch';
 import { Callout } from '../components/pageKit';
@@ -242,7 +243,7 @@ function attachToTestDay(link: TestDayLink | null, rec: PracticeMatch): string {
 // ------------------------------------------------------------------------------------------------ setup
 
 /** A visible label and a segmented control (components/pickers Seg: one Tab stop, arrow keys move the choice). */
-function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; swatch?: string }[]; onChange(v: T): void }) {
+function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { id: T; label: string; alliance?: 'red' | 'blue' }[]; onChange(v: T): void }) {
   return (
     <div className="pm-field">
       <span className="pm-field-label" aria-hidden>
@@ -256,7 +257,7 @@ function Segmented<T extends string>({ label, value, options, onChange }: { labe
           value: o.id,
           label: (
             <>
-              {o.swatch && <span className={`pm-swatch ${o.swatch}`} aria-hidden />}
+              {o.alliance && <AllianceMark alliance={o.alliance} />}
               {o.label}
             </>
           ),
@@ -436,7 +437,7 @@ export default function PracticePage() {
     { id: 'solo', label: 'Solo: our robot' },
     { id: 'two', label: pack.robotsPerAlliance === 2 ? 'Two robots' : `${pack.robotsPerAlliance} robots` },
   ];
-  const allianceOptions = pack.alliances.map((a) => ({ id: a, label: cap(a), swatch: a }));
+  const allianceOptions = pack.alliances.map((a) => ({ id: a, label: cap(a), alliance: a }));
 
   return (
     <div className="pm-page fade-in">

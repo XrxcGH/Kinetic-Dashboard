@@ -1,0 +1,350 @@
+/* The timeline, and the curvature strip of a path (CurvatureStrip.tsx). */
+
+.ab-timeline {
+  container-type: inline-size;
+  container-name: abtl;
+  display: grid;
+  grid-template-columns: auto minmax(120px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+}
+.ab-tl-controls,
+.ab-tl-right {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.ab-tl-time {
+  min-width: 118px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.ab-tl-now {
+  color: var(--text);
+  font-weight: 600;
+}
+.ab-tl-track {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ab-tl-lanes {
+  position: relative;
+  height: 40px;
+  margin: 0 8px;
+}
+.ab-tl-lanes-path {
+  height: 18px;
+}
+.ab-tl-mark {
+  position: absolute;
+  height: 17px;
+  min-width: 3px;
+  padding: 0 4px;
+  overflow: hidden;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  line-height: 15px;
+  text-align: left;
+  white-space: nowrap;
+}
+/* The steps of an auto can be clicked: on the block, or up to 12 px from it. */
+.ab-tl-pick {
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.ab-tl-pick:hover {
+  background: var(--panel-hover);
+}
+.ab-tl-mark.selected {
+  border-width: 2px;
+  background: var(--panel-hover);
+  z-index: 1;
+}
+.ab-tl-lane0 {
+  top: 0;
+}
+.ab-tl-lane1 {
+  top: 21px;
+}
+.ab-tl-lanes-path .ab-tl-lane1 {
+  top: 0;
+}
+.ab-tl-mark-label {
+  flex: none;
+}
+/* A step too short for its name shows no stub of it (its name is in the tooltip and the step list).  The block wraps: a
+   zero-width strut as tall as the block comes first, so a name wider than the block drops below the block's clip. */
+.ab-tl-mark:not(.ab-tl-point) {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+}
+.ab-tl-mark:not(.ab-tl-point)::before {
+  content: '';
+  width: 0;
+  height: 100%;
+}
+@container (max-width: 40px) {
+  .ab-tl-mark-label {
+    visibility: hidden;
+  }
+}
+.ab-tl-wait {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--grid-line-strong) 4px 6px);
+  color: var(--text-2);
+}
+.ab-tl-named,
+.ab-tl-zone {
+  border-color: var(--border-strong);
+  background: var(--panel-2);
+}
+/* Another step ends this one early (its tooltip says "cut short"): the end is dashed. */
+.ab-tl-cut {
+  border-right: 2px dashed var(--text-2);
+}
+/* Instant commands and event markers: a pin (line + head), not just a color. */
+.ab-tl-point {
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-left: 2px solid var(--text-2);
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+  transform: translateX(-1px);
+}
+.ab-tl-point::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: -5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+.ab-tl-point.ab-tl-pick {
+  width: 12px;
+  border-left-width: 2px;
+  transform: translateX(-1px);
+}
+.ab-tl-rail {
+  position: relative;
+  height: 20px;
+  margin: 0 8px;
+}
+.ab-tl-rail::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+.ab-tl-fill {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  pointer-events: none;
+}
+.ab-tl-limit {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 0;
+  border-left: 2px dashed var(--warn);
+  pointer-events: none;
+}
+.ab-tl-range {
+  position: absolute;
+  inset: 0 -8px;
+  width: calc(100% + 16px);
+  height: 20px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.ab-tl-range:disabled {
+  cursor: not-allowed;
+}
+.ab-tl-range::-webkit-slider-runnable-track {
+  height: 20px;
+  background: transparent;
+}
+.ab-tl-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--shadow-1);
+  transition: transform var(--dur-fast) var(--ease);
+}
+.ab-tl-range:hover:not(:disabled)::-webkit-slider-thumb {
+  transform: scale(1.15);
+}
+.ab-tl-range:disabled::-webkit-slider-thumb {
+  background: var(--border-strong);
+}
+.ab-tl-range:focus-visible {
+  outline: none;
+}
+.ab-tl-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--focus-ring);
+}
+/* The curvature strip: sideways acceleration as a line, curvature as a soft area behind it, the sideways limit dashed,
+   and a warning sign at each sudden join. */
+.ab-curv {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ab-curv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-3);
+  margin: 0 8px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--text-2);
+}
+.ab-curv-now {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ab-curv-now b {
+  color: var(--text);
+}
+/* Legend samples: a short line for sideways acceleration, a small block for the curvature area. */
+.ab-curv-key {
+  flex: none;
+  width: 12px;
+}
+.ab-curv-key-line {
+  border-top: 2px solid var(--accent);
+}
+.ab-curv-key-area {
+  height: 8px;
+  border-radius: 1px;
+  background: var(--text-2);
+  opacity: 0.35;
+}
+.ab-curv-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text);
+  font-weight: 600;
+}
+.ab-curv-note .ab-icon {
+  color: var(--warn);
+}
+.ab-curv-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.ab-curv-limit::before {
+  content: '';
+  width: 14px;
+  border-top: 1px dashed var(--text-2);
+}
+.ab-curv-plot {
+  position: relative;
+  height: 18px;
+  margin: 0 8px;
+}
+.ab-curv-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.ab-curv-area {
+  fill: var(--text-2);
+  opacity: 0.2;
+}
+.ab-curv-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+}
+.ab-curv-limit-line {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1px;
+  stroke-dasharray: 4 3;
+}
+.ab-curv-max {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed var(--text-2);
+  pointer-events: none;
+}
+.ab-curv-now-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 1px solid var(--border-strong);
+  pointer-events: none;
+}
+.ab-curv-mark {
+  position: absolute;
+  top: -2px;
+  display: inline-flex;
+  color: var(--warn);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.ab-tl-speed button {
+  min-height: 24px;
+  padding: 0 8px;
+  font-variant-numeric: tabular-nums;
+}
+@container abtl (max-width: 760px) {
+  .ab-timeline {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .ab-tl-right {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+}

@@ -12,6 +12,7 @@ import { build } from 'esbuild';
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const real = { readFileSync: fs.readFileSync, renameSync: fs.renameSync };
+const realRename = fs.promises.rename;
 let tmp;
 let bundle;
 let S;
@@ -35,7 +36,7 @@ before(async () => {
         setup(b) {
           b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'electron-stub' }));
           b.onLoad({ filter: /.*/, namespace: 'electron-stub' }, () => ({
-            contents: 'module.exports = { app: { getPath: () => globalThis.__kineticUserData } };',
+            contents: 'module.exports = { app: { getPath: () => globalThis.__kineticUserData }, BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: (channel, payload) => globalThis.__kineticSent.push([channel, payload]) } }] } };',
             loader: 'js',
           }));
         },
@@ -48,9 +49,13 @@ const restart = () => {
   delete require.cache[require.resolve(bundle)];
   S = require(bundle);
 };
-const reset = () => Object.assign(fs, real);
+const reset = () => {
+  Object.assign(fs, real);
+  fs.promises.rename = realRename;
+};
 beforeEach(() => {
   reset();
+  globalThis.__kineticSent = [];
   dir = globalThis.__kineticUserData = path.join(tmp, `u${++n}`);
   fs.mkdirSync(dir, { recursive: true });
   restart();
@@ -58,6 +63,7 @@ beforeEach(() => {
 after(() => {
   reset();
   delete globalThis.__kineticUserData;
+  delete globalThis.__kineticSent;
   if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -123,4 +129,69 @@ test('a damaged file that cannot be renamed is not written over', async () => {
   };
   await assert.rejects(S.setSettings({ b: 1 }), /could not be read/);
   assert.equal(real.readFileSync(file(), 'utf8'), '{"a":');
+});
+
+// ---------------------------------------------------------------- a file that cannot be written
+
+const refuse = () => {
+  fs.promises.rename = async () => {
+    throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+  };
+};
+const problems = () => globalThis.__kineticSent.map(([channel, p]) => (assert.equal(channel, 'app.settingsSaveProblem'), p));
+const until = async (ok) => {
+  for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 25));
+};
+
+test('a save that fails is reported once, tried again by itself, and the report ends when it works', async (t) => {
+  fs.writeFileSync(file(), '{"competitionMode":false}');
+  refuse();
+  const timer = globalThis.setTimeout;
+  const waits = [];
+  // The retries (5 s and more) run at once; the short waits inside one save stay.
+  t.mock.method(globalThis, 'setTimeout', (fn, ms, ...a) => {
+    if (ms >= 5000) waits.push(ms);
+    return timer(fn, ms >= 5000 ? 0 : ms, ...a);
+  });
+  await assert.rejects(S.setSettings({ competitionMode: true }), /read-only/);
+  assert.equal(problems().length, 1);
+  assert.match(problems()[0], /settings\.json could not be saved: it is read-only, or another program has it open\. .*closing Kinetic loses/);
+  assert.equal(S.settingsHandlers['app.settingsSaveProblem'](), problems()[0], 'for a page that starts later');
+  await until(() => waits.length >= 2);
+  assert.deepEqual(waits.slice(0, 2), [5000, 10_000]);
+  assert.equal(problems().length, 1, 'said once, not at every try');
+  assert.deepEqual(saved(), { competitionMode: false });
+  reset();
+  await until(() => problems().length > 1);
+  assert.equal(problems()[1], null);
+  assert.deepEqual(saved(), { competitionMode: true }, 'without another change');
+  assert.equal(S.settingsHandlers['app.settingsSaveProblem'](), null);
+});
+
+test('the last try at quit saves, never fails, and does not wait for a disk that does not answer', async () => {
+  refuse();
+  await assert.rejects(S.setSettings({ a: 1 }));
+  await S.flushSettingsAtQuit();
+  reset();
+  await S.flushSettingsAtQuit();
+  assert.deepEqual(saved(), { a: 1 });
+  fs.promises.rename = () => new Promise(() => {});
+  void S.setSettings({ a: 2 });
+  const t0 = Date.now();
+  await S.flushSettingsAtQuit();
+  assert.ok(Date.now() - t0 < 5000);
+});
+
+test('settings of a wrong type fall back to their defaults, and the file is kept as a copy and reported', async () => {
+  const text = '{"projectDir":5,"recentProjects":["C:/a",7],"cornerRadius":null,"competitionMode":true,"later":{"x":1}}';
+  fs.writeFileSync(file(), text);
+  assert.deepEqual(S.getSettings(), { competitionMode: true, later: { x: 1 } });
+  const kept = fs.readdirSync(dir).filter((f) => f.startsWith('settings.damaged-'));
+  assert.equal(kept.length, 1);
+  assert.equal(real.readFileSync(path.join(dir, kept[0]), 'utf8'), text);
+  assert.ok(S.settingsProblem().includes(kept[0]));
+  await S.setSettings({ a: 1 });
+  restart();
+  assert.deepEqual(S.getSettings(), { competitionMode: true, later: { x: 1 }, a: 1 });
+  assert.equal(S.settingsProblem(), null, 'not again at the next start');
 });

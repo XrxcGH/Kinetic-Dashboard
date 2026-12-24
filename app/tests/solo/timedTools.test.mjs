@@ -261,7 +261,7 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   assert.equal(OPM.timedViewState({ phase: 'counting' }), 'counting');
   assert.equal(OPM.timedViewState({ phase: 'starting' }), 'running');
   assert.equal(OPM.timedViewState({ phase: 'ended', end: 'stopped' }), 'stopped');
-  assert.equal(legendText('opmode', false), 'Any key, a click, or STOP stops the OpMode. STOP on the Driver Hub always works.');
+  assert.equal(legendText('opmode', false), 'To stop: any key, a click, or STOP. STOP on the Driver Hub always works.');
 
   const src = read('src/components/OpModeRunner.tsx');
   assert.match(src, /useCancelInputs\(timedLive, \(i\) => stopTimed\(opModeStopReason\(i\), i\.via === 'key' && i\.repeat\)\);/, 'every input stops the run');
@@ -352,7 +352,7 @@ test('the Vision Tools card sits at the top of the page and keeps its audit mark
   const tools = src.indexOf('<ToolsCard />');
   assert.ok(tools > 0);
   assert.ok(tools < src.indexOf('{layout.state && ('), 'above the state panel');
-  assert.ok(tools < src.indexOf('{layout.grid && '), 'above the cards');
+  assert.ok(tools < src.indexOf('{cards.map('), 'above the cards');
   assert.equal((src.match(/<ToolsCard \/>/g) ?? []).length, 1);
   assert.match(src, /<PanelCard icon="list" title="Tools" className="vp-card">/, 'section[aria-label="Tools"]');
   assert.match(src, /<li key=\{t\.id\} className="vp-tool">\s*<button type="button" className="btn"/);

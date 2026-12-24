@@ -1,0 +1,234 @@
+/* The page: header, banners, empty states, filter bar, and the columns of its body. */
+
+.tn-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+  container-name: tn;
+}
+.tn-header {
+  flex: none;
+  margin-bottom: var(--space-4, 16px);
+}
+.tn-header-actions {
+  gap: var(--space-2, 8px);
+}
+/* One idle look for every header action (the filled Keep on robot and Write to code faded unevenly at 50%), so a
+   disabled button never reads as more available than another. */
+.tn-header-actions .btn:disabled {
+  opacity: 1;
+  background: transparent;
+  border-color: var(--border);
+  color: var(--muted);
+}
+.tn-btn-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill, 999px);
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+.tn-banner {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: var(--space-3, 12px);
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid transparent;
+  font-size: 13px;
+  line-height: 1.5;
+  animation: tn-rise var(--dur, 180ms) var(--ease, ease-out) both;
+}
+.tn-banner .tn-ic {
+  margin-top: 2px;
+}
+.tn-banner.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.tn-banner.err {
+  background: var(--stop-soft);
+  color: var(--stop);
+}
+
+/* empty states (shared .empty, centered in its box) */
+.tn-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  animation: tn-rise var(--dur-slow, 260ms) var(--ease, ease-out) both;
+}
+.panel.tn-empty {
+  padding: var(--space-8, 32px) var(--space-6, 24px);
+  min-height: 280px;
+}
+.tn-empty-inline {
+  min-height: 100%;
+}
+
+/* Old values (components/LastValues.tsx): what only the robot reports is gray; an editor keeps its colors. */
+.tn-old :is(.tn-ro-value, .tn-status-cell, .tn-group-meta) {
+  filter: grayscale(1);
+}
+.tn-old :is(.tn-ro-value, .tn-status-cell) .mono {
+  color: var(--muted);
+}
+
+/* filter bar */
+.tn-filterbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3, 12px);
+}
+.tn-search-wrap {
+  position: relative;
+  flex: 0 1 320px;
+  min-width: 180px;
+  color: var(--muted);
+}
+.tn-search-wrap > .tn-ic {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.tn-search-wrap .input.tn-search {
+  width: 100%;
+  padding-left: 34px;
+  padding-right: 64px;
+}
+.tn-search-kbd {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.tn-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tn-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--border);
+  background: var(--panel);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: var(--control-lh);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), border-color var(--dur-fast, 120ms) var(--ease, ease-out),
+    color var(--dur-fast, 120ms) var(--ease, ease-out), transform var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.tn-filter:hover {
+  border-color: var(--accent);
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.tn-filter:active {
+  transform: scale(0.97);
+}
+.tn-filter:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.tn-filter.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+.tn-filter.active .tn-ic {
+  color: var(--accent);
+}
+.tn-filter-n {
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+}
+.tn-count {
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.tn-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), border-color var(--dur-fast, 120ms) var(--ease, ease-out),
+    color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.tn-project:hover {
+  background: var(--panel-hover);
+  border-color: var(--accent);
+  color: var(--text);
+}
+.tn-project:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.tn-project .tn-ic {
+  color: var(--accent);
+}
+
+.tn-body {
+  flex: 1;
+  min-height: 220px;
+  display: grid;
+  grid-template-columns: clamp(220px, 20%, 240px) minmax(0, 1fr);
+  gap: var(--space-4, 16px);
+}
+@container tn (max-width: 700px) {
+  .tn-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--space-3, 12px);
+  }
+  /* More specific than the base .tn-tree.panel rule below, whose max-height: 100% would otherwise win. */
+  .tn-body > .tn-tree.panel {
+    max-height: 148px;
+  }
+  .tn-search-wrap {
+    flex-basis: 100%;
+  }
+}

@@ -62,6 +62,7 @@ export const requestFieldProject = () => {};
 export const sortRows = (rows) => [...rows].sort((a, b) => a.d - b.d);
 export const fillOutputs = (rows) => rows;
 export const tapeRow = (rows) => ({ rows, index: -1 });
+export const goalDistance = (v) => (typeof v === 'number' && v > 0 ? v : undefined);
 export const rowsToJava = (rows) => rows.map((r) => '{' + r.d.toFixed(1) + ', ' + r.v.toFixed(1) + '}').join(',\\n');
 export const useShotTable = () => ({});
 export const computeStepStats = () => ({});

@@ -185,6 +185,8 @@ input[type='range'].bw-range:disabled {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
+  /* the box clips: room for the tails of g, p, and y */
+  line-height: 1.35;
 }
 /* Lamp of the toggle button: a ring when off, filled when on. */
 .bw-lamp {

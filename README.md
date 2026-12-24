@@ -2,7 +2,7 @@
 
 # Kinetic: a real-time FTC robot dashboard
 
-Kinetic is a laptop app for FTC teams. It borrows good ideas from FRC's [Elastic](https://frc-elastic.gitbook.io/docs) dashboard (cards you drag and resize, tabs per match phase, layouts stored on the robot) and builds them around FTC: OpModes, INIT / START / STOP, the Driver Station's telemetry, and the Control Hub. Connect to the robot's Wi-Fi and use the whole laptop instead of the small Driver Station screen: live telemetry and graphs, green/red indicators, the 2D field with odometry, the robot's camera, a live match timer, OpMode control, a laptop gamepad, a controller tester with printable button labels, live tuning that writes back into your code, log recording and replay, a test-day checklist runner, and code deploys over Wi-Fi or USB.
+Kinetic is a laptop app for FTC teams. It borrows good ideas from FRC's [Elastic](https://frc-elastic.gitbook.io/docs) dashboard (cards you drag and resize, tabs per match phase, layouts stored on the robot) and builds them around FTC: OpModes, INIT / START / STOP, the Driver Station's telemetry, and the Control Hub. The Driver Station stays the emergency stop: keep it in someone's hands whenever the robot can move. Connect to the robot's Wi-Fi and see on a big screen what the small Driver Station cannot show: live telemetry and graphs, green/red indicators, the 2D field with odometry, the robot's camera, a live match timer, OpMode control, a laptop gamepad, a controller tester with printable button labels, live tuning that writes back into your code, log recording and replay, a test-day checklist runner, and code deploys over Wi-Fi or USB.
 
 It needs only the robot's Wi-Fi: no internet, no Android Studio window, no redeploy to change a constant.
 

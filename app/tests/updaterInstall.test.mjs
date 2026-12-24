@@ -107,7 +107,7 @@ test('a damaged download is refused', async (t) => {
   await controller.check(true);
   const state = await done;
   assert.equal(state.kind, 'error');
-  assert.match(state.message, /sha512 checksum mismatch/);
+  assert.match(state.message, /The download was damaged/);
   assert.equal(controller.restartAndInstall(), false);
   assert.deepEqual(installs, []);
 });

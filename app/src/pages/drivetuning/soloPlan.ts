@@ -16,7 +16,7 @@ import type { DriveTestKind } from '@shared/protocol';
 import type { StartKind } from '../../tuning/runModel.ts';
 import type { FrozenPoseOptions } from '../../tuning/frozenPose.ts';
 import type { ValidationRun } from '../../tuning/drive/order.ts';
-import { STOP_REASON_CLICK, STOP_REASON_GAMEPAD, STOP_REASON_KEY } from '../../tuning/runModel.ts';
+import { howToStop, STOP_REASON_CLICK, STOP_REASON_GAMEPAD, STOP_REASON_KEY } from '../../tuning/runModel.ts';
 import { STOP_REASON_BUTTON, STOP_REASON_ESC, STOP_REASON_RELEASED } from '../../robot/testSessionCore.ts';
 import { POWERED, TEST_INFO, type TestOptions } from './testPlan.ts';
 
@@ -106,7 +106,7 @@ const ROBOT_CAP_S: Readonly<Partial<Record<string, number>>> = Object.freeze({
   PUSH_LATERAL: 60,
 });
 
-/** Confirm Hold's computed cap: holdS 10 + settle 1 + pause 0.5 + 5 (DriveFollowTests.TeamValidate). */
+/** Confirm Hold's computed cap: holdS 10 + settle 1 + pause 0.5 + 5 (DriveTeamFollowTests.TeamValidate). */
 export const CONFIRM_HOLD_CAP_S = 16.5;
 
 /** The cap the run view's progress bar shows: the budget when one is sent, else what the robot uses when known. */
@@ -263,7 +263,7 @@ export function soloInstruction(test: TestName, variantId?: string): string {
 }
 
 /** The how line for a live-edit run (a band view: other keys and clicks stay free for the gain fields). */
-export const LIVE_EDIT_HOW = 'Press Start and stand back. It starts after a short countdown. Esc, STOP, or gamepad X stops it, and you can change the gains while it runs.';
+export const LIVE_EDIT_HOW = `Press Start and stand back. It starts after a short countdown. ${howToStop('hand', true)} You can change the gains while it runs.`;
 /** The how line for a powered test on the hold path ("Require holding the button"). */
 export const HOLD_HOW = 'Hold the run button (or Enter) while the robot moves; letting go stops it.';
 
@@ -292,7 +292,7 @@ export function confirmInstruction(run: ValidationRun | string): string {
   return run === 'Hold' ? 'Walk to the robot. Push it when it starts holding.' : 'Stand back.';
 }
 
-/** Tests whose robot procedure needs a pose (DriveTests.needsPose: not IMU, DIRECTIONS, or RAMP_ANGULAR). */
+/** Tests whose robot procedure needs a pose (DriveProc.needsPose: not IMU, DIRECTIONS, or RAMP_ANGULAR). */
 export function needsPose(test: TestName): boolean {
   return test !== 'IMU' && test !== 'DIRECTIONS' && test !== 'RAMP_ANGULAR';
 }

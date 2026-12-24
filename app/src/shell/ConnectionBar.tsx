@@ -21,6 +21,7 @@ import { usbLinkTip } from '../robot/link';
 import { formatVolts } from '../robot/format';
 import { useTheme } from '../lib/theme';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
+import { AllianceMark } from '../components/AllianceMark';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { contact } from '../robot/store';
@@ -637,7 +638,7 @@ function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
       title={tip}
       onClick={() => void swapMatchAlliance()}
     >
-      <span className="connbar-alliance-mark" aria-hidden />
+      <AllianceMark alliance={alliance} />
       {!iconOnly && <span className="connbar-alliance-word">{word}</span>}
     </button>
   );

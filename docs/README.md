@@ -2,7 +2,7 @@
 
 # Kinetic help
 
-Kinetic is a real-time dashboard for FTC robots, built for the shop. It runs on your laptop, connects to the robot over the robot's Wi-Fi, and replaces the small Driver Station screen with the whole laptop: live telemetry and graphs, tuning without redeploying, OpMode control, the robot's camera, the field with the robot on it, a test-day checklist, and code deploys. It works with any FTC robot: Limelight, shooter, and Pedro Pathing tools are optional extras for robots that have them.
+Kinetic is a real-time dashboard for FTC robots, built for the shop. It runs on your laptop, connects to the robot over the robot's Wi-Fi, and shows on a big screen what the small Driver Station cannot: live telemetry and graphs, tuning without redeploying, OpMode control, the robot's camera, the field with the robot on it, a test-day checklist, and code deploys. **The Driver Station stays the emergency stop: keep it in someone's hands whenever the robot can move.** Kinetic works with any FTC robot: Limelight, shooter, and Pedro Pathing tools are optional extras for robots that have them.
 
 Its center is the Dashboard: tabs of widget cards that you drag, resize from any edge, and bind to live robot values, with tabs that follow the OpMode from Setup to Autonomous to TeleOp. Teams that know Elastic from FRC will find the same ideas here, built around FTC: OpModes, INIT / START / STOP, the Driver Station's telemetry, and the Control Hub.
 

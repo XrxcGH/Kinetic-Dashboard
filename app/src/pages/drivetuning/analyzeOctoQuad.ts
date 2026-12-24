@@ -17,7 +17,7 @@ export interface OctoQuadPod {
   crossTalk: number;
 }
 
-/** A pod moved in a push when it counted more than this (DriveTests.Proc.MOVED_TICKS). */
+/** A pod moved in a push when it counted more than this (DriveProc.MOVED_TICKS). */
 const POD_MOVED_TICKS = 200;
 /** Cross-talk above this fraction is flagged (a push about 3° off straight). */
 export const OCTOQUAD_CROSS_LIMIT = 0.05;

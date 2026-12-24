@@ -1,5 +1,5 @@
 // "Last values, 0:20 ago": the one line of a page or a section whose robot values are not live, with the words of the
-// Dashboard's cards (dashboard/WidgetFrame.tsx).  The values under it get the class `is-old` (panelKit.css).
+// Dashboard's cards (dashboard/WidgetFrame.tsx).  The values under it get the class `is-old` (styles/states.css).
 import { notLiveTip, useNotResponding } from '../robot/reach';
 import { useRobotLive } from '../robot/selectors';
 import { Age } from './Age';

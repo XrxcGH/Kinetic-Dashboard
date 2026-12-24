@@ -13,11 +13,12 @@
 //   can go into the template in place (PathACard.tsx). Otherwise path B (the class) and path C (PathCCard.tsx), with one
 //   line saying why.
 // - The browser build cannot write files: it says so and offers the clipboard.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
 import { Icon } from '../../components/icons';
 import { chooseProjectDir, useProjectDir } from '../../lib/appSettings';
+import { useFocusAfterWork } from '../../lib/hooks';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import { listText, plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
@@ -349,6 +350,8 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
   }
 
   const canWriteFiles = isElectron && !!projectDir;
+  const actions = useRef<HTMLDivElement>(null);
+  useFocusAfterWork(actions, !!busy, '[data-mech-preview]');
 
   return (
     <div className="mx-step-body mx-save" data-mech-body="save">
@@ -550,7 +553,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
       )}
 
       {!pathA && (
-        <div className="mx-actions">
+        <div className="mx-actions" ref={actions}>
           {canWriteFiles && !preview && (
             <button
               type="button"
@@ -563,7 +566,14 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
             </button>
           )}
           {canWriteFiles && preview?.kind === 'create' && !preview.exists && (
-            <button type="button" className="btn primary small" disabled={!!busy || blocked || guard.blocks || guard.pending} onClick={() => void writeCreate()} data-mech-write>
+            <button
+              type="button"
+              className="btn primary small"
+              disabled={blocked || guard.blocks || guard.pending}
+              aria-disabled={!!busy || undefined}
+              onClick={() => !busy && void writeCreate()}
+              data-mech-write
+            >
               <Icon name="file" size={14} /> Create {preview.plan.className}.java
             </button>
           )}
@@ -571,8 +581,10 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
             <button
               type="button"
               className="btn primary small"
-              disabled={!!busy || blocked || guard.blocks || guard.pending || !preview.rows.some((r) => r.status === 'ok' || r.status === 'unchanged')}
-              onClick={() => void writeUpdate()}
+              disabled={blocked || guard.blocks || guard.pending || !preview.rows.some((r) => r.status === 'ok' || r.status === 'unchanged')}
+              // Not `disabled` while busy: the question it can ask gives the focus back to it.
+              aria-disabled={!!busy || undefined}
+              onClick={() => !busy && void writeUpdate()}
               data-mech-write
             >
               <Icon name="pencil" size={14} /> Write the values

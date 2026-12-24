@@ -11,21 +11,19 @@ import com.kinetic.core.PowerGuard;
 import com.kinetic.core.TestHandler;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * The shared tuning engine: one active
- * {@link TestProcedure}, stepped from the OpMode loop, and the {@link TestHandler} that the tuning OpMode (or the
- * simulator) registers with {@code KineticCore}. Internal: not a team API. Java 8, no lambdas.
+ * The shared tuning engine: one active {@link TestProcedure}, stepped from the OpMode loop, and the {@link TestHandler}
+ * that the tuning OpMode (or the simulator) registers with {@code KineticCore}. Internal: not a team API. Java 8, no
+ * lambdas.
  *
- * <p><b>Use.</b> Build one with {@link #forDrive} or {@link #forMechanism}, register it with {@code KineticCore.setTestHandler} while the OpMode is
- * in INIT or running, call {@link #step()} once per loop (INIT and RUN), and call {@link #stopNow} and unregister it when
- * the OpMode ends.
+ * <p><b>Use.</b> Build one with {@link #forDrive} or {@link #forMechanism}, register it with
+ * {@code KineticCore.setTestHandler} while the OpMode is in INIT or running, call {@link #step()} once per loop (INIT and
+ * RUN), and call {@link #stopNow} and unregister it when the OpMode ends.
  *
  * <p><b>Guards, every step, in this order</b> (none waits on anything): STOP (always wins: a {@code testStop} stops the
  * test at once, and a stop request seen by a step ends it before anything is driven); the heartbeat (no
@@ -95,84 +93,13 @@ public final class KineticTestRunner implements TestHandler {
     public static final String HOLD_REQUIRED_UPDATE = "This robot's code requires holding the button for powered tests"
             + " (Kinetic.tuning.requireHold): update the Kinetic app to run them.";
 
-    /**
-     * A procedure that reports what the solo guard checks every step (Phase C; drive and mechanism procedures implement
-     * it in lanes solo-c2a and solo-c2b). Without it the guard checks only the keys, competition mode, and the time.
-     */
-    interface GuardFeed {
-        /** The largest |power| the procedure commanded in its last step (after its cap), or 0. */
-        double guardPower();
-
-        /** The measured speed: in/s for drive tests, encoder ticks/s for mechanism tests; NaN when unknown. */
-        double guardSpeed();
-
-        /**
-         * Drive tests: the measured turn rate in rad/s (either sign; NaN when unknown or for mechanism tests), so a
-         * turn in place counts as moving ({@link KineticTestGuard#mustStop(Object, Object, double, double, double)}).
-         */
-        double guardTurnRate();
-
-        /**
-         * Mechanism tests: the top encoder speed for the 2% stall rule (ticks/s), above 0: the measured top speed, or,
-         * before one is measured (MAX_SPEED), the motor's rated maximum. A mechanism test that reports 0 or less is
-         * refused in a solo run. Drive tests: ignored (the guard form follows {@link Family#kind()}).
-         */
-        double guardTopSpeed();
-
-        /**
-         * True for a test whose power rises slowly from 0 (the ramps): the stall rule starts after the first motion
-         * ({@link KineticTestGuard#stallAfterMotion(boolean)}). Read once at the start.
-         */
-        boolean guardStallAfterMotion();
-    }
-
     /** The robot side's clock for one family (the IO's clock: System.nanoTime on a robot, simulated time in the sim). */
     public interface Clock {
         long nanoTime();
     }
 
-    /**
-     * One target kind's tests. Package-private: the drive tests ({@link #forDrive}) and the mechanism tests
-     * ({@link #forMechanism}).
-     * Implementations never throw from the methods that return maps or {@code void}.
-     */
-    interface Family extends Clock {
-        /** {@link TestHandler#KIND_DRIVE} or {@link TestHandler#KIND_MECHANISM}. */
-        String kind();
-
-        /** A new procedure; throws with a readable message for an unknown or reserved kind. */
-        TestProcedure create(String test) throws Exception;
-
-        /** {@code testApply}: {@code {target, before, after, readBack, applies, error}}. */
-        Map<String, Object> apply(Map<String, Object> target, Object value);
-
-        /** {@code testRead}: like {@link #apply}, with before = after = readBack. */
-        Map<String, Object> read(Map<String, Object> target);
-
-        /** True when {@code testRebuild} applies to this kind (drive only). */
-        boolean canRebuild();
-
-        /** {@code testRebuild}: {@code {factory, ok, className, error}}. */
-        Map<String, Object> rebuild(String factory);
-
-        /** Zero every output directly (never only through a team follower). */
-        void stopDirect();
-
-        /** Names of the motors the test drives, from its params (for the current check). */
-        void drivenMotors(Map<String, Object> params, List<String> out);
-
-        /** Battery volts, or NaN when unknown. */
-        double batteryVolts();
-
-        /** The time cap (s) when the params give none; the procedure's own default is at most this. */
-        double defaultTimeCapS();
-
-        /** A message when a non-finite output was replaced by zero since the last call (then cleared), else null. */
-        String takeNonFinite();
-    }
-
     private final Object lock = new Object();
-    private final Family family;
+    private final TestFamily family;
     private final String opModeName;
     private final HubReader hubs;
     private final PowerGuard.Settings baseSettings = new PowerGuard.Settings();
@@ -208,7 +135,7 @@ public final class KineticTestRunner implements TestHandler {
      */
     private final AtomicReference<GamepadFeedback.Cue> pendingCue = new AtomicReference<GamepadFeedback.Cue>();
 
-    KineticTestRunner(Family family, String opModeName, HubReader hubs) {
+    KineticTestRunner(TestFamily family, String opModeName, HubReader hubs) {
         if (family == null) throw new IllegalArgumentException("KineticTestRunner needs a test family");
         this.family = family;
         this.opModeName = opModeName;
@@ -389,14 +316,14 @@ public final class KineticTestRunner implements TestHandler {
                     if (run == null) throw new IllegalStateException(HOLD_REQUIRED_UPDATE);
                     if (!"hold".equals(Json.str(run, "attend"))) throw new IllegalStateException(HOLD_REQUIRED);
                 }
-                sg = soloGuard(run, p0, limits, cap);
+                sg = SoloGuards.soloGuard(family, run, p0, limits, cap);
                 samples.begin(cols);
             } catch (RuntimeException e) {
                 safeStop(p0);
                 throw e;
             }
             if (pw && TuneLimits.batteryWarns(volts)) note = TuneLimits.batteryWarnMessage(volts);
-            String capNote = pw ? TuneLimits.capNote(limits, exemptFromDefaultCap(p0)) : null;
+            String capNote = pw ? TuneLimits.capNote(limits, SoloGuards.exemptFromDefaultCap(p0)) : null;
             if (capNote != null) note = note == null ? capNote : note + " " + capNote;
 
             proc = p0;
@@ -657,8 +584,8 @@ public final class KineticTestRunner implements TestHandler {
             if (e == null) e = values.get("note");
             if (e != null) message = String.valueOf(e);
         }
-        Map<String, Object> f = trip == null ? null : faultJson(trip);
-        send(progressJson(endedTest, endedTarget, state, elapsed, message, null, f), false);
+        Map<String, Object> f = trip == null ? null : TestMessages.faultJson(trip);
+        send(TestMessages.progressJson(endedTest, endedTarget, state, elapsed, message, null, f), false);
         Map<String, Object> res = Json.obj("t", "testResult", "test", endedTest, "target", endedTarget, "ok",
                 DONE.equals(state));
         if (message != null) res.put("message", message);
@@ -673,59 +600,6 @@ public final class KineticTestRunner implements TestHandler {
         } catch (Throwable ignored) {
             // stopOutputs never throws
         }
-    }
-
-    /** True for a test the Kinetic default output cap does not apply to (Max speed; user decision 2026-12-14). */
-    private static boolean exemptFromDefaultCap(TestProcedure p) {
-        return p instanceof MechanismProc && ((MechanismProc) p).exemptFromDefaultCap();
-    }
-
-    /**
-     * The solo guard of a testStart with {@code params.run} (null without it), armed now: the tier from
-     * {@code run.attend} ("hold" runs on the app's hold-to-run control, so it is guarded as STAND), the time cap,
-     * {@code limits.powerCap} when given and otherwise full power (so the team's output cap and the procedure's own
-     * cap govern, never the tier's default: the app sends the Walk-up 0.5 limit as {@code limits.powerCap} where it
-     * applies), and every key but X, B, and BACK exempt (the procedures read the others). The guard form follows the
-     * family: a mechanism test that reports its power and speed ({@link GuardFeed}) gets the mechanism form (2% of its
-     * top speed; refused without one), a drive test the drive form, and a procedure without a feed the drive form (it
-     * reports no power, so only the keys, competition mode, and the time apply). Throws the guard's refusal
-     * (competition mode, no top speed). Lock held.
-     */
-    private KineticTestGuard soloGuard(Map<String, Object> run, TestProcedure p0, Map<String, Object> limits,
-            double cap) {
-        if (run == null) return null;
-        String attend = Json.str(run, "attend");
-        KineticTestGuard.Tier tier = KineticTestGuard.Tier.STAND;
-        if ("read".equals(attend)) tier = KineticTestGuard.Tier.READ;
-        else if ("hand".equals(attend)) tier = KineticTestGuard.Tier.HAND;
-        else if ("walk".equals(attend)) tier = KineticTestGuard.Tier.WALK;
-        double top = 0;
-        boolean afterMotion = false;
-        boolean feed = p0 instanceof GuardFeed;
-        if (feed) {
-            try {
-                top = ((GuardFeed) p0).guardTopSpeed();
-                afterMotion = ((GuardFeed) p0).guardStallAfterMotion();
-            } catch (Throwable ignored) {
-                top = 0;
-                afterMotion = false;
-            }
-        }
-        KineticTestGuard g = feed && KIND_MECHANISM.equals(family.kind()) ? KineticTestGuard.mechanism(tier, top)
-                : KineticTestGuard.drive(tier);
-        g.clock(new KineticTestGuard.Clock() {
-            @Override
-            public long nanoTime() {
-                return family.nanoTime();
-            }
-        });
-        g.timeLimit(cap).exemptKeys(KineticTestGuard.ALL_KEYS & ~KineticTestGuard.STOP_KEYS)
-                .stallAfterMotion(afterMotion);
-        double pc = TuneLimits.number(limits, "powerCap", Double.NaN);
-        g.maxPower(TuneLimits.finite(pc) ? pc : TuneLimits.MAX_POWER_CAP)
-                .exemptFromDefaultCap(exemptFromDefaultCap(p0));
-        if (!g.arm()) throw new IllegalStateException(g.reason());
-        return g;
     }
 
     /** Feeds the power guard once; returns a trip or null. Lock held. */
@@ -835,36 +709,8 @@ public final class KineticTestRunner implements TestHandler {
 
     private String progressJson(String t, Map<String, Object> tgt, String state, double elapsedS, String message,
             Map<String, Object> live) {
-        Map<String, Object> f = fault == null || !FAULT.equals(state) ? null : faultJson(fault);
-        return progressJson(t, tgt, state, elapsedS, message, live, f);
-    }
-
-    private static String progressJson(String t, Map<String, Object> tgt, String state, double elapsedS, String message,
-            Map<String, Object> live, Map<String, Object> f) {
-        Map<String, Object> m = Json.obj("t", "testProgress", "test", t, "target", tgt, "state", state, "elapsedS",
-                Math.round(elapsedS * 1000) / 1000.0);
-        String msg = message;
-        if (live != null) {
-            Map<String, Object> values = new HashMap<String, Object>();
-            for (Map.Entry<String, Object> e : live.entrySet()) {
-                Object v = e.getValue();
-                if ("message".equals(e.getKey())) {
-                    if (msg == null && v != null) msg = String.valueOf(v);
-                } else if (v instanceof Number && TuneLimits.finite(((Number) v).doubleValue())) {
-                    values.put(e.getKey(), ((Number) v).doubleValue());
-                }
-            }
-            if (!values.isEmpty()) m.put("values", values);
-        }
-        if (msg != null) m.put("message", msg);
-        if (f != null) m.put("fault", f);
-        return Json.write(m);
-    }
-
-    /** {@code {kind, what, value, message}} (protocol.ts {@code TestFault}); value 0 when the trip has none. */
-    static Map<String, Object> faultJson(PowerGuard.Trip t) {
-        double v = TuneLimits.finite(t.value) ? Math.round(t.value * 100) / 100.0 : 0;
-        return Json.obj("kind", t.kind, "what", t.what, "value", v, "message", t.message);
+        Map<String, Object> f = fault == null || !FAULT.equals(state) ? null : TestMessages.faultJson(fault);
+        return TestMessages.progressJson(t, tgt, state, elapsedS, message, live, f);
     }
 
     /** {@code {kind, group}} from the testStart target; kind defaults to the family's, group to "". */
@@ -875,7 +721,7 @@ public final class KineticTestRunner implements TestHandler {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> map(Object o) {
+    static Map<String, Object> map(Object o) {
         return o instanceof Map ? (Map<String, Object>) o : Collections.<String, Object>emptyMap();
     }
 
@@ -905,396 +751,6 @@ public final class KineticTestRunner implements TestHandler {
             return p.powered();
         } catch (Throwable e) {
             return true;
-        }
-    }
-
-    // ------------------------------------------------------------------------------------------------ output guards
-
-    /**
-     * A {@link DriveIO} that never sends a non-finite power: when any power in a call is NaN or infinite, every motor
-     * gets zero instead and the runner stops the test at the end of the step. No allocation per call.
-     */
-    static final class GuardedDriveIO implements DriveIO {
-        final DriveIO io;
-        private double[] zeros;
-        private volatile String nonFinite;
-
-        GuardedDriveIO(DriveIO io) {
-            this.io = io;
-            int n = io.motorCount();
-            zeros = new double[Math.max(n, 0)];
-        }
-
-        String take() {
-            String s = nonFinite;
-            nonFinite = null;
-            return s;
-        }
-
-        @Override
-        public int motorCount() {
-            return io.motorCount();
-        }
-
-        @Override
-        public void setPowers(double[] powers) {
-            if (powers == null) return;
-            for (int i = 0; i < powers.length; i++) {
-                if (!TuneLimits.finite(powers[i])) {
-                    if (zeros.length != powers.length) zeros = new double[powers.length];
-                    io.setPowers(zeros);
-                    nonFinite = "A motor power was not a finite number (" + powers[i] + "); the motors were stopped.";
-                    return;
-                }
-            }
-            io.setPowers(powers);
-        }
-
-        @Override
-        public void zeroPowerBrake(boolean brake) {
-            io.zeroPowerBrake(brake);
-        }
-
-        @Override
-        public void wheelPositions(double[] out) {
-            io.wheelPositions(out);
-        }
-
-        @Override
-        public void wheelVelocities(double[] out) {
-            io.wheelVelocities(out);
-        }
-
-        @Override
-        public boolean pose(double[] out) {
-            return io.pose(out);
-        }
-
-        @Override
-        public boolean robotVelocity(double[] out) {
-            return io.robotVelocity(out);
-        }
-
-        @Override
-        public int pods(double[] posOut, double[] velOut) {
-            return io.pods(posOut, velOut);
-        }
-
-        @Override
-        public boolean imuRates(double[] out) {
-            return io.imuRates(out);
-        }
-
-        @Override
-        public double batteryVolts() {
-            return io.batteryVolts();
-        }
-
-        @Override
-        public long nanoTime() {
-            return io.nanoTime();
-        }
-
-        @Override
-        public void prepareForTest() {
-            io.prepareForTest();
-        }
-
-        @Override
-        public void configureLocalizerForTest(boolean zeroOffsets, boolean forwardDirections) {
-            io.configureLocalizerForTest(zeroOffsets, forwardDirections);
-        }
-
-        @Override
-        public void restore() {
-            io.restore();
-        }
-    }
-
-    // ------------------------------------------------------------------------------------------------ drive family
-
-    /** The drive tests ({@link DriveTests}) over a guarded {@link DriveIO}. */
-    static final class DriveFamily implements Family {
-        final DriveIO raw;
-        final GuardedDriveIO io;
-        final DriveTests tests;
-        final Object hardwareMap;
-
-        DriveFamily(DriveIO io, GamepadSource gamepad, Object hardwareMap) {
-            this.raw = io;
-            this.io = new GuardedDriveIO(io);
-            this.tests = new DriveTests(this.io, gamepad);
-            this.hardwareMap = hardwareMap;
-        }
-
-        @Override
-        public String kind() {
-            return KIND_DRIVE;
-        }
-
-        @Override
-        public TestProcedure create(String test) throws Exception {
-            return tests.create(test);
-        }
-
-        @Override
-        public Map<String, Object> apply(Map<String, Object> target, Object value) {
-            return tests.apply(target, value);
-        }
-
-        @Override
-        public Map<String, Object> read(Map<String, Object> target) {
-            return tests.read(target);
-        }
-
-        @Override
-        public boolean canRebuild() {
-            return true;
-        }
-
-        @Override
-        public Map<String, Object> rebuild(String factory) {
-            return tests.rebuild(factory, hardwareMap);
-        }
-
-        @Override
-        public void stopDirect() {
-            FollowerBridge.stopDirect(raw);
-        }
-
-        @Override
-        public void drivenMotors(Map<String, Object> params, List<String> out) {
-            Map<String, Object> m = map(params == null ? null : params.get("motors"));
-            for (String k : Arrays.asList("fl", "fr", "bl", "br")) addName(m.get(k), out);
-            for (String k : Arrays.asList("left", "right")) {
-                Object side = m.get(k);
-                if (side instanceof List) {
-                    for (Object o : (List<?>) side) addName(o, out);
-                } else {
-                    addName(side, out);
-                }
-            }
-        }
-
-        private static void addName(Object spec, List<String> out) {
-            Object name = spec instanceof Map ? ((Map<?, ?>) spec).get("name") : spec;
-            if (name instanceof String && !((String) name).isEmpty() && !out.contains(name)) out.add((String) name);
-        }
-
-        @Override
-        public double batteryVolts() {
-            try {
-                return raw.batteryVolts();
-            } catch (Throwable e) {
-                return Double.NaN;
-            }
-        }
-
-        @Override
-        public long nanoTime() {
-            return raw.nanoTime();
-        }
-
-        @Override
-        public double defaultTimeCapS() {
-            return 300; // the longest drive default (LOCALIZATION); each procedure's own cap is shorter or equal
-        }
-
-        @Override
-        public String takeNonFinite() {
-            return io.take();
-        }
-    }
-
-    // ------------------------------------------------------------------------------------------------ mechanism family
-
-    /**
-     * A {@link TuneIO} that never sends a non-finite power: a NaN or infinite power becomes zero on that channel, every
-     * other channel this test drives is zeroed too, and the runner stops the test at the end of the step. No allocation
-     * per call.
-     */
-    static final class GuardedTuneIO implements TuneIO {
-        final TuneIO io;
-        final int channels;
-        private volatile String nonFinite;
-
-        GuardedTuneIO(TuneIO io, int channels) {
-            this.io = io;
-            this.channels = Math.max(channels, 0);
-        }
-
-        String take() {
-            String s = nonFinite;
-            nonFinite = null;
-            return s;
-        }
-
-        @Override
-        public void setPower(int ch, double power) {
-            if (!TuneLimits.finite(power)) {
-                for (int i = 0; i < channels; i++) io.setPower(i, 0);
-                if (ch >= channels) io.setPower(ch, 0);
-                nonFinite = "A motor power was not a finite number (" + power + "); the motors were stopped.";
-                return;
-            }
-            io.setPower(ch, power);
-        }
-
-        @Override
-        public double position(int ch) {
-            return io.position(ch);
-        }
-
-        @Override
-        public double velocity(int ch) {
-            return io.velocity(ch);
-        }
-
-        @Override
-        public double batteryVolts() {
-            return io.batteryVolts();
-        }
-
-        @Override
-        public boolean digital(int ch) {
-            return io.digital(ch);
-        }
-
-        @Override
-        public long nanoTime() {
-            return io.nanoTime();
-        }
-
-        @Override
-        public void prepareForTest(int ch) {
-            io.prepareForTest(ch);
-        }
-
-        @Override
-        public void setFloat(int ch, boolean on) {
-            io.setFloat(ch, on);
-        }
-
-        @Override
-        public String previousRunMode(int ch) {
-            return io.previousRunMode(ch);
-        }
-
-        @Override
-        public void restore() {
-            io.restore();
-        }
-    }
-
-    /** Binds every test's {@link TuneIO} through a {@link GuardedTuneIO}, and reports what the last one replaced. */
-    static final class GuardedDevices implements MechanismTests.Devices {
-        final MechanismTests.Devices devices;
-        volatile GuardedTuneIO last;
-
-        GuardedDevices(MechanismTests.Devices devices) {
-            this.devices = devices;
-        }
-
-        @Override
-        public TuneIO bind(MechanismTests.Channels channels) throws Exception {
-            TuneIO io = devices.bind(channels);
-            if (io == null) throw new IllegalStateException("The mechanism's devices could not be opened.");
-            GuardedTuneIO g = new GuardedTuneIO(io, channels == null ? 0 : channels.motorCount());
-            last = g;
-            return g;
-        }
-
-        @Override
-        public long nanoTime() {
-            return devices.nanoTime();
-        }
-
-        @Override
-        public double batteryVolts() {
-            return devices.batteryVolts();
-        }
-
-        String take() {
-            GuardedTuneIO g = last;
-            return g == null ? null : g.take();
-        }
-    }
-
-    /** The mechanism tests ({@link MechanismTests}) over guarded devices. */
-    static final class MechanismFamily implements Family {
-        final MechanismTests.Devices raw;
-        final GuardedDevices devices;
-        final MechanismTests tests;
-
-        MechanismFamily(MechanismTests.Devices devices) {
-            this.raw = devices;
-            this.devices = new GuardedDevices(devices);
-            this.tests = new MechanismTests(this.devices);
-        }
-
-        @Override
-        public String kind() {
-            return KIND_MECHANISM;
-        }
-
-        @Override
-        public TestProcedure create(String test) throws Exception {
-            return tests.create(test);
-        }
-
-        @Override
-        public Map<String, Object> apply(Map<String, Object> target, Object value) {
-            return tests.apply(target, value);
-        }
-
-        @Override
-        public Map<String, Object> read(Map<String, Object> target) {
-            return tests.read(target);
-        }
-
-        @Override
-        public boolean canRebuild() {
-            return false;
-        }
-
-        @Override
-        public Map<String, Object> rebuild(String factory) {
-            return Json.obj("factory", factory, "ok", false, "className", null, "error",
-                    "testRebuild is for drive targets only.");
-        }
-
-        @Override
-        public void stopDirect() {
-            tests.stopDirect();
-        }
-
-        @Override
-        public void drivenMotors(Map<String, Object> params, List<String> out) {
-            MechanismTests.motorNames(params, out);
-        }
-
-        @Override
-        public double batteryVolts() {
-            try {
-                return raw.batteryVolts();
-            } catch (Throwable e) {
-                return Double.NaN;
-            }
-        }
-
-        @Override
-        public long nanoTime() {
-            return raw.nanoTime();
-        }
-
-        @Override
-        public double defaultTimeCapS() {
-            return MechanismTests.LONGEST_DEFAULT_TIMEOUT_S; // SWEEP; each procedure's own cap is shorter or equal
-        }
-
-        @Override
-        public String takeNonFinite() {
-            return devices.take();
         }
     }
 }

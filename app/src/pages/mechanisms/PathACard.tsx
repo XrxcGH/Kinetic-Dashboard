@@ -7,10 +7,11 @@
 // rules 4 and 7).  Only the files the map lists are written; Superstructure, Robot, and new fields are lines to paste.
 // A section whose class is gone is offered back with an exclusive create (rule 2).  ENABLED starts off: the student
 // turns the mechanism on.
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { TargetEdit, TargetEditResult } from '@shared/ipc';
 import { askConfirm } from '../../components/Modal';
 import { Icon, type IconName } from '../../components/icons';
+import { useFocusAfterWork } from '../../lib/hooks';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { listText, plural } from '../../lib/text';
 import { templateSetpointNames } from '../../mechanisms/codegen';
@@ -93,6 +94,8 @@ export function PathACard({ name, kinetic, read, match, projectDir, blocked, bef
   const [clsDone, setClsDone] = useState<string | null>(null);
   const created = useMemo(() => planTemplateClass(match, read), [match, read]);
   const classFile = templateClassFile(match);
+  const actions = useRef<HTMLDivElement>(null);
+  useFocusAfterWork(actions, !!busy, '[data-patha-preview]');
   const toWrite = plan.rows.filter((r) => r.status === 'write').length;
   const needYou = plan.rows.length - toWrite;
   const notice = templateMapNotice(read);
@@ -271,7 +274,7 @@ export function PathACard({ name, kinetic, read, match, projectDir, blocked, bef
                     <Icon name="eye" size={14} /> Preview {section}.java
                   </button>
                 ) : (
-                  <button type="button" className="btn primary small" onClick={() => void createClass()} disabled={!!busy} data-patha-create>
+                  <button type="button" className="btn primary small" onClick={() => !busy && void createClass()} aria-disabled={!!busy || undefined} data-patha-create>
                     <Icon name="file" size={14} /> Create {section}.java
                   </button>
                 )}
@@ -381,12 +384,12 @@ export function PathACard({ name, kinetic, read, match, projectDir, blocked, bef
           <span>{blocked}</span>
         </p>
       )}
-      <div className="mx-actions">
+      <div className="mx-actions" ref={actions}>
         <button type="button" className={`btn small${preview ? '' : ' primary'}`} onClick={() => void previewWrite()} disabled={!!busy || !!blocked} data-patha-preview>
           <Icon name="eye" size={14} /> {preview ? 'Preview again' : 'Preview the changes'}
         </button>
         {preview && (
-          <button type="button" className="btn primary small" onClick={() => void write()} disabled={!!busy || !!blocked || !canWrite} data-patha-write>
+          <button type="button" className="btn primary small" onClick={() => !busy && void write()} disabled={!!blocked || !canWrite} aria-disabled={!!busy || undefined} data-patha-write>
             <Icon name="pencil" size={14} /> Write the values
           </button>
         )}

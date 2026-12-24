@@ -56,6 +56,16 @@ async function get(url: string, timeoutMs: number, rcPort: number | null): Promi
   }
 }
 
+/** The answer's whole body.  The link can be lost, or the time run out, in the middle of it. */
+async function bodyOf(r: Response): Promise<Buffer> {
+  try {
+    return Buffer.from(await r.arrayBuffer());
+  } catch (e) {
+    const why = e instanceof Error && e.name === 'TimeoutError' ? 'The download from the robot took too long' : 'The connection to the robot was lost during the download';
+    throw new Error(`${why}, so nothing was saved. Check the connection, then download again.`, { cause: e });
+  }
+}
+
 async function fetchBuild(b: string): Promise<BuildInfo | null> {
   try {
     const r = await get(b + HTTP_ENDPOINTS.build, 8000, null);
@@ -104,7 +114,7 @@ async function fetchSource(
     throw new Error(`The code on this robot has no source snapshot. Install ${PRODUCT} into the project (Code & Deploy page), then build and deploy once.`);
   }
   if (!r.ok) throw new Error(`${b}${HTTP_ENDPOINTS.sourceZip}: HTTP ${r.status}`);
-  const files = snapshotFiles(Buffer.from(await r.arrayBuffer()));
+  const files = snapshotFiles(await bodyOf(r));
   if (!files.length) throw new Error('The robot sent an empty source snapshot.');
   const dir = uniqueDir(path.join(dest, robotCodeFolderName(build)));
   await fsp.mkdir(dest, { recursive: true });
@@ -156,7 +166,7 @@ export async function downloadSourceAsProject(host: unknown, port: unknown, dest
 
 async function writeResponse(r: Response, file: string): Promise<string> {
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  await fsp.writeFile(file, Buffer.from(await r.arrayBuffer()));
+  await fsp.writeFile(file, await bodyOf(r));
   return file;
 }
 

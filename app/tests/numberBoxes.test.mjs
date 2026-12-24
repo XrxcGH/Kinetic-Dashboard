@@ -266,3 +266,52 @@ test('Widget settings: Save with the mouse stores what is typed, and waits for a
   assert.deepEqual(M.useLayout.getState().layout.tabs[0].widgets[0].config, { live: 2800, left: 2800 });
   await ui.unmount();
 });
+
+test('Widget settings: Enter in an option box saves what is typed, except in a box to search or add with', async () => {
+  const text = (p, k, own) => M.createElement('input', { 'aria-label': k, value: p.config[k] ?? '', onChange: (e) => p.setConfig({ [k]: e.target.value }), ...(own ? { 'data-own-enter': '' } : {}) });
+  const settings = (p) => M.createElement('div', null,
+    M.createElement(M.FormNumberInput, { ariaLabel: 'live', value: p.config.live, onChange: (live) => p.setConfig({ live }) }),
+    M.createElement(M.NumberInput, { ariaLabel: 'left', value: p.config.left, onChange: (left) => p.setConfig({ left }) }),
+    text(p, 'text'),
+    text(p, 'find', true),
+    M.createElement('input', { type: 'checkbox', 'aria-label': 'check' }),
+    M.createElement('textarea', { 'aria-label': 'lines' }));
+  M.allWidgets.push({ type: 'test-enter', name: 'Test', category: 'Basic', component: () => null, defaultConfig: () => ({}), defaultSize: { w: 4, h: 4 }, settings });
+  const doc = D.win.document;
+  const box = (label) => doc.querySelector(`.modal [aria-label="${label}"]`);
+  const config = () => M.useLayout.getState().layout.tabs[0].widgets[0].config;
+  let closed = 0;
+  const open = async () => {
+    const widget = { id: 'w3', type: 'test-enter', title: 'Card', x: 0, y: 0, w: 4, h: 4, config: { live: 7, left: 7 } };
+    await M.act(async () => M.useLayout.setState({ name: 'T', layout: { version: 1, tabs: [{ id: 't1', name: 'Tab', mode: 'none', widgets: [widget] }] }, loaded: true, activeTabId: 't1', locked: false }));
+    closed = 0;
+    return D.mount(M.createElement(M.WidgetSettingsModal, { tabId: 't1', widgetId: 'w3', onClose: () => closed++ }));
+  };
+  const enter = async (el) => {
+    const e = new D.win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    await M.act(async () => { el.focus(); el.dispatchEvent(e); });
+    return e.defaultPrevented;
+  };
+  for (const [label, typed, want] of [['live', '2,5', 2.5], ['left', '2,5', 2.5], ['text', 'in', 'in']]) {
+    const ui = await open();
+    if (label !== 'text') {
+      await type(box(label), '2,800');
+      assert.equal(await enter(box(label)), true);
+      assert.equal(closed, 0, `${label}: an unclear number keeps the dialog open`);
+      assert.equal(box(label).value, '2,800');
+      assert.equal(doc.activeElement === box(label), true);
+      assert.match(doc.querySelector('.modal [role="alert"]').textContent, /"2,800" is not clear/);
+    }
+    await type(box(label), typed);
+    assert.equal(await enter(box(label)), true, 'the press clicks no button afterwards');
+    assert.equal(closed, 1, label);
+    assert.equal(config()[label], want);
+    await ui.unmount();
+  }
+  const ui = await open();
+  for (const label of ['find', 'check', 'lines']) {
+    assert.equal(await enter(box(label)), false, label);
+    assert.equal(closed, 0, label);
+  }
+  await ui.unmount();
+});

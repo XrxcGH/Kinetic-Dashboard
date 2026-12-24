@@ -62,7 +62,11 @@ export interface NotifyOptions {
   closeWhen?: Promise<unknown>;
   /** The person closed it (the × or Escape): not its button, a timer, or dismissToast. */
   onClose?(): void;
-  /** While the same message is still up, it stays (its time starts over) instead of a second copy.  An error or a warning that stays does this by itself. */
+  /**
+   * While the same message is still up, it stays (its time starts over) instead of a second copy.  An error or a warning
+   * that stays does this by itself.  Without this, a message with no button takes the place of the same older one: it
+   * slides in again, so a second refusal is seen (and read out) as a new one.
+   */
   once?: boolean;
 }
 
@@ -150,11 +154,16 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
     return up.id;
   }
   const id = nextId++;
+  // One that has the keyboard focus stays, so the focus is not lost.
+  const older =
+    opts.action || opts.closeWhen
+      ? undefined
+      : useToasts.getState().toasts.find((t) => !t.leaving && !t.action && t.kind === kind && t.title === opts.title && t.text === text && !timers.get(t.id)?.focused);
   const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, onClose: opts.onClose, keep: timeout <= 0, page: opts.page };
   useToasts.setState((s) => {
     // Over the cap, the oldest toast that would go away by itself goes first, then the oldest Undo or note.  An error or
     // a warning that stays is never dropped (shownToasts).
-    const kept = s.toasts.filter((t) => !t.leaving);
+    const kept = s.toasts.filter((t) => !t.leaving && t !== older);
     while (kept.length >= maxToasts()) {
       const i = kept.findIndex((t) => !t.keep);
       const drop = i >= 0 ? i : kept.findIndex((t) => !isProblem(t.kind));

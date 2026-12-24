@@ -1,0 +1,51 @@
+/* The events table and the footer. */
+
+/* ------------------------------------------------------------------------------------------------ events */
+.pm-events-scroll {
+  max-height: 320px;
+  overflow: auto;
+  min-width: 0;
+}
+.pm-events-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.pm-events-table th,
+.pm-events-table td {
+  padding: 4px var(--space-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.pm-events-table th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  color: var(--text-2);
+  font-weight: 600;
+}
+.pm-notes-label {
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------------------------------------------------ footer */
+.pm-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.pm-footer p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}

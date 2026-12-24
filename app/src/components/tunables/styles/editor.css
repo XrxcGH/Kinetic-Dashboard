@@ -1,0 +1,283 @@
+/* TunableEditor: its frame, and the number control with its units and slider. */
+
+@keyframes tn-flash {
+  from {
+    background-color: var(--accent-soft);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+@keyframes tn-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+@keyframes tn-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes tn-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.tn-ic {
+  flex: none;
+  display: block;
+}
+
+.tn-editor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-sm, 8px);
+  padding: 3px;
+  margin: -3px;
+}
+.tn-editor.compact {
+  width: 100%;
+  padding: 0;
+  margin: 0;
+}
+.tn-editor.ro,
+.tn-editor.ro * {
+  cursor: not-allowed;
+}
+.tn-editor-array {
+  align-items: flex-start;
+}
+.tn-flash {
+  animation: tn-flash 600ms var(--ease, ease-out) both;
+}
+.tn-shake {
+  animation: tn-shake 280ms var(--ease-in-out, ease-in-out);
+}
+.tn-pending {
+  flex: none;
+  color: var(--accent);
+}
+.tn-ro-tag {
+  flex: none;
+}
+/* A compact number with a tag beside it (Locked, Read-only) in a narrow cell: the number keeps room for its - and +
+   buttons and a short value, and the tag moves under it when both do not fit on one line. */
+.tn-editor.compact:has(> .tn-num, > .tn-num-wrap) {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.tn-editor.compact > .tn-num.compact {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: min(100%, 108px);
+}
+.tn-editor.compact > .tn-num-wrap.compact {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: min(100%, 160px);
+}
+
+/* number: one rounded control = [ - | value | + ] */
+.tn-num {
+  display: inline-flex;
+  align-items: stretch;
+  height: var(--control-h, 36px);
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--border-input, var(--border-strong));
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+  overflow: hidden;
+  transition: border-color var(--dur-fast, 120ms) var(--ease, ease-out), box-shadow var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.tn-num:hover:not(.disabled) {
+  border-color: var(--accent);
+}
+.tn-num:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+}
+.tn-num.disabled {
+  opacity: 0.6;
+}
+.tn-step {
+  flex: none;
+  width: 36px;
+  padding: 0;
+  border: none;
+  background: var(--panel-2);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.tn-step:hover:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tn-step:active:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.tn-step:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.tn-step:disabled {
+  cursor: not-allowed;
+}
+.tn-num .input.tn-num-input {
+  width: 104px;
+  min-width: 56px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 10px;
+  border: none;
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: right;
+  font-size: 15px;
+  font-weight: 600;
+}
+.tn-num .input.tn-num-input:hover,
+.tn-num .input.tn-num-input:focus,
+.tn-num .input.tn-num-input:focus-visible {
+  border-color: var(--border);
+  box-shadow: none;
+}
+.tn-num .input.tn-num-input:disabled {
+  opacity: 1;
+}
+.tn-num.compact {
+  flex: 1 1 auto;
+  width: 100%;
+  height: var(--control-h-sm, 28px);
+}
+.tn-num.compact .tn-step {
+  width: 30px;
+  font-size: 15px;
+}
+.tn-num.compact .input.tn-num-input {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 44px;
+  padding: 0 8px;
+  font-size: 13.5px;
+}
+
+/* Units after the number (the number box shrinks first), and the range slider of a declared field with its bounds. */
+.tn-num-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  max-width: 360px;
+}
+.tn-num-wrap.compact {
+  width: 100%;
+  max-width: none;
+}
+.tn-num-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+.tn-num-line > .tn-num {
+  flex: 0 1 auto;
+}
+.tn-num-wrap.compact .tn-num-line > .tn-num {
+  flex: 1 1 0;
+  width: 0;
+}
+.tn-units {
+  flex: 0 0 auto;
+  max-width: 50%;
+  font-size: 12.5px;
+  line-height: 1.3;
+  color: var(--text-2);
+  overflow-wrap: break-word;
+}
+/* In the Tunables page's 290 px edit track (3 to 9 characters such as "ticks/rev" fit; longer units wrap). */
+.tn-edit-cell .tn-units {
+  max-width: 64px;
+}
+.tn-edit-cell .select.tn-enum {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.tn-num .input.tn-num-input.tn-num-solo {
+  width: 140px;
+  border-left: none;
+  border-right: none;
+}
+.tn-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tn-slider-end {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+input[type='range'].tn-range {
+  flex: 1 1 auto;
+  min-width: 80px;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+}
+input[type='range'].tn-range:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Compact editors sit flush in a scrolling widget body, which would clip an outer focus ring: the ring is drawn inside,
+   and the pieces that keep an outer ring get a 4 px inset. */
+.tn-editor.compact .tn-num:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.tn-editor.compact .input:not(.tn-num-input):focus,
+.tn-editor.compact .input:not(.tn-num-input):focus-visible,
+.tn-editor.compact .select:focus,
+.tn-editor.compact .select:focus-visible {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.tn-editor.compact .switch,
+.tn-editor.compact .tn-array,
+.tn-editor.compact .tn-matrix {
+  margin: 4px;
+}

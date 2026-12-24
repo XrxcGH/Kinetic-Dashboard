@@ -281,7 +281,7 @@ const TunableRow = memo(function TunableRow({
       <div className="tn-status-cell">
         {showDefault && (
           <div className="tn-default mono" title={`Compiled default: ${defaultText}`}>
-            <span className="tn-default-label">Default</span> {softBreaks(defaultShort)}
+            <span className="tn-default-label">Default</span> <span className="tn-default-value">{softBreaks(defaultShort)}</span>
           </div>
         )}
         <div className="tn-states">
@@ -465,7 +465,7 @@ function GainStatus({ name, label, modified }: { name: string; label: string; mo
       <div className="tn-status-cell">
         {start !== undefined && (
           <div className="tn-default mono" title="The value when Kinetic connected to the robot">
-            <span className="tn-default-label">Started at</span> {formatTunableValue(start)}
+            <span className="tn-default-label">Started at</span> <span className="tn-default-value">{formatTunableValue(start)}</span>
           </div>
         )}
         <div className="tn-states">
@@ -1113,7 +1113,7 @@ export default function TunablesPage() {
         </div>
         <div className="spacer" />
         <span className="tn-count" aria-live="polite">
-          {filtering || selection ? `${visibleCount} of ${totalCount} fields` : plural(totalCount, 'field')}
+          {filtering || selection ? `${visibleCount} of ${plural(totalCount, 'field')}` : plural(totalCount, 'field')}
         </span>
         {isElectron && (
           <button

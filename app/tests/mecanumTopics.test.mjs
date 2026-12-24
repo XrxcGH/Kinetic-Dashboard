@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import {
   WHEELS,
   builtInWheelTopics,
+  extraDriveMotors,
+  extraMotorsText,
   hwWheelTopics,
   isAutomaticWheels,
   mecanumRoleTopics,
@@ -188,4 +190,20 @@ test('hwWheelTopics replaces an unpublished built-in name with the one matching 
   assert.equal(hwWheelTopics(builtInWheelTopics('power'), 'power', hw, two).fl, 'HW/frontLeft/power');
   // the source must be published for the motor
   assert.equal(hwWheelTopics(builtInWheelTopics('velocity'), 'velocity', hw, groups).fl, 'HW/frontLeft/velocity');
+});
+
+test('drive motors that are not shown are named, and no other motor is', () => {
+  const groups = new Map(['leftFront', 'leftMid', 'leftBack', 'rightFront', 'right_middle', 'rightBack', 'leftIntake', 'arm'].map((d) => [d, ['power', 'velocity']]));
+  const shown = ['leftFront', 'rightFront', 'leftBack', 'rightBack'].map((d) => `HW/${d}/power`);
+  assert.deepEqual(extraDriveMotors(shown, groups), ['leftMid', 'right_middle']);
+  assert.deepEqual(extraDriveMotors(shown, new Map([...groups].filter(([d]) => !/mid/i.test(d)))), []);
+  // the drive the robot sends by role, or a wheel that is missing, says nothing
+  assert.deepEqual(extraDriveMotors(['Drive/fl', 'Drive/fr', 'Drive/bl', 'Drive/br'], groups), []);
+  assert.deepEqual(extraDriveMotors([...shown.slice(1), undefined], groups), []);
+  assert.equal(
+    extraMotorsText(['leftMid', 'right_middle'], true),
+    '2 more drive motors are not shown: leftMid and right_middle. To set the drive type, call Kinetic.drive(...).type(...).',
+  );
+  assert.match(extraMotorsText(['leftMid'], true, true), /Set Drive type in the card's settings, or call Kinetic/);
+  assert.equal(extraMotorsText(['leftMid'], false), '1 more drive motor is not shown: leftMid.');
 });

@@ -110,11 +110,17 @@
   .sp-aimbar .center {
     background: CanvasText !important;
   }
-  .connbar-alliance-mark {
+  .alliance-mark {
     forced-color-adjust: none;
     background: ButtonText !important;
   }
-  /* The chart beside a legend keeps its colors, so its dots do too. */
+  /* The chart beside a legend keeps its colors, so its lines and dots do too. */
+  .sp-legend .swatch,
+  .sp-dev-swatch,
+  .bw-swatch,
+  .rec-swatch {
+    forced-color-adjust: none;
+  }
   .sp-legend .swatch.dot,
   .sp-legend .swatch.diamond {
     forced-color-adjust: none;

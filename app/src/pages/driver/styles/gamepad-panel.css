@@ -1,0 +1,179 @@
+/* The virtual gamepad card around the controller. */
+
+.ds-pad-head {
+  flex-wrap: wrap;
+}
+.ds-pad-enable {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px 6px 12px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  font-weight: 600;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), border-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.ds-pad-enable.on {
+  background: var(--go-soft);
+  border-color: var(--go);
+}
+.ds-pad-body {
+  display: flex;
+  gap: var(--space-5, 20px);
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.ds-pad-visual {
+  position: relative;
+  flex: 1 1 340px;
+  max-width: 580px;
+  min-width: 250px;
+  border-radius: var(--radius, 12px);
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  padding: 16px 14px 12px;
+  transition: border-color var(--dur, 180ms) var(--ease, ease-out), box-shadow var(--dur, 180ms) var(--ease, ease-out);
+}
+.ds-pad-visual.live {
+  border-color: var(--go);
+  box-shadow: 0 0 0 3px var(--go-soft);
+}
+.ds-pad-caption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+.ds-pad-side {
+  flex: 1 1 280px;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+}
+.ds-pad-field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.ds-pad-field-wide {
+  align-items: stretch;
+}
+.ds-pad-field .seg {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.ds-pad-select {
+  width: 100%;
+  max-width: 100%;
+}
+.ds-pad-slots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ds-pad-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 10px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), border-color var(--dur, 180ms) var(--ease, ease-out),
+    color var(--dur, 180ms) var(--ease, ease-out);
+}
+.ds-pad-slot.on {
+  background: var(--go-soft);
+  border-color: var(--go);
+  color: var(--go);
+}
+.ds-pad-slot strong {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.ds-pad-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ds-pad-note.warn {
+  background: var(--warn-soft);
+  border-color: transparent;
+  color: var(--warn);
+}
+.ds-pad-note.err {
+  background: var(--stop-soft);
+  border-color: transparent;
+  color: var(--stop);
+}
+.ds-pad-note .ds-ic {
+  margin-top: 2px;
+}
+.ds-pad-note .btn {
+  margin-top: 6px;
+}
+.ds-pad-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: var(--space-3, 12px);
+  border-top: 1px solid var(--border);
+}
+.ds-pad-foot .ds-ic {
+  margin-top: 2px;
+  color: var(--muted);
+}
+.ds-keymap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: 100%;
+}
+.ds-keymap-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+  font-size: 13px;
+  overflow: hidden;
+}
+.ds-keymap-list > div {
+  display: contents;
+}
+.ds-keymap-list dt,
+.ds-keymap-list dd {
+  margin: 0;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  color: var(--text-2);
+}
+.ds-keymap-list > div:first-child dt,
+.ds-keymap-list > div:first-child dd {
+  border-top: none;
+}
+.ds-keymap-list dt {
+  white-space: nowrap;
+}

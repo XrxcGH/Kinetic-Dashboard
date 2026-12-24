@@ -52,9 +52,10 @@ export const HELLO = {
 
 /**
  * Installs jsdom and bundles `lines` (entry exports; paths relative to app/) plus React, react-dom/client, the robot
- * store, and the test session.  `dev` sets import.meta.env.DEV.  Returns { M, win, connect, flush, cleanup }.
+ * store, and the test session.  `dev` sets import.meta.env.DEV;
+ * `beforeLoad(win)` runs before the modules load.  Returns { M, win, connect, flush, cleanup }.
  */
-export async function setupDom(name, lines, { dev = false } = {}) {
+export async function setupDom(name, lines, { dev = false, beforeLoad } = {}) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><div id="root"></div></body></html>', { url: 'http://localhost/', pretendToBeVisual: true });
   const win = dom.window;
   globalThis.window = win;
@@ -95,12 +96,13 @@ export async function setupDom(name, lines, { dev = false } = {}) {
     format: 'cjs',
     outfile: out,
     jsx: 'automatic',
-    loader: { '.css': 'empty', '.svg': 'text' },
+    loader: { '.css': 'empty', '.svg': 'text', '.glb': 'empty' },
     alias: { '@shared': path.join(APP, 'shared'), '@': path.join(APP, 'src') },
     define: { 'import.meta.env.DEV': dev ? 'true' : 'false', 'process.env.NODE_ENV': '"development"' },
     logLevel: 'error',
     absWorkingDir: APP,
   });
+  beforeLoad?.(win);
   const M = createRequire(import.meta.url)(out);
 
   function connect() {

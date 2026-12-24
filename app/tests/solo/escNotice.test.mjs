@@ -18,6 +18,8 @@ before(async () => {
     `export * as auto from './src/robot/autoStop.ts';`,
     `export { withEscNote } from './src/tuning/escStop.ts';`,
     `export { ToastHost } from './src/components/toast.tsx';`,
+    `export { fieldToolList } from './src/widgets/special/fieldToolList.ts';`,
+    `export { hudNotes } from './src/autobuilder/canvas/hudLayer.ts';`,
     `export { basicWidgets } from './src/widgets/basic/index.ts';`,
   ]);
   M = D.M;
@@ -120,9 +122,22 @@ test('the hint of a field says what Esc does now', async () => {
   assert.equal(hint(), 'Esc stops the robot', 'a narrow card keeps the part that matters');
 });
 
+test('the tips of the measure tools say so while Esc also stops the robot', async () => {
+  const measure = (escStops) => M.fieldToolList({ config: {}, setConfig() {}, tool: 'measure', escStops, setTool() {}, clearMeasure() {} })[0].title;
+  assert.match(measure(false), /; Esc stops$/);
+  assert.match(measure(true), /end it with this button, because Esc stops the robot$/);
+  const tip = () => M.hudNotes({ s: { tool: 'measure' } }, { P: {} }).at(-1).text;
+  await open('autobuilder', 'Drive');
+  await state('Drive', 'RUNNING', 8000);
+  assert.equal(tip(), 'Drag to measure a distance. Esc stops the robot too.');
+  await state('Drive', 'STOPPED', 9000);
+  assert.equal(tip(), 'Drag to measure a distance. Esc to stop.');
+  assert.match(fs.readFileSync(path.join(APP, 'src/widgets/special/fieldMarks.ts'), 'utf8'), /Esc \$\{f\.escStops \? 'stops the robot' : 'to stop'\}/);
+});
+
 test('no page and no guide says that Esc only cancels', () => {
   const read = (p) => fs.readFileSync(path.join(APP, p), 'utf8');
   for (const f of ['src/widgets/basic/inputs.tsx', 'src/widgets/special/InputGroupWidget.tsx']) assert.doesNotMatch(read(f), /['`][^'`]*Esc cancels[^'`]*['`]/, f);
   assert.match(read('../docs/practice-match.md'), /\*\*Escape\*\* comes back too, but it also stops a running OpMode/);
-  assert.match(read('../docs/dashboard.md'), /\| \*\*Esc\*\* \| Stop a running OpMode, and clear the selection \|/);
+  assert.match(read('../docs/dashboard.md'), /\| \*\*Esc\*\* \| Stop the running OpMode \(on every page\), and clear the selection \|/);
 });

@@ -1,0 +1,164 @@
+/* Page panels, and the grids of the Shooter, Vision, and Autos pages. */
+
+.sp-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  min-height: 100%;
+  min-width: 0;
+}
+/* Page panel: the shared .panel with its purple .panel-head; these only lay out what sits in the header and body. */
+.panel.sp-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sp-panel > .panel-head {
+  flex: none;
+  min-width: 0;
+}
+.sp-panel-ico {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  flex: none;
+}
+.sp-panel-title {
+  margin: 0;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.sp-panel-sub {
+  font-size: 12.5px;
+  font-weight: 500;
+  opacity: 0.88;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+/* Under a derived theme the title bar is only promised 4.5:1 with the full head text, so the subtitle drops its fade.
+   Iris and Graphite keep it. */
+:root[data-theme-colors]:not([data-theme-colors='graphite']) .sp-panel-sub {
+  opacity: 1;
+}
+.sp-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex: none;
+}
+/* An icon-only last button pulls out by its own inner padding, so its glyph lines up with the title's inset. */
+.sp-panel-actions:has(> .sp-head-btn.icon:last-child) {
+  margin-right: -6px;
+}
+.panel-head .sp-head-btn.on {
+  background: var(--card-head-hover, rgba(17, 10, 28, 0.24));
+  box-shadow: inset 0 0 0 1px var(--card-head-text, #fbf8ff);
+}
+.sp-panel-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+.sp-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text, #f5f1fb);
+}
+.sp-shooter-grid {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: stretch;
+}
+.sp-shooter-grid > .panel {
+  min-width: 0;
+}
+.sp-span-all {
+  grid-column: 1 / -1;
+}
+.sp-ll-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 14px;
+  align-items: start;
+}
+.sp-ll-cam {
+  aspect-ratio: 4 / 3;
+  min-height: 170px;
+}
+.sp-autos {
+  display: grid;
+  gap: 18px;
+  /* the field on the left; the "Planned route" card (routeSteps.css) above the other cards on the right */
+  grid-template-columns: minmax(0, 1fr) minmax(330px, 430px);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas:
+    'field route'
+    'field side';
+  flex: 1;
+  min-height: 560px;
+}
+/* very wide windows: the route card gets a column of its own, as tall as the field */
+@media (min-width: 1800px) {
+  .sp-autos {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px) minmax(330px, 430px);
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'field route side';
+  }
+}
+.sp-autos > * {
+  min-width: 0;
+  min-height: 0;
+}
+.sp-autos-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow: auto;
+  /* room for the cards' shadows and focus rings inside the scroll area */
+  margin: -4px;
+  padding: 4px;
+}
+.sp-autos-side > .panel {
+  flex: none;
+}
+@media (max-width: 1240px) {
+  .sp-autos {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'field'
+      'route'
+      'side';
+    min-height: 0;
+    flex: none;
+  }
+  .sp-autos .sp-autos-field {
+    height: min(78vh, 720px);
+    min-height: 380px;
+  }
+  /* stacked under the field: the side panels flow in as many columns as fit */
+  .sp-autos-side {
+    overflow: visible;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+    align-items: start;
+  }
+}
+.sp-hw-check td {
+  vertical-align: middle;
+}

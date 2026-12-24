@@ -23,6 +23,7 @@ import { finishLeftRecording } from './robot/recorder';
 import { guardRecordings } from './robot/recordingGuard';
 import { navigate, useNav } from './lib/nav';
 import { isElectron, native } from './lib/ipc';
+import { watchSettingsSave } from './lib/settingsSave';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
@@ -54,6 +55,7 @@ export default function App() {
         (problem) => problem && notify(problem, 'warn', { title: 'Settings', timeoutMs: 0, once: true }),
         () => undefined,
       );
+    watchSettingsSave();
     // Connect on start-up (auto-reconnects until the user presses Disconnect), once the competition mode setting is
     // known: while it is on, connect() makes no robot connection.
     void loadCompetitionSetting()

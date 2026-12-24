@@ -314,7 +314,7 @@ test('TestControls click mode (SOLO-TESTING-SPEC §2): opted into with a kind; h
   assert.match(start, />Start</);
   assert.doesNotMatch(html, /Hold to run|letting go/);
   // no page holds the gamepad remote here, so the hint does not name gamepad X
-  assert.match(html, /Starts after a short countdown\. Any key, a click, or STOP stops it\./);
+  assert.match(html, /Starts after a short countdown\. To stop: any key, a click, or STOP\./);
   assert.match(html, /Run options/);
   assert.match(html, /class="btn stop tc-stop"[^>]*aria-keyshortcuts="Escape"/);
   assert.doesNotMatch(html, /aria-keyshortcuts="[^"]*Space/);
@@ -324,8 +324,8 @@ test('TestControls click mode (SOLO-TESTING-SPEC §2): opted into with a kind; h
   assert.match(render(M.createElement(M.TestControls, { spec: SPEC, kind: 'stand', startLabel: 'Hold to ramp' })), /tc-start[^>]*>.*?Ramp<\/button>/);
   assert.match(render(M.createElement(M.TestControls, { spec: SPEC, kind: 'stand', startLabel: 'Slow ramp' })), />Slow ramp</);
   assert.match(render(M.createElement(M.TestControls, { spec: SPEC, kind: 'stand', ack: 'space' })), />Space is clear: start</);
-  // a hand test keeps "STOP or Esc"
-  assert.match(render(M.createElement(M.TestControls, { spec: SPEC })), /STOP or Esc stops the test\./);
+  // a hand test names only Esc and STOP
+  assert.match(render(M.createElement(M.TestControls, { spec: SPEC })), /To stop: Esc or STOP\./);
 });
 
 test('TestControls: the running time ticks outside the live status; a stopped line keeps the status layout', async () => {

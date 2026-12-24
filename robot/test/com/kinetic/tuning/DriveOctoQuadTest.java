@@ -104,14 +104,14 @@ public class DriveOctoQuadTest {
         @Override public void restore() { restoreCalls++; }
     }
 
-    static DriveTests.Proc start(PodIO io, Object... kv) throws Exception {
-        DriveTests.Proc p = (DriveTests.Proc) new DriveTests(io).create("OCTOQUAD");
+    static DriveProc start(PodIO io, Object... kv) throws Exception {
+        DriveProc p = (DriveProc) new DriveTests(io).create("OCTOQUAD");
         p.start(Json.obj(kv), io.nanoTime());
         return p;
     }
 
     /** The student's hand: moves the robot at (vx, vy) in/s for {@code s} seconds; returns the state at the end. */
-    static int hold(DriveTests.Proc p, PodIO io, double vx, double vy, double s) {
+    static int hold(DriveProc p, PodIO io, double vx, double vy, double s) {
         io.vel[0] = vx;
         io.vel[1] = vy;
         int steps = (int) Math.round(s / DT);
@@ -127,7 +127,7 @@ public class DriveOctoQuadTest {
     }
 
     /** Push forward {@code in} inches in 2 s, hold still, push left the same, hold still. */
-    static int pushBoth(DriveTests.Proc p, PodIO io, double in) {
+    static int pushBoth(DriveProc p, PodIO io, double in) {
         assertEquals(TestProcedure.RUNNING, hold(p, io, in / 2, 0, 2));
         assertEquals(TestProcedure.RUNNING, hold(p, io, 0, 0, 2));
         assertEquals(TestProcedure.RUNNING, hold(p, io, 0, in / 2, 2));
@@ -160,7 +160,7 @@ public class DriveOctoQuadTest {
     @Test
     public void aForwardPodAndAReversedStrafePodGiveTheirDirectionsAndTicksPerInch() throws Exception {
         PodIO io = new PodIO(4, new double[]{FOUR_BAR, 0}, new double[]{0, -FOUR_BAR});
-        DriveTests.Proc p = start(io, "localizer", Json.obj("kind", "octoquad"));
+        DriveProc p = start(io, "localizer", Json.obj("kind", "octoquad"));
         assertFalse("a hand test: no hold-to-run", p.powered());
         assertEquals(TestProcedure.DONE, pushBoth(p, io, 48));
         assertEnded(io);
@@ -193,7 +193,7 @@ public class DriveOctoQuadTest {
     @Test
     public void aReversedForwardPodAndSwingArmPodsOverAShorterPush() throws Exception {
         PodIO io = new PodIO(4, new double[]{-SWING_ARM, 0}, new double[]{0, SWING_ARM});
-        DriveTests.Proc p = start(io, "distanceIn", 24.0);
+        DriveProc p = start(io, "distanceIn", 24.0);
         assertEquals(TestProcedure.DONE, pushBoth(p, io, 24));
         Map<String, Object> r = p.result();
         assertEquals("REVERSE", map(r.get("podDirection")).get("x"));
@@ -207,7 +207,7 @@ public class DriveOctoQuadTest {
     public void thePodsAreFoundByTheirMotionNotTheirOrder() throws Exception {
         // the strafe pod on the first channel, the forward pod on the second, and a little cross-talk from a crooked push
         PodIO io = new PodIO(4, new double[]{10, FOUR_BAR}, new double[]{FOUR_BAR, -8});
-        DriveTests.Proc p = start(io);
+        DriveProc p = start(io);
         assertEquals(TestProcedure.DONE, pushBoth(p, io, 48));
         List<Object> pods = list(p.result().get("pods"));
         assertEquals("y", map(pods.get(0)).get("axis"));
@@ -220,7 +220,7 @@ public class DriveOctoQuadTest {
     public void itWorksWithoutAPose() throws Exception {
         PodIO io = new PodIO(4, new double[]{FOUR_BAR, 0}, new double[]{0, FOUR_BAR});
         io.poseAvailable = false;
-        DriveTests.Proc p = start(io);
+        DriveProc p = start(io);
         assertEquals(TestProcedure.DONE, pushBoth(p, io, 48));
         Map<String, Object> r = p.result();
         assertTrue(Double.isNaN(num(r.get("forwardPoseIn"))));
@@ -232,7 +232,7 @@ public class DriveOctoQuadTest {
     @Test
     public void aTankDriveOnlyPushesForward() throws Exception {
         PodIO io = new PodIO(2, new double[]{FOUR_BAR, 0}, new double[]{0, FOUR_BAR});
-        DriveTests.Proc p = start(io);
+        DriveProc p = start(io);
         assertEquals(TestProcedure.RUNNING, hold(p, io, 24, 0, 2));
         assertEquals(TestProcedure.DONE, hold(p, io, 0, 0, 3));
         assertEnded(io);
@@ -248,7 +248,7 @@ public class DriveOctoQuadTest {
     @Test
     public void forwardOnlySkipsTheLeftPushOnMecanum() throws Exception {
         PodIO io = new PodIO(4, new double[]{FOUR_BAR, 0}, new double[]{0, FOUR_BAR});
-        DriveTests.Proc p = start(io, "forwardOnly", true);
+        DriveProc p = start(io, "forwardOnly", true);
         assertEquals(TestProcedure.RUNNING, hold(p, io, 24, 0, 2));
         assertEquals(TestProcedure.DONE, hold(p, io, 0, 0, 3));
         assertEquals(Boolean.FALSE, p.result().get("lateral"));
@@ -260,7 +260,7 @@ public class DriveOctoQuadTest {
     public void noPodsEndsOnTheFirstLoopWithOnePlainMessageAndNeverThrows() throws Exception {
         PodIO io = new PodIO(4, new double[]{FOUR_BAR, 0}, new double[]{0, FOUR_BAR});
         io.podCount = 0;
-        DriveTests.Proc p = start(io);
+        DriveProc p = start(io);
         assertEquals(TestProcedure.FAULT, p.step(io.nanoTime()));
         assertEnded(io);
         Map<String, Object> r = p.result();
@@ -284,7 +284,7 @@ public class DriveOctoQuadTest {
     @Test
     public void theTimeCapKeepsAFinishedForwardPushAndFaultsWithoutOne() throws Exception {
         PodIO io = new PodIO(4, new double[]{FOUR_BAR, 0}, new double[]{0, FOUR_BAR});
-        DriveTests.Proc p = start(io, "limits", Json.obj("timeoutS", 8.0));
+        DriveProc p = start(io, "limits", Json.obj("timeoutS", 8.0));
         assertEquals(TestProcedure.RUNNING, hold(p, io, 24, 0, 2));
         assertEquals(TestProcedure.DONE, hold(p, io, 0, 0, 10));
         Map<String, Object> r = p.result();
@@ -293,7 +293,7 @@ public class DriveOctoQuadTest {
         assertTrue(String.valueOf(r.get("note")), String.valueOf(r.get("note")).contains("time cap"));
 
         PodIO still = new PodIO(4, new double[]{FOUR_BAR, 0}, new double[]{0, FOUR_BAR});
-        DriveTests.Proc q = start(still, "limits", Json.obj("timeoutS", 5.0));
+        DriveProc q = start(still, "limits", Json.obj("timeoutS", 5.0));
         assertEquals(TestProcedure.FAULT, hold(q, still, 0, 0, 6));
         assertTrue(String.valueOf(q.result().get("error")).contains("No push finished"));
         assertEnded(still);
@@ -302,7 +302,7 @@ public class DriveOctoQuadTest {
     @Test
     public void aStopKeepsTheForwardPush() throws Exception {
         PodIO io = new PodIO(4, new double[]{FOUR_BAR, 0}, new double[]{0, FOUR_BAR});
-        DriveTests.Proc p = start(io);
+        DriveProc p = start(io);
         assertEquals(TestProcedure.RUNNING, hold(p, io, 24, 0, 2));
         assertEquals(TestProcedure.RUNNING, hold(p, io, 0, 0, 2));
         assertEquals(TestProcedure.RUNNING, hold(p, io, 0, 12, 1));
@@ -318,7 +318,7 @@ public class DriveOctoQuadTest {
     @Test
     public void thePhaseNamesSayWhatToDo() throws Exception {
         PodIO io = new PodIO(4, new double[]{FOUR_BAR, 0}, new double[]{0, FOUR_BAR});
-        DriveTests.Proc p = start(io);
+        DriveProc p = start(io);
         p.step(io.nanoTime());
         assertEquals("push the robot 48 in forward", p.progress().get("message"));
         hold(p, io, 24, 0, 2);

@@ -461,6 +461,15 @@ let pendingTs: Record<string, number> | null = null;
 /** The time of the last live message with pending values (contact.at()). */
 let pendingAt = 0;
 let flushScheduled = false;
+let frameQueued = false;
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+let applyValues = () => {};
+/** Applies the values that wait for the next frame, for code that reads the store at once (the recorder's start). */
+export function flushRobotValues(): void {
+  applyValues();
+}
+/** Without a frame for this long, the values are applied anyway. */
+const HIDDEN_FLUSH_MS = 250;
 
 /**
  * When non-null, handle() writes state changes here instead of calling set() (used to fast-forward a replay
@@ -508,6 +517,7 @@ export const useRobot = create<RobotStore>((set, get) => {
 
   function flushValues() {
     flushScheduled = false;
+    clearTimeout(flushTimer);
     if (!pendingValues) return;
     const v = pendingValues;
     const ts = pendingTs!;
@@ -519,6 +529,8 @@ export const useRobot = create<RobotStore>((set, get) => {
     }
     set((s) => ({ values: { ...s.values, ...v }, valueTs: { ...s.valueTs, ...ts } }));
   }
+
+  applyValues = flushValues;
 
   function indexTunables(groups: TunableGroup[]) {
     const byId: Record<string, TunableField> = {};
@@ -628,7 +640,15 @@ export const useRobot = create<RobotStore>((set, get) => {
         }
         if (!flushScheduled && !draft) {
           flushScheduled = true;
-          requestAnimationFrame(flushValues);
+          // A hidden window draws no frames, and the recorder, the notices, and the like still read the values.
+          flushTimer = setTimeout(flushValues, HIDDEN_FLUSH_MS);
+          if (!frameQueued) {
+            frameQueued = true;
+            requestAnimationFrame(() => {
+              frameQueued = false;
+              flushValues();
+            });
+          }
         }
         break;
       }

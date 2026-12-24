@@ -45,13 +45,13 @@ public class FollowerBridgePathsTest {
         PinpointLocalizer.PARAMS = new PinpointLocalizer.Params();
     }
 
-    static DriveTests.Proc start(DriveTests dt, String kind, Map<String, Object> p) throws Exception {
-        DriveTests.Proc proc = (DriveTests.Proc) dt.create(kind);
+    static DriveProc start(DriveTests dt, String kind, Map<String, Object> p) throws Exception {
+        DriveProc proc = (DriveProc) dt.create(kind);
         proc.start(p, dt.io().nanoTime());
         return proc;
     }
 
-    static int run(DriveTests.Proc p, FakeDriveIO io, double maxS) {
+    static int run(DriveProc p, FakeDriveIO io, double maxS) {
         int steps = (int) Math.ceil(maxS / DT);
         for (int i = 0; i < steps; i++) {
             int r = p.step(io.nanoTime());
@@ -176,7 +176,7 @@ public class FollowerBridgePathsTest {
         for (String run : new String[]{"Line", "Curve", "Interpolation"}) {
             FakeDriveIO io = new FakeDriveIO(4);
             DriveTests dt = rebuilt(io, PEDRO3);
-            DriveTests.Proc p = start(dt, "VALIDATE", Json.obj("follower", "pedro3", "run", run, "distanceIn", 24.0));
+            DriveProc p = start(dt, "VALIDATE", Json.obj("follower", "pedro3", "run", run, "distanceIn", 24.0));
             assertEquals(run + " " + p.result(), TestProcedure.DONE, run(p, io, 40));
             Map<String, Object> r = p.result();
             assertEquals(run, 2, list(r.get("legs")).size());
@@ -202,7 +202,7 @@ public class FollowerBridgePathsTest {
     public void pedro3HoldRecoversFromAPush() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = rebuilt(io, PEDRO3);
-        DriveTests.Proc p = start(dt, "VALIDATE", Json.obj("follower", "pedro3", "run", "Hold", "holdS", 3.0));
+        DriveProc p = start(dt, "VALIDATE", Json.obj("follower", "pedro3", "run", "Hold", "holdS", 3.0));
         int r = TestProcedure.RUNNING;
         for (int i = 0; i < 600 && r == TestProcedure.RUNNING; i++) {
             double s = i * DT;
@@ -228,7 +228,7 @@ public class FollowerBridgePathsTest {
             DriveTests dt = rebuilt(io, PEDRO2);
             Map<String, Object> params = Json.obj("follower", "pedro2", "run", run, "holdS", 1.0);
             if ("Line".equals(run)) params.put("distanceIn", 24.0);
-            DriveTests.Proc p = start(dt, "VALIDATE", params);
+            DriveProc p = start(dt, "VALIDATE", params);
             assertEquals(run + " " + p.result(), TestProcedure.DONE, run(p, io, 60));
             Map<String, Object> r = p.result();
             int legs = "Circle".equals(run) ? 4 : "Triangle".equals(run) ? 3 : "Line".equals(run) ? 2 : 1;
@@ -258,7 +258,7 @@ public class FollowerBridgePathsTest {
             DriveTests dt = rebuilt(io, RR_MECANUM);
             Map<String, Object> params = Json.obj("follower", "rr1", "run", run);
             if ("Line".equals(run)) params.put("distanceIn", 30.0);
-            DriveTests.Proc p = start(dt, "VALIDATE", params);
+            DriveProc p = start(dt, "VALIDATE", params);
             assertEquals(run + " " + p.result(), TestProcedure.DONE, run(p, io, 40));
             Map<String, Object> last = lastLeg(p.result());
             assertEquals(run + " " + last, 0, num(last.get("endErrorXIn")), 1.5);
@@ -278,7 +278,7 @@ public class FollowerBridgePathsTest {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = rebuilt(io, RR_MECANUM);
         MecanumDrive.last.pose = new com.kinetic.tuning.fakes.rr1.Pose2d(5, 5, 1); // a stale pose: reset to zero
-        DriveTests.Proc p = start(dt, "FEEDBACK", Json.obj("follower", "rr1", "passes", 2.0, "distanceIn", 40.0,
+        DriveProc p = start(dt, "FEEDBACK", Json.obj("follower", "rr1", "passes", 2.0, "distanceIn", 40.0,
                 "gains", Json.obj("axialGain", 2.0, "lateralGain", 2.5, "headingGain", 3.0, "axialVelGain", 0.1,
                         "lateralVelGain", 0.1, "headingVelGain", 0.05)));
         assertEquals(String.valueOf(p.result()), TestProcedure.DONE, run(p, io, 30));
@@ -313,7 +313,7 @@ public class FollowerBridgePathsTest {
         PinpointLocalizer.PARAMS.perpXTicks = -800;
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = rebuilt(io, RR_MECANUM);
-        DriveTests.Proc p = start(dt, "FEEDBACK", Json.obj("follower", "rr1", "passes", 1.0, "distanceIn", 24.0,
+        DriveProc p = start(dt, "FEEDBACK", Json.obj("follower", "rr1", "passes", 1.0, "distanceIn", 24.0,
                 "livePrefix", "Test/RR/"));
         assertEquals(String.valueOf(p.result()), TestProcedure.DONE, run(p, io, 20));
         assertEquals(6, map(p.result().get("gains")).size());
@@ -324,7 +324,7 @@ public class FollowerBridgePathsTest {
     public void roadRunnerTankFeedbackWritesTheFourGains() throws Exception {
         FakeDriveIO io = new FakeDriveIO(2);
         DriveTests dt = rebuilt(io, RR_TANK);
-        DriveTests.Proc p = start(dt, "FEEDBACK", Json.obj("follower", "rr1", "passes", 2.0, "distanceIn", 30.0,
+        DriveProc p = start(dt, "FEEDBACK", Json.obj("follower", "rr1", "passes", 2.0, "distanceIn", 30.0,
                 "gains", Json.obj("ramseteZeta", 0.5, "ramseteBBar", 3.0)));
         assertEquals(String.valueOf(p.result()), TestProcedure.DONE, run(p, io, 30));
         Map<String, Object> r = p.result();
@@ -425,7 +425,7 @@ public class FollowerBridgePathsTest {
         FakeDriveIO io2 = new FakeDriveIO(4);
         DriveTests dt = new DriveTests(io2);
         assertEquals(Boolean.TRUE, dt.rebuild(FakeFactories.class.getName() + "#createFollower", null).get("ok"));
-        DriveTests.Proc p = start(dt, "VALIDATE", Json.obj("follower", "pedro3", "run", "Curve"));
+        DriveProc p = start(dt, "VALIDATE", Json.obj("follower", "pedro3", "run", "Curve"));
         assertEquals(TestProcedure.FAULT, p.step(io2.nanoTime()));
         assertEquals("FakeFollower has no public update().", p.result().get("error"));
         assertEnded(io2);
@@ -444,7 +444,7 @@ public class FollowerBridgePathsTest {
     public void aBrokenFollowerEndsTheTestWithOneSentence() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
         DriveTests dt = rebuilt(io, PEDRO3);
-        DriveTests.Proc p = start(dt, "VALIDATE", Json.obj("follower", "pedro3", "run", "Line", "distanceIn", 24.0));
+        DriveProc p = start(dt, "VALIDATE", Json.obj("follower", "pedro3", "run", "Line", "distanceIn", 24.0));
         run(p, io, 0.3);
         com.kinetic.tuning.fakes.pedro3.Constants.last.broken = true;
         assertEquals(TestProcedure.FAULT, run(p, io, 1));
@@ -456,7 +456,7 @@ public class FollowerBridgePathsTest {
     @Test
     public void theKineticFollowerIsStillTheDefault() throws Exception {
         FakeDriveIO io = new FakeDriveIO(4);
-        DriveTests.Proc p = start(new DriveTests(io), "VALIDATE", Json.obj("run", "Line"));
+        DriveProc p = start(new DriveTests(io), "VALIDATE", Json.obj("run", "Line"));
         assertTrue(((DriveFollowTests.ByFollower) p).delegate() instanceof DriveFollowTests.Validate);
         p.stopOutputs();
         p = start(new DriveTests(new FakeDriveIO(4)), "FEEDBACK", Json.obj("follower", "kinetic"));

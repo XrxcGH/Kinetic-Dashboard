@@ -208,6 +208,10 @@
 .mx-actions .btn {
   gap: 6px;
 }
+.mx-actions .btn[aria-disabled='true'] {
+  opacity: 0.5;
+  pointer-events: none;
+}
 .mx-remove {
   margin-right: auto;
 }

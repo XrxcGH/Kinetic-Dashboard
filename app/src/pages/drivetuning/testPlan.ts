@@ -9,6 +9,7 @@
 import type { DriveTestKind } from '@shared/protocol';
 import { holonomicDrive, type DriveKind, type ProfileId } from '../../tuning/drive/targetMap.ts';
 import { stepVariants, TEST_LABELS, type ValidationRun } from '../../tuning/drive/order.ts';
+import { howToStop } from '../../tuning/runModel.ts';
 import { BRAKE_ROOM_HINT } from './analyzeMotion.ts';
 
 /** One way to run a test (DECEL forward or left, SPIN_OFFSETS powered or by hand, OTOS angular or linear). */
@@ -63,7 +64,7 @@ export interface TestInfo {
 }
 
 export const POWERED = 'Press Start and stand back.';
-/** FF_CHECK's turn variant id (order.ts FF_TURN_VARIANT; DriveFollowTests.FfCheck params.variant "turn"). */
+/** FF_CHECK's turn variant id (order.ts FF_TURN_VARIANT; DriveFfCheck params.variant "turn"). */
 export const FF_TURN = 'turn';
 const PUSH = 'Press Start, then push the robot straight by hand to the end tape. It stops by itself when the robot has been still for a few seconds.';
 const TURN_HAND = 'Press Start, then turn the robot by hand, slowly, on the spot. It stops by itself once the robot has been still for a few seconds.';
@@ -242,7 +243,7 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
     fullPower: false,
     variants: [
       { id: 'default', label: 'Out and back with the Kinetic follower', params: {} },
-      // DriveFollowTests.TeamFeedback: Road Runner's own drive follows lineToX(64) and back, with its six
+      // DriveTeamFollowTests.TeamFeedback: Road Runner's own drive follows lineToX(64) and back, with its six
       // gains (four for tank) applied live on PARAMS; refused while the wheel positions are still Road Runner's defaults.
       { id: 'rr1', label: 'Out and back with your Road Runner drive (gains apply live)', params: { follower: 'rr1' }, profiles: ['rr1'] },
     ],
@@ -376,7 +377,7 @@ export function requiredVariants(test: DriveTestKind, profile: ProfileId, drive:
   return [];
 }
 
-/** Road Runner 1.0's path gains as DriveFollowTests.TeamFeedback names them (FollowerBridge.RrGains, DRIVE §3.8). */
+/** Road Runner 1.0's path gains as DriveTeamFollowTests.TeamFeedback names them (FollowerBridge.RrGains, DRIVE §3.8). */
 export const RR_FEEDBACK_GAINS: Record<DriveKind, readonly string[]> = {
   mecanum: ['axialGain', 'lateralGain', 'headingGain', 'axialVelGain', 'lateralVelGain', 'headingVelGain'],
   xdrive: ['axialGain', 'lateralGain', 'headingGain', 'axialVelGain', 'lateralVelGain', 'headingVelGain'],
@@ -443,7 +444,7 @@ export function spaceArea(test: DriveTestKind, variantId: string, distanceIn?: n
 /** The Space card's lines for an area: tiles and inches, what moves, and who stays out. */
 export function spaceLines(lengthIn: number, widthIn: number, what: string): string[] {
   const area = `${tilesFor(lengthIn)} by ${tilesFor(widthIn)} tiles (${lengthIn} by ${widthIn} in), front to back by side to side`;
-  return [`Clear ${area}.`, what, 'Keep people, bags, and cables out of that area. STOP or Esc stops the robot.'];
+  return [`Clear ${area}.`, what, `Keep people, bags, and cables out of that area. ${howToStop('hand')}`];
 }
 
 /** The Space card's words: the area in tiles and inches, and what moves. */
@@ -545,7 +546,7 @@ export interface RunCardInput {
 /**
  * The params the Run tests card starts a test with: testParams with the profile (so a profile with variants of its own
  * gets them), plus feedbackParams when the step runs through the team's own drive (Road Runner 1.0's FEEDBACK goes to
- * DriveFollowTests.TeamFeedback with follower "rr1" and the typed gains it takes, never to the Kinetic follower).
+ * DriveTeamFollowTests.TeamFeedback with follower "rr1" and the typed gains it takes, never to the Kinetic follower).
  */
 export function runCardParams(i: RunCardInput): Record<string, unknown> {
   const team = i.test === 'FEEDBACK' && i.follower ? feedbackParams(i.profile, i.drive, i.typedGains) : {};

@@ -11,12 +11,12 @@ import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
 import { openCopyAnswer, openCopyIsSilent } from './lib/openCopy';
 import { claimSingleInstance } from './lib/singleInstance';
-import { isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
+import { copyGate, isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
-import { flushSettings, getSettings, setSettings } from './ipc/settings';
+import { flushSettingsAtQuit, getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
-import { applyOverlay, broadcastWindowState, guestBlur, guestMouseInput, handleInput, startupFitBounds, unload } from './ipc/window';
+import { applyOverlay, broadcastWindowState, guestBlur, guestMouseInput, handleInput, pageMessages, startupFitBounds, unload } from './ipc/window';
 import { getMainWindow, setMainWindow, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from './windowRef';
 import { GROUNDWORK_LINE, INK_BG, LOCAL_FILE_SCHEME, PAPER_BG, PRODUCT, startupLogLine } from '../shared/names';
 import { overlayHeightFor, sanitizeThemePaint, titleBarColors, TITLEBAR_COLORS, type TitleBarTheme } from '../shared/titlebar';
@@ -372,9 +372,10 @@ function createWindow() {
   return win;
 }
 
-/** Refuses every permission in a session, except what Kinetic's own page in the main window uses. */
+const robotPageCopy = copyGate<Electron.WebContents>();
+/** Refuses every permission in a session, except what Kinetic's own page in the main window uses, and a copy after a click in a robot page. */
 function restrictSession(s: Electron.Session) {
-  restrictPermissions<Electron.WebContents>(s, (contents, url) => contents === getMainWindow()?.webContents && isAppPageUrl(url, appPage, isDev));
+  restrictPermissions<Electron.WebContents>(s, (contents, url) => contents === getMainWindow()?.webContents && isAppPageUrl(url, appPage, isDev), robotPageCopy.mayCopy);
 }
 app.on('session-created', restrictSession);
 
@@ -386,6 +387,7 @@ app.on('web-contents-created', (_e, contents) => {
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
     webPreferences.sandbox = true;
+    webPreferences.safeDialogs = true; // only for Electron's own box (lib/guestDialogs.ts): a second one can be stopped
   });
   if (contents.getType() === 'webview') {
     const mayOpen = popupGate();
@@ -402,8 +404,13 @@ app.on('web-contents-created', (_e, contents) => {
     // Ctrl+comma, F1, and (development builds) reload and the developer tools for it, always on the app page (Command
     // instead of Ctrl, and no Option-alone menus, on macOS).
     contents.on('before-input-event', (e, input) => handleInput(contents, e, input, true));
-    contents.on('input-event', (_e, input) => guestMouseInput(contents, input));
+    contents.on('input-event', (_e, input) => {
+      robotPageCopy.input(contents, input.type);
+      guestMouseInput(contents, input);
+    });
     contents.on('blur', () => guestBlur(contents));
+    // A message of the page (alert, confirm) shows in the app page: Electron's box would keep Esc and STOP from working.
+    if (!pageMessages.take(contents)) logLine(app.getPath('userData'), 'robot page messages use the system box');
   }
 });
 
@@ -449,7 +456,7 @@ holdQuitFor(
     killSimulator();
     removeTempRoot(app.getPath('userData')); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
   },
-  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettings()])),
+  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettingsAtQuit()])),
 );
 
 // Kinetic is a single-window tool, so closing its window quits it on macOS too (as System Settings and Calculator do):

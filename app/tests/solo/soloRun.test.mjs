@@ -65,18 +65,18 @@ test('soloStartParams: older robots get the same params object; VALIDATE moves i
   assert.equal(S.soloStartParams('VALIDATE', v, 'none', run), v);
 });
 
-test('the prompt table matches the library strings (DriveTests, MechanismProc, DriveSetupTests, DriveFollowTests)', () => {
-  const drive = readRepo('robot/src/com/kinetic/tuning/DriveTests.java');
+test('the prompt table matches the library strings (DriveProc, MechanismProc, DriveSetupTests, DriveFfCheck)', () => {
+  const drive = readRepo('robot/src/com/kinetic/tuning/DriveProc.java');
   const mech = readRepo('robot/src/com/kinetic/tuning/MechanismProc.java');
   const setup = readRepo('robot/src/com/kinetic/tuning/DriveSetupTests.java');
-  const follow = readRepo('robot/src/com/kinetic/tuning/DriveFollowTests.java');
+  const ffCheck = readRepo('robot/src/com/kinetic/tuning/DriveFfCheck.java');
   assert.ok(drive.includes(`CHECK_IN_PROMPT = "${S.PROMPTS.checkIn}";`));
   assert.ok(drive.includes(`REVIEW_PROMPT = "${S.PROMPTS.review}";`));
   assert.ok(drive.includes('REVIEW_KEEP = "keep", REVIEW_AGAIN = "again", REVIEW_DISCARD = "discard";'));
   assert.ok(drive.includes(`prompt = "${S.PROMPTS.gatePrefix}" + label + " (power up to "`));
   assert.ok(mech.includes(`prompt = "${S.PROMPTS.gatePrefix}" + label + (`));
   assert.ok(setup.includes(`"${S.PROMPTS.mark}"`));
-  assert.ok(follow.includes(`"${S.PROMPTS.resume}"`));
+  assert.ok(ffCheck.includes(`"${S.PROMPTS.resume}"`));
 });
 
 test('soloPrompt, the prompt line, its keys, and which prompts pause the clock', () => {
@@ -124,12 +124,12 @@ test('reviewOf: keep, again, and discard; anything else is no review', () => {
 });
 
 test('legends: "X or B" only when the robot reads B; the default arguments keep the older text', () => {
-  assert.equal(R.legendText('powered', true, true), 'Any key, a click, STOP, or gamepad X or B stops the robot. STOP on the Driver Hub always works.');
-  assert.equal(R.legendText('hand', true, true), 'Esc, STOP, or gamepad X or B stops it.');
+  assert.equal(R.legendText('powered', true, true), 'To stop: any key, a click, STOP, or gamepad X or B. STOP on the Driver Hub always works.');
+  assert.equal(R.legendText('hand', true, true), 'To stop: Esc, STOP, or gamepad X or B.');
   assert.equal(R.legendText('powered', true), R.LEGENDS.powered);
   assert.equal(R.legendText('powered', false, true), R.LEGENDS_NO_PAD.powered, 'no gamepad stop: no B either');
-  assert.equal(R.hintFor('stand', false, true, true), 'Starts after a short countdown. Any key, a click, STOP, or gamepad X or B stops it.');
-  assert.equal(R.hintFor('stand', false, true), 'Starts after a short countdown. Any key, a click, STOP, or gamepad X stops it.');
+  assert.equal(R.hintFor('stand', false, true, true), 'Starts after a short countdown. To stop: any key, a click, STOP, or gamepad X or B.');
+  assert.equal(R.hintFor('stand', false, true), 'Starts after a short countdown. To stop: any key, a click, STOP, or gamepad X.');
   assert.equal(R.runStateWord('waiting'), 'Waiting');
 });
 

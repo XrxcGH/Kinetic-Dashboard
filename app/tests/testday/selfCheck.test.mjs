@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readCss } from '../helpers/css.mjs';
 import '../practice/seasonHooks.mjs';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -144,9 +145,7 @@ test('the page: one labeled starter picker, the self-check branch, and the Open 
   // the toolbar button: only for a checklist with the competition mode step, to the Settings card
   assert.match(page, /\{items\.some\(\(it\) => COMPETITION_STEP_RE\.test\(it\.text\)\) && \(\s*<button\s+className="btn"\s+onClick=\{\(\) => navigate\('settings', \{ section: 'competition' \}\)\}/);
   assert.match(page, /<Icon name="wifi" \/> Open competition mode\n/);
-  // Accept stays click-only (the dg-chips count), and the CSS is in its marked block
+  // Accept stays click-only (the count), and the picker has its style
   assert.equal((page.match(/\baccept\(/g) || []).length, 2);
-  const css = read('src/pages/testday/testday.css');
-  const block = css.slice(css.indexOf('/* --- dg-starter'), css.indexOf('/* --- end dg-starter --- */'));
-  assert.match(block, /\.td-starters \{/);
+  assert.match(readCss('pages/testday/testday.css'), /\.td-starters \{/);
 });

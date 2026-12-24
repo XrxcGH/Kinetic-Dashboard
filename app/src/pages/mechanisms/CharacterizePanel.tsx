@@ -28,7 +28,7 @@ import { Icon } from '../../components/icons';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { fileStamp, saveBinaryFile, saveTextFile } from '../../lib/files';
-import { errorText, listText } from '../../lib/text';
+import { errorText, listText, plural } from '../../lib/text';
 import { useTestSession, isTestActive } from '../../robot/testSession';
 import { ScatterFit } from '../../tuning/ScatterFit';
 import {
@@ -649,7 +649,7 @@ export function CharacterizePanel(p: CharacterizePanelProps) {
                         ? gateAll
                         : runs.length > 0
                           ? 'Reset first to run all three again.'
-                          : 'About 30 seconds.'}
+                          : 'About 30 seconds when you press A on the gamepad after each run, which keeps its result. Without a press, each result waits 20 seconds: about 90 seconds in all.'}
               </span>
             </p>
             {paused && !runBusy && (
@@ -859,7 +859,7 @@ function RunParts({ run, card }: { run: CardRun; card: CharCardId }) {
   const parts = CHAR_CARDS.find((c) => c.id === card)?.parts ?? [];
   return (
     <p className="mx-note">
-      <span>{`${run.rows.length} samples recorded for ${listText(parts.map((x) => PART_LABELS[x].toLowerCase()))}. The values are under Measured values.`}</span>
+      <span>{`${plural(run.rows.length, 'sample')} recorded for ${listText(parts.map((x) => PART_LABELS[x].toLowerCase()))}. The values are under Measured values.`}</span>
     </p>
   );
 }

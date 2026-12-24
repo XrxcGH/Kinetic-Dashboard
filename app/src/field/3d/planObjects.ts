@@ -44,14 +44,16 @@ export interface PlanColors {
   /** A no-go area that applies now (--stop) and one that does not (--muted). */
   keepOut: string;
   keepOutOff: string;
+  /** The label of an area that applies (--text): in the stop color it reads as the Red alliance. */
+  keepOutLabel: string;
   /** The band under a step the checker flagged (the route error color). */
   error: string;
   shot: ShotArcColors;
 }
 
 /** The plan colors from the theme palette and the route colors (`planColorsFrom(palette(), routeColors())`). */
-export function planColorsFrom(P: Pick<Palette, 'stop' | 'muted' | 'accent' | 'warn'>, RC?: Pick<RouteColors, 'error'> | null): PlanColors {
-  return { keepOut: P.stop, keepOutOff: P.muted, error: RC?.error ?? P.warn, shot: shotArcColorsFrom(P) };
+export function planColorsFrom(P: Pick<Palette, 'text' | 'stop' | 'muted' | 'accent' | 'warn'>, RC?: Pick<RouteColors, 'error'> | null): PlanColors {
+  return { keepOut: P.stop, keepOutOff: P.muted, keepOutLabel: P.text, error: RC?.error ?? P.warn, shot: shotArcColorsFrom(P) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -497,7 +499,7 @@ export function planLabels(input: PlanSceneInput, extra: { shot?: ShotArcSpec | 
     }
   }
   for (const k of keepOutVolumeSpecs(input.keepOuts, S, colors, input.keepOutHeightIn)) {
-    out.push({ id: `keepOut:${k.id}`, kind: 'keepOut', text: k.label, at: k.labelAt, color: k.color, prio: PLAN_LABEL_PRIO.keepOut });
+    out.push({ id: `keepOut:${k.id}`, kind: 'keepOut', text: k.label, at: k.labelAt, color: k.active ? colors.keepOutLabel : k.color, prio: PLAN_LABEL_PRIO.keepOut });
   }
   const shot = extra.shot !== undefined ? extra.shot : input.shot ? (() => {
     const r = shotArcSpec(input.shot);
@@ -728,7 +730,7 @@ export function updateTrajectories(group: Group, plan: PlanSceneInput): boolean 
 export function updateKeepOuts(group: Group, plan: PlanSceneInput): boolean {
   const ko = plan.keepOuts;
   const key = ko
-    ? [plan.S, idOf(ko.areas), ko.areas.length, ko.alliance, ko.autoNow, plan.colors.keepOut, plan.colors.keepOutOff, plan.keepOutHeightIn ?? KEEP_OUT_HEIGHT_IN].join(';')
+    ? [plan.S, idOf(ko.areas), ko.areas.length, ko.alliance, ko.autoNow, plan.colors.keepOut, plan.colors.keepOutOff, plan.colors.keepOutLabel, plan.keepOutHeightIn ?? KEEP_OUT_HEIGHT_IN].join(';')
     : '';
   if (group.userData.key === key) return false;
   clearChildren(group);
@@ -736,7 +738,7 @@ export function updateKeepOuts(group: Group, plan: PlanSceneInput): boolean {
   const built = buildKeepOutObjects(specs);
   for (const c of [...built.children]) group.add(c);
   (group.userData as PlanLayerUserData).key = key;
-  (group.userData as PlanLayerUserData).labels = specs.map((k) => ({ id: `keepOut:${k.id}`, kind: 'keepOut', text: k.label, at: k.labelAt, color: k.color, prio: PLAN_LABEL_PRIO.keepOut }));
+  (group.userData as PlanLayerUserData).labels = specs.map((k) => ({ id: `keepOut:${k.id}`, kind: 'keepOut', text: k.label, at: k.labelAt, color: k.active ? plan.colors.keepOutLabel : k.color, prio: PLAN_LABEL_PRIO.keepOut }));
   return true;
 }
 

@@ -17,10 +17,10 @@ import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
 import { COMPETITION_SETTINGS_PLACE, NotConnected, useCompetitionOffKind, type CompetitionOff } from '../components/notConnected';
 import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
-import { TELEMETRY } from '../robot/contact';
+import { OPMODE, TELEMETRY } from '../robot/contact';
 import { activeOpModeName, useOldSince } from '../robot/selectors';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
-import { useNotResponding } from '../robot/reach';
+import { NOT_RESPONDING, useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
 import './driver/driver.css';
@@ -46,6 +46,9 @@ function loadRecent(): string[] {
 
 const FLAVOR_LABEL: Record<string, string> = { TELEOP: 'TeleOp', AUTONOMOUS: 'Autonomous', SYSTEM: 'System' };
 const FLAVOR_TAG: Record<string, string> = { TELEOP: 'TeleOp', AUTONOMOUS: 'Auto', SYSTEM: 'System' };
+
+/** A running OpMode of a robot that is not responding. */
+const WAS_RUNNING = 'Was running';
 
 type FlavorFilter = 'ALL' | 'TELEOP' | 'AUTONOMOUS';
 
@@ -215,7 +218,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
     {
       n: 3,
       label: 'START',
-      detail: state === 'RUNNING' ? 'Running' : 'Run it',
+      detail: state === 'RUNNING' ? (quiet ? WAS_RUNNING : 'Running') : 'Run it',
       state: state === 'RUNNING' ? 'done' : state === 'INIT' ? 'current' : 'todo',
     },
   ];
@@ -239,6 +242,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
           selected={selected}
           active={active}
           activeState={state}
+          quiet={quiet}
           recent={recent}
           connected={connected}
           onSelect={setSelected}
@@ -251,7 +255,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
 
       <div className="ds-col-run">
         <section className="panel ds-run" aria-label="Run the OpMode">
-          <RunStatus opState={opState} opModes={opModes} connected={connected} competition={competition} />
+          <RunStatus opState={opState} opModes={opModes} connected={connected} quiet={quiet} competition={competition} />
 
           <ol className="ds-steps" aria-label="Steps to run an OpMode">
             {steps.map((s) => (
@@ -291,7 +295,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
             >
               <span className="ds-btn-icon">{busy === 'start' ? <span className="spinner lg" /> : <Icon d={IC.play} size={26} solid />}</span>
               <span className="ds-btn-label">START</span>
-              <span className="ds-btn-sub">{state === 'INIT' ? 'Ready' : state === 'RUNNING' ? 'Running' : 'After INIT'}</span>
+              <span className="ds-btn-sub">{state === 'INIT' ? 'Ready' : state === 'RUNNING' ? (quiet ? WAS_RUNNING : 'Running') : 'After INIT'}</span>
             </button>
             <button
               key={stopPing}
@@ -327,11 +331,14 @@ const RunStatus = memo(function RunStatus({
   opState,
   opModes,
   connected,
+  quiet,
   competition,
 }: {
   opState: OpModeStateMsg | null;
   opModes: OpModeInfo[];
   connected: boolean;
+  /** The robot is connected but silent: the state and the time are the last ones known, so nothing reads as live. */
+  quiet: boolean;
   /** Competition mode keeps Kinetic off the robot (the pill and the OpMode line say so). */
   competition: CompetitionOff;
 }) {
@@ -355,14 +362,16 @@ const RunStatus = memo(function RunStatus({
   }, [opState]);
 
   useEffect(() => {
-    if (!connected || state === 'STOPPED') return;
+    if (!connected || quiet || state === 'STOPPED') return;
     const id = window.setInterval(() => setTick((t) => t + 1), 100);
     return () => window.clearInterval(id);
-  }, [connected, state]);
+  }, [connected, quiet, state]);
 
   // A replay runs on its own clock: it can pause, and play faster or slower.
   const replay = useRobot((s) => s.source === 'replay');
-  const elapsed = replay ? Math.max(0, robotNowMs() - (opState?.ts ?? 0)) : startLocal == null ? 0 : performance.now() - startLocal;
+  // While the robot is silent, the time stays at the last contact.
+  const oldAt = useOldSince([OPMODE]);
+  const elapsed = replay ? Math.max(0, robotNowMs() - (opState?.ts ?? 0)) : startLocal == null ? 0 : Math.max(0, (oldAt ?? performance.now()) - startLocal);
   const countdown = isAuto && state === 'RUNNING' && autoStop && autoS > 0;
   const remaining = Math.max(0, autoMs - elapsed);
 
@@ -370,6 +379,8 @@ const RunStatus = memo(function RunStatus({
     ? competition
       ? { cls: 'off', word: 'Off', icon: <Icon d={IC.power} size={18} /> }
       : { cls: 'off', word: 'Not connected', icon: <Icon d={IC.plug} size={18} /> }
+    : quiet
+      ? { cls: 'off', word: NOT_RESPONDING, icon: <Icon d={IC.plug} size={18} /> }
     : state === 'RUNNING'
       ? { cls: 'run', word: 'Running', icon: <span className="ds-pill-live" /> }
       : state === 'INIT'
@@ -378,14 +389,14 @@ const RunStatus = memo(function RunStatus({
           ? { cls: 'off', word: 'Unknown', icon: <Icon d={IC.plug} size={18} /> }
           : { cls: 'idle', word: 'Stopped', icon: <Icon d={IC.stop} size={16} solid /> };
 
-  const clockLabel = countdown ? 'Autonomous left' : state === 'STOPPED' || !connected ? 'Elapsed' : state === 'INIT' ? 'In INIT for' : 'Running for';
-  const low = countdown && remaining < 5000;
+  const clockLabel = quiet && state !== 'STOPPED' ? 'Last known time' : countdown ? 'Autonomous left' : state === 'STOPPED' || !connected ? 'Elapsed' : state === 'INIT' ? 'In INIT for' : 'Running for';
+  const low = countdown && !quiet && remaining < 5000;
 
   return (
     <div className="ds-status">
       <div className="ds-status-main">
         <div className="ds-status-left">
-          <div className={`ds-pill ${pill.cls}`} key={`${state}-${connected}`} role="status" aria-live="polite">
+          <div className={`ds-pill ${pill.cls}`} key={`${state}-${connected}-${quiet}`} role="status" aria-live="polite">
             {pill.icon}
             <span>{pill.word}</span>
           </div>
@@ -399,7 +410,7 @@ const RunStatus = memo(function RunStatus({
         </div>
         <div className="ds-status-right">
           <div className="label">{clockLabel}</div>
-          <div className={`ds-clock num-big ${low ? 'low' : ''} ${connected && state !== 'STOPPED' ? 'live' : ''}`}>
+          <div className={`ds-clock num-big ${low ? 'low' : ''} ${connected && !quiet && state !== 'STOPPED' ? 'live' : ''}`}>
             {connected && state !== 'STOPPED' ? formatDuration(countdown ? remaining : elapsed, true) : '0:00'}
           </div>
         </div>
@@ -424,6 +435,8 @@ interface ChooserProps {
   selected: string | null;
   active: string | null;
   activeState: string;
+  /** The robot is silent: the active OpMode is the last one known. */
+  quiet: boolean;
   recent: string[];
   connected: boolean;
   onSelect(name: string): void;
@@ -436,7 +449,7 @@ interface Section {
   groups: Array<{ group: string; label: string; items: OpModeInfo[] }>;
 }
 
-function OpModeChooser({ opModes, selected, active, activeState, recent, connected, onSelect, onInit }: ChooserProps) {
+function OpModeChooser({ opModes, selected, active, activeState, quiet, recent, connected, onSelect, onInit }: ChooserProps) {
   const [query, setQuery] = useState('');
   const [flavor, setFlavorState] = useState<FlavorFilter>(() => {
     const v = readLS('kinetic.driver.flavor');
@@ -604,7 +617,9 @@ function OpModeChooser({ opModes, selected, active, activeState, recent, connect
                         <span className="ds-item-name">{o.name}</span>
                         {sec.key === 'recent' && o.group && <span className="ds-item-group truncate">{groupLabel(o.group)}</span>}
                         {isActive ? (
-                          <span className={`badge ${activeState === 'RUNNING' ? 'ok' : 'warn'}`}>{activeState === 'RUNNING' ? '● Running' : '◐ INIT'}</span>
+                          <span className={`badge ${quiet ? 'off' : activeState === 'RUNNING' ? 'ok' : 'warn'}`}>
+                            {quiet ? (activeState === 'RUNNING' ? WAS_RUNNING : 'Was in INIT') : activeState === 'RUNNING' ? '● Running' : '◐ INIT'}
+                          </span>
                         ) : (
                           isSel && (
                             <span className="ds-item-check" aria-hidden="true">

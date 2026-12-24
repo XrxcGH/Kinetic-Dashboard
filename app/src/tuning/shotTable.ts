@@ -9,7 +9,7 @@ import { findShotTable } from '../robot/discover';
 import { notify } from '../components/toast';
 import { num } from '../lib/num';
 import { readJSON, writeJSON } from '../lib/storage';
-import { errorText } from '../lib/text';
+import { errorText, plural } from '../lib/text';
 import { useShooterTopic } from './shooterTopics';
 import { DEFAULT_SPEED_UNITS, roundSpeed, speedScale, unitsSent } from './speedUnits.ts';
 import { outputCount, outputsAt, parseTableValue } from './shotFit.ts';
@@ -66,6 +66,15 @@ export function velocityAt(rows: ShotRow[], d: number): number {
   while (rows[i].d < d) i++;
   const t = (d - rows[i - 1].d) / (rows[i].d - rows[i - 1].d);
   return rows[i - 1].v + t * (rows[i].v - rows[i - 1].v);
+}
+
+/**
+ * The live goal distance, or undefined when there is none.  Robot code sends 0 while its camera has no target; a robot is
+ * never 0 in from its goal, so 0 is no distance: not shown, not marked on the chart, and not recorded.
+ */
+export function goalDistance(v: unknown): number | undefined {
+  const d = num(v);
+  return d != null && d > 0 ? d : undefined;
 }
 
 /** True between the first and last rows (inclusive), shrunk by margin. */
@@ -312,7 +321,7 @@ export function useShotTable(raw: ShotTableConfig) {
       const r = await useRobot.getState().tune(field.id, value);
       if (!r.ok) throw new Error(r.error || 'refused');
       useShotDrafts.getState().reset(field.id, value);
-      notify(`Sent ${rows.length} rows to the robot (live, not kept on the robot yet).`, 'ok');
+      notify(`Sent ${plural(rows.length, 'row')} to the robot (live, not kept on the robot yet).`, 'ok');
       return true;
     } catch (e) {
       notify(`Send failed: ${errorText(e)}`, 'err');
@@ -335,10 +344,10 @@ export function useShotTable(raw: ShotTableConfig) {
   /** Records {current range, current target speed}; returns what was recorded or null. */
   function record(): { d: number; v: number; actual?: number; index: number; replaced: boolean } | null {
     const st = useRobot.getState();
-    const d = num(st.values[config.rangeTopic]);
+    const d = goalDistance(st.values[config.rangeTopic]);
     const v = num(st.values[config.targetTopic]);
     if (d == null || v == null) {
-      notify(`Need live values for ${config.rangeTopic} and ${config.targetTopic} to record a row.`, 'warn');
+      notify(`Need live values for ${config.rangeTopic} (more than 0) and ${config.targetTopic} to record a row.`, 'warn');
       return null;
     }
     if (!id) {

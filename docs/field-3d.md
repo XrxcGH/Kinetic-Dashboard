@@ -251,7 +251,7 @@ After an import, **Align and save** sets up the model:
 
 **Parts** groups the model's parts by color, each with a show switch. **Hide parts smaller than** drops small hardware from the view, and **Show all parts** brings everything back. A part whose name contains `NOSIMPLIFY` is never simplified (**Kept as is (NOSIMPLIFY)**), and a part on a moving component says **Moves with** and the component's name.
 
-**Save model** writes `robot.glb` and `robot3d.json` into `TeamCode/src/main/assets/kinetic/robot/` in your project folder (or into Kinetic's app data folder without a project), so the model and its points are built into the robot app. Points of interest save in the same `robot3d.json`. A model over 5 MB gets a warning: it ships inside the robot app, which gets bigger and slower to install, so import it again at Low quality and save. **Open the saved model** opens it again later. Saving needs the desktop app.
+**Save model** writes `robot.glb` and `robot3d.json` into `TeamCode/src/main/assets/kinetic/robot/` in your project folder (or into Kinetic's app data folder without a project), so the model and its points are built into the robot app. When another model is saved there, Kinetic asks before it replaces it. Points of interest save in the same `robot3d.json`. A model over 5 MB gets a warning: it ships inside the robot app, which gets bigger and slower to install, so import it again at Low quality and save. **Open the saved model** opens it again later. Saving needs the desktop app.
 
 ## Points of interest
 
@@ -339,7 +339,7 @@ The measured values come from `Kinetic.vision` or from `Limelight/tx` and `Limel
 - **From**: a point of interest, or the **Tracking point**.
 - **Pose**: **Live**, **Replay**, or **Manual** (type X, Y, and Heading, or drag the ring in the view; its round handle turns it).
 
-The table lists **Target**, **Distance**, **Bearing**, and **Elevation** for each alliance's aim point, the nearest tag and each tag, the nearest edge of a no-go area, and your other points. Each row can show its line in the view (the **Measurements** layer).
+The table lists **Target**, **Distance**, **Bearing**, and **Elevation** for each alliance's aim point (your alliance's first, which is the line drawn until you pick another), the nearest tag and each tag, the nearest edge of a no-go area, and your other points. Each row can show its line in the view (the **Measurements** layer).
 
 ## Export points
 

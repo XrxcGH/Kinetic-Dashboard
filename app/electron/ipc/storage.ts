@@ -176,7 +176,9 @@ export const storageHandlers = {
   'recorder.start': async (name) => {
     await stopRecording();
     const n = optStr(name, 'name')?.replace(/[\\/:*?"<>|\0]/g, '_').trim() || stamp();
-    await fsp.mkdir(recordingsDir(), { recursive: true });
+    await fsp.mkdir(recordingsDir(), { recursive: true }).catch((e) => {
+      throw new Error(`Kinetic cannot use the folder ${recordingsDir()}. Check that it is a folder, that access to it is allowed, and that the disk is not full`, { cause: e });
+    });
     const file = path.join(recordingsDir(), n.endsWith('.jsonl') ? n : `${n}.jsonl`);
     const r: OpenRecording = { file, stream: fs.createWriteStream(file, { flags: 'a', encoding: 'utf8' }), lines: 0, error: null };
     // Without a listener a failed write (a full disk, a locked file) is an uncaught exception.  append reports it.

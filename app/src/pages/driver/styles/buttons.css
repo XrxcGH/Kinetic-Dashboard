@@ -1,0 +1,206 @@
+/* INIT, START, and STOP, and the line that says why a button is off. */
+
+.ds-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3, 12px);
+}
+.btn.ds-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: auto;
+  min-height: 112px;
+  min-width: 0;
+  padding: 14px 10px 12px;
+  border-radius: var(--radius-lg, 16px);
+  font-family: var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  box-shadow: var(--shadow-1, var(--shadow));
+  transition: transform var(--dur-fast, 120ms) var(--ease, ease-out), box-shadow var(--dur, 180ms) var(--ease, ease-out),
+    opacity var(--dur, 180ms) var(--ease, ease-out),
+    background-color var(--dur, 180ms) var(--ease, ease-out), border-color var(--dur, 180ms) var(--ease, ease-out),
+    color var(--dur, 180ms) var(--ease, ease-out);
+}
+.btn.ds-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-2, var(--shadow));
+}
+.btn.ds-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.96);
+  box-shadow: none;
+  transition-duration: 60ms;
+}
+/* Disabled (INIT and START; STOP never is): explicit colors, not opacity, so the labels stay AA in both themes. */
+.btn.ds-btn:disabled {
+  opacity: 1;
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--text-2);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.btn.ds-btn:disabled .ds-btn-icon {
+  opacity: 0.6;
+}
+.ds-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-bottom: 2px;
+  transition: transform var(--dur, 180ms) var(--ease-spring, ease-out);
+}
+.btn.ds-btn:hover:not(:disabled) .ds-btn-icon {
+  transform: scale(1.12);
+}
+.ds-btn-label {
+  font-family: var(--font-head);
+  font-size: clamp(18px, 2.7cqw, 22px);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+}
+.ds-btn-sub {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 17px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: center;
+  /* A long OpMode name wraps (the button grows). */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.ds-btn-key {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: var(--radius-xs, 6px);
+  border: 1px solid currentColor;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+}
+/* Pending: the icon becomes a spinner and the button breathes until the robot answers. */
+@keyframes ds-pend {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+.btn.ds-btn.ds-pending {
+  pointer-events: none;
+  animation: ds-pend 0.9s var(--ease-in-out, ease-in-out) infinite;
+}
+/* START is the next step: a soft ring invites the press (three pulses, then it rests). */
+@keyframes ds-ready {
+  0% {
+    box-shadow: var(--shadow-1, 0 0 0 0 transparent), 0 0 0 0 var(--go);
+  }
+  70%,
+  100% {
+    box-shadow: var(--shadow-1, 0 0 0 0 transparent), 0 0 0 10px transparent;
+  }
+}
+.btn.ds-btn.ds-ready:not(.ds-pending):not(:hover):not(:active) {
+  animation: ds-ready 1.8s var(--ease, ease-out) 3;
+}
+/* Esc pressed: the STOP button pings. */
+@keyframes ds-ping {
+  0% {
+    box-shadow: 0 0 0 0 var(--stop);
+    transform: scale(0.96);
+  }
+  100% {
+    box-shadow: 0 0 0 18px transparent;
+    transform: none;
+  }
+}
+.btn.ds-btn.ds-ping {
+  animation: ds-ping 480ms var(--ease, ease-out);
+}
+.ds-why {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.4;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out),
+    border-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.ds-why::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.ds-why.warn {
+  background: var(--warn-soft);
+  border-color: transparent;
+  color: var(--warn);
+}
+.ds-why.warn::before {
+  background: var(--warn);
+}
+.ds-why.run {
+  background: var(--go-soft);
+  border-color: transparent;
+  color: var(--go);
+}
+.ds-why.run::before {
+  background: var(--go);
+}
+.ds-why.off {
+  color: var(--muted);
+}
+.ds-why.off::before {
+  background: var(--muted);
+}
+@container ds (max-width: 420px) {
+  .btn.ds-btn {
+    min-height: 96px;
+    padding: 10px 6px;
+  }
+  .ds-btn-label {
+    font-size: 17px;
+  }
+  .ds-steps {
+    gap: var(--space-2, 8px);
+  }
+  .ds-step {
+    padding: 6px;
+  }
+  .ds-step:not(:last-child)::after {
+    width: var(--space-2, 8px);
+  }
+}
+/* Short windows (1024 x 640): slightly lower buttons so the run card and the telemetry both stay in view. */
+@media (max-height: 720px) {
+  .btn.ds-btn {
+    min-height: 92px;
+    padding: 10px 10px 8px;
+  }
+  .ds-run {
+    gap: var(--space-3, 12px);
+  }
+}

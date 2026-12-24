@@ -274,7 +274,7 @@ public class MechanismSoloRulesTest {
         step(p, io);
         assertEquals(RUNNING, tapA(p, io, pads.g1));
         for (int i = 0; i < 1500; i++) {
-            if (DriveTests.Proc.REVIEW_PROMPT.equals(message(p))) return;
+            if (DriveProc.REVIEW_PROMPT.equals(message(p))) return;
             assertEquals(String.valueOf(p.result()), RUNNING, step(p, io));
         }
         fail("no review; " + p.result());
@@ -342,7 +342,7 @@ public class MechanismSoloRulesTest {
         TestProcedure p = new MechanismTests(io).create("MAX_SPEED");
         p.start(maxSpeed("walk"), io.now);
         assertEquals(FAULT, steps(p, io, 31));
-        assertEquals(DriveTests.Proc.GATE_TIMEOUT, p.result().get("error"));
+        assertEquals(DriveProc.GATE_TIMEOUT, p.result().get("error"));
         assertEquals(0, io.maxWheelPower, 0);
         assertEquals(1, io.restoreCalls);
     }
@@ -488,7 +488,7 @@ public class MechanismSoloRulesTest {
         p.out = 0.1;
         p.start(lift("stand"), io.now);
         assertEquals(RUNNING, steps(p, io, 2));
-        assertEquals(DriveTests.Proc.REVIEW_PROMPT, message(p));
+        assertEquals(DriveProc.REVIEW_PROMPT, message(p));
         assertEquals(0, io.power[0], 0);
         pads.g1.a = true;
         assertEquals(DONE, step(p, io));

@@ -194,6 +194,26 @@ export function samePadList(a: PadInfo[], b: PadInfo[]): boolean {
   return a.length === b.length && a.every((p, i) => p.index === b[i].index && p.id === b[i].id);
 }
 
+/** The robot lets go of the laptop gamepad after this long without a frame (GamepadInjector.java). */
+export const GAMEPAD_TIMEOUT_MS = 500;
+/** By the wall clock only a longer gap counts: it can be set while the app runs, but performance.now() can stand still in a sleep. */
+const SLEEP_MS = 5000;
+
+export interface FrameTime {
+  /** performance.now() and Date.now() of a frame. */
+  mono: number;
+  wall: number;
+}
+
+/** How long (ms) nothing was sent before this frame, when that was so long that the robot let go; else null. */
+export function sendPause(last: FrameTime | null, now: FrameTime): number | null {
+  if (!last) return null;
+  const mono = now.mono - last.mono;
+  const wall = now.wall - last.wall;
+  if (wall > SLEEP_MS && wall > mono) return wall;
+  return mono > GAMEPAD_TIMEOUT_MS ? mono : null;
+}
+
 const DEADZONE = 0.06;
 function dz(v: number): number {
   if (!Number.isFinite(v) || Math.abs(v) < DEADZONE) return 0;

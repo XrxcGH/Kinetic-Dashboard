@@ -98,20 +98,6 @@
 .rs-alliance.blue {
   border-color: var(--rs-blue);
 }
-.rs-dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-.rs-alliance.red .rs-dot {
-  background: var(--rs-red);
-}
-.rs-alliance.blue .rs-dot {
-  /* a square for blue, so the two alliances differ in shape as well as color */
-  border-radius: 2px;
-  background: var(--rs-blue);
-}
 .rs-status.run {
   background: var(--accent);
   border-color: var(--accent);
@@ -317,7 +303,7 @@
 }
 
 /* ---- Autos & Field page: the "Planned route" card beside the field (wide), or under it (narrow).  The page grid and
-   its areas are the .sp-autos rules in panelKit.css. */
+   its areas are the .sp-autos rules in components/styles/pages.css. */
 .rs-autos > .sp-autos-field {
   grid-area: field;
   container: autos-field / inline-size;
@@ -370,7 +356,7 @@
     white-space: nowrap;
   }
 }
-/* very wide windows: a column of its own, as tall as the field (panelKit.css), so the list needs no cap */
+/* very wide windows: a column of its own, as tall as the field, so the list needs no cap */
 @media (min-width: 1800px) {
   .rs-autos > .rs-autos-route .rs-list {
     max-height: none;

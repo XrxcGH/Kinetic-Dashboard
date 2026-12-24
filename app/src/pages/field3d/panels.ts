@@ -33,6 +33,8 @@ export interface RobotModelState {
   loading: boolean;
   /** Why the box shows in place of the model asked for (a plain message), or ''. */
   fallback: string;
+  /** An import just showed this model (`RobotModelInput.imported`). Each show gives a new state object. */
+  imported?: boolean;
 }
 
 /** A robot model for `setRobotModel`: the GLB bytes and the parsed or raw robot3d.json sidecar. */
@@ -40,6 +42,8 @@ export interface RobotModelInput {
   name: string;
   bytes: ArrayBuffer | Uint8Array;
   sidecar: unknown;
+  /** A new import, exported into <userData>/cad-preview: Align and save takes it once it is shown. */
+  imported?: boolean;
 }
 
 /** What every side panel can read and do. */

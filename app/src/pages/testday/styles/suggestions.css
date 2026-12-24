@@ -1,0 +1,132 @@
+/* Kinetic's suggested results with Accept, and the starter picker of the welcome screen. */
+
+/* Each verdict is an icon plus words; the tint only repeats them.  Text stays var(--text) on the soft tints (AA). */
+.td-suggest {
+  margin-left: var(--td-indent);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: max(0px, calc(var(--radius, 12px) - 4px));
+  background: var(--panel-2);
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.td-suggest.v-pass {
+  border-color: var(--go);
+  background: var(--go-soft);
+}
+.td-suggest.v-warn {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+}
+.td-suggest.v-fail {
+  border-color: var(--stop);
+  background: var(--stop-soft);
+}
+.td-suggest.v-info {
+  border-color: var(--accent);
+  background: var(--info-soft, var(--accent-soft));
+}
+.td-suggest-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.td-suggest-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--bg-2);
+  color: var(--text-2);
+  border: 1px solid var(--border);
+}
+.td-suggest-checks .td-suggest-icon {
+  width: 18px;
+  height: 18px;
+}
+.v-pass > .td-suggest-icon,
+.v-pass > .td-suggest-main > .td-suggest-icon {
+  background: var(--go-btn, var(--go));
+  border-color: transparent;
+  color: var(--on-go, var(--bg));
+}
+.v-warn > .td-suggest-icon,
+.v-warn > .td-suggest-main > .td-suggest-icon {
+  background: var(--warn-btn, var(--warn));
+  border-color: transparent;
+  color: var(--on-warn, var(--bg));
+}
+.v-fail > .td-suggest-icon,
+.v-fail > .td-suggest-main > .td-suggest-icon {
+  background: var(--stop-btn, var(--stop));
+  border-color: transparent;
+  color: var(--on-stop, var(--bg));
+}
+.td-suggest-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.td-suggest-flag {
+  flex: 1 1 100%;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.td-suggest-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.td-suggest-checks {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+.td-suggest-checks > li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.td-suggest-check {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* "Reading…" keeps its focus (aria-disabled, not disabled) and its full-contrast text */
+.td-suggest-actions .btn[aria-disabled='true'] {
+  cursor: progress;
+}
+.td-accept-all > .kicon {
+  margin-left: -2px;
+}
+@container testday (max-width: 700px) {
+  .td-suggest {
+    margin-left: 0;
+  }
+  .td-suggest-actions {
+    margin-left: 0;
+  }
+}
+/* The starter picker. */
+.td-starters {
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}

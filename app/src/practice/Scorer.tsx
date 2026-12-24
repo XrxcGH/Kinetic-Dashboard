@@ -20,10 +20,12 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Achievement, AllianceId, ScoringPeriod, SeasonPack } from '@shared/season';
 import { assessList, seasonTiming } from '@shared/season';
 import { assignPeriod, type ScoreResult } from './score';
+import { AllianceMark } from '../components/AllianceMark';
 import { Icon } from '../components/icons';
 import { Switch } from '../components/Switch';
 import { Seg } from '../components/pickers';
 import { shortcutLabel } from '../lib/platform';
+import { plural } from '../lib/text';
 import {
   cap,
   counterInPeriod,
@@ -292,7 +294,7 @@ function LiveCounterItem({ item, c, review }: { item: ScorerItem; c: RowCtx; rev
           <Counter
             label={`${a.label} count`}
             value={total}
-            valueText={`${total}, ${pts} points`}
+            valueText={`${total}, ${plural(pts, 'point')}`}
             disabled={notStarted || locked}
             canLess={here > 0}
             onStep={(d) => applyMatchChange({ kind: 'counter', achievement: a.id, delta: d })}
@@ -325,7 +327,7 @@ function AtRestItem({ item, c }: { item: ScorerItem; c: RowCtx }) {
     <div className="pm-item">
       <ItemHead a={a} points={`${pts} ${pts === 1 ? 'point' : 'points'}`} extra={<span className="pm-item-sub">{pointsWords(c.pack, a)}</span>} />
       <div className="pm-item-body">
-        <Counter label={`${a.label} at rest`} value={n} valueText={`${n}, ${pts} points`} onStep={(d) => applyMatchChange({ kind: 'set', achievement: a.id, period, value: n + d })} />
+        <Counter label={`${a.label} at rest`} value={n} valueText={`${n}, ${plural(pts, 'point')}`} onStep={(d) => applyMatchChange({ kind: 'set', achievement: a.id, period, value: n + d })} />
         {sides && <span className="pm-item-sub">{sides}</span>}
       </div>
       {filled && (
@@ -368,7 +370,7 @@ function StackItem({ item, c }: { item: ScorerItem; c: RowCtx }) {
                 {st.length === 0 && <li className="pm-stack-empty">Empty</li>}
                 {[...st].reverse().map((ref, k) => (
                   <li key={`${k}-${ref}`} className={`pm-piece ${ref.includes(':') ? ref.split(':')[1] : 'neutral'}`}>
-                    <span className="pm-swatch" aria-hidden />
+                    {ref.endsWith(':red') || ref.endsWith(':blue') ? <AllianceMark alliance={ref.endsWith(':red') ? 'red' : 'blue'} /> : <span className="pm-swatch" aria-hidden />}
                     {cap(elementText(c.pack, ref))}
                     {k === 0 && <span className="sr-only"> (top)</span>}
                   </li>

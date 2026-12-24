@@ -93,7 +93,7 @@ export function clockMarkEntry(ev: ClockEvent, state: Pick<ClockState, 'startLt'
   const raw = state.startLt == null ? null : (ev.lt - state.startLt) / 1000;
   const matchS = raw == null || raw < 0 ? null : Math.min(raw, state.timing.totalS);
   const label = matchS == null ? null : (periodAt(state.timing, matchS)?.label ?? null);
-  const stop = ev.type === 'note' && (ev.code === 'stopAuto' || ev.code === 'stopEnd');
+  const stop = ev.type === 'note' && (ev.code === 'stopAuto' || ev.code === 'stopEnd' || ev.code === 'stopLate');
   return { id: `clock-${n}`, matchS, period: label, what: ev.label, change: stop ? 'STOP sent' : 'Mark' };
 }
 

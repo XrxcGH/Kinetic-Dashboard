@@ -127,7 +127,7 @@ export const NOT_SETTLED_S = 5;
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** The run went through Road Runner 1.0's own drive (DriveFollowTests.TeamFeedback). */
+/** The run went through Road Runner 1.0's own drive (DriveTeamFollowTests.TeamFeedback). */
 export function isTeamFeedback(r: Pick<FeedbackRunLike, 'run' | 'params'>): boolean {
   return r.run.values.follower === 'rr1' || r.params.follower === 'rr1';
 }

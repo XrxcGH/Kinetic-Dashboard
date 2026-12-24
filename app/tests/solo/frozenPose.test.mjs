@@ -2,7 +2,7 @@
 // SOLO-TESTING-SPEC §2.5): the encoder rule (team-follower runs, whose p columns are NaN), the power rule, the 0.75 s
 // window with 0.5 in and 2°, heading or integrated gz counting as motion on turn tests, the no-pose rule only for tests
 // that need a pose, ramp arming after the first motion (no trip with kS 0.45), DIRECTIONS exempt, the stalled stream
-// after 1 s, and "unguarded" when the encoder and power columns are NaN.  Synthetic DriveTests.Proc rows at 50 Hz;
+// after 1 s, and "unguarded" when the encoder and power columns are NaN.  Synthetic DriveProc rows at 50 Hz;
 // no team's names.
 // Run: npm test
 import { test } from 'node:test';

@@ -28,12 +28,13 @@ export interface PermissionSession<C> {
 /**
  * Refuses every permission in `session` but those of Kinetic's own page.  `isOwnPage` gets the asking WebContents and
  * the address of the asking frame.  USB, HID, and serial devices are always refused; with no select-* listener,
- * Electron also cancels their pickers.
+ * Electron also cancels their pickers.  `mayCopy`: whether another page may put text on the clipboard now (copyGate).
  */
-export function restrictPermissions<C>(session: PermissionSession<C>, isOwnPage: (contents: C, url: string) => boolean): void {
+export function restrictPermissions<C>(session: PermissionSession<C>, isOwnPage: (contents: C, url: string) => boolean, mayCopy: (contents: C) => boolean = () => false): void {
   const allowed = (contents: C | null, permission: string, url: string | undefined): boolean => {
     try {
-      return mayUse(permission, contents != null && !!url && isOwnPage(contents, url));
+      if (contents == null) return false;
+      return mayUse(permission, !!url && isOwnPage(contents, url)) || (permission === COPY && mayCopy(contents));
     } catch {
       return false;
     }
@@ -41,6 +42,25 @@ export function restrictPermissions<C>(session: PermissionSession<C>, isOwnPage:
   session.setPermissionRequestHandler((contents, permission, callback, details) => callback(allowed(contents, permission, details.requestingUrl)));
   session.setPermissionCheckHandler((contents, permission, _origin, details) => allowed(contents, permission, details.requestingUrl));
   session.setDevicePermissionHandler(() => false);
+}
+
+/** Writing cleaned text to the clipboard: a Copy button that uses navigator.clipboard.writeText.  It never reads. */
+const COPY = 'clipboard-sanitized-write';
+/** How long after a click or a key a page may copy: Chromium's own limit for a user action. */
+const COPY_MS = 5000;
+
+/**
+ * Lets a robot web page copy right after the person clicked or pressed a key in it, and at no other time.  `input` gets
+ * its input events.
+ */
+export function copyGate<C extends object>(now: () => number = Date.now): { input(contents: C, type: string): void; mayCopy(contents: C): boolean } {
+  const last = new WeakMap<C, number>();
+  return {
+    input(contents, type) {
+      if (/^(mouseDown|mouseUp|rawKeyDown|keyDown|touchEnd|gestureTap)$/.test(type)) last.set(contents, now());
+    },
+    mayCopy: (contents) => Math.abs(now() - (last.get(contents) ?? -Infinity)) < COPY_MS,
+  };
 }
 
 /** The <webview> partition of Robot Web Apps (IntegrationsPage.tsx). */

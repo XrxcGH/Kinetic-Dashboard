@@ -41,6 +41,7 @@ import { DASH_GRID_PANEL_ID, TabBar, dashTabId, promptNewTab, useDashToolsLevel 
 import { scrollBehavior } from '../lib/a11y';
 import { SidePanel } from '../dashboard/SidePanel';
 import { useTitleBarContribution } from '../shell/titlebar/titlebarStore';
+import { Icon } from '../components/icons';
 import { DashIcon } from '../dashboard/icons';
 import type { MenuAnchor } from '../dashboard/WidgetFrame';
 import { LoadFromRobotModal, ShortcutsModal, WidgetSettingsModal } from '../dashboard/dialogs';
@@ -406,7 +407,7 @@ export default function DashboardPage() {
               { kind: 'title' as const, label: 'Show as' },
               ...showAs.slice(0, 8).map((c) => ({
                 label: c.def.name,
-                icon: <span aria-hidden>{c.def.icon ?? ''}</span>,
+                icon: c.def.icon && <Icon name={c.def.icon} />,
                 onSelect: () => {
                   // Grows only when the new type needs more room, and only into free cells (one undo step).
                   const next = showAsConfig(c.def, topicInfoFor(topics[0]), inst);

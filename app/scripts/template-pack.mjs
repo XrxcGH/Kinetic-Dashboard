@@ -26,8 +26,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readZip } from '../electron/lib/zip.ts';
 
-/** The template commit the app ships (Kinetic-FTC-Template after v1.0.0, with the drive encoder localizer). */
-export const PINNED_COMMIT = 'c8bc5c6be5109c2728615c4f003956fd8ae1fc02';
+/** The template commit the app ships (Kinetic-FTC-Template after v1.0.0, whose unit tests pass in every kind of new project). */
+export const PINNED_COMMIT = 'f70733dbd11067a2b648c0969a0e4cec08f01155';
 export const TEMPLATE_REPO_NAME = 'Kinetic-FTC-Template';
 export const TEMPLATE_ZIP = 'kinetic-ftc-template.zip';
 export const TEMPLATE_INFO_FILE = 'templateInfo.json';

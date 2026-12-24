@@ -239,7 +239,7 @@ public class KineticTestRunnerTest {
     @Test
     public void aNonFinitePowerIsNeverSentAndStopsTheTest() throws Exception {
         FakeFamily fam = new FakeFamily("drive");
-        fam.guarded = new KineticTestRunner.GuardedDriveIO(io);
+        fam.guarded = new GuardedDriveIO(io);
         KineticTestRunner r = new KineticTestRunner(fam, null, null);
         r.attach(sink);
         r.start("NAN", drive(), Json.obj());
@@ -613,11 +613,11 @@ public class KineticTestRunnerTest {
     // ------------------------------------------------------------------------------------------------ fakes
 
     /** A test family whose procedures the test controls. */
-    static final class FakeFamily implements KineticTestRunner.Family {
+    static final class FakeFamily implements TestFamily {
         final String kind;
         long now = 1000 * MS;
         int columns = 8;
-        KineticTestRunner.GuardedDriveIO guarded;
+        GuardedDriveIO guarded;
         FakeProc last;
         /** When set, testRebuild is allowed and runs this while "building the follower". */
         Runnable duringRebuild;
@@ -690,13 +690,13 @@ public class KineticTestRunnerTest {
     /** Never ends by itself; one row per step; optional NaN power through a guarded drive IO. */
     static final class FakeProc implements TestProcedure {
         final String[] cols;
-        final KineticTestRunner.GuardedDriveIO io;
+        final GuardedDriveIO io;
         boolean nanNext, stopped, fresh;
         int steps;
         double t0 = Double.NaN;
         double t;
 
-        FakeProc(int n, KineticTestRunner.GuardedDriveIO io) {
+        FakeProc(int n, GuardedDriveIO io) {
             cols = new String[n];
             cols[0] = "t";
             for (int i = 1; i < n; i++) cols[i] = "c" + i;

@@ -2,6 +2,35 @@
 
 What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
 
+## 1.9.25
+
+- **Limelight** and **Camera** cards: with no target they show dashes and no marker. Before, they showed +0.0° in the green zone, which looks perfectly aimed. The **Shot table** no longer shows or records a goal distance of 0.
+- **Practice Match**: when the connection is down as AUTO or the match ends, Kinetic sends STOP to that same run once it is connected again, and says so. After 0:00 it tries for up to 60 seconds. It gave up after 5 seconds.
+- **Laptop gamepad**: a stick that is still held no longer drives the robot again by itself after a gap of more than half a second. Let go of the sticks, triggers, and buttons once, or turn the gamepad off and on. When Kinetic or the laptop itself stood still that long, the gamepad turns off, centers its sticks, and says why.
+- **Laptop gamepad**: two laptops on the same gamepad number no longer mix. The first one keeps it, and the second one gets a message.
+- **Laptop gamepad**: after a Driver Station gamepad takes over, the laptop drives again once that gamepad has rested for 0.3 seconds. A button still held on the laptop no longer counts as a new press.
+- **Robot Web Apps**: a message from a robot's web page shows above that page, so **Esc** and **STOP** keep working. You can stop a page that repeats its messages. Kinetic says when a page stopped or hangs, and Copy buttons in a page work after a click.
+- **Dashboard**: in small windows, Match time and Battery on **TeleOp**, and OpMode and Battery on **Setup**, stay in view without scrolling. Kinetic says when moving a card there also changes the layout in a larger window.
+- **3D Field**: **Align and save** appears after every CAD import, so you can align and save an imported robot model. It had been missing since 1.9.8. **Save model** asks before it replaces another saved model.
+- **Settings**: Kinetic says when it cannot save a setting, and keeps trying. Before, competition mode could go back to Off without a word. A setting of the wrong kind in `settings.json` goes back to its default, and Kinetic keeps the damaged file.
+- **New project**: a project from a starter kit, with a tank drive, or with its own Java package passes its own unit tests. One or two of them failed.
+- **Old values**: **Drive Station** and **Controllers** show them as old while the robot does not respond, and **Vision** keeps the last ones, in gray, after the connection is lost.
+- **Drive** cards: **Mecanum drive** and **Wheel vectors** name the drive motors they do not show, and how to set the drive type.
+- **Recordings**: one that starts while the window is hidden has all its starting values.
+- **Auto Builder**: a folder can no longer take the name of another folder, which merged the two. A step that is cut short has a dashed edge.
+- **Card settings**: Enter saves from every box with one line, except the boxes that add something to a list.
+- **Mechanisms**: **Measure automatically** gives the right time and says to press A to keep each result. The buttons that write to your code keep the keyboard focus.
+- **Messages**: the same message shows once, and appears again when it happens again. Failed downloads, a full disk, and a lost robot connection are explained in plain words, and counts of one read correctly, such as "1 row".
+- **Settings > Layouts**: when another program has a layout's file open, renaming it says so and what to do.
+- **Field tools** say that Esc also stops the robot while an OpMode runs.
+- **Text and marks** in buttons, tabs, and the top bar stand closer to the middle, and the Red and Blue mark is level with its word. At a screen scale of 125% or 150%, some labels are still about 1 pixel off.
+- **How to stop**: Drive Tuning, Mechanisms, Hardware, and the OpMode controls say it with the same sentence. **Settings > Shortcuts** starts with **Esc**, and **Help** starts with the rule that the Driver Station stays the emergency stop.
+- **Red and Blue**: Red is a circle and Blue is a square everywhere, also in Practice Match, the Auto Builder, and the exported field picture. 3D Field measures to your own alliance's aim point first, and the names of no-go areas are no longer red.
+- **Card menu**: **Show as** has icons. It printed their names as words.
+- **Tunables**: long choices and default values are readable in full, and group names no longer break inside a word. The title bar no longer cuts the tails of letters such as g.
+- **Windows contrast themes**: the colors in chart legends stay different from each other.
+- **Guides**: a Mac with macOS 11 or 12 can use Kinetic up to 1.9.20, and the guide links to it. Searching **Help** for a robot that keeps driving leads to what to do.
+
 ## 1.9.24
 
 - **Layouts**: renaming a dashboard layout, saving it under a new name, or adding one from a file no longer replaces another layout of that name without asking. When Kinetic can neither save your changes nor keep a copy of them, the warning stays and says how to keep them. Changes it does keep now survive a crash. Deleting a layout whose file is in use says that it could not be deleted.
@@ -21,6 +50,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Dashboard**: **Not saved** keeps its words in a small window.
 - **Late STOP**: the notice after a reconnect no longer says that the OpMode was "still running", because it can be a new run.
 - **Guides**: the FTC Dashboard and Panels guide builds before joining the robot's Wi-Fi, and the README says where **Start the simulator** is.
+
 ## 1.9.23
 
 - **Tunables**: a save that the robot refuses or cannot write changes nothing. A later save could write its values too.

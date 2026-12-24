@@ -110,8 +110,9 @@ export function drawKeepOutAreas(ctx: CanvasRenderingContext2D, v: View, areas: 
     ctx.restore();
     if (!text) continue;
     const b = chipBox(ctx, font, text, 4, 1);
-    const ink = readableInk(color, P.panel, P.text);
-    const border = color;
+    // the name of an area that applies in the text color: in the stop color it reads as the Red alliance
+    const ink = active ? P.text : readableInk(color, P.panel, P.text);
+    const border = active ? P.text : color;
     // on the area first; a small area (a structure at the wall) also gets the spots around it
     let rad = 0;
     for (let i = 0; i < n; i++) rad = Math.max(rad, Math.hypot(scr[2 * i] - lx, scr[2 * i + 1] - ly));

@@ -37,6 +37,7 @@ import { rr1Map } from '../../src/tuning/drive/profiles/rr1.ts';
 const ROBOT = fileURLToPath(new URL('../../../robot/src/com/kinetic/tuning/', import.meta.url));
 const bridge = readFileSync(`${ROBOT}FollowerBridge.java`, 'utf8');
 const follow = readFileSync(`${ROBOT}DriveFollowTests.java`, 'utf8');
+const teamFollow = readFileSync(`${ROBOT}DriveTeamFollowTests.java`, 'utf8');
 
 // ------------------------------------------------------------------------------------------------ shapes per follower
 
@@ -97,7 +98,7 @@ test('every path has words and a space, and the Space card travels the right way
 
 // ------------------------------------------------------------------------------------------------ metrics
 
-/** A TeamValidate result as the robot sends it (DriveFollowTests.TeamValidate.addResult). */
+/** A TeamValidate result as the robot sends it (DriveTeamFollowTests.TeamValidate.addResult). */
 function teamResult(run, follower, scale = 1) {
   const leg = (k, type = 'curve') => ({
     leg: k,
@@ -226,7 +227,7 @@ test('the overlay reads the team run’s cross-track column, a hold’s distance
   assert.deepEqual(overlayTrace(run, 'Hold', 'pedro2'), { t: [0, 0.02], y: [5, 1] });
   assert.equal(overlayTrace(run, 'Line', 'kinetic'), null, 'no ec column');
   assert.deepEqual(overlaySeries('Turn', 'kinetic').cols, ['eh']);
-  assert.ok(follow.includes('COLS = {"leg", "ex", "ey", "eh", "cross"}'), 'the team run’s columns');
+  assert.ok(teamFollow.includes('COLS = {"leg", "ex", "ey", "eh", "cross"}'), 'the team run’s columns');
 });
 
 // ------------------------------------------------------------------------------------------------ rr1 FEEDBACK as a run
@@ -258,7 +259,7 @@ test('the default-wheel-position refusal stays (Pinpoint included), as TeamFeedb
     assert.deepEqual(fb.missing, ['wheelPositions']);
     assert.match(fb.message, /Road Runner refuses feedback tuning while the wheel positions are still its defaults\./);
   }
-  assert.match(follow, /String defaults = FollowerBridge\.rrWheelDefaults\(f\);/, 'the robot refuses too');
+  assert.match(teamFollow, /String defaults = FollowerBridge\.rrWheelDefaults\(f\);/, 'the robot refuses too');
 });
 
 test('the FEEDBACK card offers the Road Runner variant to rr1 only, and its params name follower rr1', () => {
@@ -286,7 +287,7 @@ test('feedbackParams sends the typed Road Runner gains TeamFeedback takes, and l
   assert.match(bridge, /"ramseteZeta must be between 0 and 1\."/);
 });
 
-/** A TeamFeedback result as the robot sends it (DriveFollowTests.TeamFeedback.addResult). */
+/** A TeamFeedback result as the robot sends it (DriveTeamFollowTests.TeamFeedback.addResult). */
 function rrFeedbackResult() {
   const pass = (k, dir) => ({
     endErrorXIn: dir === 'out' ? 0.4 : 0.6,

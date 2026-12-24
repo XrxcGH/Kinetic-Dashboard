@@ -1,0 +1,40 @@
+/* The full-window clock. */
+
+.pm-fullwin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  min-height: 100%;
+  padding: var(--space-6);
+  text-align: center;
+}
+.pm-clock.full {
+  align-items: center;
+  gap: var(--space-4);
+}
+.pm-clock.full .pm-digits {
+  font-size: clamp(64px, min(18vw, 30vh), 260px);
+  line-height: 1.2;
+}
+.pm-clock.full .pm-phase {
+  min-height: 32px;
+  padding: 4px 16px;
+  font-size: clamp(16px, 2vw, 28px);
+}
+.pm-totals.full {
+  align-items: center;
+}
+.pm-totals.full .pm-total {
+  justify-content: center;
+}
+.pm-totals.full .pm-total-num {
+  font-size: clamp(40px, min(9vw, 13vh), 140px);
+}
+.pm-fullwin-exit {
+  align-self: flex-end;
+}
+.pm-totals.full .pm-total-label {
+  font-size: clamp(14px, 1.6vw, 22px);
+}
