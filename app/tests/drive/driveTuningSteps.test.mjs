@@ -196,7 +196,7 @@ test('every test has words, a space, and at least one variant; strafing variants
     assert.ok(info.space.lengthIn > 0 && info.space.widthIn > 0, kind);
     const sp = spaceText(kind, info.variants[0].id);
     assert.match(sp.lines[0], /^Clear \d+ by \d+ tiles \(\d+ by \d+ in\), front to back by side to side\.$/, kind);
-    assert.ok(sp.lines.some((l) => /STOP or Esc/.test(l)), kind);
+    assert.ok(sp.lines.some((l) => /To stop: Esc or STOP\./.test(l)), kind);
   }
   assert.ok(variantsFor('BRAKE', 'mecanum').some((v) => v.id === 'left'));
   assert.ok(!variantsFor('BRAKE', 'tank').some((v) => v.id === 'left'));

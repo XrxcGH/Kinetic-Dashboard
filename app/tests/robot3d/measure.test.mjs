@@ -111,6 +111,8 @@ test('aimTargets: the field data’s openings that face up, red then blue, label
     assert.equal(t.kind, 'aim');
     assert.equal(t.note, '', 'the name says it all');
   }
+  // the team's own target comes first, because the first row is the one drawn
+  assert.deepEqual(aimTargets(preset, 'blue').map((t) => t.id), [...up.filter((c) => c.alliance === 'blue'), ...up.filter((c) => c.alliance === 'red')].map((c) => `aim:${c.id}`));
   // a made-up field: two red openings face up (told apart by the data's ids), one faces down, one blue faces up
   const cell = (id, alliance, nz, at) => ({ id, alliance, openingNormal: [0, 0.5, nz], openingCentroid: at });
   const made = aimTargets({ cells: [cell('a', 'red', 0.5, [1, 2, 3]), cell('b', 'red', 0.4, [4, 5, 6]), cell('c', 'red', -0.5, [7, 8, 9]), cell('d', 'blue', 1, [10, 11, 12])] });

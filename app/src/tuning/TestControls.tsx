@@ -48,6 +48,7 @@ import {
   countdownSeconds,
   FULL_POWER_LINE,
   hintFor,
+  howToStop,
   holdLabel,
   HUB_CONFIRM,
   HUB_CONFIRM_BUTTON,
@@ -858,7 +859,7 @@ export function TestControls({
         </div>
       )}
 
-      <p className="tc-hint">{hintFor(kind, holdPath, remote.stops || robotOn, robotOn)}</p>
+      <p className="tc-hint">{!spec && !active && !settings.requireHold ? howToStop('any', remote.stops || robotOn, robotOn) : hintFor(kind, holdPath, remote.stops || robotOn, robotOn)}</p>
 
       {cap && view && (
         <RunOverlay

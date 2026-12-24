@@ -32,22 +32,13 @@
 .pm-link {
   white-space: normal;
 }
+/* A piece of no alliance (Red and Blue have components/AllianceMark.tsx). */
 .pm-swatch {
   display: inline-block;
   flex: none;
   width: 10px;
   height: 10px;
-  margin-right: 6px;
   border: 1px solid var(--border-strong);
   border-radius: 50%;
   background: var(--pm-pollen);
-  vertical-align: -1px;
-}
-.pm-swatch.red,
-.pm-piece.red .pm-swatch {
-  background: var(--pm-red);
-}
-.pm-swatch.blue,
-.pm-piece.blue .pm-swatch {
-  background: var(--pm-blue);
 }

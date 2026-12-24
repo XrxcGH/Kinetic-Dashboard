@@ -138,6 +138,7 @@
   font: inherit;
   font-size: 13px;
   font-weight: 500;
+  line-height: var(--control-lh);
   white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), border-color var(--dur-fast, 120ms) var(--ease, ease-out),
@@ -214,7 +215,7 @@
   flex: 1;
   min-height: 220px;
   display: grid;
-  grid-template-columns: clamp(180px, 20%, 240px) minmax(0, 1fr);
+  grid-template-columns: clamp(220px, 20%, 240px) minmax(0, 1fr);
   gap: var(--space-4, 16px);
 }
 @container tn (max-width: 700px) {

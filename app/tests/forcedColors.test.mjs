@@ -32,7 +32,7 @@ test('the samples in a chart legend keep the colors of the lines they stand for'
 });
 
 test('the alliance mark and the dots of a chart legend stay', () => {
-  assert.match(rulesFor('.connbar-alliance-mark'), /background: ButtonText !important;/);
+  assert.match(rulesFor('.alliance-mark'), /background: ButtonText !important;/);
   for (const sel of ['.sp-legend .swatch.dot', '.sp-legend .swatch.diamond']) {
     assert.match(rulesFor(sel), /forced-color-adjust: none;/, sel);
     assert.match(rulesFor(sel), /border: 1px solid CanvasText !important;/, sel);

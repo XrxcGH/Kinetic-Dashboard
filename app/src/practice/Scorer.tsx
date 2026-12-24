@@ -20,6 +20,7 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Achievement, AllianceId, ScoringPeriod, SeasonPack } from '@shared/season';
 import { assessList, seasonTiming } from '@shared/season';
 import { assignPeriod, type ScoreResult } from './score';
+import { AllianceMark } from '../components/AllianceMark';
 import { Icon } from '../components/icons';
 import { Switch } from '../components/Switch';
 import { Seg } from '../components/pickers';
@@ -369,7 +370,7 @@ function StackItem({ item, c }: { item: ScorerItem; c: RowCtx }) {
                 {st.length === 0 && <li className="pm-stack-empty">Empty</li>}
                 {[...st].reverse().map((ref, k) => (
                   <li key={`${k}-${ref}`} className={`pm-piece ${ref.includes(':') ? ref.split(':')[1] : 'neutral'}`}>
-                    <span className="pm-swatch" aria-hidden />
+                    {ref.endsWith(':red') || ref.endsWith(':blue') ? <AllianceMark alliance={ref.endsWith(':red') ? 'red' : 'blue'} /> : <span className="pm-swatch" aria-hidden />}
                     {cap(elementText(c.pack, ref))}
                     {k === 0 && <span className="sr-only"> (top)</span>}
                   </li>

@@ -109,12 +109,12 @@ test('stop reasons are plain sentences, each distinct; the run view words and le
   assert.equal(R.runStateAnnounce('counting'), 'Starting', 'the seconds are never announced');
   assert.deepEqual(['running', 'push', 'still', 'done', 'stopped', 'fault'].map((s) => R.runStateWord(s)), ['Running', 'Push now', 'Hold still', 'Done', 'Stopped', 'Fault']);
   assert.equal(R.CANCELLED_TEXT, 'Canceled. Nothing was sent to the robot.');
-  assert.equal(R.LEGENDS.powered, 'Any key, a click, STOP, or gamepad X stops the robot. STOP on the Driver Hub always works.');
-  assert.equal(R.LEGENDS.hand, 'Esc, STOP, or gamepad X stops it.');
+  assert.equal(R.LEGENDS.powered, 'To stop: any key, a click, STOP, or gamepad X. STOP on the Driver Hub always works.');
+  assert.equal(R.LEGENDS.hand, 'To stop: Esc, STOP, or gamepad X.');
   // gamepad X is named only when it really stops the run (a page holds the remote, it is on, and the library has it)
-  assert.equal(R.legendText('powered', false), 'Any key, a click, or STOP stops the robot. STOP on the Driver Hub always works.');
-  assert.equal(R.legendText('hand', false), 'Esc or STOP stops it.');
-  assert.equal(R.legendText('band', false), 'Esc or STOP stops the robot. STOP on the Driver Hub always works.');
+  assert.equal(R.legendText('powered', false), 'To stop: any key, a click, or STOP. STOP on the Driver Hub always works.');
+  assert.equal(R.legendText('hand', false), 'To stop: Esc or STOP.');
+  assert.equal(R.legendText('band', false), 'To stop: Esc or STOP. STOP on the Driver Hub always works.');
   assert.equal(R.legendText('powered', true), R.LEGENDS.powered);
   assert.equal(R.legendText('opmode', false), R.LEGENDS.opmode);
   for (const k of ['powered', 'hand', 'band', 'opmode']) assert.doesNotMatch(R.legendText(k, false), /gamepad/);
@@ -130,9 +130,9 @@ test('stop reasons are plain sentences, each distinct; the run view words and le
   for (const v of ['done', 'stopped', 'fault', 'cancelled']) assert.equal(R.runInstruction(v, R.plainPhase(null), 'Stand back.'), undefined, v);
   assert.equal(R.progressText(7, 45), '0:07 of 0:45');
   assert.equal(R.progressText(75.4), '1:15');
-  assert.equal(R.hintFor('stand', false, true), 'Starts after a short countdown. Any key, a click, STOP, or gamepad X stops it.');
-  assert.equal(R.hintFor('stand', false), 'Starts after a short countdown. Any key, a click, or STOP stops it.');
-  assert.equal(R.hintFor('read', false, false), 'Any key, a click, or STOP stops it.');
-  assert.equal(R.hintFor('hand', false), 'STOP or Esc stops the test.');
+  assert.equal(R.hintFor('stand', false, true), 'Starts after a short countdown. To stop: any key, a click, STOP, or gamepad X.');
+  assert.equal(R.hintFor('stand', false), 'Starts after a short countdown. To stop: any key, a click, or STOP.');
+  assert.equal(R.hintFor('read', false, false), 'To stop: any key, a click, or STOP.');
+  assert.equal(R.hintFor('hand', false), 'To stop: Esc or STOP.');
   assert.match(R.hintFor('stand', true), /letting go stops the test/);
 });

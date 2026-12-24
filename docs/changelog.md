@@ -4,6 +4,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 
 ## 1.9.25
 
+- **Limelight** and **Camera** cards: with no target they show dashes and no marker. Before, they showed +0.0° in the green zone, which looks perfectly aimed. The **Shot table** no longer shows or records a goal distance of 0.
 - **Practice Match**: when the connection is down as AUTO or the match ends, Kinetic sends STOP to that same run once it is connected again, and says so. After 0:00 it tries for up to 60 seconds. It gave up after 5 seconds.
 - **Laptop gamepad**: a stick that is still held no longer drives the robot again by itself after a gap of more than half a second. Let go of the sticks, triggers, and buttons once, or turn the gamepad off and on. When Kinetic or the laptop itself stood still that long, the gamepad turns off, centers its sticks, and says why.
 - **Laptop gamepad**: two laptops on the same gamepad number no longer mix. The first one keeps it, and the second one gets a message.
@@ -22,6 +23,11 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Messages**: the same message shows once, and appears again when it happens again. Failed downloads, a full disk, and a lost robot connection are explained in plain words, and counts of one read correctly, such as "1 row".
 - **Settings > Layouts**: when another program has a layout's file open, renaming it says so and what to do.
 - **Field tools** say that Esc also stops the robot while an OpMode runs.
+- **Text and marks** stand in the middle of buttons, tabs, and the top bar. The Red and Blue mark is level with its word.
+- **How to stop**: Drive Tuning, Mechanisms, Hardware, and the OpMode controls say it with the same sentence. **Settings > Shortcuts** starts with **Esc**, and **Help** starts with the rule that the Driver Station stays the emergency stop.
+- **Red and Blue**: Red is a circle and Blue is a square everywhere, also in Practice Match, the Auto Builder, and the exported field picture. 3D Field measures to your own alliance's aim point first, and the names of no-go areas are no longer red.
+- **Card menu**: **Show as** has icons. It printed their names as words.
+- **Tunables**: long choices and default values are readable in full, and group names no longer break inside a word. The title bar no longer cuts the tails of letters such as g.
 - **Windows contrast themes**: the colors in chart legends stay different from each other.
 - **Guides**: a Mac with macOS 11 or 12 can use Kinetic up to 1.9.20, and the guide links to it. Searching **Help** for a robot that keeps driving leads to what to do.
 

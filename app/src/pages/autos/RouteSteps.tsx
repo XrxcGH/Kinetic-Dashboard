@@ -10,6 +10,7 @@ import { leafName } from '../../lib/format';
 import { scrollBehavior } from '../../lib/a11y';
 import { useRouteProgress, useTopicNamesOfKind } from '../../robot/discover';
 import { fmt1, fmtCount, parseRoutePlan, planDurationSec, ROUTE_KIND_LABEL, stepState, stepTimeText, type RoutePlanView, type RouteStepView, type StepState } from '../../field/routePlan';
+import { AllianceMark } from '../../components/AllianceMark';
 import { Empty, Icon } from '../../components/panelKit';
 import { useOpModeSeen } from '../../widgets/basic/common';
 import './routeSteps.css';
@@ -274,7 +275,7 @@ export function RouteSteps({ topic }: { topic?: string }) {
         <div className="rs-chips">
           {plan.alliance && (
             <span className={`rs-chip rs-alliance ${plan.alliance}`}>
-              <span className="rs-dot" aria-hidden />
+              <AllianceMark alliance={plan.alliance} />
               {allianceText(plan.alliance)}
             </span>
           )}

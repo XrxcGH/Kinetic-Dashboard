@@ -6,7 +6,7 @@
   /* Name (to 380 px), editor, Default, Revert, and a spare track, so a name stays near its value on a wide row.  The
      tracks do not depend on content, so the columns line up from row to row.  The actions cell also takes the spare
      track: no trailing gap while that is 0 px wide. */
-  grid-template-columns: minmax(240px, 380px) 244px minmax(150px, 220px) 36px minmax(0, 1fr);
+  grid-template-columns: minmax(240px, 380px) 290px minmax(150px, 220px) 36px minmax(0, 1fr);
   grid-template-areas: 'name edit status act act';
   align-items: center;
   gap: 6px 16px;
@@ -180,6 +180,11 @@
   gap: 5px;
 }
 .tn-default {
+  /* The value beside the label, or whole on the line under it where it does not fit. */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
   max-width: 100%;
   font-size: 12.5px;
   line-height: 1.4;
@@ -187,8 +192,10 @@
   /* Wraps at commas and spaces; a single name longer than the column breaks inside. */
   overflow-wrap: break-word;
 }
+.tn-default-value {
+  min-width: 0;
+}
 .tn-default-label {
-  margin-right: 4px;
   font-family: var(--font-ui);
   font-size: 12px;
   color: var(--muted);
@@ -218,8 +225,8 @@
   visibility: hidden;
 }
 
-/* Stacked below the tracks' minimum: 240 + 244 + 150 + 36 + 0 px, four 16 px gaps, and the row and group padding (778 px). */
-@container tnlist (max-width: 780px) {
+/* Stacked below the tracks' minimum: 240 + 290 + 150 + 36 + 0 px, four 16 px gaps, and the row and group padding (824 px). */
+@container tnlist (max-width: 826px) {
   .tn-row,
   .tn-row.wide {
     grid-template-columns: minmax(0, 1fr) auto;

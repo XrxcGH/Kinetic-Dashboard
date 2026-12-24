@@ -259,6 +259,7 @@ export const HEADER_MIN_H = 110;
 const COLUMN_PAD = 20;
 const RULE_H = 4;
 const ALLIANCE_DOT = 8;
+const ALLIANCE_SQUARE = 14;
 const ALLIANCE_INDENT = 2 * ALLIANCE_DOT + 8;
 
 /** The legend (routeDraw drawLegend, 18 px rows, 7 px padding) is drawn at this scale in the column. */
@@ -362,7 +363,13 @@ export function layoutRouteSheet(input: RouteSheetInput, measure: SheetMeasure):
   const sub = wrap(SHEET_TEXT.subtitle, input.subtitle, contentW - indent, 2);
   if (sub.length) {
     const sy = y + 6;
-    if (input.alliance) items.push({ k: 'dot', x: M + ALLIANCE_DOT, y: sy + SHEET_TEXT.subtitle.lineH / 2, r: ALLIANCE_DOT, fill: `route:${input.alliance}`, part: 'alliance' });
+    if (input.alliance) {
+      // The app's alliance mark: a circle for red and a square for blue, so a black and white print still tells them apart.
+      const cy = sy + SHEET_TEXT.subtitle.lineH / 2;
+      const fill = `route:${input.alliance}`;
+      if (input.alliance === 'red') items.push({ k: 'dot', x: M + ALLIANCE_DOT, y: cy, r: ALLIANCE_DOT, fill, part: 'alliance' });
+      else items.push({ k: 'rect', x: M + ALLIANCE_DOT - ALLIANCE_SQUARE / 2, y: cy - ALLIANCE_SQUARE / 2, w: ALLIANCE_SQUARE, h: ALLIANCE_SQUARE, rx: 2, fill, part: 'alliance' });
+    }
     y = sy + put(items, SHEET_TEXT.subtitle, M + indent, sy, sub, '--text-2', contentW - indent, 'subtitle');
   }
   const ruleY = Math.max(M + HEADER_MIN_H - RULE_H, y + 12);

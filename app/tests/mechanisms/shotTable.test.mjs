@@ -88,6 +88,18 @@ const ROWS = [
 
 // ------------------------------------------------------------------------------------------- runtime unchanged
 
+test('a goal distance of 0 is no distance: not shown, not marked, and not recorded', () => {
+  assert.equal(T.goalDistance(0), undefined);
+  assert.equal(T.goalDistance(-1), undefined);
+  assert.equal(T.goalDistance(NaN), undefined);
+  assert.equal(T.goalDistance(undefined), undefined);
+  assert.equal(T.goalDistance(36.5), 36.5);
+  const widget = fs.readFileSync(path.join(APP, 'src/widgets/special/ShotTableWidget.tsx'), 'utf8');
+  assert.equal((widget.match(/goalDistance\((?:rangeRaw|vals\[t\.rangeTopic\]|state\.values\[config\.rangeTopic\])\)/g) ?? []).length, 3);
+  assert.match(fs.readFileSync(path.join(APP, 'src/tuning/shotTable.ts'), 'utf8'), /const d = goalDistance\(st\.values\[config\.rangeTopic\]\);/);
+  assert.match(fs.readFileSync(path.join(APP, 'src/pages/shooter/ShotSession.tsx'), 'utf8'), /goalDistance\(values\[config\.rangeTopic\]\) \?\? null/);
+});
+
 test('velocityAt and inRange are unchanged, and the model is re-exported from shotTable.ts', () => {
   const rows = ROWS.map(({ d, v }) => ({ d, v }));
   assert.equal(T.velocityAt(rows, 20), 1000);

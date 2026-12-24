@@ -11,12 +11,13 @@
   grid-template-columns: minmax(max-content, 1fr) max-content minmax(max-content, 1fr);
   align-items: center;
   gap: var(--space-4);
-  padding: 0 var(--space-3);
+  /* 1 px below, as the line above takes: the text stands in the middle on whole pixels */
+  padding: 0 var(--space-3) 1px;
   background: var(--bg-2);
   border-top: 1px solid var(--border);
   color: var(--text-2);
   font-size: 12px;
-  line-height: 1.2;
+  line-height: var(--control-lh);
   white-space: nowrap;
   z-index: 21;
 }

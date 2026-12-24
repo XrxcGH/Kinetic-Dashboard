@@ -139,5 +139,5 @@ test('no page and no guide says that Esc only cancels', () => {
   const read = (p) => fs.readFileSync(path.join(APP, p), 'utf8');
   for (const f of ['src/widgets/basic/inputs.tsx', 'src/widgets/special/InputGroupWidget.tsx']) assert.doesNotMatch(read(f), /['`][^'`]*Esc cancels[^'`]*['`]/, f);
   assert.match(read('../docs/practice-match.md'), /\*\*Escape\*\* comes back too, but it also stops a running OpMode/);
-  assert.match(read('../docs/dashboard.md'), /\| \*\*Esc\*\* \| Stop a running OpMode, and clear the selection \|/);
+  assert.match(read('../docs/dashboard.md'), /\| \*\*Esc\*\* \| Stop the running OpMode \(on every page\), and clear the selection \|/);
 });

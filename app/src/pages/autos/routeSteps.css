@@ -98,20 +98,6 @@
 .rs-alliance.blue {
   border-color: var(--rs-blue);
 }
-.rs-dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-}
-.rs-alliance.red .rs-dot {
-  background: var(--rs-red);
-}
-.rs-alliance.blue .rs-dot {
-  /* a square for blue, so the two alliances differ in shape as well as color */
-  border-radius: 2px;
-  background: var(--rs-blue);
-}
 .rs-status.run {
   background: var(--accent);
   border-color: var(--accent);

@@ -146,10 +146,14 @@ test('the connection bar has the alliance chip: color, a shape per alliance, and
   assert.match(bar, /startMatchAlliance\(\);\n\s*linkPracticeAlliance\(\);/);
   assert.match(bar, /aria-disabled=\{locked \|\| undefined\}/);
   assert.match(bar, /onClick=\{\(\) => void swapMatchAlliance\(\)\}/);
-  const css = read('src/shell/shell.css');
-  // A circle for red and a square for blue: never color alone.
-  assert.match(css, /\.connbar-alliance-mark \{[^}]*border-radius: 50%;/);
-  assert.match(css, /\.connbar-alliance\.blue \.connbar-alliance-mark \{[^}]*border-radius: 2px;/);
+  assert.match(bar, /<AllianceMark alliance=\{alliance\} \/>/);
+});
+
+test('every Red and Blue choice uses the one alliance mark: a circle for red and a square for blue', () => {
+  const css = read('src/styles/theme/status.css');
+  assert.match(css, /\.alliance-mark \{[^}]*border-radius: 50%;/);
+  assert.match(css, /\.alliance-mark\.blue \{[^}]*border-radius: 2px;/);
+  for (const f of ['src/autobuilder/Toolbar.tsx', 'src/pages/PracticePage.tsx', 'src/practice/Scorer.tsx', 'src/pages/autos/RouteSteps.tsx']) assert.match(read(f), /<AllianceMark /, f);
 });
 
 test('Practice and Shooter read the match-wide alliance', () => {

@@ -44,6 +44,12 @@
   gap: var(--space-2, 8px);
   padding: 0 16px 0 12px;
 }
+/* As for .tab (styles/theme/tabs.css): the letters land 1 px low at 150% screen scale. */
+@media (min-resolution: 1.45dppx) and (max-resolution: 1.55dppx) {
+  .settings-tabs .tab.settings-tab {
+    padding-bottom: 1.34px;
+  }
+}
 .settings-tab-icon {
   display: inline-flex;
   transition: transform var(--dur, 180ms) var(--ease-spring, ease-out);

@@ -10,7 +10,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 0 var(--space-4);
+  /* 1 px above, as the line below takes: a 28 or 36 px control starts on a whole pixel */
+  padding: 1px var(--space-4) 0;
   min-width: 0;
   overflow: hidden;
   background: var(--bg-2);
@@ -71,6 +72,7 @@
   align-items: center;
   flex: none;
   font-size: 13px;
+  line-height: 20px;
   color: var(--text-2);
   white-space: nowrap;
 }
@@ -214,7 +216,7 @@
 @media (max-width: 1040px) {
   .connbar {
     gap: var(--space-2);
-    padding: 0 var(--space-3);
+    padding: 1px var(--space-3) 0;
   }
   .connbar .sep {
     display: none;
