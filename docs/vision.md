@@ -231,10 +231,10 @@ The Fusion card on the Vision page reads those topics for each estimator the rob
 
 - **Mode** and **Last decision**: **Shadow** or **Apply**, and whether the latest frame was accepted or why it was rejected (hover for the reason in words). In Shadow, a note says that your code applies nothing until you switch to Apply.
 - **Frames** and **Accepted**: how many frames the estimator has seen since the robot code started, and the share it used.
-- **Latest correction**: in Shadow, **Latest would-be correction**, the last correction that was not zero, in inches and radians.
+- **Latest correction**: in Shadow, **Correction it would make**, the last correction that was not zero, in inches and radians.
 - **Frames per reason**: a bar for **Accepted**, then one for every decision that has happened, each with its number. A check mark or a cross comes before each label, so color is never the only cue.
 - **Accepted and rejected frames**: the last 30 seconds in 15 steps of 2 seconds, one row for accepted frames and one for rejected frames, built on this laptop from how the counts grew while the card was on screen. A sentence above it sums the window up.
-- **Std devs**: the **Vision** std devs of the latest accepted frame (the base ones before any frame) and the **Odometry** std devs, for x, y, and heading.
+- **Uncertainty (std devs)**: the **Vision** std devs of the latest accepted frame (the base ones before any frame) and the **Odometry** std devs, for x, y, and heading.
 
 With no estimator on the robot, the card does not show. A robot library older than the one that sends `<name>/mode` and `<name>/stdDevs` shows **Not reported** for them: update the library. The simulator runs an estimator in Shadow, so the card works with no robot: start it with `--sim-camera` and raise `Sim/odometryDrift` to watch the counts move.
 

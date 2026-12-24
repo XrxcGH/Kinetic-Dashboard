@@ -402,7 +402,7 @@ async function writeLocalMeta(info: LocalFieldInfo): Promise<void> {
   const dir = await fieldCadDir();
   const meta = {
     format: LOCAL_FIELD_FORMAT,
-    note: 'A field model imported on this computer. Kinetic keeps it here only: never in a project, a repository, an export, or a log.',
+    note: 'A field model imported on this laptop. Kinetic keeps it here only: never in a project, a repository, an export, or a log.',
     presetId: info.presetId,
     kind: info.kind,
     file: baseName(info.path),

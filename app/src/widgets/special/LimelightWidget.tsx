@@ -328,9 +328,9 @@ export function LimelightReadout({
           </Stat>
         </div>
       )}
-      {showRows && (
+      {(showRows || showTags) && (
         <dl className="sp-ll-rows" aria-label={rowsOld ? 'Camera poses and std devs, last values (no target now)' : 'Camera poses and std devs'}>
-          {poseRows.map((r) => (
+          {(showRows ? poseRows : []).map((r) => (
             <div key={r.key} className={`sp-ll-row ${rowsOld ? 'muted' : ''}`}>
               <dt className="label">{r.label}</dt>
               <dd className="mono" title={
@@ -347,23 +347,21 @@ export function LimelightReadout({
               </dd>
             </div>
           ))}
-        </dl>
-      )}
-      {showTags && (
-        <div className="row" style={{ gap: 6, minWidth: 0 }} aria-label="AprilTags in view">
-          <span className="label">Tags</span>
-          {tags.length ? (
-            tags.map((t, i) => (
-              <span key={`${t}-${i}`} className="chip pop-in">
-                #{t}
-              </span>
-            ))
-          ) : (
-            <span className="muted" style={{ fontSize: 12.5 }}>
-              None in view
-            </span>
+          {showTags && (
+            <div className="sp-ll-row">
+              <dt className="label">Tags</dt>
+              <dd className="sp-ll-tags" title="AprilTags in view">
+                {tags.length
+                  ? tags.map((t, i) => (
+                      <span key={`${t}-${i}`} className="chip pop-in">
+                        #{t}
+                      </span>
+                    ))
+                  : 'None in view'}
+              </dd>
+            </div>
           )}
-        </div>
+        </dl>
       )}
       {config.showCamera && (
         <div className="sp-grow" style={{ minHeight: 110 }}>
@@ -412,7 +410,7 @@ export function LimelightSettings({ config: raw, setConfig }: WidgetSettingsProp
         <input className="input mono" value={config.prefix} onChange={(e) => setConfig({ prefix: e.target.value })} aria-label="Topic prefix" spellCheck={false} />
       </Row>
       <VisionSourceChips prefix={config.prefix} onPick={(prefix) => setConfig({ prefix })} />
-      <Row label="Aim tolerance (deg)" hint="Green when |tx| is below this.">
+      <Row label="Aim tolerance (deg)" hint="Green when the angle to the target (tx) is smaller than this.">
         <NumberInput value={config.tolerance} onChange={(v) => setConfig({ tolerance: v })} min={0.1} step={0.1} ariaLabel="Aim tolerance (deg)" />
       </Row>
       <Row label="Aim bar range (deg)">

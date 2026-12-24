@@ -92,6 +92,8 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
+  /* the row with the Switch button and the active one are the same height */
+  min-height: 38px;
   padding: 4px 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm, 8px);
@@ -332,7 +334,9 @@
 }
 .vp-acc-topic {
   font-size: 13px;
-  line-height: var(--control-h-sm, 28px);
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h, 36px);
   overflow-wrap: anywhere;
 }
 .vp-acc-problems,

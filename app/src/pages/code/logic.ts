@@ -42,16 +42,16 @@ export interface CodeComparison {
 /** Compares the robot's BuildInfo with the local HEAD. */
 export function compareRobotCode(build: BuildInfo | null | undefined, localHead: string | null | undefined, localDirty?: boolean): CodeComparison {
   if (!build) return { kind: 'no-build', text: 'The robot did not send build info (its code was built without the robot library).' };
-  if (!build.commit) return { kind: 'unknown', text: 'The robot did not send a commit (the code was built outside a git folder).' };
+  if (!build.commit) return { kind: 'unknown', text: 'The robot did not send a commit (the code was built outside a Git folder).' };
+  if (!localHead) return { kind: 'unknown', text: 'No project to compare with. The robot runs the code below.' };
   const short = build.commit.slice(0, 7);
   const when = build.time ? formatWhen(build.time) : 'at an unknown time';
   const who = build.user ? ` by ${build.user}${build.host ? ` on ${build.host}` : ''}` : '';
-  const changes = `uncommitted changes: ${build.dirty ? 'yes' : 'no'}`;
-  if (localHead && sameCommit(build.commit, localHead)) {
+  if (sameCommit(build.commit, localHead)) {
     if (build.dirty) return { kind: 'same-dirty', text: `The robot runs your current commit ${short}, plus uncommitted changes (built ${when}${who}).` };
     return { kind: 'same', text: `The robot runs your current commit ${short}${localDirty ? '; you have uncommitted changes that are not on the robot' : ''}.` };
   }
-  return { kind: 'different', text: `The robot runs ${short} on ${build.branch ?? 'an unknown branch'}, built ${when}${who}; ${changes}.` };
+  return { kind: 'different', text: 'The robot does not run the code in this folder. Deploy to update it, or see below what it runs.' };
 }
 
 export function sameCommit(a: string, b: string): boolean {

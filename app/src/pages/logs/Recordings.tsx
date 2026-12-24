@@ -210,7 +210,7 @@ function RecorderPanel() {
 
   return (
     <div className={`panel pg-card rec-control ${rec.recording ? 'on' : ''}`}>
-      <CardHead icon="record" title="Recorder" sub="Capture a session to plot, export, or replay">
+      <CardHead icon="record" title="Recorder" sub="Record a session to replay later">
         {rec.recording ? (
           <span className="badge err" role="status">
             <span className="rec-dot pulse" aria-hidden /> Recording

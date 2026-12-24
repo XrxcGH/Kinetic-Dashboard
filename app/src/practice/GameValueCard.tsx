@@ -182,6 +182,9 @@ function spreadText(s: Spread, unit: string): string {
 
 /** "HIVE TIP 20 × 1 ÷ 5 (POLLEN per tip after the first) = 4 points per piece". */
 function pieceText(p: PieceValue, params: Record<string, number | null>): string {
+  // a number the team has not measured yet: say what to set, not half a formula
+  const open = p.parts.find((x) => x.factor.param && typeof params[x.factor.param.id] !== 'number');
+  if (open) return `${open.points === null ? '' : `${open.label}: ${fmt(open.points)} points. `}Set “${open.factor.param?.label}” to see the points per piece.`;
   const parts = p.parts.map((x) => {
     const pts = x.points === null ? '?' : fmt(x.points);
     const f = x.factor;
@@ -242,7 +245,7 @@ export function GameValueCard({ pack, className }: { pack: SeasonPack | null; cl
   const shownParams = pack ? modelParams(pack, est.piece) : [];
 
   const rough = rateCell.n > 0 && rateCell.n < ROUGH_RATE_SHOTS ? ` Only ${plural(rateCell.n, 'shot')}: a rough number.` : '';
-  const rateMeasured = measuredRate === null ? 'Not measured yet: record shots in the shot log.' : `Measured: ${rateText(rateCell)}.${rough}`;
+  const rateMeasured = measuredRate === null ? 'Not measured yet: record shots in the Shot session card.' : `Measured: ${rateText(rateCell)}.${rough}`;
   const cycleMeasured = m.cycles.cycleS
     ? `Measured: median ${fmt(m.cycles.cycleS.median)} s over ${m.cycles.cycleS.n} ${m.cycles.cycleS.n === 1 ? 'cycle' : 'cycles'}.`
     : 'Not measured yet: record two or more bursts of shots.';

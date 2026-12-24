@@ -134,7 +134,7 @@
 .ab-held-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 0 var(--space-3);
   margin: 0 8px;

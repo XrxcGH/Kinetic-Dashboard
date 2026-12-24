@@ -47,7 +47,7 @@ export function CommitTab({ ctx }: { ctx: Ctx }) {
           <span>
             Message: <strong>{message}</strong>
           </span>
-          <span className="hint">This makes a commit on {git?.branch} on this computer. Push it from GitHub Desktop, VS Code, or Android Studio.</span>
+          <span className="hint">This makes a commit on {git?.branch} on this laptop. Push it from GitHub Desktop, VS Code, or Android Studio.</span>
         </div>
       ),
       okLabel: 'Commit',
@@ -130,7 +130,7 @@ export function CommitTab({ ctx }: { ctx: Ctx }) {
                 <Icon name="branch" /> Start a branch here first…
               </AsyncButton>
             ) : (
-              <AsyncButton className="btn primary" onClick={commit} disabled={!selected.size || !message.trim()} title="Commit on this computer (push it later from your git tool)">
+              <AsyncButton className="btn primary" onClick={commit} disabled={!selected.size || !message.trim()} title="Commit on this laptop (push it later from your Git tool)">
                 <Icon name="check" /> Commit {selected.size} file{selected.size === 1 ? '' : 's'}…
               </AsyncButton>
             )}

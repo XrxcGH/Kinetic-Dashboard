@@ -90,7 +90,7 @@
   min-width: 0;
 }
 .logs-toolbar .rl-time {
-  width: 100px;
+  width: 88px; /* with "Wrap lines" the row still fits the narrowest window */
   min-width: 0;
   font-family: var(--font-mono);
   font-size: 12.5px;

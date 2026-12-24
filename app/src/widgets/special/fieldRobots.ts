@@ -60,11 +60,11 @@ export function drawPoses(f: FieldFrame): { shown: Shown | null; source: PoseSou
     if (pair?.truth === name) {
       // the actual pose: the solid robot
       const named = c.showLabels && !(mainPose && samePose({ x: tx, y: ty, h: th }, mainPose));
-      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, label: named ? kindLabel(name, topics, st, small) : undefined, placer, labelPrio: 95 });
+      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, label: named ? kindLabel(name, topics, st, small) : undefined, labelKey: name, placer, labelPrio: 95 });
       return;
     }
     if (i !== 0) {
-      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, estimate, label: c.showLabels ? kindLabel(name, topics, st, small) : undefined, placer, labelPrio: 90 });
+      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, estimate, label: c.showLabels ? kindLabel(name, topics, st, small) : undefined, labelKey: name, placer, labelPrio: 90 });
       return;
     }
     mainShown = sh;
@@ -229,6 +229,7 @@ function drawMainRobot(f: FieldFrame, name: string, pose: number[], [tx, ty]: [n
     ghost: old,
     estimate,
     label: c.showLabels ? kindLabel(name, topics, st, small) + (small ? '' : suffix) : undefined,
+    labelKey: name,
     placer,
     labelPrio: 100,
   });
@@ -326,6 +327,7 @@ export function drawFusedPoses(f: FieldFrame) {
       const cb = chipBox(ctx, font, text, 5, 2);
       placer.label({
         prio: 85,
+        key: name,
         w: cb.w,
         h: cb.h,
         text: cb.text,
@@ -369,6 +371,7 @@ export function drawVisionGhost(f: FieldFrame) {
         alpha: gs.alpha,
         label: c.showLabels && !(mainPose && samePose({ x: cx, y: cy, h: ch }, mainPose)) ? kindLabel(cmpTopic, topics, st, small) : undefined,
         labelBelow: true,
+        labelKey: cmpTopic,
         placer,
         labelPrio: 80,
       });

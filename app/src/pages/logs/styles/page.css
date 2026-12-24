@@ -61,6 +61,11 @@
   border-bottom: 1px solid var(--border);
   min-width: 0;
 }
+/* One height for everything in the toolbar's rows. */
+.logs-toolbar :is(.btn, .select, .input, .lvl-toggle) {
+  height: var(--control-h-sm);
+  min-height: var(--control-h-sm);
+}
 .logs-toolbar .pg-search,
 .logs-toolbar .input.search {
   width: 240px;
@@ -70,6 +75,14 @@
 .logs-toolbar .select {
   max-width: 200px;
   min-width: 0;
+}
+/* The toolbar's buttons that act on the whole log: together at the end of their row, also when it wraps. */
+.logs-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  flex: none;
+  margin-left: auto;
 }
 .logs-toolbar .spacer {
   min-width: 0;

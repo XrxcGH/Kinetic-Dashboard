@@ -115,7 +115,7 @@ export function DeployTab({ ctx, onBuildSettings }: { ctx: Ctx; onBuildSettings(
             How is the robot connected?
           </span>
           {kind === 'wifi' ? (
-            <span className={`badge ${wifiConnected ? 'ok' : 'off'}`}>{wifiConnected ? '✓ adb connected' : '○ adb not connected'}</span>
+            <span className={`badge ${wifiConnected ? 'ok' : 'off'}`}>{wifiConnected ? '✓ Ready to deploy' : '○ Not connected yet'}</span>
           ) : (
             <span className={`badge ${serial ? 'ok' : 'off'}`}>{serial ? '✓ USB device ready' : '○ No USB device'}</span>
           )}
@@ -172,7 +172,7 @@ export function DeployTab({ ctx, onBuildSettings }: { ctx: Ctx; onBuildSettings(
       ) : null}
       {kind === 'wifi' ? (
         <div className="cd-field fade-in">
-          <label htmlFor="wifi-addr">Robot address for adb</label>
+          <label htmlFor="wifi-addr">Robot address</label>
           <div className="cd-inline">
             <input id="wifi-addr" className="input mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder={WIFI_ADB} />
             <AsyncButton onClick={connect} disabled={!address.trim() || busy} title="Run adb connect now (Deploy also does this by itself)">
@@ -180,7 +180,7 @@ export function DeployTab({ ctx, onBuildSettings }: { ctx: Ctx; onBuildSettings(
             </AsyncButton>
           </div>
           <span className={`hint ${wifiConnected ? 'text-go' : ''}`}>
-            {wifiConnected ? '✓ adb is connected to the robot.' : `Join the robot Wi-Fi first. Deploy connects automatically. A Control Hub answers at ${WIFI_ADB}.`}
+            {wifiConnected ? '✓ Connected to the robot.' : `Join the robot Wi-Fi first. Deploy connects automatically. A Control Hub answers at ${WIFI_ADB}.`}
           </span>
         </div>
       ) : (

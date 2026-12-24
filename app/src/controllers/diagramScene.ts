@@ -241,13 +241,14 @@ function controlPrims(g: ControlGeom, screen: boolean, bodyX: number, bodyY: num
       part: 'value',
     });
   }
-  if (g.glyph) {
+  // on screen a trigger shows its fill bar instead of its name
+  if (g.glyph && !(screen && g.kind === 'trigger')) {
     const [gx, gy] = g.glyph.at;
     if (g.glyph.shape) {
       const s = Math.min(g.box.w, g.box.h) * 0.45;
       out.push({ k: 'path', d: glyphPath(g.glyph.shape, ox(gx), oy(gy), s), stroke: 'glyph', width: 2, control: c, part: 'glyph' });
     } else if (g.glyph.text) {
-      const size = g.kind === 'bumper' ? TEXT_SIZE.bumper : TEXT_SIZE.glyph;
+      const size = g.kind === 'bumper' || g.kind === 'trigger' ? TEXT_SIZE.bumper : TEXT_SIZE.glyph;
       out.push({
         k: 'text',
         x: ox(gx),

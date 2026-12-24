@@ -320,7 +320,7 @@ export default function LimelightCard() {
             <Stat label="CPU" title="The Limelight’s CPU use">
               {fmt(status.cpu, 0, '%')}
             </Stat>
-            <Stat label="FPS" title="Frames the pipeline processes each second">
+            <Stat label="Camera rate" title="Frames the pipeline processes each second">
               {fmt(status.fps, 0)}
             </Stat>
             <Stat label="Pipeline" title={`The active pipeline: ${pipelineTypeLabel(status.pipelineType)}`}>

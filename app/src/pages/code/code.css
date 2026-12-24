@@ -40,6 +40,15 @@
   padding: 0 10px;
   gap: 5px;
 }
+/* In a half-width card the words alone fit on one row (the icon sets its own display inline). */
+.cd-card:has(.cd-tabs) {
+  container: cd-tabs / inline-size;
+}
+@container cd-tabs (max-width: 560px) {
+  .cd-card .cd-tabs .tab .kicon {
+    display: none !important;
+  }
+}
 .cd-tab-count {
   display: inline-flex;
   align-items: center;
@@ -193,8 +202,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-4, 16px) var(--space-5, 20px);
-  align-items: flex-end;
+  align-items: flex-start;
   min-width: 0;
+}
+.cd-options > .cd-big-btn {
+  align-self: flex-end;
 }
 .cd-big-btn {
   min-height: 44px;
@@ -205,10 +217,10 @@
 }
 /* Disabled: a neutral button, not a faded green one, so it does not look ready to press. */
 .btn.cd-big-btn:disabled {
-  opacity: 1;
+  opacity: 0.6;
   background: var(--panel-2);
   border-color: var(--border);
-  color: var(--text-2);
+  color: var(--muted);
 }
 
 /* option cards: one clear choice out of two (Wi-Fi or USB cable) */

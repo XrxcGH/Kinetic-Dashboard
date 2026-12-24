@@ -461,7 +461,7 @@ export function resolvePoseSource(choice: PoseSourceChoice, topics: TopicMap, bi
 
 /** The word the legend uses for a pose topic: Truth, Estimate, or the topic's last part. */
 export function poseWord(topic: string, bind: Pick<AutoBinding, 'truth' | 'robot'>): string {
-  if (topic === bind.truth) return 'Truth';
+  if (topic === bind.truth) return 'Actual';
   if (topic === bind.robot) return 'Estimate';
   return defaultObjectLabel(topic);
 }

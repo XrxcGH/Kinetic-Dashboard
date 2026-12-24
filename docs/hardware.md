@@ -192,7 +192,7 @@ The **Wiring hints** card reads the active configuration and suggests port chang
 
 Until you name the dead-wheel encoders in Drive Tuning's Setup in this Kinetic session, the card lists the encoder rule on its **Not checked** line (it is skipped for a Pinpoint or a localizer without dead wheels). A rule that needs a reading the robot did not send (an older robot library without the I2C buses, or servo ports it did not report) is not guessed: the card lists it on a **Not checked** line. With nothing to suggest it says **No wiring suggestions for this configuration.**
 
-The card says **Not yet hub-tested**: the rules come from REV's documentation and ftc-docs, and have not yet been compared with a real hub's configuration text. Treat a suggestion as a prompt to look, not as a fault.
+The card says that the rules are new: they come from REV's documentation and FTC Docs, and have not been tried on a real robot yet. Treat a suggestion as a prompt to look, not as a fault.
 
 ## Live readings
 

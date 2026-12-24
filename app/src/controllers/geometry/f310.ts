@@ -7,8 +7,8 @@ export const F310_GEOM: FamilyGeom = {
   viewBox: [640, 440],
   body: [padBody({ a: 160, b: 480, top: 80, bot: 432, innerY: 350, innerL: 205, innerR: 435 }), dpadHub(165, 170), circle(320, 222, 7)],
   controls: [
-    trigger('left_trigger', 136, 4, 66, 36),
-    trigger('right_trigger', 438, 4, 66, 36),
+    trigger('left_trigger', 136, 4, 66, 36, 'LT'),
+    trigger('right_trigger', 438, 4, 66, 36, 'RT'),
     bumper('left_bumper', 112, 46, 124, 24, 'LB'),
     bumper('right_bumper', 404, 46, 124, 24, 'RB'),
     ...dpad(165, 170),

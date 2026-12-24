@@ -208,6 +208,11 @@
   max-height: max(320px, calc(100vh - 340px));
   border-radius: var(--radius-sm, 8px);
 }
+/* No recordings yet: the note stands in the middle of the tall box. */
+.rec-list:has(> .empty) {
+  display: grid;
+  align-content: center;
+}
 .rec-list .table td {
   white-space: nowrap;
 }

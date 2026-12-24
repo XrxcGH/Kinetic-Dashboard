@@ -10,7 +10,7 @@ import { parseRows, sortRows, velocityAt } from '../../tuning/shotTable';
 import { exitSpeed, hits, impliedEfficiency, MODEL_DEFAULTS, simulate, solveSpeed, tpsFor, type ShooterModel } from '../../tuning/trajectory';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
 import { useTopicValues } from '../../dashboard/widgetEnv';
-import { monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
+import { AXIS_TITLE_MIN_H, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { usePersistentConfig } from '../../lib/storage';
 import { plural } from '../../lib/text';
@@ -66,9 +66,9 @@ function ModelForm({ model, ticks, set }: { model: ShooterModel; ticks: boolean;
   return (
     <div className="form-grid" style={{ gap: '8px 12px' }}>
       {n('wheelDiameterIn', 'Wheel diameter', 'in')}
-      {ticks && n('ticksPerRev', 'Ticks per rev', 'motor', 1, 'Encoder ticks per motor revolution (goBILDA 6000 rpm: 28)')}
-      {n('gearRatio', 'Gear ratio', 'wheel/motor', 0.1, 'Wheel turns per motor turn (1 = direct drive)')}
-      {n('efficiency', 'Efficiency', '0..1', 0.01, 'Ball exit speed divided by the wheel surface speed (slip). Calibrate from the table.')}
+      {ticks && n('ticksPerRev', 'Ticks per rev', 'ticks', 1, 'Encoder ticks per motor revolution (goBILDA 6000 rpm: 28)')}
+      {n('gearRatio', 'Gear ratio', 'wheel turns per motor turn', 0.1, 'Wheel turns per motor turn (1 = direct drive)')}
+      {n('efficiency', 'Efficiency', '0 to 1', 0.01, 'Ball exit speed divided by the wheel surface speed (slip). Calibrate from the table.')}
       {n('launchAngleDeg', 'Launch angle', '°', 0.5)}
       {n('exitHeightIn', 'Exit height', 'in')}
       {n('targetHeightIn', 'Target height', 'in', 0.5, 'Height of the middle of the opening')}
@@ -134,7 +134,6 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
   const effs = rows.map((r) => impliedEfficiency(model, r.d, r.v)).filter((x) => Number.isFinite(x) && x > 0);
   const meanEff = effs.length ? effs.reduce((a, b) => a + b, 0) / effs.length : NaN;
   const wide = box.width > 640;
-  const shortUnits = units === DEFAULT_SPEED_UNITS ? 't/s' : units;
 
   const stateRef = useRef({ model, d, v, vNeed, rows, showRows: config.showRows });
   stateRef.current = { model, d, v, vNeed, rows, showRows: config.showRows };
@@ -185,7 +184,8 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     // own line (inside the plot the grid lines and the arcs would cross it).
     const L = 42;
     const B = 40;
-    const T = 12;
+    const titled = h >= AXIS_TITLE_MIN_H; // the height axis's title gets a line over the plot when there is room
+    const T = titled ? 24 : 12;
     const R = 12;
     // independent scales (fills the plot); the arc is stretched when the plot is not square
     const sx = (w - L - R) / xMax;
@@ -287,7 +287,12 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     ctx.textBaseline = 'bottom';
     const plotW = w - L - R;
     const title = ctx.measureText('Distance from the ball exit (in)').width <= plotW ? 'Distance from the ball exit (in)' : 'Distance (in)';
-    ctx.fillText(title, L + plotW / 2, h - 3);
+    ctx.fillText(title, L + plotW / 2, h - 5);
+    if (titled) {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText('Height (in)', 4, 4);
+    }
   });
   useEffect(markDirty, [model, d, v, vNeed, rows, config.showRows, plotSize.width, plotSize.height, plotFit, markDirty]);
 
@@ -365,14 +370,14 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
                 Opening
               </span>
             </div>
-            <div className="sp-stats dense" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))' }} aria-label="Trajectory results">
+            <div className="sp-stats dense" style={{ gridTemplateColumns: `repeat(${plotSize.width >= 440 ? 4 : 2}, minmax(0, 1fr))` }} aria-label="Trajectory results">
               <Stat label="Distance">
                 {fx(d)}
                 <span className="u">in</span>
               </Stat>
               <Stat label="Trying">
                 {fx(tryTps, scale.digits)}
-                <span className="u">{shortUnits}</span>
+                <span className="u">{units}</span>
               </Stat>
               <Stat label="Exit speed">
                 {fx(v / 12, 1)}
@@ -385,7 +390,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
                 {Number.isFinite(tpsNeed) ? (
                   <>
                     {tpsNeed.toFixed(scale.digits)}
-                    <span className="u">{shortUnits}</span>
+                    <span className="u">{units}</span>
                   </>
                 ) : (
                   <span style={{ whiteSpace: 'normal' }}>Not reachable</span>

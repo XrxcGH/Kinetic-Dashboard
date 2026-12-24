@@ -21,7 +21,7 @@
   position: relative;
   display: flex;
   align-items: stretch;
-  height: 32px;
+  height: var(--control-h-sm); /* as the select boxes beside it */
   min-width: 0;
   background: var(--bg-2);
   border: 1px solid var(--border-input);
@@ -248,7 +248,7 @@
   overflow-wrap: anywhere;
 }
 .ab-switch-hint {
-  padding-left: 46px;
+  padding-left: 48px;
 }
 .ab-switch-row.disabled .ab-switch-label {
   color: var(--muted);

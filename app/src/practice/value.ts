@@ -629,12 +629,12 @@ export function gameValue(i: GameValueInput): GameValueEstimate {
     needs.push(...out.piece.problems);
   }
   const rate = i.makeRate;
-  if (rate === null || !Number.isFinite(rate) || rate < 0 || rate > 1) needs.push('Enter a make rate, or record shots in the shot log.');
+  if (rate === null || !Number.isFinite(rate) || rate < 0 || rate > 1) needs.push('Enter a make rate, or record shots in the Shot session card.');
   const cyc = i.cycleS;
-  if (cyc === null || !Number.isFinite(cyc) || cyc <= 0) needs.push('Enter a cycle time, or record bursts of shots in the shot log.');
+  if (cyc === null || !Number.isFinite(cyc) || cyc <= 0) needs.push('Enter a cycle time, or record bursts of shots in the Shot session card.');
   let pieces = i.pieces;
   if (pieces === null || !Number.isFinite(pieces) || pieces <= 0) {
-    needs.push('Enter the pieces per cycle, or record bursts of shots in the shot log.');
+    needs.push('Enter the pieces per cycle, or record bursts of shots in the Shot session card.');
     pieces = null;
   } else if (possession && pieces > possession.max) {
     pieces = possession.max;

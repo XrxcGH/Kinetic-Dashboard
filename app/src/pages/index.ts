@@ -76,7 +76,7 @@ export const pages: PageDef[] = [
   { id: 'editor', label: 'Code Editor', icon: '⌨', section: 'Code', component: EditorPage, hint: 'Edit the project code in Kinetic: Java with suggestions and error checks, Markdown documents, and images' },
   { id: 'code', label: 'Code & Deploy', icon: '⇪', section: 'Code', component: CodePage, hint: 'Get code (GitHub, folder, or robot), build, and deploy over Wi-Fi or USB' },
   { id: 'integrations', label: 'Robot Web Apps', icon: '⧉', section: 'Code', component: IntegrationsPage, hint: 'The Robot Controller console, the web tools your robot code includes, and your editors' },
-  { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'App', component: LogsPage, hint: 'Robot log, Kinetic messages, and session recording and replay' },
+  { id: 'logs', label: 'Logs & Recordings', icon: '☰', section: 'App', component: LogsPage, hint: 'The Kinetic log, the robot log, and recordings to plot or replay' },
   { id: 'docs', label: 'Help', icon: '?', section: 'App', component: DocsPage, hint: 'How to use Kinetic' },
   { id: 'settings', label: 'Settings', icon: '⚑', section: 'App', component: SettingsPage, hint: 'Robot address, appearance and theme colors, layouts, project folder, and shortcuts' },
 ];

@@ -114,7 +114,9 @@
   align-items: center;
   gap: 8px;
   min-height: 30px;
-  padding: 4px 10px;
+  /* the arrow starts where the content below does; the fill on hover reaches 4 px past it */
+  padding: 4px 10px 4px 4px;
+  margin-left: -4px;
   border-radius: var(--radius-sm, 8px);
   cursor: pointer;
   list-style: none;
@@ -139,7 +141,7 @@
   margin-right: 2px;
 }
 .sp-details[open] > summary::before {
-  transform: rotate(45deg);
+  transform: translateY(-2px) rotate(45deg);
 }
 .sp-details > summary:hover {
   background: var(--panel-hover, #32274e);

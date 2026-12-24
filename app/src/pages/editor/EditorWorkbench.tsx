@@ -4,7 +4,7 @@
 // panels, Ctrl+F9 Check (compile, like Android Studio's Make), Ctrl+Shift+B Build, F12 or Ctrl+click go to definition,
 // Ctrl+F find, Ctrl+H replace, Ctrl+G go to line, Ctrl+/ comment, Alt+Up/Down move a line, Ctrl+D next match.  On a
 // Mac, Command replaces Ctrl, and the keys that clash with macOS follow VS Code on the Mac (editorKeys.ts lists them).
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 import { native, ipcErrorText } from '../../lib/ipc';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { setAppSetting, useAppSetting, useProjectDir } from '../../lib/appSettings';
@@ -429,10 +429,10 @@ function Workbench({ root }: { root: string }) {
             <Icon name="search" /> Go to file
           </button>
           <button className="btn" onClick={() => void (active && saveFile(active))} disabled={!activeFile?.dirty} title={withKey('Save this file', KEYS.save)}>
-            <Icon name="check" /> Save
+            <Icon name="save" /> Save
           </button>
           <button className="btn" onClick={() => void check()} disabled={busy || !opts.jdk} title={opts.jdk ? withKey('Save, then compile the Java code to find errors without building the app', KEYS.check) : 'Install JDK 17 first'}>
-            <Icon name="filter" /> Check
+            <Icon name="check" /> Check
           </button>
           <button className="btn" onClick={() => void build()} disabled={busy || !opts.jdk} title={opts.jdk ? withKey('Save, then build the APK', KEYS.build) : 'Install JDK 17 first'}>
             <Icon name="box" /> Build
@@ -479,7 +479,7 @@ function Workbench({ root }: { root: string }) {
                     <Icon name="eye" size={14} />
                   </button>
                   <button className="btn ghost small icon-only" onClick={() => setExpanded([])} title="Collapse all folders" aria-label="Collapse all folders">
-                    <Icon name="minus" size={14} />
+                    <Icon name="collapse" size={14} />
                   </button>
                   <button
                     className="btn ghost small icon-only"
@@ -752,7 +752,7 @@ function Welcome({ onQuick }: { onQuick(): void }) {
       [KEYS.build, 'Build the app'],
       ['Tab', 'Accept a suggestion, or indent'],
       // Tab indents inside the editor, so the way out must be told (WCAG 2.1.2).
-      ['Escape', 'Then Tab leaves the editor'],
+      ['Esc', 'Then Tab leaves the editor'],
       [KEYS.tabFocus, 'Switch Tab between indenting and moving the focus'],
       [KEYS.definition, 'Go to a definition'],
       [KEYS.comment, 'Comment or uncomment lines'],
@@ -762,13 +762,7 @@ function Welcome({ onQuick }: { onQuick(): void }) {
     <div className="ed-welcome">
       <EmptyState icon="code" title="Open a file from the Explorer">
         Pick a file on the left, or press{' '}
-        {IS_MAC ? (
-          <kbd>{shortcutLabel(KEYS.goToFile)}</kbd>
-        ) : (
-          <>
-            <kbd>Ctrl</kbd>+<kbd>P</kbd>
-          </>
-        )}{' '}
+        <kbd>{shortcutLabel(KEYS.goToFile)}</kbd>{' '}
         and type part of its name.
         <div className="cd-actions" style={{ justifyContent: 'center', marginTop: 12 }}>
           <button className="btn primary" onClick={onQuick}>
@@ -780,7 +774,12 @@ function Welcome({ onQuick }: { onQuick(): void }) {
         {rows.map(([k, v]) => (
           <div key={k}>
             <dt>
-              <kbd>{k}</kbd>
+              {k.split(' or ').map((key, i) => (
+                <Fragment key={key}>
+                  {i > 0 && ' or '}
+                  <kbd>{key}</kbd>
+                </Fragment>
+              ))}
             </dt>
             <dd>{v}</dd>
           </div>
