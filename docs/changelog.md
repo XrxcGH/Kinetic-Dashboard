@@ -23,7 +23,7 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 - **Messages**: the same message shows once, and appears again when it happens again. Failed downloads, a full disk, and a lost robot connection are explained in plain words, and counts of one read correctly, such as "1 row".
 - **Settings > Layouts**: when another program has a layout's file open, renaming it says so and what to do.
 - **Field tools** say that Esc also stops the robot while an OpMode runs.
-- **Text and marks** stand in the middle of buttons, tabs, and the top bar. The Red and Blue mark is level with its word.
+- **Text and marks** in buttons, tabs, and the top bar stand closer to the middle, and the Red and Blue mark is level with its word. At a screen scale of 125% or 150%, some labels are still about 1 pixel off.
 - **How to stop**: Drive Tuning, Mechanisms, Hardware, and the OpMode controls say it with the same sentence. **Settings > Shortcuts** starts with **Esc**, and **Help** starts with the rule that the Driver Station stays the emergency stop.
 - **Red and Blue**: Red is a circle and Blue is a square everywhere, also in Practice Match, the Auto Builder, and the exported field picture. 3D Field measures to your own alliance's aim point first, and the names of no-go areas are no longer red.
 - **Card menu**: **Show as** has icons. It printed their names as words.
