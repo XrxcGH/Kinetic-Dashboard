@@ -38,6 +38,11 @@ function tickLabel(v: number): string {
   return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}°`;
 }
 
+/** A number with its unit, or only the dash when it is missing. */
+function unit(v: number | undefined, digits: number, u: string): string {
+  return v == null ? fx(v) : `${fx(v, digits)}${u}`;
+}
+
 /** A finite number array value, or null. */
 function numbers(v: unknown): number[] | null {
   if (!Array.isArray(v) && !ArrayBuffer.isView(v)) return null;
@@ -154,20 +159,23 @@ export function LimelightReadout({
     leaf.altPose,
     leaf.stdDevs,
   ]);
-  const tx = num(txRaw);
-  const ty = num(tyRaw);
-  const ta = num(taRaw);
-  const fps = num(fpsRaw);
-  const range = num(rangeRaw);
-  const latency = num(latencyRaw);
   const valid = validRaw === true || validRaw === 1;
   const known = validRaw !== undefined;
+  // A camera that says it has no target sends zeros (or its last values) for these: they show as dashes, never as "aimed".
+  const noTarget = known && !valid;
+  const seen = (v: unknown) => (noTarget ? undefined : num(v));
+  const tx = seen(txRaw);
+  const ty = seen(tyRaw);
+  const ta = seen(taRaw);
+  const fps = num(fpsRaw);
+  const range = seen(rangeRaw);
+  const latency = num(latencyRaw);
   // Something to read: the readout draws (with dashes for what is still missing).
   const st = useTopicState([leaf.valid, leaf.tx, leaf.ty, leaf.tags], known || tx != null || ty != null);
   const tags = tagIdList(tagsRaw);
   const aimed = valid && tx != null && Math.abs(tx) < config.tolerance;
   const barRange = config.barRange > 0 ? config.barRange : 27;
-  const markerPct = tx != null ? 50 + (clamp(tx, -barRange, barRange) / barRange) * 50 : 50;
+  const markerPct = tx != null ? 50 + (clamp(tx, -barRange, barRange) / barRange) * 50 : null;
   const bandPct = clamp((config.tolerance / barRange) * 50, 0, 50);
 
   // The pose and std-dev rows: one per published topic (MegaTag names from the other pose's name, megaTagPair).
@@ -183,7 +191,7 @@ export function LimelightReadout({
   };
   const poseRows: { key: string; label: string; topic: string; parts: string[]; note?: string }[] = [];
   // Muted, as last values, only while the camera says it has no target (a robot without a valid topic never mutes them).
-  const rowsOld = known && !valid;
+  const rowsOld = noTarget;
   if (topics[leaf.pose] !== undefined) poseRows.push(poseRow('pose', poseLabel(pair.main, false), leaf.pose, poseRaw));
   if (hasAlt) poseRows.push(poseRow('alt', poseLabel(pair.alt, true), leaf.altPose, altRaw));
   if (poseRows.length) poseRows.push({ key: 'frame', label: 'Frame', topic: '', parts: [frameLabel(display.frame)] });
@@ -217,7 +225,7 @@ export function LimelightReadout({
   const infoInline = !full && w >= 380;
   // The target area leaves first where the line is short (about 7.2 px a character); beside tx it has what tx leaves.
   const infoW = infoInline ? w - txSize * 3.75 - 40 : w;
-  const info = `ty ${fx(ty)}°${infoW < 250 ? '' : ` · ta ${fx(ta, 2)}%`} · tag ${fx(range)} in`;
+  const info = `ty ${unit(ty, 1, '°')}${infoW < 250 ? '' : ` · ta ${unit(ta, 2, '%')}`} · tag ${unit(range, 1, ' in')}`;
   // Latency next to fps, only where the second badge also fits beside both (never at the card's minimum size).
   const showLatency = latency != null && w >= 340;
   // The small camera: the camera group read now (a vision source), else the Limelight as before (a prefix of old names).
@@ -281,16 +289,16 @@ export function LimelightReadout({
           {tx != null ? `${tx >= 0 ? '+' : '−'}${Math.abs(tx).toFixed(1)}°` : '—'}
         </span>
         {infoInline && (
-          <span className="mono muted sp-ellipsis" style={{ fontSize: 12, marginLeft: 'auto' }} title={`ty, target area (ta ${fx(ta, 2)}%), and the distance from the camera to the tag`}>
+          <span className="mono muted sp-ellipsis" style={{ fontSize: 12, marginLeft: 'auto' }} title={`ty, target area (ta ${unit(ta, 2, '%')}), and the distance from the camera to the tag`}>
             {info}
           </span>
         )}
       </div>
       <div className="sp-aim">
-        <div className="sp-aimbar" role="meter" aria-label="Horizontal aim error tx (degrees)" aria-valuemin={-barRange} aria-valuemax={barRange} aria-valuenow={tx ?? 0} aria-valuetext={tx != null ? `${tx.toFixed(1)} degrees${aimed ? ', aimed' : ''}` : 'No value'}>
+        <div className="sp-aimbar" role="meter" aria-label="Horizontal aim error tx (degrees)" aria-valuemin={-barRange} aria-valuemax={barRange} aria-valuenow={tx ?? 0} aria-valuetext={tx != null ? `${tx.toFixed(1)} degrees${aimed ? ', aimed' : ''}` : noTarget ? 'No target' : 'No value'}>
           <div className="band" style={{ left: `${50 - bandPct}%`, width: `${bandPct * 2}%` }} />
           <div className="center" />
-          <div className={`marker ${!valid ? 'off' : aimed ? 'ok' : ''}`} style={{ left: `${markerPct}%` }} />
+          {markerPct != null && <div className={`marker ${!valid ? 'off' : aimed ? 'ok' : ''}`} style={{ left: `${markerPct}%` }} />}
         </div>
         {showScale && (
           <div className="sp-scale" aria-hidden>
@@ -306,17 +314,17 @@ export function LimelightReadout({
         )}
       </div>
       {!full && !infoInline && (
-        <div className="mono muted sp-ellipsis" style={{ fontSize: 12, lineHeight: '16px' }} title={`ty, target area (ta ${fx(ta, 2)}%), and the distance from the camera to the tag`}>
+        <div className="mono muted sp-ellipsis" style={{ fontSize: 12, lineHeight: '16px' }} title={`ty, target area (ta ${unit(ta, 2, '%')}), and the distance from the camera to the tag`}>
           {info}
         </div>
       )}
       {full && (
         <div className="sp-stats dense" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-          <Stat label="ty">{fx(ty)}°</Stat>
-          <Stat label="Area">{fx(ta, 2)}%</Stat>
+          <Stat label="ty">{unit(ty, 1, '°')}</Stat>
+          <Stat label="Area">{unit(ta, 2, '%')}</Stat>
           <Stat label={w < 260 ? 'Tag' : 'Tag distance'} title="From the camera to the tag, not the distance to the goal">
             {fx(range)}
-            <span className="u">in</span>
+            {range != null && <span className="u">in</span>}
           </Stat>
         </div>
       )}

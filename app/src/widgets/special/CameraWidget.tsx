@@ -857,7 +857,7 @@ export function CameraView({
     const layoutId = resolveTagLayoutId(config.tagLayout);
     const mtx = num(vals[target.tx]);
     const mty = num(vals[target.ty]);
-    const marker = targetOn && mtx != null && mty != null && vals[target.valid] !== false ? { txDeg: mtx, tyDeg: mty } : null;
+    const marker = targetOn && mtx != null && mty != null && vals[target.valid] !== false && vals[target.valid] !== 0 ? { txDeg: mtx, tyDeg: mty } : null;
     const shapes = buildOverlay({
       drawW,
       drawH,

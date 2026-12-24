@@ -37,7 +37,7 @@ import { askConfirm } from '../../components/Modal';
 import { isTextTarget } from '../../lib/dom';
 import { scrollBehavior } from '../../lib/a11y';
 import { fileStamp, saveTextFile } from '../../lib/files';
-import { fillOutputs, rowsToJava, sortRows, tapeRow, useShotTable, type ShotRow, type ShotTableConfig } from '../../tuning/shotTable';
+import { fillOutputs, goalDistance, rowsToJava, sortRows, tapeRow, useShotTable, type ShotRow, type ShotTableConfig } from '../../tuning/shotTable';
 import { bandFloorFor, DEFAULT_SPEED_UNITS, speedScale } from '../../tuning/speedUnits';
 import { computeStepStats } from '../../tuning/stepResponse';
 import { NumberInput } from '../../components/pickers';
@@ -804,7 +804,7 @@ export function ShotSession({
       const m = link?.current() ?? null;
       const now = Date.now();
       const actual = optFinite(values[config.actualTopic]);
-      const range = finiteOr(values[config.rangeTopic], null);
+      const range = goalDistance(values[config.rangeTopic]) ?? null;
       const target = finiteOr(values[config.targetTopic], null);
       const rows = pieceLaunchRows(
         launches,

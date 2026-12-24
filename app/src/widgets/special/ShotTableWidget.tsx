@@ -14,7 +14,7 @@ import { notify } from '../../components/toast';
 import { askConfirm, Modal } from '../../components/Modal';
 import { revertField } from '../../components/tunables/revertAll';
 import {
-  batterySpread, compareShotFits, fillOutputs, FIT_NOTE, fitAt, hasSetup, inRange, isSorted, markStale, outputCount, recordRow, rowBattery, rowEvidence, rowsToJava, rowsToValue,
+  batterySpread, compareShotFits, fillOutputs, FIT_NOTE, fitAt, goalDistance, hasSetup, inRange, isSorted, markStale, outputCount, recordRow, rowBattery, rowEvidence, rowsToJava, rowsToValue,
   SETUP_FIELDS, SHOT_TABLE_DEFAULTS, sortRows, staleText, useShotDrafts, useShotTable, velocityAt,
   type RowEvidence, type ShotFit, type ShotRow, type ShotSetup, type ShotTableConfig, type ShotTableRow, type SetupField,
 } from '../../tuning/shotTable';
@@ -462,7 +462,7 @@ export function ShotTableEditor({
   const fit = fitMode === 'linear' ? fits.linear : fitMode === 'quadratic' ? fits.quadratic : null;
   // narrow subscription: re-render only when the nearest row changes (not at 50 Hz)
   const nearIdx = useRobot((state) => {
-    const range = num(state.values[config.rangeTopic]);
+    const range = goalDistance(state.values[config.rangeTopic]);
     if (range == null || !rows.length) return -1;
     let best = -1;
     let bd = Infinity;
@@ -1002,7 +1002,7 @@ function ShotLive({ config, rows, narrow, units }: { config: ShotTableConfig; ro
   const { digits } = speedScale(units);
   // One throttled subscription (the widget's update period) for the three fast topics.
   const [rangeRaw, targetRaw, actualRaw] = useTopicValues([config.rangeTopic, config.targetTopic, config.actualTopic]);
-  const range = num(rangeRaw);
+  const range = goalDistance(rangeRaw);
   const target = num(targetRaw);
   const actual = num(actualRaw);
   const tableV = range != null ? velocityAt(rows, range) : NaN;
@@ -1087,7 +1087,7 @@ export function ShotChart({
     const rs = rowsRef.current;
     const vals = useRobot.getState().values;
     const t = topicsRef.current;
-    const range = num(vals[t.rangeTopic]);
+    const range = goalDistance(vals[t.rangeTopic]);
     const target = num(vals[t.targetTopic]);
     const actual = num(vals[t.actualTopic]);
     const ds = rs.map((r) => r.d);

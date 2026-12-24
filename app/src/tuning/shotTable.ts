@@ -68,6 +68,15 @@ export function velocityAt(rows: ShotRow[], d: number): number {
   return rows[i - 1].v + t * (rows[i].v - rows[i - 1].v);
 }
 
+/**
+ * The live goal distance, or undefined when there is none.  Robot code sends 0 while its camera has no target; a robot is
+ * never 0 in from its goal, so 0 is no distance: not shown, not marked on the chart, and not recorded.
+ */
+export function goalDistance(v: unknown): number | undefined {
+  const d = num(v);
+  return d != null && d > 0 ? d : undefined;
+}
+
 /** True between the first and last rows (inclusive), shrunk by margin. */
 export function inRange(rows: ShotRow[], d: number, margin = 0): boolean {
   return rows.length > 0 && d >= rows[0].d + margin && d <= rows[rows.length - 1].d - margin;
@@ -335,10 +344,10 @@ export function useShotTable(raw: ShotTableConfig) {
   /** Records {current range, current target speed}; returns what was recorded or null. */
   function record(): { d: number; v: number; actual?: number; index: number; replaced: boolean } | null {
     const st = useRobot.getState();
-    const d = num(st.values[config.rangeTopic]);
+    const d = goalDistance(st.values[config.rangeTopic]);
     const v = num(st.values[config.targetTopic]);
     if (d == null || v == null) {
-      notify(`Need live values for ${config.rangeTopic} and ${config.targetTopic} to record a row.`, 'warn');
+      notify(`Need live values for ${config.rangeTopic} (more than 0) and ${config.targetTopic} to record a row.`, 'warn');
       return null;
     }
     if (!id) {
