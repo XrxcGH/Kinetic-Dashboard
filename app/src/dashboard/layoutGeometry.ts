@@ -273,8 +273,8 @@ const FIRST_MIN = { w: 4, h: 5 } as const;
  * Field) gets shorter; the others go beside the top left card, or in a row above it when there is no room beside it.
  * The rest stay in their columns when they can, moved up over free cells, or go to the first free cells, where they
  * are cut to the width that is free while they start in view.
- * `own` says which cards a person placed: they stay where reflowIntoCols shows them, and when one is in the way,
- * nothing changes.  `min` is a card's smallest size and `unit` the cells of a 64 px unit.  Returns the places of all
+ * `own` says which cards a person placed: they stay where reflowIntoCols shows them.  A first card beside the top left
+ * card goes below one that is there; when one is still in the way, nothing changes.  `min` is a card's smallest size and `unit` the cells of a 64 px unit.  Returns the places of all
  * cards in reading order (the top cards, then row by row), or null when every first card is in view already or there is
  * no way to show them.
  */
@@ -295,6 +295,7 @@ export function showFirst(
   const unseen = cards.filter((c) => below(at(c)));
   if (!unseen.length) return null;
   const minW = Math.round(FIRST_MIN.w * unit);
+  const ownAt = widgets.filter((w) => own(w.id)).map(at);
 
   const beside = (): Map<string, Box> | null => {
     const lead = widgets.find((w) => w.x === 0 && w.y === 0);
@@ -309,9 +310,11 @@ export function showFirst(
         out.set(c.id, { ...boxOf(c), y: rows - c.h });
         continue;
       }
+      const w = Math.min(c.w, room);
+      while (y < rows && ownAt.some((p) => overlaps(p, { x: lead.w, y, w, h: 1 }))) y++; // below the cards a person placed there
       const h = Math.min(c.h, rows - y);
       if (room < Math.max(minW, min(c.id).w) || h < min(c.id).h) return null;
-      out.set(c.id, { x: lead.w, y, w: Math.min(c.w, room), h });
+      out.set(c.id, { x: lead.w, y, w, h });
       y += h;
     }
     return out;
