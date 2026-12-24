@@ -46,8 +46,20 @@ export function notesText(notes: UpdateInfoLike['releaseNotes']): string {
 
 export type UpdateErrorKind = 'offline' | 'rateLimited' | 'noReleases' | 'other';
 
+const MISSING_INSTALLER = 'The update could not be downloaded: the release is missing its installer. Kinetic tries again later.';
+
 /** Sorts an updater error into a kind and a sentence a student can act on. */
 export function classifyUpdateError(e: unknown): { kind: UpdateErrorKind; quiet: boolean; message: string } {
+  // electron-updater's words for a file it downloads; the log keeps them.
+  const text = e instanceof Error ? e.message : String(e);
+  const broken = (message: string) => ({ kind: 'other' as const, quiet: false, message });
+  if (/Cannot download .*status 404/is.test(text)) return broken(MISSING_INSTALLER);
+  if (/checksum mismatch/i.test(text)) return broken('The download was damaged and was deleted. Try again.');
+  if (/ERR_CONTENT_LENGTH_MISMATCH|ERR_INCOMPLETE_CHUNKED_ENCODING/i.test(text)) return broken('The download stopped before it was complete. Check the internet connection and try again.');
+  if (/\bENOSPC\b/.test(text)) return broken('The update could not be saved: the disk is full. Free some space and try again.');
+  if (/\b(?:ENOTDIR|EEXIST|EPERM|EACCES|EBUSY|EROFS)\b.*\b(?:mkdir|open|rename|unlink|rmdir|scandir|copyfile|write)\b/.test(text)) {
+    return broken('The update could not be saved: its download folder on this laptop is blocked. Restart the laptop and try again, or download the new version from GitHub.');
+  }
   const raw = e instanceof Error ? `${e.message} ${(e as { code?: string }).code ?? ''}` : String(e);
   if (/ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_NETWORK_CHANGED|ERR_CONNECTION_|ERR_ADDRESS_UNREACHABLE|ERR_PROXY|ERR_TIMED_OUT|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENETUNREACH|socket hang up/i.test(raw)) {
     return { kind: 'offline', quiet: true, message: 'Cannot reach the update server. Check the internet connection and try again.' };
@@ -231,7 +243,7 @@ export class UpdateController {
     // A 404 while downloading means the release lists a file it does not carry (a broken release), not "no release
     // yet": say so in Settings instead of reporting "newest version".  The next check tries again.
     if (downloading && c.kind === 'noReleases') {
-      c = { kind: 'other', quiet: false, message: 'The update could not be downloaded: the release is missing its installer. Kinetic tries again later.' };
+      c = { kind: 'other', quiet: false, message: MISSING_INSTALLER };
     }
     const raw = e instanceof Error ? e.stack || e.message : String(e);
     this.o.log(c.quiet ? 'warn' : 'error', `Update ${downloading ? 'download' : 'check'} failed (${c.kind}): ${raw}`);

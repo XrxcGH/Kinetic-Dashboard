@@ -1,0 +1,30 @@
+// One message that stays while the desktop app cannot write settings.json (electron/ipc/settings.ts tries again by
+// itself).  It goes away once a save works.  It covers every setting, also those with their own path to the file: the
+// light or dark mode, the zoom, and the update options.
+import { dismissToast, notify } from '../components/toast';
+import { isElectron, native, onNative } from './ipc';
+
+let shown: number | null = null;
+
+function show(problem: string | null) {
+  const next = problem ? notify(problem, 'warn', { title: 'Settings are not saved', keep: true }) : null;
+  if (shown != null && shown !== next) dismissToast(shown);
+  shown = next;
+}
+
+export function watchSettingsSave(): () => void {
+  if (!isElectron) return () => {};
+  let heard = false;
+  const stop = onNative('app.settingsSaveProblem', (problem) => {
+    heard = true;
+    show(problem);
+  });
+  // A save that failed before this page listened.
+  native.app.settingsSaveProblem().then(
+    (problem) => {
+      if (!heard && problem) show(problem);
+    },
+    () => undefined,
+  );
+  return stop;
+}

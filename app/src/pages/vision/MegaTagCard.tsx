@@ -6,6 +6,8 @@
 // megaTag.ts megaTagEmptyState).  The topics, frames, the stale rule, and the error math live in
 // megaTag.ts (pure); the error lines are laptop series in robot/history.ts, added while the card is on screen.
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { ANY_VALUES } from '../../robot/contact';
+import { useOldSince } from '../../robot/selectors';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { pushSample } from '../../robot/history';
 import { useThrottledRobot } from '../../dashboard/widgetEnv';
@@ -285,7 +287,16 @@ export default function MegaTagCard() {
 
   const read = useRef((s: Parameters<typeof readMegaTag>[0]) => readMegaTag(s, found, robotNowMs(), frame, S));
   read.current = (s) => readMegaTag(s, found, robotNowMs(), frame, S);
-  const reading = useThrottledRobot((s) => read.current(s), (a, b) => readingKey(a) === readingKey(b));
+  const live = useThrottledRobot((s) => read.current(s), (a, b) => readingKey(a) === readingKey(b));
+  // After the connection is lost nothing changes in the store, so the stale rule needs its own clock.
+  const old = useOldSince([ANY_VALUES]) != null;
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!old) return;
+    const id = window.setInterval(() => setTick((n) => (n + 1) % 1_000_000), 500);
+    return () => window.clearInterval(id);
+  }, [old]);
+  const reading = old ? read.current(useRobot.getState()) : live;
 
   // The error lines: one sample per new camera pose value, timed at that value (laptop series, robot clock).
   const pushed = useRef(new Map<string, number>());
@@ -302,7 +313,8 @@ export default function MegaTagCard() {
   }, []);
 
   const hasCamera = !!found.main || found.alts.length > 0;
-  // The page shows this card only while the robot is connected and has a Limelight (VisionSources.limelight).
+  // The page shows this card for a connected robot with a Limelight (VisionSources.limelight), and after the connection
+  // is lost while a camera pose stays.
   let body;
   if (!hasCamera) {
     // No camera pose: say why (a robot that aims from tx and ty alone sends none) and what sends one.

@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import https from 'node:https';
 import path from 'node:path';
 import type { AppInfo } from '../../shared/ipc';
+import { checkSettingTypes } from '../../shared/settingsTypes';
 import { writeAtomic } from '../lib/atomicWrite';
+import { broadcast } from './events';
 import { stamp } from './storage';
 import type { Handler } from './util';
 
@@ -31,6 +33,15 @@ let damagedCopy: string | null = null;
 /** A change is not on the disk yet. */
 let unsaved = false;
 let saving: Promise<void> = Promise.resolve();
+/** Why the last save failed, for the person; null once a save works. */
+let saveProblem: string | null = null;
+/** After a failed save: the first new try, and the longest wait between tries. */
+const RETRY_MS = 5000;
+const RETRY_MAX_MS = 60_000;
+let retryMs = RETRY_MS;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+/** The longest a quit waits for the last save. */
+const QUIT_SAVE_MS = 3000;
 
 const NOT_READ = 'settings.json could not be read: another program is using it, or access is denied.';
 
@@ -54,7 +65,7 @@ function readSettings(): Record<string, unknown> | null {
   }
   try {
     const v = JSON.parse(text.replace(/^\uFEFF/, ''));
-    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+    if (v && typeof v === 'object' && !Array.isArray(v)) return withRightTypes(file, v);
   } catch {
     /* damaged, below */
   }
@@ -66,6 +77,20 @@ function readSettings(): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+/** Leaves out settings of a wrong type.  The file is copied first, since the next save writes over it. */
+function withRightTypes(file: string, read: Record<string, unknown>): Record<string, unknown> {
+  const { values, wrong } = checkSettingTypes(read);
+  if (!wrong.length) return values;
+  try {
+    const kept = `settings.damaged-${stamp()}.json`;
+    fs.copyFileSync(file, path.join(path.dirname(file), kept));
+    damagedCopy = kept;
+  } catch {
+    /* no copy, so nothing to point to: the values were of no use */
+  }
+  return values;
 }
 
 export function getSettings(): Record<string, unknown> {
@@ -99,17 +124,61 @@ export function flushSettings(): Promise<void> {
       await writeAtomic(settingsFile(), JSON.stringify(now, null, 2));
     } catch (e) {
       unsaved = true;
+      setSaveProblem(`${saveErrorText(e)} Kinetic tries again. Until that works, closing Kinetic loses the settings you changed. Settings > Developer opens the folder with settings.json.`);
       throw e;
     }
+    setSaveProblem(null);
   });
-  saving = p.catch(() => undefined);
+  saving = p.then(
+    () => {
+      if (retryTimer) clearTimeout(retryTimer);
+      retryTimer = null;
+      retryMs = RETRY_MS;
+    },
+    () => {
+      if (retryTimer) return;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        void flushSettings().catch(() => undefined);
+      }, retryMs);
+      retryTimer.unref?.();
+      retryMs = Math.min(retryMs * 2, RETRY_MAX_MS);
+    },
+  );
   return p;
+}
+
+/** The last try as Kinetic quits.  It never fails, and a disk that does not answer cannot keep Kinetic from closing. */
+export function flushSettingsAtQuit(): Promise<void> {
+  return new Promise((resolve) => {
+    const limit = setTimeout(resolve, QUIT_SAVE_MS);
+    void flushSettings()
+      .catch(() => undefined)
+      .then(() => {
+        clearTimeout(limit);
+        resolve();
+      });
+  });
+}
+
+function setSaveProblem(problem: string | null) {
+  if (problem === saveProblem) return;
+  saveProblem = problem;
+  broadcast('app.settingsSaveProblem', problem);
+}
+
+function saveErrorText(e: unknown): string {
+  const { code, message } = e as NodeJS.ErrnoException;
+  if (code === 'ENOSPC') return 'settings.json could not be saved: the disk is full.';
+  if (code === 'EPERM' || code === 'EACCES' || code === 'EROFS') return 'settings.json could not be saved: access to its folder is denied.';
+  if (!code && message.includes('another program has it open')) return 'settings.json could not be saved: it is read-only, or another program has it open.';
+  return `settings.json could not be saved: ${message.replace(/\.$/, '')}.`;
 }
 
 /** What went wrong with settings.json, for the person, or null.  A damaged file is reported once. */
 export function settingsProblem(): string | null {
   getSettings();
-  if (!settingsCache) return `${NOT_READ} Some settings may be back to their defaults for now. Kinetic does not write over the file. Close the program that has it open, then restart Kinetic.`;
+  if (!settingsCache) return `${NOT_READ} Some settings may be back to their defaults for now. Kinetic does not write over the file, and closing Kinetic while it is still blocked loses the settings you changed. Close the program that has it open, then restart Kinetic.`;
   if (!damagedCopy) return null;
   const kept = damagedCopy;
   damagedCopy = null;
@@ -147,5 +216,6 @@ export const settingsHandlers = {
   'app.getSettings': () => getSettings(),
   'app.setSettings': (patch) => setSettings(patch),
   'app.settingsProblem': () => settingsProblem(),
+  'app.settingsSaveProblem': () => saveProblem,
   'app.checkInternet': () => checkInternet(),
 } satisfies Record<string, Handler>;

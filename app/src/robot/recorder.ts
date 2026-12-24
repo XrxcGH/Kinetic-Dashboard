@@ -294,7 +294,7 @@ export async function startRecording(name?: string, opts: RecordingOptions = {})
         file = r?.file ?? null;
         mode = 'native';
       } catch (e) {
-        notify(`The desktop app could not start a recording file (${e instanceof Error ? e.message : String(e)}). Recording in memory instead.`, 'warn');
+        notify(`The desktop app could not start a recording file: ${ipcErrorText(e).replace(/\.$/, '')}. Recording in memory instead.`, 'warn');
       }
     }
     buffer = [];

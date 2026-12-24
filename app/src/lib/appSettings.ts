@@ -13,12 +13,13 @@ import type { FieldAppDefaults } from './fieldDefaults';
 import { TEAM_IDENTITY_KEY, normalizeTeamIdentity, type TeamIdentity } from './teamIdentity';
 import { normalizeDiagSettings, type DiagSettings } from '../robot/powerLimits';
 import { readLS, removeLS } from './storage';
+import { checkSettingTypes } from '@shared/settingsTypes';
 
 const LS_KEY = 'kinetic.appSettings';
 
 function readLocal(): Record<string, unknown> {
   try {
-    return JSON.parse(localStorage.getItem(LS_KEY) || '{}') ?? {};
+    return checkSettingTypes(JSON.parse(localStorage.getItem(LS_KEY) || '{}') ?? {}).values;
   } catch {
     return {};
   }

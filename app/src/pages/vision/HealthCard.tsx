@@ -8,6 +8,8 @@
 // focuses it.  It reads topics only: no robot request.
 import { useEffect, useMemo, useRef } from 'react';
 import { findTopicByRole, type TopicInfo } from '@shared/protocol';
+import { ANY_VALUES } from '../../robot/contact';
+import { useOldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { useNav } from '../../lib/nav';
 import { scrollBehavior } from '../../lib/a11y';
@@ -67,6 +69,7 @@ function HintList({ hints }: { hints: HealthHint[] }) {
 
 export default function HealthCard() {
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
+  const lastValues = useOldSince([ANY_VALUES]) != null; // after the connection is lost, they stay
   const topics = useRobot((s) => s.topics);
   const cameras = useRobotCameras(false);
   const params = useNav((s) => s.params);
@@ -108,7 +111,7 @@ export default function HealthCard() {
   };
 
   let body;
-  if (!connected) {
+  if (!connected && !lastValues) {
     body = <InlineState kind="offline" title="Not connected" hint="Connect to the robot to see its cameras' capture age, frame rate, and hints." what="its vision health" />;
   } else if (!rows.length) {
     body = <InlineState kind="empty" title="No camera" hint="The robot has no camera and sends no vision values." />;

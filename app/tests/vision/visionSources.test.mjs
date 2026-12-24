@@ -102,8 +102,8 @@ test('VisionSources keeps its fields and rules and adds cameras and detections (
   const order = ['limelight', 'megatag', 'cameras', 'health', 'detections'].map((id) => page.indexOf(`{ id: '${id}'`));
   assert.ok(order.every((i, k) => i > 0 && (k === 0 || i > order[k - 1])), 'card order: limelight, megatag, cameras, health, detections (Cameras and Health share a row)');
   assert.match(page, /\{ id: 'cameras', show: \(s\) => s\.cameras, Component: StreamCard \}/);
-  assert.match(page, /\{ id: 'detections', show: \(s\) => s\.detections, Component: DetectionsCard, wide: true \}/);
-  assert.match(page, /\{ id: 'health', show: \(s\) => s\.cameras, Component: HealthCard \}/);
+  assert.match(page, /\{ id: 'detections', show: \(s\) => s\.detections, Component: DetectionsCard, wide: true, keeps: hasDetectionTopics \}/);
+  assert.match(page, /\{ id: 'health', show: \(s\) => s\.cameras, Component: HealthCard, keeps: /);
   // live, the Cameras card's rule is the relevance itself, so the empty page only says "not connected" or "no vision"
   assert.ok(!page.includes('No vision card applies yet'), 'no empty state for a relevant robot (it always has the Cameras card)');
   assert.ok(page.includes('No camera or vision on this robot'));

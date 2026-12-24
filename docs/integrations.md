@@ -15,7 +15,7 @@ The main list holds the Robot Controller console, the apps your project uses (Ki
 
 In a web browser, robot pages open in the browser's own tabs, so the page has no **Apps** and **Open tabs** switch. A browser that reaches Kinetic through the desktop app's USB connection cannot reach the other robot pages, because only the desktop app forwards their ports; the page says so in one line instead of a warning. Open them in the desktop app, or join the robot Wi-Fi.
 
-Inside Kinetic, a robot page cannot use the camera, microphone, location, notifications, full screen, or USB devices, or read the clipboard, and its links cannot open other programs. Selecting text and pressing Ctrl+C (⌘C on a Mac) still copies it. For full screen, press **Browser** above the page to open it in your web browser.
+Inside Kinetic, a robot page cannot use the camera, microphone, location, notifications, full screen, or USB devices, or read the clipboard, and its links cannot open other programs. Its **Copy** buttons work after a click, and selecting text and pressing Ctrl+C (⌘C on a Mac) copies it too. For full screen, press **Browser** above the page to open it in your web browser.
 
 ## Tools and docs
 
