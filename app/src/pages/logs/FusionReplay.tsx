@@ -222,6 +222,7 @@ function Settings({
             </select>
           </div>
           <Num label="Max jump (in)" value={s.maxJumpIn} onChange={(x) => set({ maxJumpIn: x })} step={1} title="0 turns the jump gate off" />
+          <Num label="Max heading jump (deg)" value={s.maxHeadingJumpDeg} onChange={(x) => set({ maxHeadingJumpDeg: x })} step={5} title="0 turns the heading jump gate off" />
           <Num label="Recover after (frames)" value={s.recoverFrames} onChange={(x) => set({ recoverFrames: Math.round(x) })} step={1} max={1000} />
         </div>
         <span className="hint" id={gateHintId}>

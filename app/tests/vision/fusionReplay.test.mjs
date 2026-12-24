@@ -182,6 +182,8 @@ test('the field size the robot converts with is read from the recording', () => 
   assert.equal(fieldSizeOfConfig(recordedFusion(recordingOf(f)).starting), 144, 'an older library uses 144');
   const rf = recordedFusion(recordingOf(f, { first: { 'Est/fieldSizeIn': 141.348 } }));
   assert.equal(fieldSizeOfConfig(rf.starting), 141.348);
+  assert.equal(rf.starting.maxHeadingJumpDeg, 30);
+  assert.equal(recordedFusion(recordingOf(f)).starting.maxHeadingJumpDeg, 0, 'an older library has no heading gate');
   const a = replayRecorded(rf, rf.starting);
   const b = replayRecorded(rf, { ...rf.starting, fieldSizeIn: null });
   assert.notDeepEqual(a.fused.at(-1), b.fused.at(-1), 'the replay uses it');

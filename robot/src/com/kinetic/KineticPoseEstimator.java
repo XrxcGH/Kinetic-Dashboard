@@ -60,7 +60,7 @@ import com.kinetic.auto.KineticFrames;
  *       capture), LOW_AREA, TAG_NOT_ALLOWED, HIGH_STDDEV (a range that is not a number, a single tag beyond
  *       maxRangeIn, or std devs that cannot be used), OUT_OF_FIELD, RATE_LIMIT (capture minus the newest accepted
  *       capture), and last JUMP (distance from the fused pose at capture time: the interpolated odometry pose plus the
- *       offset).</li>
+ *       offset, or the heading difference from it).</li>
  *   <li>An accepted frame gets std devs: the caller's, or visionStdDevs x (1 + d^2 / kd), times multiTagScale when
  *       tagCount is 2 or more. Per axis, r = std^2, q = odometryStd^2 x (1 + seconds since the last accepted capture),
  *       and the gain g = q / (q + sqrt(q r)) (1 when r is 0; 0 when q is 0).</li>
@@ -92,7 +92,10 @@ public final class KineticPoseEstimator {
     public static final int TOO_OLD_FOR_BUFFER = 3;
     /** The frame was captured at or before a frame already accepted. */
     public static final int OUT_OF_ORDER = 4;
-    /** The frame is farther than {@link #maxJumpIn(double, int)} from the fused pose. */
+    /**
+     * The frame is farther than {@link #maxJumpIn(double, int)} from the fused pose, or turned more than
+     * {@link #maxHeadingJumpDeg(double)} from it.
+     */
     public static final int JUMP = 5;
     /** The robot turned faster than {@link #maxSpinDegPerSec(double)} around the capture. */
     public static final int SPINNING = 6;
@@ -151,6 +154,7 @@ public final class KineticPoseEstimator {
     private double maxRangeIn = 120;
     private double maxAgeMs = 250;
     private double maxJumpIn = 12;
+    private double maxHeadingJumpDeg = 30;
     private int recoverFrames = 3;
     private double maxSpinDegPerSec = 180;
     private double maxSpeedInPerSec;
@@ -176,7 +180,7 @@ public final class KineticPoseEstimator {
     private boolean hasAccepted;
     private long lastAccepted;
     private int jumpRun;
-    private double jumpX, jumpY;
+    private double jumpX, jumpY, jumpH;
     private int[] tagIds;
     private int tagCount;
     private boolean tagsSet;
@@ -250,16 +254,17 @@ public final class KineticPoseEstimator {
 
     /**
      * True publishes the gates and weights as tunables under "&lt;name&gt;/" (maxAgeMs, maxRangeIn, maxJumpIn,
-     * recoverFrames, maxSpinDegPerSec, maxSpeedInPerSec, minArea, minIntervalMs, multiTagScale, distanceScaleIn2), so
-     * the app can change them. Default false, so nothing changes from the app by accident. Example:
+     * recoverFrames, maxSpinDegPerSec, maxSpeedInPerSec, minArea, minIntervalMs, multiTagScale, distanceScaleIn2,
+     * maxHeadingJumpDeg), so the app can change them. Default false, so nothing changes from the app by accident. Example:
      * {@code est.tunable(true);}
      */
     public KineticPoseEstimator tunable(boolean on) {
         tunable = on;
         if (on && knobs == null) {
             String[] leaves = {"maxAgeMs", "maxRangeIn", "maxJumpIn", "recoverFrames", "maxSpinDegPerSec",
-                    "maxSpeedInPerSec", "minArea", "minIntervalMs", "multiTagScale", "distanceScaleIn2"};
-            String[] units = {"ms", "in", "in", null, "deg/s", "in/s", "%", "ms", null, "in^2"};
+                    "maxSpeedInPerSec", "minArea", "minIntervalMs", "multiTagScale", "distanceScaleIn2",
+                    "maxHeadingJumpDeg"};
+            String[] units = {"ms", "in", "in", null, "deg/s", "in/s", "%", "ms", null, "in^2", "deg"};
             Knob[] k = new Knob[leaves.length];
             for (int i = 0; i < k.length; i++) {
                 k[i] = new Knob(i, name + "/" + leaves[i]);
@@ -367,6 +372,17 @@ public final class KineticPoseEstimator {
     public KineticPoseEstimator maxJumpIn(double in, int recoverFrames) {
         if (nonNegative(in)) maxJumpIn = in;
         if (recoverFrames >= 0) this.recoverFrames = recoverFrames;
+        return this;
+    }
+
+    /**
+     * A frame whose heading is more than this (degrees) from the fused heading is JUMP too, even when its position fits
+     * (default 30; 0 = off). It recovers like {@link #maxJumpIn(double, int)}, after as many frames in a row whose
+     * positions and headings agree. Not checked when the heading std dev in use is over half a turn, or the odometry's
+     * is 0: then the frame's heading has no say anyway. Example: {@code est.maxHeadingJumpDeg(30);}
+     */
+    public KineticPoseEstimator maxHeadingJumpDeg(double deg) {
+        if (nonNegative(deg)) maxHeadingJumpDeg = deg;
         return this;
     }
 
@@ -787,12 +803,14 @@ public final class KineticPoseEstimator {
         // 8. JUMP against the fused pose at capture time, with recovery
         interpolate(Math.min(capture, newest), a);
         double fx = a[0] + ox, fy = a[1] + oy, fh = wrap(a[2] + oh);
-        if (maxJumpIn > 0 && Math.hypot(vx - fx, vy - fy) > maxJumpIn) {
-            boolean agrees = jumpRun > 0 && Math.hypot(vx - jumpX, vy - jumpY) <= maxJumpIn;
+        double maxTurn = stdH <= Math.PI && odoSh > 0 ? Math.toRadians(maxHeadingJumpDeg) : 0;
+        if (jumps(vx - fx, vy - fy, vh - fh, maxTurn)) {
+            boolean agrees = jumpRun > 0 && !jumps(vx - jumpX, vy - jumpY, vh - jumpH, maxTurn);
             if (!(agrees && recoverFrames > 0 && jumpRun >= recoverFrames)) {
                 jumpRun = agrees ? jumpRun + 1 : 1;
                 jumpX = vx;
                 jumpY = vy;
+                jumpH = vh;
                 return JUMP;
             }
         }
@@ -819,6 +837,11 @@ public final class KineticPoseEstimator {
         lastAccepted = capture;
         corrBase = capture;
         return ACCEPTED;
+    }
+
+    /** True when a difference is over maxJumpIn or maxTurn (radians); a limit of 0 is off. */
+    private boolean jumps(double dx, double dy, double dh, double maxTurn) {
+        return (maxJumpIn > 0 && Math.hypot(dx, dy) > maxJumpIn) || (maxTurn > 0 && Math.abs(wrap(dh)) > maxTurn);
     }
 
     /** The vision std dev factor for an average tag range: 1 + d^2 / kd. */
@@ -1021,6 +1044,7 @@ public final class KineticPoseEstimator {
                 case 6: return minArea;
                 case 7: return minIntervalMs;
                 case 8: return multiTagScale;
+                case 10: return maxHeadingJumpDeg;
                 default: return kd;
             }
         }
@@ -1037,6 +1061,7 @@ public final class KineticPoseEstimator {
                 case 6: minArea(v); break;
                 case 7: minIntervalMs(v); break;
                 case 8: multiTagScale(v); break;
+                case 10: maxHeadingJumpDeg(v); break;
                 default: distanceScaleIn2(v); break;
             }
         }

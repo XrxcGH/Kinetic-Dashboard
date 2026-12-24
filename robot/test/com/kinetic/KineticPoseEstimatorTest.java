@@ -93,7 +93,7 @@ public class KineticPoseEstimatorTest {
         assertEquals(141.348, (Double) value("Size/fieldSizeIn"), 0);
         // the project's size turns no gate on: a pose far outside the field is not OUT_OF_FIELD
         est.maxJumpIn(0, 3).addOdometry(60, 12, Math.PI / 2, 1100000000L);
-        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(200, 200, 0, 1100000000L, 2, 40, 1));
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(200, 200, Math.PI, 1100000000L, 2, 40, 1));
         // your own size wins, then fieldBounds, then the project's
         assertEquals(0, errorOfAPerfectCamera(new KineticPoseEstimator("Size").fieldBounds(72, 72, 6), 144), 1e-9);
         assertEquals(0, errorOfAPerfectCamera(
@@ -499,6 +499,49 @@ public class KineticPoseEstimatorTest {
         assertEquals(30, e2.x(), 0);
     }
 
+    /** A still robot at heading 0 with ten good frames; the next frame is at t = 1.8 s. */
+    private static KineticPoseEstimator still() {
+        KineticPoseEstimator est = new KineticPoseEstimator("H").frame("pedro").visionFrame("pedro");
+        est.reset(30, 30, 0);
+        long t = 1000000000L;
+        est.addOdometry(30, 30, 0, t);
+        for (int i = 0; i < 10; i++) {
+            t += 80000000L;
+            est.addOdometry(30, 30, 0, t);
+            assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(30, 30, 0.02, t, 2, 20, 1));
+        }
+        return est;
+    }
+
+    private static int frame(KineticPoseEstimator est, int i, double headingDeg, double stdH) {
+        long t = 1880000000L + i * 80000000L;
+        est.addOdometry(30, 30, 0, t);
+        return est.addVision(30.2, 30, Math.toRadians(headingDeg), t, 2, 20, 1, 2, 2, stdH);
+    }
+
+    @Test
+    public void aWrongHeadingWithARightPositionIsAJump() {
+        for (double deg : new double[]{45, -90, 180}) {
+            KineticPoseEstimator est = still();
+            double before = est.heading();
+            assertEquals(KineticPoseEstimator.JUMP, frame(est, 0, deg, 0.1));
+            assertEquals("one bad frame turns nothing", before, est.heading(), 0);
+            assertEquals("the next good one is used", KineticPoseEstimator.ACCEPTED, frame(est, 1, 1, 0.1));
+        }
+        // a heading that is really off recovers after three agreeing frames, also across the wrap at half a turn
+        KineticPoseEstimator est = still();
+        for (int i = 0; i < 3; i++) assertEquals(KineticPoseEstimator.JUMP, frame(est, i, i % 2 == 0 ? 179 : -179, 0.1));
+        assertEquals(KineticPoseEstimator.ACCEPTED, frame(est, 3, 180, 0.1));
+        // headings that disagree with each other never do
+        est = still();
+        for (int i = 0; i < 8; i++) assertEquals(KineticPoseEstimator.JUMP, frame(est, i, i % 2 == 0 ? 90 : -90, 0.1));
+        // off, or a heading that the frame says not to trust (as teams set for MegaTag 2)
+        assertEquals(KineticPoseEstimator.ACCEPTED, frame(still().maxHeadingJumpDeg(0), 0, 90, 0.1));
+        assertEquals(KineticPoseEstimator.ACCEPTED, frame(still(), 0, 90, 9999999));
+        assertEquals(KineticPoseEstimator.ACCEPTED, frame(still().odometryStdDevs(1, 1, 0), 0, 90, 0.1));
+        assertEquals("within the limit", KineticPoseEstimator.ACCEPTED, frame(still(), 0, 25, 0.1));
+    }
+
     @Test
     public void disabledRefusesEveryFrameAndShadowIsNotDisabled() {
         KineticPoseEstimator est = new KineticPoseEstimator("D").frame("pedro").visionFrame("pedro");
@@ -627,7 +670,7 @@ public class KineticPoseEstimatorTest {
     public void frameFollowsSetFieldFrameWhenNull() {
         try {
             Kinetic.setFieldFrame("ftc");
-            KineticPoseEstimator est = new KineticPoseEstimator("F").visionFrame("pedro");
+            KineticPoseEstimator est = new KineticPoseEstimator("F").visionFrame("pedro").maxHeadingJumpDeg(0);
             est.reset(0, 0, 0);
             est.addOdometry(0, 0, 0, 1000000000L);
             // pedro (72, 80) is ftc (-8, 0): the estimator follows the global ftc frame

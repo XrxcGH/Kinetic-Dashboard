@@ -100,6 +100,8 @@ export interface FusionConfig {
   maxAgeMs: number;
   maxJumpIn: number;
   recoverFrames: number;
+  /** Degrees; 0 = off. Robot libraries before 1.9.26 have no heading gate. */
+  maxHeadingJumpDeg: number;
   maxSpinDegPerSec: number;
   maxSpeedInPerSec: number;
   minArea: number;
@@ -138,6 +140,7 @@ export const DEFAULT_FUSION_CONFIG: Readonly<FusionConfig> = Object.freeze({
   maxAgeMs: 250,
   maxJumpIn: 12,
   recoverFrames: 3,
+  maxHeadingJumpDeg: 30,
   maxSpinDegPerSec: 180,
   maxSpeedInPerSec: 0,
   minArea: 0,
@@ -228,6 +231,7 @@ export function fusionConfig(input: FusionConfigInput = {}): FusionConfig {
   if (nonNegative(input.maxJumpIn)) c.maxJumpIn = input.maxJumpIn;
   const rf = input.recoverFrames;
   if (typeof rf === 'number' && rf >= 0 && rf <= 2147483647) c.recoverFrames = Math.trunc(rf);
+  if (nonNegative(input.maxHeadingJumpDeg)) c.maxHeadingJumpDeg = input.maxHeadingJumpDeg;
   if (nonNegative(input.maxSpinDegPerSec)) c.maxSpinDegPerSec = input.maxSpinDegPerSec;
   if (nonNegative(input.maxSpeedInPerSec)) c.maxSpeedInPerSec = input.maxSpeedInPerSec;
   if (nonNegative(input.minArea)) c.minArea = input.minArea;
@@ -302,6 +306,7 @@ export class PoseFusion {
   private jumpRun = 0;
   private jumpX = 0;
   private jumpY = 0;
+  private jumpH = 0;
   private tagIds: readonly number[] | null = null;
   private tagCount = 0;
   private tagsSet = false;
@@ -595,12 +600,16 @@ export class PoseFusion {
     out.d2 = d2;
 
     let recovered = false;
-    if (c.maxJumpIn > 0 && Math.hypot(vx - fx, vy - fy) > c.maxJumpIn) {
-      const agrees = this.jumpRun > 0 && Math.hypot(vx - this.jumpX, vy - this.jumpY) <= c.maxJumpIn;
+    const maxTurn = stdH <= Math.PI && c.odometryStdDevs[2] > 0 ? c.maxHeadingJumpDeg / RAD_TO_DEG : 0;
+    const jumps = (dx: number, dy: number, dh: number) =>
+      (c.maxJumpIn > 0 && Math.hypot(dx, dy) > c.maxJumpIn) || (maxTurn > 0 && Math.abs(wrap(dh)) > maxTurn);
+    if (jumps(vx - fx, vy - fy, vh - fh)) {
+      const agrees = this.jumpRun > 0 && !jumps(vx - this.jumpX, vy - this.jumpY, vh - this.jumpH);
       if (!(agrees && c.recoverFrames > 0 && this.jumpRun >= c.recoverFrames)) {
         this.jumpRun = agrees ? this.jumpRun + 1 : 1;
         this.jumpX = vx;
         this.jumpY = vy;
+        this.jumpH = vh;
         return JUMP;
       }
       recovered = true;

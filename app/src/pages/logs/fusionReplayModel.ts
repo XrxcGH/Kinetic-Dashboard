@@ -66,6 +66,7 @@ export const TUNABLE_LEAVES = [
   'minIntervalMs',
   'multiTagScale',
   'distanceScaleIn2',
+  'maxHeadingJumpDeg',
 ] as const;
 
 /** NEES has 3 degrees of freedom here (x, y, and heading): a right model averages about this. */
@@ -255,6 +256,7 @@ export function recordedFusion(rec: ParsedRecording, camera?: string | null): Re
   const sizeTopic = est ? `${est}/fieldSizeIn` : null; // robot libraries before 1.9.26 do not send it, and use 144
   const sizes = sizeTopic ? rec.entries.map(({ m }) => (m.t === 'values' ? m.v?.[sizeTopic] : undefined)) : [];
   input.fieldSizeIn = sizes.find((x): x is number => typeof x === 'number' && x > 0) ?? null;
+  if (input.fieldSizeIn === null) input.maxHeadingJumpDeg = 0; // those libraries have no heading gate either
 
   const numeric = [tagCountTopic, rangeTopic, areaTopic, ageTopic, ...tunableTopics].filter((n): n is string => !!n);
   const latest = new Map<string, number>();
