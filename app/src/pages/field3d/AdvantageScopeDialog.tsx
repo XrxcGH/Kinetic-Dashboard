@@ -239,7 +239,7 @@ export default function AdvantageScopePanel({ ctx }: { ctx: Field3dPanelContext 
       } catch {
         sidecar = null;
       }
-      await ctxRef.current.setRobotModel({ name: seed.name, bytes, sidecar });
+      await ctxRef.current.setRobotModel({ name: seed.name, bytes, sidecar, imported: true });
       await frames();
       if (j.canceled) return;
       const robot = ctxRef.current.robot;

@@ -98,8 +98,8 @@ export const ALIGN_TEXT = {
   replaceText: (dir: string) => `Another robot model is saved in ${dir}. Saving this one replaces its ${MODEL_GLB_NAME} and ${MODEL_SIDECAR_NAME}, and they cannot be brought back.`,
   replaceOk: 'Replace',
   saving: 'Saving the model…',
-  notSaved: 'Not saved yet.',
-  changed: 'Changes are not saved yet.',
+  notSaved: (name: string) => `${name} is not saved yet.`,
+  changed: (name: string) => `The changes to ${name} are not saved yet.`,
   saved: (dir: string) => `Saved in ${dir}.`,
   glbSize: (size: string) => `${MODEL_GLB_NAME} is ${size}.`,
   glbBig: (size: string) =>
@@ -114,9 +114,6 @@ function inches(v: number): string {
   const r = Math.round(v * 100) / 100;
   return `${Object.is(r, -0) ? 0 : r} in`;
 }
-
-/** How long after a show this panel asked for resolves it still counts as its own (ms). */
-const OWN_SHOW_GRACE_MS = 300;
 
 const AXIS_LABEL: Record<string, string> = { '+x': '+X', '-x': '−X', '+y': '+Y', '-y': '−Y', '+z': '+Z', '-z': '−Z' };
 
@@ -156,6 +153,7 @@ export default function AlignSavePanel({ ctx }: { ctx: Field3dPanelContext }) {
   const modelId = useModelStore((s) => s.modelId);
   const showRev = useModelStore((s) => s.showRev);
   const geometry = useModelStore((s) => s.geometry);
+  const saveError = useModelStore((s) => s.saveError);
   const project = useFieldProject((s) => s.project);
   const [shapeFailed, setShapeFailed] = useState(false);
   const [saved, setSaved] = useState<{ target: SaveTarget; exists: boolean } | null>(null);
@@ -167,34 +165,18 @@ export default function AlignSavePanel({ ctx }: { ctx: Field3dPanelContext }) {
   const { kind, name, loading } = ctx.robot;
   const shown = !!model && kind === 'model' && !loading && name === model.name;
 
-  // the view shows a model this panel asked for: that show is not a new import. The count drops a moment after the
-  // show resolves, so the render that reports it (scheduled by React after the promise settles) still sees it.
-  const ownShows = useRef(0);
   const showModel = useCallback(async () => {
     const s = useModelStore.getState();
     if (!s.model || !s.sidecar) return;
-    ownShows.current++;
-    try {
-      await ctxRef.current.setRobotModel({ name: s.model.name, bytes: s.model.bytes, sidecar: displaySidecar(s.sidecar, s.model.glbUnits) });
-    } finally {
-      setTimeout(() => {
-        ownShows.current = Math.max(0, ownShows.current - 1);
-      }, OWN_SHOW_GRACE_MS);
-    }
+    await ctxRef.current.setRobotModel({ name: s.model.name, bytes: s.model.bytes, sidecar: displaySidecar(s.sidecar, s.model.glbUnits) });
   }, []);
 
-  // a model shown by Import CAD (desktop): take it from the folder the import showed it from
-  const wasLoading = useRef(false);
+  // a model an import shows (desktop): take it from the folder the import showed it from. The state says so itself: a
+  // show can finish before React renders `loading`. The whole state is the dependency, so the same name counts again.
+  const { robot } = ctx;
   useEffect(() => {
-    if (loading) {
-      wasLoading.current = true;
-      return;
-    }
-    if (!wasLoading.current) return;
-    wasLoading.current = false;
-    if (ownShows.current > 0 || kind !== 'model' || !isElectron) return;
-    void useModelStore.getState().adoptPreview(name);
-  }, [kind, name, loading]);
+    if (robot.imported && isElectron) void useModelStore.getState().adoptPreview(robot.name);
+  }, [robot]);
 
   // the tracking point from the robot configuration
   useEffect(() => {
@@ -284,6 +266,12 @@ export default function AlignSavePanel({ ctx }: { ctx: Field3dPanelContext }) {
       {!model ? (
         <>
           <p className="hint al-wrap">{ALIGN_TEXT.empty}</p>
+          {saveError && (
+            <p className="al-line" role="alert">
+              <Icon name="alert" size={15} />
+              <span>{saveError}</span>
+            </p>
+          )}
           {saved?.exists && (
             <>
               <p className="hint al-wrap al-path">{ALIGN_TEXT.savedHere(saved.target.dir)}</p>
@@ -795,6 +783,7 @@ async function saveModel() {
 }
 
 function SaveBox({ target }: { target: SaveTarget | null }) {
+  const name = useModelStore((s) => s.model?.name ?? '');
   const saved = useModelStore((s) => s.saved);
   const dirty = useModelStore((s) => s.dirty);
   const saving = useModelStore((s) => s.saving);
@@ -824,9 +813,9 @@ function SaveBox({ target }: { target: SaveTarget | null }) {
             <span>{ALIGN_TEXT.saving}</span>
           </p>
         ) : dirty ? (
-          <p className="al-line">
+          <p className="al-line al-path">
             <Icon name="pencil" size={15} />
-            <span>{saved ? ALIGN_TEXT.changed : ALIGN_TEXT.notSaved}</span>
+            <span>{saved ? ALIGN_TEXT.changed(name) : ALIGN_TEXT.notSaved(name)}</span>
           </p>
         ) : saved ? (
           <p className="al-line al-path">

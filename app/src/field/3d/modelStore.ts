@@ -916,11 +916,13 @@ export const useModelStore = create<ModelStoreState>((set, get) => {
       try {
         [bytes, text] = await Promise.all([files.readBinary(joinPath(dir, MODEL_PREVIEW_GLB)), files.readText(joinPath(dir, MODEL_SIDECAR_NAME))]);
       } catch {
+        get().clear(); // the model before it is not the one shown, so it is not offered to save
         set({ saveError: MODEL_TEXT.previewMissing });
         return false;
       }
       const parsed = parseRobot3d(text).value;
       if (!parsed) {
+        get().clear();
         set({ saveError: MODEL_TEXT.previewMissing });
         return false;
       }

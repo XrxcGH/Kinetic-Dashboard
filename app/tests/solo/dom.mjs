@@ -96,7 +96,7 @@ export async function setupDom(name, lines, { dev = false, beforeLoad } = {}) {
     format: 'cjs',
     outfile: out,
     jsx: 'automatic',
-    loader: { '.css': 'empty', '.svg': 'text' },
+    loader: { '.css': 'empty', '.svg': 'text', '.glb': 'empty' },
     alias: { '@shared': path.join(APP, 'shared'), '@': path.join(APP, 'src') },
     define: { 'import.meta.env.DEV': dev ? 'true' : 'false', 'process.env.NODE_ENV': '"development"' },
     logLevel: 'error',

@@ -420,7 +420,7 @@ export class Field3dScene {
     const ref: PoiModelRef = res.fallback ? { kind: 'box', name: '' } : { kind, name: src.name };
     const fileName = res.fallback ? '' : kind === 'demo' ? sidecar?.name ?? '' : src.name;
     this.useMesh(res.mesh, res.fallback ? [] : sidecar?.pois ?? [], ref, fileName);
-    this.cb.onRobot({ kind: this.robotKind, name: res.fallback ? '' : src.name, loading: false, fallback: res.fallback ?? '' });
+    this.cb.onRobot({ kind: this.robotKind, name: res.fallback ? '' : src.name, loading: false, fallback: res.fallback ?? '', imported: !res.fallback && !!src.imported });
   }
 
   private useMesh(mesh: RobotMesh, pois: readonly Poi[], ref: PoiModelRef, fileName: string) {
