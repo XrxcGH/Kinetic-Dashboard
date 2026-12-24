@@ -48,7 +48,7 @@ Options (after `--`):
 | `--sim URL` | `ws://localhost:5810/ws` | The simulator's WebSocket (the app is pointed at its host and port) |
 | `--out DIR` | `<temp>/kinetic-ui-audit` | Reports go to `DIR/<run-id>/` |
 | `--pages a,b` | every page | Only these page ids (from `src/pages/index.ts`) |
-| `--jobs N` | 3 | Browser tabs working in parallel |
+| `--jobs N` | 3 | Browser tabs working in parallel. Headless pages are drawn on the CPU: use 1 on a computer with few cores or while other work runs (the GitHub workflow does, with `--step-timeout 120000`), and compare only runs with the same two values |
 | `--no-running` | off | Skip the passes with an OpMode running |
 | `--browser PATH` | Edge, then Chrome | Browser executable (or set `UI_AUDIT_BROWSER`) |
 | `--step-timeout MS` | 25000 | Longest time for one step; raise it for `xl` and `xxl` on a computer with no graphics card |

@@ -18,8 +18,9 @@ on:
         description: Extra simulator options, for example --profile mechanisms
         default: ''
       jobs:
-        description: Browser pages each size job audits at once (1 for the 3D Field page)
-        default: '3'
+        # The runners have no graphics card, so one page already draws on every core: with 3 at once most steps time out.
+        description: Browser pages each size job audits at once (more than 1 is for pages without a field, chart, or 3D view)
+        default: '1'
 
 permissions:
   contents: read
@@ -102,6 +103,8 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP 'audit'
           $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
           $a = @('scripts/ui-audit/audit.mjs', '--sizes', '${{ matrix.size }}', '--jobs', $env:JOBS, '--base', 'http://127.0.0.1:5180', '--sim', 'ws://127.0.0.1:5810/ws', '--browser', $chrome, '--out', $out)
+          # a step takes longer on a runner than on a laptop; the first --step-timeout counts, so one in audit_args wins
+          if ($env:AUDIT_ARGS -notmatch '--step-timeout') { $a += @('--step-timeout', '120000') }
           if ($env:AUDIT_ARGS) { $a += $env:AUDIT_ARGS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) }
           node @a
           if ($LASTEXITCODE -ne 0) { throw "The audit exited with $LASTEXITCODE" }
@@ -137,16 +140,19 @@ jobs:
           const sev = { 3: 'high', 2: 'medium', 1: 'low' };
           let bad = 0;
           console.log('## UI audit\n\n| Size | High | Medium | Low | Errors | Minutes |\n|---|---|---|---|---|---|');
-          const rows = [];
+          const rows = [], late = [];
           for (const f of files.sort()) {
             const r = JSON.parse(fs.readFileSync(f, 'utf8'));
             const size = f.split(path.sep)[1].replace('ui-audit-', '');
             const n = [3, 2, 1].map((s) => (r.findings || []).filter((g) => g.sev === s).length);
             bad += n[0] + n[1];
             console.log(`| ${size} | ${n[0]} | ${n[1]} | ${n[2]} | ${(r.errors || []).length} | ${Math.round(r.minutes || 0)} |`);
+            const slow = (r.errors || []).filter((e) => /timeout|Did not connect/i.test(e.message)).length;
+            if (slow) late.push(`- ${size}: ${slow} steps timed out, so their screens were not checked. Compare the jobs and --step-timeout of the runs before you look for a slow page.`);
             for (const g of (r.findings || []).filter((g) => g.sev >= 2)) rows.push(`- **${sev[g.sev]}** ${size} · ${g.pageLabel || g.page} · ${g.check}: ${String(g.text || '').slice(0, 120)}`);
           }
           if (!files.length) console.log('\nNo reports were found.');
+          if (late.length) console.log('\n### Steps that timed out\n\n' + late.join('\n'));
           if (rows.length) console.log('\n### High and medium findings\n\n' + rows.join('\n'));
           fs.writeFileSync('bad.txt', String(files.length ? bad : 1));
           EOF
