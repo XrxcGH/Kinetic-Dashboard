@@ -33,7 +33,7 @@ export default function CodePage() {
           <span className="page-sub">{SUBTITLE}</span>
         </header>
         <DesktopOnly title="Desktop app only">
-          Building and deploying run Gradle, git, and adb on this laptop, so they need the {PRODUCT} desktop app.
+          Building and deploying run Gradle, Git, and adb on this laptop, so they need the {PRODUCT} desktop app.
         </DesktopOnly>
         {import.meta.env.DEV && <NewProjectPreviewHost />}
       </div>

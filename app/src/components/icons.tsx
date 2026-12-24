@@ -18,6 +18,13 @@ const ICONS = {
   undo: <path {...S} d="M5.6 3.4L2.8 6.2l2.8 2.8M3 6.2h6.3a3.7 3.7 0 0 1 0 7.4H6.4" />,
   minus: <path {...S} strokeWidth={2.1} d="M3.8 8h8.4" />,
   plus: <path {...S} strokeWidth={1.9} d="M8 3.4v9.2M3.4 8h9.2" />,
+  save: (
+    <>
+      <path {...S} d="M3.9 2.6h6.6l2.9 2.9v6.6a1.3 1.3 0 0 1-1.3 1.3H3.9a1.3 1.3 0 0 1-1.3-1.3V3.9a1.3 1.3 0 0 1 1.3-1.3z" />
+      <path {...S} d="M5.4 2.8v3h4.4v-3M5.2 13.2V9.6h5.6v3.6" />
+    </>
+  ),
+  collapse: <path {...S} strokeWidth={1.9} d="M4.2 2.6L8 6.2l3.8-3.6M4.2 13.4L8 9.8l3.8 3.6" />,
   chevron: <path {...S} strokeWidth={1.9} d="M6 3.8L10.2 8 6 12.2" />,
   arrowLeft: <path {...S} d="M8.6 3.6L4.2 8l4.4 4.4M4.6 8h7.6" />,
   arrowRight: <path {...S} d="M7.4 3.6L11.8 8l-4.4 4.4M11.4 8H3.8" />,

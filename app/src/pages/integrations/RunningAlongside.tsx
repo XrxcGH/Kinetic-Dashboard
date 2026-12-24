@@ -120,7 +120,7 @@ export function RunningAlongside() {
           </>
         )}
         <div className="cd-actions">
-          <button className="btn ghost small" onClick={() => void openDoc('integrations.md', 'before-an-event')} title="What to turn off before a competition">
+          <button className="btn ghost small wa-lead" onClick={() => void openDoc('integrations.md', 'before-an-event')} title="What to turn off before a competition">
             <Icon name="book" size={14} /> Before an event
           </button>
         </div>

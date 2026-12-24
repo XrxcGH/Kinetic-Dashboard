@@ -269,7 +269,7 @@ export function HistoryTab({ ctx }: { ctx: Ctx }) {
   if (!git)
     return (
       <EmptyState compact icon="branch" title="Not a Git repository">
-        Branches and history need git. Clone the project from GitHub (GitHub tab) to get its history.
+        Branches and history need Git. Clone the project from GitHub (GitHub tab) to get its history.
       </EmptyState>
     );
 
@@ -296,7 +296,7 @@ export function HistoryTab({ ctx }: { ctx: Ctx }) {
         <div className="cd-inline">
           <select id="hist-branch" className="select" value={target} onChange={(e) => setTarget(e.target.value)}>
             {detached && !target && <option value="">Choose a branch…</option>}
-            <optgroup label="On this computer">
+            <optgroup label="On this laptop">
               {local.map((b) => (
                 <option key={b.name} value={b.name}>
                   {b.name}

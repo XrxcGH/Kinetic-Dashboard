@@ -46,7 +46,7 @@ export default function LogsPage() {
     <div className="logs-page page-anim">
       <div className="page-header">
         <h1>Logs &amp; Recordings</h1>
-        <span className="page-sub">Robot messages, the controller log, and recorded sessions you can replay.</span>
+        <span className="page-sub">The Kinetic log, the robot log, and recordings you can replay.</span>
         <div className="toolbar">
           <RecordButton />
         </div>

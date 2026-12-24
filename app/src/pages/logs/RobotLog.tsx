@@ -560,7 +560,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
           {SEVERITIES.map((s) => (
             <button
               key={s}
-              className={`lvl-toggle ${s} ${severities.has(s) ? 'on' : ''}`}
+              className={`lvl-toggle ${s} ${severities.has(s) ? 'on' : ''} ${counts[s] ? '' : 'none'}`}
               onClick={() => toggleSeverity(s)}
               aria-pressed={severities.has(s)}
               title={`${severities.has(s) ? 'Hide' : 'Show'} ${SEVERITY_LABEL[s].toLowerCase()} lines${s === 'debug' ? ' (debug and verbose)' : ''}`}
@@ -651,7 +651,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
           <EmptyState icon={wanted === 'usb' ? 'usb' : 'file'} title={wanted === 'usb' && !isElectron ? 'Nothing to show yet' : 'Open a file from the list above'}>
             {wanted === 'usb'
               ? isElectron
-                ? 'Open copies the file over the USB cable to this computer and shows it here.'
+                ? 'Open copies the file over the USB cable to this laptop and shows it here.'
                 : 'Choose a Wi-Fi source to load the robot log over the robot network.'
               : 'The robot log and the match logs the robot keeps, read over the robot Wi-Fi.'}
           </EmptyState>
@@ -708,7 +708,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
         {!atBottom && drawn.length > 0 && (
           <div className="log-jump">
             <button className="btn small primary pop-in" onClick={toEnd} title="Jump to the end of the log">
-              <Icon name="arrowDown" size={14} /> End
+              <Icon name="arrowDown" size={14} /> Latest
             </button>
           </div>
         )}

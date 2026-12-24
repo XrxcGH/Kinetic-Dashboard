@@ -101,7 +101,7 @@ function tooLargePart(f: ListedFile): ListedFile | null {
 }
 
 function tooLargeText(f: ListedFile): string {
-  return `${f.name} is ${formatBytes(f.size)}, larger than the ${MAX_MB} MB Kinetic opens. Save as… still copies it to this computer.`;
+  return `${f.name} is ${formatBytes(f.size)}, larger than the ${MAX_MB} MB Kinetic opens. Save as… still copies it to this laptop.`;
 }
 
 /**
@@ -220,7 +220,7 @@ function FileList({
                     className={`btn small ghost ${busy === `save:${f.id}` ? 'busy' : ''}`}
                     onClick={() => onSave(f)}
                     disabled={!!busy}
-                    title={f.parts ? 'Save a copy of both files in a folder on this computer' : 'Save a copy of this file on this computer'}
+                    title={f.parts ? 'Save a copy of both files in a folder on this laptop' : 'Save a copy of this file on this laptop'}
                     aria-label={`Save as… ${f.name}`}
                   >
                     Save as…
@@ -339,7 +339,7 @@ export function UsbLogs({
     return (
       <div className="lf-panel">
         <Callout kind="info" className="lf-callout">
-          Pulling logs over a USB cable needs the {PRODUCT} desktop app, which runs adb on this computer. In the browser, choose a
+          Pulling logs over a USB cable needs the {PRODUCT} desktop app, which runs adb on this laptop. In the browser, choose a
           Wi-Fi source.
         </Callout>
       </div>
@@ -492,7 +492,7 @@ export function UsbLogs({
       let last = '';
       for (const f of configs) last = await native.adb.pullLog(f.id, serial);
       notify(
-        `Copied ${configs.length} configuration ${configs.length === 1 ? 'file' : 'files'} from ${from} to this computer.`,
+        `Copied ${configs.length} configuration ${configs.length === 1 ? 'file' : 'files'} from ${from} to this laptop.`,
         'ok',
         { action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(last) } },
       );
@@ -511,7 +511,7 @@ export function UsbLogs({
           aria-label="USB device"
           value={serial}
           disabled={!devices?.length}
-          title="The Control Hub, Driver Hub, or Driver Station phone plugged into this computer"
+          title="The Control Hub, Driver Hub, or Driver Station phone plugged into this laptop"
           onChange={(e) => {
             const s = e.target.value;
             setSerial(s);
@@ -543,7 +543,7 @@ export function UsbLogs({
           disabled={!configs.length || !!busy}
           title={
             configs.length
-              ? 'Copy the robot configuration files (FIRST/*.xml) to this computer; nothing on the device changes'
+              ? 'Copy the robot configuration files (FIRST/*.xml) to this laptop; nothing on the device changes'
               : 'No configuration files (FIRST/*.xml) on this device'
           }
         >
@@ -564,7 +564,7 @@ export function UsbLogs({
       )}
       {!error && devices != null && devices.length === 0 && (
         <Callout kind="info" role="status" className="lf-callout">
-          No device found. Connect the Control Hub, Driver Hub, or Driver Station phone to this computer with a USB data cable, then
+          No device found. Connect the Control Hub, Driver Hub, or Driver Station phone to this laptop with a USB data cable, then
           press Refresh.
         </Callout>
       )}
