@@ -177,3 +177,9 @@ test('unitFromName: a unit suffix of an UPPER_SNAKE number field, only when the 
   assert.equal(unitFromName(f('MAX_POWER')), '');
   assert.equal(unitFromName(f('PIN')), '', 'IN without an underscore before it');
 });
+
+test('microseconds sent as "us" are shown as "µs"; every other unit stays as sent', () => {
+  assert.equal(unitsOf({ units: ' us ' }), 'µs');
+  assert.equal(unitsOf({ units: 'in/s' }), 'in/s');
+  assert.equal(unitsOf({ units: 'usd' }), 'usd');
+});

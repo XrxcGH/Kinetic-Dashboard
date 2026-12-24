@@ -3,7 +3,7 @@
 // (MotorCurrentTable).  The Hardware page's Hubs card uses both; the Hub health widget shows the compact list (name,
 // input, current, temperature, state), a firmware note with the "Update with REV Hardware Client 2" hand-off when a hub
 // is below 1.8.2 or the hubs differ, and, when chosen, the motor current.  A visible card or widget asks for hub readings at 1 Hz
-// (components/diag/useHubSampling.ts); the widget's one control is Live hub readings, hub readings only.
+// (components/diag/useHubSampling.ts); the widget's one control is Hub readings, hub readings only.
 // Every state is an icon and words, never color alone.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { hubTopic, type DeviceInfo, type HubTopicProp } from '@shared/protocol';
@@ -46,7 +46,7 @@ const NO_DEVICES: DeviceInfo[] = [];
 
 // ------------------------------------------------------------------------------------------------ data
 
-/** The device list, the hub rows with live readings, and the hub topic values (re-rendered only when one changes). */
+/** The device list, the hub rows with device readings, and the hub topic values (re-rendered only when one changes). */
 function useHubData() {
   const devices = useRobot((s) => s.devices?.devices ?? NO_DEVICES);
   const names = useMemo(() => hubTopicNames(devices), [devices]);
@@ -381,7 +381,7 @@ const MOTOR_CURRENT_MAX_HZ = 5;
 /**
  * One bar per motor, grouped by hub and sorted by port, on a 0 to 10 A scale with a marker at the "Warn above" setting.
  * A motor above the setting on two readings in a row gets an "Over-current" chip (the latched fault).  Shown while
- * the Hardware page's Live readings run at 5 Hz or slower; otherwise a hint says so, with a button that turns them on
+ * the Hardware page's Device readings run at 5 Hz or slower; otherwise a hint says so, with a button that turns them on
  * at 5 Hz in place and their cost beside it.  With `page` (the Hardware page itself) the hint also points to the
  * control at the top of the page instead of naming the page.
  */
@@ -391,7 +391,7 @@ export function MotorCurrentTable({
 }: {
   /** A heading over the bars or the hint (the Hubs card). */
   title?: string;
-  /** Shown on the Hardware page, where its Live readings control is. */
+  /** Shown on the Hardware page, where its Device readings control is. */
   page?: boolean;
 }) {
   const live = useRobotLive();
@@ -419,7 +419,7 @@ export function MotorCurrentTable({
   const reading = replay || (enabled && hz <= MOTOR_CURRENT_MAX_HZ);
   if (!reading && !any) {
     const fast = enabled && hz > MOTOR_CURRENT_MAX_HZ;
-    // The button turns the Hardware page's Live readings on at 5 Hz right here (also while an OpMode runs); the note
+    // The button turns the Hardware page's Device readings on at 5 Hz right here (also while an OpMode runs); the note
     // names what they cost.
     return withTitle(
       <div className="sp-note diag-motor-hint">
@@ -427,14 +427,14 @@ export function MotorCurrentTable({
         <span className="sp-col" style={{ gap: 6, alignItems: 'flex-start' }}>
           <span>
             {fast
-              ? `Motor current shows at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Live readings run at ${hz} Hz now.`
+              ? `Motor current shows at ${MOTOR_CURRENT_MAX_HZ} Hz or slower. Device readings run at ${hz} Hz now.`
               : page
-                ? `Motor current needs Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower, here or at the top of this page.`
-                : `Motor current needs the Hardware page's Live readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower.`}
+                ? `Motor current needs Device readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower, here or at the top of this page.`
+                : `Motor current needs the Hardware page's Device readings at ${MOTOR_CURRENT_MAX_HZ} Hz or slower.`}
           </span>
           <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 8px' }}>
             <button type="button" className="btn small" disabled={busy} onClick={() => void useHwMonitor.getState().set(true, MOTOR_CURRENT_MAX_HZ)}>
-              {fast ? `Slow live readings to ${MOTOR_CURRENT_MAX_HZ} Hz` : `Turn on live readings (${MOTOR_CURRENT_MAX_HZ} Hz)`}
+              {fast ? `Slow device readings to ${MOTOR_CURRENT_MAX_HZ} Hz` : `Turn on device readings (${MOTOR_CURRENT_MAX_HZ} Hz)`}
             </button>
             <span className="hint">{LIVE_READINGS_COST}</span>
           </span>
@@ -502,7 +502,7 @@ function HubHealthWidget({ config: raw }: WidgetProps<HubHealthConfig>) {
     <div ref={ref} className={`sp-col sp-fill diag-widget ${robotLive ? '' : 'ws-host'}`}>
       {robotLive && (
         <div className="diag-widget-bar">
-          <Switch checked={live} onChange={setLive} label="Live hub readings" title="Read the hubs once a second while this is on screen" />
+          <Switch checked={live} onChange={setLive} label="Hub readings" title="Read the hubs once a second while this is on screen" />
         </div>
       )}
       <div className="sp-grow diag-widget-body">

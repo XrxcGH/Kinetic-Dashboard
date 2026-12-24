@@ -261,7 +261,8 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
                 {it.checked ? '✓' : ''}
               </span>
             )}
-            {it.shortcut && <span className="menu-shortcut">{shortcutLabel(it.shortcut)}</span>}
+            {/* Spaces around the plus before an arrow: at this size "+←" reads as one mark. */}
+            {it.shortcut && <span className="menu-shortcut">{shortcutLabel(it.shortcut).replace(/\+(?=[←→])/, ' + ')}</span>}
           </button>
         );
       })}

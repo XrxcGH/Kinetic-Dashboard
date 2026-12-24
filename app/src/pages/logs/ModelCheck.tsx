@@ -16,6 +16,7 @@ import { extractSeries, type ParsedRecording } from './recording';
 import { RecordingPlot } from './RecordingPlot';
 import { robotWallAt } from './robotLogParse';
 import { Icon, type IconName } from '../../components/icons';
+import { NavIcon } from '../../shell/NavIcons';
 import { navigate } from '../../lib/nav';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { baseName } from '../../lib/paths';
@@ -395,7 +396,7 @@ function ModelRow({ check, earlier, gaps }: { check: MechCheck; earlier: Session
               onClick={() => navigate('mechanisms')}
               title="Open the Mechanisms page to run Measure automatically again"
             >
-              <Icon name="arrowRight" size={14} /> Open Mechanisms
+              <NavIcon id="mechanisms" size={14} /> Open Mechanisms
             </button>
           )}
         </div>

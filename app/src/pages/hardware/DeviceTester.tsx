@@ -1,4 +1,7 @@
 // Device Tester card: runs one motor or servo at a time through the built-in "Kinetic Device Tester" OpMode.
+import { LineIcon, LINE_ICONS } from '../../components/LineIcon';
+import { ReadingsOffNote } from './ReadingsOffNote';
+import { NavIcon } from '../../shell/NavIcons';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { DEVICE_TESTER_OPMODE, DIAG_TOPICS, type DeviceInfo } from '@shared/protocol';
 import { useRobot, useTopicValue } from '../../robot/store';
@@ -116,10 +119,13 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
           )}
         </div>
         {fault && <FaultBanner id={faultId} message={fault} canSend={canSend} />}
-        <div className="sp-banner" role="alert">
+        <div className="sp-banner" role="alert" style={{ flexWrap: 'nowrap', gap: 8, alignItems: 'flex-start' }}>
           {/* One paragraph, so the sentence runs on after the bold lead-in and wraps to the banner's full width. */}
+          <span className="sp-banner-mark" aria-hidden>
+            <LineIcon className="" d={LINE_ICONS.warn} size={16} />
+          </span>
           <span>
-            <b>⚠ Robot on blocks.</b> Wheels off the floor; hands and cables clear.{' '}
+            <b>Robot on blocks.</b> Wheels off the floor; hands and cables clear.{' '}
             {requireHold
               ? 'Motors run only while you hold the button. Esc or STOP ALL stops everything.'
               : `A motor runs for the time on its card, then stops. ${LEGENDS.opmode}`}
@@ -145,7 +151,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
         {/* Each heading is grouped with its grid (8 px under it); the groups follow the card's 14 px rhythm. */}
         <fieldset className="sp-tester-body" disabled={!active} aria-label="Devices to test" style={{ gap: 14 }}>
           {!monitorOn && (motors.length > 0 || servos.length > 0) && (
-            <div className="sp-note">Turn on live readings (top right) to see the last {STRIP_SECONDS} s of each device in a chart on its card.</div>
+            <ReadingsOffNote>to see the last {STRIP_SECONDS} s of each device in a chart on its card.</ReadingsOffNote>
           )}
           {motors.length > 0 && (
             <div className="sp-col" style={{ gap: 8 }}>
@@ -174,7 +180,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
             </div>
           )}
           {!motors.length && !servos.length && (
-            <Empty icon={<StateIcon name="gear" size={24} />} title="No motors or servos" page>
+            <Empty icon={<StateIcon name="list" size={24} />} title="No motors or servos" page>
               {connected ? 'The active configuration has none.' : 'Connect to the robot to list them.'}
             </Empty>
           )}
@@ -182,7 +188,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
         <p className="hint sp-mech-link">
           <span>Setting up a lift, arm, turret, flywheel, roller, or servo? The Mechanisms page checks and tunes it step by step.</span>
           <button type="button" className="btn ghost small" onClick={() => navigate('mechanisms')} title="Mechanisms: set up, check, and tune a mechanism">
-            <Icon name="sliders" size={14} /> Open Mechanisms
+            <NavIcon id="mechanisms" size={14} /> Open Mechanisms
           </button>
         </p>
       </div>

@@ -625,6 +625,7 @@ h4 {
   font-family: var(--font-head);
   font-weight: 800;
   letter-spacing: -0.02em;
+  word-spacing: 0.08em;
   line-height: 1.15;
   margin: 0;
 }

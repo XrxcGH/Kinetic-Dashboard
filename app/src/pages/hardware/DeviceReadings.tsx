@@ -1,4 +1,4 @@
-// What a device card shows under its controls: the last run's statistics, the 10 s strip chart, and the live readings.
+// What a device card shows under its controls: the last run's statistics, the 10 s strip chart, and the device readings.
 import { DIAG_TOPICS, testerTopic } from '@shared/protocol';
 import { useTopicValue } from '../../robot/store';
 import { useNamesWithPrefix } from '../../robot/discover';
@@ -33,10 +33,10 @@ export const STRIP_SECONDS = 10;
 type StripKind = 'motor' | 'crservo' | 'servo';
 
 /**
- * The last 10 s of a device's live readings (hardware monitor): a motor's position (ticks) and velocity (ticks/s,
+ * The last 10 s of a device's device readings (hardware monitor): a motor's position (ticks) and velocity (ticks/s,
  * dashed, on its own scale), a continuous servo's power, a servo's commanded position; a motor's current in its own
  * strip only while the monitor sends it (HW/<motor>/current, at 5 Hz or slower).  A strip shows the shape of the motion
- * (no axis labels: the numbers are the live readings under it); nothing until the readings arrive.  Every line is
+ * (no axis labels: the numbers are the device readings under it); nothing until the readings arrive.  Every line is
  * stepped: the robot sends a reading only when it changes, so a device at rest sends one sample and the line holds it
  * to now (a plain line would draw a lone dot, then nothing once that sample is 10 s old).
  */
@@ -114,7 +114,7 @@ export function LiveLine({ name }: { name: string }) {
   if (!raw.length) return null;
   const names = sortProps(raw.map((n) => n.split('/').pop() ?? n)).map((p) => `${HW_PREFIX}${name}/${p}`);
   return (
-    <div className="sp-dev-live" aria-label={`${name} live readings`}>
+    <div className="sp-dev-live" aria-label={`${name} device readings`}>
       {names.map((n) => (
         <span key={n}>
           {n.split('/').pop()} <HwValue name={n} />

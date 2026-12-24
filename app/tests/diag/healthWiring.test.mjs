@@ -62,7 +62,7 @@ test('the Link and power widget is registered after Hub health, 4 x 3, and the H
   const link = health.indexOf('<LinkPowerCard />');
   const loop = health.indexOf('<LoopCard />');
   assert.ok(hubs > 0 && hubs < link && link < loop, 'Hubs, Link and power, then Loop');
-  assert.match(read('pages/hardware/LoopCard.tsx'), /JVM heap: /);
+  assert.match(read('pages/hardware/LoopCard.tsx'), /Robot app memory: /);
 });
 
 test('Settings deep links: robothealth opens Network, season opens Project', () => {

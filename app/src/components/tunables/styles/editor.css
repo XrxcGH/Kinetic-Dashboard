@@ -249,8 +249,13 @@
 }
 .tn-slider-end {
   flex: none;
+  /* The tracks start and end at the same places from row to row (numbers of up to four characters). */
+  min-width: 4ch;
   font-size: 11.5px;
   color: var(--muted);
+}
+.tn-slider-end:first-child {
+  text-align: right;
 }
 input[type='range'].tn-range {
   flex: 1 1 auto;

@@ -153,11 +153,12 @@ const NAV_ICONS: Record<string, ReactNode> = {
   ),
 };
 
-export function NavIcon({ id, fallback }: { id: string; fallback: string }) {
+/** A page's icon: in the left menu (18 px), and on a button that opens the page (`size` 14 to 16). */
+export function NavIcon({ id, fallback = '', size = 18 }: { id: string; fallback?: string; size?: number }) {
   const icon = NAV_ICONS[id];
   if (!icon) return <>{fallback}</>;
   return (
-    <svg width={18} height={18} viewBox="0 0 16 16" aria-hidden focusable="false">
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden focusable="false">
       {icon}
     </svg>
   );

@@ -153,6 +153,16 @@ test('row values: at most 6 significant digits, whole numbers exact, enums unquo
   assert.equal(T.shortValueText(true), 'true');
 });
 
+test('read-only words: the robot library\'s final reasons read plainly, any other reason stays as sent', () => {
+  const plain = "This value is fixed in the code. Remove the word 'final' in your code to change it here.";
+  for (const r of [
+    "static final: javac copies the value into the code; remove 'final' to tune it",
+    "static final: remove 'final' to tune it",
+    "final: remove 'final' to tune it",
+  ]) assert.equal(T.readOnlyWords(r), plain, r);
+  assert.equal(T.readOnlyWords(' Not a supported type '), 'Not a supported type');
+});
+
 test('read-only summary: the count, the most common reason, and its short form', () => {
   const long = "static final: javac copies the value into the code; remove 'final' to tune it";
   const fields = [
@@ -161,8 +171,8 @@ test('read-only summary: the count, the most common reason, and its short form',
     { readOnly: true, readOnlyReason: "static final: remove 'final' to tune it" },
     { readOnly: false },
   ];
-  assert.deepEqual(T.readOnlySummary(fields), { count: 3, reason: long, short: 'static final' });
-  assert.deepEqual(T.readOnlySummary([{ readOnly: true }]), { count: 1, reason: '', short: '' });
-  assert.deepEqual(T.readOnlySummary([{ readOnly: true, readOnlyReason: 'Not a supported type' }]), { count: 1, reason: 'Not a supported type', short: '' });
-  assert.deepEqual(T.readOnlySummary([]), { count: 0, reason: '', short: '' });
+  assert.deepEqual(T.readOnlySummary(fields), { count: 3, reason: long, short: 'static final', words: T.readOnlyWords(long) });
+  assert.deepEqual(T.readOnlySummary([{ readOnly: true }]), { count: 1, reason: '', short: '', words: '' });
+  assert.deepEqual(T.readOnlySummary([{ readOnly: true, readOnlyReason: 'Not a supported type' }]), { count: 1, reason: 'Not a supported type', short: '', words: 'Not a supported type' });
+  assert.deepEqual(T.readOnlySummary([]), { count: 0, reason: '', short: '', words: '' });
 });
