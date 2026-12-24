@@ -356,3 +356,15 @@ test('the header and the File menu say Not saved', () => {
   assert.equal(page.match(/saveStateText\(/g).length, 2, 'the strip and the screen reader line');
   assert.match(page, /const saveIconOnly = level >= 2 && !notSaved;/, 'its words stay in a narrow window');
 });
+
+test('a rename that a program with the file open stops says so, and nothing about a restart', async (t) => {
+  const k = await start(t, laptop({ Pit: layout('Pit tab') }));
+  const inUse = 'another program is using it, or access is denied';
+  for (const why of [`Pit.json could not be read (${inUse}). Close any program that has it open, then restart Kinetic. If you change the dashboard first, Kinetic keeps the file under another name.`, `Pit.json could not be deleted: ${inUse}.`]) {
+    const text = k.M.renameFailedText('Pit', new Error(`Error invoking remote method 'layouts.load': Error: ${why}`));
+    assert.match(text, /^"Pit" keeps its name, because another program is using its file/);
+    assert.match(text, /then rename the layout again\.$/);
+    assert.doesNotMatch(text, /restart|another name|deleted/);
+  }
+  assert.equal(k.M.renameFailedText('Pit', new Error('Layout "Pit" could not be read.')), 'Layout "Pit" could not be read.');
+});

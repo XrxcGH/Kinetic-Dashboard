@@ -14,6 +14,7 @@ import {
   parseLayoutJson,
   readLayoutAutoRecord,
   readNamedLayout,
+  renameFailedText,
   renameLayout,
   saveLayoutAs,
   setAutoSwitch,
@@ -88,7 +89,7 @@ function LayoutsCard() {
       await renameLayout(old, name.trim());
       notify(`Renamed to "${name.trim()}".`, 'ok');
     } catch (e) {
-      notifyError('Rename failed', ipcErrorText(e));
+      notifyError('Rename failed', renameFailedText(old, e));
     }
     reload();
   };

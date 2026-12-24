@@ -962,6 +962,19 @@ export const useModelStore = create<ModelStoreState>((set, get) => {
   };
 });
 
+/**
+ * The folder where Save would replace a model that is not the current one, or null: the current model was saved in or
+ * opened from that folder, or nothing is there.  A folder that cannot be checked counts as one with a model.
+ */
+export async function otherModelIn(): Promise<string | null> {
+  const files = io;
+  if (!files) return null;
+  const { dir } = await resolveSaveTarget(files);
+  if (useModelStore.getState().saved?.dir === dir) return null;
+  const there = await Promise.all([MODEL_GLB_NAME, MODEL_SIDECAR_NAME].map((n) => files.exists(joinPath(dir, n)).catch(() => true)));
+  return there.some(Boolean) ? dir : null;
+}
+
 /** Whether the save folder holds a saved model (robot.glb and robot3d.json), and where that folder is. */
 export async function savedModelInfo(): Promise<{ target: SaveTarget; exists: boolean } | null> {
   const files = io;

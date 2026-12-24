@@ -25,6 +25,7 @@ import {
 import demoGlbUrl from '../../assets/robot3d/demo-robot.glb?url';
 import demoSidecar from '../../assets/robot3d/demo-robot3d.json';
 import { Icon } from '../../components/icons';
+import { askConfirm } from '../../components/Modal';
 import { Seg } from '../../components/pickers';
 import { getAppSetting, useProjectDir } from '../../lib/appSettings';
 import { useStyleVersion } from '../../lib/canvas';
@@ -35,7 +36,7 @@ import { useFieldProject } from '../../field/projectInfo';
 import { loadRobotModel, modelToRobotMatrix, robotBoxDims, type RobotMesh } from '../../field/3d/robotMesh';
 import {
   alignTwin, decodeModelGeometry, displaySidecar, glbTooBig, modelSaveAvailable, MODEL_GLB_NAME, MODEL_SIDECAR_NAME, MODEL_WARN_BYTES,
-  savedModelInfo, setModelStoreIo, sizeText, useModelStore, type AlignChoices, type ModelGeometry, type ModelStoreIo, type SaveTarget,
+  otherModelIn, savedModelInfo, setModelStoreIo, sizeText, useModelStore, type AlignChoices, type ModelGeometry, type ModelStoreIo, type SaveTarget,
 } from '../../field/3d/modelStore';
 import { usePoiStore } from '../../field/3d/poiStore';
 import { INCHES_PER } from '../../../shared/robot3dFrames';
@@ -93,6 +94,9 @@ export const ALIGN_TEXT = {
     noTeamCode: (dir: string) => `The project folder has no TeamCode folder, so the model saves on this computer: ${dir}.`,
   },
   save: 'Save model',
+  replaceTitle: 'Replace the saved robot model?',
+  replaceText: (dir: string) => `Another robot model is saved in ${dir}. Saving this one replaces its ${MODEL_GLB_NAME} and ${MODEL_SIDECAR_NAME}, and they cannot be brought back.`,
+  replaceOk: 'Replace',
   saving: 'Saving the model…',
   notSaved: 'Not saved yet.',
   changed: 'Changes are not saved yet.',
@@ -783,6 +787,13 @@ function ModelPreview({ picking, onFace, onStop }: { picking: boolean; onFace: (
 
 // ------------------------------------------------------------------------------------------------ save
 
+/** Saves the model; asks first when that replaces a model that is not this one. */
+async function saveModel() {
+  const dir = await otherModelIn().catch(() => null); // Save itself says why it cannot find the folder
+  if (dir && !(await askConfirm({ title: ALIGN_TEXT.replaceTitle, message: ALIGN_TEXT.replaceText(dir), okLabel: ALIGN_TEXT.replaceOk, danger: true, focusCancel: true }))) return;
+  await useModelStore.getState().save();
+}
+
 function SaveBox({ target }: { target: SaveTarget | null }) {
   const saved = useModelStore((s) => s.saved);
   const dirty = useModelStore((s) => s.dirty);
@@ -837,7 +848,7 @@ function SaveBox({ target }: { target: SaveTarget | null }) {
         )}
       </div>
       <div className="al-actions">
-        <button type="button" className="btn small primary" disabled={!can || saving} onClick={() => void useModelStore.getState().save()} data-al-save-btn>
+        <button type="button" className="btn small primary" disabled={!can || saving} onClick={() => void saveModel()} data-al-save-btn>
           <Icon name="download" size={14} />
           {ALIGN_TEXT.save}
         </button>
