@@ -294,6 +294,13 @@ export function robotNowMs(): number {
   return clockOffset == null ? 0 : performance.now() + clockOffset;
 }
 
+/** The live robot's wall clock (ms) at robot time ts, from its hello or a later clock message. */
+let robotWall: { ts: number; wallMs: number } | null = null;
+/** The robot's wall clock (ms) at robot time ts; undefined when the robot did not send it. */
+export function robotWallMsAt(ts: number): number | undefined {
+  return robotWall ? robotWall.wallMs + (ts - robotWall.ts) : undefined;
+}
+
 /**
  * The laptop link record (robot/linkStats.ts): round trips, missed pongs, lost links, and values messages per second
  * of the live connection (never of a replay).  The Link and power card and widget read it.
@@ -580,6 +587,8 @@ export const useRobot = create<RobotStore>((set, get) => {
             contact.message(get().host, contact.at()); // this hello
           }
           dataFrom = { port, name, ts: msg.ts, offset };
+          const wallMs = msg.robot?.wallMs;
+          robotWall = typeof wallMs === 'number' ? { ts: msg.ts, wallMs } : null;
         }
         clockOffset = offset;
         // A new connection, live or in a recording: nothing is known about the values between the last message and now.
@@ -737,6 +746,9 @@ export const useRobot = create<RobotStore>((set, get) => {
       case 'testResult':
       case 'testSamples':
         if (!replayActive && !draft) routeTestMessage(msg);
+        break;
+      case 'clock':
+        if (!replayActive && !draft) robotWall = { ts: msg.ts, wallMs: msg.wallMs };
         break;
       case 'pong': {
         const sent = pingSent.get(msg.id);

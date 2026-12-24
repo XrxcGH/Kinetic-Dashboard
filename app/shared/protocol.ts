@@ -465,10 +465,19 @@ export interface PongMsg {
   id: number;
   ts: number;
 }
+/**
+ * The robot's wall clock was set (the Driver Station does it as it connects): wallMs at robot time ts takes the place of
+ * hello.robot.wallMs from here on. Within about a second of the change; libraries before 1.9.26 do not send it.
+ */
+export interface ClockMsg {
+  t: 'clock';
+  ts: number;
+  wallMs: number;
+}
 
 export type ServerMsg =
   | HelloMsg | TopicsMsg | AnnounceMsg | UnannounceMsg | ValuesMsg | OpModesMsg | OpModeStateMsg | TelemetryMsg | LogMsg
-  | TunablesMsg | TunableMsg | DevicesMsg | GamepadStatusMsg | ResultMsg | PongMsg | CompetitionMsg
+  | TunablesMsg | TunableMsg | DevicesMsg | GamepadStatusMsg | ResultMsg | PongMsg | ClockMsg | CompetitionMsg
   | TestProgressMsg | TestResultMsg | TestSamplesMsg;
 
 // ---------------------------------------------------------------------------------------------------------------

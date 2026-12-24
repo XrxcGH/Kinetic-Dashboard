@@ -600,7 +600,7 @@ public class KineticDeviceTester extends LinearOpMode {
     private String watchCommand(String name, double value) {
         if (value != 0 && value != 1) throw new IllegalArgumentException(TesterWatch.badValue(value));
         if (value == 0) return watch.unwatch(name);
-        long now = watchClockMs();
+        long now = clockMs();
         if (watch.refresh(name, now)) return "Watching " + name;
         HardwareDevice found = null;
         int kinds = 0;
@@ -628,10 +628,11 @@ public class KineticDeviceTester extends LinearOpMode {
     }
 
     /**
-     * The watch's clock, in ms: monotonic, so a Driver Station time sync that moves the wall clock neither stalls the
-     * 10 Hz reads nor keeps a watch alive past its 2 s expiry.
+     * The clock of every timer here, in ms: monotonic, because the Driver Station sets the wall clock when it connects.
+     * On the wall clock, a time set back would keep a motor turning past the dead-man or the end of a check, stall the
+     * 10 Hz sensor reads, and keep a watch alive past its 2 s expiry.
      */
-    private static long watchClockMs() {
+    private static long clockMs() {
         return System.nanoTime() / 1000000L;
     }
 
@@ -707,7 +708,7 @@ public class KineticDeviceTester extends LinearOpMode {
                 } else {
                     Cmd c;
                     while ((c = queue.poll()) != null) apply(c);
-                    watch.step(watchClockMs(), sensorSink); // reads only, on this thread
+                    watch.step(clockMs(), sensorSink); // reads only, on this thread
                 }
                 stepRun();
                 enforceDeadman();
@@ -737,7 +738,7 @@ public class KineticDeviceTester extends LinearOpMode {
 
     private void apply(Cmd c) {
         try {
-            long now = System.currentTimeMillis();
+            long now = clockMs();
             if ("stop".equals(c.prop)) {
                 run = null;
                 stopAll();
@@ -855,7 +856,7 @@ public class KineticDeviceTester extends LinearOpMode {
             if (velocityMode.remove(names[i])) motors[i].setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
             start[i] = motors[i].getCurrentPosition();
         }
-        long now = System.currentTimeMillis();
+        long now = clockMs();
         double p = TuneLimits.clampPower(c.value, 1.0); // the team's output cap
         for (int i = 0; i < names.length; i++) {
             motors[i].setPower(p);
@@ -887,7 +888,7 @@ public class KineticDeviceTester extends LinearOpMode {
             cancelRun();
             return;
         }
-        long elapsed = System.currentTimeMillis() - r.startMs;
+        long elapsed = clockMs() - r.startMs;
         try {
             if (r.b == null) {
                 if (elapsed >= SIGN_MS) finishSign(r);
@@ -1033,7 +1034,7 @@ public class KineticDeviceTester extends LinearOpMode {
     }
 
     private void enforceDeadman() {
-        long now = System.currentTimeMillis();
+        long now = clockMs();
         List<String> stopped = new ArrayList<String>();
         for (Map.Entry<String, Active> e : active.entrySet()) {
             Active a = e.getValue();
