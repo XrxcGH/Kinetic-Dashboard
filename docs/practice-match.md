@@ -68,7 +68,7 @@ The Driver Station has a practice timer of its own (see the FTC [practice timer 
 
 ## The clock
 
-The digits count the way the field shows them: from 2:30 to 2:00 through AUTO, 0:08 down to 0:01 in the transition, and 2:00 to 0:00 in TELEOP (with BIOBUZZ's 30 s, 8 s, and 120 s). The phase pill always has its name next to the color: **Ready**, **AUTO**, **Transition · Hands off**, **TELEOP · Final 20 seconds**, **Match ended**, or **Match aborted**. During the transition the clock says **Hands off: transition.**
+The digits count the way the field shows them: from 2:30 to 2:00 through AUTO, 0:08 down to 0:01 in the transition, and 2:00 to 0:00 in TELEOP (with BIOBUZZ's 30 s, 8 s, and 120 s). The phase pill always has its name next to the color: **Not started**, **AUTO**, **Transition · Hands off**, **TELEOP · Final 20 seconds**, **Match ended**, or **Match aborted**. During the transition the clock says **Hands off: transition.**
 
 The line under the bar names the next cue, for example "Next: FLOWER ownership unlocked at 1:00 left in TELEOP".
 
@@ -190,7 +190,7 @@ When the match ends, **At the end** becomes **Review**: enter what is at rest no
 
 ### Totals and ranking points
 
-**Totals** shows the total points (an estimate): points without fouls plus fouls credited to us, split into AUTO, TELEOP, and **Fouls credited to us**, with **Fouls we gave away** apart. Screen readers hear one summary at most every 2 seconds.
+**Totals** shows the total points (an estimate): points without fouls plus fouls credited to us, split into AUTO, TELEOP, and **Fouls credited to us**, with **Fouls we committed** apart. Screen readers hear one summary at most every 2 seconds.
 
 **Ranking points** has a bar with numbers for each ranking point that has a target, such as SWARM ("12 of 16") or POLLINATOR 1 ("3 of 4"). A met one shows ✓ and the word **Met**. **Event** picks the targets: **Default**, **Regional**, or **Championship**; a target the manual has not announced yet shows **TBA**. In **Solo**, a ranking point that adds both robots' points says **Partner robot not counted**. WIN and TIE need an opponent, so a solo practice match does not count them.
 

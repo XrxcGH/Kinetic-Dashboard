@@ -483,7 +483,7 @@ export default function PracticePage() {
               ))}
             </div>
           )}
-          <div className="pm-setup-row">
+          <div className="pm-setup-row pm-setup-switches">
             <Switch
               checked={followActive}
               disabled={competition}
@@ -498,7 +498,6 @@ export default function PracticePage() {
               label={competition ? 'Record this match (Off: competition mode)' : 'Record this match'}
               title="Record the robot's messages during the match, named after the match"
             />
-            <LinkChip competition={competition} connected={connected} follow={follow} robotStarted={clock.source === 'robot' && status !== 'ready'} opMode={clock.autoOpMode} />
             {simOffered && (
               <Switch
                 checked={simOn}
@@ -507,6 +506,7 @@ export default function PracticePage() {
                 title="Score the simulator's match: its autonomous START starts the clock, and its counts and pose score it"
               />
             )}
+            <LinkChip competition={competition} connected={connected} follow={follow} robotStarted={clock.source === 'robot' && status !== 'ready'} opMode={clock.autoOpMode} />
           </div>
           {simNote && (
             <p className="pm-item-note" data-practice-sim>
@@ -539,9 +539,10 @@ export default function PracticePage() {
           <ReservePanel pack={pack} reserve={reserve} assist={assist} />
           <EventsList doc={doc} notes={notes} />
           <SaveExportPanel pack={pack} params={params} testday={testday} ended={ended} onSaved={(rec) => attachToTestDay(testday, rec)} />
-          <GameValueCard pack={pack} />
         </div>
       </div>
+
+      <GameValueCard pack={pack} />
 
       <SessionView pack={pack} />
       <StatsPanel pack={pack} />

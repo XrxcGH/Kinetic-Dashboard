@@ -588,8 +588,8 @@ export function Scorer({
         </div>
         <p className="pm-group-note">
           {ended
-            ? 'Enter what is at rest now that the scoring window has ended, and correct any count.'
-            : 'Fill these in when you end the scoring window (“at rest”).'}
+            ? 'The match is over. Enter what is there now that every piece has stopped moving, and correct any count.'
+            : 'Fill these in when the match is over and every piece has stopped moving.'}
         </p>
         <div className="pm-items">
           {groups.atEnd.map((i) => (

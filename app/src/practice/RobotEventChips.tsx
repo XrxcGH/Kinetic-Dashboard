@@ -305,7 +305,7 @@ export function RobotEventChips({ pack }: { pack: SeasonPack }) {
         <h2>Robot events</h2>
         <HeldReadout pack={pack} />
       </div>
-      {sim && <p className="pm-item-note">Simulator counts are added by themselves (simulated, a demo model; not a measure of a real robot).</p>}
+      {sim && <p className="pm-item-note">The simulator adds its counts by itself. They do not measure a real robot.</p>}
       {chips.length === 0 ? (
         <p className="pm-item-note">The robot&rsquo;s game counts show here during a match, for you to confirm.</p>
       ) : (

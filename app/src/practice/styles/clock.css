@@ -89,6 +89,23 @@
   background: var(--bg-2);
   overflow: hidden;
 }
+/* The words under the bar's marks: a period at its start, the time left centered at its cue. */
+.pm-bar-labels {
+  position: relative;
+  height: 16px;
+  margin-top: calc(4px - var(--space-3));
+  color: var(--text-2);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.pm-bar-labels > span {
+  position: absolute;
+}
+.pm-bar-labels > .cue {
+  transform: translateX(-50%);
+  font-variant-numeric: tabular-nums;
+}
 .pm-bar-fill {
   position: absolute;
   inset: 0 auto 0 0;

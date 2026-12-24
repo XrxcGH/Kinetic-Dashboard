@@ -47,14 +47,14 @@ test('within the limits: counts only, not over', () => {
   assert.equal(h.over, false);
 });
 
-test('never says "legal", and the note says unconfigured hardware is not seen', () => {
+test('never says "legal", and the note says only configured devices are counted', () => {
   const lines = [
     actuatorHeadsUp(biobuzz, [CONTROL_HUB, motor('m')]).text,
     actuatorHeadsUp(biobuzz, [CONTROL_HUB, EXPANSION_HUB(2), EXPANSION_HUB(3), ...many(9, (n) => motor(`m${n}`))]).text,
     ACTUATOR_NOTE,
   ];
   for (const line of lines) assert.doesNotMatch(line, /legal/i, line);
-  assert.match(ACTUATOR_NOTE, /unconfigured hardware is not seen/);
+  assert.match(ACTUATOR_NOTE, /Only devices in the robot configuration are counted/);
   const src = readFileSync(new URL('../../src/pages/hardware/ActuatorHeadsUp.tsx', import.meta.url), 'utf8');
   assert.doesNotMatch(src.replace(/^\/\/.*$/gm, ''), /legal/i, 'the component adds no "legal" wording');
 });

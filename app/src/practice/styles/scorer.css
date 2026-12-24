@@ -37,8 +37,8 @@
 }
 .pm-items {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  align-items: start;
+  /* one or two columns, never three */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(260px, 50% - var(--space-3) / 2)), 1fr));
   gap: var(--space-3);
   min-width: 0;
 }
@@ -52,8 +52,15 @@
   border-radius: var(--radius-md);
   background: var(--panel-2);
 }
-.pm-stack-item {
+/* The stacks, a line of text, and a card that would stand alone in its row take the whole row. */
+.pm-stack-item,
+.pm-items > p,
+.pm-item:nth-child(odd of .pm-item):nth-last-child(1 of .pm-item),
+.pm-item:nth-child(odd of .pm-item):has(+ .pm-stack-item) {
   grid-column: 1 / -1;
+}
+.pm-stack-item {
+  container-type: inline-size;
 }
 .pm-item-head {
   display: flex;
@@ -177,9 +184,19 @@
 /* ------------------------------------------------------------------------------------------------ stacks */
 .pm-stacks {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
   min-width: 0;
+}
+@container (max-width: 359px) {
+  .pm-stacks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (min-width: 720px) {
+  .pm-stacks {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  }
 }
 .pm-stack {
   display: flex;
