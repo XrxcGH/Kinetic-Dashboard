@@ -1,6 +1,6 @@
 # Changelog
 
-What changed in each version of Kinetic: the desktop app and the robot library share one version number. Installed apps show these notes when they update (the notes of the GitHub release, which start from the section here). `npm run version:set` renames the **Unreleased** section to the new version, or adds a section for it when there is none.
+What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
 ## Unreleased
 
