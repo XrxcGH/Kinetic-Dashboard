@@ -5,6 +5,11 @@ What changed in each version of Kinetic: the desktop app and the robot library s
 ## Unreleased
 
 - **OpMode Control** is the new name of the **Drive Station** page. The old name was one letter away from the FTC Driver Station, which is the emergency stop. Nothing else changes: your settings, layouts, and shortcuts stay as they are.
+- **STOP in dialogs and menus**: while an OpMode may be running, every dialog has a red **STOP** button beside its close button. A click where the top bar's **STOP** shows behind the dialog also stops the robot; before, it only closed the dialog. Neither closes the dialog or loses what you typed. A menu that covers **STOP** has its own at the bottom, and **STOP** stays above the open side menu of a small window.
+- **Robot Web Apps**: after a click on **STOP**, **Esc** still closes a page's message.
+- **Laptop gamepad**: turning it off by hand, or switching between gamepad 1 and 2, also centers the on-screen sticks and lets go of the buttons latched with **Shift**. Before, the robot drove at once when you turned it on again.
+- **3D Field**: the first **Save model** in a new project no longer asks to replace another robot model. It still asks when a model, or points of your own, would be replaced.
+- **Dashboard**: in a small window, **Match time** stays in view after you move **Battery**.
 
 ## 1.9.25
 
