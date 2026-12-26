@@ -368,3 +368,91 @@ test('a rename that a program with the file open stops says so, and nothing abou
   }
   assert.equal(k.M.renameFailedText('Pit', new Error('Layout "Pit" could not be read.')), 'Layout "Pit" could not be read.');
 });
+
+/** Two windows of one browser on the same stored layout; a write in one tells the other, as a browser does. */
+async function twoWindows(t, run) {
+  const bridge = globalThis.kineticNative;
+  const req = createRequire(import.meta.url);
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const ls = new Map([['kinetic.layoutName', 'Pit'], ['kinetic.layout.Pit', JSON.stringify(layout('Old'))]]);
+  const heard = [];
+  let told = true;
+  delete globalThis.kineticNative;
+  const open = async () => {
+    const mine = [];
+    heard.push(mine);
+    const write = (key, newValue) => {
+      if (newValue == null) ls.delete(key);
+      else ls.set(key, newValue);
+      if (told) for (const other of heard) if (other !== mine) for (const fn of other) fn({ key, newValue });
+    };
+    globalThis.addEventListener = (type, fn) => type === 'storage' && mine.push(fn);
+    globalThis.localStorage = { getItem: (k) => ls.get(k) ?? null, setItem: (k, v) => write(k, String(v)), removeItem: (k) => write(k, null) };
+    const storage = globalThis.localStorage;
+    delete req.cache[out];
+    const M = req(out);
+    await M.ensureLayoutLoaded(() => layout('Generated'));
+    const st = () => M.useLayout.getState();
+    const here = () => { globalThis.localStorage = storage; };
+    return {
+      M,
+      st,
+      here,
+      tabs: () => st().layout.tabs.map((x) => x.name),
+      add: (name) => { here(); M.commit((l) => ({ ...l, tabs: [...l.tabs, { id: name, name, widgets: [] }] })); },
+      save: async () => { here(); const ok = await M.saveNow(true); await settle(); return ok; },
+    };
+  };
+  try {
+    await run(await open(), await open(), { stored: (n = 'Pit') => JSON.parse(ls.get(`kinetic.layout.${n}`)).tabs.map((x) => x.name), tell: (on) => { told = on; } });
+  } finally {
+    globalThis.kineticNative = bridge;
+  }
+}
+
+test('two browser windows: a window without changes of its own follows the other one', async (t) => {
+  await twoWindows(t, async (a, b, disk) => {
+    a.add('FROM A');
+    await a.save();
+    assert.deepEqual(b.tabs(), ['Old', 'FROM A']);
+    assert.deepEqual([b.st().dirty, b.st().undoStack.length], [false, 0]);
+    b.add('FROM B');
+    await b.save();
+    assert.deepEqual(disk.stored(), ['Old', 'FROM A', 'FROM B']);
+    assert.deepEqual(a.tabs(), ['Old', 'FROM A', 'FROM B']);
+  });
+});
+
+test('two browser windows: changes in both are never written over each other, and the later one says Not saved', async (t) => {
+  await twoWindows(t, async (a, b, disk) => {
+    a.add('FROM A');
+    b.add('FROM B');
+    assert.equal(await a.save(), true);
+    assert.deepEqual(b.tabs(), ['Old', 'FROM B'], 'its own changes stay on screen');
+    assert.equal(await b.save(), false);
+    assert.deepEqual(disk.stored(), ['Old', 'FROM A']);
+    assert.deepEqual([b.st().dirty, b.st().saveFailed, b.st().notKept, b.st().changedElsewhere], [true, true, true, true]);
+    // Another name keeps both.
+    b.here();
+    await b.M.saveLayoutAs('Pit 2');
+    assert.deepEqual([disk.stored(), disk.stored('Pit 2'), b.st().dirty], [['Old', 'FROM A'], ['Old', 'FROM B'], false]);
+  });
+});
+
+test('two browser windows: loading the other version ends the conflict, and Undo has the own one', async (t) => {
+  await twoWindows(t, async (a, b, disk) => {
+    disk.tell(false); // the news can come late
+    a.add('FROM A');
+    b.add('FROM B');
+    await a.save();
+    assert.equal(await b.save(), false);
+    b.here();
+    b.M.loadOtherVersion();
+    assert.deepEqual([b.tabs(), b.st().dirty, b.st().saveFailed], [['Old', 'FROM A'], false, false]);
+    b.M.undo();
+    assert.deepEqual(b.tabs(), ['Old', 'FROM B']);
+    assert.equal(await b.save(), true, 'a choice of the person, so it is saved');
+    assert.deepEqual(disk.stored(), ['Old', 'FROM B']);
+  });
+});

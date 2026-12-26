@@ -110,6 +110,8 @@ export interface TunerConfig {
   /** Band around the setpoint (fraction) for "at speed" / settled, plus an absolute floor. */
   bandFrac: number;
   bandFloor: number;
+  /** Flywheel: a person typed the floor.  Without it, 25 (the default) means automatic (tuning/speedUnits.ts bandFloorFor). */
+  bandFloorTyped?: boolean;
   /** null or [] = automatic (the mechanism's gains; for a flywheel, else its PIDF tunables).  "topic:<name>" = a gain topic. */
   gainIds: string[] | null;
   history: GainSet[];
@@ -318,7 +320,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
   const topicMap = useRobot((s) => s.topics);
   config.units = tunerUnits(topicMap, topics, merged.units, (mode === 'flywheel' ? FLYWHEEL_DEFAULTS : PID_DEFAULTS).units);
   // The built-in floor and the smallest step are in ticks/s: a flywheel in other units gets the ones that fit them.
-  if (mode === 'flywheel') config.bandFloor = bandFloorFor(merged.bandFloor, config.units);
+  if (mode === 'flywheel') config.bandFloor = bandFloorFor(merged.bandFloor, config.units, merged.bandFloorTyped);
   const autoIds = useMemo(
     () => (mode === 'flywheel' || topics.gainGroup ? findGains(byId, topicMap, topics.gainGroup, { flywheel: mode === 'flywheel' }) : []),
     [mode, byId, topicMap, topics.gainGroup],
@@ -767,7 +769,8 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
   const units = useRobot((s) => tunerUnits(s.topics, found, config.units, builtInUnits));
   const ids = config.gainIds ?? [];
   const fly = mode === 'flywheel';
-  const floor = fly ? bandFloorFor(config.bandFloor, units) : config.bandFloor;
+  const autoFloor = bandFloorFor(FLYWHEEL_DEFAULTS.bandFloor, units);
+  const floorIsAuto = fly && !config.bandFloorTyped && config.bandFloor === FLYWHEEL_DEFAULTS.bandFloor;
   const only = useRobot((s) => (fly ? '' : pidAutoGroup(s.topics, config)));
   const group = (config.group ?? '').trim() || only;
   // flywheel: empty or the built-in name is found by role; PID: empty is found by role once a mechanism is chosen
@@ -793,10 +796,18 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
       <Row label="Window (s)">
         <NumberInput value={config.windowSec} onChange={(v) => setConfig({ windowSec: v })} min={1} max={120} ariaLabel="Window (s)" />
       </Row>
-      <Row label="Band" hint={fly ? `At-speed window: fraction of the target plus an absolute floor.${floor !== config.bandFloor ? ` The card uses a floor of ${floor} ${units}. To use another one, type it here.` : ''}` : 'Settled when within this fraction (plus floor) of the setpoint.'}>
+      <Row label="Band" hint={fly ? `At-speed window: fraction of the target plus an absolute floor. Leave the floor empty for the one that fits the unit, ${autoFloor} ${units}.` : 'Settled when within this fraction (plus floor) of the setpoint.'}>
         <div className="row">
           ±<NumberInput value={config.bandFrac} onChange={(v) => setConfig({ bandFrac: v })} min={0} step={0.01} width={80} ariaLabel="Band (fraction of the target)" /> of target, at least
-          <NumberInput value={config.bandFloor} onChange={(v) => setConfig({ bandFloor: v })} min={0} width={80} ariaLabel="Band floor" />
+          <NumberInput
+            value={floorIsAuto ? NaN : config.bandFloor}
+            placeholder={fly ? String(autoFloor) : undefined}
+            onChange={(v) => setConfig(fly ? { bandFloor: v, bandFloorTyped: true } : { bandFloor: v })}
+            onEmpty={fly ? () => setConfig({ bandFloor: FLYWHEEL_DEFAULTS.bandFloor, bandFloorTyped: false }) : undefined}
+            min={0}
+            width={80}
+            ariaLabel="Band floor"
+          />
         </div>
       </Row>
       <Row label="Units" hint={units !== config.units ? `The card shows the unit your robot sends, ${units}. To show another one, type it here.` : undefined}>

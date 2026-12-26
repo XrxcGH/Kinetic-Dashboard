@@ -138,7 +138,7 @@ if ($simProfile -eq 'template') {
     $constants = Join-Path (Split-Path -Parent $robot) 'app\tests\fixtures\template\RobotConstants.java'
     if (Test-Path $constants) {
         $sources += Get-Item $constants
-        $stubArgs = @('-sourcepath', (Join-Path $robot 'sdkstubs'))
+        $stubArgs = @('-sourcepath', 'robot\sdkstubs')
     } else {
         Write-Host "No $constants here: the template profile runs without the template's tunables."
     }
@@ -146,10 +146,17 @@ if ($simProfile -eq 'template') {
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
 $argFile = Join-Path $out 'sources.txt'
-$sources | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
-
-& $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options @stubArgs -d $out "@$argFile"
-if ($LASTEXITCODE -ne 0) { throw "javac failed" }
+# Java on Windows reads its command line and an argument file in the laptop's code page, which cannot hold every folder
+# name (for example a Chinese one, or an umlaut).  So javac and java run in Kinetic's own folder and get every path in it
+# relative to that; a path you typed that is outside it goes on as a full path.
+$top = Split-Path -Parent $robot
+$from = (Get-Location -PSProvider FileSystem).ProviderPath
+function Get-JavaPath([string]$path) {
+    $full = [IO.Path]::GetFullPath([IO.Path]::Combine($from, $path))
+    if ($full.StartsWith($top.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $full.Substring($top.TrimEnd('\').Length + 1) }
+    return $full
+}
+$sources | ForEach-Object { '"' + ((Get-JavaPath $_.FullName) -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
 
 $simArgs = @($args)
 # the season pack (one file, read in place) and the demo model's made-up tip counts, unless --season is given; they go
@@ -165,4 +172,15 @@ if (-not ($simArgs -contains '--storage')) {
 }
 $catalog = Join-Path (Split-Path -Parent $robot) 'app\shared\motorCatalog.json'
 if ((-not ($simArgs -contains '--motor-catalog')) -and (Test-Path $catalog)) { $simArgs += @('--motor-catalog', $catalog) }
-& $java -cp $out com.kinetic.sim.KineticSim @simArgs
+for ($i = 0; $i -lt $simArgs.Count - 1; $i++) {
+    $isPath = @('--source', '--storage', '--examples', '--motor-catalog', '--tag-layout', '--season') -contains $simArgs[$i]
+    if ($isPath -and $simArgs[$i + 1] -ne 'none') { $simArgs[$i + 1] = Get-JavaPath $simArgs[$i + 1] }
+}
+Push-Location -LiteralPath $top
+try {
+    & $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options @stubArgs -d (Get-JavaPath $out) "@$(Get-JavaPath $argFile)"
+    if ($LASTEXITCODE -ne 0) { throw "javac failed" }
+    & $java -cp (Get-JavaPath $out) com.kinetic.sim.KineticSim @simArgs
+} finally {
+    Pop-Location
+}

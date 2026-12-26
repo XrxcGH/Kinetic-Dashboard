@@ -35,6 +35,21 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Tunables**: live gains with a step have minus and plus buttons, and a value you cannot change says why in plain words.
 - **Test Day** starts with plain steps.
 
+## 1.9.26
+
+- **Library updates**: Kinetic checks that it can write every library file before it changes the first one, and puts everything back if a file still cannot be written. A project whose files do not match its version now says **Files differ** and offers the update again. Before, a half-written library was called up to date.
+- **Number boxes** for whole-number values refuse a number such as 1.150 and say why. Before, it was rounded to 1 and sent to the robot.
+- **Dashboard in two browser windows**: a window no longer writes over the layout that the other window saved. It says that the layout changed, and lets you load the other version. Before, the last window to save won, and both said Saved.
+- **Unsaved code** survives a Windows sign-out or shutdown, a crash, or an empty battery: Kinetic keeps a copy while you type, and offers it at the next start.
+- **Recordings**: when the recordings folder cannot be used, or the file fails partway, the recording goes on in a file in another folder. Before, it was only in memory, and a Windows shutdown lost it.
+- **Robot Web Apps**: a page that follows a dark Windows theme has a dark background again, so its white text shows. A page opens a tab in your web browser only after you click in it. When Kinetic does not open a new window, it says so and offers a button.
+- **Flywheel tuner**: a typed band floor of 25 stays. Leave the box empty for the floor that fits the unit.
+- **Shot session**: each shot keeps the speed unit it was recorded in. The CSV has a new last column, `speed_unit`, and the other columns keep their names. The Markdown table no longer labels older shots with a newer unit.
+- **Tunables**: a switch, a text, and a list show **No value** when the robot has none. Before, a switch showed false.
+- **Address box**: after **Enter**, a click selects the whole address, also in the desktop app.
+- **Keyboard**: the focus stays in place after **Connect to the simulator** and after you rename a layout.
+- **Simulator from the source code**: `run-sim.ps1` starts from a folder with letters such as ü or 李 in its path.
+
 ## 1.9.25
 
 - **Limelight** and **Camera** cards: with no target they show dashes and no marker. Before, they showed +0.0° in the green zone, which looks perfectly aimed. The **Shot table** no longer shows or records a goal distance of 0.

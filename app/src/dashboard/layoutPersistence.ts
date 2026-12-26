@@ -106,13 +106,43 @@ const LS_AUTO = 'kinetic.layoutAuto.';
 
 const STORAGE_FULL = "this browser's storage is full or blocked";
 
-export async function writeLayout(name: string, layout: DashboardLayout): Promise<void> {
+/** In a browser: per layout name, the stored text this window read or wrote last ('' when there was none). */
+const seenText = new Map<string, string>();
+
+/** The stored text of `name` when another browser window wrote it after this window read or wrote it last, else null. */
+function otherText(name: string): string | null {
+  if (isElectron) return null; // one window only
+  const now = readLS(LS_PREFIX + name);
+  return now && seenText.has(name) && seenText.get(name) !== now ? now : null;
+}
+
+/** Another browser window changed this layout since this window read or wrote it. */
+export function changedInOtherWindow(name: string): boolean {
+  return otherText(name) != null;
+}
+
+/** Calls `fn` with the name of each layout that another browser window writes. */
+export function onOtherWindowSave(fn: (name: string) => void) {
+  if (isElectron) return;
+  window.addEventListener('storage', (e) => {
+    if (e.key?.startsWith(LS_PREFIX) && e.newValue) fn(e.key.slice(LS_PREFIX.length));
+  });
+}
+
+/** Another window changed the layout, so it was not written. */
+export class LayoutChangedError extends Error {}
+
+/** Stores a layout.  `keepOther`: throws LayoutChangedError instead of replacing what another browser window wrote. */
+export async function writeLayout(name: string, layout: DashboardLayout, keepOther = false): Promise<void> {
   if (isElectron) {
     await native.layouts.save(name, layout);
     clearPending(name);
     return;
   }
-  if (!writeLS(LS_PREFIX + name, JSON.stringify(layout))) throw new Error(STORAGE_FULL);
+  if (keepOther && changedInOtherWindow(name)) throw new LayoutChangedError(`The layout "${name}" was changed in another window`);
+  const text = JSON.stringify(layout);
+  if (!writeLS(LS_PREFIX + name, text)) throw new Error(STORAGE_FULL);
+  seenText.set(name, text);
   const index = readIndex().filter((e) => e.name !== name);
   index.push({ name, modified: Date.now() });
   if (!writeLS(LS_INDEX, JSON.stringify(index))) throw new Error(STORAGE_FULL);
@@ -120,7 +150,9 @@ export async function writeLayout(name: string, layout: DashboardLayout): Promis
 
 /** The browser copy of a layout (also kept in the desktop app, as a fallback when the native save fails). */
 export function writeBrowserCopy(name: string, layout: DashboardLayout) {
-  writeLS(LS_PREFIX + name, JSON.stringify(layout));
+  if (changedInOtherWindow(name)) return;
+  const text = JSON.stringify(layout);
+  if (writeLS(LS_PREFIX + name, text)) seenText.set(name, text);
 }
 
 function readIndex(): { name: string; modified: number }[] {
@@ -223,6 +255,7 @@ export async function readLayout(name: string): Promise<DashboardLayout | null> 
 /** The browser copy of a layout (writeBrowserCopy), or null. */
 export function readBrowserCopy(name: string): DashboardLayout | null {
   const raw = readLS(LS_PREFIX + name);
+  seenText.set(name, raw ?? '');
   if (!raw) return null;
   try {
     return validateLayout(JSON.parse(raw));
@@ -251,6 +284,7 @@ export async function listLayouts(): Promise<{ name: string; modified: number }[
 export async function deleteLayout(name: string): Promise<void> {
   if (isElectron) await native.layouts.remove(name);
   removeLS(LS_PREFIX + name);
+  seenText.delete(name);
   clearPending(name);
   removeLS(LS_AUTO + name);
   writeLS(LS_INDEX, JSON.stringify(readIndex().filter((e) => e.name !== name)));

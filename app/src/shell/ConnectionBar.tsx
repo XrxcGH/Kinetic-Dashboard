@@ -327,7 +327,9 @@ export function ConnectionBar() {
               setDraft(e.target.value);
             }}
             onClick={(e) => {
-              if (entered.current) e.currentTarget.select();
+              // Once the click is over: Chromium drops the selection of a selected text after the click event.
+              const el = e.currentTarget;
+              if (entered.current) setTimeout(() => el.select());
               entered.current = false;
             }}
             onFocus={(e) => e.currentTarget.select()}

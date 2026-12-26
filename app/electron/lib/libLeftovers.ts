@@ -8,7 +8,8 @@ import { plural } from '../../shared/plural.ts';
 /** Named one by one; the message stays open until it is closed, so it has room for more than a glance. */
 const SHOWN = 10;
 
-async function codeFiles(root: string, sub = ''): Promise<string[]> {
+/** The .java and .kt files below `root`, as paths with forward slashes. */
+export async function codeFiles(root: string, sub = ''): Promise<string[]> {
   const out: string[] = [];
   for (const e of await fsp.readdir(path.join(root, sub), { withFileTypes: true }).catch(() => [])) {
     const rel = sub ? `${sub}/${e.name}` : e.name;

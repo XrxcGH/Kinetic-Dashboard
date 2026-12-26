@@ -8,10 +8,10 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { useRobot } from '../../robot/store';
 import { useOpenSettings, useTextSendButton, useThrottledTopic } from '../../dashboard/widgetEnv';
 import { formatNumber, formatValue } from '../../lib/format';
-import { parseDecimal } from '../../lib/num';
 import { Switch } from '../../components/Switch';
 import { TunableEditor } from '../../components/tunables/TunableEditor';
 import { declaredStep, tunableRange } from '../../components/tunables/tunableMeta';
+import { scalarParser } from '../../components/tunables/values';
 import { notify, notifyError } from '../../components/toast';
 import {
   BindingPicker,
@@ -306,14 +306,16 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
   if (!b.connected || !b.exists) return <Missing binding={config.binding} />;
   const step = config.step ?? 1;
   const commit = async (v: number) => {
-    if (!Number.isFinite(v)) {
-      notify('Type a number', 'warn');
-      return;
-    }
     setBusy(true);
     await b.set(v);
     setBusy(false);
     setEditing(false);
+  };
+  /** Sends what is typed, or says why it cannot be sent (a whole-number tunable takes no 1.5). */
+  const enter = () => {
+    const p = scalarParser(b.tunable?.type ?? 'double')(text);
+    if (p.ok) void commit(p.value as number);
+    else notify(p.error || 'Type a number', 'warn');
   };
   // Clean float noise from repeated stepping (0.1 + 0.2).
   const stepped = (dir: 1 | -1) => parseFloat((value + dir * step).toPrecision(12));
@@ -346,7 +348,7 @@ function NumberInputWidget({ config, width, height }: WidgetProps<NumInCfg>) {
             setText(e.target.value);
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') void commit(parseDecimal(text));
+            if (e.key === 'Enter') enter();
             if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
             if (e.key === 'ArrowUp' && Number.isFinite(value)) {
               e.preventDefault();

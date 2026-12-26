@@ -205,6 +205,27 @@ for (const name of Object.keys(CONFIG)) test(`${name}: 2,5 reaches the robot as 
   await ui.unmount();
 });
 
+test('Number input on a whole-number tunable: 1.150 is refused with the reason, and nothing is sent', async () => {
+  const field = { id: 'Shooter.speed', name: 'speed', type: 'int', value: 1200, defaultValue: 1200 };
+  const ui = await D.mount([
+    M.createElement(M.ToastHost, { key: 't' }),
+    M.createElement(card('Number input').component, { key: 'w', config: { binding: { kind: 'tunable', id: field.id } }, setConfig() {}, width: 300, height: 160, editing: false, id: 'w' }),
+  ]);
+  let sock;
+  await M.act(async () => { sock = D.connect(); sock.deliver({ t: 'tunables', groups: [{ name: 'Shooter', fields: [field] }] }); await wait(40); });
+  const el = ui.host.querySelector('input');
+  assert.ok(el, ui.host.textContent);
+  await type(el, '1.150');
+  await key(el, 'Enter');
+  const sent = () => sock.sent.filter((m) => /1\.15|1150/.test(JSON.stringify(m)));
+  assert.deepEqual(sent(), []);
+  assert.match(ui.host.textContent, /"1\.150" is not a whole number\. This value takes whole numbers only\./);
+  await type(el, '1150');
+  await key(el, 'Enter');
+  assert.equal(sent().length, 1);
+  await ui.unmount();
+});
+
 test('Readouts settings: Decimals takes 0 to 6, or empty for automatic', async () => {
   const items = [{ label: 'Speed', topic: 'Drive/Speed', format: 'number', precision: 1 }];
   const got = [];

@@ -181,6 +181,7 @@ function DashTools(p: {
   dirty: boolean;
   saveFailed: boolean;
   notKept: boolean;
+  changedElsewhere: boolean;
   autoSwitch: boolean;
   autoPaused: boolean;
   autoTitle: string;
@@ -251,7 +252,7 @@ function DashTools(p: {
       <span
         className={`dash-save${notSaved ? ' failed' : ''}`}
         aria-hidden
-        title={notSaved ? `Kinetic could not save your changes. ${p.notKept ? 'It tries again, but closing it before that works loses them.' : 'It keeps them on this laptop and tries again.'}` : p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
+        title={notSaved && p.changedElsewhere ? 'Another window changed this layout, so your changes here are not saved. Reload the page to get that version, or save yours under another name in Settings > Layouts.' : notSaved ? `Kinetic could not save your changes. ${p.notKept ? 'It tries again, but closing it before that works loses them.' : 'It keeps them on this laptop and tries again.'}` : p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
       >
         {notSaved ? <DashIcon name="warning" size={13} /> : p.dirty ? <span className="spinner" /> : <DashIcon name="check" size={13} />}
         {!saveIconOnly && <span className="dash-save-text">{saveText}</span>}
@@ -281,6 +282,7 @@ export default function DashboardPage() {
   const dirty = useLayout((s) => s.dirty);
   const saveFailed = useLayout((s) => s.saveFailed);
   const notKept = useLayout((s) => s.notKept);
+  const changedElsewhere = useLayout((s) => s.changedElsewhere);
   const canUndo = useLayout((s) => s.undoStack.length > 0);
   const canRedo = useLayout((s) => s.redoStack.length > 0);
   const hasClipboard = useLayout((s) => !!s.clipboard?.length);
@@ -637,6 +639,7 @@ export default function DashboardPage() {
                 dirty={dirty}
                 saveFailed={saveFailed}
                 notKept={notKept}
+                changedElsewhere={changedElsewhere}
                 autoSwitch={autoSwitch}
                 autoPaused={autoPaused}
                 autoTitle={autoTitle}

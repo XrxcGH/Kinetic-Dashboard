@@ -56,9 +56,12 @@ export function speedScale(units: string): SpeedScale {
   return SCALES.find(([re]) => re.test(u))?.[1] ?? OTHER;
 }
 
-/** The at-speed band's floor: the setting, or the one that fits the units while the setting is the built-in 25 ticks/s. */
-export function bandFloorFor(configured: number, units: string): number {
-  return configured === TICKS.bandFloor ? speedScale(units).bandFloor : configured;
+/**
+ * The at-speed band's floor: the setting, or the one that fits the units while the setting is automatic.  Automatic is
+ * stored as the built-in 25 ticks/s; `typed` tells it from a 25 that a person typed.
+ */
+export function bandFloorFor(configured: number, units: string, typed = false): number {
+  return configured === TICKS.bandFloor && !typed ? speedScale(units).bandFloor : configured;
 }
 
 export function roundSpeed(v: number, digits: number): number {

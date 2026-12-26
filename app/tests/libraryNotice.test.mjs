@@ -37,7 +37,7 @@ before(async () => {
     "export { useUpdate } from './src/shell/update/updateStore.ts';",
     "export { ToastHost } from './src/components/toast.tsx';",
     "export { DialogHost } from './src/components/Modal.tsx';",
-    "export { updateLibraryInProject } from './src/shell/update/libraryCheck.ts';",
+    "export { compareLibrary, updateLibraryInProject } from './src/shell/update/libraryCheck.ts';",
     "export { leftoversText } from './electron/lib/libLeftovers.ts';",
     "export { GamepadPanel } from './src/pages/driver/gamepad/GamepadPanel.tsx';",
     "export { useRobot } from './src/robot/store.ts';",
@@ -177,4 +177,14 @@ test('after a library update, a message that names files stays until it is close
     await wait();
     assert.equal(gone.length, timers, text);
   }
+});
+
+test('a project with the new version but some old files is offered the update again', () => {
+  const whole = M.compareLibrary('1.9.17', '1.9.17', null, []);
+  assert.deepEqual([whole.projectOutdated, whole.projectMixed, whole.message], [false, false, null]);
+  const half = M.compareLibrary('1.9.17', '1.9.17', null, ['ApiLog.java', 'Kinetic.java', 'ftc/A.java', 'ftc/B.java']);
+  assert.deepEqual([half.projectOutdated, half.projectMixed], [true, true]);
+  assert.match(half.message, /^4 files in the project's com\/kinetic are missing .*Kinetic 1\.9\.17: ApiLog\.java, Kinetic\.java, ftc\/A\.java, and 1 more\..*update again\.$/);
+  const robotToo = M.compareLibrary('1.9.17', '1.9.17', hello('1.9.13'), ['ApiLog.java']);
+  assert.match(robotToo.message, /^Your robot code has Kinetic 1\.9\.13; this app ships 1\.9\.17\. 1 file in/);
 });

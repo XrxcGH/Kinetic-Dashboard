@@ -15,7 +15,7 @@ import { acceptCompletion, autocompletion, closeBrackets, closeBracketsKeymap, c
 import { forceLinting, linter, lintGutter, lintKeymap, type Diagnostic } from '@codemirror/lint';
 import { kineticEditorTheme, kineticHighlight } from './cm/theme';
 import { langOf, languageExtension } from './cm/languages';
-import { docs, liveViews, normPath, patchFile, useEditor, type CompileDiag, type DocEntry } from './editorStore';
+import { docs, liveViews, normPath, patchFile, textOf, useEditor, type CompileDiag, type DocEntry } from './editorStore';
 import { lintJava } from './lang/javaLint';
 import { javaCompletionSource } from './lang/javaComplete';
 import type { ProjectIndex } from './lang/projectIndex';
@@ -244,7 +244,7 @@ export function CodeView(p: Props) {
     const v = view.current;
     const d = docs.get(normPath(p.path));
     if (!v || !d) return;
-    if (!d.state) d.state = EditorState.create({ doc: d.saved, extensions: [extensionsFor(d), wrapComp.of(p.wrap ? EditorView.lineWrapping : [])] });
+    if (!d.state) d.state = EditorState.create({ doc: textOf(d), extensions: [extensionsFor(d), wrapComp.of(p.wrap ? EditorView.lineWrapping : [])] });
     const swapped = v.state !== d.state;
     // The shown file reloaded from disk (its state replaced): it stays where the student is scrolled now, not where it
     // was when they last left the tab (d.scroll).  A pixel offset, since the old snapshot's positions may not exist in
