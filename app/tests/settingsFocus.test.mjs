@@ -7,6 +7,7 @@ let D;
 globalThis.devicePixelRatio = 1; // uPlot reads it at load
 const saved = new Map([['Default', 1], ['Third', 2]]);
 const layout = { version: 1, tabs: [{ id: 't1', name: 'Drive', widgets: [] }] };
+const invoked = [];
 const calls = {
   'layouts.list': () => [...saved].map(([name, modified]) => ({ name, modified })),
   'layouts.load': () => layout,
@@ -21,9 +22,11 @@ before(async () => {
       `export { NetworkTab } from './src/pages/settings/NetworkTab.tsx';`,
       `export { LayoutsTab } from './src/pages/settings/LayoutsTab.tsx';`,
       `export { useSimulator } from './src/robot/simulator.ts';`,
+      `export { FirstRunCard } from './src/dashboard/FirstRunCard.tsx';`,
+      `export { setFirstRun } from './src/lib/firstRun.ts';`,
       `export { DialogHost } from './src/components/Modal.tsx';`,
     ],
-    { beforeLoad: (win) => (win.kineticNative = { invoke: async (channel, ...args) => calls[channel]?.(...args) ?? null, on: () => () => {} }) },
+    { beforeLoad: (win) => (win.kineticNative = { invoke: async (channel, ...args) => (invoked.push(channel), calls[channel]?.(...args) ?? null), on: () => () => {} }) },
   );
   globalThis.MutationObserver = D.win.MutationObserver;
 });
@@ -33,22 +36,37 @@ const button = (re) => [...D.win.document.querySelectorAll('button')].find((b) =
 const focused = () => D.win.document.activeElement.getAttribute('aria-label') ?? D.win.document.activeElement.textContent.trim();
 const settle = () => D.M.act(async () => new Promise((r) => setTimeout(r, 60)));
 
-test('after Connect to the simulator the focus is on the button beside it', async () => {
-  const { M } = D;
-  const page = await D.mount(M.createElement(M.NetworkTab));
-  await M.act(async () => {
-    M.useRobot.setState({ competitionLocal: false, competitionRobot: false });
-    M.useSimulator.setState({ state: 'running', port: 5810, error: null });
-  });
-  await M.act(async () => {
-    button(/^Connect to the simulator$/).focus();
-    button(/^Connect to the simulator$/).click();
-  });
-  assert.equal(!button(/^Connect to the simulator$/), true, 'the button goes away');
-  assert.equal(focused(), 'Stop the simulator');
-  await M.act(async () => M.useRobot.getState().disconnect());
-  await page.unmount();
+/** Enter as a browser does it: a focused button is clicked, anything else is not. */
+const enter = () => D.M.act(async () => {
+  const el = D.win.document.activeElement;
+  if (el.tagName === 'BUTTON') el.click();
 });
+
+for (const [name, place] of [['Settings', 'Simulator'], ['the setup card', /^dash-setup-title$/]]) {
+  test(`${name}: Enter twice on Connect to the simulator leaves the simulator running`, async () => {
+    const { M } = D;
+    invoked.length = 0;
+    await M.act(async () => {
+      M.setFirstRun('simulator');
+      M.useRobot.setState({ competitionLocal: false, competitionRobot: false });
+      M.useSimulator.setState({ state: 'running', port: 5810, error: null });
+    });
+    const page = await D.mount(M.createElement(name === 'Settings' ? M.NetworkTab : M.FirstRunCard));
+    button(/^Connect to the simulator$/).focus();
+    await enter();
+    assert.equal(!button(/^Connect to the simulator$/), true, 'the button goes away');
+    await enter();
+    assert.equal(invoked.includes('simulator.stop'), false, 'nothing is stopped');
+    assert.equal(M.useSimulator.getState().state, 'running');
+    const el = D.win.document.activeElement;
+    assert.equal(el.getAttribute('tabindex'), '-1');
+    const label = el.getAttribute('aria-labelledby');
+    if (typeof place === 'string') assert.equal(D.win.document.getElementById(label)?.textContent, place);
+    else assert.match(label, place);
+    await M.act(async () => M.useRobot.getState().disconnect());
+    await page.unmount();
+  });
+}
 
 test('after a rename the focus is on Rename of the renamed layout', async () => {
   const { M, win } = D;

@@ -6,7 +6,8 @@ import { renameRetrying } from '../lib/atomicWrite';
 import { projectPathForZipEntry, robotCodeFolderName } from '../lib/robotCode';
 import { readZip, safeEntryPath, type ZipEntry } from '../lib/zip';
 import { isFtcProject } from './project';
-import { absPath, errText, exists, PRODUCT, str } from './util';
+import { LIB_BACKUP_DIR } from '../../shared/names';
+import { absPath, errText, exists, PRODUCT, str, uniqueDir } from './util';
 
 function base(hostArg: unknown, portArg: unknown): string {
   const host = str(hostArg, 'host').trim();
@@ -75,10 +76,6 @@ async function fetchBuild(b: string): Promise<BuildInfo | null> {
   }
 }
 
-function uniqueDir(dir: string): string {
-  if (!exists(dir)) return dir;
-  for (let i = 2; ; i++) if (!exists(`${dir}-${i}`)) return `${dir}-${i}`;
-}
 
 /** Reads the snapshot (all of it, so a damaged one is found before anything is written). */
 function snapshotFiles(buf: Buffer): { rel: string; data: Buffer }[] {
@@ -138,7 +135,7 @@ async function fetchSource(
   return { dir, build };
 }
 
-const SKELETON_SKIP = new Set(['.git', '.gradle', '.idea', 'build', 'node_modules', '.kotlin']);
+const SKELETON_SKIP = new Set(['.git', '.gradle', '.idea', 'build', 'node_modules', '.kotlin', LIB_BACKUP_DIR]);
 
 /** Copies a project's skeleton (everything except VCS/IDE/build folders and TeamCode/src/main) without overwriting. */
 async function copySkeleton(from: string, to: string, rel = ''): Promise<void> {

@@ -252,6 +252,8 @@ function ConnectionCard() {
       <div className="settings-rows">
         <Row
           label="Simulator"
+          labelId="set-simulator"
+          group
           hint={
             simApart
               ? 'The simulator is running, but Kinetic is not connected to it.'

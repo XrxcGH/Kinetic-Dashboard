@@ -130,10 +130,18 @@ export async function allFiles(root: string, sub = ''): Promise<string[]> {
   return out;
 }
 
+/** A file's text without its kind of line ends; null when it cannot be read. */
+const plainText = (file: string) => fsp.readFile(file, 'latin1').then((t) => t.replace(/\r\n/g, '\n'), () => null);
+
 /** The library's code files that the project's copy does not have or has with other text (line ends do not count). */
 export async function libDifferences(libDir: string, projectLibDir: string): Promise<string[]> {
-  const text = (root: string, f: string) => fsp.readFile(path.join(root, f), 'latin1').then((t) => t.replace(/\r\n/g, '\n'), () => null);
   const out: string[] = [];
-  for (const f of await codeFiles(libDir)) if ((await text(libDir, f)) !== (await text(projectLibDir, f))) out.push(f);
+  for (const f of await codeFiles(libDir)) if ((await plainText(path.join(libDir, f))) !== (await plainText(path.join(projectLibDir, f)))) out.push(f);
   return out.sort();
+}
+
+/** True when `file` exists and `from` has other text (line ends do not count). */
+export async function replacesText(from: string, file: string): Promise<boolean> {
+  const old = await plainText(file);
+  return old !== null && old !== (await plainText(from));
 }

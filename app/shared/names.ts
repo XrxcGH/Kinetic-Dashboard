@@ -8,6 +8,8 @@ export const TEAMCODE_JAVA_PATH = 'TeamCode/src/main/java';
 export const TEAMCODE_KOTLIN_PATH = 'TeamCode/src/main/kotlin';
 export const LIB_JAVA_PATH = `${TEAMCODE_JAVA_PATH}/com/${LIB}`;
 export const LIB_GRADLE = `${LIB}.gradle`;
+/** Folder in the project folder that keeps the files a library update replaced. */
+export const LIB_BACKUP_DIR = `${LIB}-backup`;
 export const DEFAULT_TASK = ':TeamCode:assembleDebug';
 /** The debug APK inside an FTC project ('/'-separated; split it for an OS path). */
 export const APK_REL = 'TeamCode/build/outputs/apk/debug/TeamCode-debug.apk';

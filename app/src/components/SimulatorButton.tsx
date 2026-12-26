@@ -11,9 +11,9 @@ export function SimulatorConnect({ className = '' }: { className?: string }) {
       type="button"
       className={`btn ${className}`}
       onClick={(e) => {
-        // This button goes away, so the focus moves to the simulator button beside it instead of getting lost.
-        const next = e.currentTarget.nextElementSibling;
-        if (next instanceof HTMLElement) next.focus();
+        // This button goes away, so the focus moves to the row, card, or page around it: a second Enter there does
+        // nothing.  On the button beside it, it would stop the simulator.
+        e.currentTarget.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
         connectToSimulator();
       }}
       title="The simulator is running, but Kinetic is not connected to it"

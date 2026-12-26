@@ -28,9 +28,9 @@ export function Card({ id, title, sub, icon, wide, children }: { id: string; tit
 }
 
 /** One setting: label and helper text on the left, the control on the right (stacked when narrow or `stack`). */
-export function Row({ label, hint, htmlFor, labelId, stack, children }: { label: ReactNode; hint?: ReactNode; htmlFor?: string; labelId?: string; stack?: boolean; children: ReactNode }) {
+export function Row({ label, hint, htmlFor, labelId, stack, group, children }: { label: ReactNode; hint?: ReactNode; htmlFor?: string; labelId?: string; stack?: boolean; /** The row can take the focus when a button in it goes away; needs `labelId`, its name. */ group?: boolean; children: ReactNode }) {
   return (
-    <div className={`settings-row ${stack ? 'stack' : ''}`}>
+    <div className={`settings-row ${stack ? 'stack' : ''}`} {...(group ? { role: 'group', 'aria-labelledby': labelId, tabIndex: -1 } : {})}>
       <div className="settings-row-text">
         {htmlFor ? (
           <label className="settings-row-label" htmlFor={htmlFor} id={labelId}>

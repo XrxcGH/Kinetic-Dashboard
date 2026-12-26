@@ -240,3 +240,9 @@ export function launchDetached(cmd: string, args: string[], cwd?: string): Promi
 export function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
+
+/** `dir`, or the first of dir-2, dir-3, and so on that does not exist yet. */
+export function uniqueDir(dir: string): string {
+  if (!exists(dir)) return dir;
+  for (let i = 2; ; i++) if (!exists(`${dir}-${i}`)) return `${dir}-${i}`;
+}
