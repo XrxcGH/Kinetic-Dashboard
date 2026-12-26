@@ -2007,10 +2007,10 @@ What `KineticAutoOpMode` does for you:
 | `init()` | Clears earlier named commands, calls your `registerCommands()`, `createDrivetrain()`, and `configure(options)`, then `KineticAuto.configure(...)`. `hardwareMap` is ready in all three. |
 | `init_loop()` | `KineticAuto.initLoop()`: publishes the **Auto/Routine** chooser (and **Auto/Alliance** when the project flips paths), loads the chosen auto, reloads files sent from the app (at most once a second), and draws the route on the dashboard. The Driver Station shows the auto, the alliance, the status, and up to three warnings. |
 | `start()` | `KineticAuto.start()`: checks the auto, resets the pose to its starting pose, and starts it. |
-| `loop()` | `KineticAuto.update()`, then your `onUpdate()`, then the status, time, and current path on the Driver Station. |
+| `loop()` | `KineticAuto.update()`, then your `onUpdate()`, then the status, time, and current path on the Driver Station. When `onUpdate()` throws in every loop for a quarter of a second, the auto and the drivetrain stop, and **Auto stopped** on the Driver Station says why. |
 | `stop()` | `KineticAuto.stop()`: interrupts every command and stops the drivetrain. |
 
-Each stage catches its own errors and reports them on the Driver Station and in the Kinetic log, so a bug in a command does not crash the OpMode.
+Each stage catches its own errors and reports them on the Driver Station and in the Kinetic log, so a bug in a command does not crash the OpMode. Kinetic does not know your mechanisms: after an error in `onUpdate()` they keep the power your code last gave them until the OpMode stops.
 
 ### Named commands
 
@@ -2152,7 +2152,7 @@ KineticAuto.stop();
 | `initLoop()` | The INIT work described above. |
 | `start()` | Loads the chooser's auto if none is loaded, checks it, resets the pose, and starts it. |
 | `update()` | Reads the pose, runs the commands, drives, and publishes. Call it every loop. |
-| `stop()` | Interrupts the auto and stops the drivetrain. |
+| `stop()`, `stopWithError(why)` | Interrupts the auto and stops the drivetrain. With `why`, the status is `error` and the reason joins the warnings. |
 | `load(name)` | Loads one auto by name (instead of the chooser); `false` when it cannot run. |
 | `autos()`, `chooser()`, `loadedAuto()` | The autos on the robot, the chooser's choice, and the loaded auto. |
 | `alliance()`, `setAlliance("red" \| "blue")` | The alliance used to flip paths. |

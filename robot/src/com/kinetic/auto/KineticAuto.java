@@ -839,6 +839,18 @@ public final class KineticAuto {
         }
     }
 
+    /**
+     * Stops the auto and the drivetrain because something went wrong: the status is "error", and {@code why} joins the
+     * warnings and the log.
+     */
+    public static synchronized void stopWithError(String why) {
+        try {
+            error(why);
+        } catch (Throwable t) {
+            fail("stopWithError", t);
+        }
+    }
+
     private static void stopInternal() {
         KineticCommand r = root;
         boolean was = running;

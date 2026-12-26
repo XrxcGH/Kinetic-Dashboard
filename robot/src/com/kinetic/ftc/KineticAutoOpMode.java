@@ -46,7 +46,11 @@ public abstract class KineticAutoOpMode extends OpMode {
     protected void configure(KineticAuto.Options options) {
     }
 
-    /** Extra work every loop while the auto runs (subsystem updates, telemetry). */
+    /**
+     * Extra work every loop while the auto runs (subsystem updates, telemetry). An exception here is reported and the
+     * auto goes on; when every loop throws for a quarter of a second, the auto and the drivetrain stop. Your mechanisms
+     * keep the power your code last gave them until the OpMode stops.
+     */
     protected void onUpdate() {
     }
 
@@ -63,6 +67,13 @@ public abstract class KineticAutoOpMode extends OpMode {
     private boolean wasDown;
     private boolean wasX;
     private boolean wasB;
+
+    // onUpdate() that throws in every loop: this many loops in a row, over at least this long, stop the auto
+    private static final int UPDATE_ERRORS = 5;
+    private static final long UPDATE_ERRORS_NS = 250000000L;
+    private int updateErrors;
+    private long updateErrorsSince;
+    private String stoppedWhy;
 
     private void report(String where, Throwable t) {
         String msg = getClass().getSimpleName() + "." + where + " failed: " + t;
@@ -159,6 +170,8 @@ public abstract class KineticAutoOpMode extends OpMode {
 
     @Override
     public final void start() {
+        updateErrors = 0;
+        stoppedWhy = null;
         try {
             KineticAuto.start();
         } catch (Throwable t) {
@@ -175,10 +188,13 @@ public abstract class KineticAutoOpMode extends OpMode {
         }
         try {
             onUpdate();
+            updateErrors = 0;
         } catch (Throwable t) {
             report("onUpdate", t);
+            stopWhenItKeepsFailing(t);
         }
         try {
+            if (stoppedWhy != null) telemetry.addData("Auto stopped", stoppedWhy);
             telemetry.addData("Status", KineticAuto.status());
             telemetry.addData("Time", String.format(Locale.US, "%.1f s", KineticAuto.elapsedS()));
             String path = KineticAuto.currentPath();
@@ -187,6 +203,16 @@ public abstract class KineticAutoOpMode extends OpMode {
         } catch (Throwable t) {
             report("loop telemetry", t);
         }
+    }
+
+    /** Mechanisms that are no longer updated must not be driven around the field: one bad loop is fine, all are not. */
+    private void stopWhenItKeepsFailing(Throwable t) {
+        long now = System.nanoTime();
+        if (updateErrors++ == 0) updateErrorsSince = now;
+        if (updateErrors < UPDATE_ERRORS || now - updateErrorsSince < UPDATE_ERRORS_NS) return;
+        if (stoppedWhy != null || !KineticAuto.isRunning()) return;
+        stoppedWhy = getClass().getSimpleName() + ".onUpdate failed in every loop, so the auto was stopped: " + t;
+        KineticAuto.stopWithError(stoppedWhy);
     }
 
     @Override
