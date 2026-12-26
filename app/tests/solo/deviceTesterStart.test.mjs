@@ -1,6 +1,6 @@
 // Start Device Tester (Hardware page) in a real DOM with a fake robot socket: it sends INIT, waits for the robot to report
 // the tester in INIT, and only then sends START, with the tester's name.  A STOP from anywhere, another OpMode, a lost
-// link, leaving the page, or no report in time ends the wait without START.  Generic names only.
+// link, leaving the page, a pause of the computer, or no report in time ends the wait without START.  Generic names only.
 // Run: npm test
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,7 +44,7 @@ const answer = (action) =>
   });
 
 /** The tester card on a connected robot whose last OpMode ended, with Start Device Tester clicked and INIT accepted. */
-async function start(first = { name: 'Drive', state: 'STOPPED', ts: 1000 }) {
+async function start(first = { name: 'Drive', state: 'STOPPED', ts: 1000 }, beforeAnswer = () => undefined) {
   await inAct(() => {
     sock = D.connect();
     sock.deliver({ t: 'opmodes', list: [{ name: TESTER, group: 'Kinetic', flavor: 'TELEOP' }, { name: 'Drive', group: '', flavor: 'TELEOP' }] });
@@ -53,6 +53,7 @@ async function start(first = { name: 'Drive', state: 'STOPPED', ts: 1000 }) {
   toasts = await D.mount(M.createElement(M.ToastHost));
   ui = await D.mount(M.createElement(M.DeviceTester, { devices: DEVICES }));
   await inAct(() => [...ui.host.querySelectorAll('button')].find((b) => /Start Device Tester/.test(b.textContent)).click());
+  await beforeAnswer();
   await answer('init');
   assert.deepEqual(ops(), [`init ${TESTER}`]);
 }
@@ -121,6 +122,47 @@ test('a lost link, then the tester in INIT on the next connection: no START', as
   });
   await inAct(() => sleep(400));
   noStart();
+});
+
+/** Nothing runs for this long, as in a freeze. */
+const freeze = (ms) => {
+  const until = performance.now() + ms;
+  while (performance.now() < until);
+};
+const PAUSED = /START was not sent, because the computer paused\. The Device Tester may be in INIT: stop it, then start it again\./;
+
+test('a freeze while it waits for INIT: no START, no STOP, and the page says so', async () => {
+  await start();
+  await inAct(() => sleep(150));
+  await inAct(() => {
+    freeze(2000);
+    sock.deliver({ t: 'opmodeState', name: TESTER, state: 'INIT', ts: 2000 });
+  });
+  await inAct(() => sleep(400));
+  assert.deepEqual(ops(), [`init ${TESTER}`]);
+  assert.match(toasts.host.textContent, PAUSED);
+});
+
+test('a freeze before the robot answers INIT: the answer and the report wake first, and still no START', async () => {
+  await start({ name: 'Drive', state: 'STOPPED', ts: 1000 }, () =>
+    inAct(() => {
+      freeze(2000);
+      sock.deliver({ t: 'opmodeState', name: TESTER, state: 'INIT', ts: 2000 });
+    }),
+  );
+  await inAct(() => sleep(400));
+  noStart();
+  assert.match(toasts.host.textContent, PAUSED);
+});
+
+test('a short stall changes nothing: one START', async () => {
+  await start();
+  await inAct(() => {
+    freeze(700);
+    sock.deliver({ t: 'opmodeState', name: TESTER, state: 'INIT', ts: 2000 });
+  });
+  await inAct(() => sleep(400));
+  assert.deepEqual(ops(), [`init ${TESTER}`, `start ${TESTER}`]);
 });
 
 test('STOP ALL during the wait: no START', async () => {

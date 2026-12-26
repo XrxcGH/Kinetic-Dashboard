@@ -33,6 +33,33 @@ export const browserClock: CountdownClock = {
   clearTimeout: (h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>),
 };
 
+/** When a timer is due, by both clocks. */
+interface Due {
+  now: number;
+  wall: number;
+}
+const dueIn = (clock: CountdownClock, ms: number): Due => ({ now: clock.now() + ms, wall: clock.wall() + ms });
+/** Whether it is so late now that the computer or Kinetic stood still. */
+const tooLate = (clock: CountdownClock, due: Due): boolean => clock.now() - due.now > COUNTDOWN_LATE_MS || clock.wall() - due.wall > SLEEP_MS;
+
+/** Notices a pause of the computer or Kinetic from now until stop(), for a wait that is not a countdown. */
+export function watchPause(clock: CountdownClock = browserClock): { paused(): boolean; stop(): void } {
+  let was = false;
+  let due: Due;
+  let timer: unknown;
+  // Asked too, not only timed: what waits for the pause's end can run before this timer does.
+  const paused = () => (was ||= tooLate(clock, due));
+  const arm = () => {
+    due = dueIn(clock, 100);
+    timer = clock.setTimeout(() => {
+      paused();
+      arm();
+    }, 100);
+  };
+  arm();
+  return { paused, stop: () => clock.clearTimeout(timer) };
+}
+
 export interface CountdownStartOptions {
   /** Whole seconds; 0 checks the gate and fires at once. */
   seconds: number;
@@ -70,8 +97,7 @@ export function createCountdown(clock: CountdownClock): Countdown {
   let opts: CountdownStartOptions | null = null;
   let timer: unknown = null;
   let endAt = 0;
-  /** When the timer is due, by both clocks. */
-  let due = { now: 0, wall: 0 };
+  let due: Due = { now: 0, wall: 0 };
   const subs = new Set<(s: CountdownSnapshot) => void>();
 
   function set(p: Partial<CountdownSnapshot>) {
@@ -83,7 +109,7 @@ export function createCountdown(clock: CountdownClock): Countdown {
     timer = null;
   }
   function arm(ms: number) {
-    due = { now: clock.now() + ms, wall: clock.wall() + ms };
+    due = dueIn(clock, ms);
     timer = clock.setTimeout(step, ms);
   }
   function finishCancel(reason: string) {
@@ -109,7 +135,7 @@ export function createCountdown(clock: CountdownClock): Countdown {
   function step() {
     timer = null;
     if (!opts || snap.state !== 'counting') return;
-    if (clock.now() - due.now > COUNTDOWN_LATE_MS || clock.wall() - due.wall > SLEEP_MS) {
+    if (tooLate(clock, due)) {
       finishCancel(COUNTDOWN_PAUSED);
       return;
     }

@@ -6,7 +6,7 @@
 // Run: npm test
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { COUNTDOWN_LATE_MS, createCountdown, isCountdownCancelKey } from '../../src/tuning/countdown.ts';
+import { COUNTDOWN_LATE_MS, createCountdown, isCountdownCancelKey, watchPause } from '../../src/tuning/countdown.ts';
 import { COUNTDOWN_PAUSED, REFUSE_FOCUS, startFocusOk } from '../../src/tuning/runModel.ts';
 import { bundle, read } from '../fix19/bundle.mjs';
 
@@ -199,6 +199,29 @@ test('a hidden window, whose timers wake once a second, does not cancel a health
   }
   // measured in the minimized app: at most 1081 ms late
   assert.ok(COUNTDOWN_LATE_MS >= 1081 * 1.25);
+});
+
+test('watchPause: a stall or a sleep counts, also before its own timer woke; a hidden window does not', () => {
+  const clock = fakeClock();
+  const w = watchPause(clock);
+  clock.advance(5000);
+  clock.stall(1000);
+  assert.equal(w.paused(), false);
+  clock.stall(2000);
+  clock.advance(5000);
+  assert.equal(w.paused(), true, 'it stays so');
+  w.stop();
+  assert.equal(clock.pending(), 0);
+
+  const b = fakeClock();
+  const slept = watchPause(b);
+  b.sleep(60_000);
+  assert.equal(slept.paused(), true);
+
+  const h = fakeClock(1000);
+  const hidden = watchPause(h);
+  h.advance(20_000);
+  assert.equal(hidden.paused(), false);
 });
 
 test('every countdown in the app runs on the shared clock, which only goes forward', () => {
