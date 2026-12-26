@@ -49,6 +49,8 @@ export interface LabelSpec {
   keep?: boolean;
   /** A leader line from this point to the box center: it must not cross a label placed before. */
   leader?: readonly [number, number];
+  /** The leader is drawn from the box's nearest edge, and only when that is more than this far (px) from the point. */
+  leaderFrom?: number;
   /** Names a label from frame to frame: it keeps its spot (the same candidate) while that is free and not much worse. */
   key?: string;
   /** Draws the label in its box; `crossed`: a line runs under the text, so it needs its chip. */
@@ -573,14 +575,19 @@ export class Placer {
     if (s.leader) {
       const lx = s.leader[0];
       const ly = s.leader[1];
-      const ex = round ? cx : x + w / 2;
-      const ey = cy;
-      const m = this.gather(Math.min(lx, ex), Math.min(ly, ey), Math.abs(ex - lx), Math.abs(ey - ly));
+      const near = s.leaderFrom;
+      const ex = near !== undefined ? Math.max(x, Math.min(lx, x + w)) : round ? cx : x + w / 2;
+      const ey = near !== undefined ? Math.max(y, Math.min(ly, y + h)) : cy;
+      const drawn = near === undefined || Math.hypot(ex - lx, ey - ly) > near;
+      const m = drawn ? this.gather(Math.min(lx, ex), Math.min(ly, ey), Math.abs(ex - lx), Math.abs(ey - ly)) : 0;
       for (let i = 0; i < m; i++) {
         const o = hits[i];
         // a leader crosses no label, badge, or box (info box, legend); shapes and lines it may
         if (o.k === OB_BOX ? false : !o.lab) continue;
-        if (o.k === OB_BOX ? segHitsRect(lx, ly, ex, ey, o.x - 1, o.y - 1, o.x + o.w + 1, o.y + o.h + 1) : distToSeg(o.x + o.r, o.y + o.r, lx, ly, ex, ey) < o.r + 1) hard++;
+        if (o.k === OB_BOX ? segHitsRect(lx, ly, ex, ey, o.x - 1, o.y - 1, o.x + o.w + 1, o.y + o.h + 1) : distToSeg(o.x + o.r, o.y + o.r, lx, ly, ex, ey) < o.r + 1) {
+          hard++;
+          if (o.lab) cover++; // a line through a name hides it too
+        }
       }
     }
     this.evHard = hard;
@@ -684,7 +691,16 @@ export class Placer {
       o.th = t ? t.h : s.h;
       this.add(o);
     }
-    if (s.leader) this.line(s.leader[0], s.leader[1], ax + s.w / 2, ay + s.h / 2, 1);
+    if (s.leader) {
+      const [lx, ly] = s.leader;
+      const near = s.leaderFrom;
+      if (near === undefined) this.line(lx, ly, ax + s.w / 2, ay + s.h / 2, 1);
+      else {
+        const ex = Math.max(ax, Math.min(lx, ax + s.w));
+        const ey = Math.max(ay, Math.min(ly, ay + s.h));
+        if (Math.hypot(ex - lx, ey - ly) > near) this.line(lx, ly, ex, ey, 1);
+      }
+    }
     this.evCrossed = crossed;
     return box;
   }

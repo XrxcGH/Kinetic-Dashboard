@@ -309,6 +309,8 @@ export function uiFont(px: number, weight = 400): string {
 }
 /** A chart at least this high (CSS px) names its value axis on a line over the plot; a smaller one keeps the room. */
 export const AXIS_TITLE_MIN_H = 170;
+/** The room over the plot for that title: its line, and a gap to half the top value of the axis. */
+export const AXIS_TITLE_ROOM = 26;
 
 export function monoFont(px: number, weight = 400): string {
   return `${weight} ${px}px ${cssVar('--font-mono') || 'monospace'}`;

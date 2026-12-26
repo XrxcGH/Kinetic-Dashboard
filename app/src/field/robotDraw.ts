@@ -59,10 +59,10 @@ export interface RobotStyle {
 export const TARGET_DASH: readonly number[] = [8, 4];
 
 /** A robot's label farther than this (px) from its footprint gets a line to the robot. */
-const LEADER_GAP = 10;
+export const LEADER_GAP = 10;
 
 /** A thin line from a label's box to the point it names, drawn only when the box is more than `near` px from it. */
-function labelLeader(ctx: CanvasRenderingContext2D, box: BoxRect, x: number, y: number, near: number, color: string) {
+export function labelLeader(ctx: CanvasRenderingContext2D, box: BoxRect, x: number, y: number, near: number, color: string) {
   const bx = Math.max(box.x, Math.min(x, box.x + box.w));
   const by = Math.max(box.y, Math.min(y, box.y + box.h));
   if (Math.hypot(bx - x, by - y) <= near) return;
@@ -195,6 +195,8 @@ export function drawRobot(ctx: CanvasRenderingContext2D, v: View, x: number, y: 
       cands,
       lineCost: 0.2,
       keep: !st.labelOptional,
+      leader: [sx, sy],
+      leaderFrom: r + LEADER_GAP,
       draw: (box) => {
         labelLeader(ctx, box, sx, sy, r + LEADER_GAP, ink);
         drawChipText(ctx, label, box, { font, color: st.P.text, bg: st.P.panel, border: ink, padX: 5, padY: 2, radius: 6, src: 'field:robot' });

@@ -23,7 +23,7 @@ import { useWriteToCode } from '../../tuning/writeCode';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { MissingState, WidgetState } from '../basic/common';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
-import { AXIS_TITLE_MIN_H, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
+import { AXIS_TITLE_MIN_H, AXIS_TITLE_ROOM, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
 import { fx, num } from '../../lib/num';
 import { readJSON, readLS, writeJSON } from '../../lib/storage';
 import { listText, plural } from '../../lib/text';
@@ -1124,7 +1124,7 @@ export function ShotChart({
     const R = 12;
     // the speed axis's title gets a line over the plot, except on a chart too low to give it one
     const titled = h >= AXIS_TITLE_MIN_H;
-    const T = titled ? 24 : 12;
+    const T = titled ? AXIS_TITLE_ROOM : 12;
     const B = 36;
     const X = (d: number) => L + ((d - d0) / (d1 - d0)) * (w - L - R);
     const Y = (v: number) => T + (1 - (v - v0) / (v1 - v0)) * (h - T - B);
