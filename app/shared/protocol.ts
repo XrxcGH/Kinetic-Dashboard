@@ -247,8 +247,8 @@ export interface BuildInfo {
   branch?: string;
   dirty?: boolean; // uncommitted changes at build time
   time?: string; // ISO-8601 build time
-  user?: string; // who built it (OS user name)
-  host?: string; // computer name that built it
+  user?: string; // who built it (OS user name); only from a kinetic.gradle older than 1.9.26
+  host?: string; // computer name that built it; only from a kinetic.gradle older than 1.9.26
   message?: string; // last commit subject
   project?: string; // project folder name
 }

@@ -15,7 +15,6 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
-import java.net.InetAddress;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -86,12 +85,6 @@ final class SimFiles {
         String status = git(gitDir, "status", "--porcelain");
         m.put("dirty", status != null && !status.isEmpty());
         m.put("time", iso.format(new Date()));
-        m.put("user", System.getProperty("user.name"));
-        try {
-            m.put("host", InetAddress.getLocalHost().getHostName());
-        } catch (Exception e) {
-            m.put("host", "localhost");
-        }
         String msg = git(gitDir, "log", "-1", "--pretty=%s");
         m.put("message", msg != null ? msg : "Simulator build");
         m.put("project", source != null ? projectName(source) : "KineticSim");
