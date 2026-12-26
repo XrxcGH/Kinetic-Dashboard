@@ -19,6 +19,7 @@ import { useRobot } from './robot/store';
 import { loadCompetitionSetting } from './robot/competition';
 import { resumeSimulator } from './robot/simulator';
 import { watchFirstRun } from './dashboard/firstRunDone';
+import { offerDrafts } from './pages/editor/drafts';
 import { finishLeftRecording } from './robot/recorder';
 import { guardRecordings } from './robot/recordingGuard';
 import { navigate, useNav } from './lib/nav';
@@ -50,6 +51,7 @@ export default function App() {
 
   useEffect(() => {
     void finishLeftRecording(); // first, before anything can start a recording
+    void offerDrafts();
     if (isElectron)
       native.app.settingsProblem().then(
         (problem) => problem && notify(problem, 'warn', { title: 'Settings', timeoutMs: 0, once: true }),

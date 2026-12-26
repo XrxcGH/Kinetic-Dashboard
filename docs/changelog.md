@@ -29,6 +29,14 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Tunables**: live gains with a step have minus and plus buttons, and a value you cannot change says why in plain words.
 - **Test Day** starts with plain steps.
 
+## 1.9.26
+
+- **Library updates**: Kinetic checks that it can write every library file before it changes the first one, and puts everything back if a file still cannot be written. A project whose files do not match its version now says **Files differ** and offers the update again. Before, a half-written library was called up to date.
+- **Number boxes** for whole-number values refuse a number such as 1.150 and say why. Before, it was rounded to 1 and sent to the robot.
+- **Dashboard in two browser windows**: a window no longer writes over the layout that the other window saved. It says that the layout changed, and lets you load the other version. Before, the last window to save won, and both said Saved.
+- **Unsaved code** survives a Windows sign-out or shutdown, a crash, or an empty battery: Kinetic keeps a copy while you type, and offers it at the next start.
+- **Recordings**: when the recordings folder cannot be used, or the file fails partway, the recording goes on in a file in another folder. Before, it was only in memory, and a Windows shutdown lost it.
+
 ## 1.9.25
 
 - **Limelight** and **Camera** cards: with no target they show dashes and no marker. Before, they showed +0.0° in the green zone, which looks perfectly aimed. The **Shot table** no longer shows or records a goal distance of 0.

@@ -706,7 +706,8 @@ export interface KineticNativeApi {
     flushKept(): Promise<void>;
   };
   recorder: {
-    start(name?: string): Promise<{ file: string }>;
+    /** `spare`: in another folder, because the usual one cannot be used. */
+    start(name?: string, spare?: boolean): Promise<{ file: string }>;
     append(lines: string[]): Promise<void>; // JSONL lines; rejects when they could not be written
     /** `lines`: the lines really written. */
     stop(): Promise<{ file: string; bytes: number; lines: number } | null>;
@@ -714,6 +715,13 @@ export interface KineticNativeApi {
     setUnsaved(on: boolean): Promise<void>;
     list(): Promise<RecordingInfo[]>;
     read(file: string): Promise<string>;
+  };
+  /** The Code Editor's unsaved text, kept on disk while someone types. */
+  drafts: {
+    /** What the last run left; [] when nothing. */
+    load(): Promise<CodeDraft[]>;
+    /** Replaces them all. */
+    save(drafts: CodeDraft[]): Promise<void>;
   };
   /** Auto Builder files in a project folder (see the "Auto Builder" section below). */
   autos: {
@@ -1098,6 +1106,19 @@ export interface AutoFileEntry {
   hash: string; // autoFileHash (FNV-1a 32) of the bytes
 }
 
+/** Unsaved text of one file in the Code Editor (drafts.*). */
+export interface CodeDraft {
+  path: string;
+  /** With \n line ends. */
+  text: string;
+  /** The file has CRLF line ends. */
+  crlf: boolean;
+  /** Modification time of the file the text is based on. */
+  mtime: number | null;
+  /** From an earlier run, and not answered yet: closing Kinetic keeps it. */
+  kept?: boolean;
+}
+
 /** Events pushed from main to renderer. */
 export interface KineticNativeEvents {
   'proc.output': ProcOutputEvent;
@@ -1112,6 +1133,8 @@ export interface KineticNativeEvents {
   'window.key': { action: WindowKeyAction };
   /** Something is not saved, and the window was about to close or reload: ask (src/shell/UnloadQuestion.tsx). */
   'window.unloadAsk': { message: string; detail: string };
+  /** Windows signs out or shuts down: what is not on disk yet is written now. */
+  'window.sessionEnding': null;
   /** A robot web page shows a message and waits for the answer (electron/lib/guestDialogs.ts). */
   'window.pageMessage': GuestDialog;
   /** That page went away: its message (the id) needs no answer any more. */

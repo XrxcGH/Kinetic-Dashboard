@@ -24,7 +24,7 @@ import { ImageView } from './ImageView';
 import { QuickOpen } from './QuickOpen';
 import { OutlinePanel, ProblemsPanel, SearchPanel, problemCounts, useProblems } from './SidePanels';
 import {
-  baseName, closeAll, closeFile, currentText, docs, focusEditor, normPath, openFile, readCompileJob, reloadChangedFiles, saveAll, saveFile,
+  askDrafts, baseName, closeAll, closeFile, currentText, docs, focusEditor, normPath, openFile, readCompileJob, reloadChangedFiles, saveAll, saveFile,
   toggleSvgText, useEditor, withAutoSavePaused, type MdMode,
 } from './editorStore';
 import { askChoice, modalOpen } from '../../components/Modal';
@@ -218,6 +218,9 @@ function Workbench({ root }: { root: string }) {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [root]);
+
+  // Unsaved text that an earlier run left (a Windows shutdown, a crash).
+  useEffect(() => void askDrafts(), []);
 
   // First visit: open the TeamCode package so the team's OpModes are one click away.
   useEffect(() => {

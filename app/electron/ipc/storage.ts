@@ -1,5 +1,6 @@
 // layouts.* and recorder.* channels: dashboard layouts (<userData>/layouts) and JSONL recordings (<userData>/recordings).
 import { app, session } from 'electron';
+import { once } from 'node:events';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -97,6 +98,8 @@ async function loadLayout(file: string): Promise<unknown> {
 
 // ---------------------------------------------------------------- recorder
 const recordingsDir = () => path.join(app.getPath('userData'), 'recordings');
+/** Where a recording goes when recordingsDir cannot be used, in this order. */
+const spareDirs = () => [path.join(app.getPath('userData'), 'recordings-other'), path.join(app.getPath('documents'), 'Kinetic recordings')];
 interface OpenRecording {
   file: string;
   stream: fs.WriteStream;
@@ -110,6 +113,29 @@ let recording: OpenRecording | null = null;
 export function stamp(d = new Date()) {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+function openRecording(file: string): OpenRecording {
+  const r: OpenRecording = { file, stream: fs.createWriteStream(file, { flags: 'a', encoding: 'utf8' }), lines: 0, error: null };
+  // Without a listener a failed write (a full disk, a locked file) is an uncaught exception.  append reports it.
+  r.stream.on('error', (e) => (r.error ??= e));
+  return r;
+}
+
+/** A recording file in the first other folder that takes one. */
+async function openSpare(name: string): Promise<OpenRecording> {
+  let why: unknown;
+  for (const dir of spareDirs()) {
+    try {
+      await fsp.mkdir(dir, { recursive: true });
+      const r = openRecording(path.join(dir, name));
+      await once(r.stream, 'open');
+      return r;
+    } catch (e) {
+      why = e;
+    }
+  }
+  throw why;
 }
 
 async function stopRecording(): Promise<{ file: string; bytes: number; lines: number } | null> {
@@ -173,18 +199,19 @@ export const storageHandlers = {
   },
   'layouts.flushKept': () => session.defaultSession.flushStorageData(),
 
-  'recorder.start': async (name) => {
+  'recorder.start': async (name, spare) => {
     await stopRecording();
     const n = optStr(name, 'name')?.replace(/[\\/:*?"<>|\0]/g, '_').trim() || stamp();
+    const base = n.endsWith('.jsonl') ? n : `${n}.jsonl`;
+    if (spare === true) {
+      recording = await openSpare(base);
+      return { file: recording.file };
+    }
     await fsp.mkdir(recordingsDir(), { recursive: true }).catch((e) => {
       throw new Error(`Kinetic cannot use the folder ${recordingsDir()}. Check that it is a folder, that access to it is allowed, and that the disk is not full`, { cause: e });
     });
-    const file = path.join(recordingsDir(), n.endsWith('.jsonl') ? n : `${n}.jsonl`);
-    const r: OpenRecording = { file, stream: fs.createWriteStream(file, { flags: 'a', encoding: 'utf8' }), lines: 0, error: null };
-    // Without a listener a failed write (a full disk, a locked file) is an uncaught exception.  append reports it.
-    r.stream.on('error', (e) => (r.error ??= e));
-    recording = r;
-    return { file };
+    recording = openRecording(path.join(recordingsDir(), base));
+    return { file: recording.file };
   },
   'recorder.append': async (lines) => {
     const r = recording;
@@ -202,14 +229,15 @@ export const storageHandlers = {
     unsavedRecording = on === true;
   },
   'recorder.list': async (): Promise<RecordingInfo[]> => {
-    const dir = recordingsDir();
-    const names = await fsp.readdir(dir).catch(() => [] as string[]);
     const out: RecordingInfo[] = [];
-    for (const n of names) {
-      if (!n.endsWith('.jsonl')) continue;
-      const file = path.join(dir, n);
-      const st = await fsp.stat(file).catch(() => null);
-      if (st) out.push({ name: n.slice(0, -6), file, size: st.size, modified: st.mtimeMs });
+    for (const dir of [recordingsDir(), ...spareDirs()]) {
+      const names = await fsp.readdir(dir).catch(() => [] as string[]);
+      for (const n of names) {
+        if (!n.endsWith('.jsonl')) continue;
+        const file = path.join(dir, n);
+        const st = await fsp.stat(file).catch(() => null);
+        if (st) out.push({ name: n.slice(0, -6), file, size: st.size, modified: st.mtimeMs });
+      }
     }
     return out.sort((a, b) => b.modified - a.modified);
   },

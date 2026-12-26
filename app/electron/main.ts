@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerIpc } from './ipc';
+import { dropAnsweredDrafts } from './ipc/drafts';
 import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from './lib/localUrl';
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
@@ -304,6 +305,12 @@ function createWindow() {
   // The page blocks the unload (beforeunload) while the Code Editor has unsaved changes or a recording is only in
   // memory: it asks before closing or reloading (lib/unloadAsk.ts).
   win.on('close', () => unload.starts('close'));
+  // A Windows sign-out or shutdown asks nothing and does not wait (the page's own question never shows then): the page
+  // keeps its unsaved code and the recording on disk as it goes, and writes the last of them now.
+  win.on('query-session-end', () => broadcast('window.sessionEnding', null));
+  win.on('session-end', () => {
+    sessionEnded = true;
+  });
   win.webContents.on('will-prevent-unload', (ev) => unload.prevented(ev));
   win.webContents.on('did-navigate', () => unload.pageGone());
   win.webContents.on('render-process-gone', () => unload.pageGone());
@@ -371,6 +378,9 @@ function createWindow() {
   }
   return win;
 }
+
+/** Windows is ending the session: nobody was asked about unsaved code, so its copies stay for the next start. */
+let sessionEnded = false;
 
 const robotPageCopy = copyGate<Electron.WebContents>();
 /** Refuses every permission in a session, except what Kinetic's own page in the main window uses, and a copy after a click in a robot page. */
@@ -456,7 +466,7 @@ holdQuitFor(
     killSimulator();
     removeTempRoot(app.getPath('userData')); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
   },
-  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettingsAtQuit()])),
+  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettingsAtQuit(), mayRun && !sessionEnded ? dropAnsweredDrafts() : null])),
 );
 
 // Kinetic is a single-window tool, so closing its window quits it on macOS too (as System Settings and Calculator do):

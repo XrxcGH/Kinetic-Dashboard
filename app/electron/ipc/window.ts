@@ -14,6 +14,7 @@ import { guestDialogs } from '../lib/guestDialogs';
 import { unloadAsk } from '../lib/unloadAsk';
 import { unloadQuestion } from '../lib/unloadQuestion';
 import { getFrame, getMainWindow, getOverlayHeight, getOverlayPalette, getTitleBarTheme, setOverlayHeight, setOverlayPalette, setTitleBarTheme } from '../windowRef';
+import { dropAnsweredDrafts } from './drafts';
 import { broadcast } from './events';
 import { runningJobs } from './proc';
 import { getSettings } from './settings';
@@ -65,7 +66,7 @@ export const unload = unloadAsk({
   leave: (what) => {
     if (what === 'quit') app.quit();
     else if (what === 'close') getMainWindow()?.close();
-    else getMainWindow()?.webContents.reload();
+    else void dropAnsweredDrafts().catch(() => undefined).then(() => getMainWindow()?.webContents.reload());
   },
   canceled: cancelPendingRelaunch,
 });
