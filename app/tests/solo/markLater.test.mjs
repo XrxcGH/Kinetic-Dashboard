@@ -20,8 +20,12 @@ test('by hand: canceled without a message; a freeze: no mark, and it says why', 
   const toasts = await D.mount(M.createElement(M.ToastHost));
   const ui = await D.mount(M.createElement(M.MarkLater, { label: 'Mark zero', which: 'zero', disabled: false, onMark: () => marks++ }));
   const b = () => ui.host.querySelector('button');
+  // The page's clock is only 0.3 s old: the first click counts all the same.
+  const now = performance.now.bind(performance);
+  const age = now() - 300;
+  performance.now = () => now() - age;
   await M.act(async () => b().click());
-  assert.match(b().textContent, /Cancel \(5 s\)/);
+  assert.match(b().textContent, /Cancel \(5 s\)/, `the button says "${b().textContent}" at ${performance.now()} ms, ${marks} marks, message "${toasts.host.textContent}"`);
   await M.act(async () => D.key('a'));
   assert.equal(b().textContent, 'Mark zero in 5 s');
   assert.doesNotMatch(toasts.host.textContent, /countdown/);

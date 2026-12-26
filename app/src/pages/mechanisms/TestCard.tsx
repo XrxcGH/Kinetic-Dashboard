@@ -822,7 +822,7 @@ export function MarkLater({ label, which, disabled, onMark }: { label: string; w
   const cd = useCountdown();
   const latest = useRef({ onMark, disabled });
   latest.current = { onMark, disabled };
-  const canceledAt = useRef(0);
+  const canceledAt = useRef(-Infinity);
   const counting = cd.state === 'counting';
   return (
     <button
