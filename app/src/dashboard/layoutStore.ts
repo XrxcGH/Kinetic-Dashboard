@@ -15,11 +15,14 @@ import { ACTIVE_TAB_KEY, LAYOUT_LOCKED_KEY, useShowGridChoice } from './layoutSe
 import { blankLayout, DEFAULT_LAYOUT_NAME, gridShown, layoutNameProblem, newLayoutRecord, OLD_DEFAULT_LAYOUT_NAME } from './layoutRev';
 import { pruneRoles } from './roleBind';
 import {
+  changedInOtherWindow,
   deleteLayout,
   hasPending,
+  LayoutChangedError,
   LayoutReadError,
   listLayouts,
   loadLayoutFile,
+  onOtherWindowSave,
   parseLayoutJson,
   patchLayoutAutoRecord,
   readBrowserCopy,
@@ -112,6 +115,8 @@ export interface LayoutState {
   saveFailed: boolean;
   /** With saveFailed: Kinetic could not keep a copy of the changes either, so closing it loses them. */
   notKept: boolean;
+  /** With saveFailed, in a browser: another window changed the layout, so saving this one would undo its changes. */
+  changedElsewhere: boolean;
   lastSavedAt: number | null;
   autoSwitch: boolean;
   /** Set when the user picks a tab by hand while an OpMode runs: auto-switching waits for the next OpMode change. */
@@ -139,6 +144,7 @@ export const useLayout = create<LayoutState>(() => ({
   dirty: false,
   saveFailed: false,
   notKept: false,
+  changedElsewhere: false,
   lastSavedAt: null,
   autoSwitch: readLS(LS_AUTOSWITCH) !== '0',
   autoSwitchPausedKey: null,
@@ -168,14 +174,15 @@ function stopSaveTimer() {
   saveTimer = null;
 }
 
-export async function saveNow(silent = true): Promise<boolean> {
+/** Saves the open layout.  `over`: also over what another browser window wrote under its name. */
+export async function saveNow(silent = true, over = false): Promise<boolean> {
   stopSaveTimer();
   const { name, layout } = get();
   try {
-    await writeLayout(name, layout);
+    await writeLayout(name, layout, !over);
     if (name === unreadName) unreadName = null;
     // A change made while the write runs keeps the layout dirty (its own timer saves it, and closing flushes it).
-    set({ dirty: get().layout !== layout || get().name !== name, saveFailed: false, lastSavedAt: Date.now() });
+    set({ dirty: get().layout !== layout || get().name !== name, saveFailed: false, changedElsewhere: false, lastSavedAt: Date.now() });
     saveErrorShown = false;
     if (lossWarning != null) dismissToast(lossWarning);
     lossWarning = null;
@@ -183,6 +190,10 @@ export async function saveNow(silent = true): Promise<boolean> {
     if (!silent) notify(`Layout "${name}" saved.`, 'ok');
     return true;
   } catch (e) {
+    if (e instanceof LayoutChangedError) {
+      noteOtherVersion(name, silent);
+      return false;
+    }
     const current = get().name === name;
     const kept = keepUnsaved(name, current ? get().layout : layout);
     if (current) {
@@ -204,6 +215,42 @@ export async function saveNow(silent = true): Promise<boolean> {
     return false;
   }
 }
+
+/** Two browser windows changed the layout: neither replaces the other, and the person chooses. */
+function noteOtherVersion(name: string, silent: boolean) {
+  const { changedElsewhere } = get();
+  set({ dirty: true, saveFailed: true, notKept: true, changedElsewhere: true });
+  if (changedElsewhere && silent) return;
+  const shown = notify(`Another window changed the layout "${name}", so your changes here are not saved. Load the other version, or save yours under another name in Settings > Layouts.`, 'warn', {
+    title: 'Layout changed in another window',
+    keep: true,
+    action: { label: 'Load the other version', onClick: loadOtherVersion },
+  });
+  if (lossWarning != null && lossWarning !== shown) dismissToast(lossWarning);
+  lossWarning = shown;
+}
+
+/** Shows the version of the open layout that another browser window saved.  Undo has this window's own one. */
+export function loadOtherVersion() {
+  showOtherVersion([...get().undoStack.slice(-(UNDO_LIMIT - 1)), get().layout]);
+}
+
+function showOtherVersion(undoStack: DashboardLayout[]) {
+  const raw = readBrowserCopy(get().name);
+  if (!raw?.tabs.length) return;
+  const { layout } = fitLayout(raw);
+  stopSaveTimer();
+  if (lossWarning != null) dismissToast(lossWarning);
+  lossWarning = null;
+  const active = layout.tabs.some((t) => t.id === get().activeTabId) ? get().activeTabId : layout.tabs[0].id;
+  set({ layout, activeTabId: active, selection: [], undoStack, redoStack: [], dirty: false, saveFailed: false, notKept: false, changedElsewhere: false });
+}
+
+// A browser window without changes of its own follows the others.  With changes, saveNow finds the other version.
+onOtherWindowSave((name) => {
+  const s = get();
+  if (s.loaded && !s.dirty && name === s.name) showOtherVersion([]);
+});
 
 /**
  * Keeps a layout that is not on disk in the app's own storage, for the next start or the next time it is opened.  False
@@ -314,7 +361,7 @@ export async function switchLayout(name: string, note = `Loaded layout "${name}"
   const fit = fitLayout(raw);
   const layout = fit.layout;
   writeLS(LS_CURRENT, name);
-  set({ name, layout, activeTabId: layout.tabs[0]?.id ?? '', undoStack: fit.grown ? [raw] : [], redoStack: [], selection: [], dirty: fit.grown > 0 || unsaved, saveFailed: false });
+  set({ name, layout, activeTabId: layout.tabs[0]?.id ?? '', undoStack: fit.grown ? [raw] : [], redoStack: [], selection: [], dirty: fit.grown > 0 || unsaved, saveFailed: false, changedElsewhere: false });
   retryMs = RETRY_MS;
   if (fit.grown || unsaved) scheduleSave();
   else stopSaveTimer();
@@ -350,9 +397,10 @@ export async function takenLayoutNames(except?: string): Promise<string[]> {
 
 /** Saves the open layout as `name` and goes on with that one.  A layout that has the name is replaced: ask first. */
 export async function saveLayoutAs(name: string): Promise<void> {
+  const over = name !== get().name;
   writeLS(LS_CURRENT, name);
   set({ name });
-  await saveNow(false);
+  await saveNow(false, over);
 }
 
 /** Why a rename failed.  The messages about a file that is in use speak of reading or deleting it, not of a rename. */
@@ -370,6 +418,8 @@ export async function renameLayout(oldName: string, newName: string): Promise<vo
   const shown = oldName === get().name && get().loaded;
   const layout = shown ? get().layout : await readLayout(oldName);
   if (!layout) throw new Error(`Layout "${oldName}" could not be read.`);
+  // A rename deletes the old one, and with it what the other window saved.
+  if (shown && changedInOtherWindow(oldName)) throw new Error(`Another window changed the layout "${oldName}". Save yours under another name instead, or reload this page.`);
   // A save that waits would write the old file again.
   if (shown) stopSaveTimer();
   // The generated-layout record follows the layout (deleteLayout removes the old one).
