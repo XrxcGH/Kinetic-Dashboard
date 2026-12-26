@@ -37,7 +37,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.26
 
-- **Library updates**: Kinetic checks that it can write every library file before it changes the first one, and puts everything back if a file still cannot be written. A project whose files do not match its version now says **Files differ** and offers the update again. Before, a half-written library was called up to date.
+- **Library updates**: Kinetic checks that it can write every library file before it changes the first one, and puts everything back if a file still cannot be written. A project whose files do not match its version now says **Files differ** and offers the update again. Before, a half-written library was called up to date. Kinetic names the files that an update replaces before you agree, and keeps a copy of the old ones in the project's `kinetic-backup` folder.
 - **Number boxes** for whole-number values refuse a number such as 1.150 and say why. Before, it was rounded to 1 and sent to the robot.
 - **Dashboard in two browser windows**: a window no longer writes over the layout that the other window saved. It says that the layout changed, and lets you load the other version. Before, the last window to save won, and both said Saved.
 - **Unsaved code** survives a Windows sign-out or shutdown, a crash, or an empty battery: Kinetic keeps a copy while you type, and offers it at the next start.
@@ -47,8 +47,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Shot session**: each shot keeps the speed unit it was recorded in. The CSV has a new last column, `speed_unit`, and the other columns keep their names. The Markdown table no longer labels older shots with a newer unit.
 - **Tunables**: a switch, a text, and a list show **No value** when the robot has none. Before, a switch showed false.
 - **Address box**: after **Enter**, a click selects the whole address, also in the desktop app.
-- **Keyboard**: the focus stays in place after **Connect to the simulator** and after you rename a layout.
-- **Simulator from the source code**: `run-sim.ps1` starts from a folder with letters such as ü or 李 in its path.
+- **Keyboard**: the focus stays in place after **Connect to the simulator** and after you rename a layout. A second **Enter** does not stop the simulator.
+- **Simulator from the source code**: `run-sim.ps1` starts from a folder with letters such as ü or 李 in its path. The scripts for the robot library's tests, the examples, and the testkit do, too.
 
 ## 1.9.25
 

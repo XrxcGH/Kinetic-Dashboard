@@ -19,12 +19,22 @@ $android = @($env:ANDROID_HOME, $env:ANDROID_SDK_ROOT, "$env:LOCALAPPDATA\Androi
     Sort-Object { [double]($_.Directory.Name -replace '^android-(\d+(\.\d+)?).*$', '$1') } | Select-Object -Last 1
 if (-not $android) { throw 'No android.jar found: install an Android SDK platform, or set ANDROID_HOME.' }
 
-$out = Join-Path ([IO.Path]::GetTempPath()) ('kinetic-compile-ftc-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+# Java reads its command line in the laptop's code page (see robot/sim/run-sim.ps1), so it runs in Kinetic's own folder
+# and gets every path in it relative to that.
+$top = Split-Path -Parent $robot
+function Get-JavaPath([string]$path) {
+    if ($path.StartsWith($top.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $path.Substring($top.TrimEnd('\').Length + 1) }
+    return $path
+}
+# Inside the ignored out folder: a temporary folder is below your user folder, whose name can have such letters, too.
+$out = Join-Path $robot ('test\out\compile-ftc-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force (Join-Path $out 'classes') | Out-Null
 $code = 1
+Push-Location -LiteralPath $top
 try {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $jars = @($android.FullName)
+    Copy-Item -LiteralPath $android.FullName $out
+    $jars = @(Get-JavaPath (Join-Path $out 'android.jar'))
     foreach ($name in 'RobotCore', 'Hardware', 'FtcCommon') {
         $file = "$name-$Sdk.aar"
         $aar = Get-ChildItem (Join-Path $env:USERPROFILE ".gradle\caches\modules-2\files-2.1\org.firstinspires.ftc\$name\$Sdk\*\$file") -ErrorAction SilentlyContinue |
@@ -35,19 +45,20 @@ try {
         }
         $zip = [IO.Compression.ZipFile]::OpenRead($aar)
         try { [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry('classes.jar'), (Join-Path $out "$name.jar")) } finally { $zip.Dispose() }
-        $jars += Join-Path $out "$name.jar"
+        $jars += Get-JavaPath (Join-Path $out "$name.jar")
     }
     $sources = @(Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -File -Recurse)
     $argFile = Join-Path $out 'sources.txt'
-    $sources | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
-    & $javac -encoding UTF-8 --release 8 -proc:none -nowarn -Xlint:-options -cp ($jars -join ';') -d (Join-Path $out 'classes') "@$argFile"
+    $sources | ForEach-Object { '"' + ((Get-JavaPath $_.FullName) -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
+    & $javac -encoding UTF-8 --release 8 -proc:none -nowarn -Xlint:-options -cp ($jars -join ';') -d (Get-JavaPath (Join-Path $out 'classes')) "@$(Get-JavaPath $argFile)"
     $code = $LASTEXITCODE
     if ($code -eq 0) {
         # The checks' own android classes go first: android.jar's only throw.
         $checks = Join-Path $out 'checks'
         New-Item -ItemType Directory -Force $checks | Out-Null
-        $cp = (@($checks, (Join-Path $out 'classes')) + $jars[1..($jars.Count - 1)] + $jars[0]) -join ';'
-        $checkSources = @(Get-ChildItem (Join-Path $robot 'test\ftc') -Filter *.java -File -Recurse | ForEach-Object FullName)
+        $checks = Get-JavaPath $checks
+        $cp = (@($checks, (Get-JavaPath (Join-Path $out 'classes'))) + $jars[1..($jars.Count - 1)] + $jars[0]) -join ';'
+        $checkSources = @(Get-ChildItem (Join-Path $robot 'test\ftc') -Filter *.java -File -Recurse | ForEach-Object { Get-JavaPath $_.FullName })
         & $javac -encoding UTF-8 -proc:none -nowarn '-XDignore.symbol.file' -cp $cp -d $checks $checkSources
         $code = $LASTEXITCODE
         if ($code -eq 0) {
@@ -58,6 +69,7 @@ try {
         }
     }
 } finally {
+    Pop-Location
     Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 }
 if ($code -ne 0) { Write-Host 'compile-ftc: FAILED (see the errors above).'; exit 1 }

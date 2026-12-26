@@ -42,8 +42,18 @@ if (-not $SkipTests -and (-not $junit -or -not $hamcrest)) {
     throw "JUnit 4.13.2 and hamcrest-core 1.3 were not found under $m2. Build any FTC robot project once with Gradle (it downloads them), or use -SkipTests."
 }
 
+# Java reads its command line in the laptop's code page (see robot/sim/run-sim.ps1), so it runs in Kinetic's own folder
+# and gets every path in it relative to that.
+function Get-JavaPath([string]$path) {
+    if ($path.StartsWith($repo.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $path.Substring($repo.TrimEnd('\').Length + 1) }
+    return $path
+}
+function Invoke-Jdk([string]$tool, [string[]]$toolArgs) {
+    Push-Location -LiteralPath $repo
+    try { & $tool @toolArgs } finally { Pop-Location }
+}
 function Write-ArgFile([string]$path, $files) {
-    $files | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $path
+    $files | ForEach-Object { '"' + ((Get-JavaPath $_.FullName) -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $path
 }
 
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
@@ -51,12 +61,13 @@ $lib = Join-Path $work 'lib'      # the Kinetic library, compiled only to build 
 $classes = Join-Path $work 'classes'
 $tests = Join-Path $work 'test-classes'
 New-Item -ItemType Directory -Force $lib, $classes, $tests | Out-Null
+$workRel = Get-JavaPath $work
 
 # 1. the library (without com.kinetic.ftc, which needs the SDK), as the simulator's tests compile it
 $libSources = Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -File -Recurse |
     Where-Object { $_.FullName -notmatch '[\\/]com[\\/]kinetic[\\/]ftc[\\/]' }
 Write-ArgFile (Join-Path $work 'lib-sources.txt') $libSources
-& $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -nowarn -d $lib "@$(Join-Path $work 'lib-sources.txt')"
+Invoke-Jdk $javac @('-encoding', 'UTF-8', '-source', '8', '-target', '8', '-Xlint:-options', '-nowarn', '-d', "$workRel\lib", "@$workRel\lib-sources.txt")
 if ($LASTEXITCODE -ne 0) { throw 'javac failed (Kinetic library)' }
 
 # 2. the mechanism plants and the testkit: what goes in the jar (the drive plant and the game-piece load stay in the
@@ -66,7 +77,7 @@ $kitSources += Get-ChildItem (Join-Path $robot 'sim\src\com\kinetic\sim\physics'
     Where-Object { $_.Name -ne 'DrivePlant.java' -and $_.Name -ne 'FlywheelLoad.java' }
 $kitSources += Get-ChildItem (Join-Path $here 'src') -Filter *.java -File -Recurse
 Write-ArgFile (Join-Path $work 'kit-sources.txt') $kitSources
-& $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp $lib -d $classes "@$(Join-Path $work 'kit-sources.txt')"
+Invoke-Jdk $javac @('-encoding', 'UTF-8', '-source', '8', '-target', '8', '-Xlint:-options', '-cp', "$workRel\lib", '-d', "$workRel\classes", "@$workRel\kit-sources.txt")
 if ($LASTEXITCODE -ne 0) { throw 'javac failed (testkit)' }
 $catalog = Join-Path $repo 'app\shared\motorCatalog.json'
 if (Test-Path $catalog) {
@@ -77,19 +88,21 @@ if (Test-Path $catalog) {
 
 # 3. the testkit's tests, against the SDK stubs
 if (-not $SkipTests) {
-    $cp = "$($junit.FullName);$($hamcrest.FullName)"
+    # The jars come from your user folder, whose name can have such letters, too: copies in $work do not.
+    Copy-Item -LiteralPath $junit.FullName, $hamcrest.FullName $work
+    $cp = "$workRel\classes;$workRel\lib;$workRel\$($junit.Name);$workRel\$($hamcrest.Name)"
     $testSources = @()
     $testSources += Get-ChildItem (Join-Path $robot 'sdkstubs\com') -Filter *.java -File -Recurse
     $testSources += Get-ChildItem (Join-Path $robot 'sdkstubs\org') -Filter *.java -File -Recurse
     $testSources += Get-ChildItem (Join-Path $here 'test') -Filter *.java -File -Recurse
     Write-ArgFile (Join-Path $work 'test-sources.txt') $testSources
-    & $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -nowarn -cp "$classes;$lib;$cp" -d $tests "@$(Join-Path $work 'test-sources.txt')"
+    Invoke-Jdk $javac @('-encoding', 'UTF-8', '-source', '8', '-target', '8', '-Xlint:-options', '-nowarn', '-cp', $cp, '-d', "$workRel\test-classes", "@$workRel\test-sources.txt")
     if ($LASTEXITCODE -ne 0) { throw 'javac failed (testkit tests)' }
     $testRoot = Join-Path $here 'test'
     $names = Get-ChildItem $testRoot -Filter '*Test.java' -File -Recurse | ForEach-Object {
         ($_.FullName.Substring($testRoot.Length + 1) -replace '\.java$', '') -replace '[\\/]', '.'
     } | Sort-Object
-    & $java -cp "$tests;$classes;$lib;$cp" org.junit.runner.JUnitCore @names
+    Invoke-Jdk $java (@('-cp', "$workRel\test-classes;$cp", 'org.junit.runner.JUnitCore') + $names)
     if ($LASTEXITCODE -ne 0) { throw 'The testkit tests failed; no jar was written.' }
 }
 
@@ -97,7 +110,7 @@ if (-not $SkipTests) {
 $jarFile = Join-Path $work 'kinetic-testkit.jar'
 $manifest = Join-Path $work 'manifest.txt'
 "Implementation-Title: Kinetic testkit`nCreated-By: robot/testkit/build-testkit.ps1`n" | Set-Content -Encoding ASCII -NoNewline $manifest
-& $jar --create --file $jarFile --manifest $manifest -C $classes .
+Invoke-Jdk $jar @('--create', '--file', "$workRel\kinetic-testkit.jar", '--manifest', "$workRel\manifest.txt", '-C', "$workRel\classes", '.')
 if ($LASTEXITCODE -ne 0) { throw 'jar failed' }
 Write-Output "Wrote $jarFile"
 if ($Out) {

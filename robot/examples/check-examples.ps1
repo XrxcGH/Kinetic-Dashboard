@@ -100,16 +100,26 @@ foreach ($e in $Extra) {
 }
 if ($library.Count -eq 0 -or $stubFiles.Count -eq 0) { Write-Host "The library or the SDK stubs are missing under $robot."; exit 1 }
 
-$out = Join-Path ([IO.Path]::GetTempPath()) ('kinetic-check-examples-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+# Java reads its command line in the laptop's code page (see robot/sim/run-sim.ps1), so it runs in Kinetic's own folder
+# and gets every path in it relative to that.
+$top = Split-Path -Parent $robot
+function Get-JavaPath([string]$path) {
+    if ($path.StartsWith($top.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $path.Substring($top.TrimEnd('\').Length + 1) }
+    return $path
+}
+# Inside the ignored out folder: a temporary folder is below your user folder, whose name can have such letters, too.
+$out = Join-Path $robot ('test\out\check-examples-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $out | Out-Null
 $code = 1
+Push-Location -LiteralPath $top
 try {
     $argFile = Join-Path $out 'sources.txt'
     @($library + $stubFiles + $examples + $extraFiles) |
-        ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
-    & $javac -encoding UTF-8 @level -proc:none -nowarn -Xlint:-options -d $out "@$argFile"
+        ForEach-Object { '"' + ((Get-JavaPath $_.FullName) -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
+    & $javac -encoding UTF-8 @level -proc:none -nowarn -Xlint:-options -d (Get-JavaPath $out) "@$(Get-JavaPath $argFile)"
     $code = $LASTEXITCODE
 } finally {
+    Pop-Location
     Remove-Item -Recurse -Force $out -ErrorAction SilentlyContinue
 }
 
