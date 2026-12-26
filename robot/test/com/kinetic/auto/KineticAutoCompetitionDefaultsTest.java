@@ -219,6 +219,23 @@ public class KineticAutoCompetitionDefaultsTest {
         assertEquals("blue", KineticAuto.alliance());
     }
 
+    @Test
+    public void aMissingProjectIsAWarningUntilItIsSent() throws Exception {
+        files.delete(AutoFiles.PROJECT_FILE);
+        KineticAuto.setFiles(files);
+        KineticAuto.configure(drive, options("Alpha", "red"));
+        KineticAuto.initLoop();
+        assertTrue(Arrays.toString(KineticAuto.warnings()), warned("kinetic.project.json is not on the robot"));
+        assertEquals("once", 1, KineticAuto.warnings().length);
+        assertEquals("the auto still loads", "ready", KineticAuto.status());
+
+        write(AutoFiles.PROJECT_FILE, project());
+        clock.t += 5;
+        KineticAuto.initLoop();
+        assertEquals(Arrays.toString(KineticAuto.warnings()), 0, KineticAuto.warnings().length);
+        assertEquals(S, KineticAuto.project().fieldSizeIn, 0);
+    }
+
     private static boolean warned(String part) {
         return Arrays.toString(KineticAuto.warnings()).contains(part);
     }

@@ -350,6 +350,11 @@ public final class KineticAuto {
         String text = readText(AutoFiles.PROJECT_FILE);
         if (text == null) {
             project = KineticProject.defaults();
+            String missing = "kinetic.project.json is not on the robot: the robot's size, drivetrain, and gains are"
+                    + " the library's defaults, not yours. Send the project from the Auto Builder";
+            projectWarnings.add(missing);
+            logOnce(missing);
+            warningsDirty = true;
             return;
         }
         try {

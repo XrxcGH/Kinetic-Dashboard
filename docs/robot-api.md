@@ -2158,7 +2158,7 @@ KineticAuto.stop();
 | `alliance()`, `setAlliance("red" \| "blue")` | The alliance used to flip paths. |
 | `status()` | `idle`, `ready`, `running`, `finished`, or `error`. Also `isRunning()`, `isFinished()`, `elapsedS()`, `currentPath()`. |
 | `warnings()`, `issues()` | Everything that went wrong, and the collision issues of the loaded auto. |
-| `project()` | The project file (or the defaults). Never null. |
+| `project()` | The project file, or the defaults (with a warning) when it is not on the robot. Never null. |
 | `reset()` | Forgets the configuration and the loaded auto (a new OpMode). |
 
 `KineticAuto.Options` (pass to `configure`, or change in `KineticAutoOpMode.configure`):

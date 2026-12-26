@@ -36,6 +36,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Pose estimator** (`KineticPoseEstimator`): camera poses are converted with your Auto Builder project's field size, as the autos are. It used 144 in, so with a 141.348 in project a perfect camera pose moved the fused pose by 1.3 in on each axis. With `fieldBounds(...)` or no project on the robot nothing changes, and `fieldSizeIn(...)` sets your own size.
 - **Pose estimator**: a frame with the right position and a heading more than 30 degrees off is now refused as a **Jump**, so one bad camera frame no longer turns the robot's pose. After three such frames in a row that agree, the next one is used. `maxHeadingJumpDeg(...)` changes the limit, and 0 turns it off. A heading that your std devs say not to trust is not checked. The recording viewer's what-if has the same setting.
 - **Autos** (`KineticAuto`): when the default auto (`defaultAuto`) is not on the robot, or a picked auto is removed, the robot no longer runs another one. The Driver Station says so, and START runs nothing until you pick an auto. An empty default still means the first auto by name.
+- **Autos** (`KineticAuto`): the robot now warns when `kinetic.project.json` is not on it. Without the file it silently used the library's robot size, drivetrain, and gains.
 - **Show in robot log** finds the right time after the Driver Station has set the robot's clock, and in a recording that you started some time after connecting.
 
 ## 1.9.25
