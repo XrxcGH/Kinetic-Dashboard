@@ -147,7 +147,29 @@ if (isElectron) {
     });
 }
 
+/** The variables read so far by the drawing that runs now (withCssVars), else null. */
+let drawVars: Map<string, string> | null = null;
+
 /** Reads a CSS variable from :root, e.g. cssVar('--accent').  Call it when drawing (themes can change). */
 export function cssVar(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  let v = drawVars?.get(name);
+  if (v === undefined) {
+    v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    drawVars?.set(name, v);
+  }
+  return v;
+}
+
+/**
+ * Runs one drawing in which cssVar() reads each variable only once: a field frame asks for the font of every label.
+ * Nothing is kept afterwards, so the next frame sees a new theme.
+ */
+export function withCssVars<T>(draw: () => T): T {
+  if (drawVars) return draw();
+  drawVars = new Map();
+  try {
+    return draw();
+  } finally {
+    drawVars = null;
+  }
 }
