@@ -84,6 +84,20 @@ test('the line from a far label to its robot does not run through a tile letter'
   assert.equal(at, 91, 'near enough for no line: nothing to cross');
 });
 
+test('a label near its robot, which gets no line, takes no room for one from the next label', () => {
+  const pl = new M.Placer(400, 300, { deferred: true });
+  const next = (leaderFrom) => {
+    let at;
+    pl.reset(400, 300);
+    pl.label({ prio: 100, w: 60, h: 18, keep: true, leader: [100, 100], leaderFrom, cands: [[180, 91]], draw: () => {} });
+    pl.label({ prio: 50, w: 20, h: 12, keep: true, lineCost: 5, cands: [[130, 94], [130, 150]], draw: () => {}, placed: (b) => (at = b.y) });
+    pl.flush();
+    return at;
+  };
+  assert.equal(next(30), 150, 'the drawn line keeps its room');
+  assert.equal(next(90), 94, 'no line is drawn, so the first spot is free');
+});
+
 test('a legend corner with a name under it is more crowded than one with four dots', () => {
   const pl = new M.Placer(400, 300, { deferred: true });
   pl.label({ prio: 1, w: 40, h: 14, cands: [[10, 10]], keep: true, draw: () => {} });

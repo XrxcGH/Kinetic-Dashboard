@@ -691,7 +691,16 @@ export class Placer {
       o.th = t ? t.h : s.h;
       this.add(o);
     }
-    if (s.leader) this.line(s.leader[0], s.leader[1], ax + s.w / 2, ay + s.h / 2, 1);
+    if (s.leader) {
+      const [lx, ly] = s.leader;
+      const near = s.leaderFrom;
+      if (near === undefined) this.line(lx, ly, ax + s.w / 2, ay + s.h / 2, 1);
+      else {
+        const ex = Math.max(ax, Math.min(lx, ax + s.w));
+        const ey = Math.max(ay, Math.min(ly, ay + s.h));
+        if (Math.hypot(ex - lx, ey - ly) > near) this.line(lx, ly, ex, ey, 1);
+      }
+    }
     this.evCrossed = crossed;
     return box;
   }
