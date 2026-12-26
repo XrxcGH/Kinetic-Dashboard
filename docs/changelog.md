@@ -4,7 +4,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.26
 
-The robot library has changed in this version, too: use **Install Kinetic into this project** to bring it into your robot project.
+The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
 
 - **OpMode Control** is the new name of the **Drive Station** page. The old name was one letter away from the FTC Driver Station, which is the emergency stop. Nothing else changes: your settings, layouts, and shortcuts stay as they are.
 - **STOP in dialogs and menus**: while an OpMode may be running, every dialog has a red **STOP** button beside its close button. A click where the top bar's **STOP** shows behind the dialog also stops the robot; before, it only closed the dialog. Neither closes the dialog or loses what you typed. Dialogs open near the top of the window and no longer move when their content changes or a message comes or goes, so **STOP** stays where you aim. A menu that covers **STOP** has its own at the bottom, and **STOP** stays above the open side menu of a small window.
@@ -52,7 +52,7 @@ The robot library has changed in this version, too: use **Install Kinetic into t
 - **Hardware**: the two switches are now called **Device readings** and **Hub readings**. The loop time chart has a scale, and the device tables line up.
 - **Tunables**: live gains with a step have minus and plus buttons, and a value you cannot change says why in plain words.
 - **Test Day** starts with plain steps.
-- **Build info**: `kinetic.gradle` no longer puts your computer's user name and name into the robot app. **Install Kinetic into this project** brings the new file.
+- **Build info**: `kinetic.gradle` no longer puts your computer's user name and name into the robot app. **Update Kinetic in this project** brings the new file.
 - **Show in robot log** finds the right time after the Driver Station has set the robot's clock, and in a recording that you started some time after connecting.
 - **Flywheel tuner**: a typed band floor of 25 stays. Leave the box empty for the floor that fits the unit.
 - **Shot session**: each shot keeps the speed unit it was recorded in. The CSV has a new last column, `speed_unit`, and the other columns keep their names. The Markdown table no longer labels older shots with a newer unit.
