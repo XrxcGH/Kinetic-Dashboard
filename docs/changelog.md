@@ -36,6 +36,13 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Dashboard in two browser windows**: a window no longer writes over the layout that the other window saved. It says that the layout changed, and lets you load the other version. Before, the last window to save won, and both said Saved.
 - **Unsaved code** survives a Windows sign-out or shutdown, a crash, or an empty battery: Kinetic keeps a copy while you type, and offers it at the next start.
 - **Recordings**: when the recordings folder cannot be used, or the file fails partway, the recording goes on in a file in another folder. Before, it was only in memory, and a Windows shutdown lost it.
+- **Robot Web Apps**: a page that follows a dark Windows theme has a dark background again, so its white text shows. A page opens a tab in your web browser only after you click in it. When Kinetic does not open a new window, it says so and offers a button.
+- **Flywheel tuner**: a typed band floor of 25 stays. Leave the box empty for the floor that fits the unit.
+- **Shot session**: each shot keeps the speed unit it was recorded in. The CSV has a new last column, `speed_unit`, and the other columns keep their names. The Markdown table no longer labels older shots with a newer unit.
+- **Tunables**: a switch, a text, and a list show **No value** when the robot has none. Before, a switch showed false.
+- **Address box**: after **Enter**, a click selects the whole address, also in the desktop app.
+- **Keyboard**: the focus stays in place after **Connect to the simulator** and after you rename a layout.
+- **Simulator from the source code**: `run-sim.ps1` starts from a folder with letters such as ü or 李 in its path.
 
 ## 1.9.25
 
