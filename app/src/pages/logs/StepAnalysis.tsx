@@ -326,7 +326,7 @@ export function defaultPicks(runs: readonly StepRun[]): string[] {
 /** The most runs Compare runs overlays. */
 const MAX_RUNS = 4;
 
-const cellStyle = { padding: '6px 10px', whiteSpace: 'nowrap' } as const;
+const cellStyle = { padding: '6px 8px', whiteSpace: 'nowrap' } as const;
 
 export function StepAnalysis({ rec }: { rec: ParsedRecording }) {
   const headId = useId();
