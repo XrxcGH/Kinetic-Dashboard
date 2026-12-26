@@ -964,17 +964,32 @@ export const useModelStore = create<ModelStoreState>((set, get) => {
   };
 });
 
+/** The points of the robot3d.json that a new project starts with: id, X, Y, Z, yaw, pitch, roll, and the camera's values. */
+export const STARTER_POINTS = 'camera 6 0 8 0 0 0 {"hfovDeg":60,"vfovDeg":46.8,"resolution":[640,480]}, intake 9 0 2 0 0 0, launcher-exit -3 0 14 0 45 0';
+
+/** Whether a robot3d.json without a robot.glb has points or components of the team's own (or cannot be read). */
+function hasOwnPoints(text: string): boolean {
+  const r = parseRobot3d(text).value;
+  if (!r) return true;
+  const points = r.pois.map((p) => [p.id, p.xIn, p.yIn, p.zIn, p.yawDeg, p.pitchDeg, p.rollDeg, ...(p.camera ? [JSON.stringify(p.camera)] : [])].join(' ')).join(', ');
+  return r.components.length > 0 || (points !== '' && points !== STARTER_POINTS);
+}
+
 /**
- * The folder where Save would replace a model that is not the current one, or null: the current model was saved in or
- * opened from that folder, or nothing is there.  A folder that cannot be checked counts as one with a model.
+ * What Save would replace that is not the current model's, and the folder it is in, or null: the current model was
+ * saved in or opened from that folder, or nothing of the team's is there (a new project starts with a robot3d.json of
+ * example points and no model).  'points': a robot3d.json with the team's own points or components, but no model.  A
+ * folder that cannot be checked counts as one with a model.
  */
-export async function otherModelIn(): Promise<string | null> {
+export async function otherModelIn(): Promise<{ dir: string; has: 'model' | 'points' } | null> {
   const files = io;
   if (!files) return null;
   const { dir } = await resolveSaveTarget(files);
   if (useModelStore.getState().saved?.dir === dir) return null;
-  const there = await Promise.all([MODEL_GLB_NAME, MODEL_SIDECAR_NAME].map((n) => files.exists(joinPath(dir, n)).catch(() => true)));
-  return there.some(Boolean) ? dir : null;
+  if (await files.exists(joinPath(dir, MODEL_GLB_NAME)).catch(() => true)) return { dir, has: 'model' };
+  const json = joinPath(dir, MODEL_SIDECAR_NAME);
+  if (!(await files.exists(json).catch(() => true))) return null;
+  return hasOwnPoints(await files.readText(json).catch(() => '')) ? { dir, has: 'points' } : null;
 }
 
 /** Whether the save folder holds a saved model (robot.glb and robot3d.json), and where that folder is. */

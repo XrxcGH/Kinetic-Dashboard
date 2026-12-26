@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNav } from '../lib/nav';
 import { useRobot } from '../robot/store';
-import { createCountdown, isCountdownCancelKey, type Countdown, type CountdownClock, type CountdownSnapshot } from './countdown';
+import { browserClock, createCountdown, isCountdownCancelKey, type Countdown, type CountdownSnapshot } from './countdown';
 import { cancelledText, isCancelledText } from './escStop';
 import { CANCELLED_TEXT, isEscKey } from './runModel';
 import { getRunSettings } from './runSettings';
@@ -77,12 +77,6 @@ export function useCancelInputs(active: boolean, onInput: (i: CancelInput) => vo
     };
   }, [active]);
 }
-
-const browserClock: CountdownClock = {
-  now: () => performance.now(),
-  setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
-  clearTimeout: (h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>),
-};
 
 export interface CountdownStart {
   /** Whole seconds (0 asks the gate and fires at once). */

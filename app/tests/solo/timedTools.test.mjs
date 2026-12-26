@@ -47,6 +47,7 @@ function fakeClock() {
   const timers = new Map();
   return {
     now: () => now,
+    wall: () => now,
     setTimeout(fn, ms) {
       timers.set(id, { at: now + ms, fn });
       return id++;

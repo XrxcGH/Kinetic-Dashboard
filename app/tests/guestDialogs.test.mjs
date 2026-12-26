@@ -72,7 +72,7 @@ let D;
 const invoked = [];
 const events = {};
 before(async () => {
-  D = await setupDom('page-message', [`export { PageMessage } from './src/pages/integrations/PageMessage.tsx';`, `export { default as IntegrationsPage } from './src/pages/IntegrationsPage.tsx';`], {
+  D = await setupDom('page-message', [`export { PageMessage } from './src/pages/integrations/PageMessage.tsx';`, `export { StopButton } from './src/robot/StopButton.tsx';`, `export { default as IntegrationsPage } from './src/pages/IntegrationsPage.tsx';`], {
     beforeLoad: (win) => {
       win.kineticNative = {
         invoke: (channel, ...args) => (invoked.push([channel, ...args]), channel.startsWith('window.') ? Promise.resolve() : new Promise(() => {})),
@@ -101,6 +101,38 @@ test('the message: OK alone or with Cancel, the safe button has the focus, Esc c
   for (const b of page.host.querySelectorAll('button')) await M.act(async () => b.click());
   assert.deepEqual(got.map((a) => a.map(Boolean)), [[false], [false, true], [false], [true]]);
   await page.unmount();
+});
+
+test('the message: a click on STOP leaves the focus in it, and Esc still closes it when the focus was on STOP', async () => {
+  const { M } = D;
+  const doc = D.win.document;
+  const got = [];
+  const message = { id: 9, guest: 1, asks: true, repeated: false, message: 'Go?' };
+  const page = await D.mount(
+    M.createElement('div', null, M.createElement(M.StopButton, { className: 'connbar-stop' }), M.createElement('input'), M.createElement(M.PageMessage, { message, from: 'Test page', answer: (...a) => got.push(a) })),
+  );
+  let sock;
+  await M.act(async () => {
+    sock = D.connect();
+    sock.deliver({ t: 'opmodeState', name: 'Drive', state: 'RUNNING', ts: 1000 });
+  });
+  const stop = page.host.querySelector('.connbar-stop');
+  const down = new D.win.MouseEvent('mousedown', { bubbles: true, cancelable: true });
+  await M.act(async () => (stop.dispatchEvent(down), stop.click()));
+  assert.deepEqual([sock.of('opmode').at(-1).action, down.defaultPrevented, doc.activeElement.textContent, got], ['stop', true, 'Cancel', []]);
+  const esc = () => M.act(async () => doc.activeElement.dispatchEvent(new D.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  await M.act(async () => page.host.querySelector('input').focus());
+  await esc();
+  assert.equal(got.length, 0, 'another field keeps its Esc');
+  await M.act(async () => stop.focus());
+  await esc();
+  assert.deepEqual(got, [[false]]);
+  await M.act(async () => sock.deliver({ t: 'opmodeState', name: 'Drive', state: 'STOPPED', ts: 2000 }));
+  assert.equal(doc.activeElement === doc.body, true, 'the button that had the focus is gone');
+  await esc();
+  assert.deepEqual(got, [[false], [false]]);
+  await page.unmount();
+  await M.act(async () => M.useRobot.getState().disconnect());
 });
 
 test('Robot Web Apps: one set of listeners per page, the address signs a message, and a tab that is not attached hides none', async () => {

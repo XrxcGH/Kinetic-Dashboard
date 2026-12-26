@@ -34,6 +34,8 @@ export const STOP_REASON_START_FAILED = 'Stopped: the robot did not confirm the 
 // ------------------------------------------------------------------------------------------------ words
 
 export const CANCELLED_TEXT = 'Canceled. Nothing was sent to the robot.';
+/** The countdown woke too late (tuning/countdown.ts): nothing is sent, the person starts again. */
+export const COUNTDOWN_PAUSED = 'The countdown was stopped because the computer paused. Start it again.';
 export const REFUSE_FOCUS = 'Click the Kinetic window first.';
 export const REFUSE_NO_TARGET = 'Pick the next test on the laptop first.';
 export const REFUSE_PRACTICE = 'Practice stopping once on the laptop first.';

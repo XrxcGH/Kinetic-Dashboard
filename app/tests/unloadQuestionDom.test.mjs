@@ -31,7 +31,7 @@ before(async () => {
 after(() => D?.cleanup());
 
 const Q = { message: 'A recording is not saved to a file.', detail: 'It is only in memory.' };
-const buttons = () => [...D.win.document.querySelectorAll('.modal-actions button')];
+const buttons = () => [...D.win.document.querySelectorAll('.modal .op-stop, .modal-actions button')];
 const button = (re) => buttons().find((b) => re.test(b.textContent));
 const open = () => D.win.document.querySelectorAll('[role=alertdialog]').length;
 const show = () => M.act(async () => ask({ ...Q }));

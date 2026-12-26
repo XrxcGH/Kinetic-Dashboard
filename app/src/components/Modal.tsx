@@ -8,9 +8,12 @@
 // The dialog renders into document.body (a portal), so it always covers the whole window, whatever the page around
 // it does with overflow or transforms.  The title row and the action row stay in place; the body scrolls.  Keyboard:
 // Escape closes the top dialog, Tab stays inside it, and the focus returns to where it was when the dialog closes.
+// It covers the STOP of the connection bar, so its title row has one while an OpMode may be running, and a click where
+// the bar's STOP shows through the backdrop also sends STOP.  Neither closes the dialog.
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
+import { StopButton, stopBehind } from '../robot/StopButton';
 import { captureReturnFocus, focusIsLost, restoreFocus, type FocusTarget } from '../lib/focus';
 
 export interface ModalProps {
@@ -129,7 +132,7 @@ export function Modal({ title, onClose, children, actions, width, headerExtra, d
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
-        downOnBackdrop.current = e.target === e.currentTarget;
+        downOnBackdrop.current = e.target === e.currentTarget && !stopBehind(e);
       }}
       onMouseUp={(e) => {
         if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
@@ -150,6 +153,7 @@ export function Modal({ title, onClose, children, actions, width, headerExtra, d
         <div className="modal-head">
           <h2 id={titleId}>{title}</h2>
           {headerExtra}
+          <StopButton className="modal-stop" />
           <button type="button" className="btn ghost icon modal-x" onClick={onClose} title="Close (Esc)" aria-label="Close">
             <span aria-hidden>×</span>
           </button>

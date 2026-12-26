@@ -280,6 +280,8 @@ test('the virtual gamepad: a page that stood still for longer than the robot wai
   await click(box());
   await M.act(async () => sleep(150));
   assert.equal(on(), true, 'the pause was before it was turned on');
+  assert.ok(!held(), 'turning it on starts at rest');
+  await latch();
   await freeze(350);
   assert.equal(on(), true, 'a busy page goes on');
   assert.ok(held());
@@ -289,6 +291,45 @@ test('the virtual gamepad: a page that stood still for longer than the robot wai
   assert.ok(!held(), 'nothing is held any more');
   assert.deepEqual(sock.of('gamepad').slice(n).filter((m) => m.enabled), [], 'no frame after the pause');
   assert.equal(sock.of('gamepad').at(-1).enabled, false);
+});
+
+test('the virtual gamepad: turning it off or on lets go of latched buttons and sticks, so turning it on moves nothing', async () => {
+  const sock = connect(opmode('Drive'));
+  const page = await mount(M.createElement(M.GamepadPanel));
+  const box = () => page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]');
+  const on = () => box().checked ?? box().getAttribute('aria-checked') === 'true';
+  const pad = (n) => [...page.host.querySelectorAll('[role=radio]')].find((b) => b.textContent.trim() === `gamepad${n}`);
+  const latch = () => M.act(async () => {
+    const b = page.host.querySelector('.ds-pad-visual .vg-l3');
+    for (const type of ['pointerdown', 'pointerup']) b.dispatchEvent(new D.win.MouseEvent(type, { bubbles: true, shiftKey: true }));
+  });
+  const last = () => sock.of('gamepad').at(-1);
+  for (const [how, off] of [['the switch', () => click(box())], ['another gamepad number', () => click(pad(2))]]) {
+    await click(box());
+    await latch();
+    await M.act(async () => sleep(120));
+    assert.deepEqual([on(), last().state.left_stick_button], [true, true], how);
+    await off();
+    assert.deepEqual([on(), last().enabled], [false, false], how);
+    await click(box());
+    const n = sock.of('gamepad').length;
+    await M.act(async () => sleep(120));
+    const sent = sock.of('gamepad').slice(n);
+    assert.ok(sent.length > 0 && sent.every((m) => m.enabled && !m.state.left_stick_button), `${how}: on again`);
+    await click(box());
+  }
+  // Latched while it is off: turning it on starts at rest, and only what is pressed after that goes out.
+  await latch();
+  const n = sock.of('gamepad').length;
+  await click(box());
+  await M.act(async () => sleep(120));
+  const sent = sock.of('gamepad').slice(n);
+  assert.ok(sent.length > 0 && sent.every((m) => m.enabled && !m.state.left_stick_button), 'latched while off');
+  await latch();
+  await M.act(async () => sleep(120));
+  assert.equal(last().state.left_stick_button, true, 'pressed while on');
+  await click(box());
+  await click(pad(1)); // the choice is remembered
 });
 
 test('the virtual gamepad: the badge says why the robot ignores it, in the words the robot sends', async () => {

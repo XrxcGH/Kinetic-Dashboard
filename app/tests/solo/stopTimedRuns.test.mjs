@@ -8,6 +8,7 @@ import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeSocket, setupDom } from './dom.mjs';
 import { readCss } from '../helpers/css.mjs';
+import { limitMs } from '../helpers/limits.mjs';
 
 const SPEED = 5;
 const realTimeout = globalThis.setTimeout;
@@ -31,6 +32,7 @@ before(async () => {
     `export * as auto from './src/robot/autoStop.ts';`,
     `export { ToastHost } from './src/components/toast.tsx';`,
     `export { markPracticed } from './src/tuning/runSettings.ts';`,
+    `export { COUNTDOWN_PAUSED } from './src/tuning/runModel.ts';`,
     `export * as settings from './src/lib/appSettings.ts';`,
   ]);
   M = D.M;
@@ -59,6 +61,28 @@ const stops = (sock) => sock.of('opmode').filter((m) => m.action === 'stop');
 const starts = (sock) => sock.of('opmode').filter((m) => m.action === 'start').length;
 const inAct = (fn) => M.act(async () => void (await fn()));
 
+// A slow computer can sleep much longer than asked, and Kinetic rightly sends STOP again while a run goes on.  So these
+// tests wait for a STOP, not for a time, and look at when each one went out (`at`, on the test's fast clock).
+/** The STOPs that stop whatever runs (a key, a click, leaving the window).  Kinetic's own retries name their run. */
+const pressed = (sock) => stops(sock).filter((m) => !m.run);
+/** Waits until this many STOPs went out. */
+async function stopsOut(sock, n = 1) {
+  const giveUp = realNow() + limitMs(4000);
+  while (stops(sock).length < n && realNow() < giveUp) await inAct(() => wait(50));
+  assert.ok(stops(sock).length >= n, `${stops(sock).length} of ${n} STOPs went out`);
+}
+/** One STOP went out, and any after it is the retry of a run that goes on, no sooner than that is due. */
+async function oneStop(sock, message) {
+  await stopsOut(sock);
+  const at = stops(sock).map((m) => m.at);
+  for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= M.auto.AUTO_STOP_RESEND_MS, `${message ?? 'one STOP'}: another after ${Math.round(at[i] - at[i - 1])} ms`);
+}
+/** The robot reports STOPPED: returns how many STOPs had gone out by then. */
+async function stopped(sock) {
+  await deliver(sock, state('STOPPED', robotNow()));
+  return stops(sock).length;
+}
+
 /** Connects (or reconnects) to the robot, in the order the library sends its first messages. */
 async function connect(first) {
   let sock;
@@ -74,6 +98,7 @@ async function connectNow(first, gap = () => undefined) {
   sock.send = (text) => {
     send(text);
     const m = sock.sent.at(-1);
+    m.at = performance.now();
     if (m.t === 'ping') queueMicrotask(() => sock.silent || sock.readyState !== 1 || sock.deliver({ t: 'pong', id: m.id, ts: robotNow() }));
   };
   await gap();
@@ -136,6 +161,16 @@ const HOSTS = {
 };
 
 const pages = [];
+const button = (page, re) => [...page.host.querySelectorAll('button')].find((b) => re.test(b.textContent));
+const paused = () => D.win.document.body.textContent.includes(M.COUNTDOWN_PAUSED);
+/** A slow computer can stand still long enough on the fast clock that Kinetic rightly stops the countdown: start again. */
+async function againIfPaused(page) {
+  if (!paused()) return false;
+  await inAct(() => wait(400)); // the view closes only a moment after it ended
+  await inAct(() => [...D.win.document.querySelectorAll('[data-run-overlay] button')].find((b) => /Close/.test(b.textContent + b.getAttribute('aria-label')))?.click());
+  await inAct(() => button(page, /Start in 5 s/).click());
+  return true;
+}
 /** A timed run that is RUNNING since `agoMs`: the page mounted, "Start in 5 s" clicked, START sent and answered. */
 async function timedRun(host, agoMs = 0) {
   M.useNav.setState({ page: 'autos' });
@@ -161,7 +196,10 @@ async function timedRun(host, agoMs = 0) {
     });
   };
   await inAct(() => b.click());
-  for (let i = 0; i < 100 && ts == null; i++) await inAct(() => wait(200));
+  for (let i = 0; i < 100 && ts == null; i++) {
+    await inAct(() => wait(200));
+    await againIfPaused(page);
+  }
   await inAct(() => undefined);
   // A slow computer can reach the end of a nearly finished period before this line: then its STOP is right.
   const sent = sock.of('opmode').map((m) => m.action);
@@ -177,27 +215,32 @@ afterEach(async () => {
 for (const host of Object.keys(HOSTS)) {
   test(`${host}: the period ends, one STOP`, async () => {
     const toasts = await D.mount(M.createElement(M.ToastHost));
-    const { sock, page } = await timedRun(host, 29_000);
-    await inAct(() => wait(1500));
-    assert.equal(stops(sock).length, 1);
+    // Said once: in the run view, not in a toast too.  Watched, because the run view closes by itself.
+    let said = false;
+    let inToast = false;
+    const watch = new D.win.MutationObserver(() => {
+      const toast = /period over/.test(toasts.host.textContent);
+      inToast ||= toast;
+      said ||= !toast && /Autonomous period over \(30 s\): STOP sent\./.test(D.win.document.body.textContent);
+    });
+    watch.observe(D.win.document.body, { childList: true, characterData: true, subtree: true });
+    const { sock } = await timedRun(host, 29_000);
+    await oneStop(sock);
     await answer(sock);
-    await deliver(sock, state('STOPPED', robotNow()));
-    // Said once: in the run view, not in a toast too.
-    const said = D.win.document.body.textContent.match(/Autonomous period over \(30 s\): STOP sent\./g) ?? [];
-    assert.equal(said.length - (toasts.host.textContent.match(/period over/g) ?? []).length > 0, true, 'the run view says it');
-    assert.doesNotMatch(toasts.host.textContent, /period over/);
+    const n = await stopped(sock);
     await inAct(() => wait(6000));
-    assert.equal(stops(sock).length, 1);
+    watch.disconnect();
+    assert.deepEqual({ said, inToast }, { said: true, inToast: false }, 'the run view says it');
+    assert.equal(stops(sock).length, n);
     await toasts.unmount();
   });
 
   test(`${host}: the period STOP names its run, and a stop input never waits for its answer`, async () => {
     const { sock, ts } = await timedRun(host, 29_000);
-    await inAct(() => wait(1500));
-    assert.deepEqual(stops(sock).map((m) => m.run), [{ name: NAME, ts }]);
+    await oneStop(sock);
+    for (const m of stops(sock)) assert.deepEqual(m.run, { name: NAME, ts });
     await inAct(() => D.key('a'));
-    assert.equal(stops(sock).length, 2, 'the first one is still unanswered');
-    assert.equal(stops(sock)[1].run, undefined, 'it stops whatever runs');
+    assert.equal(pressed(sock).length, 1, 'the first one is still unanswered, and this one stops whatever runs');
     await answer(sock);
     await deliver(sock, state('STOPPED', robotNow()));
   });
@@ -206,47 +249,49 @@ for (const host of Object.keys(HOSTS)) {
     const { sock, page } = await timedRun(host);
     await inAct(() => M.useNav.setState({ page: 'dashboard' }));
     await page.unmount();
-    assert.equal(stops(sock).length, 1);
+    await oneStop(sock);
   });
 
   test(`${host}: a page that just goes away sends one STOP`, async () => {
     const { sock, page } = await timedRun(host);
     await page.unmount();
-    assert.equal(stops(sock).length, 1);
+    await oneStop(sock);
   });
 
   test(`${host}: minimizing (blur, then hidden once the first STOP was answered) sends one STOP`, async () => {
-    const { sock, page } = await timedRun(host);
+    const { sock } = await timedRun(host);
     await inAct(() => D.win.dispatchEvent(new D.win.Event('blur')));
     await answer(sock);
     Object.defineProperty(D.win.document, 'visibilityState', { value: 'hidden', configurable: true });
     await inAct(() => D.win.document.dispatchEvent(new D.win.Event('visibilitychange')));
     delete D.win.document.visibilityState;
-    assert.equal(stops(sock).length, 1);
+    await oneStop(sock);
+    const before = pressed(sock).length;
     await inAct(() => D.key('a'));
-    assert.equal(stops(sock).length, 2, 'a key the person presses while it still runs sends it again');
+    assert.equal(pressed(sock).length, before + 1, 'a key the person presses while it still runs sends it again');
     await deliver(sock, state('STOPPED', robotNow()));
   });
 
   test(`${host}: a period STOP that was answered but did not end the run goes out again`, async () => {
-    const { sock, page } = await timedRun(host, 29_500);
-    await inAct(() => wait(1000));
-    assert.equal(stops(sock).length, 1);
+    const { sock } = await timedRun(host, 29_500);
+    await oneStop(sock);
+    const answeredAt = performance.now();
+    const before = stops(sock).length;
     await answer(sock);
-    await inAct(() => wait(3500));
-    assert.equal(stops(sock).length, 2, 'sent once more, about 2 s after the answer');
+    await stopsOut(sock, before + 1);
+    const after = stops(sock)[before].at - answeredAt;
+    assert.ok(after >= M.auto.AUTO_STOP_RESEND_MS, `sent once more, about 2 s after the answer (after ${Math.round(after)} ms)`);
     await answer(sock);
-    await deliver(sock, state('STOPPED', robotNow()));
+    const n = await stopped(sock);
     await inAct(() => wait(6000));
-    assert.equal(stops(sock).length, 2);
+    assert.equal(stops(sock).length, n);
   });
 
   test(`${host}: a lost link, then the same run: one STOP; a newer run of the same OpMode: none`, async () => {
     const a = await timedRun(host);
     await drop(a.sock);
     const s2 = await connect(state('RUNNING', a.ts));
-    await inAct(() => wait(1000));
-    assert.equal(stops(s2).length, 1, 'the run it owes a STOP');
+    await oneStop(s2, 'the run it owes a STOP');
     await answer(s2);
     await deliver(s2, state('STOPPED', robotNow()));
 
@@ -272,7 +317,7 @@ for (const host of Object.keys(HOSTS)) {
   test(`${host}: a lost link, then the same run, as React renders in the app: one STOP`, async () => {
     const a = await timedRun(host);
     const s2 = await relink(a.sock, () => state('RUNNING', a.ts), 1000);
-    assert.equal(stops(s2).length, 1);
+    await oneStop(s2);
   });
 
   test(`${host}: a lost link and its page gone (the auto-stop setting off): the STOP still follows the run`, async () => {
@@ -281,18 +326,16 @@ for (const host of Object.keys(HOSTS)) {
     await drop(sock);
     await page.unmount();
     const s2 = await connect(state('RUNNING', ts));
-    await inAct(() => wait(1000));
-    assert.equal(stops(s2).length, 1);
+    await oneStop(s2);
     await inAct(() => M.settings.setAppSetting(M.settings.AUTO_STOP_AUTO_KEY, true));
   });
 
   test(`${host}: a STOP of an old run that fails late never stops the next run`, async () => {
     const a = await timedRun(host, 29_500);
-    await inAct(() => wait(800));
+    await stopsOut(a.sock);
     const late = stops(a.sock)[0];
-    assert.equal(!!late, true);
     late.answered = true;
-    await deliver(a.sock, state('STOPPED', robotNow()));
+    const n = await stopped(a.sock);
     await inAct(() => wait(3200)); // the ended view closes
     await deliver(a.sock, state('INIT', robotNow()));
     await inAct(() => [...a.page.host.querySelectorAll('button')].find((x) => /Start in 5 s/.test(x.textContent)).click());
@@ -301,13 +344,11 @@ for (const host of Object.keys(HOSTS)) {
     await deliver(a.sock, state('RUNNING', robotNow()));
     await deliver(a.sock, { t: 'result', re: late.req, ok: false, error: 'late' });
     await inAct(() => wait(3000));
-    assert.equal(stops(a.sock).length, 1, 'only the first run got its STOP');
+    assert.equal(stops(a.sock).length, n, 'only the first run got its STOP');
   });
 }
 
 // ------------------------------------------------------------------------------------------------ a robot that is not responding
-
-const button = (page, re) => [...page.host.querySelectorAll('button')].find((b) => re.test(b.textContent));
 
 for (const host of Object.keys(HOSTS)) {
   test(`${host}: a robot that goes silent during the countdown cancels it, and START is not sent`, async () => {
@@ -320,10 +361,41 @@ for (const host of Object.keys(HOSTS)) {
     let said = false;
     for (let i = 0; i < 25; i++) {
       await inAct(() => wait(200));
+      if (await againIfPaused(page)) i = 0;
       said ||= /The robot is not responding\./.test(D.win.document.body.textContent);
     }
     assert.deepEqual(sock.of('opmode'), []);
     assert.equal(said, true, 'and the view says why');
+  });
+}
+
+for (const host of Object.keys(HOSTS)) {
+  test(`${host}: Kinetic stands still for longer than the countdown: START is not sent, and the view says why`, async () => {
+    M.useNav.setState({ page: 'autos' });
+    const sock = await connect(state('INIT', robotNow()));
+    const page = await D.mount(HOSTS[host]());
+    pages.push(page);
+    await inAct(() => button(page, /Start in 5 s/).click());
+    const until = realNow() + 6000 / SPEED;
+    while (realNow() < until); // nothing runs, as in a freeze
+    await inAct(() => wait(200));
+    assert.equal(paused(), true, 'it says why');
+    await inAct(() => wait(6000));
+    assert.equal(starts(sock), 0);
+  });
+
+  test(`${host}: the connection is lost during the countdown: START is not sent, also not after a reconnect`, async () => {
+    M.useNav.setState({ page: 'autos' });
+    const sock = await connect(state('INIT', robotNow()));
+    const page = await D.mount(HOSTS[host]());
+    pages.push(page);
+    await inAct(() => button(page, /Start in 5 s/).click());
+    await inAct(() => wait(1000));
+    await drop(sock);
+    assert.doesNotMatch(D.win.document.body.textContent, /Starting in/, 'it ends at once');
+    const s2 = await connect(state('INIT', robotNow()));
+    await inAct(() => wait(6000));
+    assert.equal(starts(sock) + starts(s2), 0);
   });
 }
 
@@ -365,13 +437,12 @@ for (const host of Object.keys(HOSTS)) {
     await inAct(() => D.key('a'));
     await inAct(() => D.key('b'));
     await inAct(() => D.key('c'));
-    assert.deepEqual(stops(sock).map((m) => m.run), [undefined, undefined, undefined], 'they stop whatever runs');
+    assert.equal(pressed(sock).length, 3, 'they stop whatever runs');
     for (let i = 0; i < 30; i++) await inAct(() => D.key('c', { repeat: true }));
-    assert.equal(stops(sock).length, 3, 'a held key does not send more');
+    assert.equal(pressed(sock).length, 3, 'a held key does not send more');
     await answer(sock);
-    await inAct(() => wait(4000));
-    const later = stops(sock).slice(3);
-    assert.ok(later.length > 0, 'still running: sent again');
+    await stopsOut(sock, 4); // still running: sent again
+    const later = stops(sock).filter((m) => m.run);
     for (const m of later) assert.deepEqual(m.run, { name: NAME, ts }, 'only that run');
     await answer(sock);
     await deliver(sock, state('STOPPED', robotNow()));
@@ -396,7 +467,7 @@ test('a second click on STOP sends it again while the first is unanswered', asyn
     // .btn.busy takes no clicks, except on .op-stop (styles/theme.css)
     assert.equal(!stop().classList.contains('busy') || stop().classList.contains('op-stop'), true, `${name}: takes clicks`);
     await inAct(() => stop().click());
-    assert.equal(stops(sock).length, 2, name);
+    assert.equal(pressed(sock).length, 2, name);
     pages.pop();
     await page.unmount();
     await inAct(() => M.useRobot.getState().disconnect());
@@ -426,7 +497,10 @@ for (const host of Object.keys(HOSTS)) {
     const page = await D.mount(HOSTS[host]());
     pages.push(page);
     await inAct(() => button(page, /Start in 5 s/).click());
-    for (let i = 0; i < 100 && !starts(sock); i++) await inAct(() => wait(200));
+    for (let i = 0; i < 100 && !starts(sock); i++) {
+      await inAct(() => wait(200));
+      await againIfPaused(page);
+    }
     assert.equal(starts(sock), 1);
     sock.silent = true;
     await inAct(() => wait(1000));
@@ -434,8 +508,7 @@ for (const host of Object.keys(HOSTS)) {
     const s2 = await connect(state('INIT', robotNow()));
     await inAct(() => wait(4000));
     await deliver(s2, state('RUNNING', robotNow()));
-    await inAct(() => wait(1000));
-    assert.equal(stops(s2).length, 1);
+    await oneStop(s2);
     await deliver(s2, state('STOPPED', robotNow()));
   });
 }

@@ -5,6 +5,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 ## Unreleased
 
 - **OpMode Control** is the new name of the **Drive Station** page. The old name was one letter away from the FTC Driver Station, which is the emergency stop. Nothing else changes: your settings, layouts, and shortcuts stay as they are.
+- **STOP in dialogs and menus**: while an OpMode may be running, every dialog has a red **STOP** button beside its close button. A click where the top bar's **STOP** shows behind the dialog also stops the robot; before, it only closed the dialog. Neither closes the dialog or loses what you typed. Dialogs open near the top of the window and no longer move when their content changes or a message comes or goes, so **STOP** stays where you aim. A menu that covers **STOP** has its own at the bottom, and **STOP** stays above the open side menu of a small window.
+- **Countdowns**: when the computer pauses during a countdown such as **Start in 5 s**, nothing starts when it goes on. The countdown stops and says why. Before, START could go out at that moment, with no countdown to see.
+- **Robot Web Apps**: after a click on **STOP**, **Esc** still closes a page's message.
+- **Laptop gamepad**: turning it off by hand, or switching between gamepad 1 and 2, also centers the on-screen sticks and lets go of the buttons latched with **Shift**. Turning it on does the same, so the robot no longer drives at once with a stick that was still latched.
+- **3D Field**: the first **Save model** in a new project no longer asks to replace another robot model. It still asks when a model, or points of your own, would be replaced.
+- **Dashboard**: in a small window, **Match time** stays in view after you move **Battery**.
 - **Field** and **3D Field** labels no longer cover each other or the robot, and they stay in place much better while the robot moves. Auto steps at one place share a mark, such as "3, 7, 11, 15".
 - **Charts** of the shot table, the trajectory, and the flywheel response name their axes and units.
 - **Code & Deploy** says when no project is open to compare with, and shows more clearly if the robot is connected.

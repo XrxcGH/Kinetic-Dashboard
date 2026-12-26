@@ -116,9 +116,10 @@ function EstimatePopover({ id, anchor, est, onClose }: { id: string; anchor: HTM
     const place = () => {
       const z = cssZoomFactor();
       const a = anchor.getBoundingClientRect();
+      const bar = document.querySelector('.connbar')?.getBoundingClientRect().bottom ?? 0; // its STOP stays in view
       const w = el.offsetWidth * z;
       const left = Math.max(6, Math.min(a.right - w, window.innerWidth - w - 6));
-      setPos({ left: left / z, bottom: (window.innerHeight - a.top + 6) / z, maxH: Math.max(120, a.top - 12) / z });
+      setPos({ left: left / z, bottom: (window.innerHeight - a.top + 6) / z, maxH: Math.max(120, a.top - 12 - bar) / z });
     };
     place();
     const ro = new ResizeObserver(place);
