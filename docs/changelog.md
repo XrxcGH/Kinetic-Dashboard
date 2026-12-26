@@ -2,13 +2,31 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
-## Unreleased
+## 1.9.26
+
+The robot library has changed in this version, too: use **Install Kinetic into this project** to bring it into your robot project.
 
 - **OpMode Control** is the new name of the **Drive Station** page. The old name was one letter away from the FTC Driver Station, which is the emergency stop. Nothing else changes: your settings, layouts, and shortcuts stay as they are.
 - **STOP in dialogs and menus**: while an OpMode may be running, every dialog has a red **STOP** button beside its close button. A click where the top bar's **STOP** shows behind the dialog also stops the robot; before, it only closed the dialog. Neither closes the dialog or loses what you typed. Dialogs open near the top of the window and no longer move when their content changes or a message comes or goes, so **STOP** stays where you aim. A menu that covers **STOP** has its own at the bottom, and **STOP** stays above the open side menu of a small window.
 - **Countdowns**: when the computer pauses during a countdown such as **Start in 5 s**, nothing starts when it goes on. The countdown stops and says why. Before, START could go out at that moment, with no countdown to see. **Start Device Tester** does not send START after such a pause either.
-- **Robot Web Apps**: after a click on **STOP**, **Esc** still closes a page's message.
+- **Device Tester**: a motor stops 1 second after the laptop goes silent, and a check ends on time, even when the Driver Station sets the robot's clock at that moment. Before, a clock set back kept the motor turning.
+- **STOP** and the laptop gamepad no longer wait while the robot saves tuned values, a layout, or the port settings. Kinetic still says "Saved" only when the values are on the robot's disk.
 - **Laptop gamepad**: turning it off by hand, or switching between gamepad 1 and 2, also centers the on-screen sticks and lets go of the buttons latched with **Shift**. Turning it on does the same, so the robot no longer drives at once with a stick that was still latched.
+- **Autos** (`KineticAuto`): when the default auto (`defaultAuto`) is not on the robot, or a picked auto is removed, the robot no longer runs another one. The Driver Station says so, and START runs nothing until you pick an auto. An empty default still means the first auto by name.
+- **Autos** (`KineticAutoOpMode`): when your `onUpdate()` throws in every loop for a quarter of a second, the auto and the drivetrain stop, and the Driver Station says why. Before, the robot kept driving while your mechanisms were no longer updated. A single exception is still only reported.
+- **Autos** (`KineticAuto`): the robot now warns when `kinetic.project.json` is not on it. Without the file it silently used the library's robot size, drivetrain, and gains.
+- **Pose estimator** (`KineticPoseEstimator`): camera poses are converted with your Auto Builder project's field size, as the autos are. It used 144 in, so with a 141.348 in project a perfect camera pose moved the fused pose by 1.3 in on each axis. With `fieldBounds(...)` or no project on the robot nothing changes, and `fieldSizeIn(...)` sets your own size.
+- **Pose estimator**: a frame with the right position and a heading more than 30 degrees off is now refused as a **Jump**, so one bad camera frame no longer turns the robot's pose. After three such frames in a row that agree, the next one is used. `maxHeadingJumpDeg(...)` changes the limit, and 0 turns it off. A heading that your std devs say not to trust is not checked. The recording viewer's what-if has the same setting.
+- **Saved tuned values** now reach an object that your code creates or replaces in `init()`: they are applied at START, never while the OpMode runs. The robot log says so when a saved value has no object yet.
+- **Saved tuned values**: after a power loss at the very end of a save, the robot starts with the newer values and says so in its log. It used the older ones. The same goes for the dashboard layout and the port settings.
+- **Tunables**: a value you changed after saving no longer jumps back to the saved one when the robot code registers more constants.
+- **Library updates**: Kinetic checks that it can write every library file before it changes the first one, and puts everything back if a file still cannot be written. A project whose files do not match its version now says **Files differ** and offers the update again. Before, a half-written library was called up to date. Kinetic names the files that an update replaces before you agree, and keeps a copy of the old ones in the project's `kinetic-backup` folder.
+- **Number boxes** for whole-number values refuse a number such as 1.150 and say why. Before, it was rounded to 1 and sent to the robot.
+- **Dashboard in two browser windows**: a window no longer writes over the layout that the other window saved. It says that the layout changed, and lets you load the other version. Before, the last window to save won, and both said Saved.
+- **Unsaved code** survives a Windows sign-out or shutdown, a crash, or an empty battery: Kinetic keeps a copy while you type, and offers it at the next start.
+- **Recordings**: when the recordings folder cannot be used, or the file fails partway, the recording goes on in a file in another folder. Before, it was only in memory, and a Windows shutdown lost it.
+- **Robot Web Apps**: after a click on **STOP**, **Esc** still closes a page's message.
+- **Robot Web Apps**: a page that follows a dark Windows theme has a dark background again, so its white text shows. A page opens a tab in your web browser only after you click in it. When Kinetic does not open a new window, it says so and offers a button.
 - **3D Field**: the first **Save model** in a new project no longer asks to replace another robot model. It still asks when a model, or points of your own, would be replaced.
 - **Dashboard**: in a small window, **Match time** stays in view after you move **Battery**.
 - **Field** and **3D Field** labels no longer cover each other or the robot, and they stay in place much better while the robot moves. Auto steps at one place share a mark, such as "3, 7, 11, 15".
@@ -34,27 +52,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Hardware**: the two switches are now called **Device readings** and **Hub readings**. The loop time chart has a scale, and the device tables line up.
 - **Tunables**: live gains with a step have minus and plus buttons, and a value you cannot change says why in plain words.
 - **Test Day** starts with plain steps.
-- **Device Tester**: a motor stops 1 second after the laptop goes silent, and a check ends on time, even when the Driver Station sets the robot's clock at that moment. Before, a clock set back kept the motor turning.
-- **STOP** and the laptop gamepad no longer wait while the robot saves tuned values, a layout, or the port settings. Kinetic still says "Saved" only when the values are on the robot's disk.
-- **Saved tuned values** now reach an object that your code creates or replaces in `init()`: they are applied at START, never while the OpMode runs. The robot log says so when a saved value has no object yet.
-- **Saved tuned values**: after a power loss at the very end of a save, the robot starts with the newer values and says so in its log. It used the older ones. The same goes for the dashboard layout and the port settings.
-- **Tunables**: a value you changed after saving no longer jumps back to the saved one when the robot code registers more constants.
-- **Pose estimator** (`KineticPoseEstimator`): camera poses are converted with your Auto Builder project's field size, as the autos are. It used 144 in, so with a 141.348 in project a perfect camera pose moved the fused pose by 1.3 in on each axis. With `fieldBounds(...)` or no project on the robot nothing changes, and `fieldSizeIn(...)` sets your own size.
-- **Pose estimator**: a frame with the right position and a heading more than 30 degrees off is now refused as a **Jump**, so one bad camera frame no longer turns the robot's pose. After three such frames in a row that agree, the next one is used. `maxHeadingJumpDeg(...)` changes the limit, and 0 turns it off. A heading that your std devs say not to trust is not checked. The recording viewer's what-if has the same setting.
-- **Autos** (`KineticAuto`): when the default auto (`defaultAuto`) is not on the robot, or a picked auto is removed, the robot no longer runs another one. The Driver Station says so, and START runs nothing until you pick an auto. An empty default still means the first auto by name.
-- **Autos** (`KineticAuto`): the robot now warns when `kinetic.project.json` is not on it. Without the file it silently used the library's robot size, drivetrain, and gains.
-- **Autos** (`KineticAutoOpMode`): when your `onUpdate()` throws in every loop for a quarter of a second, the auto and the drivetrain stop, and the Driver Station says why. Before, the robot kept driving while your mechanisms were no longer updated. A single exception is still only reported.
 - **Build info**: `kinetic.gradle` no longer puts your computer's user name and name into the robot app. **Install Kinetic into this project** brings the new file.
 - **Show in robot log** finds the right time after the Driver Station has set the robot's clock, and in a recording that you started some time after connecting.
-
-## 1.9.26
-
-- **Library updates**: Kinetic checks that it can write every library file before it changes the first one, and puts everything back if a file still cannot be written. A project whose files do not match its version now says **Files differ** and offers the update again. Before, a half-written library was called up to date. Kinetic names the files that an update replaces before you agree, and keeps a copy of the old ones in the project's `kinetic-backup` folder.
-- **Number boxes** for whole-number values refuse a number such as 1.150 and say why. Before, it was rounded to 1 and sent to the robot.
-- **Dashboard in two browser windows**: a window no longer writes over the layout that the other window saved. It says that the layout changed, and lets you load the other version. Before, the last window to save won, and both said Saved.
-- **Unsaved code** survives a Windows sign-out or shutdown, a crash, or an empty battery: Kinetic keeps a copy while you type, and offers it at the next start.
-- **Recordings**: when the recordings folder cannot be used, or the file fails partway, the recording goes on in a file in another folder. Before, it was only in memory, and a Windows shutdown lost it.
-- **Robot Web Apps**: a page that follows a dark Windows theme has a dark background again, so its white text shows. A page opens a tab in your web browser only after you click in it. When Kinetic does not open a new window, it says so and offers a button.
 - **Flywheel tuner**: a typed band floor of 25 stays. Leave the box empty for the floor that fits the unit.
 - **Shot session**: each shot keeps the speed unit it was recorded in. The CSV has a new last column, `speed_unit`, and the other columns keep their names. The Markdown table no longer labels older shots with a newer unit.
 - **Tunables**: a switch, a text, and a list show **No value** when the robot has none. Before, a switch showed false.
