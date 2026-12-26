@@ -32,6 +32,7 @@ before(async () => {
     `export * as auto from './src/robot/autoStop.ts';`,
     `export { ToastHost } from './src/components/toast.tsx';`,
     `export { markPracticed } from './src/tuning/runSettings.ts';`,
+    `export { COUNTDOWN_PAUSED } from './src/tuning/runModel.ts';`,
     `export * as settings from './src/lib/appSettings.ts';`,
   ]);
   M = D.M;
@@ -160,6 +161,16 @@ const HOSTS = {
 };
 
 const pages = [];
+const button = (page, re) => [...page.host.querySelectorAll('button')].find((b) => re.test(b.textContent));
+const paused = () => D.win.document.body.textContent.includes(M.COUNTDOWN_PAUSED);
+/** A slow computer can stand still long enough on the fast clock that Kinetic rightly stops the countdown: start again. */
+async function againIfPaused(page) {
+  if (!paused()) return false;
+  await inAct(() => wait(400)); // the view closes only a moment after it ended
+  await inAct(() => [...D.win.document.querySelectorAll('[data-run-overlay] button')].find((b) => /Close/.test(b.textContent + b.getAttribute('aria-label')))?.click());
+  await inAct(() => button(page, /Start in 5 s/).click());
+  return true;
+}
 /** A timed run that is RUNNING since `agoMs`: the page mounted, "Start in 5 s" clicked, START sent and answered. */
 async function timedRun(host, agoMs = 0) {
   M.useNav.setState({ page: 'autos' });
@@ -185,7 +196,10 @@ async function timedRun(host, agoMs = 0) {
     });
   };
   await inAct(() => b.click());
-  for (let i = 0; i < 100 && ts == null; i++) await inAct(() => wait(200));
+  for (let i = 0; i < 100 && ts == null; i++) {
+    await inAct(() => wait(200));
+    await againIfPaused(page);
+  }
   await inAct(() => undefined);
   // A slow computer can reach the end of a nearly finished period before this line: then its STOP is right.
   const sent = sock.of('opmode').map((m) => m.action);
@@ -336,8 +350,6 @@ for (const host of Object.keys(HOSTS)) {
 
 // ------------------------------------------------------------------------------------------------ a robot that is not responding
 
-const button = (page, re) => [...page.host.querySelectorAll('button')].find((b) => re.test(b.textContent));
-
 for (const host of Object.keys(HOSTS)) {
   test(`${host}: a robot that goes silent during the countdown cancels it, and START is not sent`, async () => {
     M.useNav.setState({ page: 'autos' });
@@ -349,10 +361,41 @@ for (const host of Object.keys(HOSTS)) {
     let said = false;
     for (let i = 0; i < 25; i++) {
       await inAct(() => wait(200));
+      if (await againIfPaused(page)) i = 0;
       said ||= /The robot is not responding\./.test(D.win.document.body.textContent);
     }
     assert.deepEqual(sock.of('opmode'), []);
     assert.equal(said, true, 'and the view says why');
+  });
+}
+
+for (const host of Object.keys(HOSTS)) {
+  test(`${host}: Kinetic stands still for longer than the countdown: START is not sent, and the view says why`, async () => {
+    M.useNav.setState({ page: 'autos' });
+    const sock = await connect(state('INIT', robotNow()));
+    const page = await D.mount(HOSTS[host]());
+    pages.push(page);
+    await inAct(() => button(page, /Start in 5 s/).click());
+    const until = realNow() + 6000 / SPEED;
+    while (realNow() < until); // nothing runs, as in a freeze
+    await inAct(() => wait(200));
+    assert.equal(paused(), true, 'it says why');
+    await inAct(() => wait(6000));
+    assert.equal(starts(sock), 0);
+  });
+
+  test(`${host}: the connection is lost during the countdown: START is not sent, also not after a reconnect`, async () => {
+    M.useNav.setState({ page: 'autos' });
+    const sock = await connect(state('INIT', robotNow()));
+    const page = await D.mount(HOSTS[host]());
+    pages.push(page);
+    await inAct(() => button(page, /Start in 5 s/).click());
+    await inAct(() => wait(1000));
+    await drop(sock);
+    assert.doesNotMatch(D.win.document.body.textContent, /Starting in/, 'it ends at once');
+    const s2 = await connect(state('INIT', robotNow()));
+    await inAct(() => wait(6000));
+    assert.equal(starts(sock) + starts(s2), 0);
   });
 }
 
@@ -454,7 +497,10 @@ for (const host of Object.keys(HOSTS)) {
     const page = await D.mount(HOSTS[host]());
     pages.push(page);
     await inAct(() => button(page, /Start in 5 s/).click());
-    for (let i = 0; i < 100 && !starts(sock); i++) await inAct(() => wait(200));
+    for (let i = 0; i < 100 && !starts(sock); i++) {
+      await inAct(() => wait(200));
+      await againIfPaused(page);
+    }
     assert.equal(starts(sock), 1);
     sock.silent = true;
     await inAct(() => wait(1000));

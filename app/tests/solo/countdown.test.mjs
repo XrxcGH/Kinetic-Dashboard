@@ -6,18 +6,21 @@
 // Run: npm test
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createCountdown, isCountdownCancelKey } from '../../src/tuning/countdown.ts';
-import { REFUSE_FOCUS, startFocusOk } from '../../src/tuning/runModel.ts';
+import { COUNTDOWN_LATE_MS, createCountdown, isCountdownCancelKey } from '../../src/tuning/countdown.ts';
+import { COUNTDOWN_PAUSED, REFUSE_FOCUS, startFocusOk } from '../../src/tuning/runModel.ts';
 import { bundle, read } from '../fix19/bundle.mjs';
 
-function fakeClock() {
+/** `wakeEvery`: the timers wake only at whole multiples of this (Chromium in a hidden window: 1000). */
+function fakeClock(wakeEvery = 1) {
   let now = 0;
+  let asleep = 0;
   let id = 1;
   const timers = new Map();
   return {
     now: () => now,
+    wall: () => now + asleep,
     setTimeout(fn, ms) {
-      timers.set(id, { at: now + ms, fn });
+      timers.set(id, { at: Math.ceil((now + ms) / wakeEvery) * wakeEvery, fn });
       return id++;
     },
     clearTimeout(h) {
@@ -35,13 +38,19 @@ function fakeClock() {
       }
       now = end;
     },
+    /** Everything stands still this long; the timers that came due meanwhile wake now, late. */
+    stall(ms) {
+      now += ms;
+      for (const [k, t] of [...timers]) if (t.at <= now && timers.delete(k)) t.fn();
+    },
+    /** A sleep in which now() stands still too, as performance.now() can: only the time of day goes on. */
+    sleep: (ms) => void (asleep += ms),
     pending: () => timers.size,
   };
 }
 
 /** A countdown with a fake robot link: `sent` records what onFire would send. */
-function setup(gate = () => null) {
-  const clock = fakeClock();
+function setup(gate = () => null, clock = fakeClock()) {
   const cd = createCountdown(clock);
   const sent = [];
   const ticks = [];
@@ -121,6 +130,83 @@ test('zero seconds (read and hand tests) asks the gate and fires at once', () =>
   b.cd.start(b.opts(0));
   assert.deepEqual(b.sent, []);
   assert.equal(b.cd.get().reason, 'Battery below 12.0 V.');
+});
+
+test('a stall longer than the countdown cancels it: nothing is sent on waking, and it says why', () => {
+  const { clock, cd, sent, cancels, opts } = setup();
+  cd.start(opts(5));
+  clock.advance(1200);
+  clock.stall(20_000);
+  assert.deepEqual(cancels, [COUNTDOWN_PAUSED]);
+  assert.equal(cd.get().state, 'cancelled');
+  assert.match(cd.get().reason, /stopped because the computer paused/);
+  clock.advance(20_000);
+  assert.deepEqual(sent, []);
+  assert.equal(clock.pending(), 0);
+  // the next one is not affected
+  cd.start(opts(3));
+  clock.advance(3000);
+  assert.deepEqual(sent, ['testStart']);
+});
+
+test('a stall in the middle: up to the limit it still ends on time, and a longer one cancels it', () => {
+  const a = setup();
+  a.cd.start(a.opts(5));
+  a.clock.advance(1500);
+  a.clock.stall(1900); // the step due at 2.0 s wakes at 3.4 s
+  assert.equal(a.cd.get().state, 'counting');
+  assert.equal(a.cd.get().secondsLeft, 2);
+  a.clock.advance(1599);
+  assert.deepEqual(a.sent, [], 'not before 5 s');
+  a.clock.advance(1);
+  assert.deepEqual(a.sent, ['testStart'], 'at 5 s, not later');
+
+  const b = setup();
+  b.cd.start(b.opts(5));
+  b.clock.advance(1500);
+  b.clock.stall(2100); // the step due at 2.0 s wakes at 3.6 s
+  assert.deepEqual(b.cancels, [COUNTDOWN_PAUSED]);
+  b.clock.advance(5000);
+  assert.deepEqual(b.sent, []);
+});
+
+test('a stall over the last second cancels it too', () => {
+  const { clock, cd, sent, cancels, opts } = setup();
+  cd.start(opts(3));
+  clock.advance(2900);
+  clock.stall(1700);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(cancels, [COUNTDOWN_PAUSED]);
+});
+
+test('a sleep in which the forward-only clock stood still cancels it', () => {
+  const { clock, cd, sent, cancels, opts } = setup();
+  cd.start(opts(5));
+  clock.advance(1500);
+  clock.sleep(60_000);
+  clock.advance(10_000);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(cancels, [COUNTDOWN_PAUSED]);
+});
+
+test('a hidden window, whose timers wake once a second, does not cancel a healthy countdown', () => {
+  for (let phase = 0; phase < 1000; phase += 50) {
+    const { clock, cd, sent, cancels, opts } = setup(() => null, fakeClock(1000));
+    clock.advance(phase);
+    cd.start(opts(5));
+    clock.advance(7000);
+    assert.deepEqual({ sent, cancels }, { sent: ['testStart'], cancels: [] }, `started ${phase} ms after a wake`);
+  }
+  // measured in the minimized app: at most 1081 ms late
+  assert.ok(COUNTDOWN_LATE_MS >= 1081 * 1.25);
+});
+
+test('every countdown in the app runs on the shared clock, which only goes forward', () => {
+  for (const f of ['src/tuning/useCountdown.ts', 'src/tuning/PracticeStop.tsx', 'src/pages/drivetuning/BridgePanel.tsx']) {
+    const made = read(f).match(/createCountdown\([^)]*\)/g);
+    assert.deepEqual(made, ['createCountdown(browserClock)'], f);
+  }
+  assert.match(read('src/tuning/countdown.ts'), /now: \(\) => performance\.now\(\)/);
 });
 
 test('cancel keys: any key but a modifier alone; a held Enter that started it repeats harmlessly; a new Enter cancels', () => {
