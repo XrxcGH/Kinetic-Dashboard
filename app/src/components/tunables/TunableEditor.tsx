@@ -228,6 +228,9 @@ interface EditorProps {
   commit(v: unknown): Promise<boolean>;
 }
 
+/** The robot has no value for the field now (its object is null), so none is shown. */
+const NO_VALUE = 'No value';
+
 function NumberEditor({ field, disabled, compact, unitHint, commit }: EditorProps) {
   const isInt = INT_TYPES.has(field.type);
   // null: the object that holds the field is not there now, so there is no number to show (Number(null) is 0).
@@ -269,7 +272,7 @@ function NumberEditor({ field, disabled, compact, unitHint, commit }: EditorProp
       </button>
       <DraftInput
         value={field.value == null ? null : value}
-        placeholder="No value"
+        placeholder={NO_VALUE}
         parse={parse}
         onCommit={commit}
         disabled={disabled}
@@ -396,16 +399,18 @@ function RangeSlider({
 
 function BooleanEditor({ field, disabled, compact, commit }: EditorProps) {
   const on = field.value === true;
+  // The object that holds the field is not there now: neither true nor false, and nothing to switch.
+  const none = field.value == null;
   return (
     <Switch
       checked={on}
-      disabled={disabled}
+      disabled={disabled || none}
       big={!compact}
       onChange={(v) => void commit(v)}
       label={
         <span className={`tn-bool mono ${on ? 'on' : ''}`}>
           <span className="sr-only">{tunableTitle(field)}: </span>
-          {on ? '✓ true' : '✕ false'}
+          {none ? NO_VALUE : on ? '✓ true' : '✕ false'}
         </span>
       }
     />
@@ -421,6 +426,7 @@ function TextEditor({ field, disabled, commit }: EditorProps) {
       parse={parse}
       onCommit={commit}
       disabled={disabled}
+      placeholder={field.value == null ? NO_VALUE : undefined}
       maxLength={isChar ? 1 : undefined}
       className={isChar ? 'tn-char' : 'tn-text'}
       ariaLabel={tunableTitle(field)}
@@ -434,6 +440,11 @@ function EnumEditor({ field, disabled, commit }: EditorProps) {
   const all = options.includes(cur) || !cur ? options : [cur, ...options];
   return (
     <select className="select tn-enum" value={cur} title={cur || undefined} disabled={disabled} onChange={(e) => void commit(e.target.value)} aria-label={tunableTitle(field)}>
+      {!cur && (
+        <option value="" disabled>
+          {NO_VALUE}
+        </option>
+      )}
       {all.map((o) => (
         <option key={o} value={o}>
           {o}
@@ -499,7 +510,7 @@ function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
           )}
         </span>
       ))}
-      {!arr.length && <span className="tn-array-empty">Empty list</span>}
+      {!arr.length && <span className="tn-array-empty">{field.value == null ? NO_VALUE : 'Empty list'}</span>}
       {resizable ? (
         <button
           type="button"
@@ -580,7 +591,7 @@ function MatrixEditor({ field, disabled, compact, commit }: EditorProps) {
             {!rows.length && (
               <tr>
                 <td colSpan={cols + 2} className="tn-matrix-empty">
-                  Empty table
+                  {field.value == null ? NO_VALUE : 'Empty table'}
                 </td>
               </tr>
             )}
