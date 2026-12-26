@@ -7,7 +7,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** The app's commands: each message is dispatched, checked, and answered. */
+/**
+ * The app's commands: each message is dispatched, checked, and answered. The connection's own thread calls this and
+ * reads the next message (a STOP, say) only afterward, so nothing here waits for the disk: a command that writes a file
+ * is checked here, written on the disk thread ({@link Io#onDisk}), and answered from there, once the file is written.
+ */
 final class ClientCommands {
     private final KineticCore core;
 
@@ -20,7 +24,7 @@ final class ClientCommands {
     }
 
     @SuppressWarnings("unchecked")
-    void onClientMessage(WsClient c, String text) {
+    void onClientMessage(final WsClient c, String text) {
         Map<String, Object> m;
         try {
             m = Json.parseObject(text);
@@ -28,8 +32,8 @@ final class ClientCommands {
             core.logInternal("warn", "Bad message from " + c.remote + ": " + e.getMessage());
             return;
         }
-        String t = Json.str(m, "t");
-        Object req = m.get("req");
+        final String t = Json.str(m, "t");
+        final Object req = m.get("req");
         try {
             if ("ping".equals(t)) {
                 Object id = m.get("id");
@@ -46,13 +50,13 @@ final class ClientCommands {
                     throw new IllegalArgumentException("Competition mode can be turned off only on the robot: the Driver"
                             + " Station OpMode \"Kinetic Competition Mode\", or delete the flag file");
                 }
-                boolean written = core.competition.competitionFlagFile != null
-                        && core.competition.writeCompetitionFlagFileOnly();
-                core.competition.appWroteFlagFile = written;
-                core.logInternal("info", "Dashboard: competition mode on"
-                        + (written ? " (flag file " + core.competition.competitionFlagFile + ")" : ""));
-                reply(c, req, null, null);
-                core.competition.setCompetitionVote(KineticCore.VOTE_APP, true);
+                // its own thread: competition mode does not wait for a save either
+                Io.daemon("kinetic-competition-flag", new Runnable() {
+                    @Override
+                    public void run() {
+                        competitionOn(c, req);
+                    }
+                });
             } else if ("tune".equals(t)) {
                 requireLiveTuning();
                 String id = Json.str(m, "id");
@@ -61,16 +65,10 @@ final class ClientCommands {
                 reply(c, req, null, core.tunables.fieldJson(id));
             } else if ("tuneSave".equals(t)) {
                 requireLiveTuning();
-                List<String> ids = stringList(m.get("ids"));
-                List<String> done = core.tunables.save(ids);
-                if (!done.isEmpty()) core.logInternal("info", "Saved tuned values: " + KineticCore.joinList(done));
-                reply(c, req, null, Json.obj("ids", done));
+                core.tunables.saveThen(stringList(m.get("ids")), written(c, t, req, "Saved tuned values: "));
             } else if ("tuneRevert".equals(t)) {
                 requireLiveTuning();
-                List<String> ids = stringList(m.get("ids"));
-                List<String> done = core.tunables.revert(ids);
-                if (!done.isEmpty()) core.logInternal("info", "Reverted tuned values: " + KineticCore.joinList(done));
-                reply(c, req, null, Json.obj("ids", done));
+                core.tunables.revertThen(stringList(m.get("ids")), written(c, t, req, "Reverted tuned values: "));
             } else if ("opmode".equals(t)) {
                 reply(c, req, null, core.opMode.handleOpMode(m));
             } else if ("gamepad".equals(t)) {
@@ -86,24 +84,77 @@ final class ClientCommands {
                 String msg = handleHwSet(m);
                 reply(c, req, null, msg == null ? null : Json.obj("msg", msg));
             } else if ("layoutPut".equals(t)) {
-                handleLayoutPut(m);
-                reply(c, req, null, null);
+                final File dir = core.storageDir;
+                if (dir == null) throw new IOException("Kinetic has no storage folder");
+                if (!m.containsKey("layout")) throw new IllegalArgumentException("layoutPut needs a layout");
+                final String layout = Json.write(m.get("layout"));
+                Io.onDisk(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            saveLayout(dir, layout);
+                            reply(c, req, null, null);
+                        } catch (Throwable e) {
+                            fail(c, t, req, e);
+                        }
+                    }
+                });
             } else if (TuningTests.TEST_COMMANDS.contains(t)) {
                 Object data = core.tests.handleTest(c, t, m);
                 reply(c, req, null, data);
             } else if ("simFault".equals(t) || "simDrag".equals(t)) {
                 reply(c, req, null, handleSim(t, m));
             } else if ("serverConfig".equals(t)) {
-                File f = handleServerConfig(m);
-                reply(c, req, null, Json.obj("restartNeeded", true, "file", f.getAbsolutePath()));
+                final ServerConfig cfg = checkServerConfig(m);
+                final File dir = core.storageDir;
+                Io.onDisk(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            File f = saveServerConfig(cfg, dir);
+                            reply(c, req, null, Json.obj("restartNeeded", true, "file", f.getAbsolutePath()));
+                        } catch (Throwable e) {
+                            fail(c, t, req, e);
+                        }
+                    }
+                });
             } else {
                 throw new IllegalArgumentException("Unknown command '" + t + "'");
             }
         } catch (Throwable e) {
-            String err = e.getMessage() != null ? e.getMessage() : e.toString();
-            if (req != null) reply(c, req, err, null);
-            else core.logInternal("warn", "Command '" + t + "' failed: " + err);
+            fail(c, t, req, e);
         }
+    }
+
+    private void fail(WsClient c, String t, Object req, Throwable e) {
+        String err = e.getMessage() != null ? e.getMessage() : e.toString();
+        if (req != null) reply(c, req, err, null);
+        else core.logInternal("warn", "Command '" + t + "' failed: " + err);
+    }
+
+    /** Answers a save or revert once it is on the disk; {@code what} starts its log line. */
+    private Tunables.Written written(final WsClient c, final String t, final Object req, final String what) {
+        return new Tunables.Written() {
+            @Override
+            public void done(List<String> ids, Exception error) {
+                if (error != null) {
+                    fail(c, t, req, error);
+                    return;
+                }
+                if (!ids.isEmpty()) core.logInternal("info", what + KineticCore.joinList(ids));
+                reply(c, req, null, Json.obj("ids", ids));
+            }
+        };
+    }
+
+    private void competitionOn(WsClient c, Object req) {
+        boolean written = core.competition.competitionFlagFile != null
+                && core.competition.writeCompetitionFlagFileOnly();
+        core.competition.appWroteFlagFile = written;
+        core.logInternal("info", "Dashboard: competition mode on"
+                + (written ? " (flag file " + core.competition.competitionFlagFile + ")" : ""));
+        reply(c, req, null, null);
+        core.competition.setCompetitionVote(KineticCore.VOTE_APP, true);
     }
 
     private void reply(WsClient c, Object req, String error, Object data) {
@@ -228,20 +279,24 @@ final class ClientCommands {
     }
 
     /**
-     * The app's serverConfig command: saves the port settings in server.json (used when the Robot Controller app next
-     * starts). Refused while an OpMode runs. Returns the file.
+     * The app's serverConfig command: the port settings to save in server.json (used when the Robot Controller app next
+     * starts). Refused while an OpMode runs.
      */
-    File handleServerConfig(Map<String, Object> m) throws IOException {
+    ServerConfig checkServerConfig(Map<String, Object> m) throws IOException {
         if ("RUNNING".equals(core.opMode.opState)) {
             throw new IllegalStateException("Stop the OpMode first; the port is saved only while no OpMode runs.");
         }
-        File dir = core.storageDir;
-        if (dir == null) throw new IOException("Kinetic has no storage folder");
+        if (core.storageDir == null) throw new IOException("Kinetic has no storage folder");
         if (!m.containsKey("port") || !m.containsKey("fallbackPort") || !m.containsKey("nextFtc")) {
             throw new IllegalArgumentException("serverConfig needs port, fallbackPort, and nextFtc");
         }
         ServerConfig cfg = ServerConfig.parse(m);
         cfg.validate();
+        return cfg;
+    }
+
+    /** Writes the port settings (on the disk thread). Returns the file. */
+    File saveServerConfig(ServerConfig cfg, File dir) throws IOException {
         File f = cfg.write(dir);
         core.serverConfigInfo = cfg;
         core.logInternal("info", "Dashboard: saved the server port settings (port " + cfg.port + ", fallback "
@@ -250,13 +305,10 @@ final class ClientCommands {
         return f;
     }
 
-    private void handleLayoutPut(Map<String, Object> m) throws IOException {
-        File dir = core.storageDir;
-        if (dir == null) throw new IOException("Kinetic has no storage folder");
-        if (!m.containsKey("layout")) throw new IllegalArgumentException("layoutPut needs a layout");
+    private void saveLayout(File dir, String layout) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create " + dir);
         File f = new File(dir, KineticCore.LAYOUT_FILE);
-        Io.writeSaved(f, Json.write(m.get("layout")));
+        Io.writeSaved(f, layout);
         core.logInternal("info", "Dashboard layout saved on the robot");
     }
 

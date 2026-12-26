@@ -84,11 +84,6 @@ export function GamepadPanel() {
     return lastDisplay.current;
   }, [compute]);
 
-  const setEnabled = useCallback((on: boolean) => {
-    enabledRef.current = on;
-    setEnabledState(on);
-  }, []);
-
   const resetInputs = useCallback(() => {
     screenRef.current = neutralGamepad();
     latchedRef.current = new Set();
@@ -96,7 +91,21 @@ export function GamepadPanel() {
     keysRef.current.clear();
   }, []);
 
-  /** Switches off by itself: also centers the sticks and lets go of the buttons, so switching on again moves nothing. */
+  /**
+   * On and off both start from centered sticks and released buttons, so switching on moves nothing by itself, not even
+   * with a stick that was latched while it was off.
+   */
+  const setEnabled = useCallback(
+    (on: boolean) => {
+      resetInputs();
+      enabledRef.current = on;
+      setEnabledState(on);
+      refresh();
+    },
+    [resetInputs, refresh],
+  );
+
+  /** Switches off by itself, and says why. */
   const turnOff = useCallback(
     (why: string) => {
       resetInputs();

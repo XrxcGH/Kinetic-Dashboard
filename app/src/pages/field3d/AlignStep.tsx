@@ -96,8 +96,16 @@ export const ALIGN_TEXT = {
     noTeamCode: (dir: string) => `The project folder has no TeamCode folder, so the model saves on this laptop: ${dir}.`,
   },
   save: 'Save model',
-  replaceTitle: 'Replace the saved robot model?',
-  replaceText: (dir: string) => `Another robot model is saved in ${dir}. Saving this one replaces its ${MODEL_GLB_NAME} and ${MODEL_SIDECAR_NAME}, and they cannot be brought back.`,
+  replace: {
+    model: {
+      title: 'Replace the saved robot model?',
+      text: (dir: string) => `Another robot model is saved in ${dir}. Saving this one replaces its ${MODEL_GLB_NAME} and ${MODEL_SIDECAR_NAME}, and they cannot be brought back.`,
+    },
+    points: {
+      title: 'Replace the saved points?',
+      text: (dir: string) => `${MODEL_SIDECAR_NAME} in ${dir} has points or components of its own, and no model. Saving this model replaces them, and they cannot be brought back.`,
+    },
+  },
   replaceOk: 'Replace',
   saving: 'Saving the model…',
   notSaved: (name: string) => `${name} is not saved yet.`,
@@ -778,10 +786,11 @@ function ModelPreview({ picking, onFace, onStop }: { picking: boolean; onFace: (
 
 // ------------------------------------------------------------------------------------------------ save
 
-/** Saves the model; asks first when that replaces a model that is not this one. */
+/** Saves the model; asks first when that replaces a model, or points, that are not this one's. */
 async function saveModel() {
-  const dir = await otherModelIn().catch(() => null); // Save itself says why it cannot find the folder
-  if (dir && !(await askConfirm({ title: ALIGN_TEXT.replaceTitle, message: ALIGN_TEXT.replaceText(dir), okLabel: ALIGN_TEXT.replaceOk, danger: true, focusCancel: true }))) return;
+  const other = await otherModelIn().catch(() => null); // Save itself says why it cannot find the folder
+  const ask = other && ALIGN_TEXT.replace[other.has];
+  if (ask && !(await askConfirm({ title: ask.title, message: ask.text(other.dir), okLabel: ALIGN_TEXT.replaceOk, danger: true, focusCancel: true }))) return;
   await useModelStore.getState().save();
 }
 

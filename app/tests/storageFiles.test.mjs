@@ -168,6 +168,17 @@ test('a failed recording write rejects, and stop returns the lines really writte
   assert.equal(await S['recorder.stop'](), null);
 });
 
+test('a recording that cannot use its folder goes to another one, and is listed at the next start', { timeout: 10_000 }, async () => {
+  fs.writeFileSync(path.join(globalThis.__kineticUserData, 'recordings'), 'a file where the folder should be');
+  await assert.rejects(S['recorder.start']('run'), /cannot use the folder/);
+  const { file: spare } = await S['recorder.start']('run', true);
+  await S['recorder.append'](['{"lt":1}', '{"lt":2}']);
+  // Nothing was stopped or asked: what a shutdown leaves behind.
+  assert.equal(fs.readFileSync(spare, 'utf8'), '{"lt":1}\n{"lt":2}\n');
+  assert.deepEqual((await S['recorder.list']()).map((r) => [r.name, r.file]), [['run', spare]]);
+  assert.equal((await S['recorder.stop']()).lines, 2);
+});
+
 test('a recording file that cannot be opened rejects the append, and stop does not hang', { timeout: 10_000 }, async () => {
   fs.mkdirSync(path.join(globalThis.__kineticUserData, 'recordings', 'run.jsonl'), { recursive: true });
   await S['recorder.start']('run');

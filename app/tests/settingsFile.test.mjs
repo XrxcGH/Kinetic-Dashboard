@@ -36,7 +36,8 @@ before(async () => {
         setup(b) {
           b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'electron-stub' }));
           b.onLoad({ filter: /.*/, namespace: 'electron-stub' }, () => ({
-            contents: 'module.exports = { app: { getPath: () => globalThis.__kineticUserData }, BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: (channel, payload) => globalThis.__kineticSent.push([channel, payload]) } }] } };',
+            // Each start keeps its own folder and messages: the retry of an earlier test's failed save never reaches this one's.
+            contents: 'const dir = globalThis.__kineticUserData, sent = globalThis.__kineticSent; module.exports = { app: { getPath: () => dir }, BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { send: (channel, payload) => sent.push([channel, payload]) } }] } };',
             loader: 'js',
           }));
         },

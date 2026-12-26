@@ -49,7 +49,7 @@ public class KineticDriveTuning extends LinearOpMode {
 
     private final Inbox inbox = new Inbox();
     private String lastLine;
-    private long lastTelemetry;
+    private long lastTelemetryNs = System.nanoTime() - TELEMETRY_MS * 1000000L; // due at once
 
     @Override
     public void runOpMode() {
@@ -95,9 +95,9 @@ public class KineticDriveTuning extends LinearOpMode {
      * {@code Kinetic.tuning.maxPower}). Competition mode shows only its own line.
      */
     private void showLine(boolean off, KineticTestRunner runner, FtcDriveIO io) {
-        long now = System.currentTimeMillis();
-        if (now - lastTelemetry < TELEMETRY_MS) return;
-        lastTelemetry = now;
+        long now = System.nanoTime();
+        if (now - lastTelemetryNs < TELEMETRY_MS * 1000000L) return;
+        lastTelemetryNs = now;
         String line;
         if (off) {
             line = "Kinetic competition mode is on: drive tests are off (R704).";

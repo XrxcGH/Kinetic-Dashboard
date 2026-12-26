@@ -841,6 +841,11 @@
   box-shadow: var(--shadow-3, 0 18px 48px rgba(0, 0, 0, 0.35));
   overflow: hidden;
 }
+.ed-quick-stop {
+  align-self: flex-end;
+  flex: none;
+  margin: 10px 10px 0;
+}
 .ed-quick-input {
   flex: none;
   margin: 10px;

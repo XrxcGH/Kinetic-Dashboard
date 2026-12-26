@@ -2,6 +2,7 @@ package com.kinetic.core;
 
 import org.junit.Test;
 
+import java.io.File;
 import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
@@ -34,6 +35,17 @@ public class BuildInfoTest {
         Map<String, Object> b = buildInfo("{\"commit\":\"abc1234\",\"user\":\"student\",\"host\":\"laptop\"}");
         assertEquals("student", b.get("user"));
         assertEquals("laptop", b.get("host"));
+    }
+
+    /** The build info goes to every laptop and into every recording, so the snapshot names no person and no computer. */
+    @Test
+    public void theSnapshotNamesNoPersonAndNoComputer() throws Exception {
+        File robot = new File(BuildInfoTest.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        while (!new File(robot, "kinetic.gradle").isFile()) robot = robot.getParentFile();
+        String gradle = Io.readFile(new File(robot, "kinetic.gradle"));
+        for (String s : new String[]{"user.name", "hostName", "HOSTNAME", "COMPUTERNAME", "USERNAME", "info.user", "info.host"}) {
+            assertFalse(s, gradle.contains(s));
+        }
     }
 
     // the Driver Station line for a dirty build

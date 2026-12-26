@@ -40,13 +40,14 @@ test('the connection bar still shows the robot name, round trip, OpMode with STO
   const src = read('src/shell/ConnectionBar.tsx');
   assert.match(src, /\{robotName\} · <span className="connbar-latency">\{latencyText\}<\/span>/);
   assert.match(src, /className=\{`badge \$\{opStateInfo\(opModeState\?\.state\)\.tone\} connbar-op`\}/);
-  assert.match(src, /<span aria-hidden>■<\/span> STOP/);
+  assert.match(src, /<StopButton className="connbar-stop" \/>/);
+  assert.match(read('src/robot/StopButton.tsx'), /<span aria-hidden>■<\/span> STOP/);
   assert.match(src, /connbar-battery/);
 });
 
 test('the STOP button names its key, and the battery says "under load" while an OpMode runs (1.9.13)', () => {
   const src = read('src/shell/ConnectionBar.tsx');
-  assert.match(src, /title="Stop the OpMode now \(Esc\)"/);
+  assert.match(read('src/robot/StopButton.tsx'), /title="Stop the OpMode now \(Esc\)"/);
   // The words give way on a narrow bar; the tooltip, the details, and screen readers keep them.
   assert.match(src, /\{underLoad && lv < LV_COMPACT_ADDR \? ' under load' : <span className="sr-only">, \{batteryWord\}<\/span>\}/);
   assert.match(src, /title=\{`Battery \$\{formatVolts\(battery\)\} \(\$\{batteryWord\}\)`\}/);

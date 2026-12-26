@@ -100,12 +100,16 @@ export interface FusionConfig {
   maxAgeMs: number;
   maxJumpIn: number;
   recoverFrames: number;
+  /** Degrees; 0 = off. Robot libraries before 1.9.26 have no heading gate. */
+  maxHeadingJumpDeg: number;
   maxSpinDegPerSec: number;
   maxSpeedInPerSec: number;
   minArea: number;
   allowedTags: number[] | null;
   /** [halfWidthIn, halfLengthIn, marginIn] in the FTC frame, or null (off). */
   fieldBounds: Vec3 | null;
+  /** The field size (inches, one side) for frame conversion; null = 2 × halfWidthIn of fieldBounds, else 144. */
+  fieldSizeIn: number | null;
   minIntervalMs: number;
   /** What-if: a frame with d² over this is CHI_SQUARE (0 = off, the default; app only). */
   chiSquareGate: number;
@@ -117,7 +121,9 @@ export type FusionConfigInput = {
     ? string | null
     : K extends 'odometryStdDevs' | 'visionStdDevs' | 'fieldBounds' | 'allowedTags'
       ? readonly number[] | null
-      : number;
+      : K extends 'fieldSizeIn'
+        ? number | null
+        : number;
 };
 
 /** KineticPoseEstimator's defaults. */
@@ -134,11 +140,13 @@ export const DEFAULT_FUSION_CONFIG: Readonly<FusionConfig> = Object.freeze({
   maxAgeMs: 250,
   maxJumpIn: 12,
   recoverFrames: 3,
+  maxHeadingJumpDeg: 30,
   maxSpinDegPerSec: 180,
   maxSpeedInPerSec: 0,
   minArea: 0,
   allowedTags: null,
   fieldBounds: null,
+  fieldSizeIn: null,
   minIntervalMs: 0,
   chiSquareGate: 0,
 });
@@ -223,11 +231,14 @@ export function fusionConfig(input: FusionConfigInput = {}): FusionConfig {
   if (nonNegative(input.maxJumpIn)) c.maxJumpIn = input.maxJumpIn;
   const rf = input.recoverFrames;
   if (typeof rf === 'number' && rf >= 0 && rf <= 2147483647) c.recoverFrames = Math.trunc(rf);
+  if (nonNegative(input.maxHeadingJumpDeg)) c.maxHeadingJumpDeg = input.maxHeadingJumpDeg;
   if (nonNegative(input.maxSpinDegPerSec)) c.maxSpinDegPerSec = input.maxSpinDegPerSec;
   if (nonNegative(input.maxSpeedInPerSec)) c.maxSpeedInPerSec = input.maxSpeedInPerSec;
   if (nonNegative(input.minArea)) c.minArea = input.minArea;
   const at = input.allowedTags;
   if (at === null || Array.isArray(at)) c.allowedTags = at === null ? null : [...at];
+  const fs = input.fieldSizeIn;
+  if (typeof fs === 'number' && fs > 0 && finite(fs)) c.fieldSizeIn = fs;
   const fb = input.fieldBounds;
   if (fb && fb.length >= 3) {
     const [hw, hl, m] = fb;
@@ -295,6 +306,7 @@ export class PoseFusion {
   private jumpRun = 0;
   private jumpX = 0;
   private jumpY = 0;
+  private jumpH = 0;
   private tagIds: readonly number[] | null = null;
   private tagCount = 0;
   private tagsSet = false;
@@ -588,12 +600,16 @@ export class PoseFusion {
     out.d2 = d2;
 
     let recovered = false;
-    if (c.maxJumpIn > 0 && Math.hypot(vx - fx, vy - fy) > c.maxJumpIn) {
-      const agrees = this.jumpRun > 0 && Math.hypot(vx - this.jumpX, vy - this.jumpY) <= c.maxJumpIn;
+    const maxTurn = stdH <= Math.PI && c.odometryStdDevs[2] > 0 ? c.maxHeadingJumpDeg / RAD_TO_DEG : 0;
+    const jumps = (dx: number, dy: number, dh: number) =>
+      (c.maxJumpIn > 0 && Math.hypot(dx, dy) > c.maxJumpIn) || (maxTurn > 0 && Math.abs(wrap(dh)) > maxTurn);
+    if (jumps(vx - fx, vy - fy, vh - fh)) {
+      const agrees = this.jumpRun > 0 && !jumps(vx - this.jumpX, vy - this.jumpY, vh - this.jumpH);
       if (!(agrees && c.recoverFrames > 0 && this.jumpRun >= c.recoverFrames)) {
         this.jumpRun = agrees ? this.jumpRun + 1 : 1;
         this.jumpX = vx;
         this.jumpY = vy;
+        this.jumpH = vh;
         return JUMP;
       }
       recovered = true;
@@ -734,7 +750,7 @@ export class PoseFusion {
 
   private fieldSize(): number {
     const fb = this.config.fieldBounds;
-    return fb ? 2 * fb[0] : DEFAULT_S;
+    return this.config.fieldSizeIn ?? (fb ? 2 * fb[0] : DEFAULT_S);
   }
 
   private oldest(): number {

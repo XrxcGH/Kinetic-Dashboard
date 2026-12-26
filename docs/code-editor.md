@@ -57,6 +57,7 @@ The compiler's lines stay until the next Check or Build. If you edit a line afte
 - A file that is not saved as UTF-8 keeps its accented letters and its encoding when you save. Kinetic cannot add a new accented letter or special sign to such a file: it does not save it, and the message says how to convert the file to UTF-8 in Android Studio.
 - When a file changes outside Kinetic (a `git pull`, **Write to code** on Tunables, or another editor), an open file without unsaved changes reloads. If you have unsaved changes, saving asks before it writes over the other version. If you keep the other version, auto save leaves that file alone until you save it yourself.
 - Closing or reloading Kinetic with unsaved changes asks first, and so does deleting a file or folder that has them. While Kinetic asks before closing, the robot stays connected, and **Esc** and the **STOP** button in the question stop a running OpMode.
+- Kinetic keeps a copy of your unsaved changes on this computer while you type. If Windows signs out or shuts down, or Kinetic stops by itself, the next start says so, and the Code Editor asks whether to bring them back. Nothing is written to your files until you save.
 
 ## Shortcuts
 

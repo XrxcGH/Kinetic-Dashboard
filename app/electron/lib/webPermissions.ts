@@ -2,6 +2,8 @@
 // that refuse all of them: robot web pages, the PDF window, and any session made later.  Only Kinetic's own page keeps
 // the few it uses.  Free of Electron, so tests can run it under plain Node (tests/webPermissions.test.mjs).
 
+import type { PagePopup } from '../../shared/ipc';
+
 /** What Kinetic's own page uses.  Anything not listed is refused there too. */
 export const OWN_PAGE_PERMISSIONS: ReadonlySet<string> = new Set([
   'clipboard-sanitized-write', // the Copy buttons (navigator.clipboard.writeText) and Copy image (lib/pngExport.ts)
@@ -75,17 +77,44 @@ export function isRobotPageUrl(url: string): boolean {
   }
 }
 
+/** How long until a page that opens windows by itself is reported again. */
+const TELL_AGAIN_MS = 60_000;
+
 /**
- * For a link of a robot web page that opens a new window: whether the system browser may open it.  Web pages only, and
- * at most one per second, so a page cannot fill the browser with tabs.
+ * The new windows of one robot web page: Kinetic has none for them, so a web address goes to the system browser.  Only
+ * after a click or a key in the page, and one window for each, so a page cannot fill the browser with tabs.  `input` gets
+ * its input events.  `ask` returns the address to open now, or what to tell the person about one that is not opened.
  */
-export function popupGate(now: () => number = Date.now): (url: string) => boolean {
-  let last = -Infinity;
-  return (url) => {
-    if (!isRobotPageUrl(url) || Math.abs(now() - last) < 1000) return false;
-    last = now();
-    return true;
+export function newWindows(now: () => number = Date.now): {
+  input(type: string): void;
+  ask(w: { url: string; page: string; hasData?: boolean }): { open?: string; tell?: PagePopup };
+} {
+  let clicked = -Infinity;
+  let told = -Infinity;
+  return {
+    input(type) {
+      if (/^(mouseDown|rawKeyDown|keyDown|touchEnd)$/.test(type)) clicked = now();
+      // A long press: the page acts when the button goes up.
+      else if (type === 'mouseUp' && clicked > -Infinity) clicked = now();
+    },
+    ask({ url, page, hasData }) {
+      const byPerson = Math.abs(now() - clicked) < COPY_MS;
+      clicked = -Infinity;
+      const why = !url || url === 'about:blank' ? 'blank' : !isRobotPageUrl(url) ? 'blocked' : hasData ? 'form' : null;
+      const address = why ? null : withoutPassword(url);
+      if (byPerson) return address ? { open: address } : { tell: { why: why ?? 'blocked', url: null, page } };
+      if (Math.abs(now() - told) < TELL_AGAIN_MS) return {};
+      told = now();
+      return { tell: { why: why ?? 'noClick', url: address, page } };
+    },
   };
+}
+
+function withoutPassword(url: string): string {
+  const u = new URL(url);
+  u.username = '';
+  u.password = '';
+  return u.href;
 }
 
 /** Whether a <webview> may be attached: only a robot web page, in the session of the robot web pages. */

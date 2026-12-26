@@ -213,6 +213,30 @@ test('a recording that starts in a hidden window, which draws no frames, has the
   }
 });
 
+test('a recording that starts long after the connection has the robot wall clock of its own start', async () => {
+  const wallAtStart = async () => {
+    await M.startRecording('clock');
+    await M.stopRecording();
+    const { memory } = M.useRecorder.getState();
+    return JSON.parse(memory[memory.length - 1].text.split('\n')[0]).m.robot.wallMs;
+  };
+  try {
+    const sock = connect();
+    const ts = 500_000 + (clock - 10_000);
+    sock.deliver({ ...HELLO, ts, robot: { ...HELLO.robot, wallMs: 1_000_000 } });
+    clock += 60_000;
+    assert.equal(await wallAtStart(), 1_060_000);
+    M.useRecorder.setState({ memory: [] });
+    // the Driver Station sets the robot clock: no new hello
+    sock.deliver({ t: 'clock', ts: ts + 60_000, wallMs: 1_091_000 });
+    clock += 5000;
+    assert.equal(await wallAtStart(), 1_096_000);
+  } finally {
+    M.useRecorder.setState({ memory: [] });
+    M.useRobot.getState().disconnect();
+  }
+});
+
 test('diag mark helpers: words and data', () => {
   const f = { id: 'brownout:Control Hub:1', kind: 'brownout', at: 1, what: 'Control Hub', value: 8.7, message: 'Check the battery, then press Clear.' };
   assert.deepEqual(M.faultMark(f).label, 'Possible brownout: Control Hub');

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { registerIpc } from './ipc';
+import { dropAnsweredDrafts } from './ipc/drafts';
 import { isAppPageUrl, isLocalFileUrl, localFileUrlPath, resolveLocalPath } from './lib/localUrl';
 import { initUpdater } from './updater';
 import { killAll } from './ipc/proc';
@@ -11,7 +12,7 @@ import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
 import { openCopyAnswer, openCopyIsSilent } from './lib/openCopy';
 import { claimSingleInstance } from './lib/singleInstance';
-import { copyGate, isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
+import { copyGate, isRobotPageUrl, mayAttachWebview, newWindows, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
 import { flushSettingsAtQuit, getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
@@ -304,6 +305,12 @@ function createWindow() {
   // The page blocks the unload (beforeunload) while the Code Editor has unsaved changes or a recording is only in
   // memory: it asks before closing or reloading (lib/unloadAsk.ts).
   win.on('close', () => unload.starts('close'));
+  // A Windows sign-out or shutdown asks nothing and does not wait (the page's own question never shows then): the page
+  // keeps its unsaved code and the recording on disk as it goes, and writes the last of them now.
+  win.on('query-session-end', () => broadcast('window.sessionEnding', null));
+  win.on('session-end', () => {
+    sessionEnded = true;
+  });
   win.webContents.on('will-prevent-unload', (ev) => unload.prevented(ev));
   win.webContents.on('did-navigate', () => unload.pageGone());
   win.webContents.on('render-process-gone', () => unload.pageGone());
@@ -372,6 +379,9 @@ function createWindow() {
   return win;
 }
 
+/** Windows is ending the session: nobody was asked about unsaved code, so its copies stay for the next start. */
+let sessionEnded = false;
+
 const robotPageCopy = copyGate<Electron.WebContents>();
 /** Refuses every permission in a session, except what Kinetic's own page in the main window uses, and a copy after a click in a robot page. */
 function restrictSession(s: Electron.Session) {
@@ -387,12 +397,16 @@ app.on('web-contents-created', (_e, contents) => {
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
     webPreferences.sandbox = true;
+    // As in a browser: the page gets the background of the color scheme it uses, so its text always shows on it.
+    webPreferences.transparent = false;
     webPreferences.safeDialogs = true; // only for Electron's own box (lib/guestDialogs.ts): a second one can be stopped
   });
   if (contents.getType() === 'webview') {
-    const mayOpen = popupGate();
-    contents.setWindowOpenHandler(({ url }) => {
-      if (mayOpen(url)) openExternalSafe(url);
+    const windows = newWindows();
+    contents.setWindowOpenHandler(({ url, postBody }) => {
+      const { open, tell } = windows.ask({ url, page: contents.getURL(), hasData: !!postBody });
+      if (open) openExternalSafe(open);
+      if (tell) broadcast('window.pagePopup', tell);
       return { action: 'deny' };
     });
     const webOnly = (e: Electron.Event, url: string) => {
@@ -406,6 +420,7 @@ app.on('web-contents-created', (_e, contents) => {
     contents.on('before-input-event', (e, input) => handleInput(contents, e, input, true));
     contents.on('input-event', (_e, input) => {
       robotPageCopy.input(contents, input.type);
+      windows.input(input.type);
       guestMouseInput(contents, input);
     });
     contents.on('blur', () => guestBlur(contents));
@@ -456,7 +471,7 @@ holdQuitFor(
     killSimulator();
     removeTempRoot(app.getPath('userData')); // fs.writeTemp files (a .wpilog sent to AdvantageScope)
   },
-  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettingsAtQuit()])),
+  async () => void (await Promise.allSettled([shutdownRecorder(), flushSettingsAtQuit(), mayRun && !sessionEnded ? dropAnsweredDrafts() : null])),
 );
 
 // Kinetic is a single-window tool, so closing its window quits it on macOS too (as System Settings and Calculator do):

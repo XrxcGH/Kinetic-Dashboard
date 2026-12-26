@@ -46,7 +46,6 @@ $hamcrest = Get-ChildItem (Join-Path $m2 'org.hamcrest\hamcrest-core\1.3') -Recu
 if (-not $junit -or -not $hamcrest) {
     throw "JUnit 4.13.2 and hamcrest-core 1.3 were not found under $m2. Build any FTC robot project (for example the FTC SDK quickstart) once with Gradle (it downloads them), then run this again."
 }
-$cp = "$($junit.FullName);$($hamcrest.FullName)"
 
 $sources = @()
 $sources += Get-ChildItem (Join-Path $robot 'src\com\kinetic') -Filter *.java -File -Recurse |
@@ -58,24 +57,40 @@ $constants = Join-Path (Split-Path -Parent $robot) 'app\tests\fixtures\template\
 if (Test-Path $constants) { $sources += Get-Item $constants }
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force $out | Out-Null
-$argFile = Join-Path $out 'sources.txt'
-$sources | ForEach-Object { '"' + ($_.FullName -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
-
-& $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp $cp -sourcepath (Join-Path $robot 'sdkstubs') -d $out "@$argFile"
-if ($LASTEXITCODE -ne 0) { throw "javac failed" }
-
-if ($fixtures) {
-    $genArgs = @($fixtures)
-    if ($seed) { $genArgs += @('--seed', $seed) }
-    & $java -cp "$out;$cp" com.kinetic.sim.physics.FixtureGen @genArgs
-    exit $LASTEXITCODE
+# Java reads its command line in the laptop's code page (see robot/sim/run-sim.ps1), so it runs in Kinetic's own folder
+# and gets every path in it relative to that.
+$top = Split-Path -Parent $robot
+function Get-JavaPath([string]$path) {
+    if ($path.StartsWith($top.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { return $path.Substring($top.TrimEnd('\').Length + 1) }
+    return $path
 }
+# The jars come from your user folder, whose name can have such letters, too: copies in $out do not.
+Copy-Item -LiteralPath $junit.FullName, $hamcrest.FullName $out
+$cp = "$(Get-JavaPath $out)\$($junit.Name);$(Get-JavaPath $out)\$($hamcrest.Name)"
+$argFile = Join-Path $out 'sources.txt'
+$sources | ForEach-Object { '"' + ((Get-JavaPath $_.FullName) -replace '\\', '/') + '"' } | Set-Content -Encoding ASCII $argFile
 
+$classPath = "$(Get-JavaPath $out);$cp"
 $classes = Get-ChildItem $tests -Filter '*Test.java' -File -Recurse | ForEach-Object {
     $rel = $_.FullName.Substring($tests.Length + 1)
     ($rel -replace '\.java$', '') -replace '[\\/]', '.'
 }
 $first = 'com.kinetic.sim.LegacyTopicsTest'
 $classes = @($classes | Where-Object { $_ -eq $first }) + @($classes | Where-Object { $_ -ne $first } | Sort-Object)
-& $java -cp "$out;$cp" org.junit.runner.JUnitCore @classes
+# A folder you typed is relative to where you are, not to Kinetic's folder.
+if ($fixtures) { $fixtures = Get-JavaPath ([IO.Path]::GetFullPath([IO.Path]::Combine((Get-Location -PSProvider FileSystem).ProviderPath, $fixtures))) }
+Push-Location -LiteralPath $top
+try {
+    & $javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -cp $cp -sourcepath robot\sdkstubs -d (Get-JavaPath $out) "@$(Get-JavaPath $argFile)"
+    if ($LASTEXITCODE -ne 0) { throw "javac failed" }
+    if ($fixtures) {
+        $genArgs = @($fixtures)
+        if ($seed) { $genArgs += @('--seed', $seed) }
+        & $java -cp $classPath com.kinetic.sim.physics.FixtureGen @genArgs
+    } else {
+        & $java -cp $classPath org.junit.runner.JUnitCore @classes
+    }
+} finally {
+    Pop-Location
+}
 exit $LASTEXITCODE

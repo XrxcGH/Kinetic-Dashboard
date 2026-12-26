@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
@@ -33,6 +34,7 @@ public class SavedTunablesTest {
     private File dir, file;
     private KineticCore core;
     private final List<String> heard = new ArrayList<String>();
+    private final List<String> logs = Collections.synchronizedList(new ArrayList<String>());
 
     @Before
     public void setUp() throws Exception {
@@ -57,6 +59,12 @@ public class SavedTunablesTest {
     private Tunables start() {
         if (core != null) core.stop();
         core = new KineticCore();
+        core.setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                logs.add(msg);
+            }
+        });
         core.addTunableListener(new Tunables.Listener() {
             @Override
             public void onChanged(String id, Object value) {
@@ -75,6 +83,14 @@ public class SavedTunablesTest {
         } finally {
             out.close();
         }
+    }
+
+    private int logged(String part) {
+        int n = 0;
+        synchronized (logs) {
+            for (String l : logs) if (l.contains(part)) n++;
+        }
+        return n;
     }
 
     private Map<String, Object> onDisk() throws IOException {
@@ -233,13 +249,113 @@ public class SavedTunablesTest {
     public void readableFileWinsAndLeftoversGo() throws Exception {
         write(file, "{\"TunFixtureB.KP\": 0.5}");
         File t = new File(dir, Tunables.FILE_NAME + ".tmp"), b = new File(dir, Tunables.FILE_NAME + ".bak");
-        write(t, "{\"TunFixtureB.KP\": 9}");
+        write(t, "{\"TunFixtureB.KP\": 0."); // cut off: not a newer copy
         write(b, "{\"TunFixtureB.KP\": 8}");
         start();
         assertEquals(0.5, TunFixtureB.KP, 0);
+        assertEquals(0, logged("newer copy"));
         // otherwise values a person cleared by deleting tunables.json would return
         assertFalse(t.exists());
         assertFalse(b.exists());
+    }
+
+    @Test
+    public void newerCompleteCopyWinsOverTheOlderFile() throws Exception {
+        write(file, "{\"TunFixtureB.KP\": 0.5}");
+        File t = new File(dir, Tunables.FILE_NAME + ".tmp"), b = new File(dir, Tunables.FILE_NAME + ".bak");
+        write(t, "{\"TunFixtureB.KP\": 0.75}"); // saved and confirmed; only the rename was lost
+        write(b, "{\"TunFixtureB.KP\": 0.25}");
+        assertTrue(t.setLastModified(file.lastModified() - 3600000)); // the hub had a wrong clock
+        start();
+        assertEquals(0.75, TunFixtureB.KP, 0);
+        assertEquals(0.75, onDisk().get("TunFixtureB.KP"));
+        assertArrayEquals(new String[]{Tunables.FILE_NAME}, dir.list());
+        assertEquals("the log says which copy", 1, logged("Used the newer copy of " + file));
+        start();
+        assertEquals(1, logged("newer copy"));
+    }
+
+    // ------------------------------------------------------------------------------------------------ late objects
+
+    private static final String LATE = "TunNestedFixture.NULL_PARAMS.";
+
+    @Test
+    public void savedValueWaitsForAnObjectMadeInInit() throws Exception {
+        write(file, "{\"" + LATE + "inPerTick\": 0.75, \"" + LATE + "inner.kP\": 0.3}");
+        Tunables t = start();
+        core.setOpModeState("Drive", "INIT");
+        assertNull(t.entry(LATE + "inPerTick"));
+        TunNestedFixture.NULL_PARAMS = new TunNestedFixture.Params(); // init()
+        core.setOpModeState("Drive", "RUNNING");
+        assertEquals(0.75, TunNestedFixture.NULL_PARAMS.inPerTick, 0);
+        assertEquals(0.3, TunNestedFixture.NULL_PARAMS.inner.kP, 0);
+        assertEquals("the code's value", "0.5", t.entry(LATE + "inPerTick").defaultJson);
+        assertEquals(true, t.fieldJson(LATE + "inPerTick").get("saved"));
+        assertEquals("the group is on the page", 10, t.get(LATE + "lateralTicks"));
+        assertEquals(0, logged("not applied"));
+    }
+
+    @Test
+    public void registeringAgainFindsAnObjectMadeSince() throws Exception {
+        write(file, "{\"" + LATE + "inPerTick\": 0.75}");
+        Tunables t = start();
+        TunNestedFixture.NULL_PARAMS = new TunNestedFixture.Params();
+        t.register(TunNestedFixture.class);
+        assertEquals(0.75, TunNestedFixture.NULL_PARAMS.inPerTick, 0);
+    }
+
+    @Test
+    public void aLateObjectWithoutASavedValueIsLeftAlone() throws Exception {
+        Tunables t = start();
+        int n = t.size();
+        TunNestedFixture.NULL_PARAMS = new TunNestedFixture.Params();
+        core.setOpModeState("Drive", "INIT");
+        core.setOpModeState("Drive", "RUNNING");
+        assertEquals(n, t.size());
+    }
+
+    @Test
+    public void savedValueAppliesToANewObjectButNotWhileTheRobotRuns() throws Exception {
+        write(file, "{\"" + P + "inPerTick\": 0.75}");
+        start();
+        for (int i = 0; i < 2; i++) {
+            core.setOpModeState("Drive", "INIT");
+            TunNestedFixture.PARAMS = new TunNestedFixture.Params(); // every init() makes a new one
+            core.setOpModeState("Drive", "RUNNING");
+            assertEquals(0.75, TunNestedFixture.PARAMS.inPerTick, 0);
+            TunNestedFixture.PARAMS = new TunNestedFixture.Params();
+            core.tunables.pollChanged();
+            assertEquals("no jump while it runs", 0.5, TunNestedFixture.PARAMS.inPerTick, 0);
+            core.setOpModeState("Drive", "STOPPED");
+        }
+    }
+
+    @Test
+    public void aValueChangedSinceTheSaveStays() throws Exception {
+        Tunables t = start();
+        t.set("TunFixtureB.KP", 0.5);
+        t.set(P + "inPerTick", 0.6);
+        t.save(null);
+        t.set("TunFixtureB.KP", 0.75);
+        t.set(P + "inPerTick", 0.9);
+        core.setOpModeState("Drive", "INIT");
+        core.setOpModeState("Drive", "RUNNING");
+        t.register(TunFixtureA.class);
+        assertEquals(0.75, TunFixtureB.KP, 0);
+        assertEquals(0.9, TunNestedFixture.PARAMS.inPerTick, 0);
+    }
+
+    @Test
+    public void anObjectStillMissingAtStartIsLoggedOnce() throws Exception {
+        write(file, "{\"" + LATE + "inPerTick\": 0.75}");
+        start();
+        for (int i = 0; i < 2; i++) {
+            core.setOpModeState("Drive", "INIT");
+            core.setOpModeState("Drive", "RUNNING");
+            core.setOpModeState("Drive", "STOPPED");
+        }
+        assertEquals(1, logged("Saved value for " + LATE + "inPerTick not applied: TunNestedFixture.NULL_PARAMS did not"));
+        assertEquals("the file keeps it", 0.75, onDisk().get(LATE + "inPerTick"));
     }
 
     @Test

@@ -169,7 +169,7 @@ function LibraryRow() {
   const [n, setN] = useState(0);
   const v = useLibraryVersions(projectDir, n);
   if (!v) return null;
-  const c = compareLibrary(v.bundled, v.project, hello);
+  const c = compareLibrary(v.bundled, v.project, hello, v.differs);
   return (
     <div className="update-lib">
       <div className="kv settings-kv">

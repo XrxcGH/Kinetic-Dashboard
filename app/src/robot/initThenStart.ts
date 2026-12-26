@@ -1,9 +1,11 @@
 // INIT, then START as soon as the robot reports that OpMode in INIT (Start Device Tester).  Between the two, anyone may
 // stop the robot or choose another OpMode, so any of these ends the wait and START is never sent: a STOP from anywhere in
-// Kinetic, another OpMode, the OpMode ending, a lost link, the page going away, or no report in time.
+// Kinetic, another OpMode, the OpMode ending, a lost link, the page going away, a pause of the computer, or no report in
+// time.  After a pause the OpMode stays in INIT, where it moves nothing by itself.
 import { useRobot } from './store';
 import { stopCount } from './autoStop';
 import { isIdleState } from './opMode';
+import { watchPause } from '../tuning/countdown';
 
 /** How long the robot has to report INIT after it accepted it. */
 export const INIT_WAIT_MS = 5000;
@@ -20,6 +22,7 @@ export async function initThenStart(
   cancelled: () => boolean,
 ): Promise<string | null> {
   const stops = stopCount();
+  const pause = watchPause();
   let lastTs = useRobot.getState().opModeState?.ts;
   let over = false;
   let why: string | null = null;
@@ -40,6 +43,7 @@ export async function initThenStart(
     if (!(await act('init', name))) return null;
     const t0 = performance.now();
     while (!ended()) {
+      if (pause.paused()) return `START was not sent, because the computer paused. ${label[0].toUpperCase()}${label.slice(1)} may be in INIT: stop it, then start it again.`;
       const st = useRobot.getState().opModeState;
       if (st?.name === name && st.state === 'INIT') {
         await act('start', name);
@@ -50,6 +54,7 @@ export async function initThenStart(
     }
     return why;
   } finally {
+    pause.stop();
     off();
   }
 }

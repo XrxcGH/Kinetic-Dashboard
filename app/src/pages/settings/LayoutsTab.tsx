@@ -1,10 +1,11 @@
 // Settings > Layouts: named dashboard layouts and automatic tabs.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ipcErrorText, isElectron } from '../../lib/ipc';
 import { askConfirm, askText } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
 import { fileStamp, openTextFile, saveTextFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
+import { focusIsLost } from '../../lib/focus';
 import { shortcutLabel } from '../../lib/platform';
 import { DROP_PICK_BEST_KEY, readLS, writeLS } from '../../lib/storage';
 import {
@@ -47,6 +48,14 @@ function LayoutsCard() {
   const [robotModal, setRobotModal] = useState(false);
   const [pickBest, setPickBest] = useState(() => readLS(DROP_PICK_BEST_KEY) === '1');
 
+  /** A layout just renamed: its row is a new one, and its Rename button takes the focus that the old row had. */
+  const renamed = useRef<string | null>(null);
+  const focusRenamed = (name: string) => (el: HTMLButtonElement | null) => {
+    if (!el || renamed.current !== name) return;
+    renamed.current = null;
+    if (focusIsLost()) el.focus();
+  };
+
   const reload = () => void listLayouts().then(setList, () => setList([]));
   useEffect(reload, [current, lastSavedAt]);
 
@@ -86,10 +95,12 @@ function LayoutsCard() {
     const taken = await takenLayoutNames(old);
     const name = await askText({ title: `Rename "${old}"`, label: 'New name', initial: old, okLabel: 'Rename', validate: (v) => layoutNameProblem(v, taken) });
     if (!name || name.trim() === old) return;
+    renamed.current = name.trim();
     try {
       await renameLayout(old, name.trim());
       notify(`Renamed to "${name.trim()}".`, 'ok');
     } catch (e) {
+      renamed.current = null;
       notifyError('Rename failed', renameFailedText(old, e));
     }
     reload();
@@ -199,7 +210,7 @@ function LayoutsCard() {
                     <button className="btn small" disabled={l.name === current} onClick={() => void switchLayout(l.name)} aria-label={`Load ${l.name}`}>
                       Load
                     </button>
-                    <button className="btn small ghost" onClick={() => void rename(l.name)} aria-label={`Rename ${l.name}`}>
+                    <button ref={focusRenamed(l.name)} className="btn small ghost" onClick={() => void rename(l.name)} aria-label={`Rename ${l.name}`}>
                       Rename
                     </button>
                     <button className="btn small ghost" onClick={() => void exportOne(l.name)} aria-label={`Export ${l.name} to a file`}>

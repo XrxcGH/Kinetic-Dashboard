@@ -77,10 +77,12 @@ export function scalarParser(elType: string): (text: string) => Parsed {
       const n = parseDecimal(t);
       if (!Number.isFinite(n)) return { ok: false, error: numberProblem(t) };
       if (!isInt) return { ok: true, value: n };
-      const r = Math.round(n);
+      // Never rounded: 1.150 can be meant as 1150 (a point between the thousands), and 1 would reach the robot.
+      if (/^[+-]?[1-9]\d{0,2}\.\d{3}$/.test(t) && Number.isInteger(n)) return { ok: false, error: `"${t}" is not clear. Type it with no thousands separator.` };
+      if (!Number.isInteger(n)) return { ok: false, error: `"${t}" is not a whole number. This value takes whole numbers only.` };
       const [lo, hi] = INT_RANGE[elType] ?? INT_RANGE.long;
-      if (r < lo || r > hi) return { ok: false, error: `${r} is out of range for ${elType} (${lo} to ${hi}).` };
-      return { ok: true, value: r };
+      if (n < lo || n > hi) return { ok: false, error: `${n} is out of range for ${elType} (${lo} to ${hi}).` };
+      return { ok: true, value: n };
     };
   }
   if (elType === 'char') {

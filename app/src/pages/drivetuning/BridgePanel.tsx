@@ -28,7 +28,7 @@ import { notify } from '../../components/toast';
 import { ipcErrorText, isElectron, native, onNative } from '../../lib/ipc';
 import { joinPath } from '../../lib/paths';
 import { robotEndpointAt, robotRequestsBlocked, useRobot } from '../../robot/store';
-import { createCountdown, isCountdownCancelKey, type CountdownSnapshot } from '../../tuning/countdown';
+import { browserClock, createCountdown, isCountdownCancelKey, type CountdownSnapshot } from '../../tuning/countdown';
 import { CANCELLED_TEXT, REFUSE_FOCUS, startFocusOk } from '../../tuning/runModel';
 import { playCue, prepareCues, type CueName, type CueSettings } from '../../tuning/runCues';
 import { testOrder, TEST_LABELS } from '../../tuning/drive/order';
@@ -827,18 +827,14 @@ function bridgeCue(name: CueName | 'prepare', secondsLeft?: number): void {
 
 /**
  * The Continue countdown: the pure countdown machine (tuning/countdown.ts) with the window's cancel inputs (any key but a
- * modifier, any click, blur, a hidden page) and the shared cues (a tick each second, the go pair, the stopped note).
+ * modifier, any click, blur, a hidden page, a lost robot connection) and the shared cues (a tick each second, the go pair, the stopped note).
  * Unmounting the card cancels it.  (useCountdown is not used here: it brings the robot stores and the gamepad remote,
  * which this panel's model must load without.)
  */
 function useContinueCountdown(): { snap: CountdownSnapshot; start(gate: () => string | null, onFire: () => void, startKey: string | null): void } {
   const ref = useRef<ReturnType<typeof createCountdown> | null>(null);
   if (!ref.current) {
-    ref.current = createCountdown({
-      now: () => performance.now(),
-      setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
-      clearTimeout: (h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>),
-    });
+    ref.current = createCountdown(browserClock);
   }
   const cd = ref.current;
   const [snap, setSnap] = useState<CountdownSnapshot>(() => cd.get());
@@ -865,7 +861,12 @@ function useContinueCountdown(): { snap: CountdownSnapshot; start(gate: () => st
     window.addEventListener('pointerdown', cancel, true);
     window.addEventListener('blur', cancel);
     document.addEventListener('visibilitychange', onVis);
+    // Pedro's server may be used without Kinetic's own connection, so only losing that one counts.
+    const unRobot = useRobot.subscribe((s, prev) => {
+      if (prev.status === 'connected' && s.status !== 'connected') cd.cancel('The robot is not connected.');
+    });
     return () => {
+      unRobot();
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('pointerdown', cancel, true);
       window.removeEventListener('blur', cancel);

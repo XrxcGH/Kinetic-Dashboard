@@ -420,7 +420,7 @@ These calls add tunables that `Kinetic.tunables(...)` would not find by itself. 
 
 | Call | Adds |
 |---|---|
-| `Kinetic.tunables(MyConstants.class)` | Also a `public static` field whose type is a plain class (a `PARAMS`-style object): its public non-static, non-final fields become the group `Owner.FIELD` (for example `MyDrive.PARAMS.inPerTick`), up to 3 levels deep. Arrays of objects and cycles are skipped. Kinetic reads the object again on every read and write, so an object your code replaces is followed. |
+| `Kinetic.tunables(MyConstants.class)` | Also a `public static` field whose type is a plain class (a `PARAMS`-style object): its public non-static, non-final fields become the group `Owner.FIELD` (for example `MyDrive.PARAMS.inPerTick`), up to 3 levels deep. Arrays of objects and cycles are skipped. Kinetic reads the object again on every read and write, so an object your code replaces is followed. A saved value is applied to an object your code creates or replaces later at the next INIT or START, or when you call this again. |
 | `Kinetic.tunableField(String group, java.lang.reflect.Field field)` | One static field (a private field works too) as `<group>.<field name>`, for a field outside the classes you registered. A plain-class field is walked as a nested group. |
 | `Kinetic.tunableField(String group, Object owner, java.lang.reflect.Field field)` | One field of `owner`. Call it again with a new object under the same group (the next OpMode's subsystem, say) and the tunable moves to the new object, with any saved value applied to it. |
 | `Kinetic.tunablesFromAnnotations()` | Every FTC Dashboard `@Config` class in your app, with no registration of each class. |
@@ -608,7 +608,8 @@ fused.send();
 | `correctedThisLoop()`, `correctionX()`, `correctionY()`, `correctionHeading()` | In APPLY, whether a frame was accepted since the last `addOdometry`, and how far vision moved the pose this loop. **Your code applies it**, in the loop it was made: `if (est.correctedThisLoop()) follower.setPose(new Pose(est.x(), est.y(), est.heading()));` for Pedro Pathing, or `localizer.setPose(...)` for Road Runner. Kinetic never calls a localizer. |
 | `lastDecision()`, `count(reason)`, `KineticPoseEstimator.reasonName(reason)` | The latest decision, how many frames got each one, and its name (`"accepted"`, `"jump"`, and so on). |
 | `odometryStdDevs(x, y, heading)`, `visionStdDevs(x, y, heading)`, `multiTagScale(f)`, `distanceScaleIn2(kd)`, `bufferSeconds(s)` | How much to trust each source (inches and radians), how much two or more tags shrink the vision std devs (default 0.25), how fast distance grows them (default 46,500 in squared), and how much odometry the estimator keeps (default 1.5 s). |
-| `maxAgeMs`, `maxRangeIn`, `maxJumpIn(in, recoverFrames)`, `maxSpinDegPerSec`, `maxSpeedInPerSec`, `minArea`, `allowedTags(ids)`, `fieldBounds(halfWidthIn, halfLengthIn, marginIn)`, `minIntervalMs`, `enabled(boolean)` | The gates. Each is described, with its default, in the table of decisions in the [Vision guide](vision.md#fusing-vision-with-odometry). |
+| `fieldSizeIn(in)` | The field size that converts vision poses to the estimator's frame. Without it: twice the half width in `fieldBounds`, else the `fieldSizeIn` of the project on the robot (`kinetic.project.json`), else 144 in. |
+| `maxAgeMs`, `maxRangeIn`, `maxJumpIn(in, recoverFrames)`, `maxHeadingJumpDeg(deg)`, `maxSpinDegPerSec`, `maxSpeedInPerSec`, `minArea`, `allowedTags(ids)`, `fieldBounds(halfWidthIn, halfLengthIn, marginIn)`, `minIntervalMs`, `enabled(boolean)` | The gates. Each is described, with its default, in the table of decisions in the [Vision guide](vision.md#fusing-vision-with-odometry). |
 | `tunable(true)` | Publishes the gates and weights as tunables under `<name>/` so the Tunables page can change them. Off by default. |
 | `send()` | Publishes the topics below. Call it once per loop. In competition mode the math runs and nothing is published. |
 
@@ -621,6 +622,7 @@ fused.send();
 | `<name>/counts` | none | One count per decision, in the order above, `accepted` first. |
 | `<name>/correction` | none | `[dx, dy, dHeading]`: the correction of this loop, in inches and radians. It is published in both modes: in SHADOW it is what APPLY would have given. |
 | `<name>/mode` | none | `shadow` or `apply`. |
+| `<name>/fieldSizeIn` | none | The field size in use, in inches. |
 | `<name>/stdDevs` | none | `[vision x, y, heading, odometry x, y, heading]`, in inches and radians: the vision std devs of the latest accepted frame (the base ones before any), then the odometry std devs. |
 
 The estimator allocates nothing per loop and never throws. Use one instance per name, from one thread.
@@ -2005,10 +2007,10 @@ What `KineticAutoOpMode` does for you:
 | `init()` | Clears earlier named commands, calls your `registerCommands()`, `createDrivetrain()`, and `configure(options)`, then `KineticAuto.configure(...)`. `hardwareMap` is ready in all three. |
 | `init_loop()` | `KineticAuto.initLoop()`: publishes the **Auto/Routine** chooser (and **Auto/Alliance** when the project flips paths), loads the chosen auto, reloads files sent from the app (at most once a second), and draws the route on the dashboard. The Driver Station shows the auto, the alliance, the status, and up to three warnings. |
 | `start()` | `KineticAuto.start()`: checks the auto, resets the pose to its starting pose, and starts it. |
-| `loop()` | `KineticAuto.update()`, then your `onUpdate()`, then the status, time, and current path on the Driver Station. |
+| `loop()` | `KineticAuto.update()`, then your `onUpdate()`, then the status, time, and current path on the Driver Station. When `onUpdate()` throws in every loop for a quarter of a second, the auto and the drivetrain stop, and **Auto stopped** on the Driver Station says why. |
 | `stop()` | `KineticAuto.stop()`: interrupts every command and stops the drivetrain. |
 
-Each stage catches its own errors and reports them on the Driver Station and in the Kinetic log, so a bug in a command does not crash the OpMode.
+Each stage catches its own errors and reports them on the Driver Station and in the Kinetic log, so a bug in a command does not crash the OpMode. Kinetic does not know your mechanisms: after an error in `onUpdate()` they keep the power your code last gave them until the OpMode stops.
 
 ### Named commands
 
@@ -2150,13 +2152,13 @@ KineticAuto.stop();
 | `initLoop()` | The INIT work described above. |
 | `start()` | Loads the chooser's auto if none is loaded, checks it, resets the pose, and starts it. |
 | `update()` | Reads the pose, runs the commands, drives, and publishes. Call it every loop. |
-| `stop()` | Interrupts the auto and stops the drivetrain. |
+| `stop()`, `stopWithError(why)` | Interrupts the auto and stops the drivetrain. With `why`, the status is `error` and the reason joins the warnings. |
 | `load(name)` | Loads one auto by name (instead of the chooser); `false` when it cannot run. |
 | `autos()`, `chooser()`, `loadedAuto()` | The autos on the robot, the chooser's choice, and the loaded auto. |
 | `alliance()`, `setAlliance("red" \| "blue")` | The alliance used to flip paths. |
 | `status()` | `idle`, `ready`, `running`, `finished`, or `error`. Also `isRunning()`, `isFinished()`, `elapsedS()`, `currentPath()`. |
 | `warnings()`, `issues()` | Everything that went wrong, and the collision issues of the loaded auto. |
-| `project()` | The project file (or the defaults). Never null. |
+| `project()` | The project file, or the defaults (with a warning) when it is not on the robot. Never null. |
 | `reset()` | Forgets the configuration and the loaded auto (a new OpMode). |
 
 `KineticAuto.Options` (pass to `configure`, or change in `KineticAutoOpMode.configure`):

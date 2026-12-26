@@ -66,8 +66,9 @@ public final class KineticAuto {
         public boolean publish = true;
         /**
          * The auto to run when none is loaded and the chooser has no choice (competition mode, or before the app
-         * picks one); also where the chooser starts. Null, empty, or a name that is not on the robot = the first auto
-         * by name. A loaded auto ({@link KineticAuto#load}) still wins.
+         * picks one); also where the chooser starts. Null or empty = the first auto by name. A name that is not on the
+         * robot = none: a warning says so, and START runs nothing until somebody picks an auto. A loaded auto
+         * ({@link KineticAuto#load}) still wins.
          */
         public String defaultAuto = null;
         /**
@@ -317,6 +318,25 @@ public final class KineticAuto {
         return project != null ? project : KineticProject.defaults();
     }
 
+    /**
+     * The field side (inches) of the project on the robot, for frame conversions; {@code fallback} when the robot has no
+     * kinetic.project.json. Reads the file, so call it once at INIT, not in a loop. Never throws.
+     */
+    public static double fieldSizeIn(double fallback) {
+        String text;
+        try {
+            text = readText(AutoFiles.PROJECT_FILE);
+        } catch (Throwable t) {
+            return fallback;
+        }
+        if (text == null) return fallback;
+        try {
+            return KineticProject.parse(text, new ArrayList<String>()).fieldSizeIn;
+        } catch (RuntimeException e) {
+            return KineticProject.DEFAULT_FIELD_SIZE_IN; // what the autos use for a file that cannot be read
+        }
+    }
+
     // ------------------------------------------------------------------------------------------------ files
 
     private static String readText(String rel) {
@@ -330,6 +350,11 @@ public final class KineticAuto {
         String text = readText(AutoFiles.PROJECT_FILE);
         if (text == null) {
             project = KineticProject.defaults();
+            String missing = "kinetic.project.json is not on the robot: the robot's size, drivetrain, and gains are"
+                    + " the library's defaults, not yours. Send the project from the Auto Builder";
+            projectWarnings.add(missing);
+            logOnce(missing);
+            warningsDirty = true;
             return;
         }
         try {
@@ -428,20 +453,41 @@ public final class KineticAuto {
 
     /**
      * Publishes and reads the auto chooser (options.chooserTopic); "" when there are no autos. With no choice (as in
-     * competition mode) it returns the loaded auto, else options.defaultAuto, else the first auto by name.
+     * competition mode) it returns the loaded auto, else options.defaultAuto, else the first auto by name. When the
+     * loaded auto or options.defaultAuto is not on the robot, it returns "" instead of an auto that nobody chose.
      */
     public static synchronized String chooser() {
         try {
             String[] n = names();
             if (n.length == 0) return "";
-            String def = loaded != null && contains(n, loaded.name) ? loaded.name
-                    : contains(n, options.defaultAuto) ? options.defaultAuto : n[0];
+            String want = loaded != null ? loaded.name : hasDefaultAuto() ? options.defaultAuto : n[0];
+            String def = contains(n, want) ? want : "";
             String v = Kinetic.chooser(options.chooserTopic, n, def);
-            return contains(n, v) ? v : def;
+            if (!contains(n, v)) return def;
+            // without a default, the chooser may still hold an earlier OpMode's default: only a pick counts
+            return def.isEmpty() && !pickedOnDashboard() ? "" : v;
         } catch (Throwable t) {
             fail("chooser", t);
             return "";
         }
+    }
+
+    private static boolean hasDefaultAuto() {
+        return options.defaultAuto != null && !options.defaultAuto.trim().isEmpty();
+    }
+
+    private static boolean pickedOnDashboard() {
+        Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get(options.chooserTopic);
+        return t != null && t.dashboardSetCount() > 0;
+    }
+
+    /** Why there is no auto to start: none on the robot, or the default auto is not one of them. */
+    private static String noAutoMessage() {
+        if (names().length == 0 || !hasDefaultAuto()) {
+            return "There are no autos on the robot; send one from the Auto Builder";
+        }
+        return "The default auto “" + options.defaultAuto + "” is not on the robot. Pick an auto: without one, START"
+                + " runs nothing";
     }
 
     private static boolean contains(String[] a, String v) {
@@ -651,6 +697,9 @@ public final class KineticAuto {
                 }
             } else if (loaded != null && !a.equals(loaded.alliance)) {
                 rebuild();
+            } else if (loaded == null && names().length > 0) {
+                warn(noAutoMessage());
+                setStatus(STATUS_ERROR);
             }
             if (drivetrain != null && options.publish) {
                 double[] p = drivetrain.pose();
@@ -676,7 +725,7 @@ public final class KineticAuto {
             if (loaded == null) {
                 String sel = chooser();
                 if (sel.isEmpty()) {
-                    error("There are no autos on the robot; send one from the Auto Builder");
+                    error(noAutoMessage());
                     return;
                 }
                 load(sel);
@@ -787,6 +836,18 @@ public final class KineticAuto {
             publishWarnings();
         } catch (Throwable t) {
             fail("stop", t);
+        }
+    }
+
+    /**
+     * Stops the auto and the drivetrain because something went wrong: the status is "error", and {@code why} joins the
+     * warnings and the log.
+     */
+    public static synchronized void stopWithError(String why) {
+        try {
+            error(why);
+        } catch (Throwable t) {
+            fail("stopWithError", t);
         }
     }
 

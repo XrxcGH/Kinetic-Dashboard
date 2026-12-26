@@ -20,6 +20,12 @@ final class HelloInfo {
     private volatile Map<String, Object> buildInfo;
     volatile boolean buildLoaded;
     volatile Boolean sourceAvailable;
+    /** The wall clock may move this far against the monotonic one before the apps are told (the clock message). */
+    private static final long CLOCK_MOVED_MS = 1000;
+    /** Added to the wall clock (a test seam). */
+    volatile long wallShiftMs;
+    /** Wall clock minus monotonic clock as the apps know it (broadcaster thread only). */
+    private long wallOffsetMs = wallMs() - KineticCore.monoMs();
 
     HelloInfo(KineticCore core) {
         this.core = core;
@@ -52,7 +58,7 @@ final class HelloInfo {
         if (rcApp != null) robot.put("rcApp", rcApp);
         if (device != null) robot.put("device", device);
         if (sim) robot.put("sim", true);
-        robot.put("wallMs", System.currentTimeMillis()); // maps recording times to robot log times
+        robot.put("wallMs", wallMs()); // maps recording times to robot log times
         Map<String, Object> features = Json.obj("opmodeControl", core.opModeControl != null, "gamepad",
                 core.gamepadSink != null, "hwMonitor", core.hardwareMonitor != null, "source",
                 isSourceAvailable(), "tunables", true);
@@ -85,6 +91,23 @@ final class HelloInfo {
         List<Map<String, Object>> co = coexist;
         if (co != null) hello.put("coexist", new ArrayList<Object>(co));
         return hello;
+    }
+
+    /** The wall clock, for people and for the robot log's times only: it can jump, so it times nothing. */
+    private long wallMs() {
+        return System.currentTimeMillis() + wallShiftMs;
+    }
+
+    /**
+     * The clock message when the wall clock was set since the last call (the Driver Station does it as it connects),
+     * else null: the wallMs of an earlier hello no longer gives the robot log's times.
+     */
+    String clockMovedJson() {
+        long wall = wallMs();
+        long offset = wall - KineticCore.monoMs();
+        if (Math.abs(offset - wallOffsetMs) <= CLOCK_MOVED_MS) return null;
+        wallOffsetMs = offset;
+        return Json.write(Json.obj("t", "clock", "ts", KineticCore.round3(KineticCore.now()), "wallMs", wall));
     }
 
     String helloJson() {

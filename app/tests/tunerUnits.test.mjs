@@ -98,6 +98,7 @@ test('the at-speed band and the smallest step fit the units, and a floor you typ
     assert.equal(bandFloorFor(25, units), floor, units);
     assert.equal(speedScale(units).minStep, step, units);
     assert.equal(bandFloorFor(3, units), 3, units);
+    assert.equal(bandFloorFor(25, units, true), 25, units);
   }
 });
 
@@ -109,8 +110,32 @@ test('a flywheel in rev/s: the settings name the floor the card uses', async () 
     await h.unmount();
     return t;
   };
-  assert.match(await text(D.M.FLYWHEEL_DEFAULTS), /The card uses a floor of 1 rev\/s\./);
-  assert.doesNotMatch(await text({ ...D.M.FLYWHEEL_DEFAULTS, bandFloor: 2 }), /The card uses a floor/);
+  assert.match(await text(D.M.FLYWHEEL_DEFAULTS), /Leave the floor empty for the one that fits the unit, 1 rev\/s\./);
+});
+
+test('the floor box is empty while the floor is automatic, keeps a typed 25, and goes back when it is emptied', async () => {
+  const { M, win } = D;
+  await M.act(async () => M.useRobot.setState(robot('rpm')));
+  let config = { ...M.FLYWHEEL_DEFAULTS };
+  const el = () => M.createElement(M.TunerSettings, { mode: 'flywheel', config, setConfig: (p) => (config = { ...config, ...p }) });
+  const h = await D.mount(el());
+  const box = () => h.host.querySelector('[aria-label="Band floor"]');
+  const type = async (text) => {
+    await M.act(async () => {
+      box().focus();
+      Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(box(), text);
+      box().dispatchEvent(new win.Event('input', { bubbles: true }));
+    });
+    await M.act(async () => box().blur());
+    await h.render(el());
+  };
+  assert.deepEqual([box().value, box().placeholder], ['', '50']);
+  for (const [text, floor] of [['30', 30], ['25', 25], ['', 50], ['25', 25]]) {
+    await type(text);
+    assert.equal(box().value, text);
+    assert.equal(bandFloorFor(config.bandFloor, 'rpm', config.bandFloorTyped), floor, text);
+  }
+  await h.unmount();
 });
 
 test('the shot table writes the unit the robot sends and shows its other columns', async () => {

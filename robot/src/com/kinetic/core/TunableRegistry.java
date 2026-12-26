@@ -8,6 +8,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,6 +40,23 @@ final class TunableRegistry {
         }
     }
 
+    /** An object that was null when its class was registered, with what walking it needs. */
+    private static final class Missing {
+        final Class<?> type;
+        final Object owner;
+        final Field[] path;
+        final int depth;
+        final String source;
+
+        Missing(Class<?> type, Object owner, Field[] path, int depth, String source) {
+            this.type = type;
+            this.owner = owner;
+            this.path = path;
+            this.depth = depth;
+            this.source = source;
+        }
+    }
+
     static final class Group {
         final String name, className;
         final List<Tunables.Entry> fields = new ArrayList<Tunables.Entry>();
@@ -60,6 +78,8 @@ final class TunableRegistry {
     private final List<Root> roots = new ArrayList<Root>();
     /** Fields {@link #addFieldLocked} refused for their type (each is logged once). */
     private final Set<Field> unsupportedLogged = new HashSet<Field>();
+    /** Objects that were null, by the group they would become. */
+    private final LinkedHashMap<String, Missing> missing = new LinkedHashMap<String, Missing>();
     /** Counts entries added or moved to a new object, so a registration knows whether anything changed. */
     private int changes;
 
@@ -214,7 +234,11 @@ final class TunableRegistry {
             core.logInternal("warn", "Cannot read " + group + ": " + t);
             return;
         }
-        if (holder == null) return; // nothing to tune yet (a later registerField can add it)
+        if (holder == null) { // nothing to tune yet (findMissingLocked or a later registerField can add it)
+            missing.put(group, new Missing(type, owner, path, depth, source));
+            return;
+        }
+        missing.remove(group);
         if (depth == 1) {
             Root r = findRootLocked(path[0], owner);
             if (r != null) {
@@ -265,6 +289,35 @@ final class TunableRegistry {
     }
 
     /**
+     * Walks the objects that were null at registration and exist now, but only those one of {@code ids} belongs to: a
+     * class may hold any number of objects that are no parameters (a drive, a camera). True when a field was added.
+     */
+    boolean findMissingLocked(Collection<String> ids) {
+        int before = changes;
+        for (String group : new ArrayList<String>(missing.keySet())) {
+            Missing m = missing.get(group);
+            if (m == null || !anyIn(group, ids)) continue;
+            if (m.depth == 1 && findRootLocked(m.path[0], m.owner) != null) {
+                missing.remove(group); // registered since, under another group
+                continue;
+            }
+            walkObjectLocked(group, m.type, m.owner, m.path, m.depth, m.source);
+        }
+        return changes != before;
+    }
+
+    private static boolean anyIn(String group, Collection<String> ids) {
+        for (String id : ids) if (id.startsWith(group + ".")) return true;
+        return false;
+    }
+
+    /** The group of the null object that {@code id} would be a field of, or null. */
+    String missingGroupLocked(String id) {
+        for (String group : missing.keySet()) if (id.startsWith(group + ".")) return group;
+        return null;
+    }
+
+    /**
      * Adds one entry (and its group) unless the same field on the same object is already registered (logged once) or
      * the id is taken by another field (logged). Never throws.
      */
@@ -286,7 +339,6 @@ final class TunableRegistry {
                     && taken.field.equals(f) && samePath(taken.path, path)) {
                 // the same field under the same id on a new object (the next OpMode's subsystem): follow the new one
                 taken.owner = owner;
-                taken.savedApplied = false; // a saved value applies to the new object too
                 changes++;
                 return;
             }

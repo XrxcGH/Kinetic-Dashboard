@@ -140,6 +140,16 @@
   flex: none;
   animation: kf-pop-in var(--dur) var(--ease-spring) both;
 }
+/* STOP stays above the open side menu of a small window and its scrim (z 89 and 90, nav.css), and above the title bar
+   that full screen shows over this bar (z 120, titlebar.css). */
+.nav-overlay .connbar-stop {
+  position: relative;
+  z-index: 91;
+}
+.titlebar.fs-reveal ~ .app-body .connbar-stop {
+  position: relative;
+  z-index: 121;
+}
 .connbar-build,
 .connbar-more {
   flex: none;

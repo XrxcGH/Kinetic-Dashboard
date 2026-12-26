@@ -30,8 +30,9 @@ import type { LibraryVersions, UpdateStatus } from '../shared/ipc';
 import { LIB, PRODUCT, RELEASES_URL } from '../shared/names';
 import { compareVersions, extractVersion, isVersion } from '../shared/semver';
 import { broadcast } from './ipc/events';
-import { TEAMCODE_JAVA } from './ipc/project';
+import { libJavaDir, replacedFiles, TEAMCODE_JAVA } from './ipc/project';
 import { appInfo, getSettings, setSettings } from './ipc/settings';
+import { libDifferences } from './lib/libraryInstall';
 import { UpdateController, type UpdateInfoLike } from './lib/updateLogic';
 import { isDeveloperIdSigned, isHttpsUrl, macBundlePath, macDownloadUrl, macManualInstallNote, MAC_PENDING_NOTE, type MacUpdateInfoLike } from './lib/macUpdate';
 import { errText, optStr, readTextSafe } from './ipc/util';
@@ -244,12 +245,14 @@ function readLibVersion(file: string): string | null {
   return m ? extractVersion(m[1]) : null;
 }
 
-export function libraryVersions(projectDirArg: unknown): LibraryVersions {
+export async function libraryVersions(projectDirArg: unknown): Promise<LibraryVersions> {
   const projectDir = optStr(projectDirArg, 'projectDir');
   const bundled = readLibVersion(path.join(appInfo().robotLibDir, 'src', CORE));
-  let project: string | null = null;
-  if (projectDir && path.isAbsolute(projectDir)) project = readLibVersion(path.join(projectDir, TEAMCODE_JAVA, CORE));
-  return { bundled, project };
+  if (!projectDir || !path.isAbsolute(projectDir)) return { bundled, project: null };
+  const project = readLibVersion(path.join(projectDir, TEAMCODE_JAVA, CORE));
+  // The version is in one file only, so the same version does not yet mean the same library.
+  const differs = project && project === bundled ? await libDifferences(path.join(appInfo().robotLibDir, 'src', 'com', LIB), libJavaDir(projectDir)) : [];
+  return { bundled, project, differs, replaces: await replacedFiles(projectDir).catch(() => undefined) };
 }
 
 // ------------------------------------------------------------------------------------------------ IPC

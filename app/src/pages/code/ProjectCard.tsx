@@ -83,7 +83,7 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
   const git = info?.git;
   // `info` is a new object after every reload, so the version is read again after an install or an update.
   const versions = useLibraryVersions(dir, info);
-  const lib = compareLibrary(versions?.bundled ?? null, versions?.project ?? null, null);
+  const lib = compareLibrary(versions?.bundled ?? null, versions?.project ?? null, null, versions?.differs);
   const choose = async () => {
     const d = await native.dialog.openFolder('Choose your FTC project folder (the one with TeamCode)', dir || undefined);
     if (d) ctx.setDir(d);
@@ -125,7 +125,8 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
   };
 
   const update = async () => {
-    if (await updateLibraryInProject(dir)) ctx.reload();
+    await updateLibraryInProject(dir);
+    ctx.reload();
   };
 
   if (!dir) {
@@ -218,7 +219,7 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
               <>
                 <span className="pg-inline cd-branch-row">
                   <span className={`badge ${lib.projectOutdated ? 'warn' : 'ok'}`}>
-                    {lib.projectOutdated ? '! Older version' : '✓ Installed'}
+                    {lib.projectMixed ? '! Files differ' : lib.projectOutdated ? '! Older version' : '✓ Installed'}
                     {info.hasKineticGradle ? '' : ` (${LIB_GRADLE} not applied)`}
                   </span>
                   {lib.project && <span className="mono">{lib.project}</span>}

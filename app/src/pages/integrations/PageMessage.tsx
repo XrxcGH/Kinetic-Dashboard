@@ -13,6 +13,17 @@ export function PageMessage({ message, from, answer }: { message: GuestDialog; f
     const at = document.activeElement;
     if (!at || at === document.body || at.tagName === 'WEBVIEW') first.current?.focus();
   }, [message.id]);
+  // Esc also closes it when the focus is on STOP, or nowhere because the STOP button just went away.
+  const answerRef = useRef(answer);
+  answerRef.current = answer;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const at = document.activeElement;
+      if (e.key === 'Escape' && !e.repeat && !e.defaultPrevented && (!at || at === document.body || at.matches('.connbar-stop'))) answerRef.current(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return (
     <div className="wa-message-scrim">
       <div

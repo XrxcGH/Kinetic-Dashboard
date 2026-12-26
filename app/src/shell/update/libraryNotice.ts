@@ -45,7 +45,7 @@ export function useLibraryNotice(updated: boolean) {
     void (async () => {
       const v = await native.update.libraryVersions(projectDir || undefined).catch(() => null);
       if (!alive) return;
-      const c = compareLibrary(v?.bundled ?? null, v?.project ?? null, hello);
+      const c = compareLibrary(v?.bundled ?? null, v?.project ?? null, hello, v?.differs);
       const update = { label: 'Update Kinetic in this project', onClick: () => void updateLibraryInProject(projectDir) };
       const open = { label: 'Open Code & Deploy', onClick: () => navigate('code') };
       if (old) {

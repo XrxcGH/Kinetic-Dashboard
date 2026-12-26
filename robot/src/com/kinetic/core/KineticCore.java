@@ -35,7 +35,7 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.9.25";
+    public static final String VERSION = "1.9.26";
     /**
      * {@code hello.features.soloRun.version}: the robot's solo-test rules (1 = the first, Kinetic 1.9.1; protocol.ts
      * {@code SoloRunFeature}).
@@ -778,9 +778,14 @@ public final class KineticCore {
         broadcaster.tunablesDirty = true;
     }
 
-    void onTunableChanged(String id, Object value) {
+    /** Sends one tunable to the apps as it is now. */
+    void sendTunable(String id) {
         Map<String, Object> f = tunables.fieldJson(id);
         if (f != null) broadcaster.broadcast(Json.write(Json.obj("t", "tunable", "field", f)), false);
+    }
+
+    void onTunableChanged(String id, Object value) {
+        sendTunable(id);
         for (Tunables.Listener l : tunableListeners) {
             try {
                 l.onChanged(id, value);

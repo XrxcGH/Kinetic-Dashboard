@@ -173,6 +173,8 @@ export function TunablePicker({
 export function NumberInput({
   value,
   onChange,
+  onEmpty,
+  placeholder,
   step,
   min,
   max,
@@ -184,6 +186,9 @@ export function NumberInput({
 }: {
   value: number;
   onChange(v: number): void;
+  /** The box was emptied.  Without it, the number comes back. */
+  onEmpty?(): void;
+  placeholder?: string;
   step?: number;
   min?: number;
   max?: number;
@@ -200,7 +205,8 @@ export function NumberInput({
     if (text == null || refused.leave()) return;
     const v = parseDecimal(text);
     setText(null);
-    if (Number.isFinite(v)) onChange(min != null || max != null ? Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v)) : v);
+    if (!text.trim()) onEmpty?.();
+    else if (Number.isFinite(v)) onChange(min != null || max != null ? Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v)) : v);
   };
   return (
     <>
@@ -212,6 +218,7 @@ export function NumberInput({
         min={min}
         max={max}
         disabled={disabled}
+        placeholder={placeholder}
         title={title}
         aria-label={ariaLabel ?? title}
         aria-describedby={refused.note ? id : undefined}
