@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { LibraryVersions } from '@shared/ipc';
 import type { HelloMsg } from '@shared/protocol';
+import { plural } from '@shared/plural';
 import { compareVersions, extractVersion } from '@shared/semver';
 import { native } from '../../lib/ipc';
 import { askConfirm } from '../../components/Modal';
@@ -15,22 +16,30 @@ export interface LibraryCompare {
   robot: string | null;
   /** The sentence to show, or null when nothing is older than the bundled library. */
   message: string | null;
-  /** The project's copy is older (or missing while the robot's is older), so "Update Kinetic in this project" helps. */
+  /** The project's copy is older, not whole, or missing while the robot's is older, so "Update Kinetic in this project" helps. */
   projectOutdated: boolean;
+  /** The project's copy has this version, but some of its files are missing or different. */
+  projectMixed: boolean;
 }
 
 /** Compares the bundled library with the robot's (hello.server "kinetic-robot/1.0.0") and the project's copy. */
-export function compareLibrary(bundled: string | null, project: string | null, hello: HelloMsg | null): LibraryCompare {
+export function compareLibrary(bundled: string | null, project: string | null, hello: HelloMsg | null, differs: string[] = []): LibraryCompare {
   const robot = extractVersion(hello?.server ?? null);
   const older = (v: string | null) => !!bundled && !!v && compareVersions(v, bundled) < 0;
   // Updating the project helps when its copy is older, or when the robot's is older and the project's is unknown.
-  const projectOutdated = older(project) || (older(robot) && project == null);
+  const projectMixed = differs.length > 0;
+  const projectOutdated = older(project) || projectMixed || (older(robot) && project == null);
   let message: string | null = null;
   if (older(robot)) {
     message = `Your robot code has Kinetic ${robot}; this app ships ${bundled}.`;
     if (!projectOutdated && project) message += ' The project already has it: build and deploy to put it on the robot.';
   } else if (older(project)) message = `Your project has Kinetic ${project}; this app ships ${bundled}.`;
-  return { bundled, project, robot, message, projectOutdated };
+  if (projectMixed) {
+    const files = differs.length > 3 ? `${differs.slice(0, 3).join(', ')}, and ${differs.length - 3} more` : differs.join(', ');
+    const mixed = `${plural(differs.length, 'file')} in the project's com/kinetic ${differs.length === 1 ? 'is' : 'are'} missing or not the same as in Kinetic ${bundled}: ${files}. If your team did not change them, update again.`;
+    message = message ? `${message} ${mixed}` : mixed;
+  }
+  return { bundled, project, robot, message, projectOutdated, projectMixed };
 }
 
 /** The bundled and project library versions, read again when `refresh` changes; null until read, or when unreadable. */

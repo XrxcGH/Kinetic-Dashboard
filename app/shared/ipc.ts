@@ -1072,6 +1072,8 @@ export interface LibraryVersions {
   bundled: string | null;
   /** KineticCore.VERSION in <projectDir>/TeamCode/src/main/java/com/kinetic (null when not installed or unknown). */
   project: string | null;
+  /** Code files that the project's copy of the same version does not have or has with other text (an update cut off halfway, or a change of the team). */
+  differs?: string[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -25,7 +25,7 @@ before(async () => {
   const bundle = path.join(tmp, 'bundle.cjs');
   const src = (p) => JSON.stringify(path.join(APP, p).replace(/\\/g, '/'));
   await build({
-    stdin: { contents: `export * from ${src('electron/ipc/robot.ts')}; export { installLib, projectInfo } from ${src('electron/ipc/project.ts')};`, resolveDir: APP, loader: 'ts' },
+    stdin: { contents: `export * from ${src('electron/ipc/robot.ts')}; export { installLib, projectInfo } from ${src('electron/ipc/project.ts')}; export { libDifferences } from ${src('electron/lib/libraryInstall.ts')};`, resolveDir: APP, loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -181,4 +181,100 @@ test('install: a missing or read-only build file is reported before anything is 
   } finally {
     fs.chmodSync(file, 0o644);
   }
+});
+
+const KIN = 'src/main/java/com/kinetic';
+/** Every file and folder below the project folder, files with their text. */
+const contents = (sub = '') =>
+  fs.readdirSync(path.join(dir, sub), { withFileTypes: true }).flatMap((e) => {
+    const rel = path.posix.join(sub, e.name);
+    return e.isDirectory() ? [[`${rel}/`], ...contents(rel)] : [[rel, fs.readFileSync(path.join(dir, rel), 'latin1')]];
+  });
+/** A project with a small older library, a library file the team changed, and a file of the team's own beside them. */
+function olderProject() {
+  project({ 'build.gradle': 'android {}\n' });
+  const files = {
+    'core/KineticCore.java': 'class KineticCore { public static final String VERSION = "1.0.0"; }',
+    'ftc/KineticTelemetry.java': 'old, with a change of the team',
+    'TeamHelper.java': 'ours',
+  };
+  for (const [f, text] of Object.entries(files)) {
+    const file = path.join(dir, 'TeamCode', KIN, f);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  }
+}
+/** Installs while fs.promises[name] is `stub(real)`. */
+async function installWith(name, stub) {
+  const real = fs.promises[name];
+  fs.promises[name] = stub(real.bind(fs.promises));
+  try {
+    return await M.installLib(dir);
+  } finally {
+    fs.promises[name] = real;
+  }
+}
+const libSrc = path.join(APP, '../robot/src/com/kinetic');
+
+test('update: a file that cannot be written is named before anything changes', async () => {
+  if (process.getuid?.() === 0) return; // root may write anything
+  olderProject();
+  const before = contents();
+  const file = path.join(dir, 'TeamCode', KIN, 'ftc/KineticTelemetry.java');
+  fs.chmodSync(file, 0o444);
+  let r;
+  try {
+    r = await M.installLib(dir);
+  } finally {
+    fs.chmodSync(file, 0o644);
+  }
+  assert.equal(r.ok, false);
+  assert.match(r.stderr, /^Nothing was changed: KineticTelemetry\.java is read-only\. .*try again\.$/);
+  assert.deepEqual(contents(), before);
+  // The file is free again: the same step works, and the team's own file stays.
+  assert.equal((await M.installLib(dir)).ok, true);
+  assert.deepEqual(await M.libDifferences(libSrc, path.join(dir, 'TeamCode', KIN)), []);
+  assert.equal(inTeamCode(`${KIN}/TeamHelper.java`), 'ours');
+});
+
+test('update: a write that fails in the middle puts everything back', async () => {
+  olderProject();
+  const before = contents();
+  let n = 0;
+  const r = await installWith('writeFile', (real) => async (f, ...a) => {
+    if (++n !== 40) return real(f, ...a);
+    await real(f, 'half');
+    throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' });
+  });
+  assert.equal(r.ok, false);
+  assert.match(r.stderr, /ENOSPC.*Everything was put back as it was\. Try again\.$/);
+  assert.deepEqual(contents(), before);
+});
+
+test('update: a build file that cannot be saved at the end puts the library back, too', async () => {
+  olderProject();
+  const before = contents();
+  const r = await installWith('rename', () => async () => {
+    throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+  });
+  assert.match(r.stderr, /^build\.gradle could not be replaced: .*Everything was put back/);
+  assert.deepEqual(contents(), before);
+});
+
+test('update: the file with the version is written last, and a half copy is found by its files', async () => {
+  olderProject();
+  const written = [];
+  const r = await installWith('writeFile', (real) => async (f, ...a) => {
+    if (!String(f).endsWith('.tmp')) written.push(path.basename(String(f)));
+    return real(f, ...a);
+  });
+  assert.equal(r.ok, true, r.stderr);
+  assert.equal(written.at(-1), 'KineticCore.java');
+  const mine = path.join(dir, 'TeamCode', KIN);
+  // Git may have changed the line ends: that is no difference.
+  fs.writeFileSync(path.join(mine, 'ApiLog.java'), fs.readFileSync(path.join(mine, 'ApiLog.java'), 'utf8').replace(/\r?\n/g, '\r\n'));
+  assert.deepEqual(await M.libDifferences(libSrc, mine), []);
+  fs.rmSync(path.join(mine, 'ApiLog.java'));
+  fs.writeFileSync(path.join(mine, 'ftc/KineticTelemetry.java'), 'old');
+  assert.deepEqual(await M.libDifferences(libSrc, mine), ['ApiLog.java', 'ftc/KineticTelemetry.java']);
 });

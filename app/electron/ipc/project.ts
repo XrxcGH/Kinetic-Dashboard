@@ -5,6 +5,7 @@ import type { CommandResult, ProjectInfo } from '../../shared/ipc';
 import { LIB_GRADLE, TEAMCODE_JAVA_PATH } from '../../shared/names';
 import { plural } from '../../shared/plural';
 import { replaceFile } from '../lib/atomicWrite';
+import { allFiles, writeAllOrNone } from '../lib/libraryInstall';
 import { leftoversText, libLeftovers } from '../lib/libLeftovers';
 import { decodeSource, encodeSource } from '../lib/sourceText';
 import { appInfo } from './settings';
@@ -14,6 +15,8 @@ import { absPath, errText, exists, isDir, LIB, PRODUCT, readTextSafe } from './u
 export const TEAMCODE_JAVA = path.join(...TEAMCODE_JAVA_PATH.split('/'));
 /** Folder of the robot library inside TeamCode's Java sources (com/<lib>). */
 export const libJavaDir = (projectDir: string) => path.join(projectDir, TEAMCODE_JAVA, 'com', LIB);
+/** The library file that holds VERSION. */
+const VERSION_FILE = path.join('core', 'KineticCore.java');
 const APPLY_LINE = `apply from: '${LIB_GRADLE}'`;
 const APPLY_LINE_KTS = `apply(from = "${LIB_GRADLE}")`;
 /** TeamCode's build file (Gradle reads build.gradle first when both exist), or null. */
@@ -43,18 +46,6 @@ export async function projectInfo(dirArg: unknown): Promise<ProjectInfo> {
   };
 }
 
-async function copyTree(from: string, to: string, log: string[]) {
-  await fsp.mkdir(to, { recursive: true });
-  for (const e of await fsp.readdir(from, { withFileTypes: true })) {
-    const a = path.join(from, e.name);
-    const b = path.join(to, e.name);
-    if (e.isDirectory()) await copyTree(a, b, log);
-    else if (e.isFile()) {
-      await fsp.copyFile(a, b);
-      log.push(b);
-    }
-  }
-}
 
 /** The build file with the line that applies kinetic.gradle, ready to save; null when it has the line.  Throws before anything is copied. */
 async function gradleEdit(dir: string): Promise<{ file: string; name: string; line: string; data: Uint8Array } | null> {
@@ -84,18 +75,22 @@ export async function installLib(dirArg: unknown): Promise<CommandResult> {
     if (!isDir(src)) throw new Error(`The ${PRODUCT} robot library was not found at ${src}.`);
     const hook = exists(gradleSrc);
     const edit = hook ? await gradleEdit(dir) : null;
-    const copied: string[] = [];
-    await copyTree(src, libJavaDir(dir), copied);
-    lines.push(`Copied ${plural(copied.length, 'file')} to ${libJavaDir(dir)}`);
+    const files = await allFiles(src);
+    const copy = async (from: string, file: string) => ({ file, data: await fsp.readFile(from) });
+    const copies = await Promise.all(files.map((f) => copy(path.join(src, f), path.join(libJavaDir(dir), f))));
+    if (hook) copies.push(await copy(gradleSrc, path.join(dir, 'TeamCode', LIB_GRADLE)));
+    // The file with the version is written last: a copy that is cut off still counts as the older version.
+    copies.sort((a, b) => Number(a.file.endsWith(VERSION_FILE)) - Number(b.file.endsWith(VERSION_FILE)));
+    await writeAllOrNone(copies, async () => {
+      if (edit) await replaceFile(edit.file, edit.data);
+    });
+    lines.push(`Copied ${plural(files.length, 'file')} to ${libJavaDir(dir)}`);
     const leftovers = await libLeftovers(src, libJavaDir(dir));
     if (leftovers.length) lines.push(leftoversText(leftovers));
     if (hook) {
-      await fsp.copyFile(gradleSrc, path.join(dir, 'TeamCode', LIB_GRADLE));
       lines.push(`Copied ${LIB_GRADLE} to TeamCode/`);
-      if (edit) {
-        await replaceFile(edit.file, edit.data);
-        lines.push(`Added "${edit.line}" to TeamCode/${edit.name}`);
-      } else lines.push(`TeamCode/${buildFile(dir)} already applies ${LIB_GRADLE}`);
+      if (edit) lines.push(`Added "${edit.line}" to TeamCode/${edit.name}`);
+      else lines.push(`TeamCode/${buildFile(dir)} already applies ${LIB_GRADLE}`);
     } else lines.push(`Note: ${gradleSrc} does not exist yet, so the build info / source snapshot step was skipped.`);
     return { ok: true, code: 0, stdout: lines.join('\n'), stderr: '' };
   } catch (e) {
