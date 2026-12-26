@@ -12,12 +12,12 @@ import { useRobot } from '../../robot/store';
 import { useCompetitionOff, useRobotLive } from '../../robot/selectors';
 import { useElementSize } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
-import { parseDecimal } from '../../lib/num';
 import { listText, plural } from '../../lib/text';
 import { Switch } from '../../components/Switch';
 import { notify } from '../../components/toast';
 import { TopicListInput } from '../../components/pickers';
 import { tunableTitle, unitsOf } from '../../components/tunables/tunableMeta';
+import { scalarParser } from '../../components/tunables/values';
 import { RangeSlider, RobotButton, resolveSliderRange, type SliderRange } from '../basic/inputs';
 import { Check, Field, MissingState, WidgetState, lockedReason, shortName, useAliasAction, useBinding, useEnterEscHint, useOpModeSeen, type Binding } from '../basic/common';
 import '../../components/panelKit.css';
@@ -289,14 +289,16 @@ function NumberField({ binding, label, step }: { binding: Binding; label: string
     if (!editing) setText(Number.isFinite(value) ? String(value) : '');
   }, [value, editing]);
   const commit = async (v: number) => {
-    if (!Number.isFinite(v)) {
-      notify('Type a number', 'warn');
-      return;
-    }
     setBusy(true);
     const ok = await b.set(v);
     setBusy(false);
     if (ok) setEditing(false);
+  };
+  /** Sends what is typed, or says why it cannot be sent (a whole-number tunable takes no 1.5). */
+  const enter = () => {
+    const p = scalarParser(b.tunable?.type ?? 'double')(text);
+    if (p.ok) void commit(p.value as number);
+    else notify(p.error || 'Type a number', 'warn');
   };
   const stepped = (dir: 1 | -1) => parseFloat((value + dir * step).toPrecision(12));
   const locked = lockedReason(b);
@@ -320,7 +322,7 @@ function NumberField({ binding, label, step }: { binding: Binding; label: string
         setText(e.target.value);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') void commit(parseDecimal(text));
+        if (e.key === 'Enter') enter();
         if (e.key === 'Escape') (e.target as HTMLInputElement).blur();
         if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && Number.isFinite(value)) {
           e.preventDefault();
