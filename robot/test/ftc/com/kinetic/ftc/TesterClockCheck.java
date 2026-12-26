@@ -63,6 +63,7 @@ public final class TesterClockCheck {
     private static void lasts(HwSetHandler h, String what, String name, String prop, double value, long jump, long limitMs)
             throws Exception {
         WallClock.shiftMs = 0;
+        long commanded = System.nanoTime(); // the timer runs from the command, which a busy computer carries out late
         h.handle(name, prop, value);
         long end = System.nanoTime() + 2000000000L;
         while (power == 0 && System.nanoTime() < end) Thread.sleep(1);
@@ -73,7 +74,7 @@ public final class TesterClockCheck {
         end = started + (limitMs + SLACK_MS) * 1000000L;
         while (power != 0 && System.nanoTime() < end) Thread.sleep(1);
         check(power == 0, what + ": still turning " + (limitMs + SLACK_MS) + " ms after the start");
-        long ran = (changedNs - started) / 1000000L;
+        long ran = (changedNs - commanded) / 1000000L;
         check(ran >= limitMs - 50, what + ": stopped after " + ran + " ms, not " + limitMs);
         Thread.sleep(100); // the OpMode's loop sees the end
     }
