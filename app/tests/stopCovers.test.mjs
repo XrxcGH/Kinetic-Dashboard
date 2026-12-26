@@ -5,6 +5,7 @@
 // Run: npm test
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { readCss } from './helpers/css.mjs';
 import { readFileSync } from 'node:fs';
 import { setupDom } from './solo/dom.mjs';
 
@@ -172,4 +173,13 @@ test('STOP lies above the open side menu of a small window and the title bar of 
   const conn = css('styles/theme/connection-bar.css');
   assert.ok(z(conn, '.nav-overlay .connbar-stop') > z(css('styles/theme/nav.css'), '.nav-overlay .nav'));
   assert.ok(z(conn, '.titlebar.fs-reveal ~ .app-body .connbar-stop') > z(css('shell/titlebar/titlebar.css'), '.titlebar.fs-reveal'));
+});
+
+test("a dialog's top edge, and with it STOP, does not depend on the dialog's height or on toasts", () => {
+  const css = readCss('styles/theme.css');
+  const rule = (sel) => [...css.matchAll(new RegExp(`(?:^|\\})\\s*(?:/\\*[^]*?\\*/\\s*)*${sel.replace(/[.:]/g, '\\$&')} \\{([^}]*)\\}`, 'g'))].map((m) => m[1]).join('');
+  assert.match(rule('.modal-backdrop::before'), /flex: none;/, 'the space above has a fixed height');
+  assert.doesNotMatch(rule('.modal-backdrop::before'), /toast-clear/);
+  assert.match(rule('.modal-backdrop::after'), /flex: 1 1 0;/, 'the space below takes the rest');
+  assert.match(rule('.modal .modal-head .modal-stop'), /align-self: flex-start;/, 'nor on the lines of its title');
 });
