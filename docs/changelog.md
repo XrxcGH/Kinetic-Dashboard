@@ -34,6 +34,18 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Hardware**: the two switches are now called **Device readings** and **Hub readings**. The loop time chart has a scale, and the device tables line up.
 - **Tunables**: live gains with a step have minus and plus buttons, and a value you cannot change says why in plain words.
 - **Test Day** starts with plain steps.
+- **Device Tester**: a motor stops 1 second after the laptop goes silent, and a check ends on time, even when the Driver Station sets the robot's clock at that moment. Before, a clock set back kept the motor turning.
+- **STOP** and the laptop gamepad no longer wait while the robot saves tuned values, a layout, or the port settings. Kinetic still says "Saved" only when the values are on the robot's disk.
+- **Saved tuned values** now reach an object that your code creates or replaces in `init()`: they are applied at START, never while the OpMode runs. The robot log says so when a saved value has no object yet.
+- **Saved tuned values**: after a power loss at the very end of a save, the robot starts with the newer values and says so in its log. It used the older ones. The same goes for the dashboard layout and the port settings.
+- **Tunables**: a value you changed after saving no longer jumps back to the saved one when the robot code registers more constants.
+- **Pose estimator** (`KineticPoseEstimator`): camera poses are converted with your Auto Builder project's field size, as the autos are. It used 144 in, so with a 141.348 in project a perfect camera pose moved the fused pose by 1.3 in on each axis. With `fieldBounds(...)` or no project on the robot nothing changes, and `fieldSizeIn(...)` sets your own size.
+- **Pose estimator**: a frame with the right position and a heading more than 30 degrees off is now refused as a **Jump**, so one bad camera frame no longer turns the robot's pose. After three such frames in a row that agree, the next one is used. `maxHeadingJumpDeg(...)` changes the limit, and 0 turns it off. A heading that your std devs say not to trust is not checked. The recording viewer's what-if has the same setting.
+- **Autos** (`KineticAuto`): when the default auto (`defaultAuto`) is not on the robot, or a picked auto is removed, the robot no longer runs another one. The Driver Station says so, and START runs nothing until you pick an auto. An empty default still means the first auto by name.
+- **Autos** (`KineticAuto`): the robot now warns when `kinetic.project.json` is not on it. Without the file it silently used the library's robot size, drivetrain, and gains.
+- **Autos** (`KineticAutoOpMode`): when your `onUpdate()` throws in every loop for a quarter of a second, the auto and the drivetrain stop, and the Driver Station says why. Before, the robot kept driving while your mechanisms were no longer updated. A single exception is still only reported.
+- **Build info**: `kinetic.gradle` no longer puts your computer's user name and name into the robot app. **Install Kinetic into this project** brings the new file.
+- **Show in robot log** finds the right time after the Driver Station has set the robot's clock, and in a recording that you started some time after connecting.
 
 ## 1.9.26
 

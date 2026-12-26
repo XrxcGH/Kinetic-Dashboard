@@ -9,6 +9,7 @@ final class ApiLog {
     /** The keys of {@link #logOnce}, apart from FAILS, which is emptied when it is full. */
     private static final ConcurrentHashMap<String, Boolean> ONCE = new ConcurrentHashMap<String, Boolean>();
     private static final int MAX_ONCE = 500;
+    private static final long REPEAT_NANOS = 10000000000L;
 
     private ApiLog() {
     }
@@ -20,7 +21,7 @@ final class ApiLog {
     static void failOnce(String what, String name, Throwable t) {
         try {
             String key = what + "(" + name + ")";
-            long now = System.currentTimeMillis();
+            long now = System.nanoTime();
             long[] st = FAILS.get(key);
             if (st == null) {
                 if (FAILS.size() > 500) FAILS.clear();
@@ -31,7 +32,7 @@ final class ApiLog {
             long repeated = -1;
             synchronized (st) {
                 st[0]++;
-                if (now - st[1] >= 10000) {
+                if (now - st[1] >= REPEAT_NANOS) {
                     repeated = st[0];
                     st[0] = 0;
                     st[1] = now;

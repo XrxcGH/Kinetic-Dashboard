@@ -196,6 +196,7 @@ The adapters in `com.kinetic.adapt` (and `KineticTelemetry`) publish these topic
 | `<name>/counts` | `double[14]`, no role | Frames per decision, in the order above with `accepted` first. |
 | `<name>/correction` | `double[3]`, no role | `[dx, dy, dHeading]` of this loop in inches and radians, in both modes. |
 | `<name>/mode` | text, no role | `shadow` or `apply`. |
+| `<name>/fieldSizeIn` | `double`, no role | The field size (inches, one side) that converts the camera's frame to the estimator's. Libraries before 1.9.26 do not send it, and use 144 or the size of `fieldBounds`. |
 | `<name>/stdDevs` | `double[6]`, no role | `[vision x, y, heading, odometry x, y, heading]`, in inches and radians. |
 
 An app that does not know the two roles ignores them, and a robot library older than the topics `<name>/mode` and `<name>/stdDevs` does not send them: the Fusion card then says **Not reported**.
@@ -241,10 +242,11 @@ On connect the robot sends, in order: `hello`, `opmodes`, `opmodeState`, `topics
 | `opmodeState` | INIT, RUNNING, or STOPPED. |
 | `tunable` | One constant changed (by any laptop or by the robot). |
 | `log` | A log line; `src: "notify"` is a notification, `src: "selectTab"` switches the dashboard tab. A line the connect replay already sent is not sent again. A connection is logged (`Dashboard connected from …`, and `Dashboard disconnected (…)` when it ends) once it has lasted 2 s; shorter ones are summed up in at most one line a minute (`Dashboard: 3 short connections (under 2 s) in the last minute`). The gamepad and hardware monitor turning on or off are `debug` lines, except a gamepad monitor lease that lapsed, which stays `info`. |
+| `clock` | The robot's wall clock was set, as the Driver Station does when it connects: `wallMs` is the new time at robot time `ts`. Sent within about a second. Libraries before 1.9.26 do not send it. |
 | `devices`, `gamepadStatus`, `result`, `pong` | Device list, laptop-gamepad state, command answers, latency. |
 | `competition` | Just before the robot turns its Kinetic server off for competition mode: who turned it on (`sources`), the flag file, a one-sentence message, and the delay before the connection closes (`closingInMs`). |
 
-`hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check. `hello` also lists the robot's `cameras` (see [Vision topics](#vision-topics)). `hello.robot.wallMs` is the robot's wall clock (`System.currentTimeMillis()`) when the `hello` was built, so the app can match a recording's times to the robot log's times: the robot time of a moment in a recording is `wallMs` plus the laptop time since that `hello` was recorded, read in the laptop's time zone (log stamps are the robot's local time; see [Device clocks](logs-replay.md#device-clocks)). It is absent on older robots.
+`hello` also carries `serverPort` (the port the server is on and why; see [Server port](#server-port)) and `coexist` (other dashboards and libraries found in the robot code: a list of `{id, version?, ports?, note?}`, with `id` one of `COEXIST_IDS` in `protocol.ts`, such as `ftcDashboard`, `panels`, `nextFtc`, or `pedroAutoTune`). Both are absent on older robots, and `coexist` is absent when the robot did not check. `hello` also lists the robot's `cameras` (see [Vision topics](#vision-topics)). `hello.robot.wallMs` is the robot's wall clock (`System.currentTimeMillis()`) when the `hello` was built, so the app can match a recording's times to the robot log's times: the robot time of a moment in a recording is `wallMs` plus the laptop time since that `hello` (or a later `clock` message, whose `wallMs` takes its place) was recorded, read in the laptop's time zone (log stamps are the robot's local time; see [Device clocks](logs-replay.md#device-clocks)). It is absent on older robots.
 
 With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: `{address, parent, firmware, serial}` (`address` is the RS485 module address, `parent` is true for the hub the Robot Controller talks to directly, and `firmware` and `serial` are `null` when unknown). Motors and servos carry `hubName`, the configured name of the hub they are plugged into. Libraries after 1.8.2 also send, all optional: on a hub, `embedded: true` (the Control Hub's built-in module) or `via` (the parent hub of a child on RS485), both with a `null` serial; on an I2C, analog, or digital device, `hubName` and, for I2C, `bus`; and on a device that is not on a hub, `link`: `usb-network` (a network device on a USB port, such as a Limelight 3A), `ethernet` (only when the SDK's text says Ethernet and not USB), or `usb` (a webcam).
 
@@ -264,6 +266,8 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 | `serverConfig` | Saves the server's port settings on the robot (`port`, `fallbackPort`, `nextFtc`, all three required) in `server.json`. The robot answers with `result`: `ok` with `data` `{restartNeeded: true, file}`, or an `error` sentence (an invalid value, or an OpMode is running). Used when the Robot Controller app next starts. See [Server port](#server-port). |
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
+
+`tuneSave`, `tuneRevert`, `layoutPut`, and `serverConfig` write a file. From library 1.9.26 on, their `result` comes when the file is on the disk, and the robot reads and answers later messages, STOP among them, meanwhile: match answers by `req`, not by their order. A `tuneSave` saves the values of the moment it arrived.
 
 ### Late INIT and START
 

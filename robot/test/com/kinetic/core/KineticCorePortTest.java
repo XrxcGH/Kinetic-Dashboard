@@ -286,10 +286,14 @@ public class KineticCorePortTest {
         }
     }
 
+    private File saveConfig(Map<String, Object> m) throws Exception {
+        return core.commands.saveServerConfig(core.commands.checkServerConfig(m), dir);
+    }
+
     @Test
     public void serverConfigCommandWritesTheFileAndValidates() throws Exception {
         core.startOnFirstFree(new int[]{0}, KineticCore.REASON_CONFIGURED, dir);
-        File f = core.commands.handleServerConfig(Json.obj("t", "serverConfig", "port", 5900L, "fallbackPort", 5901L,
+        File f = saveConfig(Json.obj("t", "serverConfig", "port", 5900L, "fallbackPort", 5901L,
                 "nextFtc", "keep"));
         assertEquals(new File(dir, ServerConfig.FILE_NAME), f);
         ServerConfig back = ServerConfig.read(dir, null);
@@ -300,14 +304,14 @@ public class KineticCorePortTest {
         assertEquals(1, logsContaining("saved the server port settings").size());
         // invalid values: the validation sentence, nothing written
         try {
-            core.commands.handleServerConfig(Json.obj("t", "serverConfig", "port", 8080L, "fallbackPort", 5812L, "nextFtc", "yield"));
+            saveConfig(Json.obj("t", "serverConfig", "port", 8080L, "fallbackPort", 5812L, "nextFtc", "yield"));
             fail("accepted 8080");
         } catch (IllegalArgumentException e) {
             assertEquals("The port cannot be 8080: the Robot Controller's web server uses it. Pick another port.",
                     e.getMessage());
         }
         try {
-            core.commands.handleServerConfig(Json.obj("t", "serverConfig", "port", 5900L));
+            saveConfig(Json.obj("t", "serverConfig", "port", 5900L));
             fail("accepted a partial command");
         } catch (IllegalArgumentException e) {
             assertEquals("serverConfig needs port, fallbackPort, and nextFtc", e.getMessage());
@@ -317,14 +321,14 @@ public class KineticCorePortTest {
         core.setOpModeState("Drive", "INIT");
         core.setOpModeState("Drive", "RUNNING");
         try {
-            core.commands.handleServerConfig(Json.obj("t", "serverConfig", "port", 6000L, "fallbackPort", 6001L, "nextFtc", "yield"));
+            saveConfig(Json.obj("t", "serverConfig", "port", 6000L, "fallbackPort", 6001L, "nextFtc", "yield"));
             fail("saved while an OpMode runs");
         } catch (IllegalStateException e) {
             assertEquals("Stop the OpMode first; the port is saved only while no OpMode runs.", e.getMessage());
         }
         assertEquals(5900, ServerConfig.read(dir, null).port);
         core.setOpModeState("Drive", "STOPPED");
-        core.commands.handleServerConfig(Json.obj("t", "serverConfig", "port", 6000L, "fallbackPort", 6001L, "nextFtc", "yield"));
+        saveConfig(Json.obj("t", "serverConfig", "port", 6000L, "fallbackPort", 6001L, "nextFtc", "yield"));
         assertEquals(6000, ServerConfig.read(dir, null).port);
     }
 

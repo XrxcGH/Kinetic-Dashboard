@@ -33,7 +33,7 @@ robot/
    apply from: 'kinetic.gradle'
    ```
    Every build (Android Studio or `gradlew`) then embeds `kinetic/build.json` (Git commit, branch, dirty flag, build time,
-   user, host, last commit message, and project folder) and `kinetic/source.zip` (`TeamCode/src/main/**`) in the APK.
+   last commit message, and project folder) and `kinetic/source.zip` (`TeamCode/src/main/**`) in the APK.
    Git is optional; without it `build.json` has fewer fields.
 3. Build and install the Robot Controller app as usual. The server starts by itself when the app starts (SDK
    `@OnCreate` / `@OnCreateEventLoop` hooks in `com.kinetic.ftc`); no OpMode changes are needed.

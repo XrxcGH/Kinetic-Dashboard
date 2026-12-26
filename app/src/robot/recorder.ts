@@ -13,7 +13,7 @@
 import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
-import { flushRobotValues, isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from './store';
+import { flushRobotValues, isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, robotWallMsAt, useRobot } from './store';
 import { ipcErrorText, isElectron, native, onNative } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp, saveTextFile } from '../lib/files';
@@ -226,7 +226,8 @@ function snapshotMessages(): ServerMsg[] {
   const s = useRobot.getState();
   const now = robotNowMs();
   const out: ServerMsg[] = [];
-  if (s.hello) out.push({ ...s.hello, ts: now });
+  // The hello is from when Kinetic connected: its wall clock is brought up to now, like its ts.
+  if (s.hello) out.push({ ...s.hello, ts: now, robot: { ...s.hello.robot, wallMs: robotWallMsAt(now) } });
   out.push({ t: 'topics', topics: Object.values(s.topics) });
   if (s.opModes.length) out.push({ t: 'opmodes', list: s.opModes });
   if (s.opModeState) out.push(s.opModeState);

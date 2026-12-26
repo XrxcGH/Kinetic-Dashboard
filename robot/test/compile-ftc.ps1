@@ -59,10 +59,20 @@ try {
         $checks = Get-JavaPath $checks
         $cp = (@($checks, (Get-JavaPath (Join-Path $out 'classes'))) + $jars[1..($jars.Count - 1)] + $jars[0]) -join ';'
         $checkSources = @(Get-ChildItem (Join-Path $robot 'test\ftc') -Filter *.java -File -Recurse | ForEach-Object { Get-JavaPath $_.FullName })
+        # The checks run with a wall clock they can set: every class that reads it is compiled again with theirs.
+        $wall = Join-Path $out 'wall'
+        foreach ($s in $sources) {
+            $text = [IO.File]::ReadAllText($s.FullName)
+            if (-not $text.Contains('System.currentTimeMillis()')) { continue }
+            $copy = Join-Path $wall $s.FullName.Substring((Join-Path $robot 'src').Length + 1)
+            New-Item -ItemType Directory -Force (Split-Path -Parent $copy) | Out-Null
+            [IO.File]::WriteAllText($copy, $text.Replace('System.currentTimeMillis()', 'com.kinetic.ftc.WallClock.now()'))
+            $checkSources += Get-JavaPath $copy
+        }
         & $javac -encoding UTF-8 -proc:none -nowarn '-XDignore.symbol.file' -cp $cp -d $checks $checkSources
         $code = $LASTEXITCODE
         if ($code -eq 0) {
-            foreach ($check in 'GamepadReleaseCheck', 'GamepadLoopCheck', 'BatteryReadCheck') {
+            foreach ($check in 'GamepadReleaseCheck', 'GamepadLoopCheck', 'BatteryReadCheck', 'TesterClockCheck', 'AutoErrorCheck') {
                 & $java -cp $cp "com.kinetic.ftc.$check"
                 if ($LASTEXITCODE -ne 0) { $code = 1 }
             }

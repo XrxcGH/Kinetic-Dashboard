@@ -34,6 +34,7 @@ import {
   convertPose,
   countRows,
   fieldBox,
+  fieldSizeOfConfig,
   fusionSources,
   nees,
   neesLevel,
@@ -127,6 +128,7 @@ function recordingOf(f, opts = {}) {
       v[`${cam}/ta`] = fr.area;
       v[`${cam}/captureAgeMs`] = (fr.t - fr.capture) / 1e6;
     }
+    if (i === 0) Object.assign(v, opts.first ?? {});
     push(10000 + (ms - t0), { t: 'values', ts, v });
   });
   return parseRecording('fusion-test.jsonl', lines.join('\n') + '\n');
@@ -173,6 +175,18 @@ test('a fixture written as a recording reads back as the same stream (rows, fram
     assert.deepEqual(c.visionStdDevs, f.weights.visionStdDevs);
     assert.deepEqual(rf.has, { range: true, area: true, age: true, visionStd: true });
   }
+});
+
+test('the field size the robot converts with is read from the recording', () => {
+  const f = fixture('pedro-ftc');
+  assert.equal(fieldSizeOfConfig(recordedFusion(recordingOf(f)).starting), 144, 'an older library uses 144');
+  const rf = recordedFusion(recordingOf(f, { first: { 'Est/fieldSizeIn': 141.348 } }));
+  assert.equal(fieldSizeOfConfig(rf.starting), 141.348);
+  assert.equal(rf.starting.maxHeadingJumpDeg, 30);
+  assert.equal(recordedFusion(recordingOf(f)).starting.maxHeadingJumpDeg, 0, 'an older library has no heading gate');
+  const a = replayRecorded(rf, rf.starting);
+  const b = replayRecorded(rf, { ...rf.starting, fieldSizeIn: null });
+  assert.notDeepEqual(a.fused.at(-1), b.fused.at(-1), 'the replay uses it');
 });
 
 test('pinned: replaying a recorded fixture with its starting settings matches the Java estimator (parity-expected.json)', () => {
