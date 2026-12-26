@@ -11,9 +11,10 @@ import { dialogStart, rememberDialogDir } from '../lib/dialogDir';
 import { isAllowedPdfUrl, isLocalDrivePath, resolveLocalPath } from '../lib/localUrl';
 import { decodeSource, encodeSource } from '../lib/sourceText';
 import { tempFilePath } from '../lib/tempFiles';
+import { LIB_BACKUP_DIR } from '../../shared/names';
 import { absPath, optStr, str, type Handler } from './util';
 
-const SKIP_DIRS = new Set(['build', '.git', 'node_modules', '.gradle', '.idea', 'release', 'dist', 'dist-electron', 'out']);
+const SKIP_DIRS = new Set(['build', '.git', 'node_modules', '.gradle', '.idea', 'release', 'dist', 'dist-electron', 'out', LIB_BACKUP_DIR]);
 
 function globToRegex(glob: string): RegExp {
   let re = '';

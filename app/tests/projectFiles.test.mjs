@@ -25,7 +25,7 @@ before(async () => {
   const bundle = path.join(tmp, 'bundle.cjs');
   const src = (p) => JSON.stringify(path.join(APP, p).replace(/\\/g, '/'));
   await build({
-    stdin: { contents: `export * from ${src('electron/ipc/robot.ts')}; export { installLib, projectInfo } from ${src('electron/ipc/project.ts')}; export { libDifferences } from ${src('electron/lib/libraryInstall.ts')};`, resolveDir: APP, loader: 'ts' },
+    stdin: { contents: `export * from ${src('electron/ipc/robot.ts')}; export { installLib, projectInfo, replacedFiles } from ${src('electron/ipc/project.ts')}; export { libDifferences } from ${src('electron/lib/libraryInstall.ts')};`, resolveDir: APP, loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -277,4 +277,43 @@ test('update: the file with the version is written last, and a half copy is foun
   fs.rmSync(path.join(mine, 'ApiLog.java'));
   fs.writeFileSync(path.join(mine, 'ftc/KineticTelemetry.java'), 'old');
   assert.deepEqual(await M.libDifferences(libSrc, mine), ['ApiLog.java', 'ftc/KineticTelemetry.java']);
+});
+
+test('update: the files it replaces are known before, and a copy of the old ones stays in the project', async () => {
+  olderProject();
+  const J = `TeamCode/${KIN}`;
+  // Only what the project has: a new file replaces nothing, and the team's own file is not touched.
+  assert.deepEqual(await M.replacedFiles(dir), [`${J}/core/KineticCore.java`, `${J}/ftc/KineticTelemetry.java`]);
+  const first = await M.installLib(dir);
+  assert.equal(first.ok, true, first.stderr);
+  const backup = path.join(dir, 'kinetic-backup');
+  const [name, ...more] = fs.readdirSync(backup).filter((f) => f !== '.gitignore');
+  assert.deepEqual(more, []);
+  assert.match(name, /^library-\d{4}-\d\d-\d\d-\d{4}$/);
+  assert.ok(first.stdout.includes(`Kept a copy of 2 replaced files in ${path.join(backup, name)}`), first.stdout);
+  assert.equal(fs.readFileSync(path.join(backup, name, J, 'ftc/KineticTelemetry.java'), 'utf8'), 'old, with a change of the team');
+  assert.equal(fs.readFileSync(path.join(backup, '.gitignore'), 'utf8'), '*\n');
+  assert.equal(fs.existsSync(path.join(backup, name, J, 'TeamHelper.java')), false);
+
+  // Nothing to replace: no copy.  Other line ends alone are no change.
+  const log = path.join(dir, J, 'ApiLog.java');
+  fs.writeFileSync(log, fs.readFileSync(log, 'utf8').replace(/\r?\n/g, '\r\n'));
+  assert.deepEqual(await M.replacedFiles(dir), []);
+  assert.doesNotMatch((await M.installLib(dir)).stdout, /Kept a copy/);
+  assert.equal(fs.readdirSync(backup).length, 2);
+
+  // A second update in the same minute gets its own folder, also for the Gradle file.
+  fs.writeFileSync(path.join(dir, 'TeamCode/kinetic.gradle'), 'ours');
+  assert.deepEqual(await M.replacedFiles(dir), ['TeamCode/kinetic.gradle']);
+  assert.match((await M.installLib(dir)).stdout, /Kept a copy of 1 replaced file in /);
+  assert.equal(fs.readdirSync(backup).length, 3);
+});
+
+test('update: when the copy of the old files cannot be saved, nothing is replaced', async () => {
+  olderProject();
+  fs.writeFileSync(path.join(dir, 'kinetic-backup'), 'a file is in the way');
+  const before = contents();
+  const r = await M.installLib(dir);
+  assert.equal(r.ok, false);
+  assert.deepEqual(contents(), before);
 });

@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { LibraryVersions } from '@shared/ipc';
 import type { HelloMsg } from '@shared/protocol';
+import { LIB_BACKUP_DIR, LIB_JAVA_PATH } from '@shared/names';
 import { plural } from '@shared/plural';
 import { compareVersions, extractVersion } from '@shared/semver';
 import { native } from '../../lib/ipc';
@@ -22,6 +23,9 @@ export interface LibraryCompare {
   projectMixed: boolean;
 }
 
+/** "A.java, B.java, and 4 more", with at most `max` names. */
+const firstFiles = (files: string[], max: number) => (files.length > max ? `${files.slice(0, max).join(', ')}, and ${files.length - max} more` : files.join(', '));
+
 /** Compares the bundled library with the robot's (hello.server "kinetic-robot/1.0.0") and the project's copy. */
 export function compareLibrary(bundled: string | null, project: string | null, hello: HelloMsg | null, differs: string[] = []): LibraryCompare {
   const robot = extractVersion(hello?.server ?? null);
@@ -35,8 +39,8 @@ export function compareLibrary(bundled: string | null, project: string | null, h
     if (!projectOutdated && project) message += ' The project already has it: build and deploy to put it on the robot.';
   } else if (older(project)) message = `Your project has Kinetic ${project}; this app ships ${bundled}.`;
   if (projectMixed) {
-    const files = differs.length > 3 ? `${differs.slice(0, 3).join(', ')}, and ${differs.length - 3} more` : differs.join(', ');
-    const mixed = `${plural(differs.length, 'file')} in the project's com/kinetic ${differs.length === 1 ? 'is' : 'are'} missing or not the same as in Kinetic ${bundled}: ${files}. If your team did not change them, update again.`;
+
+    const mixed = `${plural(differs.length, 'file')} in the project's com/kinetic ${differs.length === 1 ? 'is' : 'are'} missing or not the same as in Kinetic ${bundled}: ${firstFiles(differs, 3)}. Updating replaces them, also changes your team made on purpose, and keeps a copy of the old files.`;
     message = message ? `${message} ${mixed}` : mixed;
   }
   return { bundled, project, robot, message, projectOutdated, projectMixed };
@@ -60,9 +64,16 @@ export function useLibraryVersions(projectDir: string, refresh: unknown): Librar
 
 /** The "Update Kinetic in this project" action: asks first, then runs the same install as Code & Deploy. */
 export async function updateLibraryInProject(projectDir: string): Promise<boolean> {
+  const v = await native.update.libraryVersions(projectDir).catch(() => null);
+  const old = v?.replaces?.map((f) => f.replace(`${LIB_JAVA_PATH}/`, '').replace(/^TeamCode\//, ''));
+  // Without a list (the files could not be read), it still says that changes are replaced.
+  const what = old ? `${plural(old.length, 'file')} will be replaced: ${firstFiles(old, 5)}` : 'The files of the older copy will be replaced';
+  const it = old?.length === 1 ? ['it', 'file'] : ['them', 'files'];
+  const replaced =
+    old?.length === 0 ? '' : ` ${what}. Any change your team made in ${it[0]} is replaced, too. Kinetic first puts a copy of the old ${it[1]} in the project's ${LIB_BACKUP_DIR} folder.`;
   const ok = await askConfirm({
     title: 'Update Kinetic in this project?',
-    message: `Copies this app's robot library into ${projectDir} (TeamCode/src/main/java/com/kinetic and TeamCode/kinetic.gradle), replacing the older copy and any change your team made to it. Your code outside com/kinetic is not touched. Build and deploy afterward so the robot runs the new library, and commit the change like any other.`,
+    message: `Copies this app's robot library into ${projectDir} (TeamCode/src/main/java/com/kinetic and TeamCode/kinetic.gradle).${replaced} Your code outside com/kinetic is not touched. Build and deploy afterward so the robot runs the new library, and commit the change like any other.`,
     okLabel: 'Update Kinetic',
   });
   if (!ok) return false;

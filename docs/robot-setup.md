@@ -36,7 +36,7 @@ Android Studio keeps working exactly as before: the same Gradle wrapper, the sam
 After you update Kinetic, update the copy of the library in your robot code too:
 
 1. Open **Settings > About**. **Robot library** shows the version this app ships, the one in your project folder, and the one on the connected robot.
-2. When the project's copy is older, click **Update Kinetic in this project**. It asks first, then copies the new library in. The same button is on **Code & Deploy**, in the **Overview** tab of the **Project** card.
+2. When the project's copy is older, click **Update Kinetic in this project**. It names the files that will be replaced and asks first, then copies the new library in. The old files, with any change your team made, go to the `kinetic-backup` folder in your project. Git ignores that folder; delete it when you no longer need it. The same button is on **Code & Deploy**, in the **Overview** tab of the **Project** card.
 3. Click **Build & Deploy** on **Code & Deploy**. The robot keeps the old library until you deploy.
 
 When a connected robot has a library older than 1.9.14, Kinetic says why to update: the robot can keep driving after the [laptop gamepad](opmode-control.md#laptop-gamepad) loses its connection. The message comes back each time that robot connects, until you close it with **×**.

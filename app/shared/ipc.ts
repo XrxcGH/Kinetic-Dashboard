@@ -1082,6 +1082,8 @@ export interface LibraryVersions {
   project: string | null;
   /** Code files that the project's copy of the same version does not have or has with other text (an update cut off halfway, or a change of the team). */
   differs?: string[];
+  /** Files in the project that an install replaces with other text, as paths in the project folder.  In an older copy that is what changed since, too. */
+  replaces?: string[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
