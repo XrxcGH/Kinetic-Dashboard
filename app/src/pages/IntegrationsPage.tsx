@@ -21,6 +21,7 @@ import { PRODUCT } from '@shared/names';
 import { Icon, type IconName } from '../components/icons';
 import { Callout, CardHead } from '../components/pageKit';
 import { PageMessage } from './integrations/PageMessage';
+import { tellPagePopup } from './integrations/pagePopup';
 import { watchPage, type PageHealth, type WatchedPage } from './integrations/pageHealth';
 import { RunningAlongside } from './integrations/RunningAlongside';
 import { reachAtStart, type Reach } from './integrations/reachCheck';
@@ -535,6 +536,7 @@ function Viewer() {
         if (tab == null) void native.window.pageMessageAnswer(m.id, false, false).catch(() => undefined);
         else setMessages((all) => [...all, { ...m, tab }]);
       }),
+      onNative('window.pagePopup', tellPagePopup),
       onNative('window.pageMessageGone', (id: number) => setMessages((all) => all.filter((x) => x.id !== id))),
     ];
     return () => offs.forEach((off) => off());

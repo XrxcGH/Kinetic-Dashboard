@@ -12,7 +12,7 @@ import { logLine, recoverPage } from './lib/pageRecovery';
 import { holdQuitFor } from './lib/quitCleanup';
 import { openCopyAnswer, openCopyIsSilent } from './lib/openCopy';
 import { claimSingleInstance } from './lib/singleInstance';
-import { copyGate, isRobotPageUrl, mayAttachWebview, popupGate, restrictPermissions } from './lib/webPermissions';
+import { copyGate, isRobotPageUrl, mayAttachWebview, newWindows, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
 import { flushSettingsAtQuit, getSettings, setSettings } from './ipc/settings';
 import { shutdownRecorder } from './ipc/storage';
@@ -397,12 +397,16 @@ app.on('web-contents-created', (_e, contents) => {
     webPreferences.nodeIntegration = false;
     webPreferences.contextIsolation = true;
     webPreferences.sandbox = true;
+    // As in a browser: the page gets the background of the color scheme it uses, so its text always shows on it.
+    webPreferences.transparent = false;
     webPreferences.safeDialogs = true; // only for Electron's own box (lib/guestDialogs.ts): a second one can be stopped
   });
   if (contents.getType() === 'webview') {
-    const mayOpen = popupGate();
-    contents.setWindowOpenHandler(({ url }) => {
-      if (mayOpen(url)) openExternalSafe(url);
+    const windows = newWindows();
+    contents.setWindowOpenHandler(({ url, postBody }) => {
+      const { open, tell } = windows.ask({ url, page: contents.getURL(), hasData: !!postBody });
+      if (open) openExternalSafe(open);
+      if (tell) broadcast('window.pagePopup', tell);
       return { action: 'deny' };
     });
     const webOnly = (e: Electron.Event, url: string) => {
@@ -416,6 +420,7 @@ app.on('web-contents-created', (_e, contents) => {
     contents.on('before-input-event', (e, input) => handleInput(contents, e, input, true));
     contents.on('input-event', (_e, input) => {
       robotPageCopy.input(contents, input.type);
+      windows.input(input.type);
       guestMouseInput(contents, input);
     });
     contents.on('blur', () => guestBlur(contents));

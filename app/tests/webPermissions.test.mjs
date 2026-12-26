@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { copyGate, isRobotPageUrl, mayAttachWebview, OWN_PAGE_PERMISSIONS, popupGate, restrictPermissions, ROBOT_PAGES_PARTITION } from '../electron/lib/webPermissions.ts';
+import { copyGate, isRobotPageUrl, mayAttachWebview, newWindows, OWN_PAGE_PERMISSIONS, restrictPermissions, ROBOT_PAGES_PARTITION } from '../electron/lib/webPermissions.ts';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const APP = 'file:///C:/Kinetic/index.html';
@@ -90,16 +90,59 @@ test('robot web pages load web addresses only, in their own session', () => {
   assert.ok(read('src/pages/IntegrationsPage.tsx').includes(`partition="${ROBOT_PAGES_PARTITION}"`));
 });
 
-test('a link that opens a new window goes to the system browser: web pages only, at most one per second', () => {
+const PAGE = 'http://192.168.43.1:8080/dash';
+test('a link that opens a new window goes to the system browser after a click: one window for each click', () => {
   let now = 5000;
-  const mayOpen = popupGate(() => now);
-  for (const url of ['file:///C:/Windows/win.ini', 'mailto:a@b.c', 'ms-settings:', 'javascript:alert(1)', '']) assert.equal(mayOpen(url), false, url);
-  assert.equal(mayOpen(ROBOT), true, 'a refused address does not use up the second');
-  assert.equal(mayOpen('https://example.com/'), false);
-  now += 1000;
-  assert.equal(mayOpen('https://example.com/'), true);
+  const w = newWindows(() => now);
+  const click = () => ['mouseDown', 'mouseUp'].forEach(w.input);
+  const ask = (url, more) => w.ask({ url, page: PAGE, ...more });
+  click();
+  assert.deepEqual(ask('https://example.com/a'), { open: 'https://example.com/a' });
+  now += 300;
+  click();
+  assert.deepEqual(ask('https://example.com/b'), { open: 'https://example.com/b' }, 'two clicks soon after each other');
+  assert.equal(ask('https://example.com/c').open, undefined, 'one click opens one window');
+  now += 60_000;
+  w.input('mouseMove');
+  assert.deepEqual(ask('https://example.com/d'), { tell: { why: 'noClick', url: 'https://example.com/d', page: PAGE } });
+  w.input('rawKeyDown');
+  now += 6000;
+  assert.equal(ask('https://example.com/e').open, undefined, 'too long after the key');
+});
+
+test('a page that opens windows by itself is reported once, not each time', () => {
+  let now = 5000;
+  const w = newWindows(() => now);
+  const told = [];
+  for (let i = 0; i < 100; i++, now += 200) {
+    const r = w.ask({ url: `https://example.com/${i}`, page: PAGE });
+    assert.equal(r.open, undefined);
+    if (r.tell) told.push(r.tell.url);
+  }
+  assert.deepEqual(told, ['https://example.com/0']);
+});
+
+test('a name and a password are taken out of the address', () => {
+  const w = newWindows(() => 5000);
+  assert.equal(w.ask({ url: 'http://user:secret@robot.test:8001/a', page: PAGE }).tell.url, 'http://robot.test:8001/a');
+  w.input('mouseDown');
+  assert.equal(w.ask({ url: 'http://user:secret@robot.test:8001/a', page: PAGE }).open, 'http://robot.test:8001/a');
+});
+
+test('a new window that Kinetic cannot open is reported: an empty one, a form with data, and another kind of address', () => {
+  const w = newWindows(() => 5000);
+  const click = (d) => (w.input('mouseDown'), w.ask({ page: PAGE, ...d }));
+  for (const url of ['', 'about:blank']) assert.deepEqual(click({ url }), { tell: { why: 'blank', url: null, page: PAGE } });
+  assert.deepEqual(click({ url: 'http://192.168.43.1:8080/save', hasData: true }), { tell: { why: 'form', url: null, page: PAGE } });
+  for (const url of ['file:///C:/Windows/win.ini', 'mailto:a@b.c', 'ms-settings:', 'javascript:alert(1)']) assert.deepEqual(click({ url }), { tell: { why: 'blocked', url: null, page: PAGE } }, url);
+});
+
+test('main.ts asks newWindows, and gives a robot page the background its color scheme needs', () => {
   assert.match(read('src/pages/IntegrationsPage.tsx'), /<webview [^>]*\{\.\.\.ALLOW_POPUPS\}/, 'or the link never reaches main.ts');
-  assert.match(read('electron/main.ts'), /setWindowOpenHandler\(\(\{ url \}\) => \{\s*if \(mayOpen\(url\)\) openExternalSafe\(url\);\s*return \{ action: 'deny' \};/);
+  const main = read('electron/main.ts');
+  assert.match(main, /setWindowOpenHandler\(\(\{ url, postBody \}\) => \{/);
+  assert.match(main, /windows\.input\(input\.type\);/);
+  assert.match(main, /webPreferences\.transparent = false;/);
 });
 
 test('main.ts restricts every session: the default one and each one made later', () => {

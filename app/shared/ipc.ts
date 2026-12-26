@@ -1106,6 +1106,16 @@ export interface AutoFileEntry {
   hash: string; // autoFileHash (FNV-1a 32) of the bytes
 }
 
+/** A new window of a robot web page that was not opened. */
+export interface PagePopup {
+  /** noClick: nobody clicked; blank: it has no address yet; form: it carries the data of a form; blocked: not a web page. */
+  why: 'noClick' | 'blank' | 'form' | 'blocked';
+  /** The address the person may still open. */
+  url: string | null;
+  /** The page's own address. */
+  page: string;
+}
+
 /** Unsaved text of one file in the Code Editor (drafts.*). */
 export interface CodeDraft {
   path: string;
@@ -1137,6 +1147,8 @@ export interface KineticNativeEvents {
   'window.sessionEnding': null;
   /** A robot web page shows a message and waits for the answer (electron/lib/guestDialogs.ts). */
   'window.pageMessage': GuestDialog;
+  /** A robot web page wanted a new window, and Kinetic did not open it (electron/lib/webPermissions.ts newWindows). */
+  'window.pagePopup': PagePopup;
   /** That page went away: its message (the id) needs no answer any more. */
   'window.pageMessageGone': number;
   // --- pedroAutoTune --- (events)
