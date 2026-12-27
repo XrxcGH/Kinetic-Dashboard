@@ -21,7 +21,8 @@
 // gamepad, the Auto Builder's tools).
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
-import { useRobot, type ReplayInfo } from '../robot/store';
+import type { ReplayInfo } from '../robot/storeTypes';
+import { useRobot } from '../robot/store';
 import { clearReplayMarks, layoutMarkLabels, phaseAt, phaseBands, useReplayPhaseMarks, type PhaseBand } from '../robot/events';
 import { JUMP_PHASES, nextJump, phaseJumps, phaseKeyOf, type JumpPhase } from '../field/3d/phaseSource';
 import { getSeasonTiming } from '../lib/season';

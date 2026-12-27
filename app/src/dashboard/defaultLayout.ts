@@ -15,7 +15,8 @@
 // groups are recorded with the robot features ('mechanism:<group>', MechanismFeature), so the layout is the same for
 // the same record, and adaptLayoutToRobot() adds the graph when the robot sends the group.
 import { roleGroups, type TopicInfo } from '@shared/protocol';
-import { useRobot, type RobotStore } from '../robot/store';
+import type { RobotStore } from '../robot/storeTypes';
+import { useRobot } from '../robot/store';
 import { widgetDef } from './registry';
 import type { DashboardLayout, DashboardTab, TabMode, WidgetInstance } from './types';
 import {

@@ -5,7 +5,8 @@
 // and with its Refresh button, and shows the hello's copy until then.  The rows come from coexist.ts.
 import { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_PORT, HTTP_ENDPOINTS, type CoexistEntry, type HelloMsg, type ServerPortInfo } from '@shared/protocol';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotHttpUrl } from '../../robot/robotUrls';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { portReasonText } from '../../robot/portProbe';
 import { openDoc } from '../../lib/nav';
 import { PRODUCT } from '@shared/names';

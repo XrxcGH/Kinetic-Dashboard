@@ -103,7 +103,7 @@ before(async () => {
   bundle = path.join(tmp, 'bundle.cjs');
   await build({
     stdin: {
-      contents: `export { useRobot, robotUrl, robotEndpoint, robotEndpointAt, robotServerEndpoint, routeRobotUrl, robotHttpUrl } from ${src('src/robot/store.ts')};`,
+      contents: `export { useRobot } from ${src('src/robot/store.ts')}; export { robotUrl, robotEndpoint, robotEndpointAt, robotServerEndpoint, routeRobotUrl, robotHttpUrl } from ${src('src/robot/robotUrls.ts')};`,
       resolveDir: APP,
       loader: 'ts',
       sourcefile: 'usblink.entry.ts',

@@ -11,7 +11,8 @@
 // again.
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { HTTP_ENDPOINTS } from '@shared/protocol';
-import { robotHttpUrl, robotRequestsBlocked, robotServerEndpoint, useRobot } from '../../robot/store';
+import { robotHttpUrl, robotServerEndpoint } from '../../robot/robotUrls';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { isElectron, native } from '../../lib/ipc';
 import { useNav } from '../../lib/nav';
 import { usePersistentState } from '../../lib/storage';

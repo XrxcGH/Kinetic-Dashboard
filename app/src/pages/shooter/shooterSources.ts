@@ -1,7 +1,8 @@
 // What this robot has for the Shooter & Vision page (a camera or vision topics, a shot table, a flywheel), and
 // whether the navigation lists the page (pages/index.ts).
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { useRobot, type RobotStore } from '../../robot/store';
+import type { RobotStore } from '../../robot/storeTypes';
+import { useRobot } from '../../robot/store';
 import { isLimelightCamera } from '../../widgets/special/robotCameras';
 import { LIMELIGHT_DEFAULTS } from '../../widgets/special/LimelightWidget';
 import { FLYWHEEL_DEFAULTS } from '../../widgets/special/TunerWidgets';

@@ -2,7 +2,8 @@
 import { topicsByRole } from '@shared/protocol';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame } from '../../field/routePlan';
 import { mainPoseTopic } from '../../robot/poseRank';
-import { robotNowMs, type RobotStore } from '../../robot/store';
+import type { RobotStore } from '../../robot/storeTypes';
+import { robotNowMs } from '../../robot/store';
 import { MEGATAG_FALLBACK_NAMES, cameraPoseStale, isZeroPose, poseOf } from './megaTag';
 import { topicFrameOf, type FrameSetting } from '../../widgets/special/fieldConfig';
 

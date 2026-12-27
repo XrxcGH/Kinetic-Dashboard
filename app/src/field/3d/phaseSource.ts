@@ -15,7 +15,7 @@
 // Pure and node-importable: type-only imports from the store, protocol, and season pack; runtime imports with .ts.
 import type { ServerMsg, TopicInfo } from '../../../shared/protocol.ts';
 import type { SeasonTiming } from '../../../shared/season.ts';
-import type { ReplayEntry } from '../../robot/store';
+import type { ReplayEntry } from '../../robot/storeTypes';
 import { markPhase, phaseMark, type PhaseBand, type RecordingMark } from '../../robot/events.ts';
 import { isIdleOpMode } from '../../robot/opMode.ts';
 

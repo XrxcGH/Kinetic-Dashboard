@@ -6,7 +6,7 @@
 // Node-importable (node --test, tests/interop/advantageScopeOpen.test.mjs): the native calls come in as `io`, so the
 // test runs the decision with fakes; type-only app imports, runtime imports with the .ts suffix.
 import type { RecordingMark } from '../../robot/events';
-import type { ReplayEntry } from '../../robot/store';
+import type { ReplayEntry } from '../../robot/storeTypes';
 import { recordingToWpilog, type WpilogExportResult } from '../../lib/wpilogMap.ts';
 import { kineticExtraHeader, type WpilogBuild } from '../../lib/wpilog.ts';
 import { recordingBuild } from './recording.ts';

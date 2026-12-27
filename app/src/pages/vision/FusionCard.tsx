@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ANY_VALUES } from '../../robot/contact';
 import { useOldSince } from '../../robot/selectors';
-import { useRobot, type RobotStore } from '../../robot/store';
+import type { RobotStore } from '../../robot/storeTypes';
+import { useRobot } from '../../robot/store';
 import { sameItems, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { Callout } from '../../components/pageKit';

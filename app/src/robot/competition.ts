@@ -11,7 +11,8 @@ import { notify } from '../components/toast';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { COMPETITION_NOT_TOLD, COMPETITION_UNSUPPORTED } from './competitionStatus';
 import { onOwnSimulator, stopSimulatorForCompetition } from './simulator';
-import { holdOffGamepads, rememberCompetitionHost, useRobot } from './store';
+import { rememberCompetitionHost } from './savedConnection';
+import { holdOffGamepads, useRobot } from './store';
 
 /** The first library that lets go of the laptop gamepads itself when its server stops.  An older one keeps the last values. */
 const RELEASES_ITSELF = '1.9.14';

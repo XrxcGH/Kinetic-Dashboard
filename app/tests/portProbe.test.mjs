@@ -251,7 +251,7 @@ test('the store probes both ports only in automatic mode, and never in competiti
   assert.match(src, /rememberPort\(readJSON<unknown>\(ROBOT_PORTS_KEY, \{\}\), h, p\)/);
   assert.match(src, /HELLO_WAIT_MS/);
   // an old saved connection without `auto` is automatic only on the default port
-  assert.match(src, /auto: typeof s\.auto === 'boolean' \? s\.auto : port === DEFAULT_PORT/);
+  assert.match(read('../src/robot/savedConnection.ts'), /auto: typeof s\.auto === 'boolean' \? s\.auto : port === DEFAULT_PORT/);
 });
 
 test('the shell and Settings use the port words', () => {

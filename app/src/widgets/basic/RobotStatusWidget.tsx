@@ -22,7 +22,8 @@ import { SlotHelpDialog, useCoverageSummary } from '../../dashboard/SlotHelpDial
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { NOT_RESPONDING, PAGE_REFUSED, pageRefused, reachChecks, useNotResponding, useUnreachable } from '../../robot/reach';
 import { isLocalHost } from '../../robot/competitionStatus';
-import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
+import type { RobotStore } from '../../robot/storeTypes';
+import { isConnecting, useRobot } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
 import { UNKNOWN_OPMODE_TIP, useUnknownOpMode } from '../../robot/lastOpMode';
 import { isElectron } from '../../lib/ipc';

@@ -3,7 +3,8 @@
 // (pages/index.ts, useNavPages).  The pure parts take plain data, so node tests load this file with the store and the
 // camera list stubbed.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { useRobot, robotRequestsBlocked, type RobotStore } from '../../robot/store';
+import type { RobotStore } from '../../robot/storeTypes';
+import { useRobot, robotRequestsBlocked } from '../../robot/store';
 import { isLimelightCamera, useRobotCameras } from '../../widgets/special/robotCameras';
 import { VISION_ROLES, type TopicMap } from '../../robot/roles';
 import { ROLE_FALLBACK_NAMES, roleMetaOf } from '../../../shared/protocol.ts';

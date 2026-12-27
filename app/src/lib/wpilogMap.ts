@@ -17,7 +17,7 @@
 // Timestamps: microseconds from the earliest time in the recording (its first message, mark, or loop-rate sample).
 // Pure TypeScript (type-only imports from the app; runtime imports with the .ts suffix), so node --test runs it.
 import type { TopicInfo, TopicKind, TopicType, TopicValue } from '@shared/protocol';
-import type { ReplayEntry } from '../robot/store';
+import type { ReplayEntry } from '../robot/storeTypes';
 import { toMark, type Mark, type RecordingMark } from '../robot/events.ts';
 import { parseWpilogMetadata, WpilogWriter, type WpilogFile, type WpilogValue, type WpilogWriteType } from './wpilog.ts';
 import {
