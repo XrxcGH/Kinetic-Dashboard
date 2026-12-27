@@ -548,6 +548,42 @@ public class KineticAutoCompetitionDefaultsTest {
         runsFor("red");
     }
 
+    @Test
+    public void betweenTwoRunsTheChooserFollowsEveryPickAndItsOwnPickCounts() {
+        competition(false);
+        KineticCore core = KineticCore.get();
+        String[] ways = {"the connection bar", "robot code"};
+        for (String way : ways) {
+            Kinetic.setAlliance(null);
+            core.setOpModeState("Auto", "INIT");
+            init(null, "red", null);
+            core.setOpModeState("Auto", "RUNNING");
+            runsFor("red");
+            core.setOpModeState(null, "STOPPED");
+            if (way.equals("robot code")) Kinetic.setAlliance("blue");
+            else CoreTestAccess.set(core, Kinetic.ALLIANCE_TOPIC, "Blue");
+            waitFor(way, "Auto/Alliance", "Blue");
+            CoreTestAccess.set(core, "Auto/Alliance", "Red");
+            waitFor(way, Kinetic.ALLIANCE_TOPIC, "red");
+            core.setOpModeState("Auto", "INIT");
+            init(null, "blue", null);
+            runsFor("red");
+            core.setOpModeState(null, "STOPPED");
+        }
+    }
+
+    /** No robot code reads the alliance meanwhile: the topic must change by itself. */
+    private static void waitFor(String what, String topic, String value) {
+        for (int i = 0; i < 100 && !value.equals(KineticCore.get().topics().get(topic).value()); i++) {
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+        }
+        assertEquals(what, value, KineticCore.get().topics().get(topic).value());
+    }
+
     private static Object metaOf(String key) {
         return KineticCore.get().topics().get(Kinetic.ALLIANCE_TOPIC).meta().get(key);
     }

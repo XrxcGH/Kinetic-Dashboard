@@ -111,7 +111,7 @@ The top row of the window is Kinetic's own title bar. It is the same on every pa
 | **File** | **Manage layouts…**, **Settings…** (Ctrl+,), and **Exit** (Alt+F4; on a Mac, **Quit Kinetic**, Command+Q). |
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, and **Select all** while you are typing in a text box, and a page's own editing items. The menu shows only when it has one of these. |
 | **View** | **Mode** (**Dark mode** or **Light mode**), **Theme colors…**, **UI scale** (Ctrl+0 for 100%), **Collapse the side menu**, **Full screen** (F11, or Control+Command+F on a Mac), and **Fit beside the Driver Station**. |
-| **Robot** | **Connect** or **Disconnect**, **Connect to** (the Control Hub, a phone Robot Controller, or the simulator on this laptop), **Stop the OpMode** (Esc), **Start recording** or **Stop recording**, **Competition mode** (turns it on), **Robot Web Apps**, and **Hardware and device check**. |
+| **Robot** | **Connect** or **Disconnect**, **Connect to** (the Control Hub, a phone Robot Controller, or the simulator on this laptop), **Stop the OpMode** (Esc), **Start recording** or **Stop recording**, **Competition mode** (turns it on), **Robot Web Apps**, and **Hardware**. |
 | **Help** | **Kinetic help** (F1, the home page of these guides), **Getting started**, **Keyboard shortcuts**, **Check for updates**, and **About Kinetic**. |
 
 Some pages add their own items at the top of a menu, under the page's name. The Dashboard adds its layout, editing, and view items; see [Menus](dashboard.md#menus).
