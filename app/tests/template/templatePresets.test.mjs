@@ -162,6 +162,13 @@ test("the template's own unit tests build a robot with every drive motor and loc
   assert.deepEqual(builders.filter(([, code]) => !code.includes('constants.install()')).map(([f]) => f), []);
 });
 
+// The same template does not notice a hub that lost power. When this fails, take the warning out of NewProjectDialog.tsx
+// and docs/code-deploy.md: the new template fixes it.
+test('New project warns about a hub that loses power for as long as the template needs it', () => {
+  for (const f of [path.join(APP, 'src', 'pages', 'code', 'NewProjectDialog.tsx'), path.join(APP, '..', 'docs', 'code-deploy.md')])
+    assert.equal(/If a hub loses power/.test(readFileSync(f, 'utf8')), !!todo, f);
+});
+
 test('no drive in the request changes nothing', () => {
   const before = shipped();
   const r = buildFromTemplate(shipped(), REQ, MOTORS);
