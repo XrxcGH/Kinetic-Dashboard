@@ -132,7 +132,7 @@ export const KEYBOARD_HELP: Array<[string, string]> = [
   ['F, U', 'Left and right stick buttons'],
   ['V, M, G', 'Back, Start, and Guide'],
   ['Shift (hold)', 'Half-speed sticks'],
-  ['Esc', 'STOP the OpMode (always)'],
+  ['Esc', 'STOP the OpMode'],
 ];
 
 export function keyboardState(keys: Set<string>): GamepadState {

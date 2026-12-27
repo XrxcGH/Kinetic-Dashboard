@@ -276,3 +276,17 @@ test('a gauge needle ends before the labels of its scale, at rest and at every v
     assert.ok(html.indexOf('bw-needle') < html.indexOf('bw-dial-label'), 'a label is never under the needle');
   }
 });
+test('the heading dial reads in the range of its own labels', () => {
+  const init = M.useRobot.getInitialState();
+  const saved = { ...init };
+  const dial = (deg, ccwPositive) => {
+    Object.assign(init, { status: 'connected', topicsListed: true, topics: { 'Drive/Heading': { name: 'Drive/Heading', type: 'double', writable: false } }, values: { 'Drive/Heading': deg } });
+    return /aria-label="Heading ([^ ]+) degrees"/.exec(M.renderToStaticMarkup(M.createElement(M.gyro.component, { config: { topic: 'Drive/Heading', units: 'deg', ccwPositive }, width: 200, height: 200 })))[1];
+  };
+  try {
+    assert.deepEqual([186, -90, 180, 725].map((d) => Number(dial(d, true).replace('−', '-'))), [-174, -90, 180, 5]);
+    assert.deepEqual([186, -90, 370].map((d) => Number(dial(d, false))), [186, 270, 10]);
+  } finally {
+    Object.assign(init, saved);
+  }
+});
