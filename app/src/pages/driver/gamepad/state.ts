@@ -1,5 +1,5 @@
 // Virtual gamepad state helpers: neutral state, keyboard mapping, browser Gamepad API (physical controller) reader.
-import type { GamepadState } from '@shared/protocol';
+import type { GamepadCmd, GamepadState, OpModeStateMsg } from '@shared/protocol';
 import { clamp } from '../../../lib/num';
 
 export type GamepadSource = 'screen' | 'keyboard' | 'physical';
@@ -34,6 +34,16 @@ export const BUTTON_LABEL: Record<GamepadButton, string> = {
   left_stick_button: 'Left stick button',
   right_stick_button: 'Right stick button',
 };
+
+/**
+ * One frame for the robot.  What is held on the screen or the keyboard may be locked there, and is let go when the app
+ * hears of a new OpMode state (GamepadPanel), so these frames say which state that was.  A controller's never do: it
+ * drives with what a person holds.
+ */
+export function gamepadFrame(slot: 1 | 2, state: GamepadState, source: GamepadSource, op: OpModeStateMsg | null): GamepadCmd {
+  const cmd: GamepadCmd = { t: 'gamepad', slot, enabled: true, state };
+  return source === 'physical' || !op ? cmd : { ...cmd, stateTs: op.ts };
+}
 
 export function neutralGamepad(): GamepadState {
   return {

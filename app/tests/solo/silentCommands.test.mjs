@@ -28,7 +28,7 @@ before(async () => {
     `export { default as MechanismsPage, useMechPage } from './src/pages/MechanismsPage.tsx';`,
     `export { default as DriveTuningPage } from './src/pages/DriveTuningPage.tsx';`,
     `export { OpModesMenu } from './src/pages/shooter/OpModesMenu.tsx';`,
-    `export { sendPause } from './src/pages/driver/gamepad/state.ts';`,
+    `export { sendPause, gamepadFrame, neutralGamepad } from './src/pages/driver/gamepad/state.ts';`,
     `export { GamepadPanel } from './src/pages/driver/gamepad/GamepadPanel.tsx';`,
     `export { useDriving, setPadSlot } from './src/robot/drivingStore.ts';`,
     `export { ToastHost } from './src/components/toast.tsx';`,
@@ -346,6 +346,7 @@ test('the virtual gamepad: what is latched in one OpMode is let go when the OpMo
     await M.act(async () => sleep(120));
     const sent = sock.of('gamepad').slice(n);
     assert.ok(sent.length > 0 && sent.every((m) => m.enabled), 'still on');
+    assert.ok(sent.every((m) => m.stateTs === M.useRobot.getState().opModeState.ts), 'says which OpMode state it let go for');
     return sent.map((m) => m.state.left_stick_button);
   };
   await click(box());
@@ -360,6 +361,18 @@ test('the virtual gamepad: what is latched in one OpMode is let go when the OpMo
   await latch();
   await M.act(async () => sock.deliver({ ...opmode('Other', 'INIT'), ts: 2000 }));
   assert.ok((await frames()).every(Boolean), 'the same state');
+  // The same OpMode in INIT again, when the app never heard of the stop between, is a new run.
+  await M.act(async () => sock.deliver({ ...opmode('Other', 'INIT'), ts: 3000 }));
+  assert.ok((await frames()).every((v) => !v), 'the same OpMode again');
+});
+
+test('the virtual gamepad: only frames that can hold a locked input say which OpMode state they are for', () => {
+  const op = opmode('Drive');
+  const state = M.neutralGamepad();
+  assert.equal(M.gamepadFrame(1, state, 'screen', op).stateTs, 1000);
+  assert.equal(M.gamepadFrame(1, state, 'keyboard', op).stateTs, 1000);
+  assert.deepEqual(M.gamepadFrame(2, state, 'physical', op), { t: 'gamepad', slot: 2, enabled: true, state });
+  assert.deepEqual(M.gamepadFrame(2, state, 'screen', null), { t: 'gamepad', slot: 2, enabled: true, state });
 });
 
 test('the virtual gamepad: the badge says why the robot ignores it, in the words the robot sends', async () => {
