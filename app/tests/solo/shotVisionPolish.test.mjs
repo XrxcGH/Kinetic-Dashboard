@@ -18,7 +18,7 @@ let cleanup;
 
 before(async () => {
   const b = await bundle('shot-vision-polish', [
-    `export * as acc from './src/pages/vision/AccuracyTest.tsx';`,
+    `export * as acc from './src/pages/vision/accuracyFlow.ts';`,
     `export * as shot from './src/pages/shooter/ShotSession.tsx';`,
     `export * as table from './src/pages/shooter/ShotLogTable.tsx';`,
     `export * as rating from './src/pages/shooter/shotRating.ts';`,

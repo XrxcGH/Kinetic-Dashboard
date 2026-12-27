@@ -1,61 +1,45 @@
-// Vision accuracy test: pick a tag layout, a tag, and marks in
-// front of it (default 24, 48, 72, and 96 in at 0 and 30 degrees), place the robot on each mark, and record N frames of
-// the robot's vision pose (role visionPose).  It shows bias, std dev, and dropout per mark next to the §10 pinhole
-// estimate, suggests std devs for KineticPoseEstimator.visionStdDevs, and exports the table as CSV (lib/files
-// saveTextFile).  The math is tuning/visionAccuracy.ts (pure).
+// Vision accuracy test: pick a tag layout, a tag, and marks in front of it, place the robot on each mark, and record N
+// frames of the robot's vision pose (role visionPose).  It shows bias, std dev, and dropout per mark next to the pinhole
+// estimate, suggests std devs for KineticPoseEstimator.visionStdDevs, and exports the table as CSV.  The math is
+// tuning/visionAccuracy.ts (pure).
 //
 // Layout: the active season pack's tagLayout, else its field preset's (field/tagLayouts.ts defaultTagLayoutId), shown in
 // Kinetic's FTC frame with the team-measured tags from the tag map, as TagMapEditor.tsx does.  The vision pose is turned
 // into the FTC frame from its topic's frame (the Field widget's frame setting when the topic names none).
 //
-// Placing the robot: on a robot, the student puts it on the mark, facing the tag, and presses Record in 5 s.  The simulator's
-// simDrag command (hello.features.simDrag) holds a mechanism, not the robot, so in the simulator the student drives the
-// robot to the mark too; the robot readout (odometry) says how far it is from the mark.
+// Placing the robot: the student puts it on the mark, facing the tag.  The simulator's simDrag command holds a mechanism,
+// not the robot, so in the simulator the student drives the robot to the mark too; the robot readout (odometry) says how
+// far it is from the mark.
 //
 // The UI audit fills the dialog with made-up frames through accuracyAuditSeed.dev.ts (dev builds, while
 // globalThis.__kineticAudit is set): nothing moves the robot and nothing is written.
 //
-// One person: 4 marks by default (2 distances x 2 angles; "More marks" adds the rest), each
-// in floor words ("48 in straight out from tag 12, facing it"; x and y under Details).  Each mark's button, "Record in 5 s",
-// counts down (useCountdown: ticks, "Step out of the camera's view"; any key or click cancels it), then waits until the vision pose
-// is steady for 1 s (steadyPose), records, chimes, and selects the next mark.  The run view (RunOverlay) shows each
-// step from across the room; while it is open, Esc stops it instead of closing the dialog.
+// One person: 4 marks by default ("More marks" adds the rest), each in floor words (x and y under Details).  Each mark's
+// button, "Record in 5 s", counts down (any key or click cancels it), then waits until the vision pose is steady
+// (accuracyFlow.ts steadyPose), records, chimes, and selects the next mark.  The run view (RunOverlay) shows each step
+// from across the room; while it is open, Esc stops it instead of closing the dialog.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
 import { Modal } from '../../components/Modal';
 import { Callout } from '../../components/pageKit';
-import { Icon, type IconName } from '../../components/icons';
+import { Icon } from '../../components/icons';
 import { notify, notifyError } from '../../components/toast';
-import { resolveRoleTopic, topicsByRole } from '@shared/protocol';
+import { resolveRoleTopic } from '@shared/protocol';
 import { fieldPreset } from '../../field/presets';
-import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame } from '../../field/routePlan';
-import {
-  TAG_LAYOUT_IDS,
-  TEAM_TAGS_KEY,
-  defaultTagLayoutId,
-  readTeamTags,
-  tagFacing,
-  tagLayout,
-  withTeamTags,
-  type TagLayout,
-  type TagLayoutId,
-} from '../../field/tagLayouts';
+import { TAG_LAYOUT_IDS, TEAM_TAGS_KEY, defaultTagLayoutId, readTeamTags, tagFacing, tagLayout, withTeamTags, type TagLayout, type TagLayoutId } from '../../field/tagLayouts';
 import { fileStamp, saveTextFile } from '../../lib/files';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useActiveSeason } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
 import { plural } from '../../lib/text';
-import { mainPoseTopic } from '../../robot/poseRank';
-import { robotNowMs, useRobot, type RobotStore } from '../../robot/store';
+import { useRobot } from '../../robot/store';
 import {
   ANGLE_RANGE_DEG,
   DEFAULT_ANGLES_DEG,
   DEFAULT_DISTANCES_IN,
   DEFAULT_SAMPLES,
   DISTANCE_RANGE_IN,
-  ESTIMATOR_KD_IN2,
-  FIT_MIN_SPAN_IN,
   FRAMES_PER_SAMPLE_LIMIT,
   MAX_MARKS,
   MIN_SAMPLES,
@@ -64,9 +48,7 @@ import {
   accuracyCsv,
   buildMarks,
   classifyFrame,
-  distanceFactor,
   distanceScaleSnippet,
-  expectedError,
   fitDistanceScale,
   markOnField,
   markStats,
@@ -74,19 +56,44 @@ import {
   stdDevSnippet,
   suggestStdDevs,
   suggestionKd,
-  type DistanceScaleFit,
   type FrameSample,
   type Mark,
   type MarkStats,
   type TagSpot,
 } from '../../tuning/visionAccuracy';
-import { MEGATAG_FALLBACK_NAMES, cameraPoseStale, isZeroPose, poseOf } from './megaTag';
-import { fieldSizeOf, resolveFieldConfig, topicFrameOf, type FrameSetting } from '../../widgets/special/fieldConfig';
+import { fieldSizeOf, resolveFieldConfig } from '../../widgets/special/fieldConfig';
 import { useCountdown } from '../../tuning/useCountdown';
 import { RunOverlay } from '../../tuning/RunOverlay';
 import { CANCELLED_TEXT, REFUSE_FOCUS, isEscKey, startFocusOk, type RunViewState } from '../../tuning/runModel';
 import { playCue } from '../../tuning/runCues';
 import { getRunSettings } from '../../tuning/runSettings';
+import { deg } from '../../lib/num';
+import {
+  FEW_DISTANCES_IN,
+  NOT_STEADY_TEXT,
+  RECORDING_INSTRUCTION,
+  RECORD_CANCELLED,
+  RECORD_COUNTDOWN_S,
+  RECORD_INSTRUCTION,
+  RECORD_STOPPED,
+  SETTLE_INSTRUCTION,
+  STEADY_LIMIT_MS,
+  WAITING_POSE_TEXT,
+  flowViewState,
+  isAllDistances,
+  isFewDistances,
+  markFloorWords,
+  poseReady,
+  recordLabel,
+  steadyPose,
+  steadyRuleFor,
+  trimObs,
+  type Flow,
+  type PoseObs,
+} from './accuracyFlow';
+import { liveKey, type LiveReading, readLive, visionPoseTopics } from './accuracyLive';
+import { fmt, liveStatus, StatusBadge, type StatusView } from './AccuracyParts';
+import { AccuracyResults, AccuracySuggestion } from './AccuracyResults';
 import './vision.css';
 
 if (import.meta.env.DEV) void import('./accuracyAuditSeed.dev');
@@ -98,119 +105,8 @@ export const ACCURACY_TEST_TOOL = {
   hint: 'Measure vision error at marks.',
 } as const;
 
-// ------------------------------------------------------------------------------------------------ one person
-
-/** "Record in 5 s": the countdown after the mark's button, so the person can step out of the camera's view. */
-export const RECORD_COUNTDOWN_S = 5;
-/** A mark's button: "Record in 5 s", or "Record again in 5 s" once it has a result. */
-export const recordLabel = (recorded: boolean) => `${recorded ? 'Record again' : 'Record'} in ${RECORD_COUNTDOWN_S} s`;
-/** Why "Record in 5 s" is off while the robot is connected but no fresh vision pose arrives (shown beside it). */
-export const WAITING_POSE_TEXT = 'Waiting for a vision pose';
-/** "Record in 5 s" needs a fresh vision pose: the same rule the recording counts a frame by (state 'fresh'). */
-export const poseReady = (state: string) => state === 'fresh';
-/** The distances a person records by default, near and far: 2 distances x 2 angles = 4 marks.  "More marks" adds the rest. */
-export const FEW_DISTANCES_IN: readonly number[] = DEFAULT_DISTANCES_IN.filter((_, i) => i % 2 === 0);
-/** After the countdown, the vision pose must hold steady this long before recording starts. */
-export const STEADY_MS = 1000;
-/** Waiting for a steady pose gives up after this long (someone still in view, or the robot still rocking). */
-export const STEADY_LIMIT_MS = 15000;
 /** The ended run view closes by itself after this long (any key or click closes it sooner). */
 const RUN_LINGER_MS = 3000;
-
-export const RECORD_INSTRUCTION = "Step out of the camera's view.";
-export const SETTLE_INSTRUCTION = 'Waiting for the vision pose to hold still.';
-export const RECORDING_INSTRUCTION = 'Recording. Keep everything still.';
-export const NOT_STEADY_TEXT =
-  `The vision pose did not hold still for 1 second. Check that nothing moves in front of the camera and that it sees the tag, then press Record in ${RECORD_COUNTDOWN_S} s again.`;
-export const RECORD_CANCELLED = 'Nothing was recorded.';
-export const RECORD_STOPPED = 'Nothing was kept for this mark.';
-
-/** One reading of the vision pose while waiting for it to hold still (`t` in ms; `pose` null = no valid pose). */
-export interface PoseObs {
-  t: number;
-  pose: readonly [number, number, number] | null;
-}
-
-/** How still is still: over `windowMs`, x and y within `moveIn` and the heading within `turnDeg`; `periodMs` = the tick. */
-export interface SteadyRule {
-  windowMs: number;
-  moveIn: number;
-  turnDeg: number;
-  periodMs: number;
-}
-
-/**
- * The rule for a mark: vision noise grows with the distance, so a far mark gets more room.  The rule rejects motion (a
- * person walking off, the robot rocking), not the noise the test measures.
- */
-export function steadyRuleFor(distanceIn: number): SteadyRule {
-  return { windowMs: STEADY_MS, moveIn: Math.max(1, 0.03 * distanceIn), turnDeg: 2, periodMs: SAMPLE_PERIOD_MS };
-}
-
-/**
- * Whether the vision pose held steady for the whole window that ends at `nowMs`: the readings cover the window (the first
- * one inside it is within one tick of its start), every reading in it has a pose (a person in front of the camera hides
- * the tag), and x, y, and the heading each stayed inside the rule's band.
- */
-export function steadyPose(obs: readonly PoseObs[], nowMs: number, rule: SteadyRule): boolean {
-  const from = nowMs - rule.windowMs;
-  const win = obs.filter((o) => o.t >= from && o.t <= nowMs);
-  if (win.length < 3 || win[0].t > from + rule.periodMs) return false;
-  let x0 = Infinity;
-  let x1 = -Infinity;
-  let y0 = Infinity;
-  let y1 = -Infinity;
-  let h0 = Infinity;
-  let h1 = -Infinity;
-  const first = win[0].pose;
-  for (const o of win) {
-    const p = o.pose;
-    if (!p || !first || !p.every((v) => Number.isFinite(v))) return false;
-    x0 = Math.min(x0, p[0]);
-    x1 = Math.max(x1, p[0]);
-    y0 = Math.min(y0, p[1]);
-    y1 = Math.max(y1, p[1]);
-    // the heading as a turn from the first reading, wrapped, so a pose near +-180 degrees is not a jump
-    const d = Math.atan2(Math.sin(p[2] - first[2]), Math.cos(p[2] - first[2]));
-    h0 = Math.min(h0, d);
-    h1 = Math.max(h1, d);
-  }
-  return x1 - x0 <= rule.moveIn && y1 - y0 <= rule.moveIn && ((h1 - h0) * 180) / Math.PI <= rule.turnDeg;
-}
-
-/** The readings worth keeping at `nowMs` (the window and one tick before it). */
-export function trimObs(obs: readonly PoseObs[], nowMs: number, rule: SteadyRule): PoseObs[] {
-  const keep = nowMs - rule.windowMs - rule.periodMs;
-  return obs.filter((o) => o.t >= keep);
-}
-
-/** A mark in floor words: "48 in straight out from tag 12, facing it", or "... 30° to the tag's left ..." off the line. */
-export function markFloorWords(m: Pick<Mark, 'distanceIn' | 'angleDeg'>, tagId: number): string {
-  const a = Math.abs(m.angleDeg);
-  if (a < 0.5) return `${m.distanceIn} in straight out from tag ${tagId}, facing it`;
-  // angleDeg turns counterclockwise from the way the tag faces: to the tag's left, as the tag sees it
-  return `${m.distanceIn} in out from tag ${tagId}, ${a}° to the tag's ${m.angleDeg > 0 ? 'left' : 'right'}, facing it`;
-}
-
-/** Whether a list of distances is every default distance (More marks on). */
-export function isAllDistances(values: readonly number[]): boolean {
-  return values.length === DEFAULT_DISTANCES_IN.length && DEFAULT_DISTANCES_IN.every((d) => values.includes(d));
-}
-
-/** The distance list is the few default ones (any order). */
-export function isFewDistances(values: readonly number[]): boolean {
-  return values.length === FEW_DISTANCES_IN.length && FEW_DISTANCES_IN.every((d) => values.includes(d));
-}
-
-/** The run view's state for a mark's flow. */
-function flowViewState(f: { phase: FlowPhase; end?: RunViewState }): RunViewState {
-  if (f.phase === 'counting') return 'counting';
-  if (f.phase === 'settling') return 'still';
-  if (f.phase === 'recording') return 'running';
-  return f.end ?? 'done';
-}
-
-// ------------------------------------------------------------------------------------------------ host
 
 /** The UI audit's seed only: a layout with tag poses, and made-up frames per mark id. */
 export interface AccuracySeed {
@@ -244,109 +140,7 @@ export function seedAccuracyTest(seed: AccuracySeed): void {
   useAccuracyHost.setState({ seed });
 }
 
-// ------------------------------------------------------------------------------------------------ live reading
-
-type LiveState = 'noTopic' | 'none' | 'stale' | 'fresh';
-
-interface LiveReading {
-  state: LiveState;
-  /** The vision pose in the FTC frame, when fresh. */
-  pose: [number, number, number] | null;
-  /** Its value time (robot ms), for telling a new frame from the same one. */
-  ts?: number;
-  /** Age that made it stale (ms). */
-  ageMs?: number;
-  /** The odometry pose in the FTC frame, when the robot has one. */
-  odo: [number, number, number] | null;
-}
-
-type TopicMap = RobotStore['topics'];
-
-/** Every vision pose topic: by role, else the names the Limelight adapter and the simulator use. */
-function visionPoseTopics(topics: TopicMap): string[] {
-  const byRole = topicsByRole(topics, 'visionPose');
-  return byRole.length ? byRole : MEGATAG_FALLBACK_NAMES.visionPose.filter((n) => topics[n] !== undefined);
-}
-
-function toFtc(raw: readonly number[], frame: 'pedro' | 'ftc', S: number): [number, number, number] {
-  if (frame === 'ftc') return [raw[0], raw[1], raw[2] ?? 0];
-  const [px, py] = framePointToPedro(frame, S, raw[0], raw[1]);
-  const [x, y] = pedroPointToFrame('ftc', S, px, py);
-  return [x, y, pedroHeadingToFrame('ftc', frameHeadingToPedro(frame, raw[2] ?? 0))];
-}
-
-function readLive(st: RobotStore, topic: string | undefined, frameSetting: FrameSetting, S: number): LiveReading {
-  const odoTopic = mainPoseTopic(st.topics);
-  const odoRaw = odoTopic && odoTopic !== topic ? poseOf(st.values[odoTopic]) : null;
-  const odo = odoRaw && odoTopic ? toFtc(odoRaw, topicFrameOf(st.topics[odoTopic], frameSetting), S) : null;
-  if (!topic || !st.topics[topic]) return { state: 'noTopic', pose: null, odo };
-  const raw = poseOf(st.values[topic]);
-  if (!raw || isZeroPose(raw)) return { state: 'none', pose: null, odo };
-  const s = cameraPoseStale(st, topic, robotNowMs());
-  if (s.stale) return { state: s.why === 'noTarget' ? 'none' : 'stale', pose: null, ageMs: s.ageMs, odo };
-  return { state: 'fresh', pose: toFtc(raw, topicFrameOf(st.topics[topic], frameSetting), S), ts: st.valueTs[topic], odo };
-}
-
-const liveKey = (r: LiveReading) =>
-  `${r.state}|${r.pose ? r.pose.map((v) => v.toFixed(1)).join(',') : '-'}|${r.odo ? r.odo.map((v) => v.toFixed(1)).join(',') : '-'}|${r.ageMs != null ? Math.round(r.ageMs / 500) : '-'}`;
-
-// ------------------------------------------------------------------------------------------------ formatting
-
-const fmt = (v: number, d = 1) => (Number.isFinite(v) ? (Number(v.toFixed(d)) + 0).toFixed(d) : '–');
-/** A distance scale in words: "46,500 in²". */
-export const kdWords = (kdIn2: number) => `${kdIn2.toLocaleString('en-US')} in²`;
-
-/** The distance-scale line under the suggestion: the fitted kd, or the default and why there is no fit. */
-export function fitWords(fit: DistanceScaleFit): string {
-  if (fit.ok) {
-    const at = `${fit.marks} mark${fit.marks === 1 ? '' : 's'} at ${fit.distances} distances`;
-    return `Distance scale: kd ${kdWords(fit.kdIn2)}, fitted from ${at} (the default is ${kdWords(ESTIMATOR_KD_IN2)}).`;
-  }
-  const keep = `Distance scale: the default, kd ${kdWords(ESTIMATOR_KD_IN2)}.`;
-  if (fit.problem === 'flat') return `${keep} The error did not grow with distance at these marks, so there is no scale to fit.`;
-  if (fit.problem === 'steep')
-    return `${keep} The error grew faster with distance than the estimator's model allows, so no fit is suggested. Record a mark closer to the tag, or record again.`;
-  return `${keep} Record marks at two distances at least ${FIT_MIN_SPAN_IN} in apart to fit your own.`;
-}
-const deg = (r: number) => (r * 180) / Math.PI;
-
-interface StatusView {
-  icon: IconName;
-  kind: 'ok' | 'warn' | 'err' | 'info' | 'off';
-  text: string;
-}
-
-function StatusBadge({ s }: { s: StatusView }) {
-  return (
-    <span className={`badge ${s.kind}`}>
-      <Icon name={s.icon} size={12} /> {s.text}
-    </span>
-  );
-}
-
-function liveStatus(r: LiveReading): StatusView {
-  if (r.state === 'noTopic') return { icon: 'x', kind: 'err', text: 'No vision pose topic' };
-  if (r.state === 'none') return { icon: 'x', kind: 'warn', text: 'No vision pose: the camera sees no tag' };
-  if (r.state === 'stale') return { icon: 'clock', kind: 'warn', text: 'Stale vision pose' };
-  return { icon: 'check', kind: 'ok', text: 'Vision pose is current' };
-}
-
-// ------------------------------------------------------------------------------------------------ the dialog
-
 const NO_FRAMES: Record<string, FrameSample[]> = {};
-
-/** The one-person flow of one mark: the countdown, the wait for a steady pose, the recording, and how it ended. */
-type FlowPhase = 'counting' | 'settling' | 'recording' | 'ended';
-interface Flow {
-  markId: string;
-  /** The mark in floor words (the run view's title). */
-  title: string;
-  phase: FlowPhase;
-  want: number;
-  settleAt?: number;
-  end?: RunViewState;
-  reason?: string | null;
-}
 
 interface Recording {
   markId: string;
@@ -998,95 +792,9 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
               )}
             </section>
 
-            <section className="col" aria-labelledby={`${uid}-res`} style={{ gap: 'var(--space-2)' }}>
-              <h3 id={`${uid}-res`} className="vp-acc-title">
-                Results
-              </h3>
-              {results.length === 0 ? (
-                <p className="hint vp-acc-note">No mark recorded yet. Each recorded mark adds a row here.</p>
-              ) : (
-                <div className="table-box vp-acc-table" tabIndex={0} role="region" aria-labelledby={`${uid}-res`} data-vp="accuracy-results">
-                  <table className="table vp-acc-grid">
-                    <thead>
-                      <tr>
-                        <th scope="col">Mark</th>
-                        <th scope="col">Samples</th>
-                        <th scope="col">Dropout</th>
-                        <th scope="col">Bias</th>
-                        <th scope="col">Std dev</th>
-                        <th scope="col">Expected error (estimate)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {results.map(({ mark: m, stats: s }) => (
-                        <tr key={m.id}>
-                          <td>
-                            {markFloorWords(m, tag.id)}
-                            {!s.enough && (
-                              <>
-                                {' '}
-                                <span className="badge warn">
-                                  <Icon name="alert" size={12} /> Too few
-                                </span>
-                              </>
-                            )}
-                          </td>
-                          <td className="mono vp-acc-nowrap">
-                            {s.samples} of {s.frames}
-                          </td>
-                          <td className="mono vp-acc-nowrap">{fmt(s.dropout * 100, 0)}%</td>
-                          <td className="mono">
-                            x {fmt(s.bias.xIn, 2)}, y {fmt(s.bias.yIn, 2)} in; heading {fmt(deg(s.bias.headingRad), 1)}°
-                          </td>
-                          <td className="mono">
-                            x {fmt(s.sd.xIn, 2)}, y {fmt(s.sd.yIn, 2)} in; heading {fmt(deg(s.sd.headingRad), 1)}°
-                          </td>
-                          <td className="mono">{fmt(expectedError(m.distanceIn).totalIn, 2)} in</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              <p className="hint vp-acc-note">
-                Bias is the mean vision pose minus the mark; std dev is its spread; dropout is the share of frames with no valid
-                vision pose. The expected error is the pinhole estimate from 1 px of tag size and 1° of bearing (an estimate, not a
-                measurement).
-              </p>
-            </section>
+            <AccuracyResults results={results} tagId={tag.id} />
 
-            <section className="vp-acc-suggest" aria-labelledby={`${uid}-sug`}>
-              <h3 id={`${uid}-sug`} className="vp-acc-title">
-                Suggested estimator std devs
-              </h3>
-              {suggestion ? (
-                <>
-                  <p className="vp-acc-note">
-                    x {suggestion.xIn} in, y {suggestion.yIn} in, heading {suggestion.headingRad} rad, from {suggestion.marks} mark
-                    {suggestion.marks === 1 ? '' : 's'}.
-                  </p>
-                  <p className="vp-acc-note" data-vp="accuracy-fit">
-                    {fitWords(fit)}
-                  </p>
-                  <div className="vp-acc-code">
-                    <code className="mono">{snippet}</code>
-                    <button type="button" className="btn small" onClick={copySnippet}>
-                      <Icon name="copy" size={14} /> Copy
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <p className="hint vp-acc-note">Record at least one mark with {MIN_SAMPLES} or more samples to get a suggestion.</p>
-              )}
-              <p className="hint vp-acc-note">
-                Each mark&apos;s error (bias and std dev together) is divided by the estimator&apos;s distance factor, 1 + d²/kd, using the
-                mark&apos;s distance as the tag range; the suggestion is their root mean square, for one tag in view. The estimator scales
-                it by multiTagScale when it sees two or more tags. The distance scale kd is fitted from the marks&apos; position error
-                against d² when their distances span at least {FIT_MIN_SPAN_IN} in and the error grows with distance as the model
-                expects; otherwise it is the default,{' '}
-                {`${kdWords(ESTIMATOR_KD_IN2)} (a factor of ${fmt(distanceFactor(60), 2)} at 60 in).`}
-              </p>
-            </section>
+            <AccuracySuggestion suggestion={suggestion} fit={fit} snippet={snippet} onCopy={copySnippet} />
           </>
         )}
       </div>

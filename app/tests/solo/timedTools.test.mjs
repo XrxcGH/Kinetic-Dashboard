@@ -30,7 +30,7 @@ let cleanup;
 
 before(async () => {
   const b = await bundle('solo-timed', [
-    `export * as acc from './src/pages/vision/AccuracyTest.tsx';`,
+    `export * as acc from './src/pages/vision/accuracyFlow.ts';`,
     `export * as ct from './src/pages/vision/ColorTuner.tsx';`,
     `export * as opm from './src/components/OpModeRunner.tsx';`,
     `export * as shotDistances from './src/pages/shooter/shotDistances.ts';`,
@@ -165,7 +165,7 @@ test('Ready starts "Record in 5 s", then waits for a steady pose before it recor
   assert.equal(ACC.recordLabel(false), 'Record in 5 s');
   assert.equal(ACC.recordLabel(true), 'Record again in 5 s');
   assert.match(src, /aria-label=\{`\$\{recordLabel\(!!stats\[m\.id\]\)\}: /, 'the accessible name starts with the visible label');
-  assert.doesNotMatch(src, /markLabel\(/, 'marks have one name, in floor words');
+  assert.doesNotMatch(src + read('src/pages/vision/AccuracyResults.tsx'), /markLabel\(/, 'marks have one name, in floor words');
   // too few frames: the same mark is selected again, so the highlighted button records it
   const short = src.slice(src.indexOf('if (samples < MIN_SAMPLES) {'), src.indexOf('if (samples < MIN_SAMPLES) {') + 400);
   assert.match(short, /setSelected\(again\)/);
