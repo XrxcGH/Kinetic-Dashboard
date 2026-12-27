@@ -18,7 +18,7 @@ import { useRobot } from '../robot/store';
 
 /**
  * File > New layout… (Ctrl+N): asks for a name ("New layout", or "New layout 2" and so on when it is taken), then starts
- * a blank layout under it (layoutStore.newLayout).  The current layout is saved and stays in Settings > Layouts.
+ * a blank layout under it (namedLayouts.newLayout).  The current layout is saved and stays in Settings > Layouts.
  */
 export async function promptNewLayout() {
   try {

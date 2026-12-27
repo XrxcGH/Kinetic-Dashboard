@@ -154,7 +154,7 @@ export function showGridChoice(mode: ShowGridMode): boolean | undefined {
   return mode === 'on' ? true : mode === 'off' ? false : undefined;
 }
 
-/** The name of the layout Kinetic makes on first start (earlier versions called it "default"; layoutStore renames it). */
+/** The name of the layout Kinetic makes on first start (earlier versions called it "default"; layoutLoading renames it). */
 export const DEFAULT_LAYOUT_NAME = 'Default';
 /** The name earlier versions gave the first-start layout. */
 export const OLD_DEFAULT_LAYOUT_NAME = 'default';

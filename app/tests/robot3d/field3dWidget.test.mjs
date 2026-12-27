@@ -137,8 +137,7 @@ test('size: the default and minimum sizes fit the toolbar and leave a usable vie
   const d = M.field3dWidget;
   assert.deepEqual(d.defaultSize, { w: 6, h: 5 });
   assert.deepEqual(d.minSize, { w: 5, h: 4 });
-  const layoutStore = read('src/dashboard/layoutStore.ts');
-  const GAP = Number(layoutStore.match(/export const GAP = (\d+);/)[1]);
+  const GAP = Number(read('src/dashboard/layoutState.ts').match(/export const GAP = (\d+);/)[1]);
   const sizes = read('src/dashboard/layoutSettings.ts').match(/export const GRID_SIZES = \[([^\]]+)\]/)[1].split(',').map(Number);
   const css = readCss('dashboard/dashboard.css');
   const TITLE = Number(css.match(/height: var\(--card-head-h, (\d+)px\);/)[1]);
