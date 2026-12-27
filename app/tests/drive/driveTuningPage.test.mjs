@@ -327,7 +327,7 @@ test('the page never starts a test by itself and stops one on the way out', () =
 });
 
 test('the steps start tests only through TestControls, never by calling testSession.start', () => {
-  for (const f of ['SetupStep.tsx', 'RunStep.tsx', 'ApplyStep.tsx', 'ConfirmStep.tsx']) {
+  for (const f of ['SetupStep.tsx', 'RunStep.tsx', 'cardChord.ts', 'RunTestCard.tsx', 'LivePanel.tsx', 'ResultCard.tsx', 'FeedbackGains.tsx', 'ApplyStep.tsx', 'ConfirmStep.tsx']) {
     const src = read(`pages/drivetuning/${f}`);
     assert.doesNotMatch(src, /testSession\.start\(/, f);
   }

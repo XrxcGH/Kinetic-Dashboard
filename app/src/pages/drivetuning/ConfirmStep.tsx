@@ -53,7 +53,7 @@ import { drivePage, useDrivePage } from './pageStore';
 import { driveStartBlocked, hasSpaceAck, type DriveGate } from './pageState';
 import { writeProjectValues } from './projectWrite';
 import { baseParams, hardwareCheck, localizerKnowns, setupProblem } from './setupModel';
-import { onStartCapture, useCardChord } from './RunStep';
+import { onStartCapture, useCardChord } from './cardChord';
 import { SpaceCard, SpaceGlance } from './SpaceCard';
 import { confirmCapS, confirmInstruction, confirmKind, soloWatch } from './soloPlan';
 import { spaceLines, VALIDATION_WORDS } from './testPlan';

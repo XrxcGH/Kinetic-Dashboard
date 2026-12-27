@@ -50,6 +50,9 @@ import { STOP_REASON_BUTTON, STOP_REASON_ESC, STOP_REASON_RELEASED } from '../..
 
 const APP = join(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(join(APP, rel), 'utf8');
+/** The Run tests step and its parts, in the order they are used. */
+const RUN_FILES = ['RunStep.tsx', 'cardChord.ts', 'RunTestCard.tsx', 'LivePanel.tsx', 'ResultCard.tsx', 'FeedbackGains.tsx'];
+const readRun = () => RUN_FILES.map((f) => read(`src/pages/drivetuning/${f}`)).join('\n');
 
 const TESTS = Object.keys(TEST_INFO);
 const BUDGETED = ['FEEDBACK', 'PIDF_LOOP', 'CENTRIPETAL', 'FF_CHECK', 'LOCALIZATION'];
@@ -170,7 +173,7 @@ test('the robot refusal for a cap below 1 is recognized; other messages are not'
 });
 
 test('"Run without the 0.5 limit" is one laptop run and never a chord start', () => {
-  const src = read('src/pages/drivetuning/RunStep.tsx');
+  const src = readRun();
   assert.match(src, /Run without the 0\.5 limit/);
   // The chord refuses while it is pending; every end clears it.
   assert.match(src, /useCardChord\(test, startRef, \(\) => \(withoutLimitRef\.current \?/);
@@ -347,7 +350,7 @@ test('hand results are never accepted by themselves; good finished powered resul
 // ------------------------------------------------------------------------------------------------ source wiring
 
 test('the Run tests card renders its own TestControls with an explicit kind and never calls testSession.start', () => {
-  const src = read('src/pages/drivetuning/RunStep.tsx');
+  const src = readRun();
   assert.match(src, /<TestControls\s[^>]*?kind=\{kind\}/);
   assert.match(src, /const kind = soloKind\(test, variant\);/);
   assert.match(src, /startRef=\{startRef\}/);
@@ -377,7 +380,7 @@ test('the Confirm card renders its own Run route with its kind; the page holds t
 });
 
 test('a result never starts a test: Next only selects (and clears the chord target), and an accepted push uses the tape shown at Accept', () => {
-  const src = read('src/pages/drivetuning/RunStep.tsx');
+  const src = readRun();
   // "Next" selects the next test and clears the gamepad chord target; it never calls a start.
   assert.match(src, /if \(next\) useDrivePage\.setState\(\{ selectedTest: next\.test, chordKey: null \}\);/);
   const onNext = src.slice(src.indexOf('onNext={() => {'), src.indexOf('onNext={() => {') + 300);
@@ -408,7 +411,7 @@ test('the Pedro bridge Continue counts down 3 s first and sends nothing before 0
 });
 
 test('the result card: a person-ended run is finished, a short push can still be accepted, and the tape resets per run', () => {
-  const src = read('src/pages/drivetuning/RunStep.tsx');
+  const src = readRun();
   assert.match(src, /const finished = runFinished\(record\.test, record\.variant, record\.run\.ok, record\.stopReason\);/);
   // A short push offers Run again first and Accept anyway beside it (the localizer may be what reads short).
   const short = src.slice(src.indexOf('{shortPush ? ('), src.indexOf('Export CSV'));

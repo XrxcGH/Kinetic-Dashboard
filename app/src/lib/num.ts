@@ -27,6 +27,12 @@ export function parseDecimal(text: string): number {
   return t ? Number(t) : NaN;
 }
 
+/** The number a person typed, or undefined when it is empty, unclear, or no number. */
+export function numOrUndef(s: string): number | undefined {
+  const n = parseDecimal(s);
+  return Number.isFinite(n) ? n : undefined;
+}
+
 /** Why typed text is no number the app can store, in words; '' when it is one, or empty. */
 export function numberProblem(text: string): string {
   const t = text.trim();

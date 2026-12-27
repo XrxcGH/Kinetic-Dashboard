@@ -528,7 +528,7 @@ export function testParams(
   return p;
 }
 
-/** What the Run tests card starts a test with (RunStep's TestCard). */
+/** What the Run tests card starts a test with (RunTestCard.tsx). */
 export interface RunCardInput {
   test: DriveTestKind;
   /** The order step's follower (order.ts OrderStep.follower): the step runs through the team's own drive. */
