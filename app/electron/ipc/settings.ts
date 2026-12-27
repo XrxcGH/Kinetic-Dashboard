@@ -128,6 +128,12 @@ export function getSettings(): Record<string, unknown> {
   return settingsCache;
 }
 
+/** The file could not be read so far, so what the person chose is not known. */
+export function settingsBlocked(): boolean {
+  getSettings();
+  return !settingsCache;
+}
+
 /**
  * After a damaged file: the page's own copy fills in the settings the file lost, so the page and main have the same ones
  * again.  A setting that is in the file is never changed.  Without a damaged file this only answers the settings.
