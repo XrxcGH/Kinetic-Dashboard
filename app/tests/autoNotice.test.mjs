@@ -58,6 +58,15 @@ test('without an auto, the card in every layout, Auto choices, and the runner sa
   assert.deepEqual(quiet(), []);
 });
 
+test('an auto that collision mode refuse keeps from starting says so in INIT, before its other warnings', async () => {
+  await M.act(async () => (state('INIT'), report('error', ['The auto “A” does not start: its paths enter no-go areas (collision mode refuse)', 'Path 1 enters “Box”'])));
+  await wait(80);
+  assert.match(of('runner').textContent, /The auto has an error: START runs nothing\..*does not start: its paths enter no-go areas/);
+  await M.act(async () => (report('idle'), state('STOPPED')));
+  await wait(80);
+  assert.deepEqual(quiet(), []);
+});
+
 test('a normal auto says nothing, also with other warnings', async () => {
   await M.act(async () => (state('INIT'), report('ready', ['The path enters a no-go area'])));
   await wait(80);
