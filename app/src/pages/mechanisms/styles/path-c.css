@@ -50,7 +50,7 @@
 }
 .mx-pathc-legend {
   padding: 0 var(--space-1);
-  font-size: 13.5px;
+  font-size: var(--t-text);
   font-weight: 650;
   overflow-wrap: anywhere;
 }

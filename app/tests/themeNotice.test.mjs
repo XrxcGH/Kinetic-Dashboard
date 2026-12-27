@@ -83,7 +83,7 @@ test('the Theme card: copy, gallery semantics, pickers, live apply, and Revert w
   const src = read('src/pages/settings/ThemeCard.tsx');
   assert.match(src, /id="theme"/);
   assert.match(src, /title="Theme"/);
-  assert.match(src, /Iris, the Kinetic purple, is the default\. Graphite pairs neutral surfaces with Iris chrome\. Pick a preset, or choose your own primary and accent colors\. Text stays readable on any choice\./);
+  assert.match(src, /Iris, the Kinetic purple, is the default\. Graphite is gray with purple title bars and buttons\. Pick a preset, or choose your own primary and accent colors\. Text stays readable on any choice\./);
   assert.match(src, /role="radiogroup" aria-label="Theme presets"/);
   assert.match(src, /rovingKeyDown\(e, CARD_IDS, selected, onSelect\)/);
   assert.match(src, /role="radio"/);
@@ -97,8 +97,8 @@ test('the Theme card: copy, gallery semantics, pickers, live apply, and Revert w
   assert.match(src, /previewThemeColors\(/);
   assert.match(src, /commitThemeColors\(/);
   assert.match(src, /role="status"/);
-  assert.match(src, /Revert to default/);
-  assert.match(src, /title="Back to Iris, the default"/);
+  assert.match(src, /Reset to defaults/);
+  assert.match(src, /title="Back to Iris"/);
   assert.match(src, /'Theme set back to Iris\.'/);
   assert.match(src, /label: 'Undo'/);
   // the old Team color card and its key are gone from Settings (the migration stays in lib/themeModel.ts)

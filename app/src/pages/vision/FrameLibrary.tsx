@@ -423,7 +423,7 @@ function FrameLibrary({ onClose }: { onClose(): void }) {
                 {busy !== 'limelight' && <Icon name="record" size={14} />} Limelight snapshot
               </button>
             </div>
-            <p className="hint vp-fl-note">{cameraWhy ?? limelightWhy ?? 'The Camera widget’s Snapshot button adds its picture here too.'}</p>
+            <p className="hint vp-fl-note">{cameraWhy ?? limelightWhy ?? 'The Camera card’s Snapshot button adds its picture here too.'}</p>
           </div>
           <div className="vp-fl-group">
             <h3 className="vp-fl-title">From a recording</h3>

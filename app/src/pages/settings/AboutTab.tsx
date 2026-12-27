@@ -11,6 +11,7 @@ import { UpdatesPanel } from '../../shell/update/UpdatesPanel';
 import { useUpdate } from '../../shell/update/updateStore';
 import { Card, IC } from './blocks';
 import { useAppInfo } from '../../lib/hooks';
+import { platformName } from '../../lib/platform';
 import { browserVersionText } from '../../lib/version';
 import { KineticMark } from '../../components/brand/KineticMark';
 
@@ -29,7 +30,7 @@ export function AboutTab() {
           <div className="settings-about-text">
             <div className="settings-about-name">Kinetic</div>
             <div className="settings-about-tag">
-              A real-time dashboard for FTC robots: live telemetry on a grid of widgets, tuning, OpMode control, and code deploy, built for shop sessions
+              A real-time dashboard for FTC robots: live telemetry on a grid of cards, tuning, OpMode control, and code deploy, built for shop sessions
               and test days.
             </div>
             <div className="settings-about-ver mono">
@@ -39,7 +40,7 @@ export function AboutTab() {
         </div>
         <div className="kv settings-kv">
           <span>Platform</span>
-          <span className="mono">{info?.platform ?? navigator.platform}</span>
+          <span className="mono">{platformName(info?.platform)}</span>
           <span>Protocol version</span>
           <span className="mono">{PROTOCOL_VERSION}</span>
           <span>Robot server</span>
@@ -73,8 +74,8 @@ export function AboutTab() {
       </Card>
       <Card id="updates" title="Updates" sub={
           manualInstall
-            ? 'New versions come from GitHub Releases; on this Mac, install them by downloading the new DMG'
-            : 'New versions come from GitHub Releases and install when Kinetic restarts'
+            ? 'New versions come from GitHub Releases; on this Mac, install them by downloading the new DMG.'
+            : 'New versions come from GitHub Releases and install when Kinetic restarts.'
         } icon={IC.download} wide>
         <UpdatesPanel />
       </Card>

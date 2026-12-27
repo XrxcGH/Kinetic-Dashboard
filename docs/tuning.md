@@ -10,13 +10,13 @@ To set up and tune a lift, arm, turret, flywheel, roller, or servo the same way,
 
 Drive Tuning, Mechanisms, and the Test Day **Mechanism checks** card start and stop robot tests the same way, so one person can run them.
 
-- **Start** is one click. A test that moves starts after a countdown (3 s by default), and a test where your hands go on the powered robot counts down longer (10 s) so you can walk over. Nothing reaches the robot before 0, and any key or a click cancels the countdown.
-- **To stop:** any key, a click, **STOP**, or gamepad **X**. **STOP** on the Driver Hub always works. Gamepad **X** works in Drive Tuning and Mechanisms. A test you move by hand, and a run whose values you edit while it runs, stop with **Esc**, **STOP**, or gamepad **X** instead, so you can still type and click. **Esc** also ends the OpMode, on every page and during a countdown or **Practice stop** too: what the test measured stays, and the page has the button that starts the OpMode again. Any other key, a click, and **STOP** in the run view end only the test. Switching to another window or leaving the page stops a test too.
+- **Start** is one click. A test that moves starts after a countdown (3 s by default), and a test where your hands go on the powered robot counts down longer (10 s) so you can walk over. Nothing reaches the robot before 0, and any key or a click cancels the countdown. If the computer pauses for more than about a second and a half during a countdown, or the connection is lost, the countdown stops and nothing is sent: start it again.
+- **To stop:** any key, a click, **STOP**, or gamepad **X**. **STOP** on the Driver Hub always works. Gamepad **X** works in Drive Tuning and Mechanisms. A test you move by hand, and a run whose values you edit while it runs, stop with **Esc**, **STOP**, or gamepad **X** instead, so you can still type and click. **Esc** also ends the OpMode, on every page and during a countdown or **Practice stopping** too: what the test measured stays, and the page has the button that starts the OpMode again. Any other key, a click, and **STOP** in the run view end only the test. Switching to another window or leaving the page stops a test too.
 - **STOP** is always on the page, beside the status line, and in the title bar while an OpMode runs. A test card shows its own **STOP** only while its countdown or run is going.
 - If the robot refuses a test, or the page cannot start it when you press Start, the run view says **Not started** with the reason. A countdown you cancel says **Canceled**, and nothing was sent to the robot.
 - A test runs until it ends, you stop it, or its time limit runs out. Walking away does not stop it, so stay where you can see the robot.
 - In the desktop app, the laptop's display stays awake while a run view counts down or runs with the robot connected. It can sleep again once the run ends, the run view closes, or the robot disconnects.
-- **Practice stop**: the first robot test in each app session (even one that only reads the robot), and the first **Start in 5 s**, ask you to practice once. A 5 s countdown starts and nothing moves; stop it the way you would stop a real test. It counts for every page.
+- **Practice stopping**: the first robot test in each app session (even one that only reads the robot), and the first **Start in 5 s**, ask you to practice once. A 5 s countdown starts and nothing moves; stop it the way you would stop a real test. It counts for every page.
 - **Gamepad remote** (Drive Tuning and Mechanisms): **LB** and **RB** together on gamepad 1 or 2 start the test you last picked on the laptop, and **X** stops it. It needs a gamepad registered on the Driver Station. The page's status column says whether it is ready. Without it, a hands-on test asks you once per session to confirm that the Driver Hub is in your hand.
 - **Run options**, on each test card, apply to every page: **Require holding the button** (tests that move run only while you hold Start, and letting go stops them), **Someone is at the laptop**, **Countdown before a test that moves**, **Countdown before a hands-on test**, **Sounds**, **Volume**, **Say the steps out loud**, and **Use the gamepad remote**.
 
@@ -80,6 +80,7 @@ A field whose type is a plain class (a `PARAMS`-style object, as in a Road Runne
 
 - Values read **every loop** change the robot's behavior at once.
 - Values read **once at INIT** (objects built in `init()`) take effect at the **next INIT**. Stop and INIT again.
+- A **saved** value of an object that your code creates or replaces after the robot starts (`PARAMS = new Params()` in `init()`) is applied when the OpMode starts (**START**), or at once when your code calls `Kinetic.tunables(...)` again after it creates the object. If `init()` already uses the value, make that call, or create the object where you declare it. Kinetic never applies a saved value by itself while an OpMode runs. When the object still does not exist at START, the robot log says that the value was not applied.
 
 ## Keep or undo
 
@@ -88,7 +89,7 @@ Kinetic uses the same three steps everywhere, left to right: **Try (live)**, **K
 | Button | What it does |
 |---|---|
 | **Revert** (per field, the arrow at the end of the row) | Back to the code's value; forgets the saved value. It shows only on a field that is changed or saved. |
-| **Keep on robot** | Saves the changed values on the robot (`/sdcard/FIRST/kinetic/tunables.json`). They are applied at every start until reverted. |
+| **Keep on robot** | Saves the changed values on the robot (`/sdcard/FIRST/kinetic/tunables.json`). They are applied at every start until reverted. When your code creates the object that holds a value later, see [When a change takes effect](#when-a-change-takes-effect). |
 | **Revert all** | Every field back to the code's values. |
 | **Write to code…** | Shows each change as before/after, then writes the new values into the `.java` and `.kt` files of your project folder (Kotlin too: see the note under this table). Only the values change; comments and formatting stay. Build and deploy afterward. In the desktop app only. |
 | **Snapshot…** | Lists every value on the robot that differs from your code, one line each (`<id> = <value>   (code <default>)`), with **Copy** and **Write to code…**. Use it to copy tuned values by hand, for example on a laptop without the project folder or for an OnBot Java team. |
@@ -97,12 +98,12 @@ Kinetic uses the same three steps everywhere, left to right: **Try (live)**, **K
 
 > Saved values make the robot differ from the code. The Driver Station shows a line at INIT while that is true. Before an event, write them into the code and revert the saved values.
 
-## Tuning widgets on the dashboard
+## Tuning cards on the dashboard
 
-- **Number slider / number input / toggle / tunable** widgets edit one tunable or one robot input right on a dashboard tab. A slider takes its range from `@KineticTunable` when you set none.
+- **Number slider / number input / toggle / tunable** cards edit one tunable or one robot input right on a dashboard tab. A slider takes its range from `@KineticTunable` when you set none.
 - **Tunables**: every tunable constant in one card, with search, **Changed only**, **Revert all**, and a button that opens this page. The default **Testing** tab has one.
 - **PID tuner**: pick a mechanism in **Mechanism** (its topics and live `Kinetic.pidf` gains follow), or pick a setpoint topic and a measurement topic, then the gains (kP, kI, kD, kF). It graphs setpoint, measurement, and error, measures rise time, overshoot, settling time, and steady-state error (and more: see [Step response numbers](#step-response-numbers)), and keeps a history of the gain sets you tried (click one to restore it). Quick buttons halve, double, or nudge a gain by 10%.
-- **Flywheel tuner**: target vs. measured speed, the at-speed band, the dip when a ball is fed, the flywheel PIDF gains, the RMS speed error over the graph's window, and **Suggest kV and kA**, which fits the feedforward from the speed and applied volts the graph shows and says how far each gain is from the one in use (it needs the `appliedVolts` role). **Mechanism** is **Automatic** (your shooter group) or any other mechanism. Its gains are the live gains your code sends with `Kinetic.pidf` until you pick others; **Back to automatic** returns to them. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+- **Flywheel tuner**: target vs. measured speed, the at-speed band, the dip when a ball is fed, the flywheel PIDF gains, the RMS speed error over the graph's window, and **Suggest kV and kA**, which fits the feedforward from the speed and applied volts the graph shows and says how far each gain is from the one in use (it needs the `appliedVolts` role). **Mechanism** is **Automatic** (your shooter group) or any other mechanism. Its gains are the live gains your code sends with `Kinetic.pidf` until you pick others; **Back to automatic** returns to them. See [How cards find your data](robot-api.md#how-cards-find-your-data).
 
 ## Step response numbers
 

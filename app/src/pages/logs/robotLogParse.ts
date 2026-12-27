@@ -306,17 +306,18 @@ export function nearestLineAt(lines: readonly RobotLogLine[], wallMs: number): {
 }
 
 /**
- * The robot's wall clock (ms) at local time `lt` of a recording, from the newest hello with `robot.wallMs` at or before
- * `lt` (the first one when `lt` is earlier): `wallMs + (lt - hello's lt)`. Null when no hello carries `robot.wallMs`
+ * The robot's wall clock (ms) at local time `lt` of a recording, from the newest hello with `robot.wallMs` or `clock`
+ * message (the robot's clock was set) at or before `lt` (the first one when `lt` is earlier): its `wallMs` plus the time
+ * since. Null when no message carries `wallMs`
  * (a recording from an older robot library): "Show in robot log" is then hidden.
  */
 export function robotWallAt(entries: readonly { lt: number; m: unknown }[], lt: number): number | null {
   let first: { lt: number; wall: number } | null = null;
   let before: { lt: number; wall: number } | null = null;
   for (const e of entries) {
-    const m = e.m as { t?: unknown; robot?: { wallMs?: unknown } } | null;
-    if (!m || m.t !== 'hello') continue;
-    const wall = m.robot?.wallMs;
+    const m = e.m as { t?: unknown; wallMs?: unknown; robot?: { wallMs?: unknown } } | null;
+    if (!m || (m.t !== 'hello' && m.t !== 'clock')) continue;
+    const wall = m.t === 'clock' ? m.wallMs : m.robot?.wallMs;
     if (typeof wall !== 'number' || !Number.isFinite(wall)) continue;
     if (!first || e.lt < first.lt) first = { lt: e.lt, wall };
     if (e.lt <= lt && (!before || e.lt >= before.lt)) before = { lt: e.lt, wall };

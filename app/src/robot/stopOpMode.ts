@@ -1,4 +1,4 @@
-// One STOP path for the whole app (Drive Station button, its Esc key and Autonomous auto-stop, and the STOP in the
+// One STOP path for the whole app (OpMode Control button, its Esc key and Autonomous auto-stop, and the STOP in the
 // connection bar), so the failure wording cannot drift apart.
 import type { OpModeRun } from '@shared/protocol';
 import { useRobot } from './store';

@@ -110,6 +110,8 @@ export interface TunerConfig {
   /** Band around the setpoint (fraction) for "at speed" / settled, plus an absolute floor. */
   bandFrac: number;
   bandFloor: number;
+  /** Flywheel: a person typed the floor.  Without it, 25 (the default) means automatic (tuning/speedUnits.ts bandFloorFor). */
+  bandFloorTyped?: boolean;
   /** null or [] = automatic (the mechanism's gains; for a flywheel, else its PIDF tunables).  "topic:<name>" = a gain topic. */
   gainIds: string[] | null;
   history: GainSet[];
@@ -172,10 +174,10 @@ function statsLine(s: StepStats, units: string): string {
 
 /** Why the tuner reads the topics it does, for the "Found automatically" line's tooltip. */
 function foundHow(topics: TopicMap, results: { name: string; via: string }[], group: string): string {
-  if (results.some((r) => r.via === 'guess')) return 'Guessed from the names: this robot sets no roles for them. Change them in the widget settings.';
+  if (results.some((r) => r.via === 'guess')) return 'Guessed from the names: this robot sets no roles for them. Change them in the card settings.';
   const byRole = results.filter((r) => r.via === 'role');
   const g = byRole.length ? group || byRole.map((r) => topicGroup(topics, r.name)).find(Boolean) : undefined;
-  return g ? `Found by role in group ${g}. Change them in the widget settings.` : 'Found by their names. Change them in the widget settings.';
+  return g ? `Found by role in group ${g}. Change them in the card settings.` : 'Found by their names. Change them in the card settings.';
 }
 
 /**
@@ -265,6 +267,7 @@ function TunerGraph({ mode, config, gainGroup, gainIds }: { mode: 'flywheel' | '
       setpointLabel={mode === 'flywheel' ? 'Target' : 'Setpoint'}
       measLabel={mode === 'flywheel' ? 'Actual' : 'Measured'}
       units={config.units}
+      valueName={mode === 'flywheel' ? 'Speed' : undefined}
       overlay={mode === 'flywheel' && !off ? { voltsTopic, model: 'simple', current } : undefined}
     />
   );
@@ -284,7 +287,7 @@ function useTunerGraphState(mode: 'flywheel' | 'pid', setpointTopic: string, mea
   const measWord = fly ? 'actual' : 'measurement';
   if (!setpointTopic || !measTopic) {
     const which = !setpointTopic && !measTopic ? `${spWord} and ${measWord} topics` : !setpointTopic ? `${spWord} topic` : `${measWord} topic`;
-    return <Unbound overlay what={`the ${which}`} title={`Choose the ${which}`} hint={`The graph draws the ${spWord} against the ${measWord}. Choose them in the widget settings.`} />;
+    return <Unbound overlay what={`the ${which}`} title={`Choose the ${which}`} hint={`The graph draws the ${spWord} against the ${measWord}. Choose them in the card settings.`} />;
   }
   if (!st) return null;
   if (st === 'missing')
@@ -317,7 +320,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
   const topicMap = useRobot((s) => s.topics);
   config.units = tunerUnits(topicMap, topics, merged.units, (mode === 'flywheel' ? FLYWHEEL_DEFAULTS : PID_DEFAULTS).units);
   // The built-in floor and the smallest step are in ticks/s: a flywheel in other units gets the ones that fit them.
-  if (mode === 'flywheel') config.bandFloor = bandFloorFor(merged.bandFloor, config.units);
+  if (mode === 'flywheel') config.bandFloor = bandFloorFor(merged.bandFloor, config.units, merged.bandFloorTyped);
   const autoIds = useMemo(
     () => (mode === 'flywheel' || topics.gainGroup ? findGains(byId, topicMap, topics.gainGroup, { flywheel: mode === 'flywheel' }) : []),
     [mode, byId, topicMap, topics.gainGroup],
@@ -491,10 +494,10 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
               {gainCount === 0 && (
                 <div className="sp-note">
                   {mode === 'flywheel'
-                    ? 'No flywheel gains found (the tuner looks for the gains of the shooter mechanism and for tunables such as FLYWHEEL_P or SHOOTER_PIDF_F). Pick yours in the widget settings.'
+                    ? 'No flywheel gains found (the tuner looks for the gains of the shooter mechanism and for tunables such as FLYWHEEL_P or SHOOTER_PIDF_F). Pick yours in the card settings.'
                     : topics.gainGroup && !manualGains
-                      ? `No gains found in ${topics.gainGroup}. Pick them in the widget settings (search for _P, kP, or PIDF).`
-                      : 'No gains chosen yet. Pick them in the widget settings (search for _P, kP, or PIDF), or choose a mechanism.'}
+                      ? `No gains found in ${topics.gainGroup}. Pick them in the card settings (search for _P, kP, or PIDF).`
+                      : 'No gains chosen yet. Pick them in the card settings (search for _P, kP, or PIDF), or choose a mechanism.'}
                 </div>
               )}
               <div className="col" style={{ gap: 8 }}>
@@ -766,11 +769,12 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
   const units = useRobot((s) => tunerUnits(s.topics, found, config.units, builtInUnits));
   const ids = config.gainIds ?? [];
   const fly = mode === 'flywheel';
-  const floor = fly ? bandFloorFor(config.bandFloor, units) : config.bandFloor;
+  const autoFloor = bandFloorFor(FLYWHEEL_DEFAULTS.bandFloor, units);
+  const floorIsAuto = fly && !config.bandFloorTyped && config.bandFloor === FLYWHEEL_DEFAULTS.bandFloor;
   const only = useRobot((s) => (fly ? '' : pidAutoGroup(s.topics, config)));
   const group = (config.group ?? '').trim() || only;
   // flywheel: empty or the built-in name is found by role; PID: empty is found by role once a mechanism is chosen
-  const byRoleHint = fly ? 'Empty or the built-in name: found by role in the mechanism.' : group ? `Empty: found by role in ${group}.` : undefined;
+  const byRoleHint = fly ? 'Leave empty to find it automatically.' : group ? `Leave empty to find it automatically in ${group}.` : undefined;
   return (
     <div className="form-grid">
       <MechanismRow value={config.group} onChange={(g) => setConfig({ group: g })} auto={fly ? 'shooter' : 'none'} only={only} />
@@ -781,21 +785,29 @@ export function TunerSettings({ mode, config: raw, setConfig }: { mode: 'flywhee
         <TopicInput value={config.measTopic} onChange={(v) => setConfig({ measTopic: v })} reads={found.measTopic} />
       </Row>
       {mode === 'pid' ? (
-        <Row label="Output topic" hint={group ? `Optional: motor power, drawn on its own axis. Empty: found by role in ${group}.` : 'Optional: motor power, drawn on its own axis.'}>
+        <Row label="Output topic" hint={group ? `Optional: motor power, drawn on its own axis. Leave empty to find it automatically in ${group}.` : 'Optional: motor power, drawn on its own axis.'}>
           <TopicInput value={config.outputTopic} onChange={(v) => setConfig({ outputTopic: v })} reads={found.outputTopic} />
         </Row>
       ) : (
-        <Row label="At-speed topic" hint="Optional boolean.">
+        <Row label="At-speed topic" hint="Optional. True or false.">
           <TopicInput value={config.atSpeedTopic} onChange={(v) => setConfig({ atSpeedTopic: v })} reads={found.atSpeedTopic} />
         </Row>
       )}
       <Row label="Window (s)">
         <NumberInput value={config.windowSec} onChange={(v) => setConfig({ windowSec: v })} min={1} max={120} ariaLabel="Window (s)" />
       </Row>
-      <Row label="Band" hint={fly ? `At-speed window: fraction of the target plus an absolute floor.${floor !== config.bandFloor ? ` The card uses a floor of ${floor} ${units}. To use another one, type it here.` : ''}` : 'Settled when within this fraction (plus floor) of the setpoint.'}>
+      <Row label="Band" hint={fly ? `At-speed window: fraction of the target plus an absolute floor. Leave the floor empty for the one that fits the unit, ${autoFloor} ${units}.` : 'Settled when within this fraction (plus floor) of the setpoint.'}>
         <div className="row">
           ±<NumberInput value={config.bandFrac} onChange={(v) => setConfig({ bandFrac: v })} min={0} step={0.01} width={80} ariaLabel="Band (fraction of the target)" /> of target, at least
-          <NumberInput value={config.bandFloor} onChange={(v) => setConfig({ bandFloor: v })} min={0} width={80} ariaLabel="Band floor" />
+          <NumberInput
+            value={floorIsAuto ? NaN : config.bandFloor}
+            placeholder={fly ? String(autoFloor) : undefined}
+            onChange={(v) => setConfig(fly ? { bandFloor: v, bandFloorTyped: true } : { bandFloor: v })}
+            onEmpty={fly ? () => setConfig({ bandFloor: FLYWHEEL_DEFAULTS.bandFloor, bandFloorTyped: false }) : undefined}
+            min={0}
+            width={80}
+            ariaLabel="Band floor"
+          />
         </div>
       </Row>
       <Row label="Units" hint={units !== config.units ? `The card shows the unit your robot sends, ${units}. To show another one, type it here.` : undefined}>

@@ -1,4 +1,4 @@
-// Hardware page: Robot health, the expected device names, wiring hints, the configured devices with live readings (and
+// Hardware page: Robot health, the expected device names, wiring hints, the configured devices with device readings (and
 // Copy device report: plain text, nothing sent), the Device Tester, the Robot check, and the settings snapshot.
 import { useRobot } from '../robot/store';
 import { ANY_VALUES } from '../robot/contact';
@@ -16,6 +16,7 @@ import { deviceReportText } from './hardware/deviceReport';
 import { DevicesTable } from './hardware/DevicesTable';
 import { DeviceTester } from './hardware/DeviceTester';
 import { ExpectedNames } from './hardware/ExpectedNames';
+import { ReadingsOffNote } from './hardware/ReadingsOffNote';
 import '../components/panelKit.css';
 import './hardware/hardware.css';
 
@@ -59,7 +60,7 @@ export default function HardwarePage() {
       <PanelCard
         icon="usb"
         title="Configured devices"
-        sub={monitorOn ? 'Live readings are on' : undefined}
+        sub={monitorOn ? 'Device readings are on' : undefined}
         actions={
           <HeadButton
             icon="copy"
@@ -72,7 +73,7 @@ export default function HardwarePage() {
         }
       >
         <div className="sp-col" style={{ gap: 12 }}>
-          {!monitorOn && devices.length > 0 && <div className="sp-note">Turn on live readings (top right) to see power, position, velocity, and current.</div>}
+          {!monitorOn && devices.length > 0 && <ReadingsOffNote>to see power, position, velocity, and current.</ReadingsOffNote>}
           <DevicesTable devices={devices} connected={connected} />
         </div>
       </PanelCard>

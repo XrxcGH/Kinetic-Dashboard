@@ -1,4 +1,4 @@
-// Whether the laptop keyboard is driving the robot right now (the Drive Station's virtual gamepad, source "Keyboard",
+// Whether the laptop keyboard is driving the robot right now (OpMode Control's virtual gamepad, source "Keyboard",
 // turned on).  Written only by pages/driver/gamepad/GamepadPanel.tsx; read by the title bar, which then ignores Alt
 // alone, F10, the Alt+letter menu keys, and the 'window.key' menus action, so a key pressed while driving can never move
 // the focus into the menus.

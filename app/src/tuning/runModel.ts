@@ -34,6 +34,8 @@ export const STOP_REASON_START_FAILED = 'Stopped: the robot did not confirm the 
 // ------------------------------------------------------------------------------------------------ words
 
 export const CANCELLED_TEXT = 'Canceled. Nothing was sent to the robot.';
+/** The countdown woke too late (tuning/countdown.ts): nothing is sent, the person starts again. */
+export const COUNTDOWN_PAUSED = 'The countdown was stopped because the computer paused. Start it again.';
 export const REFUSE_FOCUS = 'Click the Kinetic window first.';
 export const REFUSE_NO_TARGET = 'Pick the next test on the laptop first.';
 export const REFUSE_PRACTICE = 'Practice stopping once on the laptop first.';
@@ -62,12 +64,16 @@ export function howToStop(ways: 'any' | 'hand', pad = false, b = false): string 
   return pad ? `To stop: any key, a click, STOP, or ${x}.` : 'To stop: any key, a click, or STOP.';
 }
 
+/** The end of the practice drill's stop sentence: nothing moves there, and a few tests keep other keys and clicks free. */
+const DRILL_TESTS = 'Most tests stop the same way, and each test shows how.';
+
 /** The run view's stop legend for each kind of run, when gamepad X stops it (a page holds the gamepad remote). */
 export const LEGENDS = {
   powered: `${howToStop('any', true)} ${HUB_STOP}`,
   hand: howToStop('hand', true),
   band: `${howToStop('hand', true)} ${HUB_STOP}`,
   opmode: `${howToStop('any')} ${HUB_STOP}`,
+  drill: `${howToStop('any', true).replace('To stop:', 'To stop the countdown:')} ${DRILL_TESTS}`,
 } as const;
 export type LegendKind = keyof typeof LEGENDS;
 
@@ -77,6 +83,7 @@ export const LEGENDS_NO_PAD: Record<LegendKind, string> = {
   hand: howToStop('hand'),
   band: `${howToStop('hand')} ${HUB_STOP}`,
   opmode: LEGENDS.opmode,
+  drill: `${howToStop('any').replace('To stop:', 'To stop the countdown:')} ${DRILL_TESTS}`,
 };
 
 /**

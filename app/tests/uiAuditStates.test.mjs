@@ -16,7 +16,7 @@ function list(...args) {
   return { status: r.status, combos, stderr: r.stderr };
 }
 
-test('quick run: competition at 1366x768 in both themes on the Dashboard, Drive Station, and Settings', () => {
+test('quick run: competition at 1366x768 in both themes on the Dashboard, OpMode Control, and Settings', () => {
   const { status, combos } = list('--quick');
   assert.equal(status, 0);
   const comp = combos.filter((c) => c.state === 'competition');

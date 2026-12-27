@@ -44,7 +44,7 @@ test('the Send button row uses the shared key and hook from widgetEnv (no repeat
   assert.match(dash, /data-setting=\{TEXT_SEND_BUTTON_KEY\}/);
   assertOrder(dash, ['label="Lock layout"', 'label="Always show a Send button on text inputs"'], 'Dashboard card');
   assert.match(dash, /Off: the Send button appears only while a text input has text that is not sent yet\. Enter always sends\./);
-  assert.match(dash, /sub="The grid that widgets snap to, and text inputs\."/);
+  assert.match(dash, /sub="The grid that cards snap to, and text inputs\."/);
 });
 
 test('Remember window position moved from the Dashboard card to the Window card', () => {
@@ -137,7 +137,7 @@ test('the new classes have CSS', () => {
   }
 });
 
-test('Fit beside the Driver Station copy never says a bare "Driver Station" (it is not the Drive Station page)', () => {
+test('Fit beside the Driver Station copy names the FTC app in full, never a bare "Driver Station"', () => {
   const src = `${fnBody(appearance, 'fitResultText')}\n${fnBody(appearance, 'FitBesideDsRows')}`;
   const bare = [...src.matchAll(/Driver Station/g)].filter((m) => {
     const before = src.slice(Math.max(0, m.index - 16), m.index);

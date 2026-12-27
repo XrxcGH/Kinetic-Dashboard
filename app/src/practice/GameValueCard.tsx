@@ -182,6 +182,9 @@ function spreadText(s: Spread, unit: string): string {
 
 /** "HIVE TIP 20 × 1 ÷ 5 (POLLEN per tip after the first) = 4 points per piece". */
 function pieceText(p: PieceValue, params: Record<string, number | null>): string {
+  // a number the team has not measured yet: say what to set, not half a formula
+  const open = p.parts.find((x) => x.factor.param && typeof params[x.factor.param.id] !== 'number');
+  if (open) return `${open.points === null ? '' : `${open.label}: ${fmt(open.points)} points. `}Set “${open.factor.param?.label}” to see the points per piece.`;
   const parts = p.parts.map((x) => {
     const pts = x.points === null ? '?' : fmt(x.points);
     const f = x.factor;
@@ -242,7 +245,7 @@ export function GameValueCard({ pack, className }: { pack: SeasonPack | null; cl
   const shownParams = pack ? modelParams(pack, est.piece) : [];
 
   const rough = rateCell.n > 0 && rateCell.n < ROUGH_RATE_SHOTS ? ` Only ${plural(rateCell.n, 'shot')}: a rough number.` : '';
-  const rateMeasured = measuredRate === null ? 'Not measured yet: record shots in the shot log.' : `Measured: ${rateText(rateCell)}.${rough}`;
+  const rateMeasured = measuredRate === null ? 'Not measured yet: record shots in the Shot session card.' : `Measured: ${rateText(rateCell)}.${rough}`;
   const cycleMeasured = m.cycles.cycleS
     ? `Measured: median ${fmt(m.cycles.cycleS.median)} s over ${m.cycles.cycleS.n} ${m.cycles.cycleS.n === 1 ? 'cycle' : 'cycles'}.`
     : 'Not measured yet: record two or more bursts of shots.';
@@ -254,7 +257,7 @@ export function GameValueCard({ pack, className }: { pack: SeasonPack | null; cl
       <div className="gv-body">
         <p className="gv-note">
           <Icon name="info" size={15} />
-          <span>An estimate from a simple linear model: it ignores defense and partners. Every input below can be changed.</span>
+          <span>A simple estimate. It leaves out defense and your partner. You can change every number under Inputs.</span>
         </p>
 
         <section className="gv-section">
@@ -353,7 +356,7 @@ export function GameValueCard({ pack, className }: { pack: SeasonPack | null; cl
             ))}
           </div>
           {pack && est.model && pack.valueModels.length === 1 && <p className="hint gv-p">{`Scoring with: ${est.model.label}.`}</p>}
-          {est.piece && <p className="hint gv-p">{pieceText(est.piece, params)}</p>}
+          {est.piece?.value != null && <p className="hint gv-p">{pieceText(est.piece, params)}</p>}
         </section>
 
         <section className="gv-section">
@@ -442,7 +445,7 @@ function ParamRow({ param, value, onCommit }: { param: SeasonParam; value: numbe
         {param.label}
       </label>
       <NumberField id={id} label={param.label} unit={param.unit} value={value} onCommit={onCommit} />
-      <span className="hint gv-field-hint">{value == null ? `Not set: ${paramSource(param)}. Saved with your Season rules.` : 'Saved with your Season rules.'}</span>
+      <span className="hint gv-field-hint">{value == null ? `Not set. ${param.kind === 'rule' ? `I${paramSource(param).slice(1)}` : 'Measure it on your field'}. It is saved with your Season rules.` : 'Saved with your Season rules.'}</span>
     </div>
   );
 }

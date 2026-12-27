@@ -22,6 +22,7 @@ import { formatVolts } from '../robot/format';
 import { useTheme } from '../lib/theme';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { AllianceMark } from '../components/AllianceMark';
+import { Icon } from '../components/icons';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { contact } from '../robot/store';
@@ -30,7 +31,7 @@ import { useRecorder } from '../robot/recorder';
 import { formatDuration } from '../lib/format';
 import { formatWhen } from '../pages/code/logic';
 import { useNow } from '../lib/hooks';
-import { sendStop } from '../robot/stopOpMode';
+import { StopButton } from '../robot/StopButton';
 import { cssZoomFactor } from '../lib/uiScale';
 import { Age } from '../components/Age';
 import { notify } from '../components/toast';
@@ -91,7 +92,6 @@ export function ConnectionBar() {
   const [recent, setRecent] = useState<string[]>([]);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [stopping, setStopping] = useState(false);
   const barRef = useRef<HTMLElement>(null);
   const addrRef = useRef<HTMLDivElement>(null);
   const addrInputRef = useRef<HTMLInputElement>(null);
@@ -133,15 +133,6 @@ export function ConnectionBar() {
     const { host: h, port: p } = parseAddress(text, DEFAULT_PORT);
     setDraft(null);
     useRobot.getState().connect(h, p);
-  };
-
-  const stopOpMode = async () => {
-    setStopping(true);
-    try {
-      await sendStop();
-    } finally {
-      setStopping(false);
-    }
   };
 
   const replay = source === 'replay';
@@ -285,7 +276,7 @@ export function ConnectionBar() {
   const otherRecent = recent.filter((r) => !ROBOT_HOSTS.some((p) => p.addr === r));
   const recentItems: MenuEntry[] = [
     { kind: 'title', label: 'Robot addresses' },
-    ...ROBOT_HOSTS.map((p) => ({ label: p.addr, text: p.addr, desc: p.menuLabel, checked: addr === p.addr, onSelect: () => connectTo(p.addr) })),
+    ...ROBOT_HOSTS.map((p) => ({ label: p.addr, text: p.addr, desc: `${p.label} · ${p.hint}`, checked: addr === p.addr, onSelect: () => connectTo(p.addr) })),
     ...(otherRecent.length
       ? [{ kind: 'title' as const, label: 'Recent' }, ...otherRecent.map((r) => ({ label: r, text: r, checked: addr === r, onSelect: () => connectTo(r) }))]
       : []),
@@ -336,7 +327,9 @@ export function ConnectionBar() {
               setDraft(e.target.value);
             }}
             onClick={(e) => {
-              if (entered.current) e.currentTarget.select();
+              // Once the click is over: Chromium drops the selection of a selected text after the click event.
+              const el = e.currentTarget;
+              if (entered.current) setTimeout(() => el.select());
               entered.current = false;
             }}
             onFocus={(e) => e.currentTarget.select()}
@@ -365,7 +358,7 @@ export function ConnectionBar() {
               setMenuAt({ x: r?.left ?? 0, y: (r?.bottom ?? 40) + 6 });
             }}
           >
-            <span aria-hidden>▾</span>
+            <Icon name="chevronDown" size={14} />
           </button>
         </div>
         {status === 'disconnected' || replay ? (
@@ -384,8 +377,8 @@ export function ConnectionBar() {
             Connect
           </button>
         ) : (
-          <button className="btn" onClick={() => useRobot.getState().disconnect()} title={noAnswer ? 'Stop trying to connect to the robot' : 'Disconnect from the robot and stop reconnecting'}>
-            {noAnswer ? 'Stop trying' : 'Disconnect'}
+          <button className="btn" onClick={() => useRobot.getState().disconnect()} title={connected ? 'Disconnect from the robot and stop reconnecting' : 'Stop trying to connect to the robot'}>
+            {connected ? 'Disconnect' : 'Stop trying'}
           </button>
         )}
       </div>
@@ -453,11 +446,7 @@ export function ConnectionBar() {
                 )}
               </span>
             )}
-            {canStop && (
-              <button className={`btn stop small op-stop connbar-stop ${stopping ? 'busy' : ''}`} onClick={() => void stopOpMode()} title="Stop the OpMode now (Esc)">
-                <span aria-hidden>■</span> STOP
-              </button>
-            )}
+            <StopButton className="connbar-stop" />
             {typeof battery === 'number' && (
               <span className={`badge ${batteryInfo?.tone} connbar-battery`} title={`Battery ${formatVolts(battery)} (${batteryWord})`}>
                 <span aria-hidden>{batteryInfo?.icon}</span> {formatVolts(battery)}
@@ -480,7 +469,7 @@ export function ConnectionBar() {
                 title="Robot details: name, round trip, battery, and the code on the robot"
                 onClick={() => setDetailsOpen((v) => !v)}
               >
-                <span aria-hidden>⋯</span>
+                <Icon name="more" />
               </button>
             )}
           </div>
@@ -640,6 +629,7 @@ function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
     >
       <AllianceMark alliance={alliance} />
       {!iconOnly && <span className="connbar-alliance-word">{word}</span>}
+      {locked && !iconOnly && <Icon name="lock" size={12} />}
     </button>
   );
 }

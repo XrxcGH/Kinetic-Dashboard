@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/icons';
 import { useModalKeyboard } from '../../components/Modal';
+import { StopButton, stopBehind } from '../../robot/StopButton';
 import { openFile } from './editorStore';
 import { listProjectFiles } from './projectFiles';
 import { fuzzyScore, relPath } from './editorLogic';
@@ -48,7 +49,7 @@ export function QuickOpen({ root, onClose }: { root: string; onClose(): void }) 
   };
 
   return (
-    <div className="ed-quick-backdrop" onMouseDown={onClose}>
+    <div className="ed-quick-backdrop" onMouseDown={(e) => !stopBehind(e) && onClose()}>
       <div
         ref={dialog}
         className="ed-quick"
@@ -59,6 +60,7 @@ export function QuickOpen({ root, onClose }: { root: string; onClose(): void }) 
         onKeyDown={onKeyDown}
         onMouseDown={(e) => e.stopPropagation()}
       >
+        <StopButton className="modal-stop ed-quick-stop" />
         <input
           ref={input}
           className="input ed-quick-input"

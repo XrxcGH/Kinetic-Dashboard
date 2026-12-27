@@ -253,6 +253,11 @@
   min-height: 44px;
   font-size: 15px;
 }
+.ro-actions .btn.ro-op-stop {
+  align-self: center;
+  height: auto;
+  min-height: 44px;
+}
 .ro-graph {
   flex: 0 1 auto;
   align-self: center;

@@ -68,10 +68,79 @@ test('with only spots that cover labels, a kept label is still shown (the least 
   assert.ok(boxes.c, 'never dropped');
 });
 
+test('the line from a far label to its robot does not run through a tile letter', () => {
+  const pl = new M.Placer(400, 300, { deferred: true });
+  let at;
+  const robot = (leaderFrom) => {
+    pl.reset(400, 300);
+    pl.label({ prio: 10, w: 8, h: 12, cands: [[146, 94]], keep: true, draw: () => {} }); // the letter beside the field
+    pl.moving = true;
+    pl.label({ prio: 100, w: 60, h: 18, keep: true, leader: [100, 100], leaderFrom, cands: [[180, 91], [180, 140]], draw: () => {}, placed: (b) => (at = b.y) });
+    pl.flush();
+  };
+  robot(30);
+  assert.equal(at, 140, 'the spot straight behind the letter would draw the line through it');
+  robot(90);
+  assert.equal(at, 91, 'near enough for no line: nothing to cross');
+});
+
+test('a label near its robot, which gets no line, takes no room for one from the next label', () => {
+  const pl = new M.Placer(400, 300, { deferred: true });
+  const next = (leaderFrom) => {
+    let at;
+    pl.reset(400, 300);
+    pl.label({ prio: 100, w: 60, h: 18, keep: true, leader: [100, 100], leaderFrom, cands: [[180, 91]], draw: () => {} });
+    pl.label({ prio: 50, w: 20, h: 12, keep: true, lineCost: 5, cands: [[130, 94], [130, 150]], draw: () => {}, placed: (b) => (at = b.y) });
+    pl.flush();
+    return at;
+  };
+  assert.equal(next(30), 150, 'the drawn line keeps its room');
+  assert.equal(next(90), 94, 'no line is drawn, so the first spot is free');
+});
+
 test('a legend corner with a name under it is more crowded than one with four dots', () => {
   const pl = new M.Placer(400, 300, { deferred: true });
   pl.label({ prio: 1, w: 40, h: 14, cands: [[10, 10]], keep: true, draw: () => {} });
   for (const y of [10, 20, 30, 40]) pl.block(350, y, 3);
   pl.flush();
   assert.ok(pl.areaCost({ x: 0, y: 0, w: 80, h: 100 }) > pl.areaCost({ x: 320, y: 0, w: 80, h: 100 }));
+});
+
+test('what moves never pushes the label of what stands still, and finds its own room around it', () => {
+  const pl = new M.Placer(400, 300, { deferred: true });
+  const at = {};
+  const spec = (name, prio, cands) => ({ prio, w: 60, h: 18, cands, key: name, keep: true, draw: () => {}, placed: (b) => (at[name] = [b.x, b.y]) });
+  for (let x = 0; x <= 300; x += 5) {
+    pl.reset(400, 300);
+    pl.label(spec('zone', 30, [[150, 100], [150, 130]]));
+    // the robot drives along the zone's name; its own label has the higher priority
+    pl.moving = true;
+    pl.soft(x + 30, 110, 20);
+    pl.block(x + 30, 110, 3);
+    pl.label(spec('robot', 100, [[x, 100], [x, 60]]));
+    pl.flush();
+    assert.deepEqual(at.zone, [150, 100], `robot at ${x}`);
+    assert.ok(Math.abs(at.robot[0] - 150) >= 60 || at.robot[1] === 60, `the robot label is off the zone name at ${x}`);
+  }
+});
+
+test('a label with a key keeps its side of the robot until that spot is taken', () => {
+  const pl = new M.Placer(400, 300, { deferred: true });
+  let at;
+  const frame = (x, extra = () => {}) => {
+    pl.reset(400, 300);
+    extra();
+    pl.moving = true;
+    pl.label({ prio: 100, w: 60, h: 18, key: 'robot', keep: true, cands: [[x, 60], [x, 120]], draw: () => {}, placed: (b) => (at = b.y) });
+    pl.flush();
+  };
+  frame(100);
+  assert.equal(at, 60);
+  const sign = () => pl.box({ x: 150, y: 55, w: 40, h: 30 });
+  frame(120, sign);
+  assert.equal(at, 120, 'the box takes the first spot');
+  frame(20, sign);
+  assert.equal(at, 120, 'and it stays below when the first spot is free again');
+  frame(30, () => pl.block(40, 128, 4));
+  assert.equal(at, 120, 'it drives over a small mark without jumping');
 });

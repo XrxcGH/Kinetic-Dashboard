@@ -69,6 +69,28 @@ test('a number whose object is not there shows No value, not 0, and leaving the 
   await robot('kP', 'double', 2);
   assert.equal(box.value, '2');
 });
+test('a missing value of any other type shows No value too, and a missing switch cannot be pressed', async () => {
+  await M.act(async () => { sock = D.connect(); });
+  const enumField = { ...field('MODE', 'enum', null), enumValues: ['FAST', 'SLOW'] };
+  const fields = [field('ON', 'boolean', null), field('NAME', 'String', null), enumField, field('LIST', 'double[]', null), field('GRID', 'double[][]', null), field('NONE', 'double[]', [])];
+  await send({ t: 'tunables', groups: [{ name: 'Demo', className: 'Demo', fields }] });
+  const show = async (name) => {
+    await ui?.unmount();
+    ui = await D.mount(M.createElement(Box, { id: `Demo.${name}` }));
+    return ui.host;
+  };
+  const on = await show('ON');
+  assert.match(on.textContent, /No value/);
+  assert.doesNotMatch(on.textContent, /false/);
+  assert.equal(on.querySelector('[role="switch"], input').disabled, true);
+  assert.equal((await show('NAME')).querySelector('input').placeholder, 'No value');
+  const select = (await show('MODE')).querySelector('select');
+  assert.equal(select.selectedOptions[0]?.textContent, 'No value');
+  assert.match((await show('LIST')).textContent, /No value/);
+  assert.match((await show('GRID')).textContent, /No value/);
+  assert.match((await show('NONE')).textContent, /Empty list/);
+  assert.deepEqual(tunes(), []);
+});
 for (const [name, kind, old, newer, typed, sent] of CASES) {
   test(`${kind}: only an edited box is sent after another laptop changed the value`, async () => {
     await M.act(async () => { sock = D.connect(); });

@@ -383,7 +383,7 @@ export default function ShooterPage() {
 
               {showTable && (
                 <Panel icon="clipboard" title="Shot session" sub="Record, tape, and export the shots of the day" className="sp-span-all">
-                  <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor }} pack={seasonPack} match={practiceLink} alliance={matchAlliance} />
+                  <ShotSession tableConfig={table} dipBand={{ frac: tuner.bandFrac, floor: tuner.bandFloor, floorTyped: tuner.bandFloorTyped }} pack={seasonPack} match={practiceLink} alliance={matchAlliance} />
                 </Panel>
               )}
 

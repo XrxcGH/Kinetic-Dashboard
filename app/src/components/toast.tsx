@@ -20,6 +20,7 @@ import { create } from 'zustand';
 import { restoreFocus } from '../lib/focus';
 import { cssZoomFactor } from '../lib/uiScale';
 import { errorText } from '../lib/text';
+import { Icon } from './icons';
 
 export type ToastKind = 'info' | 'ok' | 'warn' | 'err';
 
@@ -322,7 +323,7 @@ export function ToastHost() {
                 title="Close (Esc)"
                 aria-label="Close this message"
               >
-                <span aria-hidden>×</span>
+                <Icon name="x" size={14} />
               </button>
             </div>
           ))}

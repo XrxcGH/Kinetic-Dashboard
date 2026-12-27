@@ -79,6 +79,16 @@
   font: 600 var(--t-label, 11px)/1 var(--font-ui, system-ui, sans-serif);
   white-space: nowrap;
 }
+/* the pole: from the chip down to the thing it names */
+.f3w-labels .f3-label::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(var(--pole-x, 0px) - 1.5px);
+  height: var(--pole-h, 0);
+  border-left: 1px solid;
+  border-color: inherit;
+}
 .f3w-labels .f3-label[hidden] {
   display: none;
 }

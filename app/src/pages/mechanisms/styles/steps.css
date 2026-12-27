@@ -74,7 +74,7 @@
   min-width: 0;
 }
 .mx-rail-label {
-  font-size: 13.5px;
+  font-size: var(--t-text);
   font-weight: 650;
   line-height: 1.3;
   overflow-wrap: anywhere;
@@ -109,7 +109,7 @@
   overflow-wrap: anywhere;
 }
 .mx-body-hint {
-  font-size: 13.5px;
+  font-size: var(--t-text);
   line-height: 1.5;
   color: var(--text-2);
   overflow-wrap: anywhere;
@@ -180,7 +180,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--info-soft, var(--accent-soft));
-  font-size: 13.5px;
+  font-size: var(--t-text);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }

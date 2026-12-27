@@ -1,10 +1,11 @@
 // Settings > Layouts: named dashboard layouts and automatic tabs.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ipcErrorText, isElectron } from '../../lib/ipc';
 import { askConfirm, askText } from '../../components/Modal';
 import { notify, notifyError } from '../../components/toast';
 import { fileStamp, openTextFile, saveTextFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
+import { focusIsLost } from '../../lib/focus';
 import { shortcutLabel } from '../../lib/platform';
 import { DROP_PICK_BEST_KEY, readLS, writeLS } from '../../lib/storage';
 import {
@@ -28,6 +29,7 @@ import {
 import { LoadFromRobotModal, saveLayoutToRobot } from '../../dashboard/dialogs';
 import { layoutNameProblem } from '../../dashboard/layoutRev';
 import { noteLayoutFrom } from '../../dashboard/widgetFactory';
+import { formatWhen } from '../code/logic';
 import { Card, IC, Icon, Row, Toggle } from './blocks';
 
 export function LayoutsTab({ goDeveloper }: { goDeveloper(): void }) {
@@ -45,6 +47,14 @@ function LayoutsCard() {
   const [list, setList] = useState<{ name: string; modified: number }[] | null>(null);
   const [robotModal, setRobotModal] = useState(false);
   const [pickBest, setPickBest] = useState(() => readLS(DROP_PICK_BEST_KEY) === '1');
+
+  /** A layout just renamed: its row is a new one, and its Rename button takes the focus that the old row had. */
+  const renamed = useRef<string | null>(null);
+  const focusRenamed = (name: string) => (el: HTMLButtonElement | null) => {
+    if (!el || renamed.current !== name) return;
+    renamed.current = null;
+    if (focusIsLost()) el.focus();
+  };
 
   const reload = () => void listLayouts().then(setList, () => setList([]));
   useEffect(reload, [current, lastSavedAt]);
@@ -85,10 +95,12 @@ function LayoutsCard() {
     const taken = await takenLayoutNames(old);
     const name = await askText({ title: `Rename "${old}"`, label: 'New name', initial: old, okLabel: 'Rename', validate: (v) => layoutNameProblem(v, taken) });
     if (!name || name.trim() === old) return;
+    renamed.current = name.trim();
     try {
       await renameLayout(old, name.trim());
       notify(`Renamed to "${name.trim()}".`, 'ok');
     } catch (e) {
+      renamed.current = null;
       notifyError('Rename failed', renameFailedText(old, e));
     }
     reload();
@@ -192,13 +204,13 @@ function LayoutsCard() {
                     {l.name === current && <span className="badge info">● In use</span>}
                   </span>
                 </td>
-                <td className="settings-layout-date">{l.modified ? new Date(l.modified).toLocaleString() : '—'}</td>
+                <td className="settings-layout-date">{l.modified ? formatWhen(l.modified) : '—'}</td>
                 <td>
                   <div className="settings-layout-actions">
                     <button className="btn small" disabled={l.name === current} onClick={() => void switchLayout(l.name)} aria-label={`Load ${l.name}`}>
                       Load
                     </button>
-                    <button className="btn small ghost" onClick={() => void rename(l.name)} aria-label={`Rename ${l.name}`}>
+                    <button ref={focusRenamed(l.name)} className="btn small ghost" onClick={() => void rename(l.name)} aria-label={`Rename ${l.name}`}>
                       Rename
                     </button>
                     <button className="btn small ghost" onClick={() => void exportOne(l.name)} aria-label={`Export ${l.name} to a file`}>
@@ -247,9 +259,9 @@ function LayoutsCard() {
       </div>
 
       <div className="settings-rows">
-        <Row label="Pick the widget for me" hint="When I drop a topic on the dashboard, use the best-fitting widget without asking.">
+        <Row label="Pick the card for me" hint="When I drop a topic on the dashboard, use the best-fitting card without asking.">
           <Toggle
-            name="Pick the widget for me"
+            name="Pick the card for me"
             checked={pickBest}
             onChange={(v) => {
               setPickBest(v);
@@ -274,7 +286,7 @@ function AutoTabsCard({ goDeveloper }: { goDeveloper(): void }) {
       wide
     >
       <div className="settings-rows">
-        <Row label="Auto tabs" hint="Set a tab's mode by right-clicking it (Setup is the mode “Setup (no OpMode)”). A manual tab click while an OpMode runs pauses Auto tabs until the next OpMode starts or stops.">
+        <Row label="Switch tabs with the robot" hint="Set a tab's mode by right-clicking it (Setup is the mode “Setup (no OpMode)”). A manual tab click while an OpMode runs pauses Auto tabs until the next OpMode starts or stops.">
           <Toggle name="Auto tabs" checked={autoSwitch} onChange={setAutoSwitch} />
         </Row>
       </div>

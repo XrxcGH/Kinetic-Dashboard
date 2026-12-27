@@ -159,11 +159,11 @@ export function hzText(hz: number | null | undefined): string {
   return hz >= 100 ? `${Math.round(hz)} Hz` : `${oneDecimal(hz)} Hz`;
 }
 
-/** "Kinetic's monitor: 1.4 ms per tick at 1 Hz" (null without a reading). */
+/** "Kinetic's monitor: 1.4 ms, once each second" (null without a reading). */
 export function monitorText(monitorMs: number | null, hz: number | null | undefined): string | null {
   if (monitorMs == null) return null;
-  const rate = hz != null && hz > 0 ? ` at ${hz} Hz` : '';
-  return `Kinetic's monitor: ${msText(monitorMs).replace(/^Under /, 'under ')} per tick${rate}`;
+  const rate = hz != null && hz > 0 ? (hz === 1 ? ', once each second' : `, ${hz} times each second`) : '';
+  return `Kinetic's monitor: ${msText(monitorMs).replace(/^Under /, 'under ')}${rate}`;
 }
 
 /**
@@ -293,7 +293,7 @@ export interface PackMinimums {
   rows: PackMinimumRow[];
   /** The rule that requires them (the pack's minVersions.rule), or null. */
   rule: string | null;
-  /** The pack's source line ("Rules from Competition Manual TU11 (checked 2026-12-02)"), or null without a source. */
+  /** The pack's source line ("Rules from Competition Manual TU11 (checked Dec 2, 2026)"), or null without a source. */
   source: string | null;
   /** The SDK or the RC app is below its minimum (the fix is a new SDK in the team's project). */
   sdkBelow: boolean;
@@ -354,7 +354,7 @@ export function packMinimums(
   };
 }
 
-/** "Season minimums from rule R710. Rules from Competition Manual TU11 (checked 2026-12-02)" (the parts the pack has). */
+/** "Season minimums from rule R710. Rules from Competition Manual TU11 (checked Dec 2, 2026)" (the parts the pack has). */
 export function packMinimumSource(m: Pick<PackMinimums, 'rule' | 'source'>): string {
   const parts = [m.rule ? `Season minimums from rule ${m.rule}` : 'Season minimums from the season pack'];
   if (m.source) parts.push(m.source);

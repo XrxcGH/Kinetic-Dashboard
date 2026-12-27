@@ -103,9 +103,10 @@ test('after Enter the box still has the focus, and a click selects the whole add
   await enter();
   const all = [0, '192.168.43.l'.length];
   assert.deepEqual([box().selectionStart, box().selectionEnd], all);
-  const click = () => inAct(() => {
-    box().setSelectionRange(9, 9); // what the browser does with a click in a box that has the focus
+  const click = () => inAct(async () => {
     box().dispatchEvent(new D.win.MouseEvent('click', { bubbles: true }));
+    box().setSelectionRange(9, 9); // what Chromium does with a click on selected text, after the click event
+    await new Promise((r) => setTimeout(r, 20));
   });
   await click();
   assert.deepEqual([box().selectionStart, box().selectionEnd], all);

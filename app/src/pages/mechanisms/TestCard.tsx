@@ -24,7 +24,7 @@ import { isTestActive, testSession, useTestSession, type TestPhase, type TestSes
 import { isReplaying, robotRequestsBlocked, useRobot } from '../../robot/store';
 import { activeOpModeName, useBatteryVolts } from '../../robot/selectors';
 import { TestControls, type StartFn } from '../../tuning/TestControls';
-import { isReadKindSpec, usesHoldPath, type Ack, type RunEnd, type StartKind } from '../../tuning/runModel';
+import { COUNTDOWN_PAUSED, isReadKindSpec, usesHoldPath, type Ack, type RunEnd, type StartKind } from '../../tuning/runModel';
 import { getRunSettings, markFullPower, useRunBusy, useRunSession, useRunSettings } from '../../tuning/runSettings';
 import { setChordTarget, useRemote } from '../../tuning/useGamepadRemote';
 import { playCue } from '../../tuning/runCues';
@@ -822,7 +822,7 @@ export function MarkLater({ label, which, disabled, onMark }: { label: string; w
   const cd = useCountdown();
   const latest = useRef({ onMark, disabled });
   latest.current = { onMark, disabled };
-  const canceledAt = useRef(0);
+  const canceledAt = useRef(-Infinity);
   const counting = cd.state === 'counting';
   return (
     <button
@@ -845,8 +845,9 @@ export function MarkLater({ label, which, disabled, onMark }: { label: string; w
             latest.current.onMark();
             setTimeout(() => playCue('done', getRunSettings()), MARK_CHIME_DELAY_MS);
           },
-          onCancel: () => {
+          onCancel: (reason) => {
             canceledAt.current = performance.now();
+            if (reason === COUNTDOWN_PAUSED) notify(reason, 'warn');
           },
         });
       }}

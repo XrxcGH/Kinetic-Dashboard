@@ -121,15 +121,13 @@ export function drawHud(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors
     avoid.push(b);
   };
   if (notes.length) hud(drawNotes(ctx, notes, 8, 8, w - 16, C));
-  // the open path's speed legend, or the open auto's route legend (about 70 px wide) in the least crowded corner
-  const fr = fieldRect(m.view);
-  const freeX = Math.min(fr.x, w - fr.x - fr.w);
+  // the open path's speed legend, or the open auto's route legend beside the field, else in the least crowded corner
   const legend = speedLegendAt(m, w, h);
   if (legend) {
     hud(drawSpeedLegend(ctx, legend.x, legend.y, legend.vMax, C, 'br', legend.compact));
   } else if (auto && h > 260 && w > 360 && auto.kinds.size) {
     const RC = routeColors(P, cssVar, useTheme.getState().theme);
-    avoid.push(drawLegend(ctx, auto.kinds, m.alliance === 'red' ? RC.red : RC.blue, RC, P, w, h, avoid, freeX >= 102 ? { placer } : { placer, view: m.view }));
+    avoid.push(drawLegend(ctx, auto.kinds, m.alliance === 'red' ? RC.red : RC.blue, RC, P, w, h, avoid, { placer, view: m.view }));
   }
   // hover readout: speed and time on the trajectory, or the route step's tooltip
   let readout: string | null = dragging ? dragReadout : null;

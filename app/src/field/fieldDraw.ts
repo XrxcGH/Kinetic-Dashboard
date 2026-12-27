@@ -67,11 +67,21 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, tiles: number,
   const [ox, oy] = at(0, 0);
   const [ax, ay] = at(len, 0);
   const [bx, by] = at(0, len);
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  arrow(ctx, ox, oy, ax, ay, P.stop);
-  arrow(ctx, ox, oy, bx, by, P.go);
-  ctx.lineCap = 'butt';
+  // over the zones of the field drawing, on a line in the field color so they show on a red or blue zone too
+  pl.drawLater(() => {
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.setLineDash([]);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 5;
+    arrow(ctx, ox, oy, ax, ay, P.fieldBg);
+    arrow(ctx, ox, oy, bx, by, P.fieldBg);
+    ctx.lineWidth = 2;
+    arrow(ctx, ox, oy, ax, ay, P.stop);
+    arrow(ctx, ox, oy, bx, by, P.go);
+    ctx.restore();
+  });
   pl.line(ox, oy, ax, ay, 1);
   pl.line(ox, oy, bx, by, 1);
   pl.block(ax, ay, 4);
@@ -92,7 +102,6 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, tiles: number,
       ny = -ny;
     }
     const off = Math.max(b.w, b.h) / 2 + 4;
-    const mid = len * 0.45 * v.scale;
     const cands = pl.list();
     let n = 0;
     // each spot is the box centered on a point; with label bands the glyphs stay on the field (the bands are for the
@@ -104,13 +113,12 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, tiles: number,
     };
     c(tx - dx * 3 + nx * off, ty - dy * 3 + ny * off);
     c(tx + dx * (off + 2), ty + dy * (off + 2));
-    c(tx + dx * off + nx * off, ty + dy * off + ny * off);
-    c(tx - dx * mid + nx * off, ty - dy * mid + ny * off);
     c(tx - dx * 3 - nx * off, ty - dy * 3 - ny * off);
-    c(tx + dx * (off + 2) + nx * off * 2, ty + dy * (off + 2) + ny * off * 2);
     cands.length = n;
     pl.label({
-      prio: 15,
+      // before the field's own text and beside the arrow's tip, never farther off, where it would name nothing
+      prio: 46,
+      keep: true,
       w: b.w,
       h: b.h,
       text: b.text,
@@ -118,8 +126,6 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, tiles: number,
       group: 'axis',
       cands,
       lineCost: 1,
-      // dropped only when every spot is taken (a tiny field): the arrows' directions and the hover readout remain
-      maxCost: 8,
       draw: (box, crossed) =>
         drawChipText(ctx, text, box, { font: axisFont, color, bg: crossed ? P.panel : null, halo: P.fieldBg, padX: 3, padY: 1, src: 'field:axis' }),
     });

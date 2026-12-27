@@ -33,6 +33,8 @@ const ASKED: [question: RegExp, file: string, hash: string][] = [
   [/\bbattery (?:is |too )*low$|\blow battery\b/, 'troubleshooting.md', 'possible-brownout'],
   [/\b(?:tune|tuning) (?:a |my |the )?pid\b|\bpid tuning\b/, 'tuning.md', 'a-good-tuning-loop'],
 ];
+/** A page's old name: its guide is listed first, with a note that says so. */
+const RENAMED: [question: RegExp, file: string, note: string][] = [[/\bdrive[ -]?station\b/, 'opmode-control.md', 'New name of the "Drive Station" page']];
 const PROBLEM = /^(not$|fail|error|problem|broken|stuck|wrong|crash|firewall)/;
 
 /** The words of a query, without the punctuation around them ("connect?" finds "connect"). */
@@ -164,6 +166,14 @@ export function searchDocs(list: DocEntry[], query: string): DocHit[] {
     const at = hits.findIndex((h) => h.doc === doc);
     if (at < 0) hits.push(answer);
     else hits[at] = answer;
+  }
+  for (const [question, file, note] of RENAMED) {
+    if (!question.test(asked)) continue;
+    const doc = list.find((d) => d.group === 'app' && d.path.split(/[\\/]/).pop() === file);
+    if (!doc) continue;
+    const at = hits.findIndex((h) => h.doc === doc);
+    if (at >= 0) hits.splice(at, 1);
+    hits.push({ doc, snip: note, rank: -2 });
   }
   return hits.sort((a, b) => a.rank - b.rank).map(({ doc, snip, hash }) => ({ doc, snip, hash }));
 }

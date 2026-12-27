@@ -49,7 +49,7 @@
       "lane": "6-ui-pa",
       "step": "6 S8",
       "wave": "B1",
-      "title": "Pages A: Drive Station, Controllers, Test Day, Practice Match, Autos & Field, and Shooter & Vision",
+      "title": "Pages A: OpMode Control, Controllers, Test Day, Practice Match, Autos & Field, and Shooter & Vision",
       "globs": [
         "app/src/pages/{DriverPage,ControllersPage,TestDayPage,PracticePage,AutosPage,ShooterPage}.tsx",
         "app/src/pages/{driver,testday,autos,shooter}/**",
@@ -119,7 +119,7 @@
       "step": "6 S15",
       "wave": "B2",
       "title": "Docs: autos and controllers",
-      "globs": ["docs/{auto-builder,autos-field,drive-station,controllers,field-3d}.md"]
+      "globs": ["docs/{auto-builder,autos-field,opmode-control,drive-station,controllers,field-3d}.md"]
     },
     {
       "id": "doc-guides",

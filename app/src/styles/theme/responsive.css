@@ -9,6 +9,9 @@
   .modal-backdrop {
     --modal-pad: var(--space-2);
   }
+  .modal-backdrop::before {
+    height: 0;
+  }
   .modal {
     max-height: calc(100vh - var(--titlebar-offset, 0px) - 16px);
   }

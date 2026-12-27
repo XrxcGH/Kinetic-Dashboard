@@ -155,7 +155,7 @@ export const CONTROLLER_SHEET_FIELDS: SheetAdapter<ControllerSheetOptions>['fiel
   { key: 'robotLine', label: 'Robot and OpMode', kind: 'text' },
   { key: 'date', label: 'Date', kind: 'switch' },
   { key: 'familyInSubtitle', label: 'Controller type in subtitle', kind: 'switch' },
-  { key: 'table', label: 'Binding table', kind: 'switch' },
+  { key: 'table', label: 'Label table', kind: 'switch' },
   { key: 'showUnbound', label: 'Show unbound controls', kind: 'switch' },
   { key: 'includeUnconfirmed', label: 'Include unconfirmed guesses', kind: 'switch' },
 ];

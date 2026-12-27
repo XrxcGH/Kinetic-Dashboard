@@ -55,6 +55,8 @@ final class OpModeTracker {
         boolean goesOn = "RUNNING".equals(state) && "INIT".equals(prevState) && name != null && name.equals(prevName);
         double ts = KineticCore.now();
         if (!goesOn) opRunTs = ts;
+        // before the OpMode's own init() or start(), and before RUNNING locks the whileRunning = false fields
+        if ("INIT".equals(state) || "RUNNING".equals(state)) core.tunables.lookAgain("RUNNING".equals(state));
         opName = name;
         opState = state;
         opTs = ts;

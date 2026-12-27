@@ -12,8 +12,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PerspectiveCamera } from 'three';
 import {
-  boxesOverlap, candidatesAround, layoutLabels, lookAtViewMatrix, mat4Mul, perspectiveMatrix, placedKey, poseLabels, POSE_LABEL_LIFT_IN,
-  POSE_LABEL_PRIO, projectPoint, viewProjection,
+  boxesOverlap, candidatesAround, layoutLabels, lookAtViewMatrix, mat4Mul, perspectiveMatrix, placedKey, poleCandidates, poseLabels, POSE_LABEL_LIFT_IN,
+  POSE_LABEL_PRIO, projectPoint, shortName, viewProjection,
 } from '../../src/field/3d/labels.ts';
 import { readableInk } from '../../src/field/fieldInk.ts';
 import { WORLD_PER_INCH } from '../../src/field/3d/sceneFrame.ts';
@@ -170,4 +170,14 @@ test('pose labels: the name above the box top, the robot first and kept, faded g
   assert.equal(vision.prio, POSE_LABEL_PRIO.ghost);
   assert.equal(vision.keep, false);
   assert.equal(vision.kind, 'pose');
+});
+
+test('a chip stands on a pole over what it names, and its name drops the note in parentheses', () => {
+  const [w, h] = [90, 22];
+  for (const [x, y] of poleCandidates(200, 200, w, h).slice(0, -1)) {
+    assert.ok(y + h <= 200 - 8, 'at least 8 px over the anchor');
+    assert.ok(x < 200 && x + w > 200, 'the pole meets the chip');
+  }
+  assert.equal(shortName('FLOWER (far wall)'), 'FLOWER');
+  assert.equal(shortName('(a)'), '(a)');
 });

@@ -374,7 +374,7 @@ function storage(): Storage | null {
   }
 }
 
-const SAVE_FAILED = 'Not saved on this computer (its browser storage is full or turned off). Export robot3d.json to keep these points.';
+const SAVE_FAILED = 'Not saved on this laptop (its browser storage is full or turned off). Export robot3d.json to keep these points.';
 
 /** A free name from `base`: `Camera`, `Camera 2`, ... */
 export function uniquePoiName(pois: readonly Pick<Poi, 'name'>[], base: string): string {

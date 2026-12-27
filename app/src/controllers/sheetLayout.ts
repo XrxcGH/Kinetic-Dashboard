@@ -266,7 +266,7 @@ export function tableOrder(family: FamilyDef, bindings: readonly Binding[]): Bin
     .map((p) => p.b);
 }
 
-export const NO_LABELS_TEXT = 'No action labels yet. Add them on the Controllers page.';
+export const NO_LABELS_TEXT = 'No labels yet. Add them on the Controllers page.';
 export const MADE_WITH = 'Made with Kinetic';
 
 /** Lays out the whole sheet.  measure: the export context's measureText in the bundled fonts (a fixed fake in tests). */

@@ -220,7 +220,9 @@ export class FieldEditorController implements EditHost {
       ctx.globalAlpha = 0.85;
       const rw = project.robot.widthIn + 2 * project.robot.bumperIn;
       const rl = project.robot.lengthIn + 2 * project.robot.bumperIn;
-      for (const op of preset.ops) if (fieldPx >= 380 || op.op !== 'text') drawOp(ctx, v, op, 'pedro', rw, rl, { P, read: cssVar }, placer, 30);
+      // a no-go area on the same thing already says its name
+      const said = s.view.showKeepOuts ? new Set(project.keepOut.map((k) => k.name.trim())) : null;
+      for (const op of preset.ops) if (op.op !== 'text' || (fieldPx >= 380 && !said?.has(op.text))) drawOp(ctx, v, op, 'pedro', rw, rl, { P, read: cssVar }, placer, 30);
       ctx.restore();
     }
 

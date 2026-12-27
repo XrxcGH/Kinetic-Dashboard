@@ -12,13 +12,14 @@ import { UpdatePrompt } from './shell/update/UpdatePrompt';
 import { UnloadQuestion } from './shell/UnloadQuestion';
 import { ReplayBar } from './shell/ReplayBar';
 import { StatusBar } from './shell/StatusBar';
-import { NavIcon } from './shell/NavIcons';
+import { CollapseIcon, NavIcon } from './shell/NavIcons';
 import { useUiScale } from './lib/uiScale';
 import { AppearanceSync } from './lib/appearance';
 import { useRobot } from './robot/store';
 import { loadCompetitionSetting } from './robot/competition';
 import { resumeSimulator } from './robot/simulator';
 import { watchFirstRun } from './dashboard/firstRunDone';
+import { offerDrafts } from './pages/editor/drafts';
 import { finishLeftRecording } from './robot/recorder';
 import { guardRecordings } from './robot/recordingGuard';
 import { navigate, useNav } from './lib/nav';
@@ -50,6 +51,7 @@ export default function App() {
 
   useEffect(() => {
     void finishLeftRecording(); // first, before anything can start a recording
+    void offerDrafts();
     if (isElectron)
       native.app.settingsProblem().then(
         (problem) => problem && notify(problem, 'warn', { title: 'Settings', timeoutMs: 0, once: true }),
@@ -185,7 +187,7 @@ export default function App() {
               aria-expanded={!collapsed}
             >
               <span className="nav-collapse-icon" aria-hidden>
-                {collapsed ? '»' : '«'}
+                <CollapseIcon collapsed={collapsed} />
               </span>
               {/* Stays in the DOM so the menu can collapse smoothly (CSS fades it out). */}
               <span className="nav-collapse-text" aria-hidden>

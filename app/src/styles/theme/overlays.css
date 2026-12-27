@@ -6,10 +6,11 @@
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
-/* The dialog is centered in the window, and keeps clear of the toast lane (z 120, above the backdrop) while toasts
-   show: --toast-clear (set by <ToastHost/>, components/toast.tsx) is the height from the lane's top to the window's
-   bottom.  The spacer under the dialog is at least that tall less the backdrop's padding, so a short dialog stays
-   centered and a tall one moves up and gets shorter (its body scrolls) instead of having its buttons under a toast. */
+/* The dialog's top edge has one place in the window, whatever its height and whatever toasts come and go, so its STOP
+   never moves under the pointer: the dialog grows and shrinks at its bottom.  It keeps clear of the toast lane (z 120,
+   above the backdrop) while toasts show: --toast-clear (set by <ToastHost/>, components/toast.tsx) is the height from
+   the lane's top to the window's bottom.  The spacer under the dialog is at least that tall less the backdrop's padding,
+   so a tall dialog gets shorter (its body scrolls) instead of having its buttons under a toast. */
 .modal-backdrop {
   --modal-pad: var(--space-4);
   position: fixed;
@@ -26,12 +27,14 @@
   backdrop-filter: blur(6px);
   animation: kf-fade-in var(--dur) var(--ease) both;
 }
-.modal-backdrop::before,
+.modal-backdrop::before {
+  content: '';
+  flex: none;
+  height: min(6vh, 64px);
+}
 .modal-backdrop::after {
   content: '';
   flex: 1 1 0;
-}
-.modal-backdrop::after {
   min-height: max(0px, calc(var(--toast-clear, 0px) - var(--modal-pad)));
 }
 .modal {
@@ -67,6 +70,33 @@
   margin-left: auto;
   flex: none;
   font-size: 18px;
+}
+/* STOP while an OpMode may be running (robot/StopButton.tsx): beside the close button, or at the foot of a menu that
+   lies over the connection bar's STOP (in view while the menu scrolls). */
+.modal .modal-head .modal-stop {
+  margin-left: auto;
+  flex: none;
+  align-self: flex-start; /* its place does not depend on how many lines the title takes */
+  margin-top: var(--space-1); /* level with the taller close button */
+}
+.modal .modal-head .modal-stop + .modal-x {
+  margin-left: 0;
+}
+.menu-stop {
+  position: sticky;
+  bottom: 0;
+  width: 100%;
+  z-index: 1; /* above the fade of a menu with more items below */
+  margin-top: 6px;
+  box-shadow: 0 0 0 6px var(--panel); /* the items that scroll behind it do not show in the menu's padding */
+}
+.menu:has(> .menu-stop) {
+  scroll-padding-bottom: 46px;
+  -webkit-mask-image: none; /* the fade of a part with more below (components/styles/layout.css) would pale STOP */
+  mask-image: none;
+}
+.menu:has(> .menu-stop)[data-more-below]::after {
+  bottom: 34px; /* the fade ends above STOP */
 }
 .modal .modal-actions {
   display: flex;
@@ -106,7 +136,7 @@
   z-index: 150;
   min-width: 200px;
   max-width: min(440px, calc(100vw - 12px));
-  max-height: 70vh;
+  max-height: calc(100vh - 12px);
   overflow-y: auto;
   padding: 6px;
   background: var(--panel);
@@ -115,6 +145,17 @@
   box-shadow: var(--shadow-3);
   transform-origin: top left;
   animation: kf-menu-in var(--dur-fast) var(--ease) both;
+}
+/* More items below: the last row in view fades, so a cut row reads as "scroll".  It takes no room of its own. */
+.menu[data-more-below]::after {
+  content: '';
+  display: block;
+  position: sticky;
+  bottom: -6px;
+  height: 32px;
+  margin: -32px -6px 0;
+  background: linear-gradient(to bottom, transparent, var(--panel));
+  pointer-events: none;
 }
 .menu.menu-up {
   transform-origin: bottom left;

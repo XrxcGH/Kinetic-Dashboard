@@ -1,8 +1,8 @@
 // The app-wide STOP rules (1.9.13 plan, lane 1 B1 and B4), loaded once by App.tsx so they work on every page, not only
-// while Drive Station is open:
+// while OpMode Control is open:
 //
 //   Auto-stop  An AUTONOMOUS OpMode still RUNNING when the season's AUTO period ends (lib/season.ts getSeasonTiming)
-//              gets one STOP per run (its opModeState.ts), whether Kinetic or the real Driver Station started it.  The
+//              gets one STOP per run (its opModeState.ts), whether Kinetic or the Driver Station started it.  The
 //              robot clock decides; a backup timer from when Kinetic first saw the run covers a clock offset that is
 //              not known yet.  A run the robot still reports RUNNING after that STOP was answered, refused, or lost with
 //              the link gets it again (AUTO_STOP_RESEND_MS apart, at most AUTO_STOP_RESENDS times per connection).  The
@@ -27,8 +27,8 @@
 //              calls preventDefault, so the page still gets the key.  With the link lost while an OpMode may have been
 //              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent (once after
 //              Disconnect).  The STOP buttons of the connection bar and the OpMode card follow the same rule.  During a
-//              "Start in 5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  Drive
-//              Station's STOP button flashes on ESC_STOP_EVENT; on the other pages one notice names the OpMode that
+//              "Start in 5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  OpMode
+//              Control's STOP button flashes on ESC_STOP_EVENT; on the other pages one notice names the OpMode that
 //              Esc stopped, unless the page's own text says so.
 //
 // The decisions are pure (autoStopDue, escStopAction) and tested in tests/autoStop.test.mjs.
@@ -58,7 +58,7 @@ export const AUTO_STOP_RESENDS = 5;
 export const HANDOVER_MS = 2000;
 /** Esc counts the OpMode as running this long after Kinetic sent INIT or START (its state may not have arrived yet). */
 export const ESC_FRESH_MS = 2000;
-/** Fired on window when Esc sent STOP or showed the "Not connected" notice (Drive Station flashes its STOP button). */
+/** Fired on window when Esc sent STOP or showed the "Not connected" notice (OpMode Control flashes its STOP button). */
 export const ESC_STOP_EVENT = 'kinetic:esc-stop';
 
 // ------------------------------------------------------------------------------------------------ pure decisions

@@ -1,7 +1,7 @@
 // What one frame of the Auto Builder field editor shows: the project, the view, and the open path or auto, with the maps
 // between their coordinates and the screen.
 import type { AllianceColor, KAuto, KPath, KPoint, KProject } from '@shared/protocol';
-import { FIELD_TILE_BAND, makeView, toField, toScreen, type View } from '../../field/fieldView';
+import { FIELD_TILE_BAND, legendAside, makeView, toField, toScreen, type View } from '../../field/fieldView';
 import { autoTimeline, pathIssues, pathTrajectory } from '../derived';
 import type { CollisionIssue } from '../math/collision';
 import { flipPath, flipsFor, fromPedro, toPedro } from '../math/frames';
@@ -84,7 +84,10 @@ export function buildModel(w: number, h: number): Model {
   const flipping = flipsFor(project, alliance);
   // The tile letters and numbers go in a band outside the field (as on the Field widget), so they never sit under
   // the field's own labels, the path, or a legend.
-  const view = makeView(w, h, S, s.view.rot, s.view.mirror, 14, FIELD_TILE_BAND);
+  const e = activeEntry(s);
+  const full = makeView(w, h, S, s.view.rot, s.view.mirror, 14, FIELD_TILE_BAND);
+  // an open auto has a route legend: the field moves aside for it when that is enough to keep it off the field
+  const view = e?.kind === 'auto' ? legendAside(full, w) : full;
   const pscr: ToScreen = (x, y) => {
     const p = toPedro(project.frame, S, x, y);
     return toScreen(view, p.x, p.y);
@@ -95,7 +98,6 @@ export function buildModel(w: number, h: number): Model {
   };
   let pm: PathModel | null = null;
   let am: AutoModel | null = null;
-  const e = activeEntry(s);
   if (e && e.kind === 'path') {
     const doc = e.doc as KPath;
     const disp = displayPath(doc, project, flipping);

@@ -380,7 +380,7 @@ export default function MegaTagCard() {
             </ul>
             <p className="hint mt-note">
               A camera pose is drawn stale (dashed and hollow) when its camera sees no target, its capture age reaches {MEGATAG_STALE_MS / 1000} s, or it has not
-              had a new value for {MEGATAG_STALE_MS / 1000} s, as with the old topic left behind when the robot code switches MegaTag.
+              had a new value for {MEGATAG_STALE_MS / 1000}&nbsp;s, as with the old topic left behind when the robot code switches MegaTag.
             </p>
           </div>
         </div>

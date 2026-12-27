@@ -107,6 +107,8 @@ final class Broadcaster {
                 core.connections.connectionLogTick(t0);
                 if (t0 - lastTunablePoll >= 1000) {
                     lastTunablePoll = t0;
+                    String clock = core.hello.clockMovedJson();
+                    if (clock != null) sendAll(clock, false);
                     List<String> changed = core.tunables.pollChanged();
                     if (changed != null) {
                         for (String id : changed) core.onTunableChanged(id, core.tunables.get(id));

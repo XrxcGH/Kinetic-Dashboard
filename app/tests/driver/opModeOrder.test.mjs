@@ -1,4 +1,4 @@
-// OpMode picker order (Drive Station): the team's groups by name with numbers as numbers, then Kinetic's group, then the
+// OpMode picker order (OpMode Control): the team's groups by name with numbers as numbers, then Kinetic's group, then the
 // OpModes with no group ("Built-in" or "Other"); inside a group, numbers sort as numbers too.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

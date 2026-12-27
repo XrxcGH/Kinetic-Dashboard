@@ -122,7 +122,7 @@ test('"None" and BIOBUZZ give every timing call site today\'s numbers', () => {
   assert.equal(none, NO_SEASON_TIMING);
   const bio = seasonTiming(pick().pack);
   for (const t of [none, bio]) {
-    assert.equal(t.autoS, 30, 'Drive Station auto-stop, Autos & Field countdown, and the Auto Builder AUTO limit');
+    assert.equal(t.autoS, 30, 'OpMode Control auto-stop, Autos & Field countdown, and the Auto Builder AUTO limit');
     assert.equal(t.teleopS, 120, 'Match timer TeleOp');
     assert.deepEqual({ ...S.matchTimerEndgame(t), label: undefined }, { seconds: 20, label: undefined }, 'Match timer endgame at 20 s left');
   }

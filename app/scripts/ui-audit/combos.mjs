@@ -73,7 +73,7 @@ export const DESKTOP_QUERY = '?titlebar=desktop';
  * The competition state: the app setting `competitionMode` is on, so Kinetic never connects
  * to the robot. It shows the competition banner and "Off: competition mode" on the connection bar, and Settings >
  * Network shows the Competition mode card switched on. Audited on the pages that look different without a robot or
- * that would otherwise reach the robot over HTTP (the Dashboard, the Drive Station, Settings, Logs, and Robot Web Apps).
+ * that would otherwise reach the robot over HTTP (the Dashboard, OpMode Control, Settings, Logs, and Robot Web Apps).
  */
 export const COMPETITION_PAGES = ['dashboard', 'driver', 'settings', 'logs', 'integrations'];
 const COMPETITION = { conn: 'competition', pages: COMPETITION_PAGES, appSettings: { competitionMode: true } };

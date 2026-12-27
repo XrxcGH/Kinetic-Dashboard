@@ -54,7 +54,7 @@ public class KineticMechanismTuning extends LinearOpMode {
 
     private final KineticDriveTuning.Inbox inbox = new KineticDriveTuning.Inbox();
     private String lastLine;
-    private long lastTelemetry;
+    private long lastTelemetryNs = System.nanoTime() - TELEMETRY_MS * 1000000L; // due at once
 
     @Override
     public void runOpMode() {
@@ -124,9 +124,9 @@ public class KineticMechanismTuning extends LinearOpMode {
      * team's code sets still applies), and its start note says so. Competition mode shows only its own line.
      */
     private void showLine(boolean off, KineticTestRunner runner, FtcTuneIO.Devices devices) {
-        long now = System.currentTimeMillis();
-        if (now - lastTelemetry < TELEMETRY_MS) return;
-        lastTelemetry = now;
+        long now = System.nanoTime();
+        if (now - lastTelemetryNs < TELEMETRY_MS * 1000000L) return;
+        lastTelemetryNs = now;
         String line;
         if (off) {
             line = "Kinetic competition mode is on: mechanism tests are off (R704).";

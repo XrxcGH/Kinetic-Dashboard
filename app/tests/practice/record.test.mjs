@@ -118,7 +118,7 @@ test('Markdown: pack and manual version, achievements by period, totals, RP, fou
   assert.match(md, /^# Practice match practice-20261203-090500\n/);
   assert.ok(md.includes(`Rules: ${BIOBUZZ.name} ${BIOBUZZ.years}, ${BIOBUZZ.source.document} ${BIOBUZZ.source.version} (checked ${BIOBUZZ.source.checkedOn})`));
   assert.ok(md.includes(`*${PRACTICE_ESTIMATE}*`));
-  assert.match(md, /\| AUTO \| TELEOP \| Fouls credited to us \| Total \| Fouls we gave away \|\n\|---:\|---:\|---:\|---:\|---:\|\n\| 28 \| 60 \| 0 \| 88 \| 5 \|/);
+  assert.match(md, /\| AUTO \| TELEOP \| Fouls credited to us \| Total \| Fouls we committed \|\n\|---:\|---:\|---:\|---:\|---:\|\n\| 28 \| 60 \| 0 \| 88 \| 5 \|/);
   // The achievement table uses the pack's period labels and lists every achievement in pack order.
   assert.match(md, /\| Achievement \| AUTO count \| AUTO points \| TELEOP count \| TELEOP points \| Points \|/);
   const rows = md.split('\n').filter((l) => /^\| (LEAVE|PARK|HIVE TIP|CELL leftovers|GARDEN|FLOWER)/.test(l)).map((l) => l.split(' | ')[0].slice(2));
@@ -263,7 +263,7 @@ test('the Test Day summary names the match, points, RP, rules, recording, and th
   const text = practiceSummaryText(buildPracticeMatch(base()));
   const lines = text.split('\n');
   assert.equal(lines[0], 'Practice match practice-20261203-090500 (Solo: our robot, Red alliance)');
-  assert.equal(lines[1], 'Total 88 points: AUTO 28, TELEOP 60, fouls credited to us 0. Fouls we gave away: 5.');
+  assert.equal(lines[1], 'Total 88 points: AUTO 28, TELEOP 60, fouls credited to us 0. Fouls we committed: 5.');
   assert.match(lines[2], /^Ranking points: 1 \(met: POLLINATOR 1; 2 not met, 2 not decided\)\.$/);
   assert.ok(text.includes('Recording: practice-20261203-090500.jsonl'));
   assert.ok(text.includes('Notes: Shooter jammed | once then fine'));

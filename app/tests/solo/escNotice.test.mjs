@@ -1,4 +1,4 @@
-// Esc stops the robot on every page: outside Drive Station one short notice names the OpMode it stopped, and the hints of
+// Esc stops the robot on every page: outside OpMode Control one short notice names the OpMode it stopped, and the hints of
 // a field that Esc also clears say so while an OpMode may be running.  A real DOM with a fake robot socket.  Generic
 // names only.
 // Run: npm test
@@ -62,7 +62,7 @@ test('Esc on another page says once which OpMode it stopped, after the robot acc
   assert.deepEqual(notices(), ['Esc stopped Drive.']);
 });
 
-test('no notice on Drive Station, for a refused STOP, or when no OpMode is known', async () => {
+test('no notice on OpMode Control, for a refused STOP, or when no OpMode is known', async () => {
   await open('driver', 'Slow drive');
   await state(run, 'RUNNING', 3000);
   await esc();

@@ -26,7 +26,7 @@
   {
     "file": "app/src/pages/driver/gamepad/state.ts",
     "rule": "sentence-case",
-    "text": "View (back), Menu (start), and Guide",
+    "text": "Back, Start, and Guide",
     "reason": "Names of controller buttons as printed on an Xbox controller, like A, B, X, and Y in the rows above; the SDK names follow in parentheses"
   },
   {
@@ -38,7 +38,7 @@
   {
     "file": "app/src/pages/DriverPage.tsx",
     "rule": "sentence-case",
-    "text": "↑ ↓ move the selection Double-click to INIT",
+    "text": "↑ ↓ Move the selection Double-click to INIT",
     "reason": "Not one label: two key hints in the OpMode chooser footer, shown apart, in separate elements on lines of their own that the extractor joins with a space (item 6 D-J); Double-click starts its own label on screen"
   },
   {

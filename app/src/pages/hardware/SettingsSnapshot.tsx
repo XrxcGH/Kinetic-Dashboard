@@ -86,7 +86,7 @@ export function SettingsSnapshot({ devices }: { devices: DeviceInfo[] }) {
         <span>The robot has not listed its active configuration yet.</span>
       </div>
     ) : (
-      <NotConnected icon="robot" what="the motors and servos in its active configuration" compact />
+      <NotConnected icon="robot" what="the motors and servos in the robot's active configuration" compact />
     );
   } else if (!targets.length) {
     body = (

@@ -10,8 +10,8 @@ export const SWITCH_GEOM: FamilyGeom = {
   viewBox: [640, 440],
   body: [padBody({ a: 150, b: 490, top: 78, bot: 430, innerY: 335 }), dpadHub(238, 262), rr(268, 164, 14, 14, 3)],
   controls: [
-    trigger('left_trigger', 138, 4, 64, 36),
-    trigger('right_trigger', 438, 4, 64, 36),
+    trigger('left_trigger', 138, 4, 64, 36, 'ZL'),
+    trigger('right_trigger', 438, 4, 64, 36, 'ZR'),
     bumper('left_bumper', 112, 46, 126, 24, 'L'),
     bumper('right_bumper', 402, 46, 126, 24, 'R'),
     ...stick('left', 172, 168, 44, 'left'),

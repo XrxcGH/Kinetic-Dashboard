@@ -43,7 +43,7 @@
   border-radius: var(--radius-sm, 8px);
 }
 .dt-gh-name {
-  font-size: 13.5px;
+  font-size: var(--t-text);
   font-weight: 650;
 }
 .dt-gh-summary .badge {
@@ -65,7 +65,7 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
   margin: 0;
-  font-size: 12.5px;
+  font-size: var(--t-body);
   min-width: 0;
 }
 .dt-gh-gains > div {
@@ -91,6 +91,6 @@
 }
 .dt-gh-refine-title {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--t-text);
   font-weight: 650;
 }

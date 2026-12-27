@@ -257,7 +257,7 @@ test('chip: LEAVE and PARK read as yes or no with their points', () => {
   assert.deepEqual([leave.status, leave.text, leave.points], ['yes', 'Yes, 3 points', 3]);
   assert.deepEqual([park.status, park.text], ['no', 'No']);
   assert.equal(v.state, 'ready');
-  assert.equal(v.chipText, 'Estimated AUTO: LEAVE 3 = 3');
+  assert.equal(v.chipText, 'Estimated AUTO: LEAVE 3');
 });
 
 // ------------------------------------------------------------------------------------------------ Rules rows

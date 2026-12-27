@@ -228,6 +228,9 @@ interface EditorProps {
   commit(v: unknown): Promise<boolean>;
 }
 
+/** The robot has no value for the field now (its object is null), so none is shown. */
+const NO_VALUE = 'No value';
+
 function NumberEditor({ field, disabled, compact, unitHint, commit }: EditorProps) {
   const isInt = INT_TYPES.has(field.type);
   // null: the object that holds the field is not there now, so there is no number to show (Number(null) is 0).
@@ -269,7 +272,7 @@ function NumberEditor({ field, disabled, compact, unitHint, commit }: EditorProp
       </button>
       <DraftInput
         value={field.value == null ? null : value}
-        placeholder="No value"
+        placeholder={NO_VALUE}
         parse={parse}
         onCommit={commit}
         disabled={disabled}
@@ -396,16 +399,18 @@ function RangeSlider({
 
 function BooleanEditor({ field, disabled, compact, commit }: EditorProps) {
   const on = field.value === true;
+  // The object that holds the field is not there now: neither true nor false, and nothing to switch.
+  const none = field.value == null;
   return (
     <Switch
       checked={on}
-      disabled={disabled}
+      disabled={disabled || none}
       big={!compact}
       onChange={(v) => void commit(v)}
       label={
         <span className={`tn-bool mono ${on ? 'on' : ''}`}>
           <span className="sr-only">{tunableTitle(field)}: </span>
-          {on ? '✓ true' : '✕ false'}
+          {none ? NO_VALUE : on ? '✓ true' : '✕ false'}
         </span>
       }
     />
@@ -421,6 +426,7 @@ function TextEditor({ field, disabled, commit }: EditorProps) {
       parse={parse}
       onCommit={commit}
       disabled={disabled}
+      placeholder={field.value == null ? NO_VALUE : undefined}
       maxLength={isChar ? 1 : undefined}
       className={isChar ? 'tn-char' : 'tn-text'}
       ariaLabel={tunableTitle(field)}
@@ -434,6 +440,11 @@ function EnumEditor({ field, disabled, commit }: EditorProps) {
   const all = options.includes(cur) || !cur ? options : [cur, ...options];
   return (
     <select className="select tn-enum" value={cur} title={cur || undefined} disabled={disabled} onChange={(e) => void commit(e.target.value)} aria-label={tunableTitle(field)}>
+      {!cur && (
+        <option value="" disabled>
+          {NO_VALUE}
+        </option>
+      )}
       {all.map((o) => (
         <option key={o} value={o}>
           {o}
@@ -499,7 +510,7 @@ function ArrayEditor({ field, disabled, compact, commit }: EditorProps) {
           )}
         </span>
       ))}
-      {!arr.length && <span className="tn-array-empty">Empty list</span>}
+      {!arr.length && <span className="tn-array-empty">{field.value == null ? NO_VALUE : 'Empty list'}</span>}
       {resizable ? (
         <button
           type="button"
@@ -580,7 +591,7 @@ function MatrixEditor({ field, disabled, compact, commit }: EditorProps) {
             {!rows.length && (
               <tr>
                 <td colSpan={cols + 2} className="tn-matrix-empty">
-                  Empty table
+                  {field.value == null ? NO_VALUE : 'Empty table'}
                 </td>
               </tr>
             )}
@@ -688,7 +699,8 @@ export function TopicNumberEditor({ topic, label }: { topic: TopicInfo; label: s
     };
   }, []);
   const units = typeof topic.meta?.units === 'string' ? topic.meta.units.trim() : '';
-  const { min, max } = topic.meta ?? {};
+  const { min, max, step } = topic.meta ?? {};
+  const stepBy = typeof step === 'number' && Number.isFinite(step) && step > 0 ? step : null;
   const parse = useMemo(
     () => rangedParser('double', { name: topic.name, type: 'double', declared: true, min, max, units }),
     [topic.name, min, max, units],
@@ -707,20 +719,45 @@ export function TopicNumberEditor({ topic, label }: { topic: TopicInfo; label: s
     }
   };
   const disabled = !connected || locked;
+  const now = typeof value === 'number' && Number.isFinite(value) ? value : null;
+  // One declared step up or down, like a tunable's buttons (Shift: ten steps, Alt: a tenth), kept inside min and max.
+  const stepButton = (dir: 1 | -1) => {
+    if (stepBy == null) return null;
+    const atEnd = now != null && (dir < 0 ? typeof min === 'number' && now <= min : typeof max === 'number' && now >= max);
+    return (
+      <button
+        type="button"
+        className="tn-step"
+        disabled={disabled || now == null || atEnd}
+        onClick={(e) => {
+          let next = cleanNumber((now ?? 0) + dir * stepBy * (e.shiftKey ? 10 : e.altKey ? 0.1 : 1));
+          if (typeof min === 'number') next = Math.max(min, next);
+          if (typeof max === 'number') next = Math.min(max, next);
+          void commit(next);
+        }}
+        title={atEnd ? `At the ${dir < 0 ? 'lowest' : 'highest'} allowed value` : `${dir < 0 ? '-' : '+'} ${numText(stepBy)} (Shift: ×10, Alt: ÷10)`}
+        aria-label={`${dir < 0 ? 'Decrease' : 'Increase'} ${label}`}
+      >
+        {dir < 0 ? '−' : '+'}
+      </button>
+    );
+  };
   const title = !connected ? 'Connect to the robot to edit this value.' : locked ? `${LOCK_REASON.liveTuning}.` : undefined;
   return (
     <div className="tn-editor" title={title}>
       <div className="tn-num-line">
         <div className={`tn-num ${disabled ? 'disabled' : ''}`}>
+          {stepButton(-1)}
           <DraftInput
             value={typeof value === 'number' ? value : undefined}
             parse={parse}
             onCommit={commit}
             disabled={disabled}
-            className="tn-num-input tn-num-solo"
+            className={`tn-num-input ${stepBy == null ? 'tn-num-solo' : ''}`}
             ariaLabel={units ? `${label} (${units})` : label}
             placeholder="—"
           />
+          {stepButton(1)}
         </div>
         {units && (
           <span className="tn-units" aria-hidden="true">

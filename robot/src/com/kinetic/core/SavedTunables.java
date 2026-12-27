@@ -4,25 +4,130 @@ package com.kinetic.core;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
 
 /**
  * The saved overrides: their file in the storage folder, and applying them to the registered fields. The methods whose
  * names end in Locked are called with the lock of {@link Tunables} held, which also guards the fields.
+ *
+ * <p>A save or a revert is a {@link Change}: made under the lock, written by the disk thread without it, and part of
+ * {@link #saved} only once it is on the disk. So nothing waits for the disk, and nothing is called saved too early.
  */
 final class SavedTunables {
+    /** In a change: the id is no longer saved. */
+    private static final Object REMOVED = new Object();
+
     private final KineticCore core;
+    private final Object lock;
+    private final TunableRegistry registry;
     private final LinkedHashMap<String, Tunables.Entry> entries;
-    final Map<String, Object> saved = new TreeMap<String, Object>(); // id -> JSON value
+    /** What the file holds: id -> JSON value. */
+    final Map<String, Object> saved = new TreeMap<String, Object>();
+    /** The changes on their way to the disk, oldest first. */
+    private final List<Change> pending = new ArrayList<Change>();
+    /** Saved ids whose object did not exist at START (each is logged once). */
+    private final Set<String> missingLogged = new HashSet<String>();
     File storageDir;
     private boolean savedLoaded;
 
-    SavedTunables(KineticCore core, TunableRegistry registry) {
+    /** {@code lock} is the {@link Tunables} that owns this. */
+    SavedTunables(KineticCore core, TunableRegistry registry, Object lock) {
         this.core = core;
+        this.registry = registry;
+        this.lock = lock;
         entries = registry.entries;
+    }
+
+    /** One save or revert: what it changes in the saved values, and how writing it ended. */
+    final class Change implements Runnable {
+        private final Map<String, Object> values = new LinkedHashMap<String, Object>();
+        private final CountDownLatch done = new CountDownLatch(1);
+        private volatile Throwable error;
+        private Runnable after;
+
+        void put(String id, Object jsonValue) {
+            values.put(id, jsonValue);
+        }
+
+        void remove(String id) {
+            values.put(id, REMOVED);
+        }
+
+        private void applyTo(Map<String, Object> m) {
+            for (Map.Entry<String, Object> e : values.entrySet()) {
+                if (e.getValue() == REMOVED) m.remove(e.getKey());
+                else m.put(e.getKey(), e.getValue());
+            }
+        }
+
+        /** On the disk thread. A change that cannot be written is dropped: the file keeps its values. */
+        @Override
+        public void run() {
+            try {
+                Map<String, Object> next;
+                File dir;
+                synchronized (lock) {
+                    next = new TreeMap<String, Object>(saved);
+                    dir = storageDir;
+                }
+                applyTo(next);
+                if (dir != null) write(dir, next);
+            } catch (Throwable t) {
+                error = t;
+            }
+            synchronized (lock) {
+                if (error == null) applyTo(saved);
+                pending.remove(this);
+            }
+            done.countDown();
+            if (after != null) after.run();
+        }
+
+        /** Waits until the change is on the disk; throws when it could not be written. */
+        void await() throws IOException {
+            try {
+                done.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IOException("Interrupted while the robot was saving");
+            }
+            check();
+        }
+
+        /** Throws when the change could not be written (call it once the change is done). */
+        void check() throws IOException {
+            Throwable t = error;
+            if (t == null) return;
+            if (t instanceof IOException) throw (IOException) t;
+            throw new IOException(t.getMessage() != null ? t.getMessage() : t.toString(), t);
+        }
+    }
+
+    /** Hands a change to the disk thread, which runs {@code after} (may be null) when it is done. */
+    void writeLocked(Change c, Runnable after) {
+        c.after = after;
+        pending.add(c);
+        Io.onDisk(c);
+    }
+
+    /** The saved value of {@code id} with the changes on their way to the disk, or {@link #REMOVED} for none. */
+    private Object latestLocked(String id) {
+        for (int i = pending.size() - 1; i >= 0; i--) {
+            Map<String, Object> v = pending.get(i).values;
+            if (v.containsKey(id)) return v.get(id);
+        }
+        return saved.containsKey(id) ? saved.get(id) : REMOVED;
+    }
+
+    /** True when {@code id} is saved, or is about to be. */
+    boolean hasLocked(String id) {
+        return latestLocked(id) != REMOVED;
     }
 
     void loadLocked() {
@@ -39,13 +144,24 @@ final class SavedTunables {
         }
     }
 
+    /**
+     * Applies the saved values, once to each object that holds a field: again when robot code replaced the object, and
+     * never over a value that was changed since on the same object.
+     */
     List<String> applySavedLocked() {
         List<String> applied = new ArrayList<String>();
         if (storageDir == null) return applied;
         for (Tunables.Entry e : entries.values()) {
-            if (e.savedApplied || !saved.containsKey(e.id)) continue;
-            e.savedApplied = true;
-            Object v = saved.get(e.id);
+            Object target;
+            try {
+                target = e.isStatic ? e : e.holder();
+            } catch (Throwable t) {
+                continue;
+            }
+            if (target == null || e.savedFor == target) continue;
+            e.savedFor = target;
+            Object v = latestLocked(e.id);
+            if (v == REMOVED) continue;
             if (e.readOnly) {
                 core.logInternal("warn", "Saved value for " + e.id + " ignored: " + e.readOnlyReason);
                 continue;
@@ -62,6 +178,17 @@ final class SavedTunables {
         return applied;
     }
 
+    /** Logs each saved value (once) whose object still does not exist. */
+    void logMissingLocked() {
+        for (String id : saved.keySet()) {
+            if (entries.containsKey(id)) continue;
+            String group = registry.missingGroupLocked(id);
+            if (group == null || !missingLogged.add(id)) continue;
+            core.logInternal("warn", "Saved value for " + id + " not applied: " + group + " did not exist yet when the"
+                    + " OpMode started. Kinetic looks again at every INIT and START");
+        }
+    }
+
     void reportApplied(List<String> applied) {
         if (applied == null || applied.isEmpty()) return;
         core.logInternal("warn", "Applied " + applied.size() + " saved tuned "
@@ -69,13 +196,11 @@ final class SavedTunables {
                 + KineticCore.joinList(applied));
     }
 
-    void writeLocked() throws IOException {
-        if (storageDir == null) return;
-        if (!storageDir.isDirectory() && !storageDir.mkdirs()) throw new IOException("Cannot create " + storageDir);
-        File f = new File(storageDir, Tunables.FILE_NAME);
+    private static void write(File dir, Map<String, Object> values) throws IOException {
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create " + dir);
         StringBuilder sb = new StringBuilder("{\n");
         boolean first = true;
-        for (Map.Entry<String, Object> e : saved.entrySet()) {
+        for (Map.Entry<String, Object> e : values.entrySet()) {
             if (!first) sb.append(",\n");
             first = false;
             sb.append("  ");
@@ -84,12 +209,6 @@ final class SavedTunables {
             Json.write(sb, e.getValue());
         }
         sb.append("\n}\n");
-        Io.writeSaved(f, sb.toString());
-    }
-
-    /** Puts back the saved values of before a change that was refused or could not be written. */
-    void restoreLocked(Map<String, Object> before) {
-        saved.clear();
-        saved.putAll(before);
+        Io.writeSaved(new File(dir, Tunables.FILE_NAME), sb.toString());
     }
 }

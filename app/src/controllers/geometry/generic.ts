@@ -7,8 +7,8 @@ export const GENERIC_GEOM: FamilyGeom = {
   viewBox: [640, 420],
   body: [rr(24, 80, 592, 326, 90), dpadHub(238, 262)],
   controls: [
-    trigger('left_trigger', 138, 4, 64, 36),
-    trigger('right_trigger', 438, 4, 64, 36),
+    trigger('left_trigger', 138, 4, 64, 36, 'LT'),
+    trigger('right_trigger', 438, 4, 64, 36, 'RT'),
     bumper('left_bumper', 112, 46, 126, 24, 'LB'),
     bumper('right_bumper', 402, 46, 126, 24, 'RB'),
     ...stick('left', 172, 172, 44, 'left'),

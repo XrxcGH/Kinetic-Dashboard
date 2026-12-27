@@ -93,16 +93,16 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
         { label: 'Redo', icon: <DashIcon name="redo" />, shortcut: redoKeys(), disabled: !c.canRedo, onSelect: redo },
         { kind: 'sep' },
         {
-          label: 'Copy selected widgets',
+          label: 'Copy selected cards',
           icon: <DashIcon name="copy" />,
           shortcut: 'Ctrl+C',
           disabled: !selection.length,
           onSelect: () => tab && copyWidgets(tab.id, selection),
         },
         // While locked (run mode) the entries that change the arrangement are disabled, like the locked tab strip and cards.
-        { label: 'Paste widgets', icon: <DashIcon name="duplicate" />, shortcut: 'Ctrl+V', disabled: c.locked || !c.hasClipboard, onSelect: c.paste },
+        { label: 'Paste cards', icon: <DashIcon name="duplicate" />, shortcut: 'Ctrl+V', disabled: c.locked || !c.hasClipboard, onSelect: c.paste },
         {
-          label: 'Select all widgets',
+          label: 'Select all cards',
           icon: <DashIcon name="selectAll" />,
           shortcut: 'Ctrl+A',
           disabled: c.locked || !tab?.widgets.length,
@@ -116,7 +116,7 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
           icon: <DashIcon name={c.locked ? 'lock' : 'unlock'} />,
           checked: c.locked,
           shortcut: 'L',
-          desc: c.locked ? 'Locked: no moving or resizing; widgets keep working' : 'No moving or resizing; widgets keep working',
+          desc: c.locked ? 'Locked: no moving or resizing; cards keep working' : 'No moving or resizing; cards keep working',
           onSelect: c.toggleLock,
         },
         { kind: 'sep' },
@@ -133,7 +133,7 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
       items: () => [
         { kind: 'title', label: 'Side panel' },
         { label: 'Topics', text: 'Topics', shortcut: 'T', checked: c.panelShown && c.panelTab === 'topics', onSelect: () => c.togglePanelTab('topics') },
-        { label: 'Widgets', text: 'Widgets', shortcut: 'A', checked: c.panelShown && c.panelTab === 'widgets', onSelect: () => c.togglePanelTab('widgets') },
+        { label: 'Cards', text: 'Cards', shortcut: 'A', checked: c.panelShown && c.panelTab === 'widgets', onSelect: () => c.togglePanelTab('widgets') },
         { kind: 'sep' },
         { label: 'Show grid', text: 'Show grid', checked: c.showGrid, onSelect: () => c.setShowGrid(!c.showGrid) },
         {
@@ -167,8 +167,8 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
       items: () => [
         { label: 'Dashboard shortcuts', icon: <DashIcon name="keyboard" />, shortcut: '?', onSelect: c.openShortcuts },
         { label: 'Dashboard guide', icon: <DashIcon name="book" />, desc: 'Tabs, cards, layouts, and the robot', onSelect: () => void openDoc('dashboard.md') },
-        { label: 'Widget reference', icon: <DashIcon name="widgets" />, desc: 'What every widget shows and needs', onSelect: () => void openDoc('widgets.md') },
-        { label: 'Show the getting-started tip', icon: <DashIcon name="help" />, desc: 'Move, resize, and bind a widget', onSelect: c.showGettingStartedTip },
+        { label: 'Card reference', icon: <DashIcon name="widgets" />, desc: 'What every card shows and needs', onSelect: () => void openDoc('widgets.md') },
+        { label: 'Show the getting-started tip', icon: <DashIcon name="help" />, desc: 'Move, resize, and bind a card', onSelect: c.showGettingStartedTip },
       ],
     },
   ];

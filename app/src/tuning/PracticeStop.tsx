@@ -6,9 +6,9 @@
 // The UI audit (dev builds only, globalThis.__kineticAudit) also gets the page's old checkbox, passed in as
 // auditCheckbox, because the audit script ticks [data-safety-check] (removed in Phase B).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createCountdown, type Countdown, type CountdownSnapshot } from './countdown';
+import { browserClock, createCountdown, type Countdown, type CountdownSnapshot } from './countdown';
 import { withEscNote } from './escStop';
-import { isEscKey } from './runModel';
+import { COUNTDOWN_PAUSED, isEscKey } from './runModel';
 import { RunOverlay } from './RunOverlay';
 import { markPracticed, getRunSettings, useRunSession } from './runSettings';
 import { playCue, prepareCues } from './runCues';
@@ -61,11 +61,7 @@ export function PracticeStop({ onPass, auditCheckbox, compact }: PracticeStopPro
   const practiced = useRunSession((s) => s.practicedThisSession);
   const cdRef = useRef<Countdown | null>(null);
   if (!cdRef.current) {
-    cdRef.current = createCountdown({
-      now: () => performance.now(),
-      setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
-      clearTimeout: (h) => globalThis.clearTimeout(h as ReturnType<typeof setTimeout>),
-    });
+    cdRef.current = createCountdown(browserClock);
   }
   const cd = cdRef.current;
   const [snap, setSnap] = useState<CountdownSnapshot>(() => cd.get());
@@ -107,6 +103,11 @@ export function PracticeStop({ onPass, auditCheckbox, compact }: PracticeStopPro
         setOutcome({ ok: false, text: PRACTICE_FAIL });
         playCue('fault', getRunSettings());
       },
+      onCancel: (reason) => {
+        if (reason !== COUNTDOWN_PAUSED) return;
+        setOutcome({ ok: false, text: reason });
+        playCue('fault', getRunSettings());
+      },
     });
   }
 
@@ -127,11 +128,11 @@ export function PracticeStop({ onPass, auditCheckbox, compact }: PracticeStopPro
         <RunOverlay
           mode="full"
           state={viewState}
-          title="Practice stop"
+          title="Practice stopping"
           instruction={counting ? 'Stop it now, the way you would stop a real test. Nothing moves.' : undefined}
           reason={outcome?.text ?? null}
           secondsLeft={snap.secondsLeft}
-          legend="powered"
+          legend="drill"
           graph={false}
           onStop={() => {
             /* the pointerdown on STOP already stopped the drill */

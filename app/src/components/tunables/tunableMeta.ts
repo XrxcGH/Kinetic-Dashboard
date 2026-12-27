@@ -39,9 +39,10 @@ export function tunableTitle(f: Pick<TunableField, 'name' | 'label'>): string {
   return label || f.name;
 }
 
-/** The units text, trimmed ('' when none). */
+/** The units text, trimmed ('' when none).  Microseconds sent as "us" read "µs", not the English word. */
 export function unitsOf(f: Pick<TunableField, 'units'>): string {
-  return typeof f.units === 'string' ? f.units.trim() : '';
+  const u = typeof f.units === 'string' ? f.units.trim() : '';
+  return u === 'us' ? 'µs' : u;
 }
 
 /** Name endings that state a unit (checked in order, so IN_PER_SEC wins over SEC), for fields that send no units. */

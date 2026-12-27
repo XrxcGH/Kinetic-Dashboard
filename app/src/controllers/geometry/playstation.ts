@@ -10,8 +10,8 @@ export const PLAYSTATION_GEOM: FamilyGeom = {
   viewBox: [640, 440],
   body: [padBody({ a: 150, b: 490, top: 76, bot: 430, innerY: 352, innerL: 200, innerR: 440 }), dpadHub(160, 168)],
   controls: [
-    trigger('left_trigger', 130, 4, 70, 36),
-    trigger('right_trigger', 440, 4, 70, 36),
+    trigger('left_trigger', 130, 4, 70, 36, 'L2'),
+    trigger('right_trigger', 440, 4, 70, 36, 'R2'),
     bumper('left_bumper', 110, 46, 120, 22, 'L1'),
     bumper('right_bumper', 410, 46, 120, 22, 'R1'),
     { id: 'touchpad', kind: 'touchpad', d: rr(244, 84, 152, 84, 14), box: { x: 244, y: 84, w: 152, h: 84 }, anchor: [396, 126], side: 'right' },

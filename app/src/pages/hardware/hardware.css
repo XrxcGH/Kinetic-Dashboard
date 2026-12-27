@@ -4,7 +4,7 @@
    after components/panelKit.css (the shared sp- kit). */
 
 /* ------------------------------------------------------------------------------------------------ Hubs card */
-/* The Live hub readings switch matches the small buttons beside it (.btn.small), not the larger page switches. */
+/* The Hub readings switch matches the small buttons beside it (.btn.small), not the larger page switches. */
 .diag-head-tools .switch {
   font-size: 12px;
 }
@@ -98,11 +98,13 @@
 .sp-chiprow {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 4px;
 }
 .sp-chiprow .sp-quick {
   height: 28px;
-  min-width: 44px;
+  /* The six powers fit on one row of a motor card. */
+  min-width: 40px;
+  padding: 0 6px;
   font-size: 12px;
 }
 .sp-quick.on {
@@ -214,6 +216,48 @@
 
 /* Sign check and pair nudge (MECHANISM-TOOLS-SPEC §4.8 (d), (g)): the button, then the result as a badge (mark and
    word) with the sentence that says what to do, wrapping under it when narrow. */
+.sp-dev-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.sp-dev-table td {
+  overflow-wrap: anywhere;
+}
+.sp-dev-col-name {
+  width: 28%;
+}
+.sp-dev-col-class {
+  width: 22%;
+}
+/* A narrow card: more room for a long class name (GoBildaPinpointDriver).  A table with several readings (motors)
+   takes its column widths from the text instead of the shared ones, so it fits without scrolling sideways. */
+.sp-dev-box {
+  container: sp-dev-box / inline-size;
+}
+@container sp-dev-box (max-width: 860px) {
+  .sp-dev-col-class {
+    width: 30%;
+  }
+  .sp-dev-table.many {
+    min-width: 0 !important; /* over the inline width for the shared columns */
+    table-layout: auto;
+  }
+  .sp-dev-table.many col {
+    width: auto !important; /* also the inline width of a reading */
+  }
+  .sp-dev-table.many :is(th, td) {
+    padding-inline: 8px;
+  }
+  .sp-dev-table.many td {
+    overflow-wrap: break-word;
+  }
+}
+.sp-banner-mark {
+  display: inline-flex;
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
 .sp-dev-sign {
   display: flex;
   align-items: flex-start;
@@ -223,6 +267,11 @@
 }
 .sp-dev-sign .sp-sign {
   flex: none;
+}
+/* A short result sits in the middle of the button's height; a long one starts there and grows down. */
+.sp-dev-sign > .sp-check-result {
+  min-height: 28px;
+  align-content: center;
 }
 /* beside the button on a card (a row); the pair nudge's result is its own row */
 .sp-dev-sign .sp-check-result {

@@ -28,11 +28,11 @@ export const BUTTON_LABEL: Record<GamepadButton, string> = {
   dpad_right: 'D-pad right',
   left_bumper: 'LB',
   right_bumper: 'RB',
-  back: 'View',
-  start: 'Menu',
+  back: 'Back',
+  start: 'Start',
   guide: 'Guide',
-  left_stick_button: 'L3',
-  right_stick_button: 'R3',
+  left_stick_button: 'Left stick button',
+  right_stick_button: 'Right stick button',
 };
 
 export function neutralGamepad(): GamepadState {
@@ -129,8 +129,8 @@ export const KEYBOARD_HELP: Array<[string, string]> = [
   ['1 / Space, 2, 3, 4', 'A, B, X, and Y'],
   ['Q, E', 'LB and RB'],
   ['Z, C', 'LT and RT (full press)'],
-  ['F, U', 'L3 and R3 (stick buttons)'],
-  ['V, M, G', 'View (back), Menu (start), and Guide'],
+  ['F, U', 'Left and right stick buttons'],
+  ['V, M, G', 'Back, Start, and Guide'],
   ['Shift (hold)', 'Half-speed sticks'],
   ['Esc', 'STOP the OpMode (always)'],
 ];
@@ -222,7 +222,7 @@ function dz(v: number): number {
 
 /**
  * Reads one physical controller (W3C "standard" mapping = Xbox layout):
- * buttons 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 View, 9 Menu, 10 L3, 11 R3, 12-15 D-pad up/down/left/right, 16 Guide;
+ * buttons 0 A, 1 B, 2 X, 3 Y, 4 LB, 5 RB, 6 LT, 7 RT, 8 Back, 9 Start, 10 left stick button, 11 right stick button, 12-15 D-pad up/down/left/right, 16 Guide;
  * axes 0/1 left stick x/y, 2/3 right stick x/y (y down positive, same as the FTC SDK).
  */
 export function readPad(index: number): GamepadState | null {

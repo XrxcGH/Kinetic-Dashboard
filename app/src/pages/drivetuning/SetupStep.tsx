@@ -530,11 +530,13 @@ export function SetupStep({ gate, batteryV, testActive }: { gate: DriveGate; bat
           ))}
         </datalist>
         {!project && !reading && (
-          <p className="dt-inline-note dt-note-warn" data-directions-unread>
-            <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={14} />
-            {isElectron
-              ? 'Kinetic has not read your code yet, so every direction starts as Forward. Read the project above, or set each one to match your code.'
-              : 'Kinetic could not read your code here, so every direction starts as Forward. Set each one to match your code, or run the Directions test first.'}
+          <p className="dt-check dt-check-warn" data-directions-unread>
+            <LineIcon className="dt-ic" d={LINE_ICONS.warn} size={16} />
+            <span>
+              {isElectron
+                ? 'Kinetic has not read your code yet, so every direction starts as Forward. Read the project above, or set each one to match your code.'
+                : 'Kinetic could not read your code here, so every direction starts as Forward. Set each one to match your code, or run the Directions test first.'}
+            </span>
           </p>
         )}
         {!namesOpen &&
@@ -803,7 +805,7 @@ function FollowerCard({
 /**
  * The hub firmware line beside the safety card, with the "Update with REV Hardware Client 2" hand-off (DIAGNOSTICS-SPEC
  * §4.9).  A drive library may run its own firmware check (Road Runner's MecanumDrive does) whose floor is not known to
- * be 1.8.2, so a pass says "no known-old firmware", never that the library's own check passes.
+ * be 1.8.2, so a pass says "Kinetic knows no problem with it", never that the library's own check passes.
  */
 function FirmwareHandoff({ firmware }: { firmware: HubFirmwareStatus }) {
   const warnings = firmwareWarnings(firmware);
@@ -811,11 +813,11 @@ function FirmwareHandoff({ firmware }: { firmware: HubFirmwareStatus }) {
   const [icon, text] = warnings.length
     ? [LINE_ICONS.warn, `${warnings.map((w) => w.text).join('. ')}.`]
     : firmware.worst === 'ok' && version
-      ? [LINE_ICONS.check, `No known-old hub firmware (every hub runs ${version}).`]
+      ? [LINE_ICONS.check, `${firmware.hubs.length === 1 ? 'The hub runs' : 'Every hub runs'} firmware ${version}. Kinetic knows no problem with it.`]
       : [LINE_ICONS.info, 'Hub firmware not reported yet.'];
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-2) var(--space-3)', minWidth: 0 }} data-firmware-handoff>
-      <span className={`dt-inline-note ${warnings.length ? 'dt-note-warn' : ''}`}>
+      <span className={`dt-inline-note ${warnings.length ? 'dt-note-warn' : icon === LINE_ICONS.check ? 'dt-note-ok' : ''}`}>
         <LineIcon className="dt-ic" d={icon} size={14} />
         <span>{text}</span>
       </span>

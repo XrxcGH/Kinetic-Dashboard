@@ -218,6 +218,24 @@ test('what-if gate never refuses a JUMP recovery frame, and refuses a small surp
   assert.equal(est.count(JUMP), 3);
 });
 
+test('a wrong heading with a right position is a jump, as in the library (aWrongHeadingWithARightPositionIsAJump)', () => {
+  const run = (headingsDeg, config = {}, stdH = 0.1) => {
+    const est = new PoseFusion({ visionFrame: 'pedro', ...config });
+    est.reset(30, 30, 0);
+    return headingsDeg.map((deg, i) => {
+      const t = 1e9 + i * 80e6;
+      est.addOdometry(30, 30, 0, t);
+      return est.addVision(30.2, 30, (deg * Math.PI) / 180, t, 2, 20, 1, [2, 2, stdH]);
+    });
+  };
+  assert.deepEqual(run([0, 45, 1]), [ACCEPTED, JUMP, ACCEPTED]);
+  assert.deepEqual(run([0, 179, -179, 179, 180]), [ACCEPTED, JUMP, JUMP, JUMP, ACCEPTED]);
+  assert.deepEqual(run([0, 90, -90, 90, -90, 90]), [ACCEPTED, JUMP, JUMP, JUMP, JUMP, JUMP]);
+  assert.deepEqual(run([0, 90], { maxHeadingJumpDeg: 0 }), [ACCEPTED, ACCEPTED]);
+  assert.deepEqual(run([0, 90], {}, 9999999), [ACCEPTED, ACCEPTED]);
+  assert.deepEqual(run([0, 90], { odometryStdDevs: [1, 1, 0] }), [ACCEPTED, ACCEPTED]);
+});
+
 test('chi-square quantiles for 3 degrees of freedom', () => {
   assert.deepEqual(CHI_SQUARE_3DOF, { p90: 6.251, p95: 7.815, p99: 11.345, p999: 16.266 });
 });

@@ -2,6 +2,7 @@
 import type { KKeepOut } from '@shared/protocol';
 import { readableInk } from '../../field/fieldInk';
 import { chipBox, drawChipText, fitText, LABEL_MIN_PX } from '../../field/fieldText';
+import { fieldRect } from '../../field/fieldView';
 import { anchorCands, putCand } from '../../field/labelCands';
 import type { BoxRect, Placer } from '../../field/placer';
 import { uiFont, withAlpha } from '../../lib/canvas';
@@ -32,6 +33,16 @@ function keepOutCands(placer: Placer, ax: number, ay: number, w: number, h: numb
   for (const [x, y] of extra) n = putCand(out, n, x, y);
   out.length = n;
   return out;
+}
+
+/** The spots slid in from the field's edges, so a name never hangs over the edge (a name wider than the field stays). */
+function onField(cands: [number, number][], w: number, h: number, f: BoxRect): [number, number][] {
+  if (w + 4 > f.w || h + 4 > f.h) return cands;
+  for (const c of cands) {
+    c[0] = Math.max(f.x + 2, Math.min(c[0], f.x + f.w - w - 2));
+    c[1] = Math.max(f.y + 2, Math.min(c[1], f.y + f.h - h - 2));
+  }
+  return cands;
 }
 
 /**
@@ -147,10 +158,10 @@ export function drawKeepOuts(ctx: CanvasRenderingContext2D, m: Model, C: EditorC
   for (const L of labels) {
     const { k } = L;
     const tags: string[] = [];
-    if (!k.enabled) tags.push('off');
-    else if (k.alliance !== 'both') tags.push(`${k.alliance} only`);
-    if (k.autoOnly) tags.push('AUTO');
-    const text = fitText(ctx, tags.length ? `${k.name} · ${tags.join(', ')}` : k.name, 180, font);
+    if (k.enabled && k.alliance !== 'both') tags.push(`${k.alliance} only`);
+    if (k.autoOnly) tags.push('AUTO only');
+    if (!k.enabled) tags.push('turned off');
+    const text = fitText(ctx, tags.length ? `${k.name} · ${tags.join(', ')}` : k.name, 200, font);
     const chip = chipBox(ctx, font, text, 4, 1);
     const badge = colliding.has(k.id) ? 20 : 0; // the "!" badge right of the chip
     // in the text color, not the stop color, which reads as the Red alliance
@@ -162,7 +173,7 @@ export function drawKeepOuts(ctx: CanvasRenderingContext2D, m: Model, C: EditorC
       text: inkMargin(chip.text),
       em: LABEL_MIN_PX,
       group: 'ab:keepOut',
-      cands: keepOutCands(placer, L.x + badge / 2, L.y, chip.w + badge, chip.h, L.area),
+      cands: onField(keepOutCands(placer, L.x + badge / 2, L.y, chip.w + badge, chip.h, L.area), chip.w + badge, chip.h, fieldRect(m.view)),
       // Far spots in the area are fine, but never one that a path or robot drawn later runs over (such a line costs 16).
       lineCost: 2,
       softCost: 4,

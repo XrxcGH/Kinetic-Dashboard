@@ -13,8 +13,8 @@
 import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
-import { flushRobotValues, isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, useRobot } from './store';
-import { ipcErrorText, isElectron, native } from '../lib/ipc';
+import { flushRobotValues, isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, robotWallMsAt, useRobot } from './store';
+import { ipcErrorText, isElectron, native, onNative } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp, saveTextFile } from '../lib/files';
 import { formatBytes } from '../lib/format';
@@ -108,8 +108,10 @@ let byteCount = 0;
 /** Lines handed to flush, and the ones the desktop app wrote. */
 let lineCount = 0;
 let savedLines = 0;
-/** The start of a recording whose file could no longer be written (the rest is in memory). */
+/** The start of a recording whose file could no longer be written (the rest is in a second file, or in memory). */
 let firstPart: { file: string; lines: number } | null = null;
+/** The recording is in the other folder already: when that fails too, it goes on in memory. */
+let onSpare = false;
 let chain: Promise<void> = Promise.resolve();
 let starting = false;
 /** The camera video of the running recording: its capture loop and the .jsonl it belongs to. */
@@ -224,7 +226,8 @@ function snapshotMessages(): ServerMsg[] {
   const s = useRobot.getState();
   const now = robotNowMs();
   const out: ServerMsg[] = [];
-  if (s.hello) out.push({ ...s.hello, ts: now });
+  // The hello is from when Kinetic connected: its wall clock is brought up to now, like its ts.
+  if (s.hello) out.push({ ...s.hello, ts: now, robot: { ...s.hello.robot, wallMs: robotWallMsAt(now) } });
   out.push({ t: 'topics', topics: Object.values(s.topics) });
   if (s.opModes.length) out.push({ t: 'opmodes', list: s.opModes });
   if (s.opModeState) out.push(s.opModeState);
@@ -236,14 +239,36 @@ function snapshotMessages(): ServerMsg[] {
   return out;
 }
 
-/** Closes the file that could not be written and goes on in memory, from `failedLines` on. */
-async function switchToMemory(failedLines: string[], err: unknown) {
-  const { file } = useRecorder.getState();
+/** Starts a file in another folder with `lines`, or null.  What is in a file survives a shutdown of the computer. */
+async function startSpare(name: string, lines: string[]): Promise<string | null> {
+  if (onSpare) return null;
+  onSpare = true;
+  try {
+    const { file } = await native.recorder.start(name, true);
+    if (lines.length) await native.recorder.append(lines);
+    return file;
+  } catch {
+    await native.recorder.stop().catch(() => undefined);
+    return null;
+  }
+}
+
+/** Closes the file that could not be written and goes on from `failedLines` on: in another folder, else in memory. */
+async function leaveFile(failedLines: string[], err: unknown) {
+  const { file, name } = useRecorder.getState();
   memLines = failedLines.slice();
   useRecorder.setState({ mode: 'memory', file: null });
   const r = await native.recorder.stop().catch(() => null);
   const lines = r?.lines ?? savedLines;
   firstPart = file && lines > 0 ? { file, lines } : null;
+  const spare = await startSpare(`${name}${firstPart ? '-part2' : ''}`, failedLines);
+  if (spare) {
+    memLines = [];
+    savedLines = failedLines.length;
+    useRecorder.setState({ mode: 'native', file: spare });
+    notify(`The desktop app could not write the recording (${ipcErrorText(err)}). ${firstPart ? `The first part is in ${baseName(firstPart.file)}. The rest` : 'The recording'} goes to ${spare}.`, 'warn');
+    return;
+  }
   const what = firstPart ? `The first part is in ${baseName(firstPart.file)}. The rest is recorded in memory; it is saved` : 'Recording in memory instead; it is saved';
   notify(`The desktop app could not write the recording (${ipcErrorText(err)}). ${what} when you stop.`, 'warn');
 }
@@ -264,7 +289,7 @@ function flush() {
         await native.recorder.append(lines);
         savedLines += lines.length;
       } catch (e) {
-        await switchToMemory(lines, e);
+        await leaveFile(lines, e);
       }
     });
   }
@@ -289,13 +314,16 @@ export async function startRecording(name?: string, opts: RecordingOptions = {})
   try {
     const recName = (name || `recording-${fileStamp()}`).replace(/[\\/:*?"<>|]/g, '_');
     let file: string | null = null;
+    onSpare = false;
     if (isElectron) {
       try {
         const r = await native.recorder.start(recName);
         file = r?.file ?? null;
         mode = 'native';
       } catch (e) {
-        notify(`The desktop app could not start a recording file: ${ipcErrorText(e).replace(/\.$/, '')}. Recording in memory instead.`, 'warn');
+        file = await startSpare(recName, []);
+        if (file) mode = 'native';
+        notify(`The desktop app could not start a recording file: ${ipcErrorText(e).replace(/\.$/, '')}. ${file ? `The recording goes to ${file} instead.` : 'Recording in memory instead.'}`, 'warn');
       }
     }
     buffer = [];
@@ -319,7 +347,7 @@ export async function startRecording(name?: string, opts: RecordingOptions = {})
     });
     flushTimer = window.setInterval(flush, 500);
     useRecorder.setState({ recording: true, startedAt: Date.now(), messages: msgCount, bytes: byteCount, file, name: recName, mode, video: null });
-    if (opts.video && mode === 'native' && file) startVideo(file);
+    if (opts.video && mode === 'native' && file && !onSpare) startVideo(file); // video files go in the usual folder only
   } catch (e) {
     // Undo a half-started recording (listener, timer, open native file) so the next attempt starts clean.
     await stopVideo();
@@ -335,17 +363,19 @@ export async function startRecording(name?: string, opts: RecordingOptions = {})
 }
 
 /**
- * Desktop app: writes the lines kept in memory as a new file beside the other recordings, or, when that fails too, where
- * the person picks.  Returns the file, or null when there is none.
+ * Desktop app: writes the lines kept in memory as a new file beside the other recordings or in another folder, or, when
+ * both fail, where the person picks.  Returns the file, or null when there is none.
  */
 async function saveMemory(name: string, lines: string[], text: string): Promise<string | null> {
-  try {
-    await native.recorder.start(name);
-    const failed = await native.recorder.append(lines).then(() => null, (e) => e);
-    const r = await native.recorder.stop();
-    if (!failed && r && r.lines >= lines.length) return r.file;
-  } catch {
-    /* ask below */
+  for (const spare of [false, true]) {
+    try {
+      await native.recorder.start(name, spare);
+      const failed = await native.recorder.append(lines).then(() => null, (e) => e);
+      const r = await native.recorder.stop();
+      if (!failed && r && r.lines >= lines.length) return r.file;
+    } catch {
+      /* the other folder, then ask below */
+    }
   }
   return saveTextFile(`${name}.jsonl`, text, [{ name: 'Recording', extensions: ['jsonl'] }]).catch(() => null);
 }
@@ -366,12 +396,15 @@ export async function stopRecording(): Promise<void> {
       const r = await native.recorder.stop();
       const file = r?.file ?? st.file;
       const lines = r?.lines ?? savedLines;
-      const all = lines >= lineCount;
-      const saved = all
+      const part = firstPart;
+      const all = lines >= lineCount - (part?.lines ?? 0);
+      const saved = all && part
+        ? `The first ${linesText(part.lines)} are in ${baseName(part.file)}. The rest (${linesText(lines)}) is in ${file ? baseName(file) : 'a second file'}.`
+        : all
         ? `Saved ${formatBytes(r?.bytes ?? byteCount)} (${messagesText(msgCount)}).`
         : `Only ${lines.toLocaleString()} of ${linesText(lineCount)} were written${file ? ` to ${baseName(file)}` : ''}.`;
       notify(`${saved}${videoText(videoStatus)}`, all ? 'ok' : 'warn', {
-        title: all ? 'Recording saved' : 'Recording incomplete',
+        title: !all ? 'Recording incomplete' : part ? 'Recording saved in two parts' : 'Recording saved',
         action: file ? { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(file) } : undefined,
       });
     } catch (e) {
@@ -439,6 +472,9 @@ export async function finishLeftRecording(): Promise<void> {
     action: { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(r.file) },
   });
 }
+
+// Windows signs out or shuts down: the last half second goes to the file, too.
+onNative('window.sessionEnding', flush);
 
 // In a browser the recording is only in memory: leaving or reloading the page asks first.  The desktop app
 // asks when it could not write the file (recordingGuard.ts).

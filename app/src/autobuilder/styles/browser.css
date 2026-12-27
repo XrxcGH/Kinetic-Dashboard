@@ -132,7 +132,7 @@
   background: transparent;
   color: var(--text-2);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--t-text);
   text-align: left;
   cursor: pointer;
 }
@@ -246,6 +246,14 @@
   font-size: 12px;
   font-weight: 600;
 }
+/* These rows have a button with a word at the end and no tooltip on the name: a long name wraps. */
+.ab-row-remote .ab-row-main {
+  padding-right: 0;
+}
+.ab-row-remote .ab-row-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .ab-row-remote .btn {
   flex: none;
   gap: 4px;
@@ -295,7 +303,7 @@
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.45;
   color: var(--text);
 }

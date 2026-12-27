@@ -373,3 +373,18 @@ test('a tab that fits keeps its places, and a card that a person placed is never
   assert.equal(atSlotPlace('teleop.timer', { x: 3, y: 3, w: 4, h: 3 }, 64), false);
   assert.equal(first(cards, 17, 9, () => true), null);
 });
+
+test('a small window: after a person moved Battery, Match time stays in the first screen, below or beside it', () => {
+  const cards = tabCards(2);
+  for (const [cols, rows] of [[14, 4], [14, 5], [14, 6]]) {
+    assert.ok(first(cards, cols, rows).get('teleop.timer'), 'the tab is reflowed');
+    for (const y of [3, 8, 20]) {
+      const moved = cards.map((c) => (c.id === 'teleop.battery' ? { ...c, x: 10, y, w: 4, h: 2 } : c));
+      const at = first(moved, cols, rows, (id) => id === 'teleop.battery');
+      const [timer, battery] = [at?.get('teleop.timer'), at?.get('teleop.battery')];
+      assert.ok(timer && timer.y + timer.h <= rows, `in view at ${cols}x${rows}, Battery saved in row ${y}`);
+      assert.ok(timer.y >= battery.y + battery.h || timer.y + timer.h <= battery.y || timer.x + timer.w <= battery.x, 'clear of it');
+      assert.deepEqual([battery.x, battery.w, battery.h], [10, 4, 2]);
+    }
+  }
+});

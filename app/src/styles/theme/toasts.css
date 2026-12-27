@@ -135,8 +135,6 @@
   border-radius: var(--radius-xs);
   background: none;
   color: var(--muted);
-  font-size: 16px;
-  line-height: 1;
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }

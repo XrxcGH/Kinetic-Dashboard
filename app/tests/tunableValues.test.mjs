@@ -64,7 +64,7 @@ test('scalarParser: numbers, int ranges, chars, booleans, and strings', () => {
   assert.deepEqual(d('2,5'), { ok: true, value: 2.5 }, 'a decimal comma');
   assert.deepEqual(d('1,000'), { ok: false, error: '"1,000" is not clear. Type it with no thousands separator.' });
   const b = scalarParser('byte');
-  assert.deepEqual(b('12.6'), { ok: true, value: 13 });
+  assert.deepEqual(b('12.0'), { ok: true, value: 12 });
   assert.deepEqual(b('200'), { ok: false, error: '200 is out of range for byte (-128 to 127).' });
   assert.deepEqual(scalarParser('char')('xy'), { ok: true, value: 'x' });
   assert.deepEqual(scalarParser('char')(''), { ok: false, error: 'A char needs exactly one character.' });
@@ -97,4 +97,19 @@ test('stepFor: one decade below the default (at least 1 for ints)', () => {
   assert.equal(stepFor(field('int', 5)), 1);
   assert.equal(stepFor(field('int', 0, 0)), 1);
   assert.equal(stepFor(field('int', 350)), 10);
+});
+
+test('scalarParser: a whole-number value is refused when it is not whole, never rounded', () => {
+  for (const type of ['int', 'long', 'short', 'byte']) {
+    const p = scalarParser(type);
+    for (const text of ['1.150', '1.200', '1,5', '12.6', '-0.4', '1e-1']) {
+      assert.deepEqual(p(text), { ok: false, error: `"${text}" is not a whole number. This value takes whole numbers only.` }, `${type} ${text}`);
+    }
+    // 1.000 can mean 1 or 1000, as 1,000 can.
+    assert.deepEqual(p('1.000'), { ok: false, error: '"1.000" is not clear. Type it with no thousands separator.' });
+    assert.deepEqual(p('-7'), { ok: true, value: -7 });
+  }
+  assert.deepEqual(scalarParser('int')('1e3'), { ok: true, value: 1000 });
+  assert.deepEqual(scalarParser('int')('1.234.567'), { ok: false, error: '"1.234.567" is not a number.' });
+  assert.deepEqual(scalarParser('double')('1.150'), { ok: true, value: 1.15 });
 });

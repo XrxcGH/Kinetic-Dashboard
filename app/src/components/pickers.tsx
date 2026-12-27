@@ -104,7 +104,7 @@ export function TopicListInput({
       <div className="row" style={{ gap: 8, flexWrap: 'nowrap', alignItems: 'flex-start' }} data-own-enter>
         <TopicInput value={draft} onChange={setDraft} filter={filter} placeholder="Add a topic…" />
         <button
-          className="btn small"
+          className="btn"
           disabled={!draft.trim()}
           onClick={() => {
             const n = draft.trim();
@@ -115,7 +115,7 @@ export function TopicListInput({
           Add
         </button>
         {list.length > 0 && (
-          <button className="btn small ghost" onClick={() => onChange(null)} title="Go back to automatic">
+          <button className="btn ghost" onClick={() => onChange(null)} title="Go back to automatic">
             Auto
           </button>
         )}
@@ -173,6 +173,8 @@ export function TunablePicker({
 export function NumberInput({
   value,
   onChange,
+  onEmpty,
+  placeholder,
   step,
   min,
   max,
@@ -184,6 +186,9 @@ export function NumberInput({
 }: {
   value: number;
   onChange(v: number): void;
+  /** The box was emptied.  Without it, the number comes back. */
+  onEmpty?(): void;
+  placeholder?: string;
   step?: number;
   min?: number;
   max?: number;
@@ -200,7 +205,8 @@ export function NumberInput({
     if (text == null || refused.leave()) return;
     const v = parseDecimal(text);
     setText(null);
-    if (Number.isFinite(v)) onChange(min != null || max != null ? Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v)) : v);
+    if (!text.trim()) onEmpty?.();
+    else if (Number.isFinite(v)) onChange(min != null || max != null ? Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v)) : v);
   };
   return (
     <>
@@ -212,6 +218,7 @@ export function NumberInput({
         min={min}
         max={max}
         disabled={disabled}
+        placeholder={placeholder}
         title={title}
         aria-label={ariaLabel ?? title}
         aria-describedby={refused.note ? id : undefined}
@@ -274,7 +281,7 @@ export function Seg<T extends string | number>({
 export function Row({ label, children, hint }: { label: ReactNode; children: ReactNode; hint?: ReactNode }) {
   return (
     <>
-      <div className="label">{label}</div>
+      <div className={hint ? 'label label-top' : 'label'}>{label}</div>
       <div className="col" style={{ gap: 4, minWidth: 0 }}>
         {children}
         {hint && <div className="hint">{hint}</div>}

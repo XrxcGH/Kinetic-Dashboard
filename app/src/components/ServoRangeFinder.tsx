@@ -515,7 +515,7 @@ function Feedback({
         <p className="srf-hint" aria-live="polite">
           {measured != null
             ? `Measured: ${posText(measured)} (${volts!.toFixed(2)} V on ${pick}, 0 to 3.3 V).`
-            : `No reading from ${pick} yet. Turn on live readings; analog inputs need a Kinetic robot library that reads them.`}
+            : `No reading from ${pick} yet. Turn on device readings; analog inputs need a Kinetic robot library that reads them.`}
         </p>
       )}
       {!pick && <p className="srf-hint">A feedback servo (for example one with a fourth wire) reports where it really is through an analog input.</p>}

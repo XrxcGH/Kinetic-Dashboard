@@ -10,7 +10,7 @@ import { bundle } from './fix19/bundle.mjs';
 let M;
 let cleanup;
 before(async () => {
-  const b = await bundle('help-search', ["export { searchDocs, searchWords } from './src/pages/docs/search.ts'; export { docTitle, renderMarkdown, setDomWindow } from './src/pages/docs/markdown.ts';"]);
+  const b = await bundle('help-search', ["export { searchDocs, searchWords } from './src/pages/docs/search.ts'; export { docTitle, renderMarkdown, movedGuide, setDomWindow } from './src/pages/docs/markdown.ts';"]);
   M = b.mod;
   cleanup = b.cleanup;
 });
@@ -81,7 +81,7 @@ const DOCS = new URL('../../docs/', import.meta.url);
 const guides = () =>
   fs
     .readdirSync(DOCS)
-    .filter((f) => f.endsWith('.md'))
+    .filter((f) => f.endsWith('.md') && !M.movedGuide(f))
     .map((f) => {
       const text = fs.readFileSync(new URL(f, DOCS), 'utf8');
       return { path: `C:/docs/${f}`, title: M.docTitle(text, f), group: 'app', text };
@@ -119,6 +119,27 @@ test('plain beginner questions open the section that answers them', () => {
       assert.equal(hits.filter((h) => h.doc === hit.doc).length, 1, 'each page once');
     }
   assert.equal(titles(list, 'how do I stop the simulator')[0] === 'Troubleshooting', false);
+});
+
+test('the old name "Drive Station" finds OpMode Control first, and says that the name is new', () => {
+  const list = guides();
+  for (const q of ['drive station', 'Drive Station', 'drivestation', 'drive station page', 'where is the Drive Station?']) {
+    const [hit] = M.searchDocs(list, q);
+    assert.equal(hit.doc.title, 'OpMode Control', q);
+    assert.match(hit.snip, /New name.*Drive Station/, q);
+    assert.equal(M.searchDocs(list, q).filter((h) => h.doc === hit.doc).length, 1, 'once');
+  }
+  assert.equal(titles(list, 'opmode control')[0], 'OpMode Control');
+  assert.doesNotMatch(M.searchDocs(list, 'driver station').find((h) => h.doc.title === 'OpMode Control')?.snip ?? '', /New name/, 'the FTC app is not the page');
+});
+
+test('the old address of a moved guide points to the new one, and Help lists only the new one', () => {
+  assert.equal(M.movedGuide('C:\\Kinetic\\docs\\drive-station.md'), 'C:\\Kinetic\\docs\\opmode-control.md');
+  assert.equal(M.movedGuide('/docs/opmode-control.md'), null);
+  assert.ok(!guides().some((d) => /drive-station/.test(d.path)));
+  const [now, old] = ['opmode-control.md', 'drive-station.md'].map((f) => fs.readFileSync(new URL(f, DOCS), 'utf8'));
+  const sections = (s) => [...s.matchAll(/^## (.+?)\r?$/gm)].map((m) => m[1]);
+  assert.deepEqual(sections(old), sections(now), 'links to a section still land on it');
 });
 
 test('no preview shows HTML or a link address, and every section a hit names is in the page', () => {

@@ -41,7 +41,7 @@
 .ab-file-title h2 {
   min-width: 0;
   max-width: 100%;
-  font-size: 17px;
+  font-size: var(--t-head);
 }
 .ab-total {
   display: flex;
@@ -62,7 +62,7 @@
   border: 1px dashed var(--border-strong);
   border-radius: var(--radius-sm);
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--t-body);
   line-height: 1.45;
 }
 

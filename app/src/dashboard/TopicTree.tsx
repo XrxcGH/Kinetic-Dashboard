@@ -146,12 +146,12 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
 
   const addToTab = (name: string, defType?: string) => {
     const tab = activeTab();
-    if (!tab || !ensureUnlocked('add widgets')) return;
+    if (!tab || !ensureUnlocked('add cards')) return;
     const info = topicInfoFor(name);
     const cands = fittingWidgets(info);
     const def = defType ? cands.find((c) => c.def.type === defType)?.def : cands[0]?.def;
     if (!def) {
-      notify(`No widget can show ${name}.`, 'warn');
+      notify(`No card can show ${name}.`, 'warn');
       return;
     }
     const inst = makeInstance(def, info);
@@ -163,16 +163,16 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
     const list = allTopicsIn(f);
     const widgets = autoPopulateWidgets(list);
     if (!widgets.length) {
-      notify(`No widget fits the topics in ${f.path}.`, 'warn');
+      notify(`No card fits the topics in ${f.path}.`, 'warn');
       return;
     }
     addTab(f.name, widgets);
-    notify(`New tab "${f.name}" with ${plural(widgets.length, 'widget')}.`, 'ok');
+    notify(`New tab "${f.name}" with ${plural(widgets.length, 'card')}.`, 'ok');
   };
 
   const addAllHere = (f: Folder) => {
     const tab = activeTab();
-    if (!tab || !ensureUnlocked('add widgets')) return;
+    if (!tab || !ensureUnlocked('add cards')) return;
     const list: WidgetInstance[] = [];
     for (const name of allTopicsIn(f)) {
       const info = topicInfoFor(name);
@@ -181,7 +181,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
     }
     // One step: a single Ctrl+Z removes them all.
     const n = addWidgetsAuto(tab.id, list).length;
-    notify(n ? shortcutLabel(`Added ${plural(n, 'widget')} from ${f.path}. Ctrl+Z removes them.`) : `No widget fits the topics in ${f.path}.`, n ? 'ok' : 'warn', {
+    notify(n ? shortcutLabel(`Added ${plural(n, 'card')} from ${f.path}. Ctrl+Z removes them.`) : `No card fits the topics in ${f.path}.`, n ? 'ok' : 'warn', {
       timeoutMs: 2200,
     });
   };
@@ -194,8 +194,8 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
         y,
         items: [
           { kind: 'title', label: row.folder.path },
-          { label: 'Fill a new tab', icon: <DashIcon name="layout" />, desc: `One widget per topic (${n})`, onSelect: () => populate(row.folder) },
-          { label: 'Add all to this tab', icon: <DashIcon name="plus" />, desc: `${plural(n, 'widget')} in free spots`, onSelect: () => addAllHere(row.folder) },
+          { label: 'Fill a new tab', icon: <DashIcon name="layout" />, desc: `One card per topic (${n})`, onSelect: () => populate(row.folder) },
+          { label: 'Add all to this tab', icon: <DashIcon name="plus" />, desc: `${plural(n, 'card')} in free spots`, onSelect: () => addAllHere(row.folder) },
           { kind: 'sep' },
           { label: open.has(row.folder.path) ? 'Collapse' : 'Expand', icon: <DashIcon name={open.has(row.folder.path) ? 'chevron' : 'caret'} />, onSelect: () => toggle(row.folder.path) },
         ],
@@ -213,7 +213,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
             desc: i === 0 ? 'Best fit' : undefined,
             onSelect: () => addToTab(row.name, c.def.type),
           })),
-          ...(cands.length ? [] : [{ label: 'No widget fits this topic', disabled: true, onSelect: () => {} }]),
+          ...(cands.length ? [] : [{ label: 'No card fits this topic', disabled: true, onSelect: () => {} }]),
           { kind: 'sep' as const },
           {
             label: 'Copy topic name',
@@ -441,7 +441,7 @@ const TopicRow = memo(function TopicRow({
         onFocus(idx);
         onMenu(name, e.clientX, e.clientY);
       }}
-      title={`${name}\n${type}${info?.kind ? ` · ${info.kind}` : ''}${info?.writable ? ' · writable' : ''}${used ? ' · on this tab' : ''}${info?.meta?.description ? `\n${info.meta.description}` : ''}${isRoute ? '\nA planned autonomous route: drop it on the grid for a Field widget that draws it.' : ''}\nDrag onto the grid, or double-click to add.`}
+      title={`${name}\n${type}${info?.kind ? ` · ${info.kind}` : ''}${info?.writable ? ' · writable' : ''}${used ? ' · on this tab' : ''}${info?.meta?.description ? `\n${info.meta.description}` : ''}${isRoute ? '\nA planned autonomous route: drop it on the grid for a Field card that draws it.' : ''}\nDrag onto the grid, or double-click to add.`}
     >
       <span className="tt-grip" aria-hidden>
         <DashIcon name="grip" size={14} />

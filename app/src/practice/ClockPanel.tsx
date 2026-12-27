@@ -66,6 +66,31 @@ function BarTicks({ timing }: { timing: SeasonTiming }) {
   );
 }
 
+/** The words under the bar: the long periods where they start, and the time left at each cue. */
+function BarLabels({ timing }: { timing: SeasonTiming }) {
+  if (!(timing.totalS > 0)) return null;
+  const marks = [
+    ...timing.periods.filter((p) => p.endS - p.startS >= timing.totalS * 0.12).map((p) => ({ id: `p-${p.id}`, atS: p.startS, text: p.label, cue: false })),
+    ...timing.cues.map((c) => ({ id: `c-${c.id}`, atS: c.atS, text: formatMatchClock(c.remainingS), cue: true })),
+  ].sort((a, b) => a.atS - b.atS);
+  let last = -Infinity;
+  return (
+    <div className="pm-bar-labels" aria-hidden>
+      {marks.map((m) => {
+        const at = (Math.min(timing.totalS, Math.max(0, m.atS)) / timing.totalS) * 100;
+        // no room for a word this close to the one before: its mark keeps the tooltip
+        if (at - last < 12) return null;
+        last = at;
+        return (
+          <span key={m.id} className={m.cue ? 'cue' : ''} style={{ left: `${at}%` } as CSSProperties}>
+            {m.text}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
 /** "Next: FLOWER ownership unlocked at 1:00 left in TELEOP" (or the period ahead), for the line under the bar. */
 function nextText(view: ClockView, timing: SeasonTiming): string {
   if (view.status === 'ended') return view.aborted ? 'The match was aborted.' : 'The match is over.';
@@ -236,7 +261,7 @@ export function ClockPanel({
   const caption = practiceCaption();
   const cls = phaseClass(view, flow);
   const glyph = face ? (flow.phase === 'setup' ? '○' : '◐') : phaseGlyph(view.status, view.handsOff);
-  const pill = face ? face.label : view.status === 'ready' ? 'Ready' : view.statusText;
+  const pill = face ? face.label : view.status === 'ready' ? 'Not started' : view.statusText;
   const digitsText = face?.digits ?? view.clockText;
   const shown = Math.max(0, Math.ceil(view.displayS - 1e-6));
   const spoken = face?.digits
@@ -344,6 +369,7 @@ export function ClockPanel({
         <span className={`pm-bar-fill ${cls}`} style={{ width: `${Math.round(view.progress * 1000) / 10}%` }} />
         <BarTicks timing={timing} />
       </div>
+      <BarLabels timing={timing} />
       {captionLine}
       {flow.phase === 'setup' ? <SetupChecklist flow={flow} follow={follow} competition={competition} /> : <p className="pm-next">{nextText(view, timing)}</p>}
       {view.handsOff && (

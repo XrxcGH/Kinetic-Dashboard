@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.kinetic;
 
+import com.kinetic.auto.KineticAuto;
 import com.kinetic.auto.KineticFrames;
 
 /**
@@ -37,15 +38,16 @@ import com.kinetic.auto.KineticFrames;
  * "&lt;name&gt;/decision" (role {@link KineticRoles#VISION_DECISION}: {@link #reasonName(int)} of the latest frame),
  * "&lt;name&gt;/correction" [dx, dy, dHeading] (the would-be correction of this loop, in both modes), and
  * "&lt;name&gt;/counts" (one count per reason, indexed by the reason constants), "&lt;name&gt;/mode" ("shadow" or
- * "apply"), and "&lt;name&gt;/stdDevs" [vision x, y, heading, odometry x, y, heading] in inches and radians (the vision
- * std devs of the latest accepted frame, or the base {@link #visionStdDevs(double, double, double)} before one, and the
+ * "apply"), "&lt;name&gt;/fieldSizeIn" (the field size S that converts the poses), and "&lt;name&gt;/stdDevs"
+ * [vision x, y, heading, odometry x, y, heading] in inches and radians (the vision std devs of the latest accepted frame, or the base {@link #visionStdDevs(double, double, double)} before one, and the
  * {@link #odometryStdDevs(double, double, double)}). The default name is "Fused". The name must not equal a vision
  * instance name, or their leaves would share a prefix.
  *
  * <p>Units: inches and radians, heading counter-clockwise. Odometry poses and the output are in {@link #frame(String)};
  * vision poses are in {@link #visionFrame(String)} (default "ftc", what the Limelight and AprilTag adapters publish).
  * Each vision pose is converted to the estimator's frame before any gate runs, through {@link KineticFrames} with field
- * size S = 144 in, or 2 x halfWidthIn when {@link #fieldBounds(double, double, double)} is set.
+ * size S: {@link #fieldSizeIn(double)}, else 2 x halfWidthIn when {@link #fieldBounds(double, double, double)} is set, else
+ * the fieldSizeIn of the kinetic.project.json that is on the robot when the estimator is made, else 144 in.
  *
  * <p>The order of the math, which the app's TypeScript port follows step for step:
  * <ol>
@@ -58,7 +60,7 @@ import com.kinetic.auto.KineticFrames;
  *       capture), LOW_AREA, TAG_NOT_ALLOWED, HIGH_STDDEV (a range that is not a number, a single tag beyond
  *       maxRangeIn, or std devs that cannot be used), OUT_OF_FIELD, RATE_LIMIT (capture minus the newest accepted
  *       capture), and last JUMP (distance from the fused pose at capture time: the interpolated odometry pose plus the
- *       offset).</li>
+ *       offset, or the heading difference from it).</li>
  *   <li>An accepted frame gets std devs: the caller's, or visionStdDevs x (1 + d^2 / kd), times multiTagScale when
  *       tagCount is 2 or more. Per axis, r = std^2, q = odometryStd^2 x (1 + seconds since the last accepted capture),
  *       and the gain g = q / (q + sqrt(q r)) (1 when r is 0; 0 when q is 0).</li>
@@ -90,7 +92,10 @@ public final class KineticPoseEstimator {
     public static final int TOO_OLD_FOR_BUFFER = 3;
     /** The frame was captured at or before a frame already accepted. */
     public static final int OUT_OF_ORDER = 4;
-    /** The frame is farther than {@link #maxJumpIn(double, int)} from the fused pose. */
+    /**
+     * The frame is farther than {@link #maxJumpIn(double, int)} from the fused pose, or turned more than
+     * {@link #maxHeadingJumpDeg(double)} from it.
+     */
     public static final int JUMP = 5;
     /** The robot turned faster than {@link #maxSpinDegPerSec(double)} around the capture. */
     public static final int SPINNING = 6;
@@ -118,6 +123,7 @@ public final class KineticPoseEstimator {
             "spinning", "moving", "lowArea", "tagNotAllowed", "highStdDev", "outOfField", "rateLimit", "disabled"};
     private static final String[] MODE_NAMES = {"shadow", "apply"};
     private static final String DEFAULT_NAME = "Fused";
+    /** The field size without a project file, as in Pedro Pathing. */
     private static final double DEFAULT_S = 144;
     private static final double TWO_PI = 2 * Math.PI;
     /** Odometry rates (SPINNING, MOVING) use the poses this far either side of the capture. */
@@ -133,7 +139,8 @@ public final class KineticPoseEstimator {
 
     private final String name;
     private final FieldPose pose;
-    private KineticTopic decisionTopic, correctionTopic, countsTopic, modeTopic, stdDevsTopic;
+    private KineticTopic decisionTopic, correctionTopic, countsTopic, modeTopic, stdDevsTopic, sizeTopic;
+    private double sentSize = Double.NaN;
 
     // configuration
     private int mode = SHADOW;
@@ -148,6 +155,7 @@ public final class KineticPoseEstimator {
     private double maxRangeIn = 120;
     private double maxAgeMs = 250;
     private double maxJumpIn = 12;
+    private double maxHeadingJumpDeg = 30;
     private int recoverFrames = 3;
     private double maxSpinDegPerSec = 180;
     private double maxSpeedInPerSec;
@@ -155,6 +163,8 @@ public final class KineticPoseEstimator {
     private int[] allowedTags;
     private boolean bounds;
     private double halfWidthIn, halfLengthIn, marginIn;
+    private final double projectSizeIn;
+    private double fieldSizeIn; // 0 = not set
     private double minIntervalMs;
     private boolean enabled = true;
 
@@ -171,7 +181,7 @@ public final class KineticPoseEstimator {
     private boolean hasAccepted;
     private long lastAccepted;
     private int jumpRun;
-    private double jumpX, jumpY;
+    private double jumpX, jumpY, jumpH;
     private int[] tagIds;
     private int tagCount;
     private boolean tagsSet;
@@ -205,6 +215,8 @@ public final class KineticPoseEstimator {
         this.name = name == null || name.isEmpty() ? DEFAULT_NAME : name;
         pose = new FieldPose(this.name, KineticRoles.FUSED_POSE, this.name);
         allocate(capacityFor(bufferSeconds));
+        double s = KineticAuto.fieldSizeIn(DEFAULT_S);
+        projectSizeIn = s > 0 && !Double.isInfinite(s) ? s : DEFAULT_S;
     }
 
     /** The estimator's name. Example: {@code est.name()} is "Fused" for {@code new KineticPoseEstimator(null)}. */
@@ -243,16 +255,17 @@ public final class KineticPoseEstimator {
 
     /**
      * True publishes the gates and weights as tunables under "&lt;name&gt;/" (maxAgeMs, maxRangeIn, maxJumpIn,
-     * recoverFrames, maxSpinDegPerSec, maxSpeedInPerSec, minArea, minIntervalMs, multiTagScale, distanceScaleIn2), so
-     * the app can change them. Default false, so nothing changes from the app by accident. Example:
+     * recoverFrames, maxSpinDegPerSec, maxSpeedInPerSec, minArea, minIntervalMs, multiTagScale, distanceScaleIn2,
+     * maxHeadingJumpDeg), so the app can change them. Default false, so nothing changes from the app by accident. Example:
      * {@code est.tunable(true);}
      */
     public KineticPoseEstimator tunable(boolean on) {
         tunable = on;
         if (on && knobs == null) {
             String[] leaves = {"maxAgeMs", "maxRangeIn", "maxJumpIn", "recoverFrames", "maxSpinDegPerSec",
-                    "maxSpeedInPerSec", "minArea", "minIntervalMs", "multiTagScale", "distanceScaleIn2"};
-            String[] units = {"ms", "in", "in", null, "deg/s", "in/s", "%", "ms", null, "in^2"};
+                    "maxSpeedInPerSec", "minArea", "minIntervalMs", "multiTagScale", "distanceScaleIn2",
+                    "maxHeadingJumpDeg"};
+            String[] units = {"ms", "in", "in", null, "deg/s", "in/s", "%", "ms", null, "in^2", "deg"};
             Knob[] k = new Knob[leaves.length];
             for (int i = 0; i < k.length; i++) {
                 k[i] = new Knob(i, name + "/" + leaves[i]);
@@ -364,6 +377,17 @@ public final class KineticPoseEstimator {
     }
 
     /**
+     * A frame whose heading is more than this (degrees) from the fused heading is JUMP too, even when its position fits
+     * (default 30; 0 = off). It recovers like {@link #maxJumpIn(double, int)}, after as many frames in a row whose
+     * positions and headings agree. Not checked when the heading std dev in use is over half a turn, or the odometry's
+     * is 0: then the frame's heading has no say anyway. Example: {@code est.maxHeadingJumpDeg(30);}
+     */
+    public KineticPoseEstimator maxHeadingJumpDeg(double deg) {
+        if (nonNegative(deg)) maxHeadingJumpDeg = deg;
+        return this;
+    }
+
+    /**
      * Frames while odometry turns faster than this (deg/s) are SPINNING (default 180; 0 = off). Example: {@code
      * est.maxSpinDegPerSec(180);}
      */
@@ -418,6 +442,17 @@ public final class KineticPoseEstimator {
         this.halfWidthIn = halfWidthIn;
         this.halfLengthIn = halfLengthIn;
         this.marginIn = marginIn;
+        return this;
+    }
+
+    /**
+     * The field size S (inches, one side) for frame conversion, when it is not the project's: poses near the walls are
+     * off by half of any difference on each axis. It turns no gate on. 0 (the default) = 2 x halfWidthIn of
+     * {@link #fieldBounds(double, double, double)}, else the project's fieldSizeIn, else 144. Example:
+     * {@code est.fieldSizeIn(141.348);}
+     */
+    public KineticPoseEstimator fieldSizeIn(double in) {
+        if (nonNegative(in) && !Double.isInfinite(in)) fieldSizeIn = in;
         return this;
     }
 
@@ -641,6 +676,7 @@ public final class KineticPoseEstimator {
                 correctionTopic = Kinetic.topic(name + "/correction").group(name).units("in, in, rad");
                 countsTopic = Kinetic.topic(name + "/counts").group(name);
                 modeTopic = Kinetic.topic(name + "/mode").group(name);
+                sizeTopic = Kinetic.topic(name + "/fieldSizeIn").group(name).units("in");
                 stdDevsTopic = Kinetic.topic(name + "/stdDevs").group(name).units("in, in, rad, in, in, rad");
             }
             if (decision >= 0) decisionTopic.put(NAMES[decision]);
@@ -650,6 +686,8 @@ public final class KineticPoseEstimator {
             correctionTopic.putDoubles(correctionOut, 3);
             for (int i = 0; i < REASONS; i++) countsOut[i] = counts[i];
             countsTopic.putDoubles(countsOut, REASONS);
+            double fieldIn = fieldSize();
+            if (fieldIn != sentSize) sizeTopic.put(sentSize = fieldIn); // each put of a number stores a sample
             modeTopic.put(MODE_NAMES[mode]); // a static string: the store sends it only when it changes
             stdDevsOut[0] = hasStd ? lastSx : visSx;
             stdDevsOut[1] = hasStd ? lastSy : visSy;
@@ -767,12 +805,14 @@ public final class KineticPoseEstimator {
         // 8. JUMP against the fused pose at capture time, with recovery
         interpolate(Math.min(capture, newest), a);
         double fx = a[0] + ox, fy = a[1] + oy, fh = wrap(a[2] + oh);
-        if (maxJumpIn > 0 && Math.hypot(vx - fx, vy - fy) > maxJumpIn) {
-            boolean agrees = jumpRun > 0 && Math.hypot(vx - jumpX, vy - jumpY) <= maxJumpIn;
+        double maxTurn = stdH <= Math.PI && odoSh > 0 ? Math.toRadians(maxHeadingJumpDeg) : 0;
+        if (jumps(vx - fx, vy - fy, vh - fh, maxTurn)) {
+            boolean agrees = jumpRun > 0 && !jumps(vx - jumpX, vy - jumpY, vh - jumpH, maxTurn);
             if (!(agrees && recoverFrames > 0 && jumpRun >= recoverFrames)) {
                 jumpRun = agrees ? jumpRun + 1 : 1;
                 jumpX = vx;
                 jumpY = vy;
+                jumpH = vh;
                 return JUMP;
             }
         }
@@ -799,6 +839,11 @@ public final class KineticPoseEstimator {
         lastAccepted = capture;
         corrBase = capture;
         return ACCEPTED;
+    }
+
+    /** True when a difference is over maxJumpIn or maxTurn (radians); a limit of 0 is off. */
+    private boolean jumps(double dx, double dy, double dh, double maxTurn) {
+        return (maxJumpIn > 0 && Math.hypot(dx, dy) > maxJumpIn) || (maxTurn > 0 && Math.abs(wrap(dh)) > maxTurn);
     }
 
     /** The vision std dev factor for an average tag range: 1 + d^2 / kd. */
@@ -928,7 +973,7 @@ public final class KineticPoseEstimator {
     }
 
     private double fieldSize() {
-        return bounds ? 2 * halfWidthIn : DEFAULT_S;
+        return fieldSizeIn > 0 ? fieldSizeIn : bounds ? 2 * halfWidthIn : projectSizeIn;
     }
 
     private int oldest() {
@@ -1001,6 +1046,7 @@ public final class KineticPoseEstimator {
                 case 6: return minArea;
                 case 7: return minIntervalMs;
                 case 8: return multiTagScale;
+                case 10: return maxHeadingJumpDeg;
                 default: return kd;
             }
         }
@@ -1017,6 +1063,7 @@ public final class KineticPoseEstimator {
                 case 6: minArea(v); break;
                 case 7: minIntervalMs(v); break;
                 case 8: multiTagScale(v); break;
+                case 10: maxHeadingJumpDeg(v); break;
                 default: distanceScaleIn2(v); break;
             }
         }

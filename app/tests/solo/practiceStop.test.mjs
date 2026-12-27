@@ -69,6 +69,18 @@ test('it fails when the countdown reaches 0', async () => {
   await ui.unmount();
 });
 
+test('a freeze during the countdown ends it, says why, and does not count as practiced', async () => {
+  M.useRunSession.setState({ practicedThisSession: false });
+  const ui = await D.mount(M.createElement(M.PracticeStop, {}));
+  await M.act(async () => startBtn(ui.host).click());
+  const until = performance.now() + 2700;
+  while (performance.now() < until); // nothing runs, as in a freeze
+  await M.act(async () => new Promise((r) => setTimeout(r, 50)));
+  assert.match(ui.host.textContent, /stopped because the computer paused/);
+  assert.equal(M.useRunSession.getState().practicedThisSession, false);
+  await ui.unmount();
+});
+
 test('the start gate is practicedThisSession, never safetyChecked', () => {
   const src = read('src/tuning/TestControls.tsx');
   // every click-mode powered start (Read, Stand-back, Walk-up)

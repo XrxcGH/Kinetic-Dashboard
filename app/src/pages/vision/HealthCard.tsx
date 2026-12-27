@@ -134,14 +134,14 @@ export default function HealthCard() {
                 <Stat label="Capture age" title="How old each camera frame is when the robot code sends its values (capture, processing, and waiting)">
                   {age == null ? 'Not reported' : `${Math.round(age)} ms`}
                 </Stat>
-                <Stat label="Frame rate" title="Frames the camera's vision code processes each second">
+                <Stat label="Camera rate" title="Frames the camera's vision code processes each second">
                   {fps == null ? 'Not reported' : `${fps.toFixed(fps < 10 ? 1 : 0)} fps`}
                 </Stat>
                 <Stat label="Dropped frames" title="No robot topic carries dropped frames yet">
                   Not reported
                 </Stat>
                 <Stat label="Image size" title="The camera image in pixels (the robot code's imageSize)">
-                  {w == null || h == null ? 'Not reported' : `${Math.round(w)} x ${Math.round(h)}`}
+                  {w == null || h == null ? 'Not reported' : `${Math.round(w)} × ${Math.round(h)}`}
                 </Stat>
               </div>
               {r.limelight ? (

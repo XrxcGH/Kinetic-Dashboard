@@ -8,7 +8,7 @@ The page is in the menu only when the robot (or the last robot this laptop conne
 
 To always or never list the page, use **Settings > Appearance > Shooter & Vision page in the menu** (**Automatic**, **Always**, or **Never**).
 
-Every panel reads topics your code sends, and finds them by role first, so your own names work. The flywheel tuner, shot table, and trajectory read your shooter mechanism (a `Kinetic.mechanism` group your code describes as a `"flywheel"`, under any name, or one named like shoot, flywheel, launch, outtake, cannon, or catapult), and the vision readout reads a camera group (`Kinetic.vision`, or the Limelight or AprilTag adapter, under any name). Without roles, they use the usual names (`Limelight/tx`, `Shooter/VelocityTps`, a tunable named `SHOT_TABLE`, and so on), and then shooter or flywheel topics they find by name. A topic you choose in a panel's settings always wins. See [How widgets find your data](robot-api.md#how-widgets-find-your-data).
+Every panel reads topics your code sends, and finds them by role first, so your own names work. The flywheel tuner, shot table, and trajectory read your shooter mechanism (a `Kinetic.mechanism` group your code describes as a `"flywheel"`, under any name, or one named like shoot, flywheel, launch, outtake, cannon, or catapult), and the vision readout reads a camera group (`Kinetic.vision`, or the Limelight or AprilTag adapter, under any name). Without roles, they use the usual names (`Limelight/tx`, `Shooter/VelocityTps`, a tunable named `SHOT_TABLE`, and so on), and then shooter or flywheel topics they find by name. A topic you choose in a panel's settings always wins. See [How cards find your data](robot-api.md#how-cards-find-your-data).
 
 **OpModes** in the page header opens a small menu with **INIT**, **START**, and **STOP** for two OpModes: a shooter tuner and a vision check. **START** runs at once, as on the Driver Station. While one of them is in INIT or running, its name, its state, and **STOP** stay in the header outside the menu. **Choose OpModes…** in the menu picks the two. When the robot has no OpMode with the stored name, the page picks the first one whose name fits, such as one with "tuner" and "flywheel" in it.
 
@@ -78,7 +78,7 @@ Each row also keeps what the robot reported when the shot was recorded. A column
 |---|---|
 | **Speed** and **Dip** | The target speed, and how far the flywheel speed dipped while feeding. |
 | **Battery** | The battery volts (the `batteryVolts` role, else `Robot/Battery`). |
-| **Pose** | The robot's position in inches and its heading, from the Field widget's main pose topic. |
+| **Pose** | The robot's position in inches and its heading, from the Field card's main pose topic. |
 | **Match** | While a [practice match](practice-match.md) runs: the period and the match time, such as **AUTO 0:12**. The column appears once a shot has one. |
 | **Status** | **Scored**; **Scored but penalized** or **Not scored: outside the launch area** (with the rule and the foul) for a hit launched from outside the season's launch area; or a miss's own word. |
 
@@ -94,7 +94,7 @@ In a window 1024 px wide or narrower, the table hides **Dip**, **Battery**, and 
 
 When the robot sends a held count (see [Game counts](robot-api.md#game-counts)), the page header shows how many game pieces the robot holds, such as "Held 3 of 4 (rule)" against the season's possession limit, with "risk of" and the rule above the limit. It is hidden in competition mode.
 
-Export the session as **Markdown** or **CSV**, or copy it as Markdown. The CSV has the columns `n`, `time`, `robot_range_in`, `taped_in`, `target_tps`, `actual_tps`, `dip_pct`, `result`, `note`, `x`, `y`, `heading`, `frame`, `battery_v`, `legal`, `status`, `match_id`, `match_s`, and `period`; the Markdown adds the make rate and the scoring rows as Java to paste into the shot table. While a recording runs, each shot also writes a **Shot** mark into it (see [Marks and match phases](logs-replay.md#marks-and-match-phases)).
+Export the session as **Markdown** or **CSV**, or copy it as Markdown. The CSV has the columns `n`, `time`, `robot_range_in`, `taped_in`, `target_tps`, `actual_tps`, `dip_pct`, `result`, `note`, `x`, `y`, `heading`, `frame`, `battery_v`, `legal`, `status`, `match_id`, `match_s`, `period`, `piece`, `predicted_miss`, and `speed_unit`. `speed_unit` is the unit your robot sent, such as `rpm`: it applies to `target_tps` and `actual_tps`, which keep their names whatever the unit. It is empty for shots recorded before version 1.9.26. The Markdown adds the make rate and the scoring rows as Java to paste into the shot table. While a recording runs, each shot also writes a **Shot** mark into it (see [Marks and match phases](logs-replay.md#marks-and-match-phases)).
 
 For a robot with a shooter tuning OpMode wired to Kinetic, the speed, the range, flywheel on/off, and **Record row** work from the laptop, and the recorded rows appear in the list. [Example: team 38063's robot](examples/team-38063.md) shows one such wiring.
 

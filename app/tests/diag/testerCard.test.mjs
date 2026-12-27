@@ -280,7 +280,7 @@ test('Off needs a confirmation that names the risk; the limit range and the low-
 
 test('Settings > Network > Robot health has the Device tester current limit with the tester range', () => {
   const src = read('pages/settings/NetworkTab.tsx');
-  assert.match(src, /label="Device Tester current limit \(A\)"/);
+  assert.match(src, /label="Device Tester current limit"/);
   assert.match(src, /range=\{TESTER_LIMIT_AMPS_RANGE\} onCommit=\{\(v\) => void setDiagSetting\('testerLimitAmps', v\)\}/);
   assert.match(src, /void setDiagSetting\('testerLimitAmps', DIAG_SETTING_DEFAULTS\.testerLimitAmps\);/);
   assert.match(src, /diag\.testerLimitAmps === DIAG_SETTING_DEFAULTS\.testerLimitAmps/);

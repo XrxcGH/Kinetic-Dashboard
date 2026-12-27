@@ -43,7 +43,7 @@ test('the default theme is Iris (the Kinetic purple), first in the gallery; Grap
   assert.deepEqual(THEME_PRESETS[1], { id: 'graphite', name: 'Graphite', primaryName: 'Iris Deep', primary: GROUNDWORK.irisDeep, accentName: 'Iris', accent: GROUNDWORK.iris });
   assert.equal(DEFAULT_RESOLVED_THEME.name, 'Iris');
   assert.equal(DEFAULT_RESOLVED_THEME.isDefault, true);
-  assert.match(read('src/pages/settings/ThemeCard.tsx'), /sub="Iris, the Kinetic purple, is the default\. Graphite pairs neutral surfaces with Iris chrome\./);
+  assert.match(read('src/pages/settings/ThemeCard.tsx'), /sub="Iris, the Kinetic purple, is the default\. Graphite is gray with purple title bars and buttons\./);
 });
 
 test('Iris uses the Groundwork palette and type with purple-tinted surfaces; Graphite is the Groundwork product tokens', () => {

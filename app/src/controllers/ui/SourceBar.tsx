@@ -25,7 +25,7 @@ export interface SourceBarProps {
   /** The user picked the map (otherwise it follows the running OpMode). */
   chosen: boolean;
   activeOpMode: string | null;
-  /** TeleOp OpModes the robot lists (for "Add map for …"). */
+  /** TeleOp OpModes the robot lists (for "Add labels for …"). */
   teleOps: readonly string[];
   onChooseMap(mapId: string | null): void;
   onAddMap(opMode: string): void;
@@ -67,7 +67,7 @@ export function SourceBar(p: SourceBarProps) {
         label: m.name,
         text: m.name,
         checked: p.chosen && p.map?.id === m.id,
-        desc: m.opMode ? `OpMode ${m.opMode}` : 'Every TeleOp without its own map',
+        desc: m.opMode ? `OpMode ${m.opMode}` : 'Every TeleOp without its own labels',
         onSelect: () => p.onChooseMap(m.id),
       }),
     ),
@@ -81,7 +81,7 @@ export function SourceBar(p: SourceBarProps) {
       }),
     ),
     ...(add.length ? [{ kind: 'sep' as const }] : []),
-    ...add.map((name): MenuEntry => ({ label: `Add map for ${name}`, onSelect: () => p.onAddMap(name) })),
+    ...add.map((name): MenuEntry => ({ label: `Add labels for ${name}`, onSelect: () => p.onAddMap(name) })),
   ];
 
   return (

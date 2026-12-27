@@ -7,6 +7,7 @@ import { autosHandlers } from './autos';
 import { cadHandlers } from './cad';
 import { apkPath, startBuild } from './build';
 import { controlsHandlers } from './controls';
+import { draftHandlers } from './drafts';
 import { fileHandlers } from './files';
 import { gitHandlers } from './git';
 import { killProc } from './proc';
@@ -37,6 +38,7 @@ const handlers: Record<Channel, Handler> = {
   ...settingsHandlers,
   ...fileHandlers,
   ...storageHandlers,
+  ...draftHandlers,
   ...gitHandlers,
   ...adbHandlers,
   ...usbLinkHandlers,

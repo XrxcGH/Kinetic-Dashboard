@@ -248,7 +248,7 @@ test('any team: a robot with no pose, battery, or size still gets a usable shot 
   assert.equal(M.matchText(s, null), '');
   const csv = M.toCsv([s]).split('\n');
   assert.equal(csv[1].split(',').length, M.CSV_HEADER.split(',').length);
-  assert.match(csv[1], /,score,,,,,,,,Scored,,,,,$/);
+  assert.match(csv[1], /,score,,,,,,,,Scored,,,,,,$/);
   // A pose that is not a number list, and a zero battery reading, are left out.
   const odd = M.shotContext({ 'Field/Robot': poseTopic('Field/Robot'), 'Robot/Battery': numTopic('Robot/Battery') }, { 'Field/Robot': 'x', 'Robot/Battery': 0 });
   assert.deepEqual([odd.pose, odd.batteryV, odd.frame], [null, null, undefined]);
@@ -329,7 +329,7 @@ test('shot mark: kind shot, a short label, and the record fields as data', () =>
 test('exports: CSV keeps the old columns first and adds the §4.10 ones; Markdown shows status and make rate', () => {
   assert.equal(
     M.CSV_HEADER,
-    'n,time,robot_range_in,taped_in,target_tps,actual_tps,dip_pct,result,note,x,y,heading,frame,battery_v,legal,status,match_id,match_s,period,piece,predicted_miss',
+    'n,time,robot_range_in,taped_in,target_tps,actual_tps,dip_pct,result,note,x,y,heading,frame,battery_v,legal,status,match_id,match_s,period,piece,predicted_miss,speed_unit',
   );
   const a = M.applyResult(shot({ id: 1, tapedIn: 49, pose: [70, 40, 90], frame: 'pedro', robot: ROBOT, batteryV: 12.4, matchId: 'm-1', matchS: 72.4, period: 'teleop', note: 'left, "low"' }), 'high', ultimateGoal, zones);
   const b = M.applyResult(shot({ id: 2, rangeIn: 60, targetTps: 1700 }), 'miss', ultimateGoal, zones);
@@ -343,7 +343,7 @@ test('exports: CSV keeps the old columns first and adds the §4.10 ones; Markdow
   assert.deepEqual([row.x, row.y, row.heading, row.frame, row.battery_v], ['70.00', '40.00', '90.0', 'pedro', '12.40']);
   assert.deepEqual([row.legal, row.status], ['false', '"Scored but penalized (GS12, MAJOR 30)"']);
   assert.deepEqual([row.match_id, row.match_s, row.period], ['m-1', '72.4', 'teleop']);
-  assert.match(csv[2], /,miss,,,,,,,,Miss,,,,,$/);
+  assert.match(csv[2], /,miss,,,,,,,,Miss,,,,,,$/);
 
   const md = M.toMarkdown([a, b], 'SHOT_TABLE', ultimateGoal, zones);
   assert.match(md, /\| Battery \(V\) \| Legal \| Status \| Match \| Match time \| Period \| Piece \| Predicted \|/);
@@ -357,8 +357,28 @@ test('exports: CSV keeps the old columns first and adds the §4.10 ones; Markdow
   for (const r of rows) assert.equal(r.split(' | ').length, n);
   // Old shots with no new fields export with empty new cells.
   const old = M.normalizeShots([{ id: 1, time: 1, rangeIn: 40, targetTps: 1400, tapedIn: null, result: 'score', note: '' }]);
-  assert.match(M.toCsv(old).split('\n')[1], /,score,,,,,,,,Scored,,,,,$/);
+  assert.match(M.toCsv(old).split('\n')[1], /,score,,,,,,,,Scored,,,,,,$/);
   assert.match(M.toMarkdown(old, ''), /\| Score \|/);
+});
+
+test('exports: each shot keeps its own speed unit, also after the robot changed it', () => {
+  const rpm = M.normalizeShot({ ...shot({ id: 1, targetTps: 2464, actualTps: 2450.4, tapedIn: 48, result: 'score' }), speedUnit: 'rpm' });
+  const revs = M.normalizeShot({ ...shot({ id: 2, targetTps: 41.1, actualTps: 41, tapedIn: 50, result: 'score' }), speedUnit: 'rev/s' });
+  assert.deepEqual([rpm.speedUnit, revs.speedUnit], ['rpm', 'rev/s']);
+  const head = M.CSV_HEADER.split(',');
+  const cells = M.toCsv([rpm, revs], null, undefined, 'rev/s').split('\n').slice(1).map((l) => l.split(','));
+  const col = (name) => cells.map((c) => c[head.indexOf(name)]);
+  assert.deepEqual([col('target_tps'), col('actual_tps'), col('speed_unit')], [['2464', '41.1'], ['2450', '41.0'], ['rpm', 'rev/s']]);
+  const both = M.toMarkdown([rpm, revs], 'SHOT_TABLE', null, undefined, [], 'rev/s');
+  assert.match(both, /\| Target \| Actual \|/);
+  assert.match(both, /\| 2464 rpm \| 2450 rpm \|/);
+  assert.match(both, /\| 41\.1 rev\/s \| 41\.0 rev\/s \|/);
+  // The table's rows are in the unit in use, so a speed in another unit is never pasted into it.
+  assert.doesNotMatch(both, /\{48\.0/);
+  assert.match(both, /\{50\.0, 41\.1\}/);
+  assert.match(both, /1 shot with a speed in another unit is left out\./);
+  // One unit: in the heading, also when the robot sends another one by now.
+  assert.match(M.toMarkdown([rpm], '', null, undefined, [], 'rev/s'), /\| Target \(rpm\) \| Actual \|[^]*\| 2464 \| 2450 \|/);
 });
 
 // ------------------------------------------------ pieces and predictions (Queen Bee G6 and G20)
@@ -423,7 +443,7 @@ test('predicted piece and miss: read by role at each shot mark, kept through sto
   // Exports: the raw values at the end of the CSV, the words in the Markdown.
   const rated = M.applyResult(s, 'score', null);
   const row = M.toCsv([rated]).split('\n')[1];
-  assert.match(row, /,score,.*,nectar:blue,short$/);
+  assert.match(row, /,score,.*,nectar:blue,short,$/);
   assert.match(M.toMarkdown([rated], ''), /\| nectar:blue \| Short \|\n/);
   assert.match(M.toMarkdown([rated], '', biobuzz), /\| blue NECTAR \| Short \|\n/);
 });

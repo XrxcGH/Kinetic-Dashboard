@@ -7,7 +7,17 @@ import { Icon } from './icons';
 /** Goes back to a simulator that runs while Kinetic is not connected to it.  Nothing otherwise. */
 export function SimulatorConnect({ className = '' }: { className?: string }) {
   return useSimulatorApart() ? (
-    <button type="button" className={`btn ${className}`} onClick={connectToSimulator} title="The simulator is running, but Kinetic is not connected to it">
+    <button
+      type="button"
+      className={`btn ${className}`}
+      onClick={(e) => {
+        // This button goes away, so the focus moves to the row, card, or page around it: a second Enter there does
+        // nothing.  On the button beside it, it would stop the simulator.
+        e.currentTarget.closest<HTMLElement>('[tabindex="-1"]')?.focus({ preventScroll: true });
+        connectToSimulator();
+      }}
+      title="The simulator is running, but Kinetic is not connected to it"
+    >
       <Icon name="wifi" size={14} /> Connect to the simulator
     </button>
   ) : null;

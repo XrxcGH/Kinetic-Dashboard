@@ -67,7 +67,7 @@ export const IMPORT_TEXT = {
 
 /** The memory question's numbers in words. */
 export function memoryText(estimateBytes: number, freeBytes: number): string {
-  return `Reading it may use about ${formatBytes(estimateBytes)}, and this computer has ${formatBytes(freeBytes)} free. Kinetic may slow down, or the import may stop.`;
+  return `Reading it may use about ${formatBytes(estimateBytes)}, and this laptop has ${formatBytes(freeBytes)} free. Kinetic may slow down, or the import may stop.`;
 }
 
 /** The STEP export steps (generic, for any team's CAD program). */

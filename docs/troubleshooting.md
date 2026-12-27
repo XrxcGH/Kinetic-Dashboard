@@ -17,7 +17,7 @@
 
 Kinetic reconnects by itself every 1.5 s, so after a robot restart just wait. While it tries, the connection bar says **Connecting…** and the robot pages say **Connecting to the robot**; **Disconnect** stops it. After 8 s without an answer, the bar says that Kinetic can't reach that address, when it last heard from the robot, and what to check first, and the robot pages say **Can't reach the robot**. It keeps trying until you press **Stop trying**.
 
-When a connected robot loses power or drives out of Wi-Fi range, the connection bar says **Not responding** after about 2.5 s without any message, and Dashboard cards mark their values as old. **Hardware**, **Autos & Field**, **3D Field**, **Shooter & Vision**, **Vision**, **Mechanisms**, **Tunables**, **Test Day**, and the **Drive Station** telemetry say how old their values are in one line, such as **Last values, 0:20 ago**, and show them in gray. An old battery or hub voltage is never rated **Good**: it reads **Not live**, or keeps its warning. The line stays after the connection is lost, until the robot sends values again. One message from a silent robot clears it. Until then, INIT and START, motor and servo commands, tuning tests, and changed values are refused, not kept for later, and a running test, tester run, or laptop gamepad is turned off. **STOP** and **STOP ALL** are still sent. After 6 s Kinetic closes the connection and reconnects as above. If an OpMode was in INIT or running, the connection bar names it until the robot reports again, such as **Unknown, last seen: Drive (running)**: it may still run, so use the Driver Station to stop it.
+When a connected robot loses power or drives out of Wi-Fi range, the connection bar says **Not responding** after about 2.5 s without any message, and Dashboard cards mark their values as old. **Hardware**, **Autos & Field**, **3D Field**, **Shooter & Vision**, **Vision**, **Mechanisms**, **Tunables**, **Test Day**, and the **OpMode Control** telemetry say how old their values are in one line, such as **Last values, 0:20 ago**, and show them in gray. An old battery or hub voltage is never rated **Good**: it reads **Not live**, or keeps its warning. The line stays after the connection is lost, until the robot sends values again. One message from a silent robot clears it. Until then, INIT and START, motor and servo commands, tuning tests, and changed values are refused, not kept for later, and a running test, tester run, or laptop gamepad is turned off. **STOP** and **STOP ALL** are still sent. After 6 s Kinetic closes the connection and reconnects as above. If an OpMode was in INIT or running, the connection bar names it until the robot reports again, such as **Unknown, last seen: Drive (running)**: it may still run, so use the Driver Station to stop it.
 
 What you press in those first 2.5 s, before Kinetic knows, can still reach the robot late: the laptop keeps trying to deliver it, also after Kinetic closed the connection, so it can arrive many seconds later. If an INIT or START got no answer, Kinetic sends a STOP right behind it and says **STOP not confirmed**. The OpMode can then start for a moment before it stops, and a run that somebody started on the Driver Station meanwhile stops too. A changed value has no such STOP. Keep people away from the robot, and press **STOP** on the Driver Station before you go near it.
 
@@ -104,15 +104,15 @@ ftc-docs explains this in more depth: [troubleshooting wireless at events](https
 ## The OpMode does not start from Kinetic
 
 - The Driver Station must be connected to the robot. It stays the emergency stop.
-- An OpMode must be INIT before START. The Drive Station page only enables START after INIT.
+- An OpMode must be INIT before START. The OpMode Control page only enables START after INIT.
 - A crash in the OpMode's `init()` shows on the Driver Station and in **Logs & Recordings**.
 
 ## The robot keeps driving or does not stop
 
 Press **STOP** on the Driver Station first: it works without Kinetic. If the robot still moves, switch off its power. In Kinetic, **STOP** and the **Esc** key stop the OpMode too, while Kinetic is connected to the robot.
 
-- **It kept driving when the connection to Kinetic dropped**: with a robot library older than 1.9.14, the robot can keep the laptop gamepad's last stick position. [Update the library](robot-setup.md#update-the-library). See [Laptop gamepad](drive-station.md#laptop-gamepad).
-- **An Autonomous OpMode runs past its time**: turn on **Stop Autonomous OpModes after 30 seconds** on **Drive Station** (the number follows the season rules). See [Run an OpMode](drive-station.md#run-an-opmode).
+- **It kept driving when the connection to Kinetic dropped**: with a robot library older than 1.9.14, the robot can keep the laptop gamepad's last stick position. [Update the library](robot-setup.md#update-the-library). See [Laptop gamepad](opmode-control.md#laptop-gamepad).
+- **An Autonomous OpMode runs past its time**: turn on **Stop Autonomous OpModes after 30 seconds** on **OpMode Control** (the number follows the season rules). See [Run an OpMode](opmode-control.md#run-an-opmode).
 - **It creeps with nobody at the sticks**: a stick may drift. Run **Check drift** on **Controllers**. See [Test a controller](controllers.md#test-a-controller).
 
 ## A tuned value does nothing
@@ -167,7 +167,7 @@ Kinetic on a Mac (Apple Silicon or Intel) builds and deploys with the same tools
 
 - **Limelight 3A**: it must be plugged into the Control Hub (the blue USB 3 port), show a green light, and be in the **active hardware configuration**: Kinetic adds the Limelight camera only then (check the **Hardware** page). Kinetic shows the stream through the robot (`/camera/limelight`). If the Limelight UI does not open on **Robot Web Apps**, try the direct address with the Limelight plugged into the laptop's USB instead. With Panels' or FTC Dashboard's Limelight proxy in your code, that tool may serve the Limelight UI instead of Kinetic (see [Running alongside other tools](integrations.md#running-alongside-other-tools)).
 - **USB webcam** (VisionPortal or the AprilTag processor): there is **no webcam image yet**: Kinetic cannot show it. Send what it detects as topics, and see the image in the Driver Station's camera preview or FTC Dashboard. See [Streams and bandwidth](vision.md#streams-and-bandwidth) and [Cameras](robot-api.md#cameras).
-- **Another MJPEG camera**: register it with `Kinetic.camera("Name", url)`, and if it is not the robot's first camera, set the Camera widget's source to a custom URL. See [Cameras](robot-api.md#cameras).
+- **Another MJPEG camera**: register it with `Kinetic.camera("Name", url)`, and if it is not the robot's first camera, set the Camera card's source to a custom URL. See [Cameras](robot-api.md#cameras).
 - **No camera**: nothing to fix. Delete the Camera card if you do not need it.
 
 ## The Vision page's Limelight card does not show the Limelight
@@ -216,13 +216,13 @@ Finding other tools' classes and keys has not been tested on a Control Hub yet, 
 - **Panels' fields are missing.** Call `KineticPanels.configurables()` from `init`, not from a hook or a static block, so Panels has found its classes first. A field of a type Kinetic cannot tune yet (a boxed number, a list, a map, or a library object) is skipped with a warning in the robot log.
 - **A Panels graph is missing.** Only a telemetry line of the form `name: number` becomes a topic (`Telemetry/<name>`), for up to 64 names per OpMode, unless `KineticTelemetry.setNumberLines(false)` turned it off.
 - **NextFTC telemetry is missing.** `KineticNextFtc` is experimental and not yet hub-tested. Call `KineticNextFtc.telemetry()` once at init, and read Kinetic's lines in the robot log: one says when NextFTC's telemetry is not in the app or its names do not match.
-- **FTC Dashboard's drawing is missing.** Call `KineticAdapters.ftcDashboardPacket(packet)` with the packet you send, and check the **Overlays** tool on the Field widget: the layer may be turned off. The drawing is updated at most every 100 ms.
+- **FTC Dashboard's drawing is missing.** Call `KineticAdapters.ftcDashboardPacket(packet)` with the packet you send, and check the **Overlays** tool on the Field card: the layer may be turned off. The drawing is updated at most every 100 ms.
 
 The robot log lines are in **Logs & Recordings**, or `robotControllerLog.txt`. See [Connecting other libraries](integrations.md#connecting-other-libraries).
 
-## A widget says it has no data from the robot
+## A card says it has no data from the robot
 
-The card reads **... isn't sent yet** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting widgets](widgets.md#empty-and-waiting-widgets).
+The card reads **... isn't sent yet** or **No ... from the robot yet**. The robot is connected, but its code does not send the topic that card shows (or sends it only while a certain OpMode runs). Run that OpMode first. If the message stays, click **Use** and the suggested topic when the card offers one, or **Choose topic** on the card and pick one of your robot's topics, or delete the card. See [Empty and waiting cards](widgets.md#empty-and-waiting-cards).
 
 A card on the default tabs (Setup, Autonomous, TeleOp, and Testing) looks for its data by role instead, and says the same about the value it needs, for example **No loop time from the robot yet**. Click **Show me how** on it for the few lines of robot code that send that value, or **Choose topic** in that dialog when your robot sends it under another name. See [How the default tabs find your data](robot-api.md#how-the-default-tabs-find-your-data).
 
@@ -232,7 +232,7 @@ A brownout is a short drop in battery voltage, usually when motors pull hard, th
 
 1. Charge or swap the battery. Check it with the Hubs card while no OpMode runs: **✓ Good** is 12.6 V or more. While an OpMode runs, badges read **Under load** instead.
 2. Check the XT30 plugs and power cables: a plug that is loose, has bent or spread contacts, or has a damaged wire drops voltage under load. If the Hubs card says **Check the XT30 plug and cable on** a hub, start there.
-3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (press **Turn on live readings (5 Hz)** there).
+3. Look for a motor that stalls or binds: **Motor current** on the Hubs card shows each motor's current (press **Turn on device readings (5 Hz)** there).
 4. Open the recording of the run, if you made one: the fault is in its **Events** list, so you can see what the robot did right before it (see [Events](logs-replay.md#events)). Search the robot log for `battery` and `voltage` (both are in the saved searches).
 5. Press **Clear** on the Hubs card when you have fixed the cause.
 
@@ -258,7 +258,7 @@ The Hubs card shows **Firmware older than 1.8.2**, **The hubs run different firm
 - **SDK or RC app below the season minimum.** These come from your project, and Kinetic does not edit your Gradle files. Update the FTC SDK in your project (the line under the rows links the SDK releases), then build and deploy.
 - **Unknown rows.** The robot did not report that version, or Kinetic cannot compare its text with the season minimum. An older robot library may not send versions; update the library and deploy (see [Update the library](robot-setup.md#update-the-library)).
 - **Different firmware that you cannot update.** The warning stays until every hub reports the same version. It is a warning, not a fault: update the remaining hub when you can.
-- **Drive Tuning says "No known-old hub firmware", but your drive library still complains.** A library can run its own firmware check with its own floor. Update the hubs to the current firmware.
+- **Drive Tuning says "Kinetic knows no problem with it" about the hub firmware, but your drive library still complains.** A library can run its own firmware check with its own floor. Update the hubs to the current firmware.
 
 ## The Device Tester stopped
 
@@ -301,7 +301,7 @@ A step with a Kinetic check shows **Kinetic cannot check this yet** and the reas
 | The chip says | What to do |
 |---|---|
 | No chip on any step | Connect to the robot. The chips need live data, so a replay has none. |
-| **Hub sampling is off** | Press **Read now** on the chip (hub readings for 3 seconds), or turn on **Live hub readings** on the Hardware page. |
+| **Hub sampling is off** | Press **Read now** on the chip (hub readings for 3 seconds), or turn on **Hub readings** on the Hardware page. |
 | **Stop the OpMode to read the battery at rest**, or **to compare the hubs at rest** | Stop the OpMode: these checks compare resting values. |
 | **Set your team number in Settings > Network** | Type your team number there, so Kinetic can check the Robot Controller name. |
 | **No expected names** | Add the device names on the Hardware page (see [Name check](hardware.md#name-check)). |
@@ -325,7 +325,7 @@ This covers the **Robot check** card on the **Hardware** page (see [Robot check]
 | **Color: Fail** | The values did not change. Hold a colored card close to the sensor, then a plain surface, and press **Done**. |
 | **IMU drift at rest** | This is information, not a pass or fail: how many degrees the heading drifts in a minute. Keep the robot completely still while it measures. |
 
-The card says **Not yet hub-tested**, so a result on a real robot may need a second look. Test Day's Robot check step shows **Try again** or **Failed** for the session's last report, and **Not run this session** until you run a test.
+The card says **New: this check has only been tried on the simulator**, so a result on a real robot may need a second look. Test Day's Robot check step shows **Try again** or **Failed** for the session's last report, and **Not run this session** until you run a test.
 
 ## I2C device errors
 
@@ -374,7 +374,7 @@ The status line on the **Drive Tuning** page says what blocks the robot:
 | **Competition mode is on**, or **The robot is in competition mode** | Drive Tuning is a practice and pit tool. Turn competition mode off in **Settings > Network**, or on the robot (see [At competitions](getting-started.md#at-competitions)), then tune in the pit or at practice. |
 | **Kinetic isn't in the robot's code** | Install the Kinetic library from **Code & Deploy**, then build and deploy. |
 | **This robot's Kinetic library has no Drive Tuning**, or **The robot does not list "Kinetic Drive Tuning"** | Update Kinetic in the robot code (**Update Kinetic in this project** in **Settings > About**), then build and deploy. |
-| **"…" is running** or **"…" is in INIT** (another OpMode) | Stop it from the Driver Station or the Drive Station page, then INIT **Kinetic Drive Tuning**. |
+| **"…" is running** or **"…" is in INIT** (another OpMode) | Stop it on the OpMode Control page or on the Driver Station, then INIT **Kinetic Drive Tuning**. |
 | **No Drive Tuning OpMode is running** | INIT **Kinetic Drive Tuning** with the button on the page or on the Driver Station. |
 | **This simulator cannot run Drive Tuning** | The simulator that **Start the simulator** runs is a demo robot with no drive tests. Stop it, then run the simulator from Kinetic's source code with `--profile drive` (see [Try it without a robot](getting-started.md#5-try-it-without-a-robot)). |
 
@@ -453,7 +453,7 @@ Kinetic is reading your poses in the wrong field frame. Without a frame named in
 
 | What you see | What to do |
 |---|---|
-| **The 3D view cannot start on this computer** | The 3D view needs WebGL 2. Update the graphics driver, then restart Kinetic. In a browser, turn on hardware acceleration. Every other page works without the 3D view. |
+| **The 3D view cannot start on this laptop** | The 3D view needs WebGL 2. Update the graphics driver, then restart Kinetic. In a browser, turn on hardware acceleration. Every other page works without the 3D view. |
 | The 3D view is slow, or the laptop gets hot | Set **Render mode** to **Low power**, close other 3D views (a **3D Field** card on the dashboard has its own), and import the robot at **Low** quality. On battery, the view uses Low power by itself. |
 | **This file may need more memory than is free** | Close other apps and import again, or choose **Import anyway** and keep Kinetic open until it ends. A smaller file helps more: export the robot without fasteners and small hardware. |
 | A STEP file over 200 MB is refused | Export the robot without fasteners and small hardware, export only the parts you need to see, or export it as STL. |

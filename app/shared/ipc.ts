@@ -706,7 +706,8 @@ export interface KineticNativeApi {
     flushKept(): Promise<void>;
   };
   recorder: {
-    start(name?: string): Promise<{ file: string }>;
+    /** `spare`: in another folder, because the usual one cannot be used. */
+    start(name?: string, spare?: boolean): Promise<{ file: string }>;
     append(lines: string[]): Promise<void>; // JSONL lines; rejects when they could not be written
     /** `lines`: the lines really written. */
     stop(): Promise<{ file: string; bytes: number; lines: number } | null>;
@@ -714,6 +715,13 @@ export interface KineticNativeApi {
     setUnsaved(on: boolean): Promise<void>;
     list(): Promise<RecordingInfo[]>;
     read(file: string): Promise<string>;
+  };
+  /** The Code Editor's unsaved text, kept on disk while someone types. */
+  drafts: {
+    /** What the last run left; [] when nothing. */
+    load(): Promise<CodeDraft[]>;
+    /** Replaces them all. */
+    save(drafts: CodeDraft[]): Promise<void>;
   };
   /** Auto Builder files in a project folder (see the "Auto Builder" section below). */
   autos: {
@@ -1072,6 +1080,10 @@ export interface LibraryVersions {
   bundled: string | null;
   /** KineticCore.VERSION in <projectDir>/TeamCode/src/main/java/com/kinetic (null when not installed or unknown). */
   project: string | null;
+  /** Code files that the project's copy of the same version does not have or has with other text (an update cut off halfway, or a change of the team). */
+  differs?: string[];
+  /** Files in the project that an install replaces with other text, as paths in the project folder.  In an older copy that is what changed since, too. */
+  replaces?: string[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1096,6 +1108,29 @@ export interface AutoFileEntry {
   hash: string; // autoFileHash (FNV-1a 32) of the bytes
 }
 
+/** A new window of a robot web page that was not opened. */
+export interface PagePopup {
+  /** noClick: nobody clicked; blank: it has no address yet; form: it carries the data of a form; blocked: not a web page. */
+  why: 'noClick' | 'blank' | 'form' | 'blocked';
+  /** The address the person may still open. */
+  url: string | null;
+  /** The page's own address. */
+  page: string;
+}
+
+/** Unsaved text of one file in the Code Editor (drafts.*). */
+export interface CodeDraft {
+  path: string;
+  /** With \n line ends. */
+  text: string;
+  /** The file has CRLF line ends. */
+  crlf: boolean;
+  /** Modification time of the file the text is based on. */
+  mtime: number | null;
+  /** From an earlier run, and not answered yet: closing Kinetic keeps it. */
+  kept?: boolean;
+}
+
 /** Events pushed from main to renderer. */
 export interface KineticNativeEvents {
   'proc.output': ProcOutputEvent;
@@ -1110,8 +1145,12 @@ export interface KineticNativeEvents {
   'window.key': { action: WindowKeyAction };
   /** Something is not saved, and the window was about to close or reload: ask (src/shell/UnloadQuestion.tsx). */
   'window.unloadAsk': { message: string; detail: string };
+  /** Windows signs out or shuts down: what is not on disk yet is written now. */
+  'window.sessionEnding': null;
   /** A robot web page shows a message and waits for the answer (electron/lib/guestDialogs.ts). */
   'window.pageMessage': GuestDialog;
+  /** A robot web page wanted a new window, and Kinetic did not open it (electron/lib/webPermissions.ts newWindows). */
+  'window.pagePopup': PagePopup;
   /** That page went away: its message (the id) needs no answer any more. */
   'window.pageMessageGone': number;
   // --- pedroAutoTune --- (events)

@@ -229,3 +229,53 @@ test('in a browser, leaving the page asks first only while a recording runs', as
     globalThis.kineticNative = bridge;
   }
 });
+
+test('desktop app: when the usual folder cannot be used, the recording goes to a file in another one', async () => {
+  for (const m of M.useRecorder.getState().memory) M.markExported(m.name);
+  const other = [];
+  const started = [];
+  rec.start = async (name, spare) => {
+    started.push([name, !!spare]);
+    if (!spare) throw new Error('Kinetic cannot use the folder /data/recordings');
+    return { file: `/other/${name}.jsonl` };
+  };
+  rec.append = async (lines) => void other.push(...lines);
+  rec.stop = async () => ({ file: '/other/run.jsonl', bytes: 1, lines: other.length });
+  await M.startRecording('run');
+  M.addMark({ kind: 'note', label: 'a' });
+  await wait(600);
+  assert.deepEqual(started, [['run', false], ['run', true]]);
+  assert.deepEqual(labels(other), ['a'], 'on disk while it runs, so a shutdown does not lose it');
+  assert.equal(M.recordingUnsaved(M.useRecorder.getState()), false);
+  assert.match(toasts[0].text, /cannot use the folder \/data\/recordings\. The recording goes to \/other\/run\.jsonl instead\./);
+  await M.stopRecording();
+  assert.equal(toasts.at(-1).title, 'Recording saved');
+});
+
+test('desktop app: a file that fails in the middle goes on in another folder, with no line lost', async () => {
+  const parts = { usual: [], other: [] };
+  let at = 'usual';
+  let fail = false;
+  rec.start = async (name, spare) => {
+    at = spare ? 'other' : 'usual';
+    return { file: `/${at}/${name}.jsonl` };
+  };
+  rec.append = async (lines) => {
+    if (fail && at === 'usual') throw new Error('EIO: i/o error');
+    parts[at].push(...lines);
+  };
+  rec.stop = async () => ({ file: `/${at}/run.jsonl`, bytes: 1, lines: parts[at].length });
+  await M.startRecording('run');
+  M.addMark({ kind: 'note', label: 'a' });
+  await wait(600);
+  fail = true;
+  M.addMark({ kind: 'note', label: 'b' });
+  await wait(600);
+  assert.deepEqual([labels(parts.usual), labels(parts.other)], [['a'], ['b']]);
+  assert.equal(M.recordingUnsaved(M.useRecorder.getState()), false);
+  M.addMark({ kind: 'note', label: 'c' });
+  await M.stopRecording();
+  assert.deepEqual(labels(parts.other), ['b', 'c']);
+  assert.equal(toasts.at(-1).title, 'Recording saved in two parts');
+  assert.match(toasts.at(-1).text, /The rest \(2 lines\) is in run/);
+});

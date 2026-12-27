@@ -9,7 +9,7 @@ import { speedColor } from '../../field/fieldInk';
 import { chipBox, drawChipText, LABEL_MIN_PX } from '../../field/fieldText';
 import { frameHeadingToPedro, fromFrame, toScreen, type Frame } from '../../field/fieldView';
 import { aroundCands } from '../../field/labelCands';
-import { drawRobot } from '../../field/robotDraw';
+import { drawRobot, labelLeader, LEADER_GAP } from '../../field/robotDraw';
 import { estimateErrorText, posePairError, samePose } from '../../field/poseStyle';
 import { mixColor, tagGlyph } from '../../field/routeDraw';
 import { fmt1, footprintReach, fusedDecisionOf, poseSourceOf, type PoseSource } from '../../field/routePlan';
@@ -60,11 +60,11 @@ export function drawPoses(f: FieldFrame): { shown: Shown | null; source: PoseSou
     if (pair?.truth === name) {
       // the actual pose: the solid robot
       const named = c.showLabels && !(mainPose && samePose({ x: tx, y: ty, h: th }, mainPose));
-      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, label: named ? kindLabel(name, topics, st, small) : undefined, placer, labelPrio: 95 });
+      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, label: named ? kindLabel(name, topics, st, small) : undefined, labelKey: name, placer, labelPrio: 95 });
       return;
     }
     if (i !== 0) {
-      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, estimate, label: c.showLabels ? kindLabel(name, topics, st, small) : undefined, placer, labelPrio: 90 });
+      drawRobot(ctx, v, sh.x, sh.y, sh.h, { color, P, w: rs.w, l: rs.l, ghost: old, center, estimate, label: c.showLabels ? kindLabel(name, topics, st, small) : undefined, labelKey: name, placer, labelPrio: 90 });
       return;
     }
     mainShown = sh;
@@ -229,6 +229,7 @@ function drawMainRobot(f: FieldFrame, name: string, pose: number[], [tx, ty]: [n
     ghost: old,
     estimate,
     label: c.showLabels ? kindLabel(name, topics, st, small) + (small ? '' : suffix) : undefined,
+    labelKey: name,
     placer,
     labelPrio: 100,
   });
@@ -326,6 +327,7 @@ export function drawFusedPoses(f: FieldFrame) {
       const cb = chipBox(ctx, font, text, 5, 2);
       placer.label({
         prio: 85,
+        key: name,
         w: cb.w,
         h: cb.h,
         text: cb.text,
@@ -334,7 +336,12 @@ export function drawFusedPoses(f: FieldFrame) {
         cands: aroundCands(mx, my, r + 2, cb.w, cb.h, 3, placer),
         lineCost: 0.2,
         keep: false,
-        draw: (box) => drawChipText(ctx, text, box, { font, color: P.text, bg: P.panel, border: withAlpha(col, 0.9), padX: 5, padY: 2, radius: 6, src: 'field:fused' }),
+        leader: [mx, my],
+        leaderFrom: r + LEADER_GAP,
+        draw: (box) => {
+          labelLeader(ctx, box, mx, my, r + LEADER_GAP, withAlpha(col, 0.9));
+          drawChipText(ctx, text, box, { font, color: P.text, bg: P.panel, border: withAlpha(col, 0.9), padX: 5, padY: 2, radius: 6, src: 'field:fused' });
+        },
       });
     }
   });
@@ -369,6 +376,7 @@ export function drawVisionGhost(f: FieldFrame) {
         alpha: gs.alpha,
         label: c.showLabels && !(mainPose && samePose({ x: cx, y: cy, h: ch }, mainPose)) ? kindLabel(cmpTopic, topics, st, small) : undefined,
         labelBelow: true,
+        labelKey: cmpTopic,
         placer,
         labelPrio: 80,
       });

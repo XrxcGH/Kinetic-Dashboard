@@ -235,10 +235,10 @@ export function HeadButton({
  *
  * Card header rule (keep pages consistent):
  *  - Tier A, the purple .panel-head bar (this component): LIVE ROBOT panels that echo dashboard widgets, such as
- *    Shooter & Vision, Autos & Field, Hardware, the Test Day "Live robot" side panel, and Drive Station's live
+ *    Shooter & Vision, Autos & Field, Hardware, the Test Day "Live robot" side panel, and OpMode Control's live
  *    telemetry and gamepad cards.
  *  - Tier B, CardHead (components/pageKit.tsx, .pg-head): tool, form, and settings cards (Code & Deploy, Robot Web Apps, Logs &
- *    Recordings, Settings, the Drive Station OpMode chooser).
+ *    Recordings, Settings, the OpMode chooser of OpMode Control).
  * Header icons come from the shared line-icon set (components/icons), never emoji, so every card head uses one icon style.
  */
 export function PanelCard({

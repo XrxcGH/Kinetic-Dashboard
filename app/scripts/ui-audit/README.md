@@ -48,7 +48,7 @@ Options (after `--`):
 | `--sim URL` | `ws://localhost:5810/ws` | The simulator's WebSocket (the app is pointed at its host and port) |
 | `--out DIR` | `<temp>/kinetic-ui-audit` | Reports go to `DIR/<run-id>/` |
 | `--pages a,b` | every page | Only these page ids (from `src/pages/index.ts`) |
-| `--jobs N` | 3 | Browser tabs working in parallel |
+| `--jobs N` | 3 | Browser tabs working in parallel. Headless pages are drawn on the CPU: use 1 on a computer with few cores or while other work runs (the GitHub workflow does, with `--step-timeout 120000`), and compare only runs with the same two values |
 | `--no-running` | off | Skip the passes with an OpMode running |
 | `--browser PATH` | Edge, then Chrome | Browser executable (or set `UI_AUDIT_BROWSER`) |
 | `--step-timeout MS` | 25000 | Longest time for one step; raise it for `xl` and `xxl` on a computer with no graphics card |
@@ -95,7 +95,7 @@ built yet and exits; then there is nothing to run.
   layer, so text under one would also be `text-overlap`.
 - **The title bar** is opened with `?titlebar=desktop` in every combo (the shipped app is installer-only, so the
   desktop's 138 px caption-button reserve is always there), except the plain-browser run.
-- **Dashboard extras**: side panel closed, Add widget (the Widgets gallery), Topics, each menu of the title bar,
+- **Dashboard extras**: side panel closed, Add card (the Cards gallery), Topics, each menu of the title bar,
   Keyboard shortcuts, About, and the settings dialog of three widgets (a Field widget first when there is one). Then
   the **Edit menu** with the layout locked through "Lock layout" ("Menu: Edit (layout locked)": the item must show
   the closed padlock and the ✓; the layout is unlocked again) and **Clear layout…** ("Dialog: Clear layout": the
@@ -200,7 +200,7 @@ built yet and exits; then there is nothing to run.
 
 Every combination shares one simulator, and an OpMode that runs on it changes what every connected app shows: the
 Dashboard switches to its Testing tab (OpMode-driven tab switching, `dashboard/robotEvents.ts`) and back to Setup when
-it stops, the status bar and the Drive Station name the OpMode, and a Device tester trip latches a fault (the status
+it stops, the status bar and OpMode Control name the OpMode, and a Device tester trip latches a fault (the status
 bar's fault chip) in every app. Without care, results depend on timing: a Dashboard combo lost its Text input tab in
 the middle of its steps (`No element found for selector [data-widget-id="audit-ti-compact"] .bw-textin input`, `0 of
 3 Text inputs show Send`), a Logs screen was checked with the tester's toast open, and the Dashboard's "Target vs.
@@ -288,7 +288,7 @@ missing is skipped (with a note in the report where it says so), never reported 
 | UI scale | 100 %, 125 % | 100 %, 125 % (1024, 1366, 1920, 3840) | 125 % at 2560x1440; 150 % at 1024, 1366, 1920, 2560, and 3840 |
 | Theme colors | default; custom linked `#f5e56b` (1366x768 light); custom `#2f6f8f` / `#e0a040` (1000x640 light, Hardware and Settings) | default; Slate (1366x768) and custom linked `#f5e56b` (1920x1080), both modes; custom `#2f6f8f` / `#e0a040` (1000x640 light Hardware and Settings, and both `titlebarLevel=4` runs) | the theme sweep: every preset, plus two custom themes, at 1024x640 x 125 % (`--sweep` alone adds just this) |
 | Robot | connected to the simulator, disconnected | the same, at 1024, 1366, and 1920 (disconnected) | |
-| Competition mode | 1366x768, both themes: Dashboard, Drive Station, Settings, Logs & Recordings, and Robot Web Apps, with `competitionMode: true` (no robot connection on purpose) | the same at 1024x640 and 1366x768 | |
+| Competition mode | 1366x768, both themes: Dashboard, OpMode Control, Settings, Logs & Recordings, and Robot Web Apps, with `competitionMode: true` (no robot connection on purpose) | the same at 1024x640 and 1366x768 | |
 | OpMode running | the simulator's TeleOp ("Driver TeleOp"), then the first autonomous | the same, at two sizes | |
 | Title bar | `?titlebar=desktop` | the same, plus one plain-browser run (1024x640 x 100 % x dark, Dashboard with the side panel open, no reserve and no team number) and one forced `?titlebarLevel=4` run (1024x640 x 125 %, both themes, Dashboard and Settings, every menu opened: the single Menu button) | |
 | Text inputs | dark: `textInputSendButton: false`; light: the default | the same, in every deep combo | |

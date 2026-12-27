@@ -1,6 +1,6 @@
 // Settings > Appearance > Theme: the preset gallery (each card a mini window in its own colors,
 // in the current mode), Custom with a Primary and an Accent color picker and their contrast previews, the
-// adjusted-for-contrast notice, the status look-alike note, and Revert to default.
+// adjusted-for-contrast notice, the status look-alike note, and Reset to defaults.
 //
 // Live apply: a picker drag shows a preview (previewThemeColors, nothing is saved); its commit writes `themeColors`
 // (commitThemeColors, which also ends the preview).  Preset clicks, Custom commits, and Revert fade between the old and
@@ -75,7 +75,7 @@ export function ThemeCard() {
       id="theme"
       wide
       title="Theme"
-      sub="Iris, the Kinetic purple, is the default. Graphite pairs neutral surfaces with Iris chrome. Pick a preset, or choose your own primary and accent colors. Text stays readable on any choice."
+      sub="Iris, the Kinetic purple, is the default. Graphite is gray with purple title bars and buttons. Pick a preset, or choose your own primary and accent colors. Text stays readable on any choice."
       icon={IC.drop}
     >
       <div className="thc">
@@ -93,9 +93,8 @@ export function ThemeCard() {
         {selected === 'custom' && <CustomSection setting={setting} />}
         <AdjustNotice setting={setting} />
         <div className="thc-actions">
-          <button className="btn ghost small" onClick={revert} disabled={saved.isDefault} title="Back to Iris, the default">
-            <Icon d={IC.revert} size={15} />
-            Revert to default
+          <button className="btn small" onClick={revert} disabled={saved.isDefault} title="Back to Iris">
+            Reset to defaults
           </button>
         </div>
       </div>

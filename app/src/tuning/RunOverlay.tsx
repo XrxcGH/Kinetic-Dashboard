@@ -20,6 +20,7 @@ import { createPortal } from 'react-dom';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
 import { holdPowerSaveBlocker } from '../lib/ipc';
 import { useRobot } from '../robot/store';
+import { StopButton } from '../robot/StopButton';
 import { legendText, progressText, runStateAnnounce, runStateWord, type LegendKind, type RunViewState } from './runModel';
 import { useRemote, remoteStops } from './useGamepadRemote';
 import './runOverlay.css';
@@ -175,6 +176,7 @@ export function RunOverlay(p: RunOverlayProps) {
     armedRef.current = false;
     const t = setTimeout(() => (armedRef.current = true), CLOSE_ARM_MS);
     const close = (e: Event) => {
+      if ((e.target as Element | null)?.closest?.('.op-stop')) return; // STOP of the OpMode, which still runs
       if (!armedRef.current || (e instanceof KeyboardEvent && (e.repeat || e.key === 'Tab'))) return;
       dismiss.current();
     };
@@ -279,10 +281,12 @@ export function RunOverlay(p: RunOverlayProps) {
             </button>
           ) : (
             <button key="stop" ref={stopRef} type="button" className="btn stop ro-stop" data-run-stop="" aria-keyshortcuts="Escape" onClick={() => p.onStop()}>
-              <LineIcon className="ro-stop-ic" d={LINE_ICONS.stop} size={band ? 20 : 36} solid />
+              <LineIcon className="ro-stop-ic" d={LINE_ICONS.stop} size={band ? 26 : 56} solid />
               STOP
             </button>
           )}
+          {/* The test ended, but its OpMode can still run, and this view still covers the page's STOP. */}
+          {terminal && <StopButton className="ro-op-stop" />}
           {showGraph && (
             <button type="button" className="btn ro-graph" data-run-nostop="" aria-pressed={graphBand} onClick={() => setGraphBand((b) => !b)}>
               {graphBand ? 'Hide the graph' : 'Show the graph'}

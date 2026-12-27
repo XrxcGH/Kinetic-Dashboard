@@ -55,7 +55,7 @@ For testing an autonomous alone, an Autonomous OpMode in INIT has **Start in 5 s
 
 **Start in 5 s** needs a season pack (it uses the season's Autonomous period), and it is off in competition mode and while **Require holding the button** is on. **START** itself stays instant, and TeleOp OpModes have no **Start in 5 s**.
 
-**Drive Tuning** (next to **Open a checklist…** before a checklist is open, and in the toolbar after) opens the [Drive Tuning](drive-tuning.md) page, for when a step finds the drive needs tuning.
+**Open Drive Tuning** (next to **Open a checklist…** before a checklist is open, and in the toolbar after) opens the [Drive Tuning](drive-tuning.md) page, for when a step finds the drive needs tuning.
 
 ## Mechanism bring-up
 
@@ -95,7 +95,7 @@ Kinetic never marks a step by itself. **Accept** on a chip sets that step's resu
 
 A step with several checks shows the worst one, and an unknown check outranks a pass, so a step is never suggested as passed while one of its checks could not be read. Each check is listed under the chip. An id that Kinetic does not know is flagged, with a note to fix its line, and never dropped.
 
-Some hub checks are unknown while **Live hub readings** are off. **Read now** on the chip reads the hubs for 3 seconds and then puts hub readings back the way they were. It is not offered in competition mode or a replay.
+Some hub checks are unknown while **Hub readings** are off. **Read now** on the chip reads the hubs for 3 seconds and then puts hub readings back the way they were. It is not offered in competition mode or a replay.
 
 | Check id | Pass | Warning or fail | Not known |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-// Virtual gamepad panel for the Drive Station page.
+// Virtual gamepad panel for the OpMode Control page.
 // Source: on-screen controller, laptop keyboard, or a physical controller plugged into the laptop (browser Gamepad API).
 // While enabled it sends a GamepadCmd at 30 Hz; it sends enabled:false when turned off, on unmount, on window blur,
 // when the source or slot changes, when the robot stops responding, and when this page itself stood still for longer than
@@ -84,11 +84,6 @@ export function GamepadPanel() {
     return lastDisplay.current;
   }, [compute]);
 
-  const setEnabled = useCallback((on: boolean) => {
-    enabledRef.current = on;
-    setEnabledState(on);
-  }, []);
-
   const resetInputs = useCallback(() => {
     screenRef.current = neutralGamepad();
     latchedRef.current = new Set();
@@ -96,7 +91,21 @@ export function GamepadPanel() {
     keysRef.current.clear();
   }, []);
 
-  /** Switches off by itself: also centers the sticks and lets go of the buttons, so switching on again moves nothing. */
+  /**
+   * On and off both start from centered sticks and released buttons, so switching on moves nothing by itself, not even
+   * with a stick that was latched while it was off.
+   */
+  const setEnabled = useCallback(
+    (on: boolean) => {
+      resetInputs();
+      enabledRef.current = on;
+      setEnabledState(on);
+      refresh();
+    },
+    [resetInputs, refresh],
+  );
+
+  /** Switches off by itself, and says why. */
   const turnOff = useCallback(
     (why: string) => {
       resetInputs();
@@ -226,6 +235,19 @@ export function GamepadPanel() {
   useEffect(() => {
     if (quiet && enabledRef.current) turnOff('the robot is not responding');
   }, [quiet, turnOff]);
+
+  // A stick or button latched in one OpMode must not drive the next one, which can start from the Driver Station: every
+  // INIT, START, and end of an OpMode begins from rest.
+  useEffect(() => {
+    const run = (s: ReturnType<typeof useRobot.getState>) => `${s.opModeState?.name}|${s.opModeState?.state}`;
+    return useRobot.subscribe((s, prev) => {
+      if (s.opModeState === prev.opModeState || run(s) === run(prev)) return;
+      const held = enabledRef.current && sourceRef.current === 'screen' && !sameGamepad(screenRef.current, neutralGamepad());
+      resetInputs();
+      refresh();
+      if (held) notify('Virtual gamepad: the sticks and buttons were released because the OpMode changed.', 'info');
+    });
+  }, [resetInputs, refresh]);
 
   // The title bar ignores Alt, F10, and the menu keys while the keyboard drives (robot/drivingStore.ts).
   useEffect(() => {
@@ -569,7 +591,7 @@ export function GamepadPanel() {
 
       <div className="hint ds-pad-foot">
         <PadIcon d={IC_SHIELD} />
-        <span>A real Driver Station gamepad that changes state overrides the virtual one, and the Driver Station stays your emergency stop.</span>
+        <span>A Driver Station gamepad that changes state overrides the virtual one, and the Driver Station stays your emergency stop.</span>
       </div>
     </section>
   );

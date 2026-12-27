@@ -228,9 +228,9 @@ function EstimatorView({ e, reading, sampler, titled }: { e: EstimatorTopics; re
       {titled && <h3 className="fu-name">{e.name}</h3>}
       {reading.mode === 'shadow' && (
         <Callout kind="info" role="status" className="fu-shadow">
-          <strong>Shadow mode: your code applies nothing until you switch to Apply.</strong> The estimator runs every gate and
-          publishes the fused pose, but correctionX(), correctionY(), and correctionHeading() return 0. Switch with mode(KineticPoseEstimator.APPLY) when the fused pose
-          tracks the robot.
+          <strong>Shadow mode: your code applies nothing until you switch to Apply.</strong> The estimator checks every
+          camera frame and shows the pose it would use, but the corrections your code reads stay 0. Switch to Apply in your
+          code when the fused pose follows the robot.
         </Callout>
       )}
       <div className="sp-stats dense fu-stats" role="group" aria-label={`${e.name}: status`}>
@@ -249,7 +249,7 @@ function EstimatorView({ e, reading, sampler, titled }: { e: EstimatorTopics; re
       </div>
       {e.correction && (
         <p className="hint fu-note">
-          {reading.mode === 'apply' ? 'Latest correction' : 'Latest would-be correction'}: {last ? correctionText(last) : 'none yet'}
+          {reading.mode === 'apply' ? 'Latest correction' : 'Correction it would make'}: {last ? correctionText(last) : 'none yet'}
         </p>
       )}
       <div className="fu-grid">
@@ -258,7 +258,7 @@ function EstimatorView({ e, reading, sampler, titled }: { e: EstimatorTopics; re
           <CountChart reading={reading} />
         </div>
         <div className="fu-block">
-          <h4 className="fu-title">Std devs</h4>
+          <h4 className="fu-title">Uncertainty (std devs)</h4>
           <StdDevTable reading={reading} sent={!!e.stdDevs} />
         </div>
       </div>

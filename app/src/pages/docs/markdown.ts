@@ -16,6 +16,16 @@ export function isExampleDoc(path: string): boolean {
   return /(^|[\\/])team-[^\\/]*\.md$/i.test(path) || /[\\/]examples[\\/][^\\/]+\.md$/i.test(path);
 }
 
+/** Kinetic guides with a new file name.  The old file only links to the new one, for links on GitHub; Help skips it. */
+const MOVED_GUIDES: Record<string, string> = { 'drive-station.md': 'opmode-control.md' };
+
+/** The path of the guide that replaced the one at `path` (a file in Kinetic's docs folder); null when it did not move. */
+export function movedGuide(path: string): string | null {
+  const name = path.split(/[\\/]/).pop()!;
+  const now = MOVED_GUIDES[name.toLowerCase()];
+  return now ? path.slice(0, -name.length) + now : null;
+}
+
 const isWinPath = (p: string) => /^[A-Za-z]:[\\/]/.test(p) || p.includes('\\');
 
 /** Folder of an absolute path. */

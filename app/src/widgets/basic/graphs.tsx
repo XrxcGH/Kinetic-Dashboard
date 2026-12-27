@@ -1259,6 +1259,10 @@ export function batteryLayout(width: number, height: number, word = BATTERY_TEXT
   return { font, headH: headOf(font, mark), mark, barH, ticks, labels, trendH: 0, gap };
 }
 
+/** The trend's caption ("Last 5 minutes") takes this height, on a trend at least TREND_CAPTION_MIN_H high. */
+const TREND_CAPTION_H = 16;
+const TREND_CAPTION_MIN_H = 56;
+
 function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryCfg>) {
   const topics = useRobot((s) => s.topics);
   const autoTopic = useMemo(() => batteryTopic(topics), [topics]);
@@ -1312,6 +1316,7 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
     }
   }
   const nearLow = trendLow <= errBelow + 1;
+  const captioned = trendSamples > 0 && L.trendH >= TREND_CAPTION_MIN_H;
   return (
     <div className={`bw-battery ${status}`} style={{ gap: L.gap }} role="group" aria-label={`Battery ${volts} volts, ${word}`}>
       <div className="bw-battery-head" style={{ height: L.headH }}>
@@ -1340,11 +1345,16 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
         </div>
         {L.ticks && <Scale min={min} max={max} length={Math.max(10, width)} labels={L.labels} inset={1} />}
       </div>
+      {captioned && (
+        <div className="bw-battery-caption" aria-hidden>
+          Last 5 minutes
+        </div>
+      )}
       {L.trendH > 0 && trendSamples > 0 && (
         <TimeChart
           series={[{ topic, color: status === 'err' ? 'var(--stop)' : status === 'warn' ? 'var(--warn)' : 'var(--accent)' }]}
           width={Math.max(10, width)}
-          height={L.trendH}
+          height={captioned ? L.trendH - TREND_CAPTION_H - L.gap : L.trendH}
           windowSec={300}
           axes={false}
           grid={false}
@@ -1381,7 +1391,7 @@ export const battery: WidgetDefinition<BatteryCfg> = {
       <>
         <Field
           label="Topic"
-          hint={`${BATTERY_TEXT.good.word} at ${warn} V or more, ${BATTERY_TEXT.warn.word} below ${warn} V, and ${BATTERY_TEXT.low.word} below ${err} V. While an OpMode runs, a battery that was good at rest says ${BATTERY_TEXT.load.word}.`}
+          hint={`${warn} V or more: “${BATTERY_TEXT.good.word}”. Below ${warn} V: “${BATTERY_TEXT.warn.word}”. Below ${err} V: “${BATTERY_TEXT.low.word}”. A good battery that sags while an OpMode runs: “${BATTERY_TEXT.load.word}”.`}
         >
           <TopicPicker value={config.topic} types={['double']} onChange={(topic) => setConfig({ topic })} />
         </Field>

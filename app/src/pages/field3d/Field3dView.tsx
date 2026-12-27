@@ -35,7 +35,7 @@ import { PanelCard, InlineState } from '../../components/panelKit';
 import { Icon } from '../../components/icons';
 import { createCameraControls, type CameraControls, type CameraControlsState } from '../../field/3d/cameraControls';
 import { createFieldMesh, fieldColors, type FieldMesh } from '../../field/3d/fieldMesh';
-import { layoutLabels, placedKey, poseLabels, projectPoint, viewProjection, type PlacedLabel, type SceneLabel } from '../../field/3d/labels';
+import { layoutLabels, placedKey, poseLabels, projectPoint, shortName, viewProjection, type PlacedLabel, type SceneLabel } from '../../field/3d/labels';
 import { LayerRegistry, parseLayerVisibility, type LayerId, type LayerImpl, type LayerRow } from '../../field/3d/layers';
 import { bindOfficialField, type OfficialFieldBinding } from '../../field/3d/officialFieldMesh';
 import { PLAN_LAYER_IMPLS, planColorsFrom, planLayerLabels } from '../../field/3d/planObjects';
@@ -88,7 +88,7 @@ export const FIELD3D_TEXT = {
   previewLabel: 'Robot (no pose yet)',
   noPose: 'No robot pose yet, so the robot stands at the field center. Connect to the robot or play a recording.',
   replay: 'Replay: the view follows the recording.',
-  missingTitle: 'The 3D view cannot start on this computer',
+  missingTitle: 'The 3D view cannot start on this laptop',
   missingSteps: [
     'Update the graphics driver, then restart Kinetic.',
     'In a browser, turn on hardware acceleration (graphics acceleration) in its settings.',
@@ -568,8 +568,12 @@ export class Field3dScene {
     const ghostsOn = this.registry.isOn('ghosts');
     const shown = this.specs.filter((s) => (s.id === 'robot' ? robotOn : ghostsOn));
     const pose = poseLabels(shown, this.robotHeightIn, this.colorOf);
-    // the placer places in this order, so the robot's label goes first, then the points of interest (the one being
-    // placed and the snap marker first), then the ghosts and the plan labels; a POI label never forces its way in
+    // the placer places in this order: first what stands still (the no-go areas and the routes' names), so those
+    // labels stay where they are while the robot drives; then the robot, the points of interest (the one being placed
+    // and the snap marker first), the ghosts, and the current step and shot; a POI label never forces its way in
+    if (this.registry.isOn('keepOuts')) for (const l of planLayerLabels(this.registry.object('keepOuts'))) out.push({ ...l, text: shortName(l.text) });
+    const plan = this.registry.isOn('trajectories') ? planLayerLabels(this.registry.object('trajectories')) : [];
+    for (const l of plan) if (l.kind === 'route') out.push(l);
     for (const l of pose) if (l.keep) out.push(l);
     if (this.previewing && robotOn) {
       const at = this.objects.robot?.root.matrix.elements;
@@ -580,8 +584,7 @@ export class Field3dScene {
       for (const l of [...pois].sort((a, b) => b.prio - a.prio)) out.push(l);
     }
     for (const l of pose) if (!l.keep) out.push(l);
-    if (this.registry.isOn('trajectories')) for (const l of planLayerLabels(this.registry.object('trajectories'))) out.push(l);
-    if (this.registry.isOn('keepOuts')) for (const l of planLayerLabels(this.registry.object('keepOuts'))) out.push(l);
+    for (const l of plan) if (l.kind !== 'route') out.push(l);
     return out;
   }
 
@@ -930,6 +933,8 @@ function writeLabels(root: HTMLElement, placed: readonly PlacedLabel[]) {
     el.style.color = p.ink;
     el.style.background = p.bg;
     el.style.borderColor = p.border;
+    el.style.setProperty('--pole-x', `${Math.round(p.poleX ?? 0)}px`);
+    el.style.setProperty('--pole-h', `${Math.round(p.poleH ?? 0)}px`);
   }
 }
 

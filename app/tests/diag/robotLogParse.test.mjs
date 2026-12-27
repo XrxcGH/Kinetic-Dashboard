@@ -264,6 +264,17 @@ test('robotWallAt maps a recording time to the robot clock through the hello', (
   assert.equal(robotWallAt([], 10), null);
 });
 
+test('robotWallAt follows a robot clock that was set during the connection', () => {
+  const entries = [
+    { lt: 1000, m: { t: 'hello', robot: { name: 'r', wallMs: 50_000 } } },
+    { lt: 5000, m: { t: 'clock', ts: 4000, wallMs: 85_000 } }, // set forward 31 s
+    { lt: 8000, m: { t: 'clock', ts: 7000, wallMs: 26_000 } }, // and back
+  ];
+  assert.equal(robotWallAt(entries, 4000), 53_000, 'before the change');
+  assert.equal(robotWallAt(entries, 6000), 86_000);
+  assert.equal(robotWallAt(entries, 9000), 27_000);
+});
+
 // ------------------------------------------------------------------------------------------------ saved searches
 
 test('saved searches: the starting list, add, remove, and a damaged stored value', () => {

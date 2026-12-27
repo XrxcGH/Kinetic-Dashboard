@@ -201,8 +201,9 @@ function ServerPortForm({ info, running }: { info: ServerPortInfo; running: bool
           <Icon d={IC.save} size={15} /> {busy ? 'Saving…' : 'Save on robot'}
         </button>
         <button
-          className="btn ghost"
+          className="btn"
           disabled={running || busy || isDefault}
+          title={`Port ${DEFAULT_PORT}, fallback port ${FALLBACK_PORT}, and make room for NextFTC`}
           onClick={() => {
             setPort(String(DEFAULT_PORT));
             setFallback(String(FALLBACK_PORT));
@@ -210,7 +211,7 @@ function ServerPortForm({ info, running }: { info: ServerPortInfo; running: bool
             edited();
           }}
         >
-          Use {DEFAULT_PORT} and {FALLBACK_PORT}
+          Reset to defaults
         </button>
       </div>
     </Card>

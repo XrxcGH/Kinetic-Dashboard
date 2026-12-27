@@ -307,11 +307,13 @@ test('Markdown links, table cells, ?!, and single common words in third-party na
 });
 
 test('terms: every banned variant of §2.2 is caught, and canonical forms pass', () => {
-  const banned = ['opmode', 'op mode', 'teleop', 'tele-op', 'wifi', 'WiFi', 'driver station', 'control hub', 'roadrunner', 'Road runner', 'pedro pathing', 'limelight', 'Apriltag', 'april tag', 'Github', 'android studio', 'FTC dashboard', 'auton'];
+  const banned = ['opmode', 'op mode', 'teleop', 'tele-op', 'wifi', 'WiFi', 'driver station', 'control hub', 'roadrunner', 'Road runner', 'pedro pathing', 'limelight', 'Apriltag', 'april tag', 'Github', 'android studio', 'FTC dashboard', 'auton', 'Drive Station', 'drive station'];
   for (const b of banned) catches(`Use the ${b} here`, 'terms');
-  const ok = ['OpMode', 'OpModes', 'TeleOp', 'TELEOP', 'Wi-Fi', 'Driver Station', 'Control Hub', 'Expansion Hub', 'Road Runner', 'Pedro Pathing', 'Limelight', 'AprilTag', 'AprilTags', 'GitHub', 'Android Studio', 'FTC Dashboard', 'auto', 'autonomous', 'AUTO', 'Drive Station'];
+  const ok = ['OpMode', 'OpModes', 'TeleOp', 'TELEOP', 'Wi-Fi', 'Driver Station', 'Control Hub', 'Expansion Hub', 'Road Runner', 'Pedro Pathing', 'Limelight', 'AprilTag', 'AprilTags', 'GitHub', 'Android Studio', 'FTC Dashboard', 'auto', 'autonomous', 'AUTO', 'OpMode Control'];
   for (const o of ok) quiet(`Use the ${o} here`, 'sentence', 'terms');
   assert.equal(catches('Two auton paths', 'terms')[0].suggestion, 'auto (or autonomous)');
+  assert.equal(catches('Open Drive Station', 'terms')[0].suggestion, 'OpMode Control');
+  quiet('It was called "Drive Station" before', 'prose', 'terms');
   assert.equal(catches('Two autons', 'terms')[0].suggestion, 'autos');
   assert.equal(catches('Both control hubs', 'terms')[0].suggestion, 'Control Hubs');
 });

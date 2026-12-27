@@ -155,11 +155,18 @@ export function shortValueText(v: unknown, type?: string): string {
   return formatTunableValue(v);
 }
 
+/** The robot library's reasons for a `final` field (Tunables.java), in words for a student; any other reason as sent. */
+export function readOnlyWords(reason: string): string {
+  const r = reason.trim();
+  if (/^(static )?final: .*remove 'final' to tune it\.?$/.test(r)) return "This value is fixed in the code. Remove the word 'final' in your code to change it here.";
+  return r;
+}
+
 /**
  * The read-only fields of a group: how many, their most common reason, and its short form (the words before the
- * first colon, such as "static final", when that part is short).
+ * first colon, such as "static final", when that part is short).  `words` is what the page shows for the reason.
  */
-export function readOnlySummary(fields: readonly Pick<TunableField, 'readOnly' | 'readOnlyReason'>[]): { count: number; reason: string; short: string } {
+export function readOnlySummary(fields: readonly Pick<TunableField, 'readOnly' | 'readOnlyReason'>[]): { count: number; reason: string; short: string; words: string } {
   const counts = new Map<string, number>();
   let count = 0;
   for (const f of fields) {
@@ -173,5 +180,5 @@ export function readOnlySummary(fields: readonly Pick<TunableField, 'readOnly' |
   for (const [r, n] of counts) if (n > best) [reason, best] = [r, n];
   const colon = reason.indexOf(':');
   const short = colon > 0 && colon <= 24 ? reason.slice(0, colon).trim() : '';
-  return { count, reason, short };
+  return { count, reason, short, words: readOnlyWords(reason) };
 }

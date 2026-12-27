@@ -316,7 +316,7 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
           overlay
           icon="gauge"
           title="No wheel readings"
-          hint="Send the drive from the robot code with Kinetic.drive(...), or turn on the hardware monitor's live readings."
+          hint="Send the drive from the robot code with Kinetic.drive(...), or turn on the hardware monitor's device readings."
           action={replay ? null : { label: monitorBusy ? 'Turning on…' : 'Turn on readings', onClick: () => void useHwMonitor.getState().set(true), icon: 'play' }}
         />
       );
