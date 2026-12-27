@@ -187,17 +187,20 @@ final class GamepadInjector {
     /**
      * Before an OpMode's own init() or start(): a stick or button held on the laptop, maybe locked there, must not drive
      * it before the app could let go. It is centered here, too, because the gamepad thread's next cycle can be too late
-     * for the first loop(). Without the applyLock: this is the OpMode's thread, which the sink may wait for. Never throws.
+     * for the first loop(): also when the app has just let go or turned its gamepad off, as the OpMode's gamepad still has
+     * the frame before. Without the applyLock: this is the OpMode's thread, which the sink may wait for. Never throws.
      */
     void opModeChanges() {
         for (Slot s : slots) {
+            boolean on;
             synchronized (s) {
-                if (!s.enabled || s.state.atRest()) continue;
-                s.centeredUntil = KineticCore.monoMs() + CENTERED_MS;
+                on = s.enabled;
+                if (!on && !s.zeroPending) continue;
+                if (on && !s.state.atRest()) s.centeredUntil = KineticCore.monoMs() + CENTERED_MS;
             }
             GamepadSink sink = core.gamepadSink;
             try {
-                if (sink != null) sink.apply(s.n, CENTERED);
+                if (sink != null) sink.apply(s.n, on ? CENTERED : null);
             } catch (Throwable t) {
                 // OpMode changing; the gamepad thread does it
             }
