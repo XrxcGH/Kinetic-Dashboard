@@ -109,9 +109,9 @@ const PROBLEMS_SHOWN = 8;
 
 function TagMapEditor({ onClose }: { onClose(): void }) {
   const season = useActiveSeason();
-  const [layoutId, setLayoutId] = useState<TagLayoutId>(() =>
-    defaultTagLayoutId(season.pack?.tagLayout, fieldPreset(season.pack?.fieldPreset)?.tagLayout),
-  );
+  // The season's layout until one is picked: an imported pack loads just after the first look at the season.
+  const [pickedLayout, setLayoutId] = useState<TagLayoutId | null>(null);
+  const layoutId = pickedLayout ?? defaultTagLayoutId(season.pack?.tagLayout, fieldPreset(season.pack?.fieldPreset)?.tagLayout);
   const [store, setStore] = useState<TeamTagStore>(readStore);
   const [selected, setSelected] = useState<number | null>(null);
   const [newId, setNewId] = useState('');

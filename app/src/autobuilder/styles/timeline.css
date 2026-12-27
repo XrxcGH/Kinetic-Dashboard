@@ -39,11 +39,10 @@
 }
 .ab-tl-lanes {
   position: relative;
-  height: 40px;
   margin: 0 8px;
 }
-.ab-tl-lanes-path {
-  height: 18px;
+.ab-tl-scroll {
+  overflow: hidden auto;
 }
 .ab-tl-mark {
   position: absolute;
@@ -73,15 +72,6 @@
   border-width: 2px;
   background: var(--panel-hover);
   z-index: 1;
-}
-.ab-tl-lane0 {
-  top: 0;
-}
-.ab-tl-lane1 {
-  top: 21px;
-}
-.ab-tl-lanes-path .ab-tl-lane1 {
-  top: 0;
 }
 .ab-tl-mark-label {
   flex: none;
@@ -115,9 +105,19 @@
   border-color: var(--border-strong);
   background: var(--panel-2);
 }
-/* Another step ends this one early (its tooltip says "cut short"): the end is dashed. */
-.ab-tl-cut {
-  border-right: 2px dashed var(--text-2);
+/* Another step ends this one early (its tooltip says "cut short"): the end is torn off, with a line along the tear. */
+.ab-tl-cut:not(.ab-tl-point) {
+  padding-right: 8px;
+  border-right: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 25%, 100% 50%, calc(100% - 4px) 75%, 100% 100%, 0 100%);
+}
+.ab-tl-cut:not(.ab-tl-point)::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 7px;
+  background: var(--text);
+  clip-path: polygon(5px 0, 7px 0, 3px 25%, 7px 50%, 3px 75%, 7px 100%, 5px 100%, 1px 75%, 5px 50%, 1px 25%);
 }
 /* Instant commands and event markers: a pin (line + head), not just a color. */
 .ab-tl-point {

@@ -29,6 +29,7 @@ import {
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useElementSize } from '../../lib/canvas';
 import { num } from '../../lib/num';
+import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
 import { Icon } from '../../components/panelKit';
 import { StreamImage } from '../../components/StreamImage';
 import { CARD_HELP } from '../../dashboard/slotHelp';
@@ -842,6 +843,7 @@ export function CameraView({
     (s) => (ovTopics ? [ovTopics.list, ...ovTopics.list.map((t) => s.values[t]), ...ovTopics.list.map((t) => s.valueTs[t])] : NO_DATA),
     sameItems,
   );
+  const seasonLayout = seasonTagLayoutId(useActiveSeason().pack);
   const overlayFor = (drawW: number, drawH: number, now: number) => {
     const vals: Record<string, unknown> = {};
     const ts: Record<string, number | undefined> = {};
@@ -854,7 +856,7 @@ export function CameraView({
     // det/x and box/cx change with every measurement (det/id may not), so their arrival says the arrays are current.
     const freshness =
       src && ovTopics?.valid ? overlayFreshness(vals[ovTopics.valid], vals[ovTopics.captureAge], [ts[ovTopics.captureAge], ts[`${src}/det/x`], ts[`${src}/box/cx`]], now) : { show: false };
-    const layoutId = resolveTagLayoutId(config.tagLayout);
+    const layoutId = resolveTagLayoutId(config.tagLayout, seasonLayout);
     const mtx = num(vals[target.tx]);
     const mty = num(vals[target.ty]);
     const marker = targetOn && mtx != null && mty != null && vals[target.valid] !== false && vals[target.valid] !== 0 ? { txDeg: mtx, tyDeg: mty } : null;
@@ -1119,7 +1121,7 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
   const sources = useMemo(() => overlaySources(Object.keys(topics)), [topics]);
   const source = (config.overlaySource ?? '').trim();
   const layouts = tagLayoutChoices();
-  const autoId = resolveTagLayoutId('');
+  const autoId = seasonTagLayoutId(useActiveSeason().pack);
   const autoLayout = layouts.find((l) => l.id === autoId)?.name;
   const roi = config.roi ?? DEFAULT_ROI;
   // The topics the card draws the target from: none while the target is off.

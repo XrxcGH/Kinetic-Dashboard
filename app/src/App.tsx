@@ -25,6 +25,7 @@ import { guardRecordings } from './robot/recordingGuard';
 import { navigate, useNav } from './lib/nav';
 import { isElectron, native } from './lib/ipc';
 import { watchSettingsSave } from './lib/settingsSave';
+import { loadAppSettings } from './lib/appSettings';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
@@ -53,7 +54,8 @@ export default function App() {
     void finishLeftRecording(); // first, before anything can start a recording
     void offerDrafts();
     if (isElectron)
-      native.app.settingsProblem().then(
+      // after the settings: a damaged file got back what this window still had
+      loadAppSettings().then(() => native.app.settingsProblem()).then(
         (problem) => problem && notify(problem, 'warn', { title: 'Settings', timeoutMs: 0, once: true }),
         () => undefined,
       );

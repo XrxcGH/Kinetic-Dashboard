@@ -20,7 +20,8 @@ import type { SeasonError, SeasonPack, SeasonTiming, TimingCue } from '@shared/s
 import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
 import { NO_SEASON_TIMING, endgameCue, seasonTiming, validateSeason } from '../../shared/season.ts';
 import biobuzz2026 from '@shared/seasons/ftc-2026-biobuzz.season.json';
-import { presetZoneIds } from '../field/presets/index.ts';
+import { fieldPreset, presetZoneIds } from '../field/presets/index.ts';
+import { tagLayout } from '../field/tagLayouts.ts';
 import { isElectron, native } from './ipc';
 import { loadAppSettings, peekAppSetting, setAppSetting, useAppSetting, useProjectDir } from './appSettings';
 import { readJSON, writeJSON } from './storage';
@@ -366,6 +367,12 @@ export function useActiveSeason(): ActiveSeason {
     () => pickActiveSeason({ shipped, imported, choice, project: project && project.dir === dir ? project : null, today }),
     [shipped, imported, choice, project, dir, today],
   );
+}
+
+/** The AprilTag layout of a season: the pack's own, else its field's (no pack: the current field's).  Undefined when Kinetic has none for it. */
+export function seasonTagLayoutId(pack: SeasonPack | null): string | undefined {
+  if (tagLayout(pack?.tagLayout)) return pack?.tagLayout;
+  return fieldPreset(pack ? (pack.fieldPreset ?? 'plain') : undefined)?.tagLayout;
 }
 
 /** React hook: the one timing source. "None" gives NO_SEASON_TIMING. */

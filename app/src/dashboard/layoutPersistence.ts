@@ -280,14 +280,15 @@ export async function listLayouts(): Promise<{ name: string; modified: number }[
   return readIndex().sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Deletes a layout and what the app keeps about it.  Throws, with nothing changed, when its file cannot be deleted. */
-export async function deleteLayout(name: string): Promise<void> {
-  if (isElectron) await native.layouts.remove(name);
+/** Deletes a layout and what the app keeps about it.  Throws, with nothing changed, when its file cannot be deleted.  Returns the name of the copy of a file that could never be read, else null. */
+export async function deleteLayout(name: string): Promise<string | null> {
+  const kept = isElectron ? await native.layouts.remove(name) : null;
   removeLS(LS_PREFIX + name);
   seenText.delete(name);
   clearPending(name);
   removeLS(LS_AUTO + name);
   writeLS(LS_INDEX, JSON.stringify(readIndex().filter((e) => e.name !== name)));
+  return kept ?? null;
 }
 
 /** Writes a layout under a name without switching to it (import into the library). */

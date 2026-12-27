@@ -291,6 +291,14 @@ export function groupByFolder<T extends BrowserItem>(items: T[], query = ''): Br
   }));
 }
 
+/** The folder to use for a typed name: an existing one that differs only by capitals, else the name as typed; null for none. */
+export function folderFor(typed: string | null | undefined, folders: Iterable<string | null | undefined>): string | null {
+  const n = typed?.trim();
+  if (!n) return null;
+  const all = [...folders];
+  return all.includes(n) ? n : (all.find((f) => f?.trim().toLowerCase() === n.toLowerCase()) ?? n);
+}
+
 /** Why the folder `from` cannot be named `typed` (null: it can).  `folders`: the folders of that kind of file; two are never merged by a rename. */
 export function folderNameError(typed: string, from: string, folders: Iterable<string | null | undefined>): string | null {
   const n = typed.trim();
@@ -360,4 +368,30 @@ export function projectUnsaved(
 export function draftKeeperAction(hasUnsaved: boolean, offeredDraftPending: boolean): 'write' | 'remove' | 'keep' {
   if (hasUnsaved) return 'write';
   return offeredDraftPending ? 'keep' : 'remove';
+}
+
+/**
+ * The row of each step on an auto's timeline, so steps that run together never cover each other: the drives and waits
+ * first, the named commands (`lane` 1) below them, each in the first row that is free.  An instant step is a pin
+ * without a name, so it stays in the first row of its lane.
+ */
+export function laneRows(steps: readonly { t0: number; t1: number; lane: 0 | 1 }[]): { rows: number[]; count: number } {
+  const rows = steps.map(() => 0);
+  let base = 0;
+  for (const lane of [0, 1]) {
+    const ends: number[] = [];
+    const order = steps.map((_, i) => i).filter((i) => steps[i].lane === lane);
+    for (const i of order.sort((a, b) => steps[a].t0 - steps[b].t0)) {
+      const { t0, t1 } = steps[i];
+      let r = 0;
+      if (t1 - t0 >= 1e-6) {
+        r = ends.findIndex((end) => end <= t0 + 1e-6);
+        if (r < 0) r = ends.length;
+        ends[r] = t1;
+      }
+      rows[i] = base + r;
+    }
+    base += Math.max(1, ends.length);
+  }
+  return { rows, count: base };
 }

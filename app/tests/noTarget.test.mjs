@@ -15,12 +15,13 @@ before(async () => {
 after(() => D?.cleanup());
 
 const wait = (ms) => M.act(async () => new Promise((r) => setTimeout(r, ms)));
-const LEAVES = ['valid', 'tx', 'ty', 'ta', 'rangeIn', 'fps'];
+const LEAVES = ['valid', 'tv', 'tx', 'ty', 'ta', 'rangeIn', 'fps'];
 
 async function readout(values, size = {}) {
   const topics = LEAVES.filter((l) => l in values).map((l) => ({ name: `Limelight/${l}`, type: typeof values[l] === 'boolean' ? 'boolean' : 'double', writable: false }));
   const v = Object.fromEntries(Object.entries(values).map(([k, x]) => [`Limelight/${k}`, x]));
   await M.act(async () => {
+    M.useRobot.setState({ values: {} });
     const sock = D.connect();
     sock.deliver(HELLO);
     sock.deliver({ t: 'topics', topics });
@@ -48,6 +49,26 @@ for (const none of [false, 0]) {
     }
   });
 }
+
+test('the Limelight\'s own tv is read as valid', async () => {
+  const none = await readout({ tv: 0, ...ZEROS });
+  assert.match(none.text, /No target/);
+  assert.equal(none.marker, false);
+  const seen = await readout({ tv: 1, ...ZEROS, tx: 0.2 });
+  assert.match(seen.text, /Target/);
+  assert.match(seen.text, /\+0\.2°/);
+});
+
+test('no valid topic: zeros show as dashes with what to send; real angles still show', async () => {
+  const r = await readout(ZEROS);
+  assert.match(r.text, /No data/);
+  assert.match(r.text, /Send Limelight\/valid to see whether there is a target\./);
+  assert.doesNotMatch(r.text, /[+−]?0\.0/);
+  assert.equal(r.marker, false);
+  const real = await readout({ ...ZEROS, tx: 3.2, ty: 0 });
+  assert.match(real.text, /\+3\.2°/);
+  assert.doesNotMatch(real.text, /Send Limelight/);
+});
 
 test('a target dead ahead still reads +0.0° with the marker', async () => {
   const r = await readout({ valid: true, ...ZEROS, ta: 1.2, rangeIn: 40 });

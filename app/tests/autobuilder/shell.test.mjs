@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoFileHash } from '../../shared/protocol.ts';
 import {
-  autoPathNames, autosUsingPath, collapseDiff, compareWithRobot, copyName, filesForSend, folderNameError, formatClockSeconds, freshProject, groupByFolder,
+  autoPathNames, autosUsingPath, collapseDiff, compareWithRobot, copyName, filesForSend, folderFor, folderNameError, formatClockSeconds, freshProject, groupByFolder, laneRows,
   lineDiff, matchesQuery, parseImported, parseLoaded,
 } from '../../src/autobuilder/ioCore.ts';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from '../../src/autobuilder/examples.ts';
@@ -190,6 +190,21 @@ test('example autos: valid, collision-free for both alliances in both frames (al
       assert.ok(tl.totalS > 0 && tl.totalS < 30, `${a.name} takes ${tl.totalS} s`);
     }
   }
+});
+
+test('steps of an auto that run together get their own rows; an instant step stays in the first row of its lane', () => {
+  const step = (t0, t1, lane = 0) => ({ t0, t1, lane });
+  assert.deepEqual(laneRows([step(0, 2), step(2, 3), step(2, 2, 1)]), { rows: [0, 0, 1], count: 2 }, 'one after the other');
+  assert.deepEqual(laneRows([step(0, 6), step(0, 2), step(2, 4), step(1, 3, 1), step(2, 4, 1), step(2.5, 2.5, 1)]), { rows: [0, 1, 1, 2, 3, 2], count: 4 });
+  assert.deepEqual(laneRows([]), { rows: [], count: 2 });
+});
+
+test('a typed folder that differs from an existing one only by capitals is the existing one', () => {
+  const folders = ['Match', 'Old', null, undefined];
+  assert.equal(folderFor(' match ', folders), 'Match');
+  assert.equal(folderFor('MATCH', ['match', 'MATCH']), 'MATCH', 'an exact name wins');
+  assert.equal(folderFor('New', folders), 'New');
+  for (const none of ['', '  ', null, undefined]) assert.equal(folderFor(none, folders), null);
 });
 
 test('a folder cannot take the name of another one, capitals ignored; its own name in other capitals works', () => {

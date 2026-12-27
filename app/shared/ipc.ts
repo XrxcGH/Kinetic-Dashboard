@@ -482,6 +482,8 @@ export interface KineticNativeApi {
      */
     getSettings(): Promise<Record<string, unknown>>;
     setSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+    /** After a damaged settings.json: fills in the settings it lost from the page's own copy.  Returns the settings. */
+    restoreSettings(copy: Record<string, unknown>): Promise<Record<string, unknown>>;
     /** A sentence for the person when settings.json was damaged (said once) or cannot be read, else null. */
     settingsProblem(): Promise<string | null>;
     /** A sentence for the person while settings.json cannot be written, else null.  Changes come as an event of the same name. */
@@ -701,7 +703,8 @@ export interface KineticNativeApi {
     load(name: string): Promise<unknown | null>;
     /** Atomic.  A file that load could not read is first kept under another name. */
     save(name: string, data: unknown): Promise<void>;
-    remove(name: string): Promise<void>;
+    /** The name of the copy when load could not read the file (it is kept, as for save), else null. */
+    remove(name: string): Promise<string | null>;
     /** Puts the page's localStorage on disk now (Chromium can wait a minute), so a layout kept there survives a crash. */
     flushKept(): Promise<void>;
   };
@@ -1359,6 +1362,8 @@ export type CadJobResult =
       originalTriangles: number;
       /** Inches: [minX, minY, minZ, maxX, maxY, maxZ]. */
       bbox: [number, number, number, number, number, number];
+      /** What the reader could not use, as sentences for the person. */
+      warnings: string[];
     }
   | { status: 'confirmMemory'; estimateBytes: number; freeBytes: number }
   | { status: 'canceled' };

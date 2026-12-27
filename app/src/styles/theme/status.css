@@ -88,7 +88,8 @@
   justify-content: center;
   gap: 6px;
 }
-.seg button.active .alliance-mark {
+.seg button.active .alliance-mark,
+.btn.primary .alliance-mark {
   box-shadow: 0 0 0 1px var(--btn-primary-text);
 }
 .chip {

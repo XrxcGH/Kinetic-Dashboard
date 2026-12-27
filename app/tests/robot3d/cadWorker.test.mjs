@@ -137,6 +137,25 @@ test('export writes the GLB and robot3d.json into the folder, and keeps an exist
   assert.equal(fs.readFileSync(exp.jsonPath, 'utf8'), '{ not json');
 });
 
+test('a robot3d.json that cannot be replaced leaves the old model as it was, and the message names the file', async (t) => {
+  const { file, cacheDir, out } = boxSetup(t);
+  const { result } = await run({ type: 'import', jobId: 'i', path: file, options: { jobId: 'i' }, cacheDir });
+  const save = () => run({ type: 'export', jobId: 'e', key: result.key, options: { jobId: 'e' }, destDir: out, cacheDir });
+  const glb = path.join(out, DEFAULT_GLB_NAME);
+  const real = fs.promises.rename;
+  t.after(() => (fs.promises.rename = real));
+  const lock = () => (fs.promises.rename = (from, to) => (path.basename(to) === 'robot3d.json' ? Promise.reject(Object.assign(new Error('EPERM'), { code: 'EPERM' })) : real(from, to)));
+  lock();
+  await assert.rejects(save(), /^Error: robot3d\.json could not be replaced: another program has it open, or it is read-only\./);
+  assert.deepEqual(fs.readdirSync(out), [], 'the first save leaves nothing');
+  fs.writeFileSync(glb, 'old model');
+  await assert.rejects(save(), (e) => jobErrorMessage(e, 'export').startsWith('robot3d.json could not be replaced:'));
+  assert.equal(fs.readFileSync(glb, 'utf8'), 'old model');
+  fs.promises.rename = real;
+  await save();
+  assert.ok(isGlb(fs.readFileSync(glb)));
+});
+
 test('export and reprocess refuse a key that is not cached, and export refuses a folder that is not a folder', async (t) => {
   const { file, cacheDir, out } = boxSetup(t);
   const missing = 'f'.repeat(64);
@@ -194,10 +213,16 @@ test('an OBJ reads its material file from the same folder, and the material is p
   const cacheDir = path.join(dir, 'c');
   const first = await run({ type: 'import', jobId: 'o', path: file, options: { jobId: 'o' }, cacheDir });
   assert.deepEqual(first.result.parts.map((p) => [p.name, p.color]), [['Arm', '#ff8000']]);
+  assert.deepEqual(first.result.warnings, []);
   fs.writeFileSync(path.join(dir, 'arm.mtl'), mtlFile({ orange: [0, 0, 1] }));
   const second = await run({ type: 'import', jobId: 'o2', path: file, options: { jobId: 'o2' }, cacheDir });
   assert.notEqual(second.result.key, first.result.key, 'a changed material file is a new import');
   assert.equal(second.result.parts[0].color, '#0000ff');
+  fs.rmSync(path.join(dir, 'arm.mtl'));
+  for (let i = 0; i < 2; i++) {
+    const gone = await run({ type: 'import', jobId: 'o3', path: file, options: { jobId: 'o3' }, cacheDir });
+    assert.deepEqual(gone.result.warnings, ['A material file was not found, so its parts are gray: arm.mtl.'], 'also from the cache');
+  }
 });
 
 test('a folder, a missing file, and a file Kinetic cannot read are refused with a sentence', async (t) => {

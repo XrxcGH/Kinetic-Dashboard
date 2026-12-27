@@ -109,10 +109,10 @@ export function resolveResult(id: string | null | undefined, results: readonly R
   return gen ? { vocab: gen, generic: results !== GENERIC_RESULTS } : null;
 }
 
-/** The distance a shot was taken from: the taped distance when written down, else the robot's range; null when neither. */
+/** The distance a shot was taken from: the taped distance when written down, else the robot's range; null when neither.  0 is not a distance: older versions stored it when there was no target. */
 export function shotDistance(s: StatShot): number | null {
-  if (typeof s.tapedIn === 'number' && Number.isFinite(s.tapedIn)) return s.tapedIn;
-  if (typeof s.rangeIn === 'number' && Number.isFinite(s.rangeIn)) return s.rangeIn;
+  if (typeof s.tapedIn === 'number' && Number.isFinite(s.tapedIn) && s.tapedIn > 0) return s.tapedIn;
+  if (typeof s.rangeIn === 'number' && Number.isFinite(s.rangeIn) && s.rangeIn > 0) return s.rangeIn;
   return null;
 }
 

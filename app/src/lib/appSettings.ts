@@ -45,8 +45,10 @@ export function loadAppSettings(): Promise<void> {
   loading = (async () => {
     if (isElectron) {
       try {
-        const v = await native.app.getSettings();
-        useSettingsStore.setState({ values: { ...readLocal(), ...(v ?? {}), ...(pending ?? {}) }, loaded: true });
+        const copy = readLocal();
+        let v = (await native.app.getSettings()) ?? {};
+        if (Object.keys(copy).some((k) => !(k in v))) v = (await native.app.restoreSettings(copy)) ?? v;
+        useSettingsStore.setState({ values: { ...copy, ...v, ...(pending ?? {}) }, loaded: true });
         return;
       } catch {
         /* fall back */

@@ -13,6 +13,7 @@ let root;
 let versions;
 let updated;
 let installed = '';
+let applied = true;
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/', pretendToBeVisual: true });
 
 before(async () => {
@@ -29,6 +30,7 @@ before(async () => {
     'app.getSettings': () => ({}),
     'update.status': () => ({ supported: true, currentVersion: '1.9.17', state: { kind: 'idle' }, whatsNew: updated }),
     'update.libraryVersions': () => versions,
+    'project.info': () => ({ dir: 'C:\\robot', isFtcProject: true, hasKinetic: true, hasKineticGradle: applied, git: null }),
     'project.installKinetic': () => ({ ok: true, code: 0, stdout: installed, stderr: '' }),
   };
   dom.window.kineticNative = { invoke: async (ch) => answers[ch]?.() ?? null, on: () => () => {} };
@@ -41,6 +43,7 @@ before(async () => {
     "export { leftoversText } from './electron/lib/libLeftovers.ts';",
     "export { GamepadPanel } from './src/pages/driver/gamepad/GamepadPanel.tsx';",
     "export { useRobot } from './src/robot/store.ts';",
+    "export { ProjectCard } from './src/pages/code/ProjectCard.tsx';",
     "export { setAppSetting } from './src/lib/appSettings.ts';",
     "export { createElement } from 'react';",
     "export { createRoot } from 'react-dom/client';",
@@ -187,6 +190,35 @@ test('a project with the new version but some old files is offered the update ag
   assert.match(half.message, /^4 files in the project's com\/kinetic are missing .*Kinetic 1\.9\.17: ApiLog\.java, Kinetic\.java, ftc\/A\.java, and 1 more\. Updating replaces them, also changes your team made on purpose, and keeps a copy of the old files\.$/);
   const robotToo = M.compareLibrary('1.9.17', '1.9.17', hello('1.9.13'), ['ApiLog.java']);
   assert.match(robotToo.message, /^Your robot code has Kinetic 1\.9\.13; this app ships 1\.9\.17\. 1 file in/);
+});
+
+test('the update says when it adds a line to the build file, and a copy with an unreadable version is not called installed', async () => {
+  await start({ page: M.DialogHost });
+  const ask = async (has) => {
+    applied = has;
+    versions = { bundled: '1.9.17', project: '1.9.13', replaces: [] };
+    const answer = M.updateLibraryInProject('C:\\robot');
+    await wait();
+    const text = document.querySelector('.modal').textContent;
+    [...document.querySelectorAll('.modal button')].find((b) => b.textContent === 'Cancel').click();
+    await answer;
+    await wait(260);
+    return text;
+  };
+  assert.match(await ask(true), /Your code outside com\/kinetic is not touched\./);
+  assert.match(await ask(false), /It also adds the line that applies kinetic\.gradle to the end of the build file in TeamCode\. Your other code outside/);
+  applied = true;
+
+  const ctx = { dir: 'C:\\robot', info: { dir: 'C:\\robot', isFtcProject: true, hasKinetic: true, hasKineticGradle: true, git: null }, tools: null, setDir() {}, reload() {}, refresh() {} };
+  const library = async (lib) => {
+    await start({ project: 'C:\\robot', lib, page: () => M.createElement(M.ProjectCard, { ctx }) });
+    await wait();
+    return document.body.textContent;
+  };
+  const broken = await library({ bundled: '1.9.17', project: null });
+  assert.match(broken, /! Unknown version/);
+  assert.match(broken, /Update Kinetic in this project/);
+  assert.match(await library({ bundled: '1.9.17', project: '1.9.17' }), /✓ Installed/);
 });
 
 test('the update names the files it replaces, and where the old ones go, before the click', async () => {

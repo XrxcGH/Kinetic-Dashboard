@@ -6,7 +6,8 @@ import { usePathTrajectory } from '../derived';
 import { fileKey, useAutoBuilder } from '../store';
 import { ConstraintsEditor } from './ConstraintsEditor';
 import { Msg, NumberField, SelectField, SwitchRow, TextField, newGesture } from './controls';
-import { usePathEditor, usePhysical } from './hooks';
+import { folderFor } from '../ioCore';
+import { otherFolders, usePathEditor, usePhysical } from './hooks';
 import { capWarnings, formatNumber, formatSeconds } from './logic';
 import { secondsLabel, useSeasonTiming } from '../../lib/season';
 
@@ -176,7 +177,13 @@ export function PathPanel({ pathName }: { pathName: string }) {
             return next;
           }, g)
         }
-        onDone={done}
+        onDone={() => {
+          edit((p) => {
+            const folder = folderFor(p.folder, otherFolders('path', pathName));
+            return folder && folder !== p.folder ? { ...p, folder } : p;
+          });
+          done();
+        }}
       />
     </div>
   );

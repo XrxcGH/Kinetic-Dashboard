@@ -13,6 +13,7 @@ import { TunableEditor } from '../../components/tunables/TunableEditor';
 import { declaredStep, tunableRange } from '../../components/tunables/tunableMeta';
 import { scalarParser } from '../../components/tunables/values';
 import { notify, notifyError } from '../../components/toast';
+import { OptionMark } from '../../components/AllianceMark';
 import {
   BindingPicker,
   Check,
@@ -711,6 +712,7 @@ function SplitChooser({ config, width, height }: WidgetProps<ChooserCfg>) {
           >
             {selected && <span aria-hidden>✓</span>}
             {c.pending === o && c.busy !== o && <span aria-hidden>!</span>}
+            <OptionMark option={o} options={options} />
             <span className="truncate">{o}</span>
           </button>
         );
