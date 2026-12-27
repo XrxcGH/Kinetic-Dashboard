@@ -117,6 +117,12 @@ test("sync: a person's pick wins over an OpMode's default, but not over the robo
   assert.deepEqual(allianceSyncStep({ ...base, robot: { ...robot, isDefault: undefined } }), { kind: 'adopt', alliance: 'blue' });
   assert.deepEqual(allianceSyncStep({ ...base, locked: true, robot }), { kind: 'adopt', alliance: 'blue' });
   assert.deepEqual(allianceSyncStep({ ...base, picked: false, robot }), { kind: 'adopt', alliance: 'blue' });
+  // A pick made while the app was not connected is newer than the robot's own.
+  const own = { ...robot, isDefault: undefined };
+  assert.deepEqual(allianceSyncStep({ ...base, offline: true, robot: own }), write);
+  assert.deepEqual(allianceSyncStep({ ...base, offline: true, robot: { ...own, value: 'red' } }), { kind: 'none' });
+  assert.deepEqual(allianceSyncStep({ ...base, offline: true, locked: true, robot: own }), { kind: 'adopt', alliance: 'blue' });
+  assert.deepEqual(allianceSyncStep({ ...base, offline: true, robot: { ...own, writable: false } }), { kind: 'adopt', alliance: 'blue' });
 });
 
 // ------------------------------------------------------------------------------------------------ the Field card's view

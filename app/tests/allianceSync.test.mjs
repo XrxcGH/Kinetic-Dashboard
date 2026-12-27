@@ -128,3 +128,26 @@ test("a pick made while the link is down wins over the default from before it", 
   assert.equal(M.matchAlliance(), 'red');
   assert.equal(writes(again), 1);
 });
+
+test("a pick made while the link is down wins over the robot's older pick, and later the robot decides again", async () => {
+  await wait(1600);
+  const sock = connect();
+  sock.deliver({ t: 'topics', topics: [topic(false)] });
+  values(sock, 'blue', 8000);
+  await wait(80);
+  assert.equal(M.matchAlliance(), 'blue');
+  sock.readyState = 3;
+  sock.onclose?.({});
+  await M.setMatchAlliance('red');
+  const again = connect();
+  again.deliver({ t: 'topics', topics: [topic(false)] });
+  values(again, 'blue', 9000);
+  await wait(80);
+  assert.equal(M.matchAlliance(), 'red');
+  assert.equal(writes(again), 1);
+  await wait(1600);
+  values(again, 'blue', 9900); // robot code picks: the app follows, and does not write
+  await wait(80);
+  assert.equal(M.matchAlliance(), 'blue');
+  assert.equal(writes(again), 1);
+});

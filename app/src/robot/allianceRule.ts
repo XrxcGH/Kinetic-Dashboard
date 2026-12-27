@@ -88,12 +88,13 @@ export type AllianceSyncStep =
  * competition mode).  `busy`: a write is on its way, or was just answered, so the robot's older value is not read as
  * its choice; or the robot's value has not arrived on this connection yet.  A default without a value is one whose
  * value is still on its way.  `picked`: a person chose the app's alliance and the robot has not confirmed it, so it
- * wins over an OpMode's default.
+ * wins over an OpMode's default.  `offline`: that pick was made while not connected, so it wins over the robot's
+ * older pick, too.
  */
-export function allianceSyncStep(input: { live: boolean; busy: boolean; locked: boolean; app: Alliance; robot: RobotAlliance; picked?: boolean }): AllianceSyncStep {
-  const { live, busy, locked, app, robot, picked } = input;
+export function allianceSyncStep(input: { live: boolean; busy: boolean; locked: boolean; app: Alliance; robot: RobotAlliance; picked?: boolean; offline?: boolean }): AllianceSyncStep {
+  const { live, busy, locked, app, robot, picked, offline } = input;
   if (!live || busy || !robot.topic || (robot.isDefault && !robot.value)) return { kind: 'none' };
-  if (picked && robot.isDefault && robot.writable && !locked) return { kind: 'write', topic: robot.topic, value: app };
+  if (picked && (robot.isDefault || (offline && robot.value !== app)) && robot.writable && !locked) return { kind: 'write', topic: robot.topic, value: app };
   if (robot.value) return robot.value === app ? { kind: 'none' } : { kind: 'adopt', alliance: robot.value };
   if (robot.writable && !locked) return { kind: 'write', topic: robot.topic, value: app };
   return { kind: 'none' };

@@ -59,6 +59,7 @@ export function useMatchAllianceLocked(): boolean {
 let writing = 0; // writes on their way
 let echoUntil = 0;
 let picked = false; // a person chose the alliance, and the robot has not confirmed it as a pick
+let offline = false; // that pick was made while not connected: it is newer than what the robot has
 /** The alliance topic whose value came over this connection. A topic is announced before its value arrives. */
 let heard: string | undefined;
 
@@ -103,6 +104,7 @@ export async function setMatchAlliance(a: Alliance): Promise<boolean> {
     }
   }
   picked = true;
+  offline = !liveNow(st);
   setLocal(a);
   return true;
 }
@@ -127,18 +129,20 @@ function syncStep(): void {
     app: matchAlliance(),
     robot,
     picked,
+    offline,
   };
   const s = allianceSyncStep(input);
   // The robot has an alliance of its own again, or took the pick: from here on it decides.
-  if (input.live && !input.busy && input.robot.value && s.kind !== 'write') picked = false;
+  if (input.live && !input.busy && input.robot.value && s.kind !== 'write') picked = offline = false;
   if (s.kind === 'adopt') {
     setLocal(s.alliance);
     notify(`The robot reports ${s.alliance}, so Kinetic uses ${s.alliance} everywhere.`, 'info', { title: `Alliance: ${allianceWord(s.alliance)}` });
   } else if (s.kind === 'write' && now >= autoWriteAfter) {
     // A refusal (live tuning locked, for example) leaves the robot without one; it is tried again a little later.
-    writeRobot(s.topic, s.value).catch(() => {
-      autoWriteAfter = performance.now() + 10000;
-    });
+    writeRobot(s.topic, s.value).then(
+      () => (offline = false),
+      () => (autoWriteAfter = performance.now() + 10000),
+    );
   }
 }
 
