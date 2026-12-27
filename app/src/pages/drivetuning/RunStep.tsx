@@ -9,7 +9,8 @@ import { gateSteps, TEST_LABELS, type GatedStep } from '../../tuning/drive/order
 import { useDrivePage } from './pageStore';
 import type { DriveGate } from './pageState';
 import { orderContextFor } from './setupModel';
-import { BRIDGE_PROFILE, BridgeOffer } from './BridgePanel';
+import { BRIDGE_PROFILE } from './bridgeModel';
+import { BridgeOffer } from './BridgeOffer';
 import { ImportOffer } from './ImportPanel';
 import { IMPORT_PROFILE } from './importModel';
 import { STATE_ICON, STATE_WORD } from './stepStates';

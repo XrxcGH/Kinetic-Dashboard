@@ -10,7 +10,7 @@
 import type { PedroServerMessage } from '@shared/ipc';
 import type { DetectResult } from '../../tuning/drive/detect';
 import { PEDRO_IDLE_SESSION, pedroDriftWarning, pedroSessionReduce, type PedroSession, type PedroSessionEvent } from '../../tuning/drive/pedroAutoTune';
-import { bridge, type BridgeState } from './BridgePanel';
+import { bridge, type BridgeState } from './bridgeStore';
 import { drivePage } from './pageStore';
 import { blankSetup } from './setupModel';
 

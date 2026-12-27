@@ -398,7 +398,7 @@ test('a result never starts a test: Next only selects (and clears the chord targ
 });
 
 test('the Pedro bridge Continue counts down 3 s first and sends nothing before 0', () => {
-  const src = read('src/pages/drivetuning/BridgePanel.tsx');
+  const src = ['BridgePanel.tsx', 'BridgeConfirmCard.tsx', 'bridgeCountdown.ts', 'BridgeStepCards.tsx'].map((f) => read(`src/pages/drivetuning/${f}`)).join('\n');
   assert.match(src, /The step’s OpMode starts 3 seconds after Continue\. Any key or a click cancels it before then\./);
   assert.doesNotMatch(src, /The step’s OpMode starts by itself after Continue\./);
   // onContinue runs only from the countdown's fire, after the gate (the block reason and focus) is asked again.

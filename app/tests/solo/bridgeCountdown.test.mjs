@@ -8,7 +8,7 @@ import { setupDom } from './dom.mjs';
 let D;
 let M;
 before(async () => {
-  D = await setupDom('bridge-countdown', [`export { BridgePanel, bridge } from './src/pages/drivetuning/BridgePanel.tsx';`]);
+  D = await setupDom('bridge-countdown', [`export { BridgePanel } from './src/pages/drivetuning/BridgePanel.tsx';`, `export { bridge } from './src/pages/drivetuning/bridgeStore.ts';`]);
   M = D.M;
   D.win.document.hasFocus = () => true;
   D.win.Element.prototype.scrollIntoView = () => {};

@@ -215,6 +215,7 @@ test('the pages pass routed endpoints, never a hand-built robot URL or the store
     'src/pages/hardware/HealthSection.tsx',
     'src/pages/drivetuning/ImportPanel.tsx',
     'src/pages/drivetuning/BridgePanel.tsx',
+    'src/pages/drivetuning/bridgeStore.ts',
   ]) {
     const src = read(f);
     assert.doesNotMatch(src, /`(https?|wss?):\/\/\$\{host\}/, `${f} builds a robot URL by hand`);
