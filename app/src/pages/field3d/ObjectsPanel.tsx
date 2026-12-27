@@ -9,7 +9,7 @@
 //   list (dashboard/dragState.ts) can be dropped on the panel too; it becomes the first type it fits. A topic that fits
 //   no type is refused with the reason in words.
 // - Clear all asks first (components/Modal askConfirm). The "?" button lists each type and the data it expects.
-// - The 3D view: `useObjectsInScene` (called from Field3dView.tsx's one r3-objects block) adds the list's objects to the
+// - The 3D view: `useObjectsInScene` (called from Field3dView.tsx) adds the list's objects to the
 //   page's scene only (the 3D Field card's scene has none), outside the layer registry (W18-e), updates them with the
 //   live or replayed values, and frees them with the view. Their labels are DOM chips with the object's icon and
 //   name, laid out like labels.ts's (objectObjects.ts layoutObjectLabels), with the placer.ts Placer (clear of the
@@ -50,7 +50,7 @@ import { palette, uiFont, useStyleVersion } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { useRobot } from '../../robot/store';
 import { addField3dAuditStates, showDemoRobot, type Field3dAuditState } from './auditStates';
-import type { Field3dScene } from './Field3dView';
+import type { Field3dScene } from './Field3dScene';
 import type { Field3dPanelContext } from './panels';
 import { parseDecimal } from '../../lib/num';
 import { useTypedValue } from '../../components/NumberBox';
@@ -792,7 +792,7 @@ class ObjectSceneBinding {
 }
 
 /**
- * Draws the Objects list in the page's 3D view (Field3dView.tsx's r3-objects block, amendment W18-e): made when the
+ * Draws the Objects list in the page's 3D view (one call in Field3dView.tsx): made when the
  * page's scene starts, recolored on a theme change, and freed with the view.
  */
 export function useObjectsInScene(scene: Field3dScene | null, viewRef: RefObject<HTMLDivElement | null>): void {

@@ -36,7 +36,7 @@ import { rankPoseTopics, setPoseSource3d, type PoseSource3d } from '../../robot/
 import { oldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { addField3dAuditStates } from './auditStates';
-import type { Field3dScene } from './Field3dView';
+import type { Field3dScene } from './Field3dScene';
 import PoseLegend from './PoseLegend';
 import './poseSource.css';
 

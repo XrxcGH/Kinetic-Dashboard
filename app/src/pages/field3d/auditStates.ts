@@ -3,7 +3,7 @@
 // on the window; the audit's one visitField3d walks the states in order, enters each, and captures the page. Outside
 // the audit nothing is installed.
 //
-// The states of this step are made by the view (`Field3dView.tsx` `field3dAuditStates`): the box robot, the demo
+// The states of this step are made for the view (`field3dStates.ts`): the box robot, the demo
 // robot, each camera view, and the layers panel. A later ROBOT3D step adds its states in its own file through
 // `addField3dAuditStates` (an import dialog, the POI editor, ...); scripts/ui-audit/visits/field3d.mjs never changes for them.
 //

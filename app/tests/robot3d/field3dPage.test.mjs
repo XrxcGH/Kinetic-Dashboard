@@ -164,7 +164,7 @@ test('copy lint: the page and its folder are the last two ui-pa globs', () => {
 });
 
 test('the page words: the empty state, the demo robot action, the WebGL2 note, and the R704 note', () => {
-  const view = read('src/pages/field3d/Field3dView.tsx');
+  const view = ['Field3dView.tsx', 'Field3dScene.ts', 'field3dText.ts', 'field3dStates.ts', 'RobotCard.tsx'].map((f) => read(`src/pages/field3d/${f}`)).join('\n');
   assert.match(view, /emptyTitle: 'No robot model yet\.'/);
   assert.match(view, /emptyHint: 'Kinetic draws your robot as a box from the robot configuration\.'/);
   assert.match(view, /useDemo: 'Use the demo robot'/);

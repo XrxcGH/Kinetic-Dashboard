@@ -185,7 +185,7 @@ test('bundle: the card itself pulls in no three.js; the 3D code loads on demand'
   assert.deepEqual(inputs.filter((p) => /pages\/field3d\/|\.glb$/.test(p)), [], 'the page and its assets stay out of the bundle');
   // the glob calls sit inside a function: outside Vite, import.meta.glob is undefined and would throw at module load
   assert.doesNotMatch(src, /^(?:const|let|var) [^=]+= import\.meta\.glob/m);
-  assert.match(src, /^import type \{ Field3dScene \} from '\.\.\/\.\.\/pages\/field3d\/Field3dView';/m);
+  assert.match(src, /^import type \{ Field3dScene \} from '\.\.\/\.\.\/pages\/field3d\/Field3dScene';/m);
 });
 
 // ------------------------------------------------------------------------------------------------ lifecycle
@@ -337,8 +337,10 @@ test('the card wires the lifecycle: one renderer per card, the page scene and ho
   assert.match(effect, /return \(\) => \{\s+lifecycle\.dispose\(\);/, 'freed on unmount');
   assert.match(effect, /dispose: \(\) => s\.dispose\(\)/, 'disposing the card disposes the scene (renderer, context, meshes, controls)');
   assert.match(src, /useBinding\(loaded\.scene\.binding, loaded\.scene\.invalidate\);/, 'bound to the store with useScene.ts\'s hook');
-  // the page's scene frees the renderer it was given (Field3dView.tsx dispose)
-  const view = read('src/pages/field3d/Field3dView.tsx');
+  // the page's scene frees the renderer it was given (Field3dScene.ts dispose)
+  const view = read('src/pages/field3d/Field3dScene.ts');
+  // the card loads the page's view on demand, which hands the scene on
+  assert.match(read('src/pages/field3d/Field3dView.tsx'), /^export \{ Field3dScene, fieldChoice, savedRobotKind \} from '\.\/Field3dScene';$/m);
   assert.match(view, /^export class Field3dScene \{/m);
   assert.match(view, /^export function savedRobotKind\(\): RobotModelKind \{/m);
   assert.match(view, /^export function fieldChoice\(/m);

@@ -40,7 +40,7 @@ import { canvasAuditOn } from '../../lib/canvasAudit';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { useRobot } from '../../robot/store';
 import { addField3dAuditStates, showDemoRobot, type Field3dAuditState } from './auditStates';
-import type { Field3dScene } from './Field3dView';
+import type { Field3dScene } from './Field3dScene';
 import type { Field3dPanelContext } from './panels';
 import { parseDecimal } from '../../lib/num';
 import { useTypedValue } from '../../components/NumberBox';

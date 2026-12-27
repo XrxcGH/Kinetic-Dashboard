@@ -52,6 +52,6 @@ test('robot models load with the JavaScript decoder, and the 3D Field view has n
   const mesh = fs.readFileSync(path.join(APP, 'src', 'field', '3d', 'robotMesh.ts'), 'utf8');
   assert.match(mesh, /node_modules\/meshoptimizer\/meshopt_decoder_reference\.js/);
   assert.match(mesh, /setMeshoptDecoder\(meshoptDecoder/);
-  const view = fs.readFileSync(path.join(APP, 'src', 'pages', 'field3d', 'Field3dView.tsx'), 'utf8');
+  const view = ['Field3dView.tsx', 'Field3dScene.ts'].map((f) => fs.readFileSync(path.join(APP, 'src', 'pages', 'field3d', f), 'utf8')).join('\n');
   assert.doesNotMatch(view, /meshoptimizer/, 'the view reads models through robotMesh.ts');
 });
