@@ -187,6 +187,7 @@ export default function IntegrationsPage() {
   const link = useRobot((s) => s.link);
   const usb = link?.kind === 'usb';
   const robotPort = useRobot((s) => s.port);
+  const sim = useRobot((s) => !!s.hello?.robot?.sim);
   // The browser build on a 127.0.0.1 port that is not the robot server's own: the desktop app's USB forward (the robot's
   // other ports are forwarded to the desktop app only) or a simulator.  Either way a page that does not answer is normal.
   const browserForward = !isElectron && !usb && isLocalHost(host) && robotPort !== DEFAULT_PORT && robotPort !== FALLBACK_PORT;
@@ -313,8 +314,8 @@ export default function IntegrationsPage() {
           <section aria-labelledby="robot-apps-title" className="wa-section">
             <div className="wa-section-head">
               <h2 id="robot-apps-title">On the robot</h2>
-              <span className={`badge ${!checkedAt ? 'off' : upCount ? 'ok' : 'warn'}`} role="status" aria-live="polite">
-                {blocked ? 'Not checked: competition mode' : checkedAt ? `${upCount ? '✓' : '!'} ${upCount} of ${shown.length} answer` : '… Checking'}
+              <span className={`badge ${!checkedAt || (sim && !upCount) ? 'off' : upCount ? 'ok' : 'warn'}`} role="status" aria-live="polite">
+                {blocked ? 'Not checked: competition mode' : checkedAt ? `${upCount ? '✓ ' : sim ? '' : '! '}${upCount} of ${shown.length} answer` : '… Checking'}
               </span>
               {checkedAt && <span className="hint">Checked at {new Date(checkedAt).toLocaleTimeString()}. {PRODUCT} checks again every 20 seconds.</span>}
             </div>
@@ -323,13 +324,18 @@ export default function IntegrationsPage() {
                 Competition mode is on, so {PRODUCT} does not contact the robot. Turn it off in Settings &gt; Network or on the banner to check these pages.
               </Callout>
             )}
-            {!blocked && browserForward && checkedAt != null && upCount === 0 && (
+            {!blocked && sim && checkedAt != null && upCount === 0 && (
+              <p className="hint" style={{ margin: 0 }}>
+                The simulator does not have these pages. Connect to a robot to use them.
+              </p>
+            )}
+            {!blocked && !sim && browserForward && checkedAt != null && upCount === 0 && (
               <p className="hint" style={{ margin: 0 }}>
                 No robot page answers at this address. If the desktop app reaches the robot over USB, open the pages there, or join the robot Wi-Fi. A
                 simulator may not have these pages.
               </p>
             )}
-            {!blocked && !browserForward && checkedAt != null && upCount === 0 && (
+            {!blocked && !sim && !browserForward && checkedAt != null && upCount === 0 && (
               <Callout kind="warn">
                 No robot page answers {usb ? 'over USB' : <>at <span className="mono">{host}</span></>}.{' '}
                 {usb ? 'Make sure the robot is on and its USB cable is plugged in.' : 'Join the robot Wi-Fi, or connect over USB, and make sure the Control Hub is on.'} You can
@@ -338,7 +344,7 @@ export default function IntegrationsPage() {
             )}
             <div className="wa-grid stagger">
               {shown.map((a) => (
-                <AppCard key={a.id} app={a} url={a.url(at)} reach={reach[a.id] ?? 'checking'} expected={expected(a)} />
+                <AppCard key={a.id} app={a} url={a.url(at)} reach={reach[a.id] ?? 'checking'} expected={expected(a)} sim={sim} />
               ))}
             </div>
             {others.length > 0 && (
@@ -383,23 +389,26 @@ function AppCard({
   url,
   reach,
   expected = true,
+  sim = false,
 }: {
   app: WebApp;
   url: string;
   reach: Reach;
   /** false: not part of this robot's code as far as the app knows, so no answer is normal (no red badge). */
   expected?: boolean;
+  /** Kinetic is connected to a simulator, which has no robot pages. */
+  sim?: boolean;
 }) {
   const canEmbed = isElectron && !app.noEmbed;
   // The Robot Controller's server answers for an app it hosts whether or not the app is in the code: "not found" then.
   const rcAnswers = !expected && !!app.onRcServer && reach === 'up';
   if (rcAnswers) reach = 'down';
-  const quietDown = reach === 'down' && !expected;
+  const quietDown = reach === 'down' && (!expected || sim);
   return (
     <article className={`panel wa-card ${quietDown ? 'down quiet' : reach}`} aria-labelledby={`app-${app.id}`}>
       <CardHead icon={app.icon} title={app.name} id={`app-${app.id}`} level={3} plain>
         <span
-          className={`badge ${reach === 'up' ? 'ok' : reach === 'down' && expected ? 'err' : 'off'}`}
+          className={`badge ${reach === 'up' ? 'ok' : reach === 'down' && !quietDown ? 'err' : 'off'}`}
           title={
             reach === 'off'
               ? `Competition mode is on, so ${PRODUCT} does not contact the robot.`
@@ -407,6 +416,8 @@ function AppCard({
               ? 'Something answers at this address'
               : rcAnswers
                 ? `The Robot Controller answers at this address whether or not ${app.name} is in the robot code, and no chosen project names it.`
+                : quietDown && sim
+                ? 'Nothing answers at this address. The simulator does not have this page.'
                 : quietDown
                 ? 'Nothing answers at this address. That is normal when the robot code does not include this app.'
                 : reach === 'down'

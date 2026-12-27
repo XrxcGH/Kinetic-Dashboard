@@ -230,6 +230,7 @@ function useGainView(src: GainValueSource, initial: number | undefined): GainVie
   }
   if (!field) return { missing: 'Not on the robot' };
   const value = typeof field.value === 'number' ? field.value : Number(field.value);
+  const step = finiteOrUndefined(field.step);
   return {
     name: field.name,
     title: `${field.id}${field.readOnly ? ` (read-only: ${field.readOnlyReason ?? ''})` : ''}`,
@@ -240,6 +241,9 @@ function useGainView(src: GainValueSource, initial: number | undefined): GainVie
     modified: field.modified,
     live: false,
     units: nonEmpty(field.units),
+    min: finiteOrUndefined(field.min),
+    max: finiteOrUndefined(field.max),
+    step: step && step > 0 ? step : undefined,
   };
 }
 
@@ -361,7 +365,7 @@ export function GainEditor({ id, source, quick, onSent, label, units, powerAt12V
         {busy && <span className="spinner" aria-label="Sending" />}
       </span>
       <div className="sp-stepper" role="group" aria-label={`${name} value`}>
-        <button type="button" disabled={ro || busy} onClick={() => send(value - step)} title={`Minus ${step}`} aria-label={`${name}: minus ${step}`}>
+        <button type="button" disabled={ro || busy || value <= (g.min ?? -Infinity)} onClick={() => send(value - step)} title={`Minus ${step}`} aria-label={`${name}: Minus ${step}`}>
           −
         </button>
         <NumberInput
@@ -375,7 +379,7 @@ export function GainEditor({ id, source, quick, onSent, label, units, powerAt12V
           title={ro ? g.readOnlyReason : 'Type a value, then press Enter'}
           ariaLabel={unitText ? `${name} (${unitText})` : name}
         />
-        <button type="button" disabled={ro || busy} onClick={() => send(value + step)} title={`Plus ${step}`} aria-label={`${name}: plus ${step}`}>
+        <button type="button" disabled={ro || busy || value >= (g.max ?? Infinity)} onClick={() => send(value + step)} title={`Plus ${step}`} aria-label={`${name}: Plus ${step}`}>
           +
         </button>
       </div>

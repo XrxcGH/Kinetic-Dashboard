@@ -1117,8 +1117,11 @@ export interface AutoFileEntry {
 
 /** A new window of a robot web page that was not opened. */
 export interface PagePopup {
-  /** noClick: nobody clicked; blank: it has no address yet; form: it carries the data of a form; blocked: not a web page. */
-  why: 'noClick' | 'blank' | 'form' | 'blocked';
+  /**
+   * noClick: nobody clicked; another: the click already opened a window; blank: it has no address yet; form: it carries
+   * the data of a form; blocked: not a web page.
+   */
+  why: 'noClick' | 'another' | 'blank' | 'form' | 'blocked';
   /** The address the person may still open. */
   url: string | null;
   /** The page's own address. */

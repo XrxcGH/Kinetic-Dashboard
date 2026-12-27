@@ -26,8 +26,11 @@ test('one message at a time, with the address and an Open button', async () => {
   const text = toasts()[0].textContent;
   assert.match(text, /192\.168\.43\.1:8080 wants to open https:\/\/example\.com\/bbb/);
   assert.ok(text.length < 250, 'a long address is cut');
+  assert.match(text, /Nobody clicked/);
   await M.act(async () => [...toasts()[0].querySelectorAll('button')].find((b) => b.textContent.trim() === 'Open').click());
   assert.deepEqual(opened, [`https://example.com/${'b'.repeat(300)}`]);
+  await M.act(async () => M.tellPagePopup({ why: 'another', url: 'https://example.com/c', page }));
+  assert.match(toasts().at(-1).textContent, /wants to open another window: https:\/\/example\.com\/c\. Kinetic opens only one for each click\./);
   for (const [why, words] of [['blank', /empty window/], ['form', /form/], ['blocked', /only web pages/]]) {
     await M.act(async () => M.tellPagePopup({ why, url: null, page }));
     assert.match(toasts().at(-1).textContent, words);
