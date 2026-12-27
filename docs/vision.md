@@ -209,7 +209,7 @@ Kinetic never calls your localizer: your code decides what to do with the correc
 | **Stale** | It was older than `maxAgeMs` (250 ms by default) |
 | **Too old for the buffer** | It was older than the odometry buffer, or its capture time was on another clock |
 | **Out of order** | It was captured at or before a frame already accepted |
-| **Jump** | It was farther than `maxJumpIn` (12 in) from the fused pose, or turned more than `maxHeadingJumpDeg` (30 degrees) from it; after a few agreeing jumps in a row, the next one is accepted, so a bumped robot recovers |
+| **Jump** | It was farther than `maxJumpIn` (12 in) from the fused pose, or turned more than `maxHeadingJumpDeg` (30 degrees) from it; after a few jumps in a row that agree with each other and with how the robot moved in between, the next one is accepted, so a bumped robot recovers |
 | **Spinning** | The robot turned faster than `maxSpinDegPerSec` (180 degrees a second) around the capture |
 | **Moving** | The robot drove faster than `maxSpeedInPerSec` (off by default) around the capture |
 | **Low area** | The target was smaller than `minArea` (off by default) |
