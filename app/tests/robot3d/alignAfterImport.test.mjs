@@ -22,6 +22,7 @@ const answers = {
   'fs.stat': () => ({ size: 10 }),
   'fs.exists': (p) => files.has(p),
   'fs.writeText': (p, t) => void files.set(p, t),
+  'fs.writeBinary': (p, b) => void files.set(p, b),
   'fs.readText': (p) => files.get(p),
   'fs.readBinary': (p) => {
     const b = files.get(p);
@@ -41,6 +42,7 @@ before(async () => {
     `export { default as AlignSavePanel } from './src/pages/field3d/AlignStep.tsx';`,
     `export { default as ImportCadPanel } from './src/pages/field3d/ImportDialog.tsx';`,
     `export { useModelStore } from './src/field/3d/modelStore.ts';`,
+    `export { DialogHost } from './src/components/Modal.tsx';`,
     `export { useState, useRef } from 'react';`,
   ], {
     beforeLoad: (win) => {
@@ -143,6 +145,30 @@ test('Align and save appears for an imported model, for the next one too, and ke
   assert.equal(model() === null, true);
   assert.equal($('[data-al-save]') === null, true);
   assert.match($('[data-al-panel] [role="alert"]').textContent, /Import the CAD file again/);
+  await ui.unmount();
+});
+
+test('a save over another model says what it replaces, and can keep the points this model does not have', async () => {
+  const dir = '/data/robot3d';
+  const poi = (id, name) => ({ id, name, type: 'sensor', xIn: 1, yIn: 2, zIn: 3, yawDeg: 0, pitchDeg: 0, rollDeg: 0 });
+  previewReadable = true;
+  const ui = await D.mount(M.createElement('div', null, M.createElement(Page), M.createElement(M.DialogHost)));
+  const dialog = () => $('[role="dialog"], [role="alertdialog"]');
+  const button = async (label) => {
+    await M.act(async () => [...dialog().querySelectorAll('button')].find((b) => b.textContent === label).click());
+    await wait();
+  };
+  for (const [answer, names] of [['Cancel', ['Left', 'Right']], ['Keep them', ['Left', 'Right']], ['Replace all', []]]) {
+    await importFile('/cad/Arm.stl');
+    await close();
+    files.set(`${dir}/robot.glb`, new Uint8Array(5));
+    files.set(`${dir}/robot3d.json`, JSON.stringify({ format: 'kinetic.robot3d/1', name: 'Old', pois: [poi('l', 'Left'), poi('r', 'Right')] }));
+    await press('[data-al-save-btn]');
+    assert.match(dialog().textContent, /This model has none of its 2 points\. Keep them if it is the same robot\./);
+    await button(answer);
+    assert.deepEqual((JSON.parse(files.get(`${dir}/robot3d.json`)).pois ?? []).map((p) => p.name), names, answer);
+    assert.equal(files.get(`${dir}/robot.glb`).length, answer === 'Cancel' ? 5 : 100, answer);
+  }
   await ui.unmount();
 });
 

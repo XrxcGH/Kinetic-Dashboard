@@ -590,6 +590,14 @@ function Viewer() {
     const page = wv();
     if (page) go(page);
   };
+  const reload = (page: WebviewEl) => {
+    try {
+      void native.window.pageMessagesAgain(page.getWebContentsId()).catch(() => undefined);
+    } catch {
+      /* not attached yet: nothing was stopped */
+    }
+    page.reload();
+  };
   return (
     <section className="wa-viewer" aria-label="Embedded robot pages">
       <div className="wa-tabs" role="tablist" aria-label="Open pages">
@@ -626,7 +634,7 @@ function Viewer() {
         <button className="btn ghost icon small" onClick={() => leave((page) => page.goForward())} disabled={!st?.fwd} aria-label="Forward" title="Forward">
           <Icon name="arrowRight" />
         </button>
-        <button className={`btn ghost icon small ${st?.loading ? 'busy' : ''}`} onClick={() => leave((page) => page.reload(), true)} aria-label="Reload" title="Reload this page">
+        <button className={`btn ghost icon small ${st?.loading ? 'busy' : ''}`} onClick={() => leave(reload, true)} aria-label="Reload" title="Reload this page">
           {!st?.loading && <Icon name="refresh" />}
         </button>
         <label className="wa-address" title="The address of this page (read-only)">
@@ -645,7 +653,7 @@ function Viewer() {
           <strong>The page did not load:</strong> {st.error}. Is the laptop on the robot Wi-Fi, and is this app running on the robot?
         </Callout>
       )}
-      {!message && (st?.health === 'stopped' || st?.health === 'hung') && <PageHealthNote health={st.health} reload={() => wv()?.reload()} close={() => closeTab(current.id)} />}
+      {!message && (st?.health === 'stopped' || st?.health === 'hung') && <PageHealthNote health={st.health} reload={() => leave(reload)} close={() => closeTab(current.id)} />}
       <div className="wa-frame">
         {st?.loading && <div className="wa-loading" aria-hidden />}
         {message && <PageMessage key={message.id} message={message} from={hostOf(st?.url || current.url)} answer={(ok, stop) => answer(message, ok, stop)} />}

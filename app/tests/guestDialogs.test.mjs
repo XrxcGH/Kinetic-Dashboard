@@ -14,11 +14,12 @@ function setup() {
   const box = [];
   const page = Object.assign(new EventEmitter(), { id: 7 });
   page.on('-run-dialog', () => box.push(1)); // Electron's own listener
-  const g = guestDialogs((d) => shown.push(d), (id) => gone.push(id));
+  const s = { now: 1000 };
+  const g = guestDialogs((d) => shown.push(d), (id) => gone.push(id), () => s.now);
   assert.equal(g.take(page), true);
   const answers = [];
   const say = (dialogType, messageText) => page.emit('-run-dialog', { dialogType, messageText }, (...a) => answers.push(a));
-  return { g, page, shown, gone, box, answers, say };
+  return Object.assign(s, { g, page, shown, gone, box, answers, say });
 }
 
 test('a message goes to the app page and waits; the answer goes back once', () => {
@@ -35,7 +36,45 @@ test('a message goes to the app page and waits; the answer goes back once', () =
   assert.deepEqual(s.answers[1], [false, '']);
 });
 
-test('stopped messages are canceled at once, until the page loads again', () => {
+test('a page that reloads itself after each message can be stopped, and stays stopped until the person reloads it or it shows another page', () => {
+  const s = setup();
+  const url = 'http://robot/a?t=';
+  const reload = (u = url) => s.page.emit('did-navigate', {}, u + s.now);
+  reload();
+  for (let i = 1; i <= 2; i++) {
+    s.say('alert', 'Lost');
+    s.now += 100_000; // the person takes a while
+    s.g.answer(i, true, i === 2);
+    s.now += 4000;
+    reload();
+  }
+  assert.deepEqual(s.shown.map((d) => d.repeated), [false, true]);
+  s.say('confirm', 'Lost');
+  assert.equal(s.shown.length, 2, 'its own reload does not end the stop');
+  s.g.again(7);
+  s.say('confirm', 'Lost');
+  assert.equal(s.shown.length, 2, 'the old page is quiet until the new one is there');
+  reload();
+  s.say('alert', 'Lost');
+  assert.deepEqual([s.shown.length, s.shown[2].repeated], [3, false]);
+  s.g.answer(3, false, true);
+  reload('http://robot/b?');
+  s.say('confirm', 'Delete?');
+  assert.equal(s.shown.length, 4, 'another page asks as usual');
+});
+
+test('one message now and then, each after a reload, never counts as repeated', () => {
+  const s = setup();
+  for (let i = 1; i <= 5; i++) {
+    s.say('alert', 'Saved');
+    s.g.answer(i, true, false);
+    s.now += 60_000;
+    s.page.emit('did-navigate', {}, 'http://robot/a');
+  }
+  assert.ok(s.shown.every((d) => !d.repeated));
+});
+
+test('stopped messages are canceled at once', () => {
   const s = setup();
   s.say('alert', 'a');
   s.g.answer(1, false, true);
@@ -43,9 +82,6 @@ test('stopped messages are canceled at once, until the page loads again', () => 
   assert.equal(s.shown.length, 1);
   assert.equal(s.answers.length, 51);
   assert.ok(s.answers.every(([ok]) => ok === false));
-  s.page.emit('did-navigate');
-  s.say('alert', 'c');
-  assert.equal(s.shown[1].repeated, false);
 });
 
 test('stopping the messages also answers the other open ones of that page', () => {

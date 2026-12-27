@@ -24,18 +24,31 @@ interface Info {
   messageText?: string;
 }
 
-export function guestDialogs(show: (d: GuestDialog) => void, close: (id: number) => void) {
+/** A message this soon after the last one was closed counts as repeated, also when the page reloaded itself in between. */
+const AGAIN_MS = 30_000;
+
+/** The page of a URL: a page that reloads itself may put a new number in the query. */
+const pageOf = (url: unknown) => String(url).replace(/[?#].*$/, '');
+
+export function guestDialogs(show: (d: GuestDialog) => void, close: (id: number) => void, now: () => number = Date.now) {
   const open = new Map<number, { guest: Guest; answer: Answer }>();
-  /** The pages whose messages the person stopped, until they load again. */
+  const guests = new Map<number, Guest>();
+  /** The guests whose messages the person stopped, until that person reloads the page or it goes to another one. */
   const stopped = new WeakSet<Guest>();
+  /** The guests the person reloads: they start afresh once the new page is there. */
+  const reloading = new WeakSet<Guest>();
   /** How many messages a page has shown since it loaded. */
   const shown = new WeakMap<Guest, number>();
+  /** When a guest's last message was closed. */
+  const closedAt = new WeakMap<Guest, number>();
+  const at = new WeakMap<Guest, string>();
   let last = 0;
 
   const drop = (guest: Guest) => {
     for (const [id, d] of open) {
       if (d.guest !== guest) continue;
       open.delete(id);
+      closedAt.set(guest, now());
       close(id);
     }
   };
@@ -45,28 +58,43 @@ export function guestDialogs(show: (d: GuestDialog) => void, close: (id: number)
     take(guest: Guest): boolean {
       if (!guest.listenerCount('-run-dialog')) return false;
       guest.removeAllListeners('-run-dialog');
+      guests.set(guest.id, guest);
       guest.on('-run-dialog', (info: Info, answer: Answer) => {
         if (stopped.has(guest) || info.dialogType === 'prompt') return answer(false, '');
         const n = (shown.get(guest) ?? 0) + 1;
         shown.set(guest, n);
         const id = ++last;
         open.set(id, { guest, answer });
-        show({ id, guest: guest.id, asks: info.dialogType === 'confirm', message: String(info.messageText ?? '').slice(0, MAX_TEXT), repeated: n > 1 });
+        show({ id, guest: guest.id, asks: info.dialogType === 'confirm', message: String(info.messageText ?? '').slice(0, MAX_TEXT), repeated: n > 1 || now() - (closedAt.get(guest) ?? -Infinity) < AGAIN_MS });
       });
       guest.on('-cancel-dialogs', () => drop(guest)); // the page is going away: nobody waits for the answer
       guest.on('render-process-gone', () => drop(guest));
-      guest.on('destroyed', () => drop(guest));
-      guest.on('did-navigate', () => {
+      guest.on('destroyed', () => {
+        drop(guest);
+        guests.delete(guest.id);
+      });
+      guest.on('did-navigate', (_e: unknown, url: string) => {
         shown.delete(guest);
+        const other = at.has(guest) && at.get(guest) !== pageOf(url);
+        at.set(guest, pageOf(url));
+        if (!other && !reloading.has(guest)) return; // a page that reloads itself stays stopped
+        reloading.delete(guest);
         stopped.delete(guest);
+        closedAt.delete(guest);
       });
       return true;
     },
-    /** The person's answer.  `stop`: every later message of that page is canceled at once, until it loads again. */
+    /** The person reloads this robot page: its messages show again once it has loaded. */
+    again(guestId: number) {
+      const guest = guests.get(guestId);
+      if (guest) reloading.add(guest);
+    },
+    /** The person's answer.  `stop`: every later message of that page is canceled at once, until the person reloads it. */
     answer(id: number, ok: boolean, stop: boolean) {
       const d = open.get(id);
       if (!d) return;
       open.delete(id);
+      closedAt.set(d.guest, now());
       if (stop) stopped.add(d.guest);
       d.answer(ok, '');
       if (!stop) return;

@@ -4,11 +4,13 @@
 import { useRobot } from '../robot/store';
 import { setCompetitionSetting } from '../robot/competition';
 import { competitionBannerText } from '../robot/competitionStatus';
+import { useSettingsSaveProblem } from '../lib/settingsSave';
 import { focusIsLost, focusMainContent } from '../lib/focus';
 import './competitionBanner.css';
 
 export function CompetitionBanner() {
   const on = useRobot((s) => s.competitionLocal);
+  const unsaved = useSettingsSaveProblem((s) => s.problem != null);
   if (!on) return null;
 
   const turnOff = () => {
@@ -27,7 +29,10 @@ export function CompetitionBanner() {
       <span className="competition-banner-icon" aria-hidden>
         ⏻
       </span>
-      <p className="competition-banner-text">{competitionBannerText()}</p>
+      <p className="competition-banner-text">
+        {competitionBannerText()}
+        {unsaved && <strong> Settings are not saved now, so competition mode may be off again after a restart.</strong>}
+      </p>
       <button type="button" className="btn small competition-banner-off" onClick={turnOff} title="Turn competition mode off and connect to the robot">
         Turn off
       </button>

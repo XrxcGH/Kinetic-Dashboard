@@ -169,6 +169,29 @@ test('a save that fails is reported once, tried again by itself, and the report 
   assert.equal(S.settingsHandlers['app.settingsSaveProblem'](), null);
 });
 
+test('a later change that is not saved either is said again, also when the file could not even be read; a retry and the window position say nothing', async () => {
+  fs.writeFileSync(file(), '{"competitionMode":false}');
+  refuse();
+  await assert.rejects(S.setSettings({ gridSize: 8 }));
+  await assert.rejects(S.setSettings({ competitionMode: true }));
+  assert.equal(problems().length, 2);
+  assert.equal(problems()[1], problems()[0]);
+  await assert.rejects(S.flushSettings());
+  await assert.rejects(S.setSettings({ windowBounds: {} }, true));
+  assert.equal(problems().length, 2);
+  reset();
+  await S.flushSettings();
+  assert.equal(problems().at(-1), null);
+
+  globalThis.__kineticSent = [];
+  restart();
+  lock();
+  await assert.rejects(S.setSettings({ competitionMode: true }));
+  await assert.rejects(S.setSettings({ competitionMode: false }));
+  assert.equal(problems().length, 2);
+  assert.match(problems()[0], /could not be read: .*closing Kinetic loses/);
+});
+
 test('the last try at quit saves, never fails, and does not wait for a disk that does not answer', async () => {
   refuse();
   await assert.rejects(S.setSettings({ a: 1 }));
