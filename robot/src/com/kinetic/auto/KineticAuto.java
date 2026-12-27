@@ -2,6 +2,7 @@
 package com.kinetic.auto;
 
 import com.kinetic.Kinetic;
+import com.kinetic.MatchState;
 import com.kinetic.RouteTopics;
 import com.kinetic.core.AutoFiles;
 import com.kinetic.core.KineticCore;
@@ -156,15 +157,8 @@ public final class KineticAuto {
     private static Options options = new Options();
     private static AutoFiles filesOverride;
     private static String explicitAlliance;
-    /**
-     * The "Auto/Alliance" chooser, its dashboard set count, and the match-wide alliance when it was read last. Kept
-     * across OpModes: a pick between two runs counts.
-     */
-    private static Topic allianceTopic;
-    private static long allianceSets;
-    private static String allianceMatch;
-    /** What {@link #alliance()} last left in the chooser in this OpMode; null = not read yet. */
-    private static String allianceShown;
+    /** The warning that a pick is not used, since the auto is fixed to an alliance; null = none. */
+    private static String fixedWarning;
     private static final String[] ALLIANCE_OPTIONS = {"Red", "Blue"};
     /**
      * The auto a person picked last on the dashboard (null = none), the chooser it was picked on, and that chooser's
@@ -254,7 +248,6 @@ public final class KineticAuto {
      */
     public static synchronized void reset() {
         try {
-            if (running) readAllianceChooser();
             if (running && root != null) {
                 try {
                     root.end(true);
@@ -272,7 +265,8 @@ public final class KineticAuto {
             options = new Options();
             filesOverride = null;
             explicitAlliance = null;
-            allianceShown = null;
+            fixedWarning = null;
+            MatchState.fixAlliance(null);
             shown = null;
             runAlliance = null;
             project = null;
@@ -564,8 +558,8 @@ public final class KineticAuto {
      * "red" or "blue": setAlliance (until the match-wide alliance changes after it), else options.alliance, else the
      * alliance somebody picked (the dashboard's alliance chip or "Auto/Alliance" chooser, or robot code), else
      * options.defaultAlliance, else the match-wide {@link Kinetic#alliance()} of the last OpMode, else the project's
-     * default. While nobody picked, the OpMode's own alliance becomes the match-wide one. So does a pick on the chooser
-     * while no auto runs, and the chooser shows the match-wide alliance, so the two never disagree.
+     * default. While nobody picked, the OpMode's own alliance becomes the match-wide one. A pick on the chooser while no
+     * OpMode runs becomes it at once, and the chooser shows it, so the newest pick wins ({@link MatchState}).
      */
     public static synchronized String alliance() {
         try {
@@ -574,33 +568,25 @@ public final class KineticAuto {
                 if (match == null || match.equals(explicitAlliance)) return explicitAlliance;
                 explicitAlliance = null; // the match-wide alliance changed after setAlliance: the newest pick wins
             }
+            warnUnknownAlliance("alliance", options.alliance);
+            warnUnknownAlliance("defaultAlliance", options.defaultAlliance);
             String o = normAlliance(options.alliance);
             if (o != null) {
                 Kinetic.alliance(o); // TeleOp and the dashboard get it, too, unless somebody picked
+                String unused = MatchState.fixAlliance(o);
+                String w = unused == null ? null : "This auto is fixed to " + o + " (Options.alliance), so the picked"
+                        + " alliance, " + unused + ", is not used";
+                if (fixedWarning != null && !fixedWarning.equals(w) && warnings.remove(fixedWarning)) warningsDirty = true;
+                fixedWarning = w;
+                warn(w);
                 return o;
             }
             KineticProject p = project();
-            boolean chooser = options.allianceChooser && !"none".equals(p.allianceFlip);
-            if (chooser) readAllianceChooser();
-            String match = Kinetic.alliance(options.defaultAlliance);
-            if (!chooser) return match != null ? match : p.defaultAlliance;
+            String match = Kinetic.alliance(normAlliance(options.defaultAlliance));
+            if (!options.allianceChooser || "none".equals(p.allianceFlip)) return match != null ? match : p.defaultAlliance;
             String n = normAlliance(Kinetic.chooser(T_ALLIANCE, ALLIANCE_OPTIONS,
                     allianceOption(match != null ? match : p.defaultAlliance)));
-            Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get(T_ALLIANCE);
-            if (t != null) {
-                synchronized (t) { // a pick that came since is read next time, not written over
-                    if (t != allianceTopic || t.dashboardSetCount() == allianceSets) {
-                        if (match != null && !match.equals(n)) {
-                            KineticCore.get().topics().setValue(t, allianceOption(match), KineticCore.now());
-                            n = match;
-                        }
-                        allianceTopic = t;
-                        allianceSets = t.dashboardSetCount();
-                        allianceMatch = match;
-                        allianceShown = n;
-                    }
-                }
-            }
+            match = MatchState.showOnChooser();
             return match != null ? match : n != null ? n : p.defaultAlliance;
         } catch (Throwable t) {
             fail("alliance", t);
@@ -608,25 +594,10 @@ public final class KineticAuto {
         }
     }
 
-    /**
-     * Makes a new choice on the "Auto/Alliance" chooser the match-wide alliance: a person's on the dashboard, or one
-     * that robot code wrote in this OpMode. Not while an auto runs, and not when the match-wide alliance changed since.
-     */
-    private static void readAllianceChooser() {
-        Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get(T_ALLIANCE);
-        if (t == null || t != allianceTopic) return;
-        String n;
-        boolean fresh;
-        synchronized (t) {
-            n = normAlliance(String.valueOf(t.value()));
-            long sets = t.dashboardSetCount();
-            fresh = sets != allianceSets || allianceShown != null && !allianceShown.equals(n);
-            allianceSets = sets;
-        }
-        if (running) allianceShown = null; // dropped: the next alliance() shows the one in use again
-        if (!fresh || running || n == null) return;
-        String match = Kinetic.alliance();
-        if (match == null ? allianceMatch == null : match.equals(allianceMatch)) Kinetic.setAlliance(n);
+    /** A misspelled alliance is not silently none: the auto would run for the alliance of the OpMode before it. */
+    private static void warnUnknownAlliance(String option, String value) {
+        if (value == null || value.trim().isEmpty() || normAlliance(value) != null) return;
+        warn("Options." + option + " is “" + value + "”, which is not red or blue, so it is not used");
     }
 
     /**
@@ -636,7 +607,10 @@ public final class KineticAuto {
     public static synchronized void setAlliance(String alliance) {
         try {
             explicitAlliance = normAlliance(alliance);
-            if (explicitAlliance != null) Kinetic.setAlliance(explicitAlliance);
+            if (explicitAlliance != null) {
+                Kinetic.setAlliance(explicitAlliance);
+                MatchState.fixAlliance(null); // it wins over Options.alliance
+            }
             if (loaded != null && !running && !alliance().equals(loaded.alliance)) rebuild();
         } catch (Throwable t) {
             fail("setAlliance", t);
@@ -887,7 +861,6 @@ public final class KineticAuto {
             root.execute();
             if (running && root.isFinished()) {
                 root.end(false);
-                readAllianceChooser(); // as in stopInternal
                 running = false;
                 finished = true;
                 endS = KineticCommands.nowS();
@@ -932,7 +905,6 @@ public final class KineticAuto {
     private static void stopInternal() {
         KineticCommand r = root;
         boolean was = running;
-        if (was) readAllianceChooser(); // a choice made during the run does not count
         running = false;
         if (was && r != null) {
             endS = KineticCommands.nowS();

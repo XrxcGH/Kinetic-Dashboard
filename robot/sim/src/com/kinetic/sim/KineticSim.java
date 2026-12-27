@@ -541,8 +541,8 @@ public final class KineticSim {
                     active = name;
                     state = "INIT";
                     stateT0 = t();
+                    core.setOpModeState(name, "INIT"); // before the OpMode's init(), as on a robot
                     onInit();
-                    core.setOpModeState(name, "INIT");
                 }
             });
         }

@@ -2,8 +2,7 @@
 package com.kinetic.sim;
 
 import com.kinetic.Kinetic;
-import com.kinetic.core.KineticCore;
-import com.kinetic.core.Topic;
+import com.kinetic.MatchState;
 import com.kinetic.sim.DemoConstants.Shooter;
 import com.kinetic.sim.DemoConstants.Vision;
 
@@ -40,10 +39,6 @@ final class SimRoute {
 
     static final String[] ROUTES = {"shoot_only", "shoot_and_leave", "shoot_and_park", "shoot_pickup_shoot"};
     static final String[] ALLIANCES = {"Red", "Blue"};
-    /** The match-wide alliance last copied into the "Auto/Alliance" chooser (static: the chooser is too). */
-    private static String allianceMirrored;
-    /** The "Auto/Alliance" chooser's dashboard set count seen last (-1 = not read yet). */
-    private static long allianceChooserSets = -1;
 
     /** The "Auto/Route" chooser: which sim route the Route Chooser Auto runs. */
     static String route() {
@@ -52,35 +47,13 @@ final class SimRoute {
 
     /**
      * The "Auto/Alliance" chooser (Red or Blue, like KineticAuto's), kept in step with the match-wide
-     * {@link Kinetic#alliance()}: a pick on the chooser while no OpMode runs becomes the match-wide alliance, and a new
-     * match-wide alliance (the app's alliance chip) is copied into the chooser.
+     * {@link Kinetic#alliance()} by the library.
      */
     static String alliance() {
         String v = Kinetic.chooser("Auto/Alliance", ALLIANCES, ALLIANCES[0]);
-        String match = Kinetic.alliance();
-        Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get("Auto/Alliance");
-        if (t == null) return v;
-        long sets = t.dashboardSetCount();
-        if (allianceChooserSets >= 0 && sets != allianceChooserSets
-                && !"RUNNING".equals(KineticCore.get().opModeState())) {
-            String picked = isBlue(v) ? "blue" : "red";
-            if (!picked.equals(match)) {
-                Kinetic.setAlliance(picked);
-                match = picked;
-            }
-        }
-        allianceChooserSets = sets;
-        if (match != null && !match.equals(allianceMirrored)) {
-            allianceMirrored = match;
-            String option = "blue".equals(match) ? ALLIANCES[1] : ALLIANCES[0];
-            if (!option.equalsIgnoreCase(v)) {
-                KineticCore.get().topics().setValue(t, option, KineticCore.now());
-                v = option;
-            }
-        }
-        return v;
+        String match = Kinetic.isCompetitionMode() ? null : MatchState.showOnChooser();
+        return match == null ? v : "blue".equals(match) ? ALLIANCES[1] : ALLIANCES[0];
     }
-
     /** True for the blue alliance's chooser option (any case). */
     static boolean isBlue(String alliance) {
         return "blue".equalsIgnoreCase(alliance);

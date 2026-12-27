@@ -396,6 +396,7 @@ public class KineticAutoCompetitionDefaultsTest {
 
     private static void pickAlliance(String topic, String alliance) {
         CoreTestAccess.set(KineticCore.get(), topic, alliance);
+        Kinetic.alliance(); // the broadcaster's hook takes it within 20 ms
     }
 
     @Test
@@ -461,12 +462,75 @@ public class KineticAutoCompetitionDefaultsTest {
 
         Kinetic.setAlliance(null);
         init(null, "red", null);
+        KineticCore.get().setOpModeState("Auto", "RUNNING");
         KineticAuto.start();
         pickAlliance("Auto/Alliance", "Blue");
         KineticAuto.stop();
+        KineticCore.get().setOpModeState(null, "STOPPED");
         init(null, "red", null);
         runsFor("red");
         assertEquals("Red", KineticCore.get().topics().get("Auto/Alliance").value());
+    }
+
+    @Test
+    public void thePickOnTheChipAfterOneOnTheChooserIsTheNewestAndBothShowIt() { // STOP-3
+        competition(false);
+        init(null, "red", null);
+        runsFor("red");
+        pickAlliance("Auto/Alliance", "Blue");
+        assertEquals("the chip shows it at once", "blue", KineticCore.get().topics().get(Kinetic.ALLIANCE_TOPIC).value());
+        pickAlliance(Kinetic.ALLIANCE_TOPIC, "blue");
+        pickAlliance(Kinetic.ALLIANCE_TOPIC, "red");
+        assertEquals("the chooser, too", "Red", KineticCore.get().topics().get("Auto/Alliance").value());
+        init(null, "blue", null);
+        runsFor("red");
+    }
+
+    private static Object metaOf(String key) {
+        return KineticCore.get().topics().get(Kinetic.ALLIANCE_TOPIC).meta().get(key);
+    }
+
+    @Test
+    public void aFixedAllianceSaysThatThePickIsNotUsedUntilTheOpModeEnds() { // STOP-5
+        competition(false);
+        KineticCore core = KineticCore.get();
+        init(null, "red", null);
+        pickAlliance(Kinetic.ALLIANCE_TOPIC, "Blue");
+        core.setOpModeState("Fixed", "INIT");
+        init(null, null, "red");
+        assertEquals("red", KineticAuto.alliance());
+        assertEquals("the pick stays", "blue", KineticCore.get().topics().get(Kinetic.ALLIANCE_TOPIC).value());
+        assertEquals("red", metaOf("inUse"));
+        assertTrue(warned("fixed to red"));
+        core.setOpModeState("Fixed", "RUNNING");
+        KineticAuto.start();
+        Kinetic.alliance();
+        assertEquals("red", metaOf("inUse"));
+        KineticAuto.stop();
+        core.setOpModeState(null, "STOPPED");
+        Kinetic.alliance();
+        assertEquals(null, metaOf("inUse"));
+        core.setOpModeState("TeleOp", "INIT");
+        assertEquals("blue", Kinetic.alliance());
+        assertEquals(null, metaOf("inUse"));
+        core.setOpModeState("Fixed", "INIT"); // the pick and the fixed alliance agree: nothing to say
+        init(null, null, "blue");
+        assertEquals(null, metaOf("inUse"));
+        assertEquals(false, warned("fixed to"));
+        core.setOpModeState(null, "STOPPED");
+    }
+
+    @Test
+    public void aMisspelledAllianceIsAWarning() { // STOP-6
+        competition(false);
+        init(null, "purple", null);
+        assertTrue(Arrays.toString(KineticAuto.warnings()), warned("Options.defaultAlliance is “purple”"));
+        init(null, null, "rde");
+        assertTrue(Arrays.toString(KineticAuto.warnings()), warned("Options.alliance is “rde”"));
+        for (String ok : new String[]{null, "", " BLUE "}) {
+            init(null, ok, null);
+            assertEquals(false, warned("not red or blue"));
+        }
     }
 
     @Test
