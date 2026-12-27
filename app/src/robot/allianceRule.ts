@@ -86,12 +86,13 @@ export type AllianceSyncStep =
 /**
  * One step of keeping the app and the robot on the same alliance.  `live`: connected to a robot (not a replay, not
  * competition mode).  `busy`: a write is on its way, or was just answered, so the robot's older value is not read as
- * its choice.  `picked`: a person chose the app's alliance and the robot has not confirmed it, so it wins over an
- * OpMode's default.
+ * its choice; or the robot's value has not arrived on this connection yet.  A default without a value is one whose
+ * value is still on its way.  `picked`: a person chose the app's alliance and the robot has not confirmed it, so it
+ * wins over an OpMode's default.
  */
 export function allianceSyncStep(input: { live: boolean; busy: boolean; locked: boolean; app: Alliance; robot: RobotAlliance; picked?: boolean }): AllianceSyncStep {
   const { live, busy, locked, app, robot, picked } = input;
-  if (!live || busy || !robot.topic) return { kind: 'none' };
+  if (!live || busy || !robot.topic || (robot.isDefault && !robot.value)) return { kind: 'none' };
   if (picked && robot.isDefault && robot.writable && !locked) return { kind: 'write', topic: robot.topic, value: app };
   if (robot.value) return robot.value === app ? { kind: 'none' } : { kind: 'adopt', alliance: robot.value };
   if (robot.writable && !locked) return { kind: 'write', topic: robot.topic, value: app };

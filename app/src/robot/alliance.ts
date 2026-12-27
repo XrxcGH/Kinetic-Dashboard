@@ -59,6 +59,8 @@ export function useMatchAllianceLocked(): boolean {
 let writing = 0; // writes on their way
 let echoUntil = 0;
 let picked = false; // a person chose the alliance, and the robot has not confirmed it as a pick
+/** The alliance topic whose value came over this connection. A topic is announced before its value arrives. */
+let heard: string | undefined;
 
 function setLocal(a: Alliance): void {
   if (useMatchAllianceStore.getState().alliance === a) return;
@@ -117,12 +119,13 @@ let autoWriteAfter = 0; // a refused automatic write is tried again only after t
 function syncStep(): void {
   const st = useRobot.getState();
   const now = performance.now();
+  const robot = robotAlliance(st.topics, st.values);
   const input = {
     live: liveNow(st),
-    busy: writing > 0 || now < echoUntil,
+    busy: writing > 0 || now < echoUntil || heard !== robot.topic,
     locked: matchAllianceLocked(st),
     app: matchAlliance(),
-    robot: robotAlliance(st.topics, st.values),
+    robot,
     picked,
   };
   const s = allianceSyncStep(input);
@@ -149,6 +152,10 @@ export function startMatchAlliance(): void {
   });
 
   useRobot.subscribe((s, prev) => {
+    const topic = robotTopicOf(s.topics);
+    if (s.status !== prev.status || s.hello !== prev.hello || topic !== heard) heard = undefined;
+    const arrived = !heard && !!topic && s.valueTs[topic] !== prev.valueTs[topic] && s.values[topic] !== undefined;
+    if (arrived) heard = topic;
     if (s.topics !== prev.topics || s.status !== prev.status || s.source !== prev.source || s.opModeState !== prev.opModeState) {
       autoWriteAfter = 0;
       syncStep();
@@ -156,8 +163,7 @@ export function startMatchAlliance(): void {
     }
     if (s.values === prev.values) return;
     // Value batches arrive many times a second: only a change of the alliance topic matters.
-    const topic = robotTopicOf(s.topics);
-    if (topic && s.values[topic] !== prev.values[topic]) syncStep();
+    if (topic && (arrived || s.values[topic] !== prev.values[topic])) syncStep();
   });
   useMatchAllianceStore.subscribe(syncStep);
 }
