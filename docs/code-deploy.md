@@ -30,6 +30,8 @@ On the **Template** tab, **New project…** makes a project from the Kinetic sta
 
 To add a sensor later, mount it, name it in the robot configuration, and change `Localizer.TYPE`. The project's `docs/HARDWARE.md` has the names.
 
+**If a hub loses power for a moment**, its encoders count from 0 again, and the lift or arm of the new project does not notice. It can then drive into its end stop. Press **STOP**, lower the mechanism, and turn the whole robot off and on before you use it again. **Restart Robot** in the Driver Station menu is not enough. A turret must face forward when you switch the robot on. A later version of the template fixes this.
+
 ### A kit project from an older Kinetic
 
 A kit project made with Kinetic 1.9.16 or earlier stops at INIT without a sensor, and it does not know `driveEncoders`. Changing `Localizer.TYPE` is not enough, and updating the Kinetic library does not help: the new code is in the template's own files, which Kinetic does not change in a project you already have. Do one of these:

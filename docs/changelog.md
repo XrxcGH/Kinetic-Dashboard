@@ -41,6 +41,7 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Shot table** and shot session: while the camera has no target, Kinetic shows no goal distance and records no row with the last one. The **Trajectory** card then uses the distance typed in its settings and says so.
 - **Robot Web Apps**: **Stop messages from this page** also shows for a page that reloads itself after each message, and it lasts until you reload the page or it goes to another one.
 - **New project** says what the robot needs when you choose a drive motor that is not in the list.
+- **New project** warns, after it made the project, what to do when a hub loses power: a lift or an arm of the new project does not notice that its encoders count from 0 again, and it can drive into its end stop. Projects from earlier versions have the same problem. See [Start a new robot project](code-deploy.md#start-a-new-robot-project).
 - **Start in 5 s**: when a pause of the computer stops the countdown, the reason stays on the screen. It went away after 3 seconds.
 - **Field** card: it takes about a fifth less time to draw while the robot moves, which helps slow laptops.
 - **A wrong message from the robot** no longer empties the Kinetic window. Kinetic leaves out what is wrong in it, uses the rest, and says so once in **Logs & Recordings**. If a page fails anyway, the page says so and offers **Try again**, and **STOP**, **Esc**, and the other pages keep working. Before, all of them were gone until a restart.
