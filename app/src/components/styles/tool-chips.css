@@ -57,6 +57,10 @@
   transform: scale(0.96);
   box-shadow: none;
 }
+/* After the hover and pressed shadows, and as specific: the keyboard focus stays visible under the pointer. */
+.sp-tool:focus-visible:not(:disabled) {
+  box-shadow: var(--focus-ring);
+}
 .sp-tool:disabled {
   opacity: 0.5;
   cursor: not-allowed;

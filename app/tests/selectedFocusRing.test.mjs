@@ -38,6 +38,14 @@ test('every selected style with a shadow leaves the focus ring visible', () => {
   assert.deepEqual(hidden, []);
 });
 
+test('a tool chip keeps the ring under the pointer and while it is pressed', () => {
+  const css = fs.readFileSync(path.join(SRC, 'components/styles/tool-chips.css'), 'utf8');
+  const at = (sel) => css.indexOf(`\n${sel} {`);
+  // the same weight as the hover and pressed rules, and after them
+  assert.ok(at('.sp-tool:focus-visible:not(:disabled)') > Math.max(at('.sp-tool:hover:not(:disabled)'), at('.sp-tool:active:not(:disabled)')));
+  assert.ok(at('.sp-tool.on:focus-visible') > at('.sp-tool:focus-visible:not(:disabled)'));
+});
+
 test('the ring of a selected control is not the selected look again', () => {
   const css = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
   assert.match(css('components/styles/pages.css'), /\.panel-head \.sp-head-btn\.on:focus-visible \{\s*box-shadow: 0 0 0 2px [^;]*, 0 0 0 4px /);
