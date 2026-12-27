@@ -34,6 +34,9 @@
 }
 
 /* ------------------------------------------------------------------ tab strip */
+.settings-unsaved {
+  margin-bottom: var(--space-4, 16px);
+}
 .tabs.settings-tabs {
   flex-wrap: wrap;
   overflow: visible;

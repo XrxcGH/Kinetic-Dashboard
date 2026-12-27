@@ -129,7 +129,7 @@ export default function SettingsPage() {
         {!problem && <span className="page-sub">Changes are saved right away.</span>}
       </div>
       {problem && (
-        <Callout kind="warn" role="status">
+        <Callout kind="warn" role="status" className="settings-unsaved">
           <strong>Settings are not saved.</strong> {problem}
         </Callout>
       )}
