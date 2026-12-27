@@ -513,7 +513,7 @@ export class Placer {
    * at the first hard collision when only a free spot counts (`free`), and once the cost reaches `limit`: such a spot
    * cannot win, and scoring every spot to the end was the most expensive part of a frame.
    */
-  private evaluate(s: LabelSpec, x: number, y: number, free: boolean, limit: number, led: boolean) {
+  private evaluate(s: LabelSpec, x: number, y: number, free: boolean, limit: number, led = true) {
     const w = s.w;
     const h = s.h;
     const round = !!s.round;
