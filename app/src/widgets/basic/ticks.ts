@@ -2,6 +2,7 @@
 //
 // Pure (no React, no DOM), so the unit tests (tests/ticks.test.mjs) can run it directly.  TickScale in common.tsx and
 // the radial gauge in GaugeDial.tsx draw from these boxes, so what is tested is what is drawn.
+import { plainText } from '../../lib/num.ts';
 
 /** Label size of the scale: the 11 px caption minimum of theme.css (labels are mono, 0.6 em per character). */
 export const TICK_FONT = 11;
@@ -24,7 +25,7 @@ export const LABEL_SETS: readonly (readonly number[])[] = [
 
 /** A rounded scale number as text, with -0 written as "0". */
 function numText(n: number): string {
-  return String(Object.is(n, -0) ? 0 : n);
+  return plainText(Object.is(n, -0) ? 0 : n);
 }
 
 /** One scale number with at most two decimals and no trailing zeros ("12.6", "2800", "0"). */

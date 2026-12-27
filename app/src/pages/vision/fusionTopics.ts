@@ -15,6 +15,7 @@
 //
 // The page's layout rule (visionPageLayout) lives here too, so a node test can check it without React.
 import { roleMetaOf, type TopicInfo } from '../../../shared/protocol.ts';
+import { fixed } from '../../lib/num.ts';
 
 type TopicMap = Record<string, TopicInfo>;
 
@@ -338,7 +339,7 @@ export function timelineBuckets(events: readonly FrameEvent[], nowMs: number, wi
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const secText = (s: number) => (Number.isInteger(s) ? String(s) : s.toFixed(1));
+const secText = (s: number) => (Number.isInteger(s) ? String(s) : fixed(s, 1));
 
 /** A bucket in words: "8 to 6 s ago: 12 accepted, 3 rejected (jump 2, stale 1)", or "...: no frames". */
 export function bucketText(b: TimelineBucket): string {
@@ -360,12 +361,12 @@ export function timelineSummary(buckets: readonly TimelineBucket[], windowSec: n
 
 /** A distance std dev in inches, such as "8.00 in" (under 10) or "12.3 in". */
 export function inchesText(v: number): string {
-  return `${v.toFixed(v < 10 ? 2 : 1)} in`;
+  return `${fixed(v, v < 10 ? 2 : 1)} in`;
 }
 
 /** A heading std dev in radians with degrees, such as "0.500 rad (28.6°)" (under 1) or "1.50 rad (85.9°)". */
 export function radiansText(v: number): string {
-  return `${v.toFixed(v < 1 ? 3 : 2)} rad (${((v * 180) / Math.PI).toFixed(1)}°)`;
+  return `${fixed(v, v < 1 ? 3 : 2)} rad (${fixed((v * 180) / Math.PI, 1)}°)`;
 }
 
 // ------------------------------------------------------------------------------------------------ page layout

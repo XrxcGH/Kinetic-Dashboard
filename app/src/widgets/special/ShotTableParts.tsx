@@ -1,7 +1,7 @@
 // Parts of the shot table card: its empty states, the live strip, a row's evidence, and the fit switch.
 import { listText, plural } from '../../lib/text';
 import { palette, useStyleVersion } from '../../lib/canvas';
-import { fx, num } from '../../lib/num';
+import { fixed, fx, num } from '../../lib/num';
 import { Seg } from '../../components/pickers';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
@@ -70,7 +70,7 @@ export function EvidenceCell({ evidence, row, stale }: { evidence?: RowEvidence;
   const volts = row ? rowBattery(row, evidence) : null;
   const title = [
     n ? `${evidence!.hits} of ${n} shots near this row scored.` : 'No shots with a result near this row in the shot log.',
-    volts != null ? `Battery ${volts.toFixed(1)} V.` : '',
+    volts != null ? `Battery ${fixed(volts, 1)} V.` : '',
     stale ?? '',
   ]
     .filter(Boolean)

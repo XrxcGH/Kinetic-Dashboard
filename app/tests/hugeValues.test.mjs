@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { setupDom } from './solo/dom.mjs';
 
-const VALUES = [1e8, 1e308, -1e308, NaN, Infinity, 5e-324, 1e17, 2 ** 53];
+const VALUES = [1e8, 1e308, -1e308, Number.MAX_VALUE, NaN, Infinity, 5e-324, 1e17, 2 ** 53];
 const PAIRS = VALUES.flatMap((a) => VALUES.map((b) => [a, b])).concat([[1e17, 1e17 + 16], [1e17, 1e17 + 64], [0, 1e308], [-5, 5e-324], [3, 3]]);
 const LIMIT_MS = 700;
 /** Runs fn; true when it was still running at the time limit (a frozen window).  Any other error is the caller's. */
@@ -83,6 +83,9 @@ before(async () => {
       `export { normalizeProject, defaultProject } from './src/autobuilder/model.ts';`,
       `export { poseSpeed } from './src/robot/poseTrail.ts';`,
       `export { LiveGraph } from './src/pages/drivetuning/LiveGraph.tsx';`,
+      `export { default as MegaTagCard } from './src/pages/vision/MegaTagCard.tsx';`,
+      `export { markerReadout, toDrawn } from './src/components/cameraOverlay.tsx';`,
+      `export { heldReadout } from './src/practice/robotEvents.ts';`,
       `export { RecordingPlot } from './src/pages/logs/RecordingPlot.tsx';`,
     ],
     {
@@ -205,6 +208,10 @@ const SCALARS = {
   'Limelight/valid': undefined,
   'Limelight/tx': undefined,
   'Limelight/ty': undefined,
+  'Limelight/ta': undefined,
+  'Limelight/rangeIn': undefined,
+  'Limelight/fps': undefined,
+  'Limelight/latencyMs': undefined,
   'HW/frontLeft/power': undefined,
   'HW/frontRight/power': undefined,
   'HW/backLeft/power': undefined,
@@ -212,7 +219,7 @@ const SCALARS = {
   'Robot/Battery': undefined,
   'Robot/LoopMs': undefined,
 };
-const POSES = ['Field/Robot', 'Field/Vision'];
+const POSES = ['Field/Robot', 'Field/Vision', 'Field/Limelight'];
 /** A card's settings with every empty topic filled in. */
 function bound(c) {
   const fill = (v, k) => {
@@ -223,6 +230,18 @@ function bound(c) {
   return fill(c, '');
 }
 
+const GEOMETRY = /^(d|points|transform|x|y|x1|x2|y1|y2|cx|cy|r|rx|ry|width|height|stroke-dasharray|stroke-dashoffset)$/;
+/** What a huge number does to a card: a text that prints it in full, or an SVG shape the browser cannot draw. */
+function tooLong(host) {
+  const out = new Set();
+  for (const el of host.querySelectorAll('*')) {
+    const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('');
+    for (const t of [own, ...['title', 'aria-label', 'aria-valuetext'].map((a) => el.getAttribute(a) ?? '')]) if (/\d{17}/.test(t)) out.add(`text ${t.replace(/\d{12,}/g, '<digits>').slice(0, 90)}`);
+    if (!el.namespaceURI?.endsWith('/svg')) continue;
+    for (const { name: k, value } of el.attributes) if (GEOMETRY.test(k) && /Infinity|NaN|e\+\d|\d{9}/.test(value.replace(/\.\d+/g, ''))) out.add(`<${el.tagName}> ${k}=${value.slice(0, 60)}`);
+  }
+  return out;
+}
 test('every widget draws every number, and STOP by Esc still goes out after it', async () => {
   const defs = M.allWidgets.filter((d) => d.type !== 'field3d');
   await M.act(async () => {
@@ -240,6 +259,7 @@ test('every widget draws every number, and STOP by Esc still goes out after it',
   const bad = [];
   const errors = [];
   const canvases = [];
+  const long = new Set();
   for (const d of defs) {
     const cfg = bound(d.defaultConfig());
     drawn = 0;
@@ -249,7 +269,7 @@ test('every widget draws every number, and STOP by Esc still goes out after it',
     // a new card for each pair: a card shows a new value of a fast topic only after its update period
     const el = () => M.createElement(d.component, { key: n++, id: 'w', config: cfg, setConfig() {}, width: 600, height: 400, editing: false });
     for (const pair of [[10, 10], ...VALUES.map((v) => [v, v]), [1e17, 1e17 + 16], [-1e308, 1e308]]) {
-      const give = (v) => send({ t: 'values', ts: (ts += 100), v: Object.fromEntries([...Object.keys(SCALARS).map((k) => [k, v]), ...POSES.map((k) => [k, [v, v, v]])]) });
+      const give = (v) => send({ t: 'values', ts: (ts += 100), v: Object.fromEntries([...Object.keys(SCALARS).map((k) => [k, k === 'Limelight/valid' ? true : v]), ...POSES.map((k) => [k, [v, v, v]])]) });
       const run = () => {
         M.act(() => (table([[24, 1000], pair, [36, pair[0]], [pair[1], 1200]]), give(pair[0]), root.render(el())));
         M.act(() => draw(2));
@@ -263,6 +283,8 @@ test('every widget draws every number, and STOP by Esc still goes out after it',
           bad.push(`${d.type} ${name(pair)}`);
           break;
         }
+        // a chooser holds a text, never a number
+        if (d.type !== 'chooser') for (const p of tooLong(host)) long.add(`${d.type}: ${p}`);
       } catch (e) {
         errors.push(`${d.type} ${name(pair)}: ${e.message}`);
         break;
@@ -280,10 +302,35 @@ test('every widget draws every number, and STOP by Esc still goes out after it',
   }
   assert.deepEqual(bad, [], 'these widgets freeze the window');
   assert.deepEqual(errors, [], 'these widgets fail');
+  assert.deepEqual([...long], [], 'a number written in full, or an SVG drawn with one');
   for (const type of ['graph', 'sparkline', 'field', 'shotTable', 'trajectory', 'pidTuner', 'flywheelTuner']) assert.ok(canvases.includes(type), `${type} drew its canvas`);
   const before = sock.of('opmode').filter((m) => m.action === 'stop').length;
   D.key('Escape');
   assert.equal(sock.of('opmode').filter((m) => m.action === 'stop').length, before + 1);
+});
+
+test('the map of vision poses, the camera marker, and the held count stay drawable and short', async () => {
+  const host = D.win.document.body.appendChild(D.win.document.createElement('div'));
+  const root = M.createRoot(host);
+  const seen = new Set();
+  let ts = 1e6;
+  for (const v of VALUES.filter(Number.isFinite)) {
+    await M.act(async () => send({ t: 'values', ts: (ts += 1000), v: Object.fromEntries(POSES.map((k, i) => [k, i ? [-v, v, v] : [v, v, v]])) }));
+    M.act(() => root.render(M.createElement(M.MegaTagCard, { key: v })));
+    M.act(() => draw(3));
+    assert.ok(host.querySelector('svg.mt-map g[transform]'), `${v}: a pose is drawn`);
+    for (const p of tooLong(host)) seen.add(`${v}: ${p}`);
+    const m = M.markerReadout(v, -v, 60, 45, 640, 480, 7.3);
+    for (const k of ['x', 'y', 'lx', 'by']) assert.ok(Math.abs(m[k]) <= 1e5, `${v}: marker ${k} ${m[k]}`);
+    assert.doesNotMatch(m.lines.join(), /\d{12}/);
+    for (const p of M.toDrawn({ ox: 0, oy: 0, scale: 2 }, v, NaN)) assert.ok(Math.abs(p) <= 1e5);
+    assert.ok(M.heldReadout(v, { rule: 'G407', max: 3 }).text.length < 45, `held ${v}`);
+  }
+  assert.deepEqual([...seen], []);
+  assert.equal(M.heldReadout(4, { rule: 'G407', max: 3 }).text, 'Held 4 of 3 (G407), risk of G407');
+  M.act(() => root.unmount());
+  frames.clear();
+  host.remove();
 });
 
 test('the plots with a tight range draw a value that stands still at any size', () => {

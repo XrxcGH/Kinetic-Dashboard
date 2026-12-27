@@ -15,6 +15,7 @@ import { normalizeTeamNumber, type TeamIdentity } from '../../lib/teamIdentity.t
 import { listText, plural } from '../../lib/text.ts';
 import { bulkSummary } from '../../components/diag/diagSample.ts';
 import { robotCheckSuggestion, type RobotCheckReport } from '../../robot/robotCheck.ts';
+import { fixed } from '../../lib/num.ts';
 
 /** Every check id, in checklist order. */
 export const AUTO_CHECK_IDS = [
@@ -103,12 +104,12 @@ const NOT_CONNECTED = 'Not connected to a robot';
 
 /** Volts with two decimals: 12.714 -> "12.71 V". */
 function volts(v: number): string {
-  return `${v.toFixed(2)} V`;
+  return `${fixed(v, 2)} V`;
 }
 
 /** A limit in volts with one decimal: 12 -> "12.0 V". */
 function limit(v: number): string {
-  return `${v.toFixed(1)} V`;
+  return `${fixed(v, 1)} V`;
 }
 
 /** The numbers of a version ("10.1", "10.1.0", "v9.2 (build 3)" -> [10, 1], [10, 1, 0], [9, 2]); null without one. */

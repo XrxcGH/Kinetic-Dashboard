@@ -1,7 +1,7 @@
 // The shot table's chart: speed against distance on a canvas, with the live values and the fit.
 import { useEffect, useRef } from 'react';
 import { AXIS_TITLE_MIN_H, AXIS_TITLE_ROOM, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
-import { num, ticksFrom } from '../../lib/num';
+import { num, plainText, ticksFrom } from '../../lib/num';
 import { plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { fitAt, liveGoalDistance, velocityAt, type ShotFit, type ShotRow } from '../../tuning/shotTable';
@@ -269,7 +269,7 @@ export function ShotChart({
             ref={canvasRef}
             className="sp-canvas"
             role="img"
-            aria-label={`Shot table chart: ${plural(rows.length, 'row')} from ${rows[0]?.d ?? '-'} to ${rows[rows.length - 1]?.d ?? '-'} in, with the live range and speeds${
+            aria-label={`Shot table chart: ${plural(rows.length, 'row')} from ${rows.length ? plainText(rows[0].d) : '-'} to ${rows.length ? plainText(rows[rows.length - 1].d) : '-'} in, with the live range and speeds${
               fit?.ok ? ` and a ${fit.degree === 1 ? 'line' : 'curve'} fit (a guide only)` : ''
             }.`}
           />

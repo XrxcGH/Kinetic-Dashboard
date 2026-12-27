@@ -4,7 +4,7 @@ import { useTopicValue } from '../../robot/store';
 import { useNamesWithPrefix } from '../../robot/discover';
 import { formatVolts } from '../../robot/format';
 import { HW_PREFIX, sortProps } from '../../robot/hw';
-import { num } from '../../lib/num';
+import { fixed, num } from '../../lib/num';
 import { HwValue } from '../../widgets/special/HardwareMonitorWidget';
 import { TimeChart, type ChartSeries } from '../../widgets/basic/TimeChart';
 import { useBoxSize } from '../../components/diag/useBoxSize';
@@ -17,7 +17,7 @@ export function HoldStats({ name, motor, last }: { name: string; motor: boolean;
   const peak = num(useTopicValue(motor ? testerTopic(name, 'peakA') : undefined));
   const mean = num(useTopicValue(motor ? testerTopic(name, 'meanA') : undefined));
   const minV = num(useTopicValue(last ? DIAG_TOPICS.testerMinV : undefined));
-  const amps = [peak != null && `peak ${peak.toFixed(1)} A`, mean != null && `average ${mean.toFixed(1)} A`].filter(Boolean);
+  const amps = [peak != null && `peak ${fixed(peak, 1)} A`, mean != null && `average ${fixed(mean, 1)} A`].filter(Boolean);
   if (!amps.length && minV == null) return null;
   return (
     <div className="sp-dev-stats" role="group" aria-label={`${name} last run`}>

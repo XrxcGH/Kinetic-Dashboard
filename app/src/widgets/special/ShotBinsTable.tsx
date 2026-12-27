@@ -10,6 +10,7 @@ import { WidgetState } from '../basic/common';
 import { pct, PROMOTE_MIN_RATE, PROMOTE_MIN_SHOTS, shotBins, shotsInUnit, type BinStatus, type ShotBin } from './shotBins';
 import { useGroupTopics, type ShotTableWidgetConfig } from './shotTableConfig';
 import { setupText, useLogShots, useShotMeta } from './shotTableMeta';
+import { fixed } from '../../lib/num';
 
 /** Each bin status as an icon and words (never color alone); the tone only adds the badge color. */
 const BIN_STATUS: Record<BinStatus, { icon: string; text: string; tone: 'ok' | 'warn' | 'info' | '' }> = {
@@ -69,7 +70,7 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
     const res = recordRow(st.sorted, b.d, b.v, st.config.replaceWithin, st.scale.digits);
     st.setRows(res.rows, res.index);
     useShotMeta.getState().tagRows(st.id, [{ d: res.rows[res.index].d, batteryV: b.batteryV }]);
-    notify(`${res.replaced ? 'Replaced' : 'Added'} row {${b.d.toFixed(1)}, ${b.v.toFixed(st.scale.digits)}} from ${b.label}. Press Try (live) to use it.`, 'ok');
+    notify(`${res.replaced ? 'Replaced' : 'Added'} row {${fixed(b.d, 1)}, ${fixed(b.v, st.scale.digits)}} from ${b.label}. Press Try (live) to use it.`, 'ok');
   };
   return (
     <div className="col" style={{ gap: 10, minWidth: 0 }} data-shot-bins>
@@ -110,7 +111,7 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
                     {b.older > 0 && <span className="muted">{` · ${b.older} older`}</span>}
                   </td>
                   <td className="mono">{b.v != null ? b.v : '—'}</td>
-                  <td className="mono">{b.batteryV != null ? `${b.batteryV.toFixed(1)} V` : '—'}</td>
+                  <td className="mono">{b.batteryV != null ? `${fixed(b.batteryV, 1)} V` : '—'}</td>
                   <td>
                     <span className={s.tone ? `badge ${s.tone}` : 'muted'} title={b.why} style={{ whiteSpace: 'nowrap' }}>
                       <span aria-hidden>{s.icon}</span> {s.text}

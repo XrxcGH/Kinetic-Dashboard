@@ -11,6 +11,7 @@
 // Pure: runtime imports are relative and .ts-suffixed, so node tests can load this file; WheelVectorsWidget.tsx imports it.
 import { roleMetaOf, type TopicInfo } from '../../../shared/protocol.ts';
 import { builtInWheelTopics, declaredDriveType, hwSides, hwWheelTopics, mecanumRoleTopics, WHEELS, type Wheel, type WheelSource } from './mecanumTopics.ts';
+import { fixed } from '../../lib/num.ts';
 
 type TopicMap = Record<string, TopicInfo>;
 
@@ -329,5 +330,5 @@ export function missingNote(kind: DriveKind, missingCmd: readonly WheelId[], mis
 /** The resultant in words for screen readers: "forward 0.50, left 0.00, turning left 0.10". */
 export function resultantText(r: { vx: number; vy: number; omega: number } | null, digits = 2): string {
   if (!r) return 'not known';
-  return `forward ${r.vx.toFixed(digits)}, left ${r.vy.toFixed(digits)}, turning left ${r.omega.toFixed(digits)}`;
+  return `forward ${fixed(r.vx, digits)}, left ${fixed(r.vy, digits)}, turning left ${fixed(r.omega, digits)}`;
 }

@@ -12,6 +12,7 @@ import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets/index.ts'
 import { asFieldFrame, centerFromTrackingOffset, footprintFromExtents, parseRoutePlan, readExtents, robotSizeFromMeta, robotSizeFromValue, type RobotExtents, type RobotFootprint } from '../../field/routePlan.ts';
 import { DEFAULT_ROBOT_SIZE_IN, type FieldAppDefaults, type FieldFrameSetting } from '../../lib/fieldDefaults.ts';
 import type { FieldProject, FieldProjectState } from '../../field/projectInfo.ts';
+import { fixed } from '../../lib/num.ts';
 
 export interface FieldMarker {
   x: number; // pedro inches
@@ -382,7 +383,7 @@ export function ghostAgeText(ageMs: number): string {
  */
 export function ghostReadoutText(label: string, cmp: { main: string; d: number; dh: number } | null, ageMs?: number): string {
   const age = ageMs != null && Number.isFinite(ageMs) ? ghostAgeText(ageMs) : '';
-  if (cmp) return `${label} vs. ${cmp.main}: ${cmp.d.toFixed(1)} in, ${cmp.dh.toFixed(1)}°${age ? `, ${age}` : ''}`;
+  if (cmp) return `${label} vs. ${cmp.main}: ${fixed(cmp.d, 1)} in, ${fixed(cmp.dh, 1)}°${age ? `, ${age}` : ''}`;
   return age ? `${label}, ${age}` : label;
 }
 
@@ -397,7 +398,7 @@ function sourcePhrase(text: string): string {
  * (the pose source line, else the topic's label), and its error when there is one.
  */
 export function fieldStatusLine(pose: { x: number; y: number; heading: number }, sourceText: string, label: string, error: string): string {
-  const at = `x ${pose.x.toFixed(1)}, y ${pose.y.toFixed(1)} in, ${pose.heading.toFixed(1)}°`;
+  const at = `x ${fixed(pose.x, 1)}, y ${fixed(pose.y, 1)} in, ${fixed(pose.heading, 1)}°`;
   return [at, sourceText ? sourcePhrase(sourceText) : label, error].filter(Boolean).join(' · ');
 }
 

@@ -9,7 +9,7 @@ import { TARGET_SEEN_NAMES, topicGroup } from '../robot/roles.ts';
 import { useRobot } from '../robot/store';
 import { findShotTable } from '../robot/discover';
 import { notify } from '../components/toast';
-import { num } from '../lib/num';
+import { num, plainText } from '../lib/num';
 import { readJSON, writeJSON } from '../lib/storage';
 import { errorText, plural } from '../lib/text';
 import { useShooterTopic } from './shooterTopics';
@@ -126,7 +126,7 @@ export function checkRows(rows: ShotRow[], minV: number, maxV: number, units = D
     else if ((r.out?.length ?? 0) < outputs) out.push({ row: i, level: 'err', text: `Row ${i + 1}: has fewer columns than the other rows. Fix it in your code.` });
     else {
       if (!(r.d > 0) || !(r.v > 0)) out.push({ row: i, level: 'err', text: `Row ${i + 1}: distance and speed must be positive.` });
-      if (r.v < minV || r.v > maxV) out.push({ row: i, level: 'warn', text: `Row ${i + 1}: speed ${r.v} is outside ${minV} to ${maxV} ${units}.` });
+      if (r.v < minV || r.v > maxV) out.push({ row: i, level: 'warn', text: `Row ${i + 1}: speed ${plainText(r.v)} is outside ${minV} to ${maxV} ${units}.` });
     }
   });
   for (let i = 1; i < rows.length; i++) {

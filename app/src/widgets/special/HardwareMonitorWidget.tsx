@@ -8,6 +8,7 @@ import { useRobot } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
 import { Row } from '../../components/pickers';
 import { WidgetState } from '../basic/common';
+import { fixed } from '../../lib/num';
 import '../../components/panelKit.css';
 
 export interface HwMonitorConfig {
@@ -20,7 +21,7 @@ export const HW_MONITOR_DEFAULTS: HwMonitorConfig = { filter: '', showControls: 
 export function HwValue({ name, digits }: { name: string; digits?: number }) {
   const v = useThrottledTopic(name);
   let text = '—';
-  if (typeof v === 'number') text = v.toFixed(digits ?? (Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2));
+  if (typeof v === 'number') text = fixed(v, digits ?? (Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2));
   else if (typeof v === 'boolean') text = v ? 'true' : 'false';
   else if (v != null) text = String(v);
   return <span className="mono">{text}</span>;

@@ -11,7 +11,7 @@ import { drawLegend, type LegendKind } from '../../field/routeLegend';
 import type { RouteHit } from '../../field/routeDraw';
 import type { PoseSource } from '../../field/routePlan';
 import { resolveColorWith } from '../../lib/canvas';
-import { deg, numArray, wrapDeg } from '../../lib/num';
+import { deg, fixed, numArray, wrapDeg } from '../../lib/num';
 import { tilesOf, topicFrameOf } from './fieldConfig';
 import type { Corner, FieldFrame, Shown } from './fieldFrame';
 import { topicGroupOf } from './fieldTopics';
@@ -171,7 +171,7 @@ export function drawMeasure(f: FieldFrame, mainShown: Shown | null) {
     // pedro displacement, shown in the readout frame
     const [dx, dy] = pedroVectorToFrame(disp, m.x - c.reference.x, m.y - c.reference.y);
     info.push({
-      text: `From reference: ${Math.hypot(dx, dy).toFixed(1)} in (dx ${dx.toFixed(1)}, dy ${dy.toFixed(1)}), ${wrapDeg(deg(m.h - c.reference.h)).toFixed(1)}°`,
+      text: `From reference: ${fixed(Math.hypot(dx, dy), 1)} in (dx ${fixed(dx, 1)}, dy ${fixed(dy, 1)}), ${fixed(wrapDeg(deg(m.h - c.reference.h)), 1)}°`,
       color: P.alt,
     });
   }
@@ -203,7 +203,7 @@ export function drawMeasure(f: FieldFrame, mainShown: Shown | null) {
       const [dx, dy] = pedroVectorToFrame(disp, b[0] - ms.a[0], b[1] - ms.a[1]);
       const d = Math.hypot(dx, dy);
       const ang = deg(Math.atan2(dy, dx));
-      const label = `${d.toFixed(1)} in`;
+      const label = `${fixed(d, 1)} in`;
       const font = '700 13px ' + (read('--font-mono') || 'monospace');
       const cb = chipBox(ctx, font, label, 5, 2);
       const mxp = (ax + bx) / 2;
@@ -222,8 +222,8 @@ export function drawMeasure(f: FieldFrame, mainShown: Shown | null) {
       });
       info.push({
         text: small
-          ? `${d.toFixed(1)} in, ${ang.toFixed(0)}°`
-          : `Measure: ${d.toFixed(2)} in, angle ${ang.toFixed(1)}° (dx ${dx.toFixed(1)}, dy ${dy.toFixed(1)})`,
+          ? `${fixed(d, 1)} in, ${fixed(ang, 0)}°`
+          : `Measure: ${fixed(d, 2)} in, angle ${fixed(ang, 1)}° (dx ${fixed(dx, 1)}, dy ${fixed(dy, 1)})`,
         color: accent,
         prio: 0,
       });
@@ -239,7 +239,7 @@ export function drawInfoAndLegend(f: FieldFrame, legendKinds: Set<LegendKind>, l
   if (hp && hp[0] >= 0 && hp[1] >= 0 && hp[0] <= S && hp[1] <= S) {
     const [fx0, fy0] = toFrame(disp, S, hp[0], hp[1]);
     info.push({
-      text: small ? `x ${fx0.toFixed(0)}, y ${fy0.toFixed(0)}` : `x ${fx0.toFixed(1)}, y ${fy0.toFixed(1)} in · ${tileName(S, tilesOf(c), hp[0], hp[1])}`,
+      text: small ? `x ${fixed(fx0, 0)}, y ${fixed(fy0, 0)}` : `x ${fixed(fx0, 1)}, y ${fixed(fy0, 1)} in · ${tileName(S, tilesOf(c), hp[0], hp[1])}`,
       prio: 2,
     });
   }

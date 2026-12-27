@@ -2,7 +2,7 @@
 import { frameHeadingToPedro, fromFrame, pedroHeadingToFrame, toFrame } from '../../field/fieldView';
 import { estimateErrorShort, estimateErrorText, POSE_KIND_WORD, posePairError } from '../../field/poseStyle';
 import { parseRoutePlan, planSummary, progressTopicName } from '../../field/routePlan';
-import { deg, fx, num, numArray, wrapDeg } from '../../lib/num';
+import { deg, fixed, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
 import { oldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
@@ -79,7 +79,7 @@ export function readField(c: ResolvedFieldConfig, topics: LiveTopics, frame: Fra
   let pairError = '';
   if (err) {
     pairError = estimateErrorText(err);
-    error = `Error\u00a0${err.d.toFixed(1)}\u00a0in`; // how far the pose is off goes before a follower's error; Details has the heading
+    error = `Error\u00a0${fixed(err.d, 1)}\u00a0in`; // how far the pose is off goes before a follower's error; Details has the heading
   }
   // up to two fused poses, with their distance to the main robot while both are live
   const mp = mainName ? fusedMarker(st.values[mainName], topicFrameOf(st.topics[mainName], c.frame), S) : null;

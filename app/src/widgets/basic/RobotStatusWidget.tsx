@@ -31,6 +31,7 @@ import { notify } from '../../components/toast';
 import { SimulatorButton, SimulatorConnect } from '../../components/SimulatorButton';
 import { useFirstRunCard } from '../../lib/firstRun';
 import { formatNumber } from '../../lib/format';
+import { plainText } from '../../lib/num';
 import { plural } from '../../lib/text';
 import { StateIcon, STATUS_GLYPH, useOpModeSeen, type StateIconName } from './common';
 import './robotStatus.css';
@@ -344,7 +345,7 @@ function RobotStatusWidget({ config, width, height, editing }: WidgetProps<Robot
 
   const sayLine = (): Line => {
     if (!live) return { text: '–', tone: 'off' };
-    const text = typeof says === 'string' ? says.trim() : says != null ? String(says) : '';
+    const text = typeof says === 'string' ? says.trim() : typeof says === 'number' ? plainText(says) : says != null ? String(says) : '';
     if (text) {
       const mark = levelMark(statusLevelOf(level));
       return { text: mark.glyph ? `${mark.glyph} ${text}` : text, tone: mark.tone };
