@@ -67,6 +67,8 @@ test('robotAlliance reports the value, or null while the robot knows none, and w
   const topics = { [MATCH_ALLIANCE_TOPIC]: topic(MATCH_ALLIANCE_TOPIC, { writable: true, meta: { role: 'matchAlliance' } }) };
   assert.deepEqual(robotAlliance(topics, { [MATCH_ALLIANCE_TOPIC]: 'blue' }), { topic: MATCH_ALLIANCE_TOPIC, value: 'blue', writable: true });
   assert.deepEqual(robotAlliance(topics, { [MATCH_ALLIANCE_TOPIC]: '' }), { topic: MATCH_ALLIANCE_TOPIC, value: null, writable: true });
+  const byDefault = { [MATCH_ALLIANCE_TOPIC]: topic(MATCH_ALLIANCE_TOPIC, { writable: true, meta: { role: 'matchAlliance', default: true } }) };
+  assert.deepEqual(robotAlliance(byDefault, { [MATCH_ALLIANCE_TOPIC]: 'blue' }), { topic: MATCH_ALLIANCE_TOPIC, value: 'blue', writable: true, isDefault: true });
   assert.deepEqual(robotAlliance({}, {}), { topic: undefined, value: null, writable: false });
 });
 
@@ -103,6 +105,18 @@ test("sync: the robot's value wins, the app writes its own while the robot repor
   assert.deepEqual(allianceSyncStep({ ...base, live: false, robot: robot('blue') }), { kind: 'none' });
   assert.deepEqual(allianceSyncStep({ ...base, busy: true, robot: robot('blue') }), { kind: 'none' });
   assert.deepEqual(allianceSyncStep({ ...base, robot: { topic: undefined, value: null, writable: false } }), { kind: 'none' });
+});
+
+test("sync: a person's pick wins over an OpMode's default, but not over the robot's own pick or while the OpMode runs", () => {
+  const robot = { topic: MATCH_ALLIANCE_TOPIC, value: 'blue', writable: true, isDefault: true };
+  const base = { live: true, busy: false, locked: false, app: 'red', picked: true };
+  const write = { kind: 'write', topic: MATCH_ALLIANCE_TOPIC, value: 'red' };
+  assert.deepEqual(allianceSyncStep({ ...base, robot }), write);
+  // Also when they agree: the robot does not know yet that a person picked it.
+  assert.deepEqual(allianceSyncStep({ ...base, robot: { ...robot, value: 'red' } }), write);
+  assert.deepEqual(allianceSyncStep({ ...base, robot: { ...robot, isDefault: undefined } }), { kind: 'adopt', alliance: 'blue' });
+  assert.deepEqual(allianceSyncStep({ ...base, locked: true, robot }), { kind: 'adopt', alliance: 'blue' });
+  assert.deepEqual(allianceSyncStep({ ...base, picked: false, robot }), { kind: 'adopt', alliance: 'blue' });
 });
 
 // ------------------------------------------------------------------------------------------------ the Field card's view

@@ -14,6 +14,10 @@ final class MatchState {
     private static final Object MATCH_LOCK = new Object();
     private static final Map<String, Object> ALLIANCE_META = Collections.unmodifiableMap(
             Json.obj(KineticRoles.META_ROLE, KineticRoles.MATCH_ALLIANCE, KineticRoles.META_LABEL, "Alliance"));
+    /** The alliance is an OpMode's default (or the app filled it in): nobody picked it. */
+    private static final Map<String, Object> ALLIANCE_META_DEFAULT = Collections.unmodifiableMap(
+            Json.obj(KineticRoles.META_ROLE, KineticRoles.MATCH_ALLIANCE, KineticRoles.META_LABEL, "Alliance",
+                    "default", Boolean.TRUE));
     private static final Map<String, Object> MODE_META = Collections.unmodifiableMap(
             Json.obj(KineticRoles.META_ROLE, KineticRoles.DRIVE_MODE, KineticRoles.META_LABEL, "Drive mode",
                     "request", Kinetic.DRIVE_MODE_REQUEST_TOPIC));
@@ -25,6 +29,7 @@ final class MatchState {
 
     // all guarded by MATCH_LOCK (the volatile ones are also read without it in competition mode)
     private static volatile String matchAlliance; // "red", "blue", or null
+    private static volatile boolean alliancePicked; // by a person or by setAlliance: no OpMode's default replaces it
     private static long allianceSetsSeen = -1; // the dashboard set count of the alliance topic last handled
     private static volatile DriveMode chosenMode; // null until the dashboard, setDriveMode, or toggleDriveMode picks one
     private static volatile DriveMode lastMode; // the mode driveMode last returned (null = never called)
@@ -64,41 +69,68 @@ final class MatchState {
         }
     };
 
-    /** The match topic, defined on first use (so the dashboard can write it only once robot code reads it). */
+    /**
+     * The match topic, defined on first use (so the dashboard can write it only once robot code reads it). Its meta
+     * says whether the alliance is only a default. Caller holds MATCH_LOCK.
+     */
     private static Topic allianceTopic() {
+        Map<String, Object> meta = matchAlliance != null && !alliancePicked ? ALLIANCE_META_DEFAULT : ALLIANCE_META;
         Topic t = Kinetic.store().get(Kinetic.ALLIANCE_TOPIC);
-        if (t != null && t.writable() && Topic.STRING.equals(t.type()) && t.meta() == ALLIANCE_META) return t;
+        if (t != null && t.writable() && Topic.STRING.equals(t.type()) && t.meta() == meta) return t;
         String a = matchAlliance;
-        t = Kinetic.store().define(Kinetic.ALLIANCE_TOPIC, Topic.STRING, "text", true, ALLIANCE_META,
-                a == null ? "" : a);
+        t = Kinetic.store().define(Kinetic.ALLIANCE_TOPIC, Topic.STRING, "text", true, meta, a == null ? "" : a);
         Kinetic.core().addCycleHook(ALLIANCE_HOOK);
         return t;
     }
 
+    /** Uses an OpMode's default ("red", "blue", or null for none) unless somebody picked. Caller holds MATCH_LOCK. */
+    private static void useDefault(String def) {
+        if (def != null && !alliancePicked) matchAlliance = def;
+    }
+
     /** See {@link Kinetic#alliance()}. */
     static String alliance() {
-        if (Kinetic.off()) return matchAlliance;
+        return alliance(null);
+    }
+
+    /** See {@link Kinetic#alliance(String)}. */
+    static String alliance(String defaultAlliance) {
+        String def = normAlliance(defaultAlliance);
+        if (Kinetic.off()) {
+            if (def == null) return matchAlliance;
+            synchronized (MATCH_LOCK) {
+                useDefault(def);
+                return matchAlliance;
+            }
+        }
         try {
             synchronized (MATCH_LOCK) {
+                // before the topic exists: the app answers an empty one with the alliance it remembers
+                if (Kinetic.store().get(Kinetic.ALLIANCE_TOPIC) == null) useDefault(def);
                 Topic t = allianceTopic();
-                long sets = t.dashboardSetCount();
-                if (sets != allianceSetsSeen) {
-                    boolean first = allianceSetsSeen < 0;
-                    allianceSetsSeen = sets;
-                    String asked = normAlliance(t.value());
-                    if (!first || sets > 0) {
-                        if (opModeRunning()) {
-                            Kinetic.logOnce("alliance-running", "warn",
-                                    "The alliance cannot change while an OpMode runs; stop it or change it in INIT");
-                        } else if (asked != null) {
-                            matchAlliance = asked;
+                synchronized (t) { // a pick on the dashboard waits, so it is never written over
+                    long sets = t.dashboardSetCount();
+                    if (sets != allianceSetsSeen) {
+                        allianceSetsSeen = sets;
+                        String asked = normAlliance(t.value());
+                        if (sets > 0) {
+                            if (opModeRunning()) {
+                                Kinetic.logOnce("alliance-running", "warn", "The alliance cannot change while an OpMode"
+                                        + " runs; stop it or change it in INIT");
+                            } else if (asked != null) {
+                                // the app also sends its alliance by itself, but only while the robot knows none
+                                alliancePicked = matchAlliance != null;
+                                matchAlliance = asked;
+                            }
                         }
                     }
+                    useDefault(def);
+                    allianceTopic(); // the meta
+                    String a = matchAlliance;
+                    String want = a == null ? "" : a;
+                    if (!want.equals(t.value())) Kinetic.store().setValue(t, want, KineticCore.now());
+                    return a;
                 }
-                String a = matchAlliance;
-                String want = a == null ? "" : a;
-                if (!want.equals(t.value())) Kinetic.store().setValue(t, want, KineticCore.now());
-                return a;
             }
         } catch (Throwable e) {
             Kinetic.failOnce("alliance", Kinetic.ALLIANCE_TOPIC, e);
@@ -111,6 +143,7 @@ final class MatchState {
         String n = normAlliance(alliance);
         synchronized (MATCH_LOCK) {
             matchAlliance = n;
+            alliancePicked = n != null;
             if (Kinetic.off()) return;
             try {
                 Topic t = allianceTopic();
@@ -256,6 +289,7 @@ final class MatchState {
     static void resetMatchForTests() {
         synchronized (MATCH_LOCK) {
             matchAlliance = null;
+            alliancePicked = false;
             allianceSetsSeen = -1;
             chosenMode = null;
             lastMode = null;

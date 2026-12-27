@@ -153,6 +153,7 @@ public final class KineticRoles {
     /**
      * The match-wide alliance (string: "red", "blue", or "" while none is known), {@code Match/Alliance} from
      * {@link Kinetic#alliance()} and {@link Kinetic#setAlliance(String)}. The dashboard writes it while no OpMode runs.
+     * Meta {@code default} (true) says that nobody picked it: it is an OpMode's default.
      */
     public static final String MATCH_ALLIANCE = "matchAlliance";
     /**

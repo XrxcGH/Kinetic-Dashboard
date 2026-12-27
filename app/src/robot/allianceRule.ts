@@ -48,6 +48,8 @@ export interface RobotAlliance {
   value: Alliance | null;
   /** The app may write the topic (it is writable). */
   writable: boolean;
+  /** Nobody picked the value: it is the default of the robot's OpMode (meta `default`). */
+  isDefault?: true;
 }
 
 /** What the robot reports now. */
@@ -57,7 +59,9 @@ export function robotAlliance(
 ): RobotAlliance {
   const topic = robotAllianceTopic(topics);
   if (!topic) return { topic: undefined, value: null, writable: false };
-  return { topic, value: parseAlliance(values[topic]), writable: !!topics[topic]?.writable };
+  const r: RobotAlliance = { topic, value: parseAlliance(values[topic]), writable: !!topics[topic]?.writable };
+  if (topics[topic]?.meta?.default === true) r.isDefault = true;
+  return r;
 }
 
 /** The text to write for an alliance: a chooser's own option ("Red"), else "red" or "blue". */
@@ -82,11 +86,13 @@ export type AllianceSyncStep =
 /**
  * One step of keeping the app and the robot on the same alliance.  `live`: connected to a robot (not a replay, not
  * competition mode).  `busy`: a write is on its way, or was just answered, so the robot's older value is not read as
- * its choice.
+ * its choice.  `picked`: a person chose the app's alliance and the robot has not confirmed it, so it wins over an
+ * OpMode's default.
  */
-export function allianceSyncStep(input: { live: boolean; busy: boolean; locked: boolean; app: Alliance; robot: RobotAlliance }): AllianceSyncStep {
-  const { live, busy, locked, app, robot } = input;
+export function allianceSyncStep(input: { live: boolean; busy: boolean; locked: boolean; app: Alliance; robot: RobotAlliance; picked?: boolean }): AllianceSyncStep {
+  const { live, busy, locked, app, robot, picked } = input;
   if (!live || busy || !robot.topic) return { kind: 'none' };
+  if (picked && robot.isDefault && robot.writable && !locked) return { kind: 'write', topic: robot.topic, value: app };
   if (robot.value) return robot.value === app ? { kind: 'none' } : { kind: 'adopt', alliance: robot.value };
   if (robot.writable && !locked) return { kind: 'write', topic: robot.topic, value: app };
   return { kind: 'none' };

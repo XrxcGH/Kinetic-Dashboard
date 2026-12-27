@@ -119,6 +119,40 @@ public class KineticMatchTest {
     }
 
     @Test
+    public void anOpModesDefaultReplacesTheOneBeforeItButNoPick() {
+        assertSame("red", Kinetic.alliance(" RED "));
+        assertEquals("the first value the app sees", "red", value(Kinetic.ALLIANCE_TOPIC));
+        assertEquals(Boolean.TRUE, meta(Kinetic.ALLIANCE_TOPIC, "default"));
+        assertEquals("blue", Kinetic.alliance("blue"));
+        assertEquals("blue", value(Kinetic.ALLIANCE_TOPIC));
+        assertEquals("a TeleOp without a default keeps it", "blue", Kinetic.alliance());
+        assertEquals("blue", Kinetic.alliance("green"));
+        dashboardSet(Kinetic.ALLIANCE_TOPIC, "red");
+        assertEquals("red", Kinetic.alliance("blue"));
+        assertNull(meta(Kinetic.ALLIANCE_TOPIC, "default"));
+        Kinetic.setAlliance(null);
+        assertEquals("blue", Kinetic.alliance("blue"));
+        Kinetic.setAlliance("red"); // robot code picks, too
+        assertEquals("red", Kinetic.alliance("blue"));
+        Kinetic.setAlliance(null);
+        Kinetic.competitionMode(true);
+        assertEquals("blue", Kinetic.alliance("blue"));
+        assertEquals("red", Kinetic.alliance("red"));
+        assertEquals("red", Kinetic.alliance());
+    }
+
+    @Test
+    public void whatTheAppSendsToAnEmptyTopicIsNoPickUntilItSendsItAgain() {
+        assertNull(Kinetic.alliance());
+        dashboardSet(Kinetic.ALLIANCE_TOPIC, "red");
+        assertEquals("red", Kinetic.alliance());
+        assertEquals(Boolean.TRUE, meta(Kinetic.ALLIANCE_TOPIC, "default"));
+        dashboardSet(Kinetic.ALLIANCE_TOPIC, "red"); // the app does this when a person picked it
+        assertEquals("red", Kinetic.alliance("blue"));
+        assertNull(meta(Kinetic.ALLIANCE_TOPIC, "default"));
+    }
+
+    @Test
     public void inCompetitionModeOnlyRobotCodeSetsItAndNothingIsPublished() {
         Kinetic.competitionMode(true);
         assertNull(Kinetic.alliance());

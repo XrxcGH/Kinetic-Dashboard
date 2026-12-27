@@ -668,6 +668,16 @@ public final class Kinetic {
     }
 
     /**
+     * {@link #alliance()} for an OpMode with a default of its own ("red" or "blue" in any case): while nobody picked an
+     * alliance, {@code def} becomes the match-wide alliance in place of the default of the OpMode before it, and the
+     * dashboard shows it. A pick on the dashboard and {@link #setAlliance(String)} win over it until the robot app
+     * restarts. Null (or anything else) is the same as {@link #alliance()}. No allocation once the alliance is known.
+     */
+    public static String alliance(String def) {
+        return MatchState.alliance(def);
+    }
+
+    /**
      * Sets the match-wide alliance from robot code: "red" or "blue" in any case; null (or anything else) = not known.
      * Robot code may set it at any time (a gamepad picker in INIT, for example); only the dashboard is locked out while an
      * OpMode runs. Works in competition mode too (nothing is published then).
