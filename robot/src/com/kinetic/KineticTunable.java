@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
 
 /**
  * Describes a live-tunable constant for the Kinetic app: a label, units, a range the ROBOT enforces, a step, a sentence of
- * help, and a role that lets tuner widgets find it. Read only by {@link Kinetic#tunables(Class[])}; it costs nothing at
+ * help, and a role that lets tuner cards find it. Read only by {@link Kinetic#tunables(Class[])}; it costs nothing at
  * run time otherwise.
  *
  * <pre>
@@ -63,7 +63,7 @@ public @interface KineticTunable {
     /** One sentence shown as help in the app. */
     String description() default "";
 
-    /** What the value means, for tuner widgets (a {@link KineticRoles} constant such as "gain" or "setpoint"). */
+    /** What the value means, for tuner cards (a {@link KineticRoles} constant such as "gain" or "setpoint"). */
     String role() default "";
 
     /** false: the robot refuses a change (and a save or revert) while an OpMode is RUNNING. */

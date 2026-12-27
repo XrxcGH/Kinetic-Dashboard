@@ -153,6 +153,7 @@ public final class KineticRoles {
     /**
      * The match-wide alliance (string: "red", "blue", or "" while none is known), {@code Match/Alliance} from
      * {@link Kinetic#alliance()} and {@link Kinetic#setAlliance(String)}. The dashboard writes it while no OpMode runs.
+     * Meta {@code default} (true) says that nobody picked it: it is an OpMode's default.
      */
     public static final String MATCH_ALLIANCE = "matchAlliance";
     /**
@@ -178,7 +179,7 @@ public final class KineticRoles {
     public static final String POSE_ERROR = "poseError";
     /**
      * A field drawing mirrored from another dashboard (json kind "field", a FieldOverlay with {@code canvas} ops), for
-     * example {@code Field/<prefix>/Overlay}; meta.group names its source. The Field widget lists one layer per group.
+     * example {@code Field/<prefix>/Overlay}; meta.group names its source. The Field card lists one layer per group.
      */
     public static final String FIELD_OVERLAY = "fieldOverlay";
     /** The names of the commands running now (string[]), for example {@code Commands/Running}. */
@@ -198,7 +199,7 @@ public final class KineticRoles {
     public static final String VISION_STDDEVS = "visionStdDevs";
     /**
      * The total age of the camera frame when it was published (double, milliseconds: capture, processing, and
-     * staleness), for example {@code <camera>/captureAgeMs}. The Field widget fades the vision ghost by it.
+     * staleness), for example {@code <camera>/captureAgeMs}. The Field card fades the vision ghost by it.
      */
     public static final String VISION_CAPTURE_AGE = "visionCaptureAge";
     /** The camera's active pipeline index (double), for example {@code <camera>/pipeline}. */

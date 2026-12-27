@@ -84,21 +84,9 @@ final class ClientCommands {
                 String msg = handleHwSet(m);
                 reply(c, req, null, msg == null ? null : Json.obj("msg", msg));
             } else if ("layoutPut".equals(t)) {
-                final File dir = core.storageDir;
-                if (dir == null) throw new IOException("Kinetic has no storage folder");
+                if (core.storageDir == null) throw new IOException("Kinetic has no storage folder");
                 if (!m.containsKey("layout")) throw new IllegalArgumentException("layoutPut needs a layout");
-                final String layout = Json.write(m.get("layout"));
-                Io.onDisk(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            saveLayout(dir, layout);
-                            reply(c, req, null, null);
-                        } catch (Throwable e) {
-                            fail(c, t, req, e);
-                        }
-                    }
-                });
+                saveLayoutSoon(Json.write(m.get("layout")), new LayoutSender(c, req));
             } else if (TuningTests.TEST_COMMANDS.contains(t)) {
                 Object data = core.tests.handleTest(c, t, m);
                 reply(c, req, null, data);
@@ -303,6 +291,58 @@ final class ClientCommands {
                 + cfg.fallbackPort + ", NextFTC: " + cfg.nextFtc + ") in " + f.getAbsolutePath()
                 + "; restart the Robot Controller app to use them");
         return f;
+    }
+
+    /** Who sent a layout, to answer once it is on the disk. */
+    private static final class LayoutSender {
+        final WsClient c;
+        final Object req;
+
+        LayoutSender(WsClient c, Object req) {
+            this.c = c;
+            this.req = req;
+        }
+    }
+
+    private final Object layoutLock = new Object();
+    /** The newest layout that waits for the disk (null = none), and everyone who sent one since the last write. */
+    private String waitingLayout;
+    private List<LayoutSender> layoutSenders = new ArrayList<LayoutSender>();
+
+    /**
+     * Saves a layout on the disk thread. Only the newest one waits, so a slow disk cannot fill the memory with layouts:
+     * it replaces the older ones, and their senders are answered when it is on the disk.
+     */
+    private void saveLayoutSoon(String layout, LayoutSender from) {
+        synchronized (layoutLock) {
+            boolean queued = waitingLayout != null;
+            waitingLayout = layout;
+            layoutSenders.add(from);
+            if (queued) return;
+        }
+        Io.onDisk(new Runnable() {
+            @Override
+            public void run() {
+                String text;
+                List<LayoutSender> senders;
+                synchronized (layoutLock) {
+                    text = waitingLayout;
+                    senders = layoutSenders;
+                    waitingLayout = null;
+                    layoutSenders = new ArrayList<LayoutSender>();
+                }
+                Throwable error = null;
+                try {
+                    saveLayout(core.storageDir, text);
+                } catch (Throwable e) {
+                    error = e;
+                }
+                for (LayoutSender s : senders) {
+                    if (error == null) reply(s.c, s.req, null, null);
+                    else fail(s.c, "layoutPut", s.req, error);
+                }
+            }
+        });
     }
 
     private void saveLayout(File dir, String layout) throws IOException {

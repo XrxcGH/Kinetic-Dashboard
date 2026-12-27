@@ -322,9 +322,14 @@ public class KineticAutoCompetitionDefaultsTest {
 
     /** What KineticAutoOpMode does at INIT, with competition mode off and one chooser for every OpMode. */
     private void init(String defaultAuto) {
+        init(defaultAuto, null, null);
+    }
+
+    private void init(String defaultAuto, String defaultAlliance, String fixedAlliance) {
         KineticAuto.reset();
         KineticAuto.setFiles(files);
-        KineticAuto.Options o = options(defaultAuto, null);
+        KineticAuto.Options o = options(defaultAuto, defaultAlliance);
+        o.alliance = fixedAlliance;
         o.chooserTopic = SHARED;
         KineticAuto.configure(drive, o);
         KineticAuto.initLoop();
@@ -376,6 +381,103 @@ public class KineticAutoCompetitionDefaultsTest {
         KineticCore.get().topics().remove(SHARED);
     }
 
+    /** START and STOP: the auto drives for this alliance, and the dashboard and TeleOp have the same one. */
+    private void runsFor(String alliance) {
+        assertEquals(alliance, KineticAuto.alliance());
+        assertStart(alliance.equals("blue") ? S - 20 : 20, alliance.equals("blue") ? S - 30 : 30,
+                alliance.equals("blue") ? 180 : 0);
+        assertEquals("shown before START", alliance, Kinetic.alliance());
+        KineticAuto.start();
+        assertTrue(KineticAuto.isRunning());
+        assertEquals(alliance, KineticAuto.plan().alliance());
+        KineticAuto.stop();
+        assertEquals("TeleOp keeps it", alliance, Kinetic.alliance());
+    }
+
+    private static void pickAlliance(String topic, String alliance) {
+        CoreTestAccess.set(KineticCore.get(), topic, alliance);
+    }
+
+    @Test
+    public void everyOpModeRunsForItsOwnDefaultAllianceUntilSomebodyPicks() {
+        for (boolean competition : new boolean[]{false, true}) {
+            Kinetic.setAlliance(null);
+            competition(competition);
+            init(null, "red", null);
+            runsFor("red");
+            init(null, "blue", null);
+            runsFor("blue");
+            init(null, "red", null);
+            runsFor("red");
+            init(null, null, "blue"); // a fixed alliance is not a pick either
+            runsFor("blue");
+            init(null, null, null); // no default of its own: the last alliance, as in TeleOp
+            runsFor("blue");
+            init(null, "red", null);
+            KineticAuto.setAlliance("blue"); // the gamepad picker
+            KineticAuto.initLoop();
+            runsFor("blue");
+            init(null, "red", null);
+            runsFor("blue");
+        }
+    }
+
+    @Test
+    public void anAllianceSomebodyPickedWinsOverEveryDefault() {
+        competition(false);
+        for (String topic : new String[]{Kinetic.ALLIANCE_TOPIC, "Auto/Alliance"}) {
+            String red = topic.equals("Auto/Alliance") ? "Red" : "red";
+            String blue = topic.equals("Auto/Alliance") ? "Blue" : "blue";
+            Kinetic.setAlliance(null);
+            init(null, "blue", null);
+            pickAlliance(topic, red); // during INIT
+            KineticAuto.initLoop();
+            runsFor("red");
+            init(null, "blue", null);
+            runsFor("red");
+            pickAlliance(topic, blue); // between two runs
+            init(null, "red", null);
+            runsFor("blue");
+
+            Kinetic.setAlliance(null);
+            init(null, "blue", null);
+            pickAlliance(topic, blue); // the alliance that is shown already
+            KineticAuto.initLoop();
+            runsFor("blue");
+            init(null, "red", null);
+            runsFor("blue");
+        }
+    }
+
+    @Test
+    public void theNewestOfTheTwoDashboardChoicesWinsAndAnEditDuringTheRunIsNoPick() {
+        competition(false);
+        init(null, "red", null);
+        runsFor("red");
+        pickAlliance("Auto/Alliance", "Red");
+        pickAlliance(Kinetic.ALLIANCE_TOPIC, "blue");
+        init(null, "red", null);
+        runsFor("blue");
+
+        Kinetic.setAlliance(null);
+        init(null, "red", null);
+        KineticAuto.start();
+        pickAlliance("Auto/Alliance", "Blue");
+        KineticAuto.stop();
+        init(null, "red", null);
+        runsFor("red");
+        assertEquals("Red", KineticCore.get().topics().get("Auto/Alliance").value());
+    }
+
+    @Test
+    public void anAllianceTheAppFilledInIsNoPick() {
+        competition(false);
+        assertEquals(null, Kinetic.alliance()); // an earlier TeleOp asked, so the topic is there and empty
+        pickAlliance(Kinetic.ALLIANCE_TOPIC, "red"); // the app sends the one it remembers
+        assertEquals("red", Kinetic.alliance());
+        init(null, "blue", null);
+        runsFor("blue");
+    }
     private void runsNothing(String picked) {
         KineticAuto.initLoop();
         assertEquals("", KineticAuto.loadedAuto());

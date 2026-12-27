@@ -331,6 +331,48 @@ public class SavedTunablesTest {
     }
 
     @Test
+    public void aRegistrationWhileTheRobotRunsLeavesOtherObjectsAlone() throws Exception {
+        write(file, "{\"" + P + "inPerTick\": 0.75, \"Late.gain\": 0.3}");
+        Tunables t = start();
+        core.setOpModeState("Drive", "INIT");
+        core.setOpModeState("Drive", "RUNNING");
+        TunNestedFixture.PARAMS = new TunNestedFixture.Params(); // robot code replaced it during the run
+        heard.clear();
+        t.register(TunFixtureB.class);
+        assertEquals("no jump", 0.5, TunNestedFixture.PARAMS.inPerTick, 0);
+        java.lang.reflect.Field gain = LateSubsystem.class.getDeclaredField("gain");
+        LateSubsystem a = new LateSubsystem();
+        t.registerField("Late", "gain", gain, a, null);
+        assertEquals("a subsystem made late gets its saved value", 0.3, a.gain, 0);
+        assertEquals("no jump", 0.5, TunNestedFixture.PARAMS.inPerTick, 0);
+        LateSubsystem b = new LateSubsystem();
+        t.registerField("Late", "gain", gain, b, null);
+        assertEquals("and so does the one that takes its place", 0.3, b.gain, 0);
+        assertEquals("no jump", 0.5, TunNestedFixture.PARAMS.inPerTick, 0);
+        assertEquals(Arrays.asList("Late.gain=0.3", "Late.gain=0.3"), heard);
+        core.setOpModeState("Drive", "STOPPED");
+        core.setOpModeState("Drive", "INIT");
+        assertEquals("the next INIT applies it", 0.75, TunNestedFixture.PARAMS.inPerTick, 0);
+    }
+
+    @Test
+    public void aTunedValueStaysWhenItsObjectIsRegisteredAgainWhileRunning() throws Exception {
+        write(file, "{\"Late.gain\": 0.3}");
+        Tunables t = start();
+        java.lang.reflect.Field gain = LateSubsystem.class.getDeclaredField("gain");
+        LateSubsystem a = new LateSubsystem();
+        t.registerField("Late", "gain", gain, a, null);
+        core.setOpModeState("Drive", "RUNNING");
+        t.set("Late.gain", 0.8);
+        t.registerField("Late", "gain", gain, a, null);
+        t.register(TunFixtureB.class);
+        assertEquals(0.8, a.gain, 0);
+    }
+
+    static final class LateSubsystem {
+        double gain = 0.1;
+    }
+    @Test
     public void aValueChangedSinceTheSaveStays() throws Exception {
         Tunables t = start();
         t.set("TunFixtureB.KP", 0.5);

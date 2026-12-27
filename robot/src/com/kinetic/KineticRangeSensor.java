@@ -3,7 +3,7 @@ package com.kinetic;
 
 /**
  * A distance sensor (time of flight, ultrasonic, or any sensor that measures a straight-line distance) on the Field
- * widget: a line from the sensor to the point it measured. Create one per sensor, say once where it sits on the robot,
+ * card: a line from the sensor to the point it measured. Create one per sensor, say once where it sits on the robot,
  * then each loop give it the robot pose and either the reading your code uses or the reason it does not use one:
  *
  * <pre>

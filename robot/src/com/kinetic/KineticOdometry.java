@@ -2,7 +2,7 @@
 package com.kinetic;
 
 /**
- * Odometry for the app's Field widgets and speed readouts, with unit conversion. Get one with
+ * Odometry for the app's Field cards and speed readouts, with unit conversion. Get one with
  * {@link Kinetic#odometry(String)}; stage values each loop, then {@link #send()}:
  *
  * <pre>

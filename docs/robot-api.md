@@ -420,7 +420,7 @@ These calls add tunables that `Kinetic.tunables(...)` would not find by itself. 
 
 | Call | Adds |
 |---|---|
-| `Kinetic.tunables(MyConstants.class)` | Also a `public static` field whose type is a plain class (a `PARAMS`-style object): its public non-static, non-final fields become the group `Owner.FIELD` (for example `MyDrive.PARAMS.inPerTick`), up to 3 levels deep. Arrays of objects and cycles are skipped. Kinetic reads the object again on every read and write, so an object your code replaces is followed. A saved value is applied to an object your code creates or replaces later at the next INIT or START, or when you call this again. |
+| `Kinetic.tunables(MyConstants.class)` | Also a `public static` field whose type is a plain class (a `PARAMS`-style object): its public non-static, non-final fields become the group `Owner.FIELD` (for example `MyDrive.PARAMS.inPerTick`), up to 3 levels deep. Arrays of objects and cycles are skipped. Kinetic reads the object again on every read and write, so an object your code replaces is followed. A saved value is applied to an object your code creates or replaces later at the next INIT or START, or when you call this again before START. |
 | `Kinetic.tunableField(String group, java.lang.reflect.Field field)` | One static field (a private field works too) as `<group>.<field name>`, for a field outside the classes you registered. A plain-class field is walked as a nested group. |
 | `Kinetic.tunableField(String group, Object owner, java.lang.reflect.Field field)` | One field of `owner`. Call it again with a new object under the same group (the next OpMode's subsystem, say) and the tunable moves to the new object, with any saved value applied to it. |
 | `Kinetic.tunablesFromAnnotations()` | Every FTC Dashboard `@Config` class in your app, with no registration of each class. |
@@ -840,9 +840,12 @@ If your code sends no wheel values and the cards read the hardware monitor, the 
 |---|---|
 | The dashboard's alliance chip in the connection bar | While no OpMode runs (stopped or INIT). A change sent while an OpMode runs is refused, and the topic goes back to the current alliance. |
 | Your code: `Kinetic.setAlliance("blue")` (any case; `null` forgets it), for example a gamepad picker in INIT | Any time, competition mode included |
-| `KineticAuto.setAlliance(...)`, a pick on the "Auto/Alliance" chooser while no auto runs, and an auto that starts with no alliance known | The same as your code |
+| `KineticAuto.setAlliance(...)` and a pick on the "Auto/Alliance" chooser while no auto runs | The same as your code |
+| An OpMode's own default, while nobody picked: `Kinetic.alliance("blue")`, or `defaultAlliance` or `alliance` in `KineticAuto.Options` | At every call, competition mode included |
 
-`KineticAuto` uses its own `setAlliance` first, then `Options.alliance`, then the match-wide alliance, then the "Auto/Alliance" chooser, then the project's default alliance. The chooser shows the match-wide alliance, so the two never disagree. In competition mode the dashboard is off, so only your code sets it.
+The first three are picks: a pick wins over the default of every OpMode until the robot app restarts, or until your code calls `Kinetic.setAlliance(null)`. An OpMode's default replaces only the default of the OpMode before it, so a blue auto runs as blue after a red one, and a TeleOp that calls `Kinetic.alliance()` keeps the alliance of the auto before it. The alliance chip shows the alliance in use. `Kinetic.setAlliance` in your code is a pick, too: when an OpMode only states its own alliance, use `Kinetic.alliance("blue")`.
+
+`KineticAuto` uses its own `setAlliance` first, then `Options.alliance`, then a pick, then `Options.defaultAlliance`, then the match-wide alliance of the last OpMode, then the project's drawn alliance. The "Auto/Alliance" chooser shows the match-wide alliance, so the two never disagree. In competition mode the dashboard is off, so only your code sets it.
 
 ## Drive mode
 
@@ -2165,11 +2168,11 @@ KineticAuto.stop();
 
 | Field | Default | Meaning |
 |---|---|---|
-| `alliance` | `null` | `"red"` or `"blue"` to fix the alliance. `null`: the **Auto/Alliance** chooser when the project flips paths, else the project's drawn alliance. |
+| `alliance` | `null` | `"red"` or `"blue"` to fix the alliance, also against a pick. `null`: the picked alliance, else `defaultAlliance`. |
 | `resetPose` | `true` | Reset the pose to the starting pose at START (the auto file can also turn this off). |
 | `collisionMode` | `null` | `"warn"` or `"refuse"`; `null` uses the project's setting. |
 | `defaultAuto` | `null` | The auto that runs when nobody picked one, for example `"Near 3"`. `null` or empty: the first auto by name. If no auto on the robot has this name, START runs nothing until somebody picks an auto. |
-| `defaultAlliance` | `null` | `"red"` or `"blue"`: the alliance when nobody chose one. `null`: the project's drawn alliance. |
+| `defaultAlliance` | `null` | `"red"` or `"blue"`: the alliance when nobody picked one. `null`: the alliance of the last OpMode, or the project's drawn alliance when there is none. |
 | `chooserTopic` | `"Auto/Routine"` | The chooser that lists the autos. |
 | `allianceChooser` | `true` | Publish **Auto/Alliance** when the project flips paths. |
 | `publish` | `true` | Publish the route, progress, pose, errors, and status topics. |
@@ -2186,7 +2189,7 @@ protected void configure(KineticAuto.Options options) {
 
 - **A pick wins over `defaultAuto`.** A pick on the dashboard also counts for the next runs and for your other autonomous OpModes, until the robot app restarts. In competition mode, pick with gamepad 1 during INIT instead; that pick counts for one run.
 - **A default or picked auto that is not on the robot never becomes another auto.** The Driver Station shows **Auto: (none: pick one)**, **Status: error**, and a warning with the name, and START runs nothing until somebody picks an auto.
-- **`defaultAlliance` is the last choice.** The alliance chosen on the dashboard or by an earlier OpMode wins, so check **Alliance** on the Driver Station. To fix the alliance for one OpMode, set `alliance`.
+- **A pick wins over `defaultAlliance`, too.** That is a pick on the dashboard, with gamepad 1, or by your code with `setAlliance`; it counts for every OpMode until the robot app restarts. Without a pick, each OpMode runs its own `defaultAlliance`, and the TeleOp after it keeps that alliance. Check **Alliance** on the Driver Station before START. To fix the alliance for one OpMode, set `alliance`.
 
 ### Compose commands and pathfindTo
 
