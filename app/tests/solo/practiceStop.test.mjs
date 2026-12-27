@@ -59,6 +59,36 @@ test('a click on the run view STOP passes as STOP', async () => {
   await ui.unmount();
 });
 
+test('while an OpMode runs, the big STOP of the drill stops it too, and the drill says so', async () => {
+  const sock = D.connect();
+  const stops = () => sock.of('opmode').filter((m) => m.action === 'stop').length;
+  const state = (s) => M.act(async () => sock.deliver({ t: 'opmodeState', name: 'Drive', state: s, ts: 1000 }));
+  const drill = async (how) => {
+    const ui = await D.mount(M.createElement(M.PracticeStop, {}));
+    await M.act(async () => startBtn(ui.host).click());
+    const text = view().textContent;
+    await M.act(async () => how(view().querySelector('[data-run-stop]')));
+    const out = [text, ui.host.textContent, stops()];
+    await ui.unmount();
+    return out;
+  };
+  await state('RUNNING');
+  let [before, after, n] = await drill((stop) => D.click(stop));
+  assert.match(before, /STOP and Esc also stop the OpMode that runs\./);
+  assert.doesNotMatch(before, /Nothing moves/);
+  assert.match(after, /Stopped with STOP\. You are ready\. Drive ended too: INIT it again to go on\./);
+  assert.equal(n, 1);
+  [, , n] = await drill(() => D.key(' '));
+  assert.equal(n, 1, 'Space only ends the drill');
+  [, , n] = await drill(() => D.click());
+  assert.equal(n, 1, 'and so does a click elsewhere');
+  await state('STOPPED');
+  [before, after, n] = await drill((stop) => D.click(stop));
+  assert.match(before, /Nothing moves\./);
+  assert.match(after, /Stopped with STOP\. You are ready\.$/);
+  assert.equal(n, 1, 'nothing runs, nothing is sent');
+});
+
 test('it fails when the countdown reaches 0', async () => {
   M.useRunSession.setState({ practicedThisSession: false });
   const ui = await D.mount(M.createElement(M.PracticeStop, {}));

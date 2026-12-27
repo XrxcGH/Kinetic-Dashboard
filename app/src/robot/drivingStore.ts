@@ -25,6 +25,16 @@ export function setPadSlot(slot: 1 | 2 | null): void {
   if (useDriving.getState().padSlot !== slot) useDriving.setState({ padSlot: slot });
 }
 
+let letGo: (() => void) | null = null;
+/** GamepadPanel only: how to let go of what is held on the laptop gamepad, or null on unmount. */
+export function setPadLetGo(fn: (() => void) | null): void {
+  letGo = fn;
+}
+/** Before Kinetic sends INIT or START: what was held or locked before does not drive the new OpMode, not even its first loop. */
+export function padLetGo(): void {
+  letGo?.();
+}
+
 /**
  * Why the robot (library 1.9.25 and later) ignores this laptop's gamepad, from the notification that only this laptop
  * gets: the texts of GamepadInjector.java.  `paused`: until it is at rest once.  `refused`: another laptop drives the

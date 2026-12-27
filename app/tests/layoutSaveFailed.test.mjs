@@ -381,13 +381,14 @@ async function twoWindows(t, run) {
   delete globalThis.kineticNative;
   const open = async () => {
     const mine = [];
+    const leaving = [];
     heard.push(mine);
     const write = (key, newValue) => {
       if (newValue == null) ls.delete(key);
       else ls.set(key, newValue);
       if (told) for (const other of heard) if (other !== mine) for (const fn of other) fn({ key, newValue });
     };
-    globalThis.addEventListener = (type, fn) => type === 'storage' && mine.push(fn);
+    globalThis.addEventListener = (type, fn) => (type === 'storage' ? mine.push(fn) : type === 'beforeunload' && leaving.push(fn));
     globalThis.localStorage = { getItem: (k) => ls.get(k) ?? null, setItem: (k, v) => write(k, String(v)), removeItem: (k) => write(k, null) };
     const storage = globalThis.localStorage;
     delete req.cache[out];
@@ -401,11 +402,13 @@ async function twoWindows(t, run) {
       here,
       tabs: () => st().layout.tabs.map((x) => x.name),
       add: (name) => { here(); M.commit((l) => ({ ...l, tabs: [...l.tabs, { id: name, name, widgets: [] }] })); },
+      /** Closing the window: whether the browser asks first. */
+      close: () => { here(); let asked = false; for (const fn of leaving) fn({ preventDefault: () => { asked = true; } }); return asked; },
       save: async () => { here(); const ok = await M.saveNow(true); await settle(); return ok; },
     };
   };
   try {
-    await run(await open(), await open(), { stored: (n = 'Pit') => JSON.parse(ls.get(`kinetic.layout.${n}`)).tabs.map((x) => x.name), tell: (on) => { told = on; } });
+    await run(await open(), await open(), { stored: (n = 'Pit') => JSON.parse(ls.get(`kinetic.layout.${n}`)).tabs.map((x) => x.name), has: (n) => ls.has(`kinetic.layout.${n}`), tell: (on) => { told = on; } });
   } finally {
     globalThis.kineticNative = bridge;
   }
@@ -416,7 +419,7 @@ test('two browser windows: a window without changes of its own follows the other
     a.add('FROM A');
     await a.save();
     assert.deepEqual(b.tabs(), ['Old', 'FROM A']);
-    assert.deepEqual([b.st().dirty, b.st().undoStack.length], [false, 0]);
+    assert.deepEqual([b.st().dirty, b.st().undoStack.length], [false, 1], 'Undo goes back to what was on screen');
     b.add('FROM B');
     await b.save();
     assert.deepEqual(disk.stored(), ['Old', 'FROM A', 'FROM B']);
@@ -433,10 +436,29 @@ test('two browser windows: changes in both are never written over each other, an
     assert.equal(await b.save(), false);
     assert.deepEqual(disk.stored(), ['Old', 'FROM A']);
     assert.deepEqual([b.st().dirty, b.st().saveFailed, b.st().notKept, b.st().changedElsewhere], [true, true, true, true]);
+    a.add('MORE');
+    assert.deepEqual([a.close(), b.close()], [false, true], 'closing asks only where changes would be lost');
+    assert.deepEqual(disk.stored(), ['Old', 'FROM A', 'MORE']);
     // Another name keeps both.
     b.here();
     await b.M.saveLayoutAs('Pit 2');
-    assert.deepEqual([disk.stored(), disk.stored('Pit 2'), b.st().dirty], [['Old', 'FROM A'], ['Old', 'FROM B'], false]);
+    assert.deepEqual([disk.stored(), disk.stored('Pit 2'), b.st().dirty], [['Old', 'FROM A', 'MORE'], ['Old', 'FROM B'], false]);
+    assert.equal(b.close(), false);
+  });
+});
+
+test('two browser windows: a layout that the other window renamed is not written again under its old name', async (t) => {
+  await twoWindows(t, async (a, b, disk) => {
+    a.here();
+    await a.M.renameLayout('Pit', 'Match');
+    assert.deepEqual([b.tabs(), b.close()], [['Old'], false], 'nothing of its own to lose yet');
+    b.add('FROM B');
+    assert.equal(await b.save(), false);
+    assert.equal(disk.has('Pit'), false);
+    assert.deepEqual([b.st().saveFailed, b.st().changedElsewhere, b.close()], [true, true, true]);
+    b.here();
+    await b.M.saveLayoutAs('Mine');
+    assert.deepEqual([disk.stored('Match'), disk.stored('Mine'), b.st().dirty], [['Old'], ['Old', 'FROM B'], false]);
   });
 });
 

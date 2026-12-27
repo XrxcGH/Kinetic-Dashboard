@@ -18,7 +18,7 @@ before(async () => {
   D = await setupDom('stop-covers', [
     `export { askText, DialogHost } from './src/components/Modal.tsx';`,
     `export { PopupMenu } from './src/components/Menu.tsx';`,
-    `export { StopButton } from './src/robot/StopButton.tsx';`,
+    `export { StopButton, STOP_PLACE_MS } from './src/robot/StopButton.tsx';`,
     `export { QuickOpen } from './src/pages/editor/QuickOpen.tsx';`,
     `export { RunOverlay } from './src/tuning/RunOverlay.tsx';`,
   ]);
@@ -109,6 +109,7 @@ test('a press where the STOP of the connection bar shows through the backdrop st
 
 test('with nothing running, the backdrop closes the dialog there too', async () => {
   boxes.push(['.connbar-stop', box(500, 50, 80, 28)]);
+  await placeIsFree(); // of the test before
   await mount(bar(), M.createElement(M.DialogHost, { key: 'd' }));
   const r = await run('STOPPED');
   let answer = 'open';
@@ -136,6 +137,56 @@ test('a menu over STOP has its own at its foot, which stops and leaves the menu 
   assert.equal(doc.querySelectorAll('.menu .op-stop').length, 0);
   await press(doc.querySelector('.connbar-stop'));
   assert.deepEqual([r.stops(), closed], [2, 1], 'the bar stops at the first press, which also closes the menu');
+});
+
+/** A mouse press with the pointer events and the click count of a browser. */
+const realPress = (el, clientX, clientY, detail = 1) =>
+  M.act(async () => {
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+      if (el.isConnected) el.dispatchEvent(new D.win.MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, detail }));
+    }
+  });
+const placeIsFree = () => M.act(async () => new Promise((ok) => setTimeout(ok, M.STOP_PLACE_MS + 50)));
+
+test('a double click on the STOP behind a dialog only stops, also when the robot stopped in between, and so does a near miss', async () => {
+  boxes.push(['.connbar-stop', box(500, 50, 80, 28)]);
+  await mount(bar(), M.createElement(M.DialogHost, { key: 'd' }));
+  let answer = 'open';
+  await M.act(async () => void M.askText({ title: 'Rename', initial: 'Tab 1' }).then((v) => (answer = v)));
+  const r = await run();
+  const input = await typed('Comet');
+  const backdrop = doc.querySelector('.modal-backdrop');
+  await realPress(backdrop, 494, 60);
+  assert.deepEqual([r.stops(), answer], [1, 'open'], '6 px beside it');
+  await realPress(backdrop, 520, 60, 2);
+  assert.equal(r.stops(), 2, 'still running: every press stops');
+  await r.stopped();
+  await realPress(backdrop, 520, 60, 3);
+  await realPress(backdrop, 494, 60, 4);
+  assert.deepEqual([r.stops(), answer, input.value], [2, 'open', 'Comet']);
+  await placeIsFree();
+  await realPress(backdrop, 520, 60);
+  assert.equal(answer, null, 'a second later the backdrop closes the dialog there again');
+});
+
+test('a double click on the STOP of a menu does not press the item that takes its place, and a new OpMode can be stopped there at once', async () => {
+  boxes.push(['.connbar-stop', box(500, 50, 80, 28)], ['.menu-stop', box(456, 300, 240, 28)], ['.menu', box(450, 40, 260, 300)]);
+  let picked = 0;
+  const items = [{ label: 'One', onSelect: () => picked++ }];
+  await mount(bar(), M.createElement(M.PopupMenu, { key: 'm', x: 450, y: 40, items, onClose() {} }));
+  const r = await run();
+  await realPress(doc.querySelector('.menu-stop'), 500, 310);
+  assert.equal(r.stops(), 1);
+  await r.stopped();
+  const item = doc.querySelector('.menu-item');
+  await realPress(item, 500, 310, 2);
+  assert.equal(picked, 0);
+  await realPress(item, 500, 200);
+  assert.equal(picked, 1, 'elsewhere the menu works');
+  await M.act(async () => r.sock.deliver({ t: 'opmodeState', name: 'Drive', state: 'INIT', ts: 3000 }));
+  await realPress(doc.querySelector('.menu-stop'), 500, 310);
+  assert.equal(r.stops(), 2);
+  await placeIsFree();
 });
 
 test('Go to file has STOP too', async () => {
@@ -182,4 +233,15 @@ test("a dialog's top edge, and with it STOP, does not depend on the dialog's hei
   assert.doesNotMatch(rule('.modal-backdrop::before'), /toast-clear/);
   assert.match(rule('.modal-backdrop::after'), /flex: 1 1 0;/, 'the space below takes the rest');
   assert.match(rule('.modal .modal-head .modal-stop'), /align-self: flex-start;/, 'nor on the lines of its title');
+});
+
+test("in a short window too, a dialog's close button lies below the connection bar's STOP", () => {
+  const css = readCss('styles/theme.css');
+  const short = css.slice(css.lastIndexOf('@media (max-height: 700px)'));
+  const above = Number(short.match(/\.modal-backdrop::before \{\s*height: (\d+)px;/)[1]);
+  assert.match(short, /--modal-pad: var\(--space-2\);/); // 8 px
+  // Under the title bar: 8 px of padding, the space above, the dialog's 1 px border, and 20 px over its title row; a 28 px
+  // STOP in the middle of the 48 px bar, 1 px lower, ends at 39.
+  assert.ok(8 + above + 1 + 20 > 39, `${above} px`);
+  assert.match(short, new RegExp(`max-height: calc\\(100vh - var\\(--titlebar-offset, 0px\\) - ${above + 16}px\\)`));
 });

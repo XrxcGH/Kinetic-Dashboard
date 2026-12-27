@@ -40,6 +40,7 @@ import { otherRun } from './stopNotice';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { activeOpModeName } from './selectors';
 import { notify } from '../components/toast';
+import { padLetGo } from './drivingStore';
 import { useNav } from '../lib/nav';
 import { steadyInterval } from '../lib/steadyInterval';
 import { getSeasonTiming, secondsWords } from '../lib/season';
@@ -376,6 +377,7 @@ if (typeof baseOpMode === 'function') {
   useRobot.setState({
     opMode: (action, name, run) => {
       const notSent = action !== 'stop' && useRobot.getState().notResponding;
+      if (action !== 'stop' && !notSent) padLetGo();
       const answer = baseOpMode(action, name, run);
       if (notSent) return answer; // the store refused it: nothing is on its way
       if (action === 'stop') {

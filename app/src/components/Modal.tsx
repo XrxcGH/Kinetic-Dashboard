@@ -40,6 +40,12 @@ const FOCUSABLE =
 
 /** Open dialogs, bottom to top: only the top one reacts to Escape. */
 const openModals: symbol[] = [];
+const closedListeners = new Set<() => void>();
+/** Calls `fn` after the last open dialog closed.  Returns the unsubscribe. */
+export function onModalsClosed(fn: () => void): () => void {
+  closedListeners.add(fn);
+  return () => void closedListeners.delete(fn);
+}
 
 /** True while any dialog is open: page-wide shortcuts must not act behind it (only Escape is stopped here). */
 export const modalOpen = () => openModals.length > 0;
@@ -83,6 +89,10 @@ export function useModalKeyboard(
       window.removeEventListener('keydown', onKey, true);
       const at = openModals.indexOf(me);
       if (at >= 0) openModals.splice(at, 1);
+      // Later: another dialog can take its place in the same update, and what the dialog did comes first.
+      setTimeout(() => {
+        if (!openModals.length) closedListeners.forEach((fn) => fn());
+      }, 0);
     };
   }, []);
 

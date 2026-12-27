@@ -109,16 +109,15 @@ const STORAGE_FULL = "this browser's storage is full or blocked";
 /** In a browser: per layout name, the stored text this window read or wrote last ('' when there was none). */
 const seenText = new Map<string, string>();
 
-/** The stored text of `name` when another browser window wrote it after this window read or wrote it last, else null. */
-function otherText(name: string): string | null {
-  if (isElectron) return null; // one window only
-  const now = readLS(LS_PREFIX + name);
-  return now && seenText.has(name) && seenText.get(name) !== now ? now : null;
+/** Another browser window changed, renamed, or deleted this layout since this window read or wrote it. */
+export function changedInOtherWindow(name: string): boolean {
+  if (isElectron) return false; // one window only
+  return seenText.has(name) && seenText.get(name) !== (readLS(LS_PREFIX + name) ?? '');
 }
 
-/** Another browser window changed this layout since this window read or wrote it. */
-export function changedInOtherWindow(name: string): boolean {
-  return otherText(name) != null;
+/** That change took the layout away: another browser window renamed or deleted it. */
+export function removedInOtherWindow(name: string): boolean {
+  return changedInOtherWindow(name) && !readLS(LS_PREFIX + name);
 }
 
 /** Calls `fn` with the name of each layout that another browser window writes. */
@@ -148,11 +147,13 @@ export async function writeLayout(name: string, layout: DashboardLayout, keepOth
   if (!writeLS(LS_INDEX, JSON.stringify(index))) throw new Error(STORAGE_FULL);
 }
 
-/** The browser copy of a layout (also kept in the desktop app, as a fallback when the native save fails). */
-export function writeBrowserCopy(name: string, layout: DashboardLayout) {
-  if (changedInOtherWindow(name)) return;
+/** The browser copy of a layout (also kept in the desktop app, as a fallback when the native save fails).  False when it was not written. */
+export function writeBrowserCopy(name: string, layout: DashboardLayout): boolean {
+  if (changedInOtherWindow(name)) return false;
   const text = JSON.stringify(layout);
-  if (writeLS(LS_PREFIX + name, text)) seenText.set(name, text);
+  if (!writeLS(LS_PREFIX + name, text)) return false;
+  seenText.set(name, text);
+  return true;
 }
 
 function readIndex(): { name: string; modified: number }[] {

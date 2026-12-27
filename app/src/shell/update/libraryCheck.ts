@@ -1,7 +1,7 @@
 // Robot library compatibility after an app update: the app ships a robot library (KineticCore.VERSION); the robot's
 // code and the project on this laptop may hold an older copy.  Kinetic only tells the user and offers the existing
 // "install into project" step; it never changes a project by itself.
-import { useEffect, useState } from 'react';
+import { createElement, useEffect, useState } from 'react';
 import type { LibraryVersions } from '@shared/ipc';
 import type { HelloMsg } from '@shared/protocol';
 import { LIB_BACKUP_DIR, LIB_GRADLE, LIB_JAVA_PATH } from '@shared/names';
@@ -40,7 +40,7 @@ export function compareLibrary(bundled: string | null, project: string | null, h
   } else if (older(project)) message = `Your project has Kinetic ${project}; this app ships ${bundled}.`;
   if (projectMixed) {
 
-    const mixed = `${plural(differs.length, 'file')} in the project's com/kinetic ${differs.length === 1 ? 'is' : 'are'} missing or not the same as in Kinetic ${bundled}: ${firstFiles(differs, 3)}. Updating replaces them, also changes your team made on purpose, and keeps a copy of the old files.`;
+    const mixed = `${plural(differs.length, 'file')} of Kinetic in the project ${differs.length === 1 ? 'is' : 'are'} missing or not the same as in Kinetic ${bundled}: ${firstFiles(differs, 3)}. Updating replaces them, also changes your team made on purpose, and keeps a copy of the old files.`;
     message = message ? `${message} ${mixed}` : mixed;
   }
   return { bundled, project, robot, message, projectOutdated, projectMixed };
@@ -74,9 +74,19 @@ export async function updateLibraryInProject(projectDir: string): Promise<boolea
   // As the install does it (electron/ipc/project.ts gradleEdit).
   const applied = await native.project.info(projectDir).then((i) => i.hasKineticGradle).catch(() => true);
   const outside = applied ? 'Your code outside com/kinetic is not touched.' : `It also adds the line that applies ${LIB_GRADLE} to the end of the build file in TeamCode. Your other code outside com/kinetic is not touched.`;
+  const text = `Copies this app's robot library into ${projectDir} (TeamCode/src/main/java/com/kinetic and TeamCode/kinetic.gradle).${replaced} ${outside} Build and deploy afterward so the robot runs the new library, and commit the change like any other.`;
+  const all =
+    old && old.length > 5
+      ? createElement(
+          'details',
+          { key: 'all', className: 'sp-details', style: { marginTop: 8 } },
+          createElement('summary', null, `Show all ${old.length} files`),
+          createElement('ul', { className: 'sp-details-body', style: { margin: 0, paddingInlineStart: 20 } }, old.map((f) => createElement('li', { key: f }, f))),
+        )
+      : null;
   const ok = await askConfirm({
     title: 'Update Kinetic in this project?',
-    message: `Copies this app's robot library into ${projectDir} (TeamCode/src/main/java/com/kinetic and TeamCode/kinetic.gradle).${replaced} ${outside} Build and deploy afterward so the robot runs the new library, and commit the change like any other.`,
+    message: all ? [text, all] : text,
     okLabel: 'Update Kinetic',
   });
   if (!ok) return false;

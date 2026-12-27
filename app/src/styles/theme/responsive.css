@@ -10,9 +10,9 @@
     --modal-pad: var(--space-2);
   }
   .modal-backdrop::before {
-    height: 0;
+    height: 14px; /* the close button lies below the connection bar's STOP: a double click on it must not press STOP */
   }
   .modal {
-    max-height: calc(100vh - var(--titlebar-offset, 0px) - 16px);
+    max-height: calc(100vh - var(--titlebar-offset, 0px) - 30px);
   }
 }

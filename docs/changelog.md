@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
-## Unreleased
+## 1.9.27
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
 
@@ -41,6 +41,21 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Heading** card: the number stays in the range of the dial's labels, as on the **Field** card (186° is now −174°). The **Field** card shows the unit of x and y.
 - **Screen readers** call a Dashboard card a card. They said widget.
 - **Simulator**: starting the Device Tester no longer says to hold the right trigger.
+- **Laptop gamepad**: keys that you hold when an OpMode is initialized, starts, or stops, or when you turn the gamepad on, do not drive. Let go of every key, then press again: a message and the badge say so. **Shift** (half speed) stays known. In 1.9.26, a held **Shift** was forgotten at START and the robot drove at full speed. A stick held with the mouse also needs a new press.
+- **Laptop gamepad**: before Kinetic sends **INIT** or **START**, it centers the sticks, so a stick you locked does not drive the first moments of the OpMode. When the Driver Station starts it, that needs the robot library of this version.
+- **STOP**: a double click on it no longer closes the dialog in front of it, loses what you typed, or presses the menu item that takes its place. A click just beside it, behind a dialog, also stops. In short windows, a dialog's close button no longer lies over it.
+- **Practice stopping**: while an OpMode runs, the big **STOP** also stops that OpMode. It only ended the practice.
+- **Dashboard**: a dialog of a card, such as **Show me how**, stays open when the OpMode stops. The tab changes after you close it.
+- **Bring back unsaved changes?** says from when each change is, from which project, and whether the file has changed since. Of two copies of one file, the newest comes back; an older one could replace it.
+- **Auto save** no longer writes text that you brought back until you change it.
+- **Code Editor**: when Kinetic cannot keep a copy of your unsaved code, it says so.
+- **Update Kinetic in this project**: when an update fails and an old file cannot be put back, its copy stays in the `kinetic-backup` folder, and the message names the folder. The copy was deleted.
+- **Recordings**: the second part of a recording whose file failed partway starts with the robot's state, so it replays on its own. When a recording goes to another folder, Kinetic says that it has no camera video.
+- **Shot log by distance** leaves out shots whose speed is in another unit than the table's, and says how many. An rpm speed could become a row in ticks/s.
+- **Toggle switch** and **Toggle button** cards show **No value**, not **Off**, while the robot has no value for them, and cannot be clicked then.
+- **3D Field**: saving a model beside a damaged `robot3d.json` no longer asks to replace its points first. Kinetic never replaces that file, and says so.
+- **Update Kinetic in this project** can show all the files that it replaces. A missing or changed `kinetic.gradle` now counts as **Files differ**.
+- **Dashboard** in two browser windows: when one window renames or deletes the layout, the other one says so and no longer writes it again under the old name. The browser asks before you close a window whose changes are not saved, and **Undo** stays available when a window follows the other one.
 
 ## 1.9.26
 

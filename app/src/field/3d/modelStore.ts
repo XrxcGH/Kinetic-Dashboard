@@ -990,7 +990,7 @@ function hasOwnPoints(text: string): boolean {
  * What Save would replace that is not the current model's, and the folder it is in, or null: the current model was
  * saved in or opened from that folder, or nothing of the team's is there (a new project starts with a robot3d.json of
  * example points and no model).  'points': a robot3d.json with the team's own points or components, but no model.  A
- * folder that cannot be checked counts as one with a model.  `points` and `components`: how many it has.
+ * folder that cannot be checked counts as one with a model, and a damaged robot3d.json as nothing: Save refuses it.  `points` and `components`: how many it has.
  */
 export async function otherModelIn(): Promise<{ dir: string; has: 'model' | 'points'; points: number; components: number } | null> {
   const files = io;
@@ -1000,9 +1000,10 @@ export async function otherModelIn(): Promise<{ dir: string; has: 'model' | 'poi
   const json = joinPath(dir, MODEL_SIDECAR_NAME);
   const model = await files.exists(joinPath(dir, MODEL_GLB_NAME)).catch(() => true);
   if (!model && !(await files.exists(json).catch(() => true))) return null;
-  const text = await files.readText(json).catch(() => '');
-  if (!model && !hasOwnPoints(text)) return null;
-  const old = parseRobot3d(text).value;
+  const text = await files.readText(json).catch(() => null);
+  if (!model && !hasOwnPoints(text ?? '')) return null;
+  const old = parseRobot3d(text ?? '').value;
+  if (text !== null && !old) return null; // Save leaves a damaged file alone, and says so
   return { dir, has: model ? 'model' : 'points', points: old?.pois.length ?? 0, components: old?.components.length ?? 0 };
 }
 
