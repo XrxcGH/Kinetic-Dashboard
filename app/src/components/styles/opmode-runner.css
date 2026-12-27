@@ -60,6 +60,13 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+/* The same warning in the purple head of a card: on a card's own color, so the text keeps its contrast. */
+.sp-panel-actions > .badge.warn {
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--panel);
+}
+.sp-step-num.sp-runner-notice {
+  color: var(--warn);
+}
 @container (max-width: 280px) {
   .sp-steps {
     grid-template-columns: minmax(0, 1fr);

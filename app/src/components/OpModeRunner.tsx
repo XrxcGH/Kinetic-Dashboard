@@ -30,6 +30,7 @@ import { useUnknownOpMode } from '../robot/lastOpMode';
 import { useCompetitionOffKind } from './notConnected';
 import { Icon, InlineState } from './panelKit';
 import { AutoNoticeCallout } from './AutoNoticeCallout';
+import { useAutoNotice } from '../robot/autoNotice';
 import { Callout } from './pageKit';
 import { LINE_ICONS, LineIcon } from './LineIcon';
 import { useCancelInputs, useCountdown, type CancelInput } from '../tuning/useCountdown';
@@ -222,10 +223,17 @@ export function OpModeRunner({
   // The app-wide auto-stop's one setting (the checkbox below is a second view of it).
   const [autoStopOn, setAutoStopOn] = useAutoStopAuto();
   const { busy, act } = useOpModeActions();
+  const notice = useAutoNotice();
   const list = useMemo(() => opModes.filter((o) => !flavor || o.flavor === flavor), [opModes, flavor]);
   const groups = useMemo(() => opModeGroups(list), [list]);
   const active = state && state.name && state.name !== '$Stop$Robot$' && state.state !== 'STOPPED' ? state : null;
   const running = active?.state === 'RUNNING';
+  // An OpMode initialized elsewhere (the Dashboard, the Driver Station) is the one to START here, too.
+  const activeHere = active && list.some((o) => o.name === active.name) ? active.name : '';
+  useEffect(() => {
+    if (activeHere) setSelected(activeHere);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeHere]);
   const elapsed = useStateElapsed(!!active);
   // The countdown (and the automatic STOP at 0) only applies to an OpMode of this runner's flavor:
   // a TeleOp that is already running must never be stopped by the Autonomous page.
@@ -551,7 +559,8 @@ export function OpModeRunner({
         <AutoTransitionLine info={selInfo} id={transitionId} />
       </label>
       <div className="sp-runner-step">
-        <span className="sp-step-num">Step 2 · INIT, then START</span>
+        {/* The warning's own line is under the buttons, where it moves none of them; this one is always in view with them. */}
+        {notice ? <span className="sp-step-num sp-runner-notice">▲ {notice.short}</span> : <span className="sp-step-num">Step 2 · INIT, then START</span>}
         <div className="sp-steps" role="group" aria-label="OpMode controls">
           <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || quiet || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
             <Icon name="power" size={18} /> INIT

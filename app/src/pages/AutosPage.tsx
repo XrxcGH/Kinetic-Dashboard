@@ -25,6 +25,7 @@ import { ChooserGroup } from '../widgets/special/ChooserWidgets';
 import { OdometryView, ODOMETRY_DEFAULTS, type OdometryConfig } from '../widgets/special/DriveWidgets';
 import { useOpModeSeen } from '../widgets/basic/common';
 import { Modal } from '../components/Modal';
+import { AutoNoticeBadge } from '../components/AutoNoticeCallout';
 import { OpModeRunner } from '../components/OpModeRunner';
 import { RouteSteps } from './autos/RouteSteps';
 import { useTopicNamesOfKind } from '../robot/discover';
@@ -35,7 +36,7 @@ import { LastValues } from '../components/LastValues';
 import { HeadButton, Icon, InlineState, PanelCard, Stat } from '../components/panelKit';
 import { useInterval } from '../lib/hooks';
 import { navigate, openDoc } from '../lib/nav';
-import { deg, fx, numArray, wrapDeg } from '../lib/num';
+import { deg, fixed, fx, numArray, wrapDeg } from '../lib/num';
 import { readJSON, usePersistentConfig, usePersistentState, writeJSON } from '../lib/storage';
 import { useActiveSeason, useSeasonTiming } from '../lib/season';
 import { plural } from '../lib/text';
@@ -140,7 +141,7 @@ function PoseCheck({ field }: { field: FieldConfig }) {
           {fx(at?.[1])}
         </Stat>
         <Stat label="Heading" big>
-          {at ? `${wrapDeg(deg(at[2] ?? 0)).toFixed(1)}°` : '—'}
+          {at ? `${fixed(wrapDeg(deg(at[2] ?? 0)), 1)}°` : '—'}
         </Stat>
       </div>
       <div className={`sp-strip ${old ? 'is-old' : ''}`} style={{ gap: '6px 12px' }} aria-live="polite">
@@ -148,9 +149,9 @@ function PoseCheck({ field }: { field: FieldConfig }) {
         {d != null ? (
           <>
             <span className={`num-big ${verdict === 'ok' ? 'text-go' : verdict === 'warn' ? 'text-warn' : verdict === 'err' ? 'text-stop' : ''}`} style={{ fontSize: 22, lineHeight: 1.2 }}>
-              {d.toFixed(1)} in
+              {fixed(d, 1)} in
             </span>
-            <span className="mono">{dh!.toFixed(1)}°</span>
+            <span className="mono">{fixed(dh!, 1)}°</span>
             {verdict && (
               <span className={`badge ${verdict}`}>
                 {verdict === 'ok' ? '✓ Within 2 in' : verdict === 'warn' ? '▲ 2 to 4 in off' : '✕ More than 4 in'}
@@ -309,7 +310,7 @@ export default function AutosPage() {
           <RouteSteps />
         </PanelCard>
         <div className="sp-autos-side">
-          <PanelCard icon="filter" title="Auto choices">
+          <PanelCard icon="filter" title="Auto choices" actions={<AutoNoticeBadge />}>
             <ChooserGroup topics={null} compact />
           </PanelCard>
           <PanelCard icon="play" title="Autonomous">
