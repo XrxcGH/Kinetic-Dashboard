@@ -17,6 +17,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useNav } from '../lib/nav';
 import { scrollBehavior } from '../lib/a11y';
+import { useSettingsSaveProblem } from '../lib/settingsSave';
+import { Callout } from '../components/pageKit';
 import './settings/settings.css';
 import { IC, Icon } from './settings/blocks';
 import { NetworkTab } from './settings/NetworkTab';
@@ -81,6 +83,7 @@ function readTab(): TabId {
 
 export default function SettingsPage() {
   const params = useNav((s) => s.params);
+  const problem = useSettingsSaveProblem((s) => s.problem);
   const [tab, setTabState] = useState<TabId>(() => {
     const section = typeof params.section === 'string' ? params.section : '';
     return SECTION_TAB[section] ?? readTab();
@@ -123,8 +126,13 @@ export default function SettingsPage() {
     <div className="settings page-anim">
       <div className="page-header">
         <h1>Settings</h1>
-        <span className="page-sub">Changes are saved right away.</span>
+        {!problem && <span className="page-sub">Changes are saved right away.</span>}
       </div>
+      {problem && (
+        <Callout kind="warn" role="status">
+          <strong>Settings are not saved.</strong> {problem}
+        </Callout>
+      )}
 
       <div className="tabs settings-tabs" role="tablist" aria-label="Settings">
         {TABS.map((t) => (

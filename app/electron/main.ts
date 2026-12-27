@@ -115,7 +115,7 @@ function rememberBounds(win: BrowserWindow) {
       if (win.isDestroyed() || getSettings().rememberWindow === false) return;
       const maximized = win.isMaximized();
       const b = maximized || win.isMinimized() || win.isFullScreen() ? win.getNormalBounds() : win.getBounds();
-      setSettings({ windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height, maximized } }).catch(() => undefined);
+      setSettings({ windowBounds: { x: b.x, y: b.y, width: b.width, height: b.height, maximized } }, true).catch(() => undefined);
     } catch {
       /* the settings file is a convenience: never block the window on it */
     }

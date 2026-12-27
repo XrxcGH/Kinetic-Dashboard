@@ -102,14 +102,23 @@ export function getSettings(): Record<string, unknown> {
   return settingsCache;
 }
 
-/** The changes count at once; the promise settles when they are on the disk. */
-export async function setSettings(patch: unknown): Promise<Record<string, unknown>> {
+/**
+ * The changes count at once; the promise settles when they are on the disk.  A change that is not saved is said each time,
+ * since the message about an earlier one may be closed.  `quiet`: not a change of the person (the window's position).
+ */
+export async function setSettings(patch: unknown, quiet = false): Promise<Record<string, unknown>> {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('settings patch must be an object');
   getSettings();
   if (settingsCache) settingsCache = patched(settingsCache, patch as Record<string, unknown>);
   else waiting = { ...waiting, ...patch };
   unsaved = true;
-  await flushSettings();
+  const said = saveProblem;
+  try {
+    await flushSettings();
+  } catch (e) {
+    if (!quiet && said !== null && saveProblem === said) broadcast('app.settingsSaveProblem', said);
+    throw e;
+  }
   return getSettings();
 }
 
@@ -118,7 +127,10 @@ export function flushSettings(): Promise<void> {
   const p = saving.then(async () => {
     if (!unsaved) return; // the save before this one wrote them too
     const now = getSettings();
-    if (!settingsCache) throw new Error(`${NOT_READ} Kinetic did not write over it.`);
+    if (!settingsCache) {
+      setSaveProblem(`${NOT_READ} Kinetic tries again. Until that works, closing Kinetic loses the settings you changed.`);
+      throw new Error(`${NOT_READ} Kinetic did not write over it.`);
+    }
     unsaved = false;
     try {
       await writeAtomic(settingsFile(), JSON.stringify(now, null, 2));
