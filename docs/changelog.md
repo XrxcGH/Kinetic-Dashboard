@@ -4,6 +4,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## Unreleased
 
+- **Settings are not saved**: after you close this message, it comes back with every later change that is not saved. Before, those changes were lost without a word. **Settings** and the **Competition mode** banner also say it for as long as it lasts, and a settings file that Kinetic cannot read is said, too.
+- **OpMode Control**: **INIT**, **START**, and **STOP** show a ring when you reach them with the keyboard.
+- **3D Field**: when you save a robot model over another one, Kinetic says how many points and components the old one has, and you choose to keep or replace them. It kept them without a word. Points that you deleted from a saved model no longer come back.
+- **Shot table** and shot session: while the camera has no target, Kinetic shows no goal distance and records no row with the last one.
+- **Robot Web Apps**: **Stop messages from this page** also shows for a page that reloads itself after each message, and it lasts until you reload the page or it goes to another one.
+- **New project** says what the robot needs when you choose a drive motor that is not in the list.
 - **Start in 5 s**: when a pause of the computer stops the countdown, the reason stays on the screen. It went away after 3 seconds.
 - **Field** card: it takes about a fifth less time to draw while the robot moves, which helps slow laptops.
 - **Screen readers** call a Dashboard card a card. They said widget.
