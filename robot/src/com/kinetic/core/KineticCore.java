@@ -786,6 +786,11 @@ public final class KineticCore {
 
     void onTunableChanged(String id, Object value) {
         sendTunable(id);
+        tellTunableListeners(id, value);
+    }
+
+    /** Only robot code's listeners: the apps get the value with the whole list ({@link #onTunablesChanged}). */
+    void tellTunableListeners(String id, Object value) {
         for (Tunables.Listener l : tunableListeners) {
             try {
                 l.onChanged(id, value);

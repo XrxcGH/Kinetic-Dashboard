@@ -60,7 +60,9 @@ import com.kinetic.auto.KineticFrames;
  *       capture), LOW_AREA, TAG_NOT_ALLOWED, HIGH_STDDEV (a range that is not a number, a single tag beyond
  *       maxRangeIn, or std devs that cannot be used), OUT_OF_FIELD, RATE_LIMIT (capture minus the newest accepted
  *       capture), and last JUMP (distance from the fused pose at capture time: the interpolated odometry pose plus the
- *       offset, or the heading difference from it).</li>
+ *       offset, or the heading difference from it). A JUMP frame agrees with the one before it when it is within the
+     *       same limits of that frame's pose moved on by the robot's own motion between the two captures: the fused
+     *       motion, turned by that frame's heading error (not turned when headings are not checked).</li>
  *   <li>An accepted frame gets std devs: the caller's, or visionStdDevs x (1 + d^2 / kd), times multiTagScale when
  *       tagCount is 2 or more. Per axis, r = std^2, q = odometryStd^2 x (1 + seconds since the last accepted capture),
  *       and the gain g = q / (q + sqrt(q r)) (1 when r is 0; 0 when q is 0).</li>
@@ -181,7 +183,8 @@ public final class KineticPoseEstimator {
     private boolean hasAccepted;
     private long lastAccepted;
     private int jumpRun;
-    private double jumpX, jumpY, jumpH;
+    private double jumpX, jumpY, jumpH; // the newest JUMP frame, and the fused pose at its capture
+    private double jumpFx, jumpFy, jumpFh;
     private int[] tagIds;
     private int tagCount;
     private boolean tagsSet;
@@ -367,8 +370,8 @@ public final class KineticPoseEstimator {
 
     /**
      * A frame farther than {@code in} inches from the fused pose is JUMP (default 12; 0 = off). After
-     * {@code recoverFrames} JUMP frames in a row that agree with each other within {@code in}, the next agreeing frame
-     * is accepted, so a robot that was bumped recovers (default 3; 0 = never). Example: {@code est.maxJumpIn(12, 3);}
+     * {@code recoverFrames} JUMP frames in a row that agree with each other within {@code in}, apart from the robot's
+     * own motion between them, the next agreeing frame is accepted, so a robot that was bumped recovers (default 3; 0 = never). Example: {@code est.maxJumpIn(12, 3);}
      */
     public KineticPoseEstimator maxJumpIn(double in, int recoverFrames) {
         if (nonNegative(in)) maxJumpIn = in;
@@ -807,12 +810,21 @@ public final class KineticPoseEstimator {
         double fx = a[0] + ox, fy = a[1] + oy, fh = wrap(a[2] + oh);
         double maxTurn = stdH <= Math.PI && odoSh > 0 ? Math.toRadians(maxHeadingJumpDeg) : 0;
         if (jumps(vx - fx, vy - fy, vh - fh, maxTurn)) {
-            boolean agrees = jumpRun > 0 && !jumps(vx - jumpX, vy - jumpY, vh - jumpH, maxTurn);
+            boolean agrees = false;
+            if (jumpRun > 0) { // the robot moved between the two captures: move the older frame's pose along with it
+                double mx = fx - jumpFx, my = fy - jumpFy, turn = maxTurn > 0 ? jumpH - jumpFh : 0;
+                double c = Math.cos(turn), sn = Math.sin(turn);
+                agrees = !jumps(vx - (jumpX + mx * c - my * sn), vy - (jumpY + mx * sn + my * c),
+                        vh - (jumpH + fh - jumpFh), maxTurn);
+            }
             if (!(agrees && recoverFrames > 0 && jumpRun >= recoverFrames)) {
                 jumpRun = agrees ? jumpRun + 1 : 1;
                 jumpX = vx;
                 jumpY = vy;
                 jumpH = vh;
+                jumpFx = fx;
+                jumpFy = fy;
+                jumpFh = fh;
                 return JUMP;
             }
         }

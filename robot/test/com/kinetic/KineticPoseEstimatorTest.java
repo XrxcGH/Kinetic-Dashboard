@@ -545,6 +545,47 @@ public class KineticPoseEstimatorTest {
         assertEquals("within the limit", KineticPoseEstimator.ACCEPTED, frame(still(), 0, 25, 0.1));
     }
 
+    /**
+     * Decisions while the robot turns at degPerSec and drives at inPerSec, with a camera that is
+     * right except for badDeg, and odometry whose heading (and so its direction of travel) is off by offDeg.
+     */
+    private static int[] turning(double offDeg, double degPerSec, double inPerSec, double hz, int frames, double[] badDeg) {
+        KineticPoseEstimator est = new KineticPoseEstimator("T").frame("pedro").visionFrame("pedro");
+        double off = Math.toRadians(offDeg), w = Math.toRadians(degPerSec);
+        est.reset(60, 60, off);
+        double x = 60, y = 60, h = 0, ox = 60, oy = 60, dt = 0.01, next = 0;
+        int[] out = new int[frames];
+        for (int i = 0, n = 0; n < frames; i++) {
+            long t = 1000000000L + i * 10000000L;
+            est.addOdometry(ox, oy, h + off, t);
+            if (i * dt >= next - 1e-9) {
+                out[n] = est.addVision(x, y, h + Math.toRadians(badDeg[n % badDeg.length]), t, 2, 40, 1);
+                n++;
+                next += 1 / hz;
+            }
+            x += inPerSec * dt * Math.cos(h);
+            y += inPerSec * dt * Math.sin(h);
+            ox += inPerSec * dt * Math.cos(h + off);
+            oy += inPerSec * dt * Math.sin(h + off);
+            h += w * dt;
+        }
+        return out;
+    }
+
+    @Test
+    public void aGoodHeadingRecoversWhileTheRobotTurnsWithASlowCamera() {
+        int j = KineticPoseEstimator.JUMP, ok = KineticPoseEstimator.ACCEPTED;
+        double[] good = {0};
+        for (double[] c : new double[][]{{160, 0, 5}, {130, 0, 4}, {95, 0, 3}, {-160, 0, 5}, {160, 40, 5}, {0, 0, 5}}) {
+            String what = c[0] + " deg/s, " + c[1] + " in/s, " + c[2] + " Hz";
+            assertArrayEquals(what, new int[]{j, j, j, ok}, turning(45, c[0], c[1], c[2], 4, good));
+        }
+        // odometry that thinks the robot drives the other way: the robot's own motion counts, too
+        assertArrayEquals(new int[]{j, j, j, ok}, turning(180, 0, 50, 5, 4, good));
+        // frames that disagree with each other still never recover
+        for (int d : turning(0, 160, 0, 5, 12, new double[]{90, -90})) assertEquals(j, d);
+    }
+
     @Test
     public void disabledRefusesEveryFrameAndShadowIsNotDisabled() {
         KineticPoseEstimator est = new KineticPoseEstimator("D").frame("pedro").visionFrame("pedro");

@@ -4,6 +4,15 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## Unreleased
 
+The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
+
+- **Tunables**: a value you change during INIT no longer jumps back to the older saved value at START when `init()` made the object. The same goes for an object that your code replaced while the OpMode ran.
+- **Autos** (`KineticAuto`): without a pick, every OpMode runs its own `defaultAuto`, and the chooser shows it. It could run the default of the OpMode before it. An auto that your code loads with `load(...)` in INIT also wins over that old default.
+- **Autos** (`KineticAuto`): when the auto you picked was removed from the robot between two runs, START runs nothing until somebody picks again, and the Driver Station says so. Before, another auto ran.
+- **Tunables**: `Kinetic.addTunableListener` now also hears a saved value that is applied at INIT or START, as the guide says, so a controller that you update there gets it.
+- **Pose estimator** (`KineticPoseEstimator`): a wrong heading also recovers while the robot turns and the camera is slow (5 frames a second). The good frames were refused as a **Jump** for as long as the robot turned. The recording viewer's what-if does the same.
+- **Laptop gamepad**: a stick or button that is held at INIT or START reads as let go for the first half second, or until you let go of everything once. Before, a locked stick could move the robot for a moment when START came from the Driver Station.
+- **Guides**: the [robot API](robot-api.md#your-own-opmode-linearopmode) explains `defaultAuto` and `defaultAlliance`, the auto and alliance that run when nobody picks.
 - **Settings are not saved**: after you close this message, it comes back with every later change that is not saved. Before, those changes were lost without a word. **Settings** and the **Competition mode** banner also say it for as long as it lasts, and a settings file that Kinetic cannot read is said, too.
 - **OpMode Control**: **INIT**, **START**, and **STOP** show a ring when you reach them with the keyboard.
 - **3D Field**: when you save a robot model over another one, Kinetic says how many points and components the old one has, and you choose to keep or replace them. It kept them without a word. Points that you deleted from a saved model no longer come back.

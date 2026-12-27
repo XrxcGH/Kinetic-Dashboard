@@ -65,10 +65,10 @@ public final class KineticAuto {
         /** Publishes the route plan, progress, target, pose, errors, and status topics. */
         public boolean publish = true;
         /**
-         * The auto to run when none is loaded and the chooser has no choice (competition mode, or before the app
-         * picks one); also where the chooser starts. Null or empty = the first auto by name. A name that is not on the
-         * robot = none: a warning says so, and START runs nothing until somebody picks an auto. A loaded auto
-         * ({@link KineticAuto#load}) still wins.
+         * The auto to run when none is loaded and nobody picked one on the dashboard (always in competition mode); also
+         * what the chooser shows then. A pick stays for the next runs, until the robot app restarts. Null or empty = the
+         * first auto by name. A name that is not on the robot = none: a warning says so, and START runs nothing until
+         * somebody picks an auto. A loaded auto ({@link KineticAuto#load}) still wins.
          */
         public String defaultAuto = null;
         /**
@@ -157,6 +157,15 @@ public final class KineticAuto {
     /** The "Auto/Alliance" chooser's dashboard set count seen last (-1 = not read yet in this OpMode). */
     private static long allianceChooserSets = -1;
     private static final String[] ALLIANCE_OPTIONS = {"Red", "Blue"};
+    /**
+     * The auto a person picked last on the dashboard (null = none), the chooser it was picked on, and that chooser's
+     * dashboard set count. Kept across OpModes: a picked auto that is gone must not become another one.
+     */
+    private static String pick;
+    private static Topic pickTopic;
+    private static long pickSets;
+    /** What {@link #chooser()} last left in the chooser in this OpMode; null = not read yet. */
+    private static String shown;
 
     // files
     private static KineticProject project;
@@ -254,6 +263,7 @@ public final class KineticAuto {
             filesOverride = null;
             explicitAlliance = null;
             allianceChooserSets = -1;
+            shown = null;
             runAlliance = null;
             project = null;
             autoNames = null;
@@ -452,9 +462,10 @@ public final class KineticAuto {
     }
 
     /**
-     * Publishes and reads the auto chooser (options.chooserTopic); "" when there are no autos. With no choice (as in
-     * competition mode) it returns the loaded auto, else options.defaultAuto, else the first auto by name. When the
-     * loaded auto or options.defaultAuto is not on the robot, it returns "" instead of an auto that nobody chose.
+     * Publishes and reads the auto chooser (options.chooserTopic); "" when there are no autos. When nobody picked on the
+     * dashboard (as in competition mode) it returns the loaded auto, else options.defaultAuto, else the first auto by
+     * name, and the chooser shows it. When the picked auto, the loaded auto, or options.defaultAuto is not on the robot,
+     * it returns "" instead of an auto that nobody chose.
      */
     public static synchronized String chooser() {
         try {
@@ -462,10 +473,12 @@ public final class KineticAuto {
             if (n.length == 0) return "";
             String want = loaded != null ? loaded.name : hasDefaultAuto() ? options.defaultAuto : n[0];
             String def = contains(n, want) ? want : "";
-            String v = Kinetic.chooser(options.chooserTopic, n, def);
-            if (!contains(n, v)) return def;
-            // without a default, the chooser may still hold an earlier OpMode's default: only a pick counts
-            return def.isEmpty() && !pickedOnDashboard() ? "" : v;
+            Kinetic.chooser(options.chooserTopic, n, def);
+            Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get(options.chooserTopic);
+            if (t == null) return def;
+            synchronized (t) { // a pick on the dashboard waits, so it is never written over
+                return choose(t, n, def);
+            }
         } catch (Throwable t) {
             fail("chooser", t);
             return "";
@@ -476,13 +489,43 @@ public final class KineticAuto {
         return options.defaultAuto != null && !options.defaultAuto.trim().isEmpty();
     }
 
-    private static boolean pickedOnDashboard() {
-        Topic t = Kinetic.isCompetitionMode() ? null : KineticCore.get().topics().get(options.chooserTopic);
-        return t != null && t.dashboardSetCount() > 0;
+    /**
+     * The chooser's auto. It may still hold an earlier OpMode's default, so it counts only when a person picked it, or
+     * robot code wrote it in this OpMode; else {@code def}. The caller holds the topic's lock.
+     */
+    private static String choose(Topic t, String[] n, String def) {
+        String v = String.valueOf(t.value());
+        long sets = t.dashboardSetCount();
+        if (t != pickTopic) {
+            pickTopic = t;
+            pickSets = 0;
+            pick = null;
+        }
+        boolean fresh = sets != pickSets;
+        if (fresh) {
+            pickSets = sets;
+            pick = v;
+        } else if (shown != null && !shown.equals(v)) {
+            return contains(n, v) ? v : def;
+        }
+        String sel = def;
+        if (contains(n, pick)) {
+            sel = pick;
+        } else if (pick != null) {
+            // gone: only an auto loaded after this was seen is a new choice, not what init() or the default loaded
+            if ((fresh || shown == null) && !running) loaded = null;
+            sel = loaded != null && contains(n, loaded.name) ? loaded.name : "";
+        }
+        if (!sel.equals(v)) KineticCore.get().topics().setValue(t, sel, KineticCore.now());
+        shown = sel;
+        return sel;
     }
 
-    /** Why there is no auto to start: none on the robot, or the default auto is not one of them. */
+    /** Why there is no auto to start: none on the robot, or the picked or the default auto is not one of them. */
     private static String noAutoMessage() {
+        if (names().length > 0 && pick != null && !Kinetic.isCompetitionMode() && !contains(names(), pick)) {
+            return "The picked auto “" + pick + "” is not on the robot. Pick an auto: without one, START runs nothing";
+        }
         if (names().length == 0 || !hasDefaultAuto()) {
             return "There are no autos on the robot; send one from the Auto Builder";
         }
