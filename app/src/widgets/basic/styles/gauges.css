@@ -79,8 +79,8 @@
   stroke-linejoin: round;
 }
 
-/* Keyboard focus on a gauge, gyro, robot speed dial, number bar, or voltage view (DEFAULT-TABS §11).  They fill the
-   widget box to its edges, so the inset ring other focusable content gets (dashboard.css .wf-content [tabindex]) would
+/* Keyboard focus on a gauge, gyro, robot speed dial, number bar, or voltage view.  They fill the widget
+   box to its edges, so the inset ring other focusable content gets (dashboard.css .wf-content [tabindex]) would
    cover their end labels and the track's ends.  The same 2 px accent band is drawn just outside the widget box
    instead, in the body's padding (8 px or more on these widgets), where it never touches the content.  Only the
    innermost widget box gets it: a group widget's own box, around a nested card with the focused dial, does not. */

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ANY_VALUES } from '../../robot/contact';
 import { useOldSince } from '../../robot/selectors';
 import { useRobot, type RobotStore } from '../../robot/store';
-import { useThrottledRobot } from '../../dashboard/widgetEnv';
+import { sameItems, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { Callout } from '../../components/pageKit';
 import {
@@ -44,7 +44,6 @@ const WINDOW_MS = WINDOW_SEC * 1000;
 const NOW_WORD = 'Now';
 
 const NONE: unknown[] = [];
-const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a === b || (a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
 
 /** The laptop's clock: the timeline is built here from when each counts value arrived, so one clock is enough. */
 const nowMs = () => performance.now();

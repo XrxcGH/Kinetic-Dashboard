@@ -1,6 +1,6 @@
-// Graph presets: one graph setup per kind of plot, for any team's
-// mechanism.  A preset is a function of the robot's topic list and a mechanism group that returns a Graph card config
-// (GraphCfg, GraphWidget.tsx).  Every line is found by ROLE (resolveRoleTopic, roleGroups), never by a name the app guesses:
+// Graph presets: one graph setup per kind of plot, for any team's mechanism.  A preset is a function of the robot's
+// topic list and a mechanism group that returns a Graph card config (GraphCfg, GraphWidget.tsx).  Every line is found by
+// ROLE (resolveRoleTopic, roleGroups), never by a name the app guesses:
 // a team's Kinetic.mechanism("Lift") and Kinetic.mechanism("Launcher") get the same graphs.  The older built-in names
 // (ROLE_FALLBACK_NAMES, such as Shooter/TargetTps) count only for the group they belong to, as resolveRoleTopic's last
 // fallback.
@@ -15,7 +15,7 @@
 //     at-speed band through TimeChart's `bands` prop, atSpeedBands);
 //   - pages/mechanisms/TestCard.tsx: a test's samples drawn with a preset's lines (presetSampleLines);
 //   - widgets/special/TunerWidgets.tsx: the feedforward overlay of the Flywheel tuner (presetOverlay: the lines a
-//     preset flags as the overlay's target, measured speed, and applied volts; MECHANISM-TOOLS-SPEC §4.6.3).
+//     preset flags as the overlay's target, measured speed, and applied volts).
 //
 // Pure (no React, no store, no DOM), so tests/graphPresets.test.mjs runs it in node: the runtime import is relative,
 // with the .ts suffix; the type-only imports are erased at run time.
@@ -265,9 +265,8 @@ export function presetOverlay(id: PresetId, topics: TopicMap, group?: string): P
 
 /**
  * A Graph card for one mechanism group that finds its lines by role on any robot (the role-binding host fills each
- * empty line, DEFAULT-TABS-SPEC §2.1): the preset's lines with empty topics, and one bind per line in `group`.  The key
- * line is required (the card says what is missing without it); the others are optional and are left out when the
- * robot does not send them.
+ * empty line): the preset's lines with empty topics, and one bind per line in `group`.  The key line is required (the
+ * card says what is missing without it); the others are optional and are left out when the robot does not send them.
  */
 export function presetCard(id: PresetId, group: string): { config: GraphCfg; roles: RoleBind[] } {
   const lines = PRESET_LINES[id];

@@ -1,6 +1,6 @@
 // Where a radial gauge puts its two end labels when they do not fit inside the dial: just outside the ends of the arc,
 // beside the round caps (the "0" left of the left cap and the "60" right of the right one), so a small dial still says
-// what its range is while the value number keeps its size in the gap at the bottom (DEFAULT-TABS §6.2, review M3).
+// what its range is while the value number keeps its size in the gap at the bottom.
 //
 // Pure (no React, no DOM): runtime imports are relative and .ts-suffixed, so tests/dialLayout.test.mjs runs it directly.
 // GaugeDial.tsx uses it.

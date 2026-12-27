@@ -16,7 +16,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ANY_VALUES } from '../../robot/contact';
 import { useOldSince } from '../../robot/selectors';
 import { robotNowMs, useRobot } from '../../robot/store';
-import { useThrottledRobot } from '../../dashboard/widgetEnv';
+import { sameItems, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { InlineState, PanelCard } from '../../components/panelKit';
 import { Icon } from '../../components/icons';
 import { freshnessTopics, overlayFreshness, OVERLAY_STALE_MS } from '../../components/cameraOverlay';
@@ -26,7 +26,6 @@ import { detRowTopics, detectionSources, readDetectionRows, type DetectionRow } 
 import './vision.css';
 
 const NONE: unknown[] = [];
-const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a === b || (a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const fmt = (v: number, digits = 1) => (Number.isFinite(v) ? v.toFixed(digits) : '–');
 const metaText = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);

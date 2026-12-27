@@ -13,7 +13,7 @@ import { useOldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { useNav } from '../../lib/nav';
 import { scrollBehavior } from '../../lib/a11y';
-import { useThrottledRobot } from '../../dashboard/widgetEnv';
+import { sameItems, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { Icon } from '../../components/icons';
 import { isLimelightCamera, useRobotCameras } from '../../widgets/special/robotCameras';
@@ -31,7 +31,6 @@ const HEALTH_CARD_ID = 'vision-health';
 let consumedNav: unknown = null;
 
 const NONE: unknown[] = [];
-const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a === b || (a.length === b.length && a.every((v, i) => Object.is(v, b[i])));
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 

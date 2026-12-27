@@ -17,7 +17,7 @@ import { plural } from '../../lib/text';
 import { Icon, Stat } from '../../components/panelKit';
 import { missingTitle, useOpModeSeen, WidgetState } from '../basic/common';
 import { useShooterTopic } from '../../tuning/shooterTopics';
-import { DEFAULT_SPEED_UNITS, speedScale, unitsSent } from '../../tuning/speedUnits';
+import { speedScale, unitsSent } from '../../tuning/speedUnits';
 import { MechanismRow } from './TunerWidgets';
 import '../../components/panelKit.css';
 

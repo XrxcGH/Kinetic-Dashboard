@@ -55,7 +55,7 @@ test('Tunables page: Revert all, Keep on robot, Write to code; the subtitle name
 test('Shooter page shot session: the steps and the toasts use the three verbs', () => {
   const src = read('src/pages/shooter/ShotSession.tsx');
   assert.match(src, /then Try \(live\), Keep on robot, and Write to code\./);
-  assert.doesNotMatch(src, OLD);
+  for (const s of [src, ...['ShotLogTable.tsx', 'ShotDistanceStrip.tsx', 'ShotRateButtons.tsx', 'useLaunchRows.ts', 'shotExport.ts'].map((f) => read(`src/pages/shooter/${f}`))]) assert.doesNotMatch(s, OLD);
   assert.equal((src.match(/Press Try \(live\) when ready\./g) || []).length, 2);
 });
 

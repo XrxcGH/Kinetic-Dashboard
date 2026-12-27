@@ -21,7 +21,7 @@ import { Row, Seg } from '../../components/pickers';
 import { Switch } from '../../components/Switch';
 import { growRange as growSeen, type Range } from './mechanismDrawing';
 import { ageOf, mechStatus, type MechStatus } from './mechanismStatus';
-import { groupItemId, groupRange, resolveItem, type ViewKind } from './mechanismView';
+import { folderOf, groupItemId, groupRange, legacyTopic, resolveItem, truthy, type ViewKind } from './mechanismView';
 import '../../components/panelKit.css';
 
 type TopicMap = Record<string, TopicInfo>;
@@ -92,17 +92,6 @@ export interface MechanismTopics {
   error?: string;
 }
 
-function folderOf(name: string): string {
-  const i = name.indexOf('/');
-  return i > 0 ? name.slice(0, i) : '';
-}
-
-/** An older name for a mechanism role (Shooter/VelocityTps, ...) in this group's name folder, when published. */
-function legacyTopic(topics: TopicMap, role: RoleName, group: string): string | undefined {
-  const names = (ROLE_FALLBACK_NAMES as Record<string, readonly string[] | undefined>)[role] ?? [];
-  return names.find((n) => !!topics[n] && folderOf(n).toLowerCase() === group.toLowerCase());
-}
-
 /**
  * Every mechanism group the robot sends: meta.group of the measured and setpoint topics (A-Z), then the folder of each
  * older measured name that is published (the Shooter group of robots without roles), when no role group has that name.
@@ -156,15 +145,8 @@ export function dialRange(m: Pick<MechanismTopics, 'range'>, prev: GrowingRange 
  * growRange, as that card keeps it: a wheel under 2% of it is stopped); `ageS` the seconds since any of its topics
  * changed (null: not known, as in a replay).
  */
-export function dialStatus(m: Pick<MechanismTopics, 'kind'>, at: boolean | undefined, measured: number | undefined, target: number | undefined, seen: GrowingRange, ageS: number | null): MechStatus | null {
+export function dialStatus(m: Pick<MechanismTopics, 'kind'>, at: boolean | null | undefined, measured: number | undefined, target: number | undefined, seen: GrowingRange, ageS: number | null): MechStatus | null {
   return mechStatus({ kind: m.kind, at: at ?? null, value: measured ?? null, target: target ?? null, hi: Math.max(Math.abs(seen.lo), Math.abs(seen.hi)), ageS });
-}
-
-/** An atTarget value as yes, no, or not known. */
-function truthy(v: unknown): boolean | undefined {
-  if (typeof v === 'boolean') return v;
-  if (typeof v === 'number' && Number.isFinite(v)) return v !== 0;
-  return undefined;
 }
 
 function numberOf(v: unknown): number | undefined {

@@ -161,7 +161,8 @@ export function truthy(v: unknown): boolean | null {
 
 // ------------------------------------------------------------------------------------------------ discovery
 
-function folderOf(name: string): string {
+/** The first part of a topic name ("Shooter" of Shooter/TargetTps); '' when it has none. */
+export function folderOf(name: string): string {
   const i = name.indexOf('/');
   return i > 0 ? name.slice(0, i) : '';
 }
@@ -299,7 +300,8 @@ export interface ResolvedItem {
   missing: boolean;
 }
 
-function legacyTopic(topics: TopicMap, role: RoleName, group: string): string | undefined {
+/** An older name for a mechanism role (Shooter/VelocityTps, ...) in this group's name folder, when published. */
+export function legacyTopic(topics: TopicMap, role: RoleName, group: string): string | undefined {
   const names = (ROLE_FALLBACK_NAMES as Record<string, readonly string[] | undefined>)[role] ?? [];
   return names.find((n) => !!topics[n] && folderOf(n).toLowerCase() === group.toLowerCase());
 }
