@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Describes one field of an inputs object for {@link Kinetic#inputs(String, Object)}: a role that lets the app's widgets
+ * Describes one field of an inputs object for {@link Kinetic#inputs(String, Object)}: a role that lets the app's cards
  * and tuners find the value, and units shown next to it. Both are optional; a field without the annotation is published
  * with no metadata. Read once per class (the first time an object of that class is published); it costs nothing per
  * loop.
@@ -28,7 +28,7 @@ import java.lang.annotation.Target;
  * </pre>
  *
  * <p>A field with a role also gets {@code meta.group} = the group name ("Lift"), as the structured helpers do, so a
- * widget that looks for a role in one group finds it. The annotation is a plain Java 8 runtime annotation (no annotation
+ * card that looks for a role in one group finds it. The annotation is a plain Java 8 runtime annotation (no annotation
  * processor), so it works in Android Studio and in OnBot Java.
  */
 @Documented

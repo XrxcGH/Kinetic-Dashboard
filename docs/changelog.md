@@ -4,6 +4,14 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## Unreleased
 
+The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
+
+- **Autos** (`KineticAuto`): when nobody picked an alliance, every OpMode runs for its own `defaultAlliance`, and the dashboard shows it. A blue auto after a red one could run as red. A TeleOp without a default keeps the alliance of the auto before it, and a pick by a person wins until the robot app restarts, as before.
+- **Autos** (`KineticAuto`): a pick on the **Auto/Alliance** chooser between two runs counts for the next run. It was lost.
+- **Alliance**: the alliance you pick in the connection bar before INIT wins over the default of the robot's OpMode. The alliance that Kinetic only remembers from last time no longer does.
+- **Robot library**: `Kinetic.alliance("blue")` gives your own OpModes a default alliance in the same way.
+- **Tunables**: a class or field that your code registers while an OpMode runs no longer makes other saved values jump. An object that your code replaced during the run gets its saved values at the next INIT.
+- **Saving a layout on the robot**: when the robot's disk is slow, only the newest layout waits to be written, so many saves in a row cannot fill the robot's memory.
 - **Gains** (**Shooter & Vision** and the PID and flywheel cards): the minus and plus buttons keep to the minimum, maximum, and step that your code gives a tunable. They sent values that the robot refused, such as a gain below 0.
 - **Robot Web Apps**: when one click makes a page open two windows, Kinetic says that it opens only one for each click. It said that nobody clicked. After a new click, it says so again; before, it was silent for a minute.
 - **Robot Web Apps** with the simulator says that the simulator does not have these pages. The desktop app said to join the robot Wi-Fi.

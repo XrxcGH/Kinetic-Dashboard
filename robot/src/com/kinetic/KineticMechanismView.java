@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * A Mechanism2d-style drawing of a mechanism for the app's mechanism view widget: roots placed on a canvas, ligaments
+ * A Mechanism2d-style drawing of a mechanism for the app's mechanism view card: roots placed on a canvas, ligaments
  * (straight segments) chained from them, and wheels. Get one with {@link Kinetic#mechanismView(String, double, double)};
  * build the tree once, then set the live lengths and angles each loop and {@link #send()}:
  *

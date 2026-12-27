@@ -41,7 +41,7 @@ package com.kinetic.adapt;
  * named {@code N} publishes {@code N/valid}, {@code tx}, {@code ty}, {@code ta}, {@code tags}, {@code tagCount},
  * {@code tagId}, {@code rangeIn}, {@code bearingDeg}, {@code yawDeg}, {@code latencyMs}, {@code fps}, {@code status},
  * and its robot pose as {@code Field/N} (role {@code visionPose}). Each topic carries {@code meta.role} and
- * {@code meta.group = N}, so the dashboard's widgets find them without typing names.
+ * {@code meta.group = N}, so the dashboard's cards find them without typing names.
  *
  * <h2>Field frames</h2>
  * Pedro poses and paths carry {@code meta.frame = "pedro"}; Road Runner, Limelight, and AprilTag poses carry
@@ -242,7 +242,7 @@ public final class KineticAdapters {
      *   ({@code isConnected()} false), or {@code STOPPED} ({@code isRunning()} false);</li>
      *   <li>when {@code getBotposeTagCount() > 0}: the robot pose {@code getBotpose()} (or {@code getBotpose_MT2()} with
      *   {@code megaTag2}) as {@code Field/<name>} (inches, radians, frame {@code ftc}, role {@code visionPose}), so the
-     *   Field widget can draw it next to odometry.</li>
+     *   Field card can draw it next to odometry.</li>
      * </ul>
      * Through {@code Kinetic.vision(name)} (see {@link com.kinetic.KineticVision}; the adapter sets that handle to
      * inches, radian pose headings, and frame {@code ftc} on every call, so leave its units alone) it also publishes:
@@ -393,7 +393,7 @@ public final class KineticAdapters {
      * as topic {@code Field/<prefix>/Overlay} ({@code Field/Dash/Overlay} without a prefix): kind {@code field}, a
      * field overlay whose {@code canvas} list holds FTC Dashboard's own operations (circle, polygon, polyline, stroke,
      * fill, stroke width, alpha, translate, rotation, scale, text, grid, and spline) with {@code meta.role}
-     * {@code fieldOverlay} and {@code meta.group} = the prefix. The Field widget draws it with FTC Dashboard's rules.
+     * {@code fieldOverlay} and {@code meta.group} = the prefix. The Field card draws it with FTC Dashboard's rules.
      * FTC Dashboard's default field (its season image and grid) is left out, because Kinetic draws its own field;
      * other images are skipped too, since they point at files FTC Dashboard hosts. The drawing is converted at most
      * every 100 ms per prefix (FTC Dashboard's own batching) and only when it is not empty, so the latest drawing

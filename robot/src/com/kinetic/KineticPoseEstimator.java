@@ -20,7 +20,7 @@ import com.kinetic.auto.KineticFrames;
  *   est.send();
  * </pre>
  *
- * <p>When the Field widget shows the fused pose tracking the robot, switch to APPLY and apply the correction with your
+ * <p>When the Field card shows the fused pose tracking the robot, switch to APPLY and apply the correction with your
  * own localizer call (Kinetic never calls a vendor localizer):
  *
  * <pre>
