@@ -176,3 +176,22 @@ test('static: App guards the page and the bar, and adds Esc outside the guard', 
   assert.ok(app.indexOf('onEscStop, true)') < app.indexOf('<CrashGuard fallback={windowCrash}>'));
   assert.ok(app.indexOf('<CrashGuard fallback={windowCrash}>') < app.indexOf('function Shell()'));
 });
+
+test('an OpMode whose name cannot be read still counts as running: STOP shows and Esc sends it', async () => {
+  const bar = await D.mount(M.createElement(M.ConnectionBar));
+  for (const name of [undefined, 7, ['a'], '']) {
+    await deliver({ t: 'opmodeState', name: null, state: 'STOPPED', ts: 1 });
+    assert.equal(!!stopButton(bar.host), false);
+    await deliver({ t: 'opmodeState', name, state: 'RUNNING', ts: 2 });
+    assert.equal(!!stopButton(bar.host), true, JSON.stringify(name));
+    const n = stops();
+    D.key('Escape');
+    assert.equal(stops(), n + 1, JSON.stringify(name));
+  }
+  for (const m of [{ name: null, state: 'RUNNING' }, { name: '', state: 'STOPPED' }]) {
+    const r = M.checkServerMsg({ t: 'opmodeState', ts: 3, ...m });
+    assert.equal(r.bad, null);
+    assert.equal(r.msg.name, m.name);
+  }
+  await bar.unmount();
+});

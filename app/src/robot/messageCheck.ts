@@ -13,6 +13,9 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(isStr);
 
+/** The name shown for an OpMode in INIT or RUNNING whose own name cannot be read. */
+const UNREADABLE_OPMODE = 'Unknown OpMode';
+
 export interface CheckedMsg {
   /** The message without what was wrong in it, or null when nothing of it can be used. */
   msg: ServerMsg | null;
@@ -93,7 +96,8 @@ export function checkServerMsg(raw: unknown): CheckedMsg {
       }
       case 'opmodeState':
         if (!isNum(m.ts) || !(m.state === 'STOPPED' || m.state === 'INIT' || m.state === 'RUNNING')) return null;
-        return m.name === null ? m : need(m, ['name'], isStr, null);
+        // null is "no OpMode".  In INIT or RUNNING, a name that cannot be read still means that one runs: STOP and Esc need it.
+        return m.name === null ? m : need(m, ['name'], (n) => isStr(n) && (n !== '' || m.state === 'STOPPED'), m.state === 'STOPPED' ? null : UNREADABLE_OPMODE);
       case 'telemetry': {
         const items = isNum(m.ts) ? list(m.items, (i) => may(need(i, ['v'], isStr, isNum(i.v) || isBool(i.v) ? String(i.v) : ''), ['k'], isStr)) : null;
         return items && { ...may(m, ['opMode'], isStr), items };

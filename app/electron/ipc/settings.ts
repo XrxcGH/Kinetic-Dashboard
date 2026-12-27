@@ -34,9 +34,9 @@ let damagedCopy: string | null = null;
 let damaged = false;
 /** The settings that had a value of a wrong type. */
 let wrongKeys: string[] = [];
-/** A setting in words: the two that matter most by their names in Settings, the others from their key. */
+/** A setting in words: some by their names in the app, the others from their key. */
 const settingWords = (key: string) =>
-  ({ competitionMode: 'Competition mode', updateAutoDownload: 'Download updates automatically' })[key] ??
+  ({ competitionMode: 'Competition mode', updateAutoDownload: 'Download updates automatically', projectDir: 'robot project folder', recentHosts: 'recent robot addresses' })[key] ??
   key.replace(/^diag\./, '').replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 /** What main keeps for itself.  The page's copy of these is from an earlier start, so it is never put back. */
 const OWN_KEYS = new Set(['lastRunVersion', 'windowBounds', 'updateDownloaded', 'updateLastChecked']);

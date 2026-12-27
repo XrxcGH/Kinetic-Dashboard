@@ -29,7 +29,7 @@ function Notice({ usable }: { usable: boolean }) {
           Choose a file or a folder there, or cancel it, to go on.
           {running &&
             (usable
-              ? ' To stop the robot, click STOP here or in the connection bar. Esc in the file window only closes that window.'
+              ? ' To stop the robot, click STOP here or in the connection bar. If the file window covers them, move it. Esc in the file window only closes that window.'
               : ' STOP and Esc do not reach the robot until it closes: use STOP on the Driver Station.')}
         </div>
       </div>
