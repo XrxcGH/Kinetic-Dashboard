@@ -262,7 +262,7 @@ const ALLIANCE_DOT = 8;
 const ALLIANCE_SQUARE = 14;
 const ALLIANCE_INDENT = 2 * ALLIANCE_DOT + 8;
 
-/** The legend (routeDraw drawLegend, 18 px rows, 7 px padding) is drawn at this scale in the column. */
+/** The legend (routeLegend drawLegend, 18 px rows, 7 px padding) is drawn at this scale in the column. */
 export const LEGEND_SCALE = 1.5;
 /** Height of the legend box for this many rows (one column), in sheet units. */
 export function legendHeight(rows: number): number {

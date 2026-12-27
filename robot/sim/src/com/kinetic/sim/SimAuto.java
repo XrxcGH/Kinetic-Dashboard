@@ -331,12 +331,16 @@ final class SimAuto {
         // the sim already has an "Auto/Alliance" chooser (RED, BLUE) that also aims its camera: follow that one
         o.allianceChooser = false;
         KineticAuto.configure(drivetrain, o);
-        KineticAuto.setAlliance(blue ? "blue" : "red");
+        useAlliance(blue ? "blue" : "red");
     }
 
+    /** The chooser's alliance is the match-wide one already, so this is no pick (competition mode: only the code's). */
+    private static void useAlliance(String a) {
+        if (!a.equals(KineticAuto.alliance())) KineticAuto.setAlliance(a);
+    }
     /** OpMode init_loop(): chooser, hot reload, route preview; places the robot on the chosen auto's start pose. */
     void initLoop(boolean blue) {
-        KineticAuto.setAlliance(blue ? "blue" : "red");
+        useAlliance(blue ? "blue" : "red");
         KineticAuto.initLoop();
         KineticAutoPlan plan = KineticAuto.plan();
         double[] sp = plan != null ? plan.startPose() : null;

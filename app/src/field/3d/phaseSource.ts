@@ -1,4 +1,4 @@
-// Match phases of a recording for the replay bar (G47 "simple 3D playback", USER DECIDED 2026-12-15): its phase bands
+// Match phases of a recording for the replay bar: its phase bands
 // and the Auto, TeleOp, and Endgame jumps. The sources, in order (the first one the recording has wins):
 //   1. Kinetic practice phase marks (`practice` marks with data.phase, written by the practice clock).
 //   2. A Match/Phase string entry: the name Match/Phase under any prefix (AScope/Match/Phase), or any entry whose
@@ -15,11 +15,11 @@
 // Pure and node-importable: type-only imports from the store, protocol, and season pack; runtime imports with .ts.
 import type { ServerMsg, TopicInfo } from '../../../shared/protocol.ts';
 import type { SeasonTiming } from '../../../shared/season.ts';
-import type { ReplayEntry } from '../../robot/store';
+import type { ReplayEntry } from '../../robot/storeTypes';
 import { markPhase, phaseMark, type PhaseBand, type RecordingMark } from '../../robot/events.ts';
 import { isIdleOpMode } from '../../robot/opMode.ts';
 
-/** The metadata role of a match phase entry (Queen Bee's Match/Phase carries it). */
+/** The metadata role of a match phase entry. */
 export const MATCH_PHASE_ROLE = 'matchPhase';
 /** The match phase entry's name, under any prefix. */
 export const MATCH_PHASE_NAME = 'Match/Phase';

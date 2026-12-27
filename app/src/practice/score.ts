@@ -529,7 +529,7 @@ function evalParsed(m: Metric, result: ScoreResult): number | null {
 }
 
 /**
- * One metric for one match (`avg:x` gives x; `random` and unknown ids give null). `pack` completes the §4.8 signature;
+ * One metric for one match (`avg:x` gives x; `random` and unknown ids give null). `pack` completes the signature;
  * the result already carries every achievement of the pack it was scored with.
  */
 export function evalMetric(pack: SeasonPack, result: ScoreResult, id: string): number | null {
@@ -538,7 +538,7 @@ export function evalMetric(pack: SeasonPack, result: ScoreResult, id: string): n
 }
 
 /**
- * Session values in the pack's tiebreak order (§4.8 session view): each metric averaged over the matches (rankingScore
+ * Session values in the pack's tiebreak order (the session view): each metric averaged over the matches (rankingScore
  * becomes the average RP per match, like the official Ranking Score); `random` is null.
  */
 export function sessionAverages(pack: SeasonPack, results: readonly ScoreResult[]): { metric: string; value: number | null }[] {

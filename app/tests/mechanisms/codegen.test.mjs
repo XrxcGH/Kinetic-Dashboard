@@ -2,10 +2,11 @@
 // stall-homing contract, units, and refusals.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  DEFAULT_FOLDER, DEFAULT_PACKAGE, HOMING, constantValues, generateMechanism, javaNumber, packageForPath, setpointField,
-  tunableChanges,
-} from '../../src/mechanisms/codegen.ts';
+import { DEFAULT_FOLDER, DEFAULT_PACKAGE, generateMechanism } from '../../src/mechanisms/codegen.ts';
+import { HOMING } from '../../src/mechanisms/java/homeTimeout.ts';
+import { constantValues, tunableChanges } from '../../src/mechanisms/java/ownedValues.ts';
+import { javaNumber, packageForPath } from '../../src/mechanisms/java/javaText.ts';
+import { setpointField } from '../../src/mechanisms/java/mechanismShape.ts';
 import { newMechanism } from '../../src/mechanisms/types.ts';
 import { exampleArm, exampleFlywheel, exampleLift } from './codegenExamples.mjs';
 

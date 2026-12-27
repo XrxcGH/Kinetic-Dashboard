@@ -6,9 +6,8 @@
 //
 // The ids are fixed here; the builders come from the files that own the objects and are registered by the view
 // (`registry.register(id, impl)`): field (`fieldMesh.ts`), robot, ghosts, and trails (`poseObjects.ts`
-// `poseLayerImpls`), trajectories and keep-outs (S13 `planObjects.ts`), POIs, measurements, and labels (later steps).
-// `expansionBox` is reserved with no builder: PRACTICE-MATCH-SPEC T17 registers it later (a dashed wireframe at the
-// robot pose, outlined and labeled when a part reaches past it; its wording is about risk only, never a ruling). A
+// `poseLayerImpls`), trajectories and keep-outs (`planObjects.ts`), POIs, measurements, and labels.
+// `expansionBox` is reserved: it has no builder. A
 // layer without a builder lists as not available and draws nothing.
 //
 // Node-importable: three's Group only, relative runtime imports with .ts, no DOM.

@@ -327,10 +327,10 @@ test('counts: every decision either run had, JUMP recovery under Accepted, and t
   const f = fixture('bump');
   const rf = recordedFusion(recordingOf(f));
   const a = replayRecorded(rf, rf.starting);
-  assert.equal(recoveredCount(a), 2, 'the bump fixture recovers twice after its JUMP frames');
+  assert.equal(recoveredCount(a), 3, 'the bump fixture recovers three times after its JUMP frames');
   const rows = countRows(a, a, false);
   assert.deepEqual(rows.map((r) => r.label), ['Accepted', 'By JUMP recovery', 'Jump']);
-  assert.deepEqual(rows.map((r) => [r.starting, r.whatIf]), [[66, 66], [2, 2], [6, 6]]);
+  assert.deepEqual(rows.map((r) => [r.starting, r.whatIf]), [[57, 57], [3, 3], [15, 15]]);
   // a gate that refuses frames: its row, and recovery still lets the robot back after the bump
   const gate = { ...rf.starting, chiSquareGate: 0.01 };
   const b = replayRecorded(rf, gate);

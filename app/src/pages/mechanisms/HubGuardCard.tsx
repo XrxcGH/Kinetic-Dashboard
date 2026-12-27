@@ -4,7 +4,7 @@ import { Icon } from '../../components/icons';
 import { useFocusAfterWork } from '../../lib/hooks';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { listText, plural } from '../../lib/text';
-import { javaNumber } from '../../mechanisms/codegen';
+import { javaNumber } from '../../mechanisms/java/javaText';
 import { hubHitMessage, hubHitMotors, planHubConstants, type HubGuardHit, type HubPidfSaved } from '../../mechanisms/hubGuard';
 import { addedLines, projectPath } from '../../mechanisms/ownership';
 import { MECHANISM_TYPE_LABELS, type KineticMechanism } from '../../mechanisms/types';

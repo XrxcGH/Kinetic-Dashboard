@@ -1,4 +1,4 @@
-// Flywheel tools in the Tune step (T31 app part):
+// Flywheel tools in the Tune step:
 //   BURST (on blocks or into a net, at the power limit you type; start low): the results card (time to the at-speed band, time
 //     to the first shot, each ball's dip and recovery, the mean and worst dip, shots per second, the first-shot
 //     overshoot, and the suggested at-speed band as the line to paste), Counted versus fed for the burst, and the dip
@@ -9,7 +9,7 @@
 //   EXERCISE: the robot's scripted pattern with the live gains, and the two-target toggle: one button switches between
 //     two typed speeds (SETPOINT_RUN alternating them), so a student sees the recovery between a near and a far shot.
 //   MAX SPEED and the "F from max speed" card: FIRST Global's hub PIDF starting values in hub units, labeled "Hub PIDF
-//     starting point (hub units, not Kinetic volts gains)", with the battery volts and the notes the spec asks for.
+//     starting point (hub units, not Kinetic volts gains)", with the battery volts and its notes.
 // The math is tuning/burst.ts (pure).  Every result line is an icon plus words (TestCard's Verdict).
 // One person: a Burst fed by hand is a Walk-up run (a longer countdown, then "feed
 // ball 1 of 3 now", one blip and "1 of 3" per counted piece); only the shot speed and the number of game pieces show,

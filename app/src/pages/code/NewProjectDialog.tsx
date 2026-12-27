@@ -1,4 +1,4 @@
-// Code & Deploy, "New robot project from the Kinetic template" (TPL-10 UI): the Project card's Template tab
+// Code & Deploy, "New robot project from the Kinetic template": the Project card's Template tab
 // body (TemplateSummary) and the New project dialog.  The dialog fills in a TemplateCreateRequest (newProjectModel.ts:
 // defaults, inline problems with the main process's own sentences, and the "What Kinetic will do" list), calls
 // native.template.create once (one call, no progress events, and no cancel: Close and Escape wait while it runs), and
@@ -598,7 +598,7 @@ function ResultView({ result, gitText }: { result: TemplateCreateResult; gitText
       </Callout>
       {/* Until the app has a template that notices it (tests/template/templatePresets.test.mjs). */}
       <Callout kind="warn">
-        <strong>If a hub loses power, turn the whole robot off and on</strong>
+        <strong>If a hub loses power, turn the whole robot off and on.</strong>{' '}
         <span>
           Its encoders count from 0 again, and a lift or an arm does not notice: it can drive into its end stop. Press STOP, lower the mechanism, then turn the robot off and on. <b>Restart Robot</b> is not enough. A turret must face forward
           when you switch the robot on.

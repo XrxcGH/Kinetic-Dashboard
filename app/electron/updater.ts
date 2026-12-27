@@ -31,7 +31,7 @@ import { LIB, PRODUCT, RELEASES_URL } from '../shared/names';
 import { compareVersions, extractVersion, isVersion } from '../shared/semver';
 import { broadcast } from './ipc/events';
 import { differingFiles, replacedFiles, TEAMCODE_JAVA } from './ipc/project';
-import { appInfo, getSettings, setSettings } from './ipc/settings';
+import { appInfo, getSettings, onSettingsBack, setSettings, settingsBlocked } from './ipc/settings';
 import { UpdateController, type UpdateInfoLike } from './lib/updateLogic';
 import { isDeveloperIdSigned, isHttpsUrl, macBundlePath, macDownloadUrl, macManualInstallNote, MAC_PENDING_NOTE, type MacUpdateInfoLike } from './lib/macUpdate';
 import { errText, optStr, readTextSafe } from './ipc/util';
@@ -83,6 +83,9 @@ function settingBool(key: string, fallback: boolean): boolean {
   const v = getSettings()[key];
   return typeof v === 'boolean' ? v : fallback;
 }
+
+/** Whether an update downloads by itself: never while the person's choice cannot be read, since it may be off. */
+const autoDownloadOn = () => !macManual && settingBool('updateAutoDownload', !settingsBlocked());
 
 function saveSettings(patch: Record<string, unknown>) {
   setSettings(patch).catch((e) => writeLog('warn', `Could not save update settings: ${errText(e)}`));
@@ -174,8 +177,7 @@ async function resolveMacMode() {
   writeLog('info', `Mac app ${bundle ?? process.execPath}: ${signed ? 'Developer ID-signed' : 'not Developer ID-signed'}; ${macManual ? 'updates are downloaded from GitHub in the browser' : 'updates install automatically'}`);
   if (!controller) return;
   // setOptions emits the new status (with or without manualInstall) to the renderer.
-  if (macManual) controller.setOptions(false, undefined);
-  else controller.setOptions(settingBool('updateAutoDownload', true), undefined);
+  controller.setOptions(autoDownloadOn(), undefined);
 }
 
 /** "Download" on a Mac app that cannot install updates: opens the new DMG (or its release page) in the browser. */
@@ -208,7 +210,7 @@ export function initUpdater() {
     feed: override ?? 'github:XrxcGH/Kinetic-Dashboard',
     logFile: logFile(),
     // On macOS nothing downloads until codesign says the app can install updates itself (resolveMacMode).
-    autoDownload: macManual ? false : settingBool('updateAutoDownload', true),
+    autoDownload: autoDownloadOn(),
     allowPrerelease: settingBool('updateBeta', false),
     lastChecked: typeof s.updateLastChecked === 'number' ? s.updateLastChecked : null,
     now: () => Date.now(),
@@ -222,6 +224,12 @@ export function initUpdater() {
     lastInfo = info;
   });
   controller.setWhatsNew(detectWhatsNew(current));
+  // A damaged or blocked settings.json has the person's choices only after this start.
+  onSettingsBack(() => {
+    const on = autoDownloadOn();
+    controller?.setOptions(on, settingBool('updateBeta', false));
+    if (on) void controller?.download(); // an update found meanwhile; nothing to do without one
+  });
   writeLog('info', `Kinetic ${current} started; updates ${reason ? `off (${reason})` : `from ${override ?? 'GitHub Releases'}`}`);
   if (reason) {
     macManual = null; // a development build or a copy without a feed: the unsupported reason says it all

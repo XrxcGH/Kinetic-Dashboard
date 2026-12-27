@@ -75,7 +75,7 @@ From top to bottom, the window has:
 |---|---|
 | **Title bar** (the top row of the window) | Kinetic's title bar: the menus, the name of the page, layout, and robot in the middle, **Add card** (on the Dashboard) and **Settings**, and the window buttons. See [Kinetic's title bar](#kinetics-title-bar). |
 | **Side menu** (left) | The pages below, in the groups **Drive**, **Robot**, **Autos & Field**, **Code**, and **App**. The button at its bottom collapses it to icons (or **View > Collapse the side menu**). |
-| **Connection bar** | The robot address, **Connect** or **Disconnect**, the robot's name and the latency, the OpMode and its state, a red **STOP** button while an OpMode may be running, the battery, the alliance chip (**Red** or **Blue**: one alliance for the Field cards, Practice, Shooter, and the robot; locked while an OpMode runs), and the mode button (it switches between the dark and light modes). |
+| **Connection bar** | The robot address, **Connect** or **Disconnect**, the robot's name and the latency, the OpMode and its state, a red **STOP** button while an OpMode may be running, the battery, the alliance chip (**Red** or **Blue**: one alliance for the Field cards, Practice, Shooter, and the robot; a solid outline means that it is set on the robot, and a dashed one that it is not, so click it to set it; locked while an OpMode runs), and the mode button (it switches between the dark and light modes). |
 | **Page** | The page you opened. |
 | **Status bar** (bottom) | The connection, your team number (**Team 12345**, once you set it in **Settings > Network**), an update chip when a new version is ready, and the app version, on every page. The connection bar above shows the robot, its OpMode, the latency, and the battery, so the status bar does not repeat them. While Kinetic has latched a fault (such as **Possible brownout**), a fault chip shows it; click it to open the Hubs card (see [Faults and the status bar](hardware.md#faults-and-the-status-bar)). |
 
@@ -111,7 +111,7 @@ The top row of the window is Kinetic's own title bar. It is the same on every pa
 | **File** | **Manage layouts…**, **Settings…** (Ctrl+,), and **Exit** (Alt+F4; on a Mac, **Quit Kinetic**, Command+Q). |
 | **Edit** | **Undo**, **Redo**, **Cut**, **Copy**, **Paste**, and **Select all** while you are typing in a text box, and a page's own editing items. The menu shows only when it has one of these. |
 | **View** | **Mode** (**Dark mode** or **Light mode**), **Theme colors…**, **UI scale** (Ctrl+0 for 100%), **Collapse the side menu**, **Full screen** (F11, or Control+Command+F on a Mac), and **Fit beside the Driver Station**. |
-| **Robot** | **Connect** or **Disconnect**, **Connect to** (the Control Hub, a phone Robot Controller, or the simulator on this laptop), **Stop the OpMode** (Esc), **Start recording** or **Stop recording**, **Competition mode** (turns it on), **Robot Web Apps**, and **Hardware and device check**. |
+| **Robot** | **Connect** or **Disconnect**, **Connect to** (the Control Hub, a phone Robot Controller, or the simulator on this laptop), **Stop the OpMode** (Esc), **Start recording** or **Stop recording**, **Competition mode** (turns it on), **Robot Web Apps**, and **Hardware**. |
 | **Help** | **Kinetic help** (F1, the home page of these guides), **Getting started**, **Keyboard shortcuts**, **Check for updates**, and **About Kinetic**. |
 
 Some pages add their own items at the top of a menu, under the page's name. The Dashboard adds its layout, editing, and view items; see [Menus](dashboard.md#menus).

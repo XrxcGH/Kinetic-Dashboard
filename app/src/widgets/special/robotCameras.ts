@@ -1,7 +1,8 @@
 // The robot's cameras: the list, kept fresh while a view is on screen, and which camera a view shows first.
 import { useEffect, useSyncExternalStore } from 'react';
 import { HTTP_ENDPOINTS, type CameraInfo, type HelloMsg } from '@shared/protocol';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotHttpUrl } from '../../robot/robotUrls';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { topicGroup } from '../../robot/roles';
 import { camerasChanged, parseCameraList } from '../../pages/vision/streamStats';
 import { CAMERA_DEFAULTS } from './cameraConfig';

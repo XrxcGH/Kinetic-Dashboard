@@ -19,6 +19,10 @@ export { MECHANISM_TUNING_OPMODE };
 /** A missing sample chunk is asked for again this often, at most RESEND_MAX_TRIES times, then counted as lost. */
 export const RESEND_RETRY_MS = 500;
 export const RESEND_MAX_TRIES = 3;
+/** A longer gap is not asked for: the robot keeps at most this many chunks (SampleBuffer.MAX_CHUNKS). */
+export const SEQ_GAP_MAX = 12000;
+/** The robot numbers its chunks with a Java int. */
+const SEQ_MAX = 2 ** 31 - 1;
 /** How long an apply or read waits for the robot's testResult. */
 export const APPLY_TIMEOUT_MS = 5000;
 /** A rebuild constructs the team's follower or drive: give it longer. */
@@ -56,7 +60,7 @@ export function initFirstText(kind: TestTarget['kind']): string {
 /**
  * Why test commands cannot go to the robot now, or null when they can.  Without `kind` only the connection rules apply
  * (STOP, heartbeat, ack); with it, the robot must also list that kind in hello.features.tuning (docs/protocol.md).
- * Competition mode comes first: it blocks every robot request (API-DESIGN 8.6).
+ * Competition mode comes first: it blocks every robot request.
  */
 export function testBlockedReason(f: TestGateFacts, kind?: TestTarget['kind']): string | null {
   if (f.competition) return BLOCKED_COMPETITION;
@@ -72,7 +76,7 @@ export function testBlockedReason(f: TestGateFacts, kind?: TestTarget['kind']): 
 
 /**
  * What a key does on a test page: Esc stops.  Space is NOT a stop
- * key (it plays and pauses the replay bar app-wide, and TITLEBAR-SPEC forbids intercepting it), so it maps to nothing.
+ * key (it plays and pauses the replay bar app-wide, and a test page must not intercept it), so it maps to nothing.
  */
 export function testKeyAction(key: string): 'stop' | null {
   return key === 'Escape' || key === 'Esc' ? 'stop' : null;
@@ -340,6 +344,8 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
   let highest = -1;
   const chunks = new Map<number, number[][]>();
   const lost = new Set<number>();
+  /** Gaps too long to ask for: the first chunk of each -> its last one. */
+  const gaps = new Map<number, number>();
   /** missing seq -> {tries, lastAsk} */
   const missing = new Map<number, { tries: number; lastAsk: number }>();
   let cache: { version: number; value: TestSamples } | null = null;
@@ -401,6 +407,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
     highest = -1;
     chunks.clear();
     lost.clear();
+    gaps.clear();
     missing.clear();
     stopRetry();
     cache = null;
@@ -467,7 +474,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
   function advanceAck() {
     if (base == null) return;
     let a = state.samples.acked < base ? base - 1 : state.samples.acked;
-    while (chunks.has(a + 1) || lost.has(a + 1)) a++;
+    while (chunks.has(a + 1) || lost.has(a + 1) || gaps.has(a + 1)) a = gaps.get(a + 1) ?? a + 1;
     if (a > state.samples.acked && a >= base) {
       if (canSend()) transport.send({ t: 'testAck', seq: a });
       state = { ...state, samples: { ...state.samples, acked: a } };
@@ -476,7 +483,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
 
   function onSamples(msg: TestSamplesMsg) {
     const seq = msg.seq;
-    if (!Number.isInteger(seq) || seq < 0) return;
+    if (!Number.isInteger(seq) || seq < 0 || seq > SEQ_MAX) return;
     // The first chunk of a test names the columns and sets where the numbering starts; until it arrives the numbering
     // is taken to start at 0 (docs/protocol.md: the first chunk carries columns).
     if (msg.columns && (base == null || chunks.size === 0)) base = seq;
@@ -496,7 +503,10 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
       return; // a duplicate
     }
     const fresh: number[] = [];
-    for (let s = Math.max(base, highest + 1); s < seq; s++) {
+    const next = Math.max(base, highest + 1);
+    const tooLong = seq - next > SEQ_GAP_MAX;
+    if (tooLong) gaps.set(next, seq - 1);
+    for (let s = next; s < seq && !tooLong; s++) {
       if (!chunks.has(s) && !lost.has(s) && !missing.has(s)) {
         missing.set(s, { tries: 0, lastAsk: 0 });
         fresh.push(s);
@@ -669,7 +679,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
       const id = ++runId;
       const holdToRun = !!opts.holdToRun;
       const latched = !!opts.latch;
-      // params.run only for a robot that reads it; older robots get the page's params object as it is (§5 Phase C)
+      // params.run only for a robot that reads it; older robots get the page's params object as it is
       const level = transport.soloLevel?.() ?? 'none';
       const params = soloStartParams(spec.test, spec.params, level, opts.run);
       resetSamples();
@@ -826,7 +836,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
       const value: TestSamples = {
         columns: state.samples.columns,
         rows,
-        complete: missing.size === 0 && lost.size === 0,
+        complete: missing.size === 0 && lost.size === 0 && gaps.size === 0,
         lost: [...lost].sort((a, b) => a - b),
       };
       cache = { version: state.samplesVersion, value };

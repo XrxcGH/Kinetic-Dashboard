@@ -1,6 +1,6 @@
 // source.* : write live-tuned values back into the Java source (Tunables, Drive Tuning, Mechanisms); read each field's
-// Javadoc; scan for gamepad uses; create a new file without ever replacing one.  Every write follows
-// MECHANISM-TOOLS-SPEC §4.2.5 rule 7: a backup copy first, a re-check that the file has not changed since the preview
+// Javadoc; scan for gamepad uses; create a new file without ever replacing one.  Every write makes
+// a backup copy first, a re-check that the file has not changed since the preview
 // (baseHash), and an atomic write.  Both writers also write Kotlin:
 // writeTunables looks a class with no .java file up in the .kt files of src/main/java and src/main/kotlin
 // (electron/lib/kotlinSource.ts writes it), and writeTargets edits a .kt target in javaPatterns' Kotlin mode.

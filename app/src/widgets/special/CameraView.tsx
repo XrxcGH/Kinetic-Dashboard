@@ -3,7 +3,8 @@
 // shared WidgetState.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useOpenSettings } from '../../dashboard/widgetEnv';
-import { robotHttpUrl, robotNowMs, robotRequestsBlocked, robotUrl, routeRobotUrl, useRobot } from '../../robot/store';
+import { robotHttpUrl, robotUrl, routeRobotUrl } from '../../robot/robotUrls';
+import { robotNowMs, robotRequestsBlocked, useRobot } from '../../robot/store';
 import { isRobotUrl } from '../../robot/competitionStatus';
 import { notify } from '../../components/toast';
 import { fileStamp, saveBinaryFile } from '../../lib/files';

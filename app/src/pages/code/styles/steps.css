@@ -1,0 +1,157 @@
+/* ---------------------------------------------------------------- step list (Build & Deploy) */
+.cd-steps-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  min-width: 0;
+}
+.cd-steps-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  flex-wrap: wrap;
+  font-weight: 700;
+  min-width: 0;
+}
+.cd-steps-head .cd-steps-count {
+  margin-left: auto;
+  font-weight: 500;
+  font-size: var(--t-body);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cd-steps-bar {
+  height: 6px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.cd-steps-bar > span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transform-origin: left center;
+  transition: transform var(--dur-slow, 260ms) var(--ease, ease-out), background-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.cd-steps-bar.ok > span {
+  background: var(--go);
+}
+.cd-steps-bar.fail > span {
+  background: var(--stop);
+}
+.cd-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cd-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 2px var(--space-3, 12px);
+  align-items: center;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm, 8px);
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), opacity var(--dur, 180ms) var(--ease, ease-out);
+}
+/* the line that joins one step to the next */
+.cd-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 21px;
+  top: 37px;
+  bottom: -5px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--border-strong);
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out);
+}
+.cd-step.ok:not(:last-child)::after {
+  background: var(--go);
+}
+.cd-step.running {
+  background: var(--accent-soft);
+}
+.cd-step.fail {
+  background: var(--stop-soft);
+}
+.cd-step-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  border: 2px solid var(--border-strong);
+  background: var(--panel);
+  color: var(--text-2);
+  position: relative;
+  z-index: 1;
+  transition: background-color var(--dur, 180ms) var(--ease, ease-out), border-color var(--dur, 180ms) var(--ease, ease-out),
+    color var(--dur, 180ms) var(--ease, ease-out);
+}
+.cd-step.ok .cd-step-icon {
+  background: var(--go-btn, var(--go));
+  border-color: var(--go-btn, var(--go));
+  color: var(--on-go, var(--bg));
+  animation: cd-pop var(--dur-slow, 260ms) var(--ease-spring, var(--ease, ease-out));
+}
+.cd-step.fail .cd-step-icon {
+  background: var(--stop-btn, var(--stop));
+  border-color: var(--stop-btn, var(--stop));
+  color: var(--on-stop, var(--bg));
+  animation: cd-pop var(--dur-slow, 260ms) var(--ease-spring, var(--ease, ease-out));
+}
+.cd-step.running .cd-step-icon {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.cd-step.skipped {
+  opacity: 0.72;
+}
+.cd-step.skipped .cd-step-icon {
+  border-style: dashed;
+}
+.cd-step-label {
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cd-step-state {
+  font-size: var(--t-body);
+  color: var(--text-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.cd-step.ok .cd-step-state {
+  color: var(--go);
+}
+.cd-step.fail .cd-step-state {
+  color: var(--stop);
+  font-weight: 600;
+}
+.cd-step.running .cd-step-state {
+  color: var(--accent);
+  font-weight: 600;
+}
+.cd-step-detail {
+  grid-column: 2 / -1;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+.cd-step.fail .cd-step-detail {
+  color: var(--text);
+}

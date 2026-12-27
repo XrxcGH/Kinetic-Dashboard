@@ -7,7 +7,7 @@
 // can be any size and aspect, so one uniform scale (contain) plus the letterbox offsets maps them (`fitImage`).  Without
 // imageW and imageH the stream's own size stands in (the stream bridge keeps the camera's aspect).
 //
-// Tag outlines: KineticVision publishes no tag corners (no corner leaves; reported as a W9 gap), so each detection's
+// Tag outlines: KineticVision publishes no tag corners (no corner leaves), so each detection's
 // pose is projected with the shared camera model (field/cameraModel.ts, `projectTagCorners` with the camera at the
 // origin), at the tag size of the matching field/tagLayouts.ts entry.  Without a known size, or without the three
 // angles, a center mark and the id are drawn instead.
@@ -23,7 +23,7 @@
 //   upright; the tag's outward normal is (sin yaw cos pitch, -cos yaw cos pitch, sin pitch) in (right, forward, up), so
 //   yaw is positive when the tag turns to face the camera's right and pitch is positive when its face tilts up; roll
 //   turns the tag's right edge toward the camera's up.  The adapters pass the SDK's `ftcPose` angles, whose pitch the
-//   SDK defines as positive when the face twists down: the opposite sign (reported; 7c S2's bench part checks it).  A
+//   SDK defines as positive when the face twists down: the opposite sign (not yet checked on a robot).  A
 //   wrong pitch sign only changes the outline's perspective a little; the center and the id stay right.
 //
 // Stale data (`overlayFreshness`): the det/ and box/ arrays cannot be cleared (the library keeps their last values),
@@ -39,6 +39,7 @@ import type { ReactNode } from 'react';
 import { findTopicByRole, type TopicInfo } from '@shared/protocol';
 import { intrinsicsFromFov, projectPoint, projectTagCorners, txTyToPixel, type CameraModel, type PixelPoint, type TagPose, type Vec3 } from '../field/cameraModel.ts';
 import { findTag, tagLayout, TAG_LAYOUT_IDS } from '../field/tagLayouts.ts';
+import { TARGET_SEEN_NAMES } from '../robot/roles.ts';
 
 const DEG = Math.PI / 180;
 
@@ -289,7 +290,7 @@ export function autoOverlaySource(sources: readonly string[], cameraName: string
 /** The topics the freshness rule reads for a camera: visionValid and captureAgeMs (by role in its group, else the default leaves). */
 export function freshnessTopics(topics: Readonly<Record<string, TopicInfo>>, name: string): { valid: string; captureAge: string } {
   return {
-    valid: findTopicByRole(topics as Record<string, TopicInfo>, 'visionValid', name) ?? `${name}/valid`,
+    valid: findTopicByRole(topics as Record<string, TopicInfo>, 'visionValid', name) ?? TARGET_SEEN_NAMES.map((n) => `${name}/${n}`).find((n) => topics[n]) ?? `${name}/valid`,
     captureAge: findTopicByRole(topics as Record<string, TopicInfo>, 'visionCaptureAge', name) ?? `${name}/captureAgeMs`,
   };
 }

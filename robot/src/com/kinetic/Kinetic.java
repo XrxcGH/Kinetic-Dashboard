@@ -53,6 +53,10 @@ import java.util.Map;
  * {@code Kinetic.put(name, (String) null)}.
  */
 public final class Kinetic {
+    static {
+        core().addCycleHook(MatchState.ALLIANCE_HOOK); // from the start of the robot app, so a pick always reaches it
+    }
+
     private Kinetic() {
     }
 
@@ -615,7 +619,8 @@ public final class Kinetic {
 
     /**
      * The match-wide alliance: "red", "blue", or "" while none is known (role {@link KineticRoles#MATCH_ALLIANCE}).
-     * The dashboard's alliance chip writes it while no OpMode runs; see {@link #alliance()}.
+     * It exists from the start of the robot app. The dashboard's alliance chip writes it while no OpMode runs; see
+     * {@link #alliance()}.
      */
     public static final String ALLIANCE_TOPIC = "Match/Alliance";
     /**
@@ -671,7 +676,8 @@ public final class Kinetic {
      * {@link #alliance()} for an OpMode with a default of its own ("red" or "blue" in any case): while nobody picked an
      * alliance, {@code def} becomes the match-wide alliance in place of the default of the OpMode before it, and the
      * dashboard shows it. A pick on the dashboard and {@link #setAlliance(String)} win over it until the robot app
-     * restarts. Null (or anything else) is the same as {@link #alliance()}. No allocation once the alliance is known.
+     * restarts. Null is the same as {@link #alliance()}, and so is any other word, with a warning in the log. No
+     * allocation once the alliance is known.
      */
     public static String alliance(String def) {
         return MatchState.alliance(def);

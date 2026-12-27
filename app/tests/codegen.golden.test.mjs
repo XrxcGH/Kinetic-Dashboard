@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { generateMechanism, mechanismClassName } from '../src/mechanisms/codegen.ts';
+import { generateMechanism } from '../src/mechanisms/codegen.ts';
+import { mechanismClassName } from '../src/mechanisms/java/javaText.ts';
 import { EXAMPLES, GOLDEN_DATE } from './mechanisms/codegenExamples.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));

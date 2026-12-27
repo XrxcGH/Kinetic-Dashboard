@@ -2,7 +2,7 @@
 // uses it now and the mechanism tools in step 12.
 //   const phase = useTestSession((s) => s.phase);   testSession.start(spec, { holdToRun: true });   testSession.stop();
 // The store routes testProgress, testResult, and testSamples here (onTestMessage); this sets driveTuningActive while a
-// drive test runs (UPDATER-SPEC "no pop-up mid-run"), and ends the session when the connection drops, a replay starts,
+// drive test runs (so no update pop-up shows during a run), and ends the session when the connection drops, a replay starts,
 // or competition mode turns on (the robot zeroes its outputs once the heartbeat stops); a robot that stops responding
 // gets STOP.
 // Recording marks: every gain change sent with testApply gets a `gain` mark
@@ -11,7 +11,8 @@
 // through testApply (tunables, gain topics) call markGainChange from their one send path, never from a widget.
 import { create } from 'zustand';
 import type { DriveTestKind, TestTarget } from '@shared/protocol';
-import { isReplaying, onTestMessage, robotRequestsBlocked, useRobot, type RobotStore } from './store';
+import type { RobotStore } from './storeTypes';
+import { isReplaying, onTestMessage, robotRequestsBlocked, useRobot } from './store';
 import { OFF_NOT_RESPONDING } from './opMode';
 import { addMark } from './recorder';
 import { gainMark, gainNameOf, isGainChange, testMarksBetween, tuningMarkSource, type Mark, type MarkData, type TestNameOf } from './events';

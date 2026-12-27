@@ -1,4 +1,4 @@
-// The app-wide STOP rules (1.9.13 plan, lane 1 B1 and B4), loaded once by App.tsx so they work on every page, not only
+// The app-wide STOP rules, loaded once by App.tsx so they work on every page, not only
 // while OpMode Control is open:
 //
 //   Auto-stop  An AUTONOMOUS OpMode still RUNNING when the season's AUTO period ends (lib/season.ts getSeasonTiming)

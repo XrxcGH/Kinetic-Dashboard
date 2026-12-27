@@ -90,6 +90,18 @@ const SIZE_3x3 = { width: 158, height: 122 };
 const SIZE_3x4 = { width: 158, height: 186 };
 const OLD = { topic: '' }; // a battery card saved before 1.9.1: topic (empty: found by role) only
 
+test('the heading card rounds before it wraps: never 360.0, -180.0, or -0.0', () => {
+  const at = (deg, ccwPositive, more = {}) => {
+    const html = render({ topic: 'Robot/Battery', units: 'deg', ccwPositive, ...more }, deg, { width: 200, height: 200 }, null, M.gyro);
+    assert.doesNotMatch(html, /NaN|Infinity/);
+    return html.match(/>(-?[\d.]+°)</)?.[1];
+  };
+  for (const [deg, up, cw] of [[359.97, '0.0°', '0.0°'], [-0.03, '0.0°', '0.0°'], [-0, '0.0°', '0.0°'], [-179.98, '180.0°', '180.0°'], [180.04, '180.0°', '180.0°'], [719.96, '0.0°', '0.0°'], [-90, '-90.0°', '270.0°'], [359.9, '-0.1°', '359.9°'], [45.25, '45.3°', '45.3°']])
+    assert.deepEqual([at(deg, true), at(deg, false)], [up, cw], String(deg));
+  // a number whose degrees overflow is no heading, and the next one shows again
+  assert.equal(at(1e308, true, { units: 'rad' }), undefined);
+});
+
 test('the gallery keeps both cards: Battery and the Voltage view', () => {
   const types = M.graphWidgets.map((d) => d.type);
   assert.ok(types.includes('battery') && types.includes('voltage'));

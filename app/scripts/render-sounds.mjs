@@ -1,4 +1,4 @@
-// Renders Kinetic's recorded practice match sounds (FIVE-FEATURES decisions 5): the sound effects are made here from
+// Renders Kinetic's recorded practice match sounds: the sound effects are made here from
 // scratch (additive synthesis, a small room reverb, and fades; no samples), the five spoken lines are cleaned up from
 // WAV files rendered offline with Kokoro-82M (by hexgrad, Apache 2.0) and its "af_bella" voice, and every sound is
 // encoded as a mono MP3 in src/assets/sounds/.  The app plays them through practice/bundledSoundData.ts, which this

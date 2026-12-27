@@ -15,7 +15,8 @@ const src = (rel) => readFileSync(join(here, '..', 'src', rel), 'utf8').replace(
 /** The field's geometry, label layout, and drawing helpers. */
 const VIEW_FILES = ['fieldView', 'labelCands', 'placer', 'fieldInk', 'fieldText', 'fieldDraw', 'robotDraw', 'targetLegend', 'overlayDraw'];
 const VIEW = VIEW_FILES.map((f) => src(`field/${f}.ts`)).join('\n');
-const ROUTE = src('field/routeDraw.ts');
+const ROUTE_FILES = ['routeDraw', 'routeColors', 'routeShapes', 'routeLegend'];
+const ROUTE = ROUTE_FILES.map((f) => src(`field/${f}.ts`)).join('\n');
 const SCENE = src('field/fieldScene.ts');
 const WIDGET = ['FieldWidget.tsx', 'fieldFrame.ts', 'fieldRobots.ts', 'fieldMarks.ts', 'fieldReadout.ts', 'fieldTopics.ts'].map((f) => src(`widgets/special/${f}`)).join('\n');
 const EDITOR = ['editorController', 'editLayers', 'keepOutLayer', 'pathLayer', 'autoLayer', 'draftLayer', 'hudLayer'].map((f) => src(`autobuilder/canvas/${f}.ts`)).join('\n');
@@ -31,14 +32,14 @@ function fn(text, name) {
 test('no live-theme read on the scene path (extended grep, R6)', () => {
   for (const [name, text] of [
     ...VIEW_FILES.map((f) => [`${f}.ts`, src(`field/${f}.ts`)]),
-    ['routeDraw.ts', ROUTE],
+    ...ROUTE_FILES.map((f) => [`${f}.ts`, src(`field/${f}.ts`)]),
     ['fieldScene.ts', SCENE],
   ]) {
     for (const bad of ['cssVar(', 'SERIES_COLORS', 'seriesColor(', 'palette()']) assert.equal(count(text, bad), 0, `${name} has no ${bad}`);
     assert.doesNotMatch(text, /(^|[^A-Za-z])resolveColor\(/, `${name} has no bare resolveColor(`);
     assert.doesNotMatch(text, /^import \{[^}]*\} from '\.\.\/lib\/theme';/m, `${name} imports no runtime value from lib/theme`);
   }
-  assert.equal(count(ROUTE, 'document.'), 0, 'routeDraw.ts never touches the document');
+  assert.equal(count(ROUTE, 'document.'), 0, 'the route drawing files never touch the document');
   assert.equal(count(SCENE, 'document.'), 0, 'fieldScene.ts never touches the document');
   // the field drawing files: the theme only in speedColor (live trails and the Auto Builder); the text-size cache watches font
   // loading (document.fonts), which is not a color

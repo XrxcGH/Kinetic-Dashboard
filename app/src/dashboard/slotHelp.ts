@@ -9,7 +9,7 @@
 import type { BindId } from './roleBind.ts';
 
 /**
- * true now that DIAGNOSTICS T3 ships `Kinetic.loop()` in the robot library: the loop-time help shows it as the snippet.
+ * true because the robot library has `Kinetic.loop()`: the loop-time help shows it as the snippet.
  * The library also times `telemetry.update()` by itself, so the card fills without it (docs/robot-api.md#default-tabs-loop-time).
  */
 export const KINETIC_LOOP_SHIPPED = true;

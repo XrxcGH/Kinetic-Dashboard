@@ -119,7 +119,7 @@ test('auditStates.ts installs window.__kinetic3d only while the UI audit runs', 
 
 test('pages/field3d/panels.ts keeps its append-only shape: one panel per line, unique ids, Layers first', () => {
   const src = read('src/pages/field3d/panels.ts');
-  assert.match(src, /S15 Import CAD/, 'the header names the next step that adds a line');
+  assert.match(src, /Add a panel with ONE line at the end of FIELD3D_PANELS/, 'the header says how to add a panel');
   const start = src.indexOf('export const FIELD3D_PANELS');
   assert.ok(start >= 0, 'panels.ts exports FIELD3D_PANELS');
   const open = src.indexOf('[\n', start);
@@ -164,7 +164,7 @@ test('copy lint: the page and its folder are the last two ui-pa globs', () => {
 });
 
 test('the page words: the empty state, the demo robot action, the WebGL2 note, and the R704 note', () => {
-  const view = read('src/pages/field3d/Field3dView.tsx');
+  const view = ['Field3dView.tsx', 'Field3dScene.ts', 'field3dText.ts', 'field3dStates.ts', 'RobotCard.tsx'].map((f) => read(`src/pages/field3d/${f}`)).join('\n');
   assert.match(view, /emptyTitle: 'No robot model yet\.'/);
   assert.match(view, /emptyHint: 'Kinetic draws your robot as a box from the robot configuration\.'/);
   assert.match(view, /useDemo: 'Use the demo robot'/);

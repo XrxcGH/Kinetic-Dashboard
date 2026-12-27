@@ -4,7 +4,7 @@
 //
 //   - pick the kind (forward, lateral, or angular ramp), then Fetch from the robot (the desktop app, through
 //     native.rrTuning.fetch(host, kind), electron/ipc/rrTuning.ts) or Open a file.  The fetch's port and route come from
-//     Road Runner's docs (held check H3), so it fails soft: its sentence ("Download the file from the robot's /tuning
+//     Road Runner's docs (not yet checked on a robot), so it fails soft: its sentence ("Download the file from the robot's /tuning
 //     page and open it here.") shows with Open a file.  A plain browser shows the same sentence and the file picker.
 //   - every plot and fit on one screen: the forward ramp's kS and kV, the lateral ramp's lateralInPerTick, and the angular
 //     ramp's drive-encoder or dead-wheel analysis (a choice when the file holds both groups), with kS and kV carried from
@@ -21,7 +21,9 @@ import { notify } from '../../components/toast';
 import { openTextFile } from '../../lib/files';
 import { isElectron, native } from '../../lib/ipc';
 import { errorText } from '../../lib/text';
-import { RC_CONSOLE_PORT, robotEndpointAt, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { RC_CONSOLE_PORT } from '../../robot/link';
+import { robotEndpointAt } from '../../robot/robotUrls';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { ScatterFit } from '../../tuning/ScatterFit';
 import type { RrAngularRampFile, RrForwardRampFile, RrLateralRampFile } from '../../tuning/drive/rrImport';
 import type { TestAnalysis } from './analysisTypes';

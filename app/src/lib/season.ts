@@ -11,7 +11,7 @@
 //
 // With no pack ("None") every caller gets NO_SEASON_TIMING: AUTO 30 s, TELEOP 120 s, and "Endgame" at 20 s.
 //
-// Layer note (a documented exception in the CLEANUP-SPEC 3.3 style, like appSettings -> robot/powerLimits): this lib
+// Layer note (a deliberate exception, like appSettings -> robot/powerLimits): this lib
 // module imports the pure `field/presets/index.ts` for `presetZoneIds`, so a pack's zone ids are checked against its
 // field preset.  The pure helpers at the top take their inputs as arguments, so node tests can run them.
 import { useEffect, useMemo } from 'react';

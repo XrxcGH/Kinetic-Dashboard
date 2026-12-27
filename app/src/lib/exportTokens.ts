@@ -1,7 +1,7 @@
 // Fixed color tables for exported images (PNG sheets), one per export theme.  Exports never flip <html data-theme>
 // and never read the document's styles: they draw from these tables (lib/exportPalette.ts).  A theme other than the
 // default lays the theme engine's derived tokens and its export accent tokens on top (lib/accent.ts
-// exportThemeTokens; THEME-SPEC 2.9); the default uses the tables as they are, and Graphite uses its own fixed tables
+// exportThemeTokens); the default uses the tables as they are, and Graphite uses its own fixed tables
 // (GRAPHITE_EXPORT_TOKENS).  Pure data, so node tests load it.
 //
 //   ink    the default (Iris) values of styles/brand.css in the dark theme
@@ -11,7 +11,7 @@
 // Every table also holds --radius-sm at the default corner radius (a user's corner setting never leaks into an
 // export) and the three export accent tokens at their Iris values (exportAccent('#6b4a94', theme)).
 // tests/export-contrast.test.mjs fails when an ink or paper value drifts from brand.css, when a token read by
-// paletteFrom (lib/canvas.ts) or routeColors (field/routeDraw.ts) is missing, or when a pair drops below WCAG AA.
+// paletteFrom (lib/canvas.ts) or routeColors (field/routeColors.ts) is missing, or when a pair drops below WCAG AA.
 import type { ExportTheme } from './accent.ts';
 
 export type { ExportTheme } from './accent.ts';

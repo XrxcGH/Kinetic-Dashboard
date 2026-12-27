@@ -9,7 +9,8 @@
 // setting itself never changes because of the robot; Run options reads it through useStoredRunSettings.
 import { create } from 'zustand';
 import { peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
-import { useRobot, type RobotStore } from '../robot/store';
+import type { RobotStore } from '../robot/storeTypes';
+import { useRobot } from '../robot/store';
 import { robotRequiresHold } from './soloRun';
 
 export const RUN_SETTINGS_KEY = 'tests.run';
@@ -150,7 +151,7 @@ export function fullPowerThisSession(): boolean {
 
 /**
  * How many test controls have a countdown or a run view open now (TestControls registers itself).  Pages disable every
- * input that can change the kind or the spec of a run while it is above 0 (SOLO-TESTING-SPEC §2.4: variant pickers, the
+ * input that can change the kind or the spec of a run while it is above 0 (variant pickers, the
  * Burst feeder choice, the walk-up limit button).  In memory only.
  */
 export const useRunActivity = create<{ busy: number }>(() => ({ busy: 0 }));

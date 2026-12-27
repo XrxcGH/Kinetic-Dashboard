@@ -1,5 +1,5 @@
-// The Model check of the Recording viewer (MECHANISM-TOOLS-SPEC §4.4.6; plan item 10 S27, mounted with one line in
-// RecordingViewer.tsx, C15). For each mechanism in the recording (a topic group with a measured topic and an applied
+// The Model check of the Recording viewer (mounted with one line in
+// RecordingViewer.tsx). For each mechanism in the recording (a topic group with a measured topic and an applied
 // volts topic, as KineticMechanismControl publishes them), the recorded volts are replayed through its measured model
 // (velocity plants) or predicted one step ahead (position and gravity plants), with Wi-Fi gaps left out, and R² says how
 // well the model still describes the mechanism. The math is tuning/plant.ts.

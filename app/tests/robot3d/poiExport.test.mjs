@@ -370,7 +370,7 @@ test('the panel: one panels.ts line last, the dialog uses saveProject and useWri
   assert.equal(entries.at(-3), "  { id: 'measure', title: 'Measure', icon: 'route', component: MeasurePanel },", 'right after Measure');
   assert.match(read('src/components/icons.tsx'), /^ {2}code: </m, 'the icon exists');
   const dialog = read('src/pages/field3d/PoiExportDialog.tsx');
-  assert.match(dialog, /import \{[^}]*\bsaveProject\b[^}]*\} from '\.\.\/\.\.\/autobuilder\/io';/);
+  assert.match(dialog, /import \{[^}]*\bsaveProject\b[^}]*\} from '\.\.\/\.\.\/autobuilder\/files\/saveFiles';/);
   assert.match(dialog, /import \{ useWriteToCode \} from '\.\.\/\.\.\/tuning\/writeCode';/);
   assert.match(dialog, /editProject\(/);
   assert.match(dialog, /applyMechanismPoints\(/);

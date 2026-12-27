@@ -1,7 +1,7 @@
 // The 3D Field card ("optional dashboard widget"): the 3D Field page's view in a
 // dashboard card, with a camera view menu and a compact layer menu.
 //
-// - The same view as the page: the page's scene (`pages/field3d/Field3dView.tsx` Field3dScene), so the field, the robot
+// - The same view as the page: the page's scene (`pages/field3d/Field3dScene.ts`), so the field, the robot
 //   (`field/3d/robotMesh.ts`: the box from the robot configuration, or the robot the page shows), the ghosts, trail,
 //   routes, no-go areas, shot arc, and labels are drawn by the same code, on `field/3d/renderer.ts`, bound to the robot
 //   store by `field/3d/useScene.ts` (live or replay), with the layers of `field/3d/layers.ts`.
@@ -13,7 +13,7 @@
 // - three.js stays out of the app's first chunk: this file imports types only from the 3D modules and loads them on
 //   demand (`loadThreeModules`), in the chunks the page uses.
 // - The camera view and the layer switches are saved with the card; the robot follows the 3D Field page's choice.
-// - Actual and estimate (f-pose): the pose source is poseRank's `poseSource3d`, automatic while the 3D page is closed, so
+// - Actual and estimate: the pose source is poseRank's `poseSource3d`, automatic while the 3D page is closed, so
 //   the card pairs the actual pose (solid robot) and its estimate (the see-through copy) by itself. While both are
 //   drawn, the bar shows the legend every field card shares with the error readout (field/poseLegend.tsx).
 // - States are icon plus words: loading, WebGL2 missing (the renderer's message), and the notes over the view (no robot
@@ -30,7 +30,7 @@ import PoseLegend from '../../field/poseLegend';
 import { actualEstimateLegend, estimateErrorShort, posePairError } from '../../field/poseStyle';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useStyleVersion } from '../../lib/canvas';
-import type { Field3dScene } from '../../pages/field3d/Field3dView';
+import type { Field3dScene } from '../../pages/field3d/Field3dScene';
 import { Icon, type IconName } from '../../components/icons';
 import { Row } from '../../components/pickers';
 import { poseSource3d } from '../../robot/poseRank';

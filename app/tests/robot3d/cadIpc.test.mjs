@@ -21,9 +21,9 @@ const CAD_CHANNELS = [
   'cad.importAdvantageScope', 'cad.exportAdvantageScope',
 ];
 
-/** The methods of the cad block of KineticNativeApi in shared/ipc.ts. */
+/** The methods of the cad block of KineticNativeApi in shared/ipc/api.ts. */
 function contractCadChannels() {
-  const src = read('shared/ipc.ts');
+  const src = read('shared/ipc/api.ts');
   const start = src.indexOf('\n  cad: {\n');
   assert.ok(start >= 0, 'the cad block of KineticNativeApi');
   const end = src.indexOf('\n  };\n', start);

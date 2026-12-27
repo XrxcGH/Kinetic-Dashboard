@@ -1,10 +1,10 @@
-// Field drawing parity check (task T9a).  Two parts, both against a running Vite dev
+// Field drawing parity check.  Two parts, both against a running Vite dev
 // server (and, for the capture, the robot simulator):
 //
 //   1. Capture: opens the Dashboard, Autos & Field, and Auto Builder (example autos) pages in headless Chrome or Edge
 //      at 1024, 1366, and 1920 px wide, in the dark and light themes, and records what the field canvases drew: every
 //      canvas item the UI audit's registry holds (globalThis.__kineticCanvasText, scripts/ui-audit/prelude.js) on a canvas that drew a `field:`
-//      item, rounded to 1 CSS px.  The report key is `field` (only the items whose src starts with `field:`, the T9a
+//      item, rounded to 1 CSS px.  The report key is `field` (only the items whose src starts with `field:`, the
 //      acceptance list); `all` adds every other item on those canvases (route badges and labels, the legend, filled
 //      shapes, stroked lines) for a stricter check.  Save it with --capture before a change and compare with --compare
 //      after it: the lists must be equal.

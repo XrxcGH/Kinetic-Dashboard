@@ -1,4 +1,4 @@
-// The app's one rule for finding robot data by ROLE (API-DESIGN section 4): a topic the user picked wins; otherwise
+// The app's one rule for finding robot data by ROLE: a topic the user picked wins; otherwise
 // the topic with the role (within the widget's group, when it has one); otherwise the names older robot code and the
 // simulator publish (ROLE_FALLBACK_NAMES); otherwise the widget's built-in name.  Plus group helpers for mechanisms,
 // cameras, and shooters.  Pure: the only runtime import is shared/protocol.ts (with its .ts suffix, so node tests can
@@ -18,6 +18,8 @@ export type TopicMap = Record<string, TopicInfo>;
 
 /** Roles of a camera's topics (one group per camera). */
 export const VISION_ROLES = ['visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCount', 'tagId', 'visionStatus', 'visionPose'] as const;
+/** The names, under a camera's prefix, that say whether it sees a target (0 or false: none), for robot code without roles. */
+export const TARGET_SEEN_NAMES: readonly string[] = ['valid', 'tv'];
 /**
  * Roles of a robot pose measured by vision, or fused from odometry and vision (never the main pose while another pose
  * exists): the camera pose, the camera's other pose (visionPoseAlt), and a pose estimator's output (fusedPose).
@@ -106,7 +108,7 @@ export interface RoleTopicResult {
 }
 
 /**
- * The ONE app rule (API-DESIGN section 4).  A non-empty `configured` that differs from `builtIn` wins ('user').
+ * The ONE app rule.  A non-empty `configured` that differs from `builtIn` wins ('user').
  * Otherwise, for each group in order, the best topic with the role ('role').  Then the fallback names, kept only when
  * published ('name').  Then `builtIn` when published ('name').  Else `{ name: builtIn, via: 'none' }`.
  */

@@ -81,7 +81,7 @@ export function TestCard({
   const ffTurn = isFfTurnVariant(test, variant);
   const ffTurnLibrary = useRobot((s) => s.hello?.features?.driveFfTurn === true);
   const [typedDistance, setDistance] = useState('');
-  // Setup's clear floor answer sets the lane distance while the field is empty; a typed value still wins (SOLO §4.3).
+  // Setup's clear floor answer sets the lane distance while the field is empty; a typed value still wins.
   const laneIn = laneDistanceFor(test, variant, setup?.clearFloorIn);
   const distance = typedDistance.trim() === '' && typeof laneIn === 'number' ? String(laneIn) : typedDistance;
   const [powerCap, setPowerCap] = useState('');

@@ -1,5 +1,5 @@
-// Articulated components of the robot model (ROBOT3D-SPEC §3 "Articulated components"; item 8 plan S24, amendment R01
-// with K12-03 and K12-04): parts of the model that turn about a pivot and axis, or slide along an axis, by a robot value
+// Articulated components of the robot model:
+// parts of the model that turn about a pivot and axis, or slide along an axis, by a robot value
 // (`Component` in shared/robot3d.ts), live or replayed.
 //
 // - Value: model value = topic value x scale + offset, in the component's units, then held inside `min` and `max` when
@@ -19,16 +19,16 @@
 //   The nodes live in the GLB's own space (meters, under the model frame's alignment matrix), so the robot-frame motion
 //   is carried into that space for each node. It reads and writes only `matrix.elements`, names, and `userData`, so it
 //   works on three.js objects and on plain test objects alike.
-// - At a limit (r3-comp2): a component held at its `min` or `max` is tinted (`LIMIT_TINT`) in the 3D view, and the
+// - At a limit: a component held at its `min` or `max` is tinted (`LIMIT_TINT`) in the 3D view, and the
 //   panel says which limit in words, so the tint is never the only sign.
-// - Target ghost (K12-02 fold, r3-comp2): a component with an optional `targetTopic` (a key the file may carry; read with
+// - Target ghost: a component with an optional `targetTopic` (a key the file may carry; read with
 //   `componentTargetTopic`) also draws a see-through copy of its parts at the target value, next to the measured one. The
 //   target value goes through the same scale, offset, and limits as `topic`. It rides on the measured parents.
-// - POIs on a component (QB-G5 3D part, r3-comp2): `posedPoi(poi, components, read, tSec)` places a POI that
+// - POIs on a component: `posedPoi(poi, components, read, tSec)` places a POI that
 //   rides on a component (`Poi.component`) where that component holds it at a time, for the camera check and the Robot
 //   camera view. In the 3D view, the rig publishes its poses on the model frame (`COMPONENT_POSES_KEY`) and moves the
 //   scene's follower groups (`FOLLOWERS_KEY`, poiObjects.ts), so the points, rays, and view cones move with the parts.
-// - The `cameraPose` role (CF-1; robot-frame camera pose, `readCameraPose`) places a camera the robot reports itself; it
+// - The `cameraPose` role (robot-frame camera pose, `readCameraPose`) places a camera the robot reports itself; it
 //   wins over the POI's own offsets (cameraControls.ts `cameraOverride`, the camera check).
 // - The Parts list (`partRows`, PartsPanel.tsx): the parts that never move are grouped by color when the list renders,
 //   so one switch shows or hides a whole color whatever the file holds; a NOSIMPLIFY part (kept as its own node by
@@ -280,7 +280,7 @@ export interface RobotCameraPose {
 }
 
 /**
- * The value of a `cameraPose` topic (CF-1: the camera's pose relative to the robot, robot frame): `[x, y, z, yaw,
+ * The value of a `cameraPose` topic (the camera's pose relative to the robot, robot frame): `[x, y, z, yaw,
  * pitch]` or `[x, y, z, yaw, pitch, roll]`, inches and degrees on the POI axes (+X forward, +Y left, +Z up from the
  * floor; yaw left positive, pitch up positive), or an object with the POI's keys (`xIn` ... `rollDeg`). Null for anything
  * else, or for a value that is not a finite number.
@@ -829,7 +829,7 @@ export interface PartRowData {
 }
 
 /**
- * The rows of the Parts list (PartsPanel.tsx; K12-04: the static merge happens here, at render time, so hiding one
+ * The rows of the Parts list (PartsPanel.tsx; the static merge happens here, at render time, so hiding one
  * color always works): the static parts grouped by color, in the order each color first shows, with each NOSIMPLIFY
  * part its own row where it shows (it is its own node, so it can be hidden alone), then the moving parts in file order.
  * A color with one part is labeled with that part's name.

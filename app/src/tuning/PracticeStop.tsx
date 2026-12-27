@@ -4,7 +4,7 @@
 // If it reaches 0 it fails.  While an OpMode may run, its STOP also stops that one.  Passing sets practicedThisSession, which gates the first click-mode powered start on every
 // page (never safetyChecked, which Hold mode's checkbox can set); onPass lets the Safety card tick its own check.
 // The UI audit (dev builds only, globalThis.__kineticAudit) also gets the page's old checkbox, passed in as
-// auditCheckbox, because the audit script ticks [data-safety-check] (removed in Phase B).
+// auditCheckbox, because the audit script ticks [data-safety-check].
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { escStopsNow, useEscStops } from '../robot/autoStop';
 import { sendStop } from '../robot/stopOpMode';

@@ -359,7 +359,7 @@ export function boundToValue(bound: Triple, f: TunableLike, whole = false): numb
 }
 
 // ------------------------------------------------------------------------------------------------ blobs (frame runs)
-// The stats follow the SDK's ColorBlobLocatorProcessor (VISION-TOOLS-SPEC §4.6 "Recorded-frame runs"), which runs
+// The stats follow the SDK's ColorBlobLocatorProcessor, which runs
 // OpenCV's findContours (outer contours only) on the mask and reads each contour:
 // - the contour is the blob's outer border, traced through pixel centers (pixel (x, y) is the point (x, y)), as
 //   findContours gives it (Suzuki and Abe's border following, 8-connected blobs);

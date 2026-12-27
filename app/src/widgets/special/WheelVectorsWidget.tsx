@@ -1,6 +1,6 @@
 // Wheel vectors widget (the AdvantageScope Swerve tab idea for FTC drives): what
 // the code asks each drive wheel for (commanded, role wheelPower) against what each wheel really does (measured, role
-// wheelVelocity), drawn on a robot outline from the KineticDrive leaves (API-DESIGN §6.8).  Mecanum: each wheel's arrow
+// wheelVelocity), drawn on a robot outline from the KineticDrive leaves.  Mecanum: each wheel's arrow
 // points along the direction its 45 degree rollers push the robot; tank: one arrow per side.  Four wheels are drawn as
 // mecanum unless the robot code declares an X-drive, a tank, or a swerve drive (a swerve drive has no resultant: its
 // module angles are not known).  The chassis resultant

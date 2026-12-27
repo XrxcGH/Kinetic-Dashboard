@@ -12,26 +12,15 @@ import { useRobot } from '../robot/store';
 import { Browser } from './Browser';
 import { ConflictHost } from './ConflictDialog';
 import { AbIcon } from './icons';
-import {
-  addExamples,
-  createProjectAt,
-  duplicateFile,
-  lastLocation,
-  newFile,
-  openLocation,
-  openOtherFolder,
-  openProjectFolder,
-  openRobot,
-  projectRootInfo,
-  refreshRobot,
-  robotLinkKey,
-  saveAll,
-  startDraftKeeper,
-  startUnsaved,
-  useExportRequest,
-  useImportRequest,
-  useShell,
-} from './io';
+import { addExamples, duplicateFile, newFile } from './files/fileActions';
+import { createProjectAt, openLocation, openOtherFolder, openProjectFolder, openRobot, startUnsaved } from './files/openLocation';
+import { lastLocation, projectRootInfo, useShell } from './files/storageLocation';
+import { refreshRobot } from './files/robotSync';
+import { robotLinkKey } from './files/robotFiles';
+import { saveAll } from './files/saveFiles';
+import { startDraftKeeper } from './files/drafts';
+import { useExportRequest } from './files/exportFiles';
+import { useImportRequest } from './files/importFiles';
 import { ExportDialogSlot, FieldEditorSlot, ImportDialogSlot, InspectorSlot, ProjectSettingsDialogSlot } from './slots';
 import { Timeline } from './Timeline';
 import { Toolbar, TOOL_KEYS } from './Toolbar';

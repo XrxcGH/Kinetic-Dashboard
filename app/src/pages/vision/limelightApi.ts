@@ -1,6 +1,6 @@
 // The Vision page's Limelight client.  Every request goes through
 // the robot: Kinetic's allow-listed REST proxy at /limelight/api/<path> on the robot's port (core/LimelightApi.java),
-// never straight to the Limelight.  The caller passes the URL builder (robotHttpUrl from robot/store.ts) and the
+// never straight to the Limelight.  The caller passes the URL builder (robotHttpUrl from robot/robotUrls.ts) and the
 // competition mode gate (robotRequestsBlocked), so this file has no runtime imports and node tests load it directly
 // with a fake fetch.
 //

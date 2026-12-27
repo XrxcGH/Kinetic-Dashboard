@@ -40,7 +40,7 @@ test('the Explorer hides tool folders and Java crash logs, and nothing that only
 });
 
 test('every robot feature in shared/protocol.ts has a name, and an unknown one is readable', () => {
-  const proto = read('../shared/protocol.ts');
+  const proto = read('../shared/protocol/server.ts');
   const ext = proto.slice(proto.indexOf('export interface HelloFeaturesExt'));
   const keys = [...ext.slice(0, ext.indexOf('\n}')).matchAll(/^ {2}(\w+)\?:/gm)].map((m) => m[1]);
   const base = /features: \{([^}]*)\} & HelloFeaturesExt/.exec(proto)[1];

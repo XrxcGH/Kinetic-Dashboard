@@ -1,5 +1,5 @@
-// The Replay what-if of the Recording viewer (VISION-TOOLS-SPEC §4.6 and §9 V30; item 11 S37, mounted with one line in
-// RecordingViewer.tsx; PS3 amendment R40).  For a recording with a camera pose and an odometry pose, "Open the what-if"
+// The Replay what-if of the Recording viewer (mounted with one line in
+// RecordingViewer.tsx).  For a recording with a camera pose and an odometry pose, "Open the what-if"
 // reruns the pose estimator (tuning/poseFusion.ts, the TypeScript port of KineticPoseEstimator) twice: with the
 // starting settings the recording shows, and with the std devs and gates the user changes.  It compares the fused
 // paths (drawn on the field, and over time), and the frames per decision, with the frames JUMP recovery let through

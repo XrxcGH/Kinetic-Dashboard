@@ -1,4 +1,4 @@
-// The Save step's hub velocity guard (Mechanisms; lane R1 mech-guard).  A Kinetic flywheel or roller class runs its
+// The Save step's hub velocity guard (Mechanisms).  A Kinetic flywheel or roller class runs its
 // motors in RUN_WITHOUT_ENCODER with volts gains.  When the team's code already runs one of those motors with the hub's
 // own velocity loop (DcMotorEx.setVelocity, setVelocityPIDFCoefficients, setPIDFCoefficients(RUN_USING_ENCODER, ...), or
 // setMode(RUN_USING_ENCODER)), the two controllers fight.  This module:
@@ -9,14 +9,14 @@
 //   - words the warning card;
 //   - plans the "hub PIDF values" file: a small constants class with the hub's F, P, I, and D starting values from the
 //     MAX SPEED recipe (tuning/burst.ts hubPidfFromMaxSpeed: F = 32,767 ÷ the measured max ticks/s, UNVERIFIED as a
-//     formula, MECHANISM-TOOLS-SPEC D11 and §4.7.5), the named speeds in ticks per second for setVelocity, and Kinetic's
-//     measured volts gains with their units, kept for reference.  Volts gains are never converted into hub units (D11:
-//     the hub's units and loop rate are not measured yet); that is the one recipe that gives the hub's F and P.
+//     formula), the named speeds in ticks per second for setVelocity, and Kinetic's
+//     measured volts gains with their units, kept for reference.  Volts gains are never converted into hub units (the
+//     hub's units and loop rate are not measured yet); that is the one recipe that gives the hub's F and P.
 // Pure (no fs, no React): the Save step reads the files and the card runs and calls this.  Tests:
 // tests/mechanisms/hubGuard.test.mjs.
 import { findHubVelocityUse, type HubVelocityCall, type HubVelocityUse } from '../../electron/lib/hubVelocityUse.ts';
 import { hubPidfFromMaxSpeed, maxSpeedTps, type HubPidf, type MaxSpeedResult } from '../tuning/burst.ts';
-import { javaNumber, packageForPath } from './codegen.ts';
+import { javaNumber, packageForPath } from './java/javaText.ts';
 import { folderOrDefault, folderProblem, normalizePath } from './ownership.ts';
 import { MECHANISM_TYPE_LABELS, isMotorType, isPositionType } from './types.ts';
 import type { AnyKineticMechanism, MechanismType, MechanismUnits, MechOutput } from './types.ts';

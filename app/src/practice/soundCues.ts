@@ -1,4 +1,4 @@
-// Practice match sounds as data (practice-real plan, decision 2): which sound plays when, what it says on screen, and
+// Practice match sounds as data: which sound plays when, what it says on screen, and
 // the sound settings.  Pure and node-importable; practice/tones.ts plays them and practice/matchRuntime.ts fires them.
 //
 //   FIRST      The official FIRST Tech Challenge match sounds from FTC Live (bundled with permission) play at the

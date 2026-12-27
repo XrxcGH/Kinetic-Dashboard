@@ -1,5 +1,5 @@
-// Robot-reported game counts on the Practice Match page (PRACTICE-MATCH-SPEC 4.7 "Robot events" and 4.12; item 7b plan
-// S10b).  The pure discovery and diff are practice/robotEvents.ts; this file is the run-time part and its two views.
+// Robot-reported game counts on the Practice Match page.
+// The pure discovery and diff are practice/robotEvents.ts; this file is the run-time part and its two views.
 //
 //   Chips        A `scoreCount` rise during a running practice match becomes a chip "Robot reports: HIVE TIP
 //                (Score/Tips)" with Confirm and Dismiss.  Confirm adds the counter change at the match time it was

@@ -5,20 +5,23 @@
 // Calibrated, Checked, Tuned, Saved, last edited), and for the chosen mechanism the left rail checklist (each step with
 // an icon and words: done, needs attention, blocked, to do, skipped, locked), the step body, and the right column with
 // the safety card (robot gate, power cap, soft limits, "Robot on blocks / mechanism free"), the always-visible STOP with
-// the status line and fault card (tuning/TestControls), and a live readout (position, velocity, applied volts).  The
-// Mechanism view slot stays empty until Phase 2.  Every step body (Type, Devices, Calibrate, Check, Tune, and
+// the status line and fault card (tuning/TestControls), and a live readout (position, velocity, applied volts).
+// Every step body (Type, Devices, Calibrate, Check, Tune, and
 // Save) lives in pages/mechanisms/; tests start only from those steps' cards, never from this shell.
 //
 // Data: mechanisms live in the Auto Builder's project document (kinetic.project.json, robot.mechanisms[]).  The wizard
 // writes only each entry's `kinetic` object, through useAutoBuilder.editProject (one undoable edit per change), and a
-// new mechanism is added as an entry at the robot's center.  Save writes the project through autobuilder/io.ts.  The
+// new mechanism is added as an entry at the robot's center.  Save writes the project through autobuilder/files/saveFiles.ts.  The
 // wizard state (mechanisms/mechanismStore.ts reducers) reloads from the project whenever the project changes, so an
 // Auto Builder undo or a reopened folder shows here at once.
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { MECHANISM_TUNING_OPMODE, type KMechanism, type KProject } from '@shared/protocol';
 import { useAutoBuilder } from '../autobuilder/store';
-import { hasUnsavedProject, hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveProject } from '../autobuilder/io';
+import { hasUnsavedProject, hasUnsavedWork } from '../autobuilder/files/fileText';
+import { lastLocation, locationLabel } from '../autobuilder/files/storageLocation';
+import { openLocation, openProjectFolder, openRobot } from '../autobuilder/files/openLocation';
+import { saveProject } from '../autobuilder/files/saveFiles';
 import { isReplaying, robotRequestsBlocked, useRobot } from '../robot/store';
 import { activeOpModeName, useBatteryStatus, useBatteryVolts, useOldSince } from '../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../robot/opMode';
@@ -115,8 +118,8 @@ export const useMechPage = create<MechPageState>(() => ({
   onBlocks: {},
 }));
 
-// A test card's "Free to move: start" ticks the Safety card's "Robot on blocks / mechanism free to move" (SOLO-TESTING-SPEC
-// §2.11); the tick lives here, so Test Day's mechanism checks share it.
+// A test card's "Free to move: start" ticks the Safety card's "Robot on blocks / mechanism free to move";
+// the tick lives here, so Test Day's mechanism checks share it.
 setFreeToMoveHandler((name) => useMechPage.setState((s) => ({ onBlocks: { ...s.onBlocks, [name]: true } })));
 
 const nowIso = () => new Date().toISOString();
@@ -270,7 +273,7 @@ async function removeSetup(name: string) {
 
 // ------------------------------------------------------------------------------------------------ project (save)
 
-// Save writes kinetic.project.json alone through autobuilder/io.ts saveProject() (the Auto Builder's other unsaved files
+// Save writes kinetic.project.json alone through autobuilder/files/saveFiles.ts saveProject() (the Auto Builder's other unsaved files
 // are left alone; with nothing open yet it asks where to put the project, as the Auto Builder's Save does), then brings
 // the robot sync up to date.  The Save step uses the same call after it writes the code.
 
@@ -646,7 +649,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
       </section>
       <TestControls />
       {kinetic && <Readout name={name} kinetic={kinetic} />}
-      {/* The Mechanism view goes here in Phase 2. */}
+      {/* The live readout is the column's last block. */}
     </aside>
   );
 }

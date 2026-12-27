@@ -2,7 +2,7 @@
 // on this computer and read back, add (and a topic of the wrong shape refused with the type's reason), reorder both
 // ways, the eye, delete, Clear all, unknown saved entries dropped, the type check of each topic shape, the topics that
 // fit a type, and the label ink in both themes (shared/colorMath.ts). Also the page wiring of amendment W18-e: one
-// panels.ts line, the one r3-objects block in Field3dView.tsx, and the panel's audit states. Synthetic topics only.
+// panels.ts line, the one call in Field3dView.tsx, and the panel's audit states. Synthetic topics only.
 // Run: npm test
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -311,18 +311,16 @@ test('label ink: 4.5:1 or better on the panel in both themes, for every palette 
 
 // ------------------------------------------------------------------------------------------------ wiring (W18-e)
 
-test('the page: one panels.ts line last, one r3-objects block in Field3dView.tsx, its audit states gated, its own stylesheet', () => {
+test('the page: one panels.ts line last, one call in Field3dView.tsx, its audit states gated, its own stylesheet', () => {
   const panels = read('src/pages/field3d/panels.ts');
   assert.match(panels, /^import ObjectsPanel from '\.\/ObjectsPanel';$/m);
   const entries = panels.match(/^ {2}\{ id: '[^']+'.*\},$/gm);
   assert.equal(entries.at(-1), "  { id: 'advantageScope', title: 'AdvantageScope', icon: 'folder', component: AdvantageScopePanel },");
   const view = read('src/pages/field3d/Field3dView.tsx');
-  assert.equal((view.match(/\/\/ --- r3-objects ---/g) || []).length, 1, 'one marked block');
-  const block = view.slice(view.indexOf('// --- r3-objects ---'), view.indexOf('// --- end r3-objects ---'));
-  assert.match(block, /useObjectsInScene\(scene, viewRef\);/);
+  assert.equal((view.match(/^ {2}useObjectsInScene\(scene, viewRef\);$/gm) || []).length, 1, 'one call');
   assert.match(view, /^import \{ useObjectsInScene \} from '\.\/ObjectsPanel';$/m);
   // the widget builds the same scene without the list
-  assert.doesNotMatch(read('src/widgets/special/Field3dWidget.tsx'), /ObjectsPanel|useObjectsInScene|objectObjects/);
+  for (const f of ['src/widgets/special/Field3dWidget.tsx', 'src/pages/field3d/Field3dScene.ts']) assert.doesNotMatch(read(f), /ObjectsPanel|useObjectsInScene|objectObjects/, f);
   // layers.ts stays as pinned: the list draws outside the registry
   assert.doesNotMatch(read('src/field/3d/layers.ts'), /'objects'/);
   const panel = read('src/pages/field3d/ObjectsPanel.tsx');

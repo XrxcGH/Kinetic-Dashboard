@@ -113,7 +113,7 @@ test('the folder name follows the robot name and team number until the student t
 });
 
 test('buildRequest matches TemplateCreateRequest: javaPackage only when set, gitInit a boolean, values trimmed', () => {
-  const ipc = read('shared/ipc.ts');
+  const ipc = read('shared/ipc/template.ts');
   const body = ipc.slice(ipc.indexOf('export interface TemplateCreateRequest {'));
   const keys = [...body.slice(0, body.indexOf('\n}')).matchAll(/^  (\w+)\??:/gm)].map((m) => m[1]).sort();
   assert.deepEqual(keys, ['chassisPreset', 'driveMotor', 'drivetrain', 'folderName', 'gitInit', 'javaPackage', 'localizer', 'parentDir', 'robotName', 'teamName', 'teamNumber']);
@@ -169,6 +169,10 @@ test('What Kinetic will do: the target, the template version, placeholders, the 
   assert.equal(other[0].code, undefined, 'no target until a folder is chosen');
   assert.equal(other[3].code, 'org.example.robot');
   assert.equal(other[5].text, 'No Git repository');
+});
+
+test('the hub power warning does not run its title into the text', () => {
+  assert.match(read('src/pages/code/NewProjectDialog.tsx'), /off and on\.<\/strong>\{' '\}/);
 });
 
 test('the success view: START_HERE.md before README.md, Android Studio only when found, and each git state in words', () => {

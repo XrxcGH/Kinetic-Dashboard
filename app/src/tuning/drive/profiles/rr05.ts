@@ -12,7 +12,7 @@
 // Units are Road Runner 0.5.x's: feedforward in motor power (kV per in/s, kA per in/s², kStatic), lengths in inches,
 // and GEAR_RATIO as wheel speed over motor speed.  The result keys ("rr05.<id>") are this profile's own, because the
 // numbers differ from the Kinetic follower's and Road Runner 1.0's; rr05Values turns the canonical values a test keeps
-// (analysisTypes.ts TestAnalysis.canon: volts, inches, and 1.0-style inches per tick) into them, including the §3.9
+// (analysisTypes.ts TestAnalysis.canon: volts, inches, and 1.0-style inches per tick) into them, including the
 // LATERAL_MULTIPLIER mapping (inPerTick / lateralInPerTick).
 // Data and pure conversions only: no I/O, no writer calls.
 import { deadWheelTrackFactor } from '../rrFits.ts';

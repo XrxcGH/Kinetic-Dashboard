@@ -13,7 +13,9 @@ import { joinPath } from '../lib/paths';
 import { openRevClient, revClientFrom, RHC2_DOWNLOAD } from '../lib/revClient';
 import { useProjectDir } from '../lib/appSettings';
 import { notify } from '../components/toast';
-import { robotRequestsBlocked, robotUrl, useRobot, type RobotStore } from '../robot/store';
+import { robotUrl } from '../robot/robotUrls';
+import type { RobotStore } from '../robot/storeTypes';
+import { robotRequestsBlocked, useRobot } from '../robot/store';
 import { isLocalHost } from '../robot/competitionStatus';
 import { githubPage } from './code/logic';
 import { GRADLE_FILES, GRADLE_LIB_PATTERNS } from '../tuning/drive/detect';
@@ -42,7 +44,7 @@ interface WebApp {
   desc: string;
   /**
    * The page's address.  `at(port, path)` is a robot port's URL over the current route (the robot address on Wi-Fi, or
-   * the forwarded 127.0.0.1 port over USB: robot/store.ts robotUrl).
+   * the forwarded 127.0.0.1 port over USB: robot/robotUrls.ts robotUrl).
    */
   url(at: RobotAt): string;
   /** MJPEG streams and similar: open in the browser only. */

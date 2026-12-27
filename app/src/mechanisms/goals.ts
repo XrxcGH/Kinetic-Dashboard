@@ -45,7 +45,7 @@ import { worstGravityVolts } from './validate.ts';
 export const ESTIMATE_VOLTS = 12.5;
 /**
  * A goal is reached inside the tolerance the generated mechanism code gives KineticMechanismControl.tolerance (the
- * same values as mechanisms/codegen.ts POSITION_TOLERANCE and VELOCITY_TOLERANCE; goals.test.mjs checks they match),
+ * same values as java/mechanismShape.ts POSITION_TOLERANCE and VELOCITY_TOLERANCE; goals.test.mjs checks they match),
  * in the mechanism's units (units/s for a speed).
  */
 export const GOAL_TOLERANCE: Record<'position' | 'velocity', Record<MechanismUnits, number>> = {
@@ -304,7 +304,7 @@ export function kineticOf(m: KMechanism | undefined): KineticMechanism | null {
   return r.ok ? toV2(r.value) : null;
 }
 
-/** Validates one goal against the robot's mechanisms (MECHANISM-TOOLS-SPEC §4.11 (1) and the limit part of (3)). */
+/** Validates one goal against the robot's mechanisms. */
 export function checkGoal(goal: KMechanismGoal, mechanisms: readonly KMechanism[], command: string): GoalCheck {
   const name = goal.mechanism;
   const out: GoalCheck = { mechanism: name, kinetic: null, target: null, problems: [], unreachable: false };

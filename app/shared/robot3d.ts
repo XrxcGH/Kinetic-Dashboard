@@ -97,8 +97,8 @@ export interface CameraPreset {
 
 /**
  * Limelight 3A. Field of view 54.5 x 42 degrees, sensor resolution 640 x 480, from the manufacturer's Limelight 3A
- * getting-started page (https://docs.limelightvision.io/docs/docs-limelight/getting-started/limelight-3a, as recorded by
- * the vision research and re-checked against that page on 2026-12-02; VISION-TOOLS-SPEC uses the same numbers for its
+ * getting-started page (https://docs.limelightvision.io/docs/docs-limelight/getting-started/limelight-3a,
+ * checked on 2026-12-02; the simulator uses the same numbers for its
  * simulated camera preset). These are datasheet values, not a calibration of any one unit; a team that has calibrated
  * its camera should type its own FOV.
  */

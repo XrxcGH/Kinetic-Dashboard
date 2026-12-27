@@ -117,7 +117,7 @@ export function tunableSetupValues(groups: readonly TunableGroup[], project: Tem
 }
 
 /**
- * A derivable ticks field at 0 means "derive" (design 2.6): its description starts with what the robot runs (its
+ * A derivable ticks field at 0 means "derive": its description starts with what the robot runs (its
  * published value, else the value derived from the selection here).  Other fields and groups are kept as they are.
  */
 export function withDerivedNotes(
@@ -155,7 +155,7 @@ export interface ProjectFollowRow {
 }
 
 /**
- * The kinetic.project.json values that follow the drive motor selector when this write changes it (design 2.6 rule 7):
+ * The kinetic.project.json values that follow the drive motor selector when this write changes it:
  * null when no mapped change is the drive motor, or nothing in the file needs to change.
  */
 export function selectorProjectWrite(

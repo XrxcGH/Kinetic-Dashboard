@@ -130,6 +130,13 @@
   text-wrap: balance;
   overflow-wrap: break-word;
 }
+/* An autonomous that will not drive (robot/autoNotice.ts). */
+.bw-opmode-hint.warn,
+.bw-opmode-active.bw-opmode-notice,
+.bw-opmode-active .bw-opmode-notice {
+  color: var(--warn);
+  font-weight: 600;
+}
 .bw-opmode > .ws-compact {
   flex: none;
 }

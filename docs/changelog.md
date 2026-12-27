@@ -2,6 +2,32 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.29
+
+The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**. Update Kinetic on every laptop that connects to the robot.
+
+- **STOP**: one extremely large number from the robot, a recording, or a file could freeze the whole window, so STOP and Esc in Kinetic did nothing. Some distance sensors send such a number when they see nothing. Every chart, grid, and drawing now has a limit.
+- **Alliance**: Red and Blue are two buttons in the connection bar. A solid outline means that the alliance is set on the robot, and a dashed one that it is not. You can click the one that is already shown to set it.
+- **Alliance**: the newest pick wins, wherever somebody made it: in the connection bar, on the **Auto/Alliance** chooser, with a gamepad, in robot code, or on another laptop. A pick reaches the robot before the first INIT, too.
+- **Alliance**: Kinetic no longer sends an alliance that it only remembers from last time, also not after the robot restarts. A TeleOp that asks for the alliance gets none when nobody picked one and the code has no default.
+- **Alliance**: Kinetic sends a pick that you made while disconnected only when the robot is stopped and nobody changed its alliance in the meantime. Otherwise it shows both, and you decide with one click.
+- **Autos** (`KineticAuto`): Kinetic says when START runs nothing, and why, for example because the auto is not on the robot. It showed a normal running auto. It also says when an auto that is fixed to one alliance does not use your pick, and when the code misspells an alliance.
+- **Autos** (`KineticAuto`): the status and the warnings of an auto start fresh with each INIT.
+- **Virtual gamepad**: on a slow link, a locked on-screen stick or a held key could move the robot for a moment after START. The robot now waits until Kinetic has let go of it. This needs the app and the library of this version.
+- **Tunables**: a saved value no longer jumps in while an OpMode runs because robot code registers another class. It waits for the next INIT.
+- **Robot library**: many saves in a row on a slow disk no longer fill the robot's memory or hold up STOP, and every sender gets a true answer.
+- **Pose estimator**: several wrong camera frames in a row move the pose of a moving robot much less often. In return, a robot that gets bumped while it drives needs longer to find its position again: about 2.4 seconds in place of 1.4 with 5 camera frames a second.
+- **Pose estimator**: in **Shadow**, and in the vision what-if of a recording, the fused pose now drives where its own heading points, so both show what **Apply** would do.
+- **Shot table** and **Trajectory** no longer use the last distance when the robot reports no target through `tv`.
+- **3D Field**: on a small window, the name of the route and its end stay on the screen, beside the robot.
+- **Heading** card: it no longer shows 360.0°, -180.0°, or -0.0°.
+- **Keyboard**: selected buttons, connection presets, and theme tiles show the keyboard focus.
+- **Test Day**: results stay with their step when the checklist gets other step numbers. A pass could show on a different step. A step whose words changed is to do again, and keeps its notes.
+- **Tests on the robot**: a laptop that joins a long test late still gets the rest of its data.
+- **Updates**: while Kinetic cannot read your settings file, it does not download updates by itself. After a damaged file, your choices for downloads and beta versions count at once.
+- **Settings**: the message about a blocked settings file goes away once Kinetic can read it.
+- **Layouts**: when another window renamed or deleted your layout, Kinetic says how to keep your changes.
+
 ## 1.9.28
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
@@ -21,7 +47,7 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Shot table** and flywheel charts name their speed axis at the default card sizes, too.
 - **Loop time** (**Hardware**): the chart's scale starts at 0 and has a number at the bottom and at the top. Its title says that it shows the mean of each second.
 - **Help**: a search for "widget" finds the guides about cards.
-- **Renamed in 1.9.26**, and not listed there: on **Controllers**, **Action labels** is now **Labels** and **Add binding** is **Add label**. On **Hardware**, **Warn above** is **Motor current warning**, **95th percentile** is **95 of 100 within**, and **JVM heap** is **Robot app memory**. New in the robot library since then: `KineticAuto.stopWithError(why)` and the pose estimator's `<name>/fieldSizeIn` topic.
+- **Renamed in 1.9.26**, and not listed there: on **Controllers**, **Action labels** is now **Labels** and **Add binding** is **Add label**. In **Settings > Network**, **Warn above** is **Motor current warning**. On **Hardware**, **95th percentile** is **95 of 100 within**, and **JVM heap** is **Robot app memory**. New in the robot library since then: `KineticAuto.stopWithError(why)` and the pose estimator's `<name>/fieldSizeIn` topic.
 - **Dashboard**: the menu for several selected cards says cards, and so do the Code Editor's completions, the simulator's tunables, and the protocol guide. They said widgets.
 
 ## 1.9.27

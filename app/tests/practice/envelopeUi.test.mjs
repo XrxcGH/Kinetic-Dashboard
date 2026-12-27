@@ -328,11 +328,14 @@ test('Calibrate: one line for a mechanism an extension names, with its reach, th
 
 // ------------------------------------------------------------------------------------------------ the dialog and the Issues panel
 
+/** The Extensions section, its result, and one extension. */
+const extensionFiles = ['ExtensionsSection', 'EnvelopeResultView', 'ExtensionItem'].map((f) => `autobuilder/panels/projectSettings/${f}.tsx`);
+
 test('Project settings: an Extensions section after the named commands, written through robot.envelope', () => {
   const d = read('autobuilder/panels/ProjectSettingsDialog.tsx');
-  const ctl = d.slice(d.indexOf('function ControllerTab()'), d.indexOf('// ------------------------------------------------------------------------------------------------ named commands'));
+  const ctl = read('autobuilder/panels/projectSettings/ControllerTab.tsx');
   assert.ok(ctl.indexOf('<ExtensionsSection />') > ctl.indexOf('ab-named-add'), 'after the named-command fields');
-  const sec = d.slice(d.indexOf('function ExtensionsSection()'));
+  const sec = extensionFiles.map(read).join('\n');
   assert.match(sec, /envelopeCheck\(env, r, r\.mechanisms, box\)/);
   assert.match(sec, /const env = robotEnvelope\(r\);/);
   assert.match(sec, /extensionReach\(x, mechanisms, box\)/, 'a mechanism reach is read, shown read only');
@@ -351,7 +354,7 @@ test('Project settings: an Extensions section after the named commands, written 
 
 test('Issues panel: the envelope row opens Project settings at Extensions and keeps the S55 marker', () => {
   const t = read('autobuilder/panels/IssuesPanel.tsx');
-  assert.match(t, /S55: the envelope row/);
+  assert.match(t, /The envelope row \(autoRuleRows/);
   assert.match(t, /if \(r\.id\.startsWith\('rules:envelope'\)\) \{\n\s+navigate\('autobuilder', \{ projectSettings: 'extensions' \}\);\n\s+setDialog\(\{ kind: 'project', tab: 'controller' \}\);/);
   assert.equal((t.match(/envelopeCheck\(/g) ?? []).length, 0, 'the rows come only through autoRuleRows (never listed twice)');
 });
@@ -361,8 +364,7 @@ const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/
 
 test('the words say "risk of" a rule, never "legal"', () => {
   for (const rel of ['field/envelopeDraw.ts', 'autobuilder/panels/envelope.css', 'autobuilder/fieldProject.ts']) assert.doesNotMatch(code(read(rel)), /\b(il)?legal\b/i, rel);
-  const d = code(read('autobuilder/panels/ProjectSettingsDialog.tsx'));
-  assert.doesNotMatch(d.slice(d.indexOf('function ExtensionsSection()')), /\b(il)?legal\b/i);
+  for (const rel of extensionFiles) assert.doesNotMatch(code(read(rel)), /\b(il)?legal\b/i, rel);
   const cal = code(read('pages/mechanisms/CalibrateStep.tsx'));
   assert.doesNotMatch(cal.slice(cal.indexOf('const inch1')), /\b(il)?legal\b/i);
   const s = code(read('autobuilder/math/score.ts'));

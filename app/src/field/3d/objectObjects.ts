@@ -9,7 +9,7 @@
 //   planned routes so the two never fight), from a path value or a route plan's drive steps.
 // - Component set: a small box per part (`objectTypes.ts` componentPoses: robot inches and yaw), placed under its robot
 //   object's matrix, else the main robot pose's.
-// - The list sits outside the layer registry (amendment W18-e: `layers.ts` LAYER_IDS stay as they are): the page adds
+// - The list sits outside the layer registry (`layers.ts` LAYER_IDS stay as they are): the page adds
 //   `ObjectList.root` to its scene and calls `sync` when the list, the values, or the robot shape change.
 // - One three.js object per shown entry; a hidden entry has none, and a deleted or hidden one is freed at once
 //   (`renderer.ts` disposeObject). An object is rebuilt only when what it is built from changes (its color, the robot's
@@ -19,7 +19,7 @@
 //   `labels.ts` layoutLabels does (its projection, candidates, Placer, and readableInk), with two more rings of spots
 //   farther out: an object often stands where the robot and its points already have their labels.
 //
-// 8 S27 adds drawers for its types with `registerObjectDrawer`.
+// `extraObjects.ts` adds drawers for its types with `registerObjectDrawer`.
 //
 // Node-importable: three's DOM-free classes and pure modules only, relative runtime imports with .ts, no DOM.
 import {
@@ -105,7 +105,7 @@ export function entryPoseMatrix(entry: Pick<ObjectEntry, 'topic'>, input: Object
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Drawers (one per draw kind; 8 S27 registers more)
+// Drawers (one per draw kind; extraObjects.ts registers more)
 // ---------------------------------------------------------------------------------------------------------------
 
 /** What a drawer gets: the inputs, the robot shape, and the matrices of the robot objects placed this sync. */

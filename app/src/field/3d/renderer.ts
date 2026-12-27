@@ -1,11 +1,11 @@
-// The 3D view's renderer core (§3b). One `FieldRenderer` per view: a three.js
+// The 3D view's renderer core. One `FieldRenderer` per view: a three.js
 // WebGL2 renderer, its scene and camera, and the frame loop.
 //
 // - WebGL2 only. `createFieldRenderer` returns `{ ok: false, reason: 'noWebgl2' }` with a plain message when the
 //   computer cannot give a WebGL2 context, and `reason: 'failed'` when three.js cannot start; it never throws.
 // - Renders on demand: `invalidate()` asks for one frame; `setPlaying(true)` renders every frame (live data or a replay
 //   that is playing). Nothing renders while the window is hidden, the view is off screen, or the context is lost.
-// - Data streams play on their own (HO §E, lane r3-perf): when changes keep coming (live telemetry or a playing replay
+// - Data streams play on their own: when changes keep coming (live telemetry or a playing replay
 //   asks for a frame on every store change, `useScene.ts`), the view plays, so the mode's frame cap and the adaptive
 //   scale apply; it goes back to on-demand frames once nothing has changed for `STREAM_IDLE_MS` (`StreamWatch`).
 // - devicePixelRatio aware (and follows a monitor change), capped per render mode, times an adaptive scale that drops

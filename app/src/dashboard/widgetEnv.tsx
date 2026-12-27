@@ -3,7 +3,8 @@
 // useRobot / useTopicValue so a dense dashboard stays smooth.
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import type { TopicValue } from '@shared/protocol';
-import { useRobot, type RobotStore } from '../robot/store';
+import type { RobotStore } from '../robot/storeTypes';
+import { useRobot } from '../robot/store';
 import { useAppSetting } from '../lib/appSettings';
 
 export interface WidgetEnv {

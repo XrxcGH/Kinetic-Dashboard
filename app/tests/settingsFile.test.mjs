@@ -112,7 +112,8 @@ test('a locked file is never written over, and the changes go into it once it is
   fs.writeFileSync(file(), '{"autoDownload":false,"theme":"dark"}');
   lock();
   assert.deepEqual(S.getSettings(), {});
-  assert.match(S.settingsProblem(), /could not be read/);
+  assert.equal(S.settingsProblem(), null, 'one message says it: the save problem');
+  assert.match(S.settingsHandlers['app.settingsSaveProblem'](), /could not be read/);
   await assert.rejects(S.setSettings({ theme: 'light' }), /could not be read/);
   assert.equal(S.getSettings().theme, 'light', 'the change counts meanwhile');
   assert.deepEqual(saved(), { autoDownload: false, theme: 'dark' });
@@ -121,6 +122,24 @@ test('a locked file is never written over, and the changes go into it once it is
   await S.flushSettings();
   assert.deepEqual(saved(), { autoDownload: false, theme: 'light' });
   assert.equal(S.settingsProblem(), null);
+});
+
+test('the message about a blocked file at the start goes away once the file can be read, also without a change', async (t) => {
+  fs.writeFileSync(file(), '{"theme":"dark","updateAutoDownload":false}');
+  lock();
+  const timer = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (fn, ms, ...a) => timer(fn, ms >= 5000 ? 20 : ms, ...a));
+  const back = [];
+  S.onSettingsBack(() => back.push(S.getSettings().updateAutoDownload));
+  assert.equal(S.settingsProblem(), null);
+  assert.equal(problems().length, 1);
+  assert.match(problems()[0], /could not be read: .*Kinetic tries again\. .*closing Kinetic loses/);
+  assert.doesNotMatch(problems()[0], /restart Kinetic/);
+  reset();
+  await until(() => problems().length > 1);
+  assert.deepEqual([problems().length, problems()[1]], [2, null]);
+  assert.deepEqual(back, [false], 'main reads its own settings again');
+  assert.equal(real.readFileSync(file(), 'utf8'), '{"theme":"dark","updateAutoDownload":false}', 'nothing to write');
 });
 
 test('a damaged file that cannot be renamed is not written over', async () => {

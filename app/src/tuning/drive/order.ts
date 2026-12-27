@@ -1,6 +1,6 @@
 // Drive Tuning test order and gating.  The wizard blocks a step until its inputs exist
 // and says which result is missing and which test gives it.  Road Runner 1.0's FEEDBACK is a Kinetic run through the
-// team's own drive (Phase 2, item 10 S46: follower "rr1", 64 in out and back, the gains applied live as RR's
+// team's own drive (follower "rr1", 64 in out and back, the gains applied live as RR's
 // ManualFeedbackTuner does), refused while the localizer's wheel positions are all still at Road Runner's defaults.
 // Pedro Pathing 2.x has two sub-modes: PIDF (the translational, heading, and drive loops) or Predictive Braking, which
 // replaces those loop steps.
@@ -109,7 +109,7 @@ export interface OrderStep {
    * Road Runner 1.0's FEEDBACK is "rr1".  Absent: Kinetic's own procedure.
    */
   follower?: 'rr1';
-  /** A later phase: listed with this sentence, not offered yet. */
+  /** Listed with this sentence, but not offered yet. */
   later?: string;
   /**
    * Optional variants run on the same card (testPlan.ts TestVariant with the same id), each with what it needs and
@@ -127,7 +127,7 @@ export interface OrderVariant {
 }
 
 /**
- * FF_CHECK's turn variant (Phase 3, D15; DRIVE-TUNING-SPEC §3.4 "(Phase 3) FF_CHECK turn (angular kA, MOI)"): after the
+ * FF_CHECK's turn variant (angular kA and MOI): after the
  * linear check, for the Kinetic follower only (Road Runner, Pedro, and Measure only have no MOI target).  It needs the
  * linear kA and gives robot.moiLbIn2 (the robot's mass comes from the project).
  */
@@ -219,7 +219,7 @@ function pedro3Localizer(loc: DriveLocalizerKind | null, usesImu: boolean): Orde
       ];
     case 'octoquad':
       // OCTOQUAD: each pod's direction and ticks per inch from a push forward and a push to the left.  It
-      // reports them without a writable value (Pedro's OctoQuadConfig targets stay at phase 3 until a robot run checks
+      // reports them without a writable value (Pedro's OctoQuadConfig targets are not written until a robot run checks
       // them), so it gives no result a later step needs and never blocks one.  Not yet hub-tested with an OctoQuad.
       return [s('OCTOQUAD', ['directions'], [], { optional: true }), s('SPIN_OFFSETS', ['directions'], ['podOffsets'])];
     default:
@@ -301,7 +301,7 @@ function kineticOrder(ctx: OrderContext): OrderStep[] {
   ];
 }
 
-/** Measure only: every Phase 1 test, in any order. */
+/** Measure only: its tests, in any order. */
 function measureOrder(ctx: OrderContext): OrderStep[] {
   const holo = ctx.drive !== 'tank';
   const kinds: DriveTestKind[] = [
@@ -439,7 +439,7 @@ export function gateSteps(input: GateInput): GatedStep[] {
  */
 export type ValidationRun = 'Line' | 'Strafe' | 'Square' | 'Turn' | 'Curve' | 'Interpolation' | 'Hold' | 'Circle' | 'Triangle' | 'RR spline';
 
-/** Phase 1 validation runs, through the Kinetic follower over the team's localizer.  Strafe and Square need a holonomic drive. */
+/** The validation runs, through the Kinetic follower over the team's localizer.  Strafe and Square need a holonomic drive. */
 export function validationRuns(drive: DriveKind): ValidationRun[] {
   return drive === 'tank' ? ['Line', 'Turn'] : ['Line', 'Strafe', 'Square', 'Turn'];
 }

@@ -69,7 +69,7 @@ export interface CharRecording {
 }
 
 export interface PreprocessOptions {
-  /** Shortest velocity window in seconds (default 0.05, the spec's 50 ms). */
+  /** Shortest velocity window in seconds (default 0.05). */
   minWindowS?: number;
   /** Samples in the noise-floor moving average (default 9, as SysId). */
   noiseWindow?: number;

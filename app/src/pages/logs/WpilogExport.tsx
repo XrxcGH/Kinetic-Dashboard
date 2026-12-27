@@ -2,7 +2,7 @@
 // every topic and mark of the recording to a .wpilog file (lib/wpilogMap.ts recordingToWpilog) with the pose units
 // picked in its dialog, and, for a recording imported from a WPILOG file (recording.ts wpilogToRecording), a button
 // with what the import kept and skipped that opens the full list. Mounted with one line in RecordingViewer.tsx.
-// The file's extra header names the robot code build the recording came from (i3-prov, R35; lib/wpilog.ts
+// The file's extra header names the robot code build the recording came from (lib/wpilog.ts
 // kineticExtraHeader), and the import dialog shows the build a Kinetic file names.
 import { useMemo, useState } from 'react';
 import { buildText, recordingBuild, type ParsedRecording, type WpilogImportInfo } from './recording';

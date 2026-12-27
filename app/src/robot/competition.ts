@@ -1,4 +1,4 @@
-// Competition mode in the app (API-DESIGN 8.6): the app setting `competitionMode` and its mirror in the robot store
+// Competition mode in the app: the app setting `competitionMode` and its mirror in the robot store
 // (competitionLocal; while it is on, connect() refuses and robotRequestsBlocked() stops every robot HTTP request), and
 // the one command that asks the robot to turn its Kinetic server off.  Settings > Network
 // (pages/settings/CompetitionCard.tsx) and the banner (shell/CompetitionBanner.tsx) call these.  turnOnCompetitionMode
@@ -11,7 +11,8 @@ import { notify } from '../components/toast';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { COMPETITION_NOT_TOLD, COMPETITION_UNSUPPORTED } from './competitionStatus';
 import { onOwnSimulator, stopSimulatorForCompetition } from './simulator';
-import { holdOffGamepads, rememberCompetitionHost, useRobot } from './store';
+import { rememberCompetitionHost } from './savedConnection';
+import { holdOffGamepads, useRobot } from './store';
 
 /** The first library that lets go of the laptop gamepads itself when its server stops.  An older one keeps the last values. */
 const RELEASES_ITSELF = '1.9.14';

@@ -16,7 +16,7 @@ import { listText, plural } from '../../lib/text.ts';
 import { bulkSummary } from '../../components/diag/diagSample.ts';
 import { robotCheckSuggestion, type RobotCheckReport } from '../../robot/robotCheck.ts';
 
-/** Every check id, in the §4.8 table's order. */
+/** Every check id, in checklist order. */
 export const AUTO_CHECK_IDS = [
   'battery-rest',
   'versions',

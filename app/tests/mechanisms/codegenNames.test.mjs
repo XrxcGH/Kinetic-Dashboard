@@ -2,7 +2,8 @@
 // Java keywords and bad identifiers refused, and every device name escaped as a Java string.  Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateMechanism, javaString, mechanismClassName } from '../../src/mechanisms/codegen.ts';
+import { generateMechanism } from '../../src/mechanisms/codegen.ts';
+import { javaString, mechanismClassName } from '../../src/mechanisms/java/javaText.ts';
 import { JAVA_KEYWORDS } from '../../src/mechanisms/validate.ts';
 import { EXAMPLES, exampleLift } from './codegenExamples.mjs';
 

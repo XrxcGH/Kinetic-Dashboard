@@ -1,18 +1,18 @@
-// The 3D view's pose source and G47 automatic binding (r3-posesrc: QB-G46 and g47-bind; G47 polish USER DECIDED
-// 2026-12-15). Mounted once by Field3dView.tsx, in the view card under the notes.
+// The 3D view's pose source and its automatic binding.
+// Mounted once by Field3dView.tsx, in the view card under the notes.
 //
 // - Binding: `field/3d/autoBind.ts` reads the robot store's topics (a live robot, the simulator, or a replayed log) and
-//   binds the G47 entries: the main robot and its ghost (through `robot/poseRank.ts` setPoseSource3d, which only the 3D
+//   binds the entries of its naming convention: the main robot and its ghost (through `robot/poseRank.ts` setPoseSource3d, which only the 3D
 //   view reads), the pieces, shot arcs, and paths (drawn here by an `ObjectList` of their own, outside the Objects
 //   panel's list and never saved), and the field components' values (published in `useAutoBind` for the field
-//   components of r3-fieldcomp, with the staged piece kinds the log replaces). Nothing that binds data persists: another
+//   components, with the staged piece kinds the log replaces). Nothing that binds data persists: another
 //   log rebinds from scratch. Objects the user listed in the Objects panel win over automatic ones on the same topic.
-// - The pose source (kept per project folder): Automatic (G47's truth and estimate, else poseRank's main pose) or a
+// - The pose source (kept per project folder): Automatic (the convention's truth and estimate, else poseRank's main pose) or a
 //   pose topic. The button in the row above the view (not over the picture, so no robot or field label is ever covered) opens the choice; the legend beside it says which robot is
 //   the main one and which is the ghost while a ghost is drawn: Actual and Estimate, with the error readout, when the
-//   truth is the main robot (f-pose, the legend every field card shares), else Main and Ghost with their names. With the
+//   truth is the main robot (the legend every field card shares), else Main and Ghost with their names. With the
 //   page closed, poseRank's automatic pose source pairs the actual pose and its estimate for the 3D card.
-// - The note: the G47 entries not found and the entries skipped, in words, for a source that follows G47; dismissed
+// - The note: the entries not found and the entries skipped, in words, for a source that follows the convention; dismissed
 //   for this source until its content changes (not kept).
 // - WPILOG import notes: `noteImportSkipped(name, skipped)` hands the note the entries a .wpilog import left out (an
 //   unknown struct, for example) for the replay of that name.
@@ -36,7 +36,7 @@ import { rankPoseTopics, setPoseSource3d, type PoseSource3d } from '../../robot/
 import { oldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { addField3dAuditStates } from './auditStates';
-import type { Field3dScene } from './Field3dView';
+import type { Field3dScene } from './Field3dScene';
 import PoseLegend from './PoseLegend';
 import './poseSource.css';
 
@@ -85,7 +85,7 @@ export interface AutoBindState {
   hiddenStagedKinds: readonly string[];
 }
 
-/** The 3D page's automatic bindings now: the field components (r3-fieldcomp) read their values and the staged kinds here. */
+/** The 3D page's automatic bindings now: the field components read their values and the staged kinds here. */
 export const useAutoBind = create<AutoBindState>(() => ({ bind: null, hiddenStagedKinds: [] }));
 
 /** The UI audit's stand-ins (audit states only). */
@@ -192,7 +192,7 @@ export default function PoseSourceControl({ scene }: { scene: Field3dScene | nul
     scene.invalidate();
   }, [scene, resolved.main, resolved.ghost]);
 
-  // pieces, shot arcs, and paths; the field components' values and the staged kinds for r3-fieldcomp
+  // pieces, shot arcs, and paths; the field components' values and the staged kinds
   const entries = useMemo(() => autoBindObjects(bind, elements), [bind, elements]);
   const extra = useMemo(() => extraObjectContext({ elements }), [elements]);
   const [ghostLayerOn, setGhostLayerOn] = useState(true);
@@ -316,7 +316,7 @@ export default function PoseSourceControl({ scene }: { scene: Field3dScene | nul
 
 // ------------------------------------------------------------------------------------------------ audit states
 
-/** A G47 source with something to say, for the audit's note state (made-up generic names). */
+/** A source that follows the convention, with something to say, for the audit's note state (made-up generic names). */
 const AUDIT_BIND: AutoBinding = {
   prefix: 'Logs/',
   roots: ['Logs/'],

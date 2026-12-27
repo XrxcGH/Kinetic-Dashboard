@@ -1,4 +1,4 @@
-// The robot model being aligned and saved on the 3D Field page (ROBOT3D-SPEC §1 "Output"): a
+// The robot model being aligned and saved on the 3D Field page: a
 // zustand store with the current model (its GLB bytes, its name, and its CAD cache key in the desktop app), its sidecar
 // robot3d.json (alignment, quality, the part list with hidden parts, and the points of interest), the align step's
 // choices, whether anything is not saved yet (`dirty`), and Save.
@@ -8,11 +8,11 @@
 //   showing it used that entry last), or the saved model (`openSaved`), or any caller with the bytes (`setModel`).
 // - Save (`save`) writes robot.glb and robot3d.json into <project>/TeamCode/src/main/assets/kinetic/robot/ when a
 //   project folder with a TeamCode folder is set (Settings), else into <userData>/robot3d/ (`resolveSaveTarget`). The
-//   GLB goes through cad.export with the align step's choices (CadExportOptions.alignment, W16-e) when the folder has
+//   GLB goes through cad.export with the align step's choices (CadExportOptions.alignment) when the folder has
 //   no GLB of this model in these units yet; a change that only touches robot3d.json (hidden parts, points, the turn,
-//   the floor, or the origin) writes robot3d.json alone. The saved GLB's size is kept, with a warning above 5 MB (C8:
-//   the file ships inside the robot app).
-// - Points of interest (W16-f): `poiStore.ts` reads and writes them here while this model is the one shown; once the
+//   the floor, or the origin) writes robot3d.json alone. The saved GLB's size is kept, with a warning above 5 MB:
+//   the file ships inside the robot app.
+// - Points of interest: `poiStore.ts` reads and writes them here while this model is the one shown; once the
 //   model is saved, each change to the points is written into the saved robot3d.json by itself (`POI_AUTOSAVE_MS`).
 // - The GLB keeps the meters it was written with (`glbUnits`), so the view gets the alignment with those units
 //   (`displaySidecar`): the alignment's matrix takes the file's own numbers, whatever units they are read in.

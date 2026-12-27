@@ -1,5 +1,5 @@
 // Settings > Layouts listed the first layout as "default" while the title bar said "Default" (1.9.13): on a disk
-// that ignores case, a save keeps an old default.json's own name.  dashboard/layoutStore.ts writes it again under the
+// that ignores case, a save keeps an old default.json's own name.  dashboard/layoutLoading.ts writes it again under the
 // right case when the app starts, and leaves two separate layouts alone.  The store runs on a fake disk.
 // Run through the memory guard (tools/lanes/memguard.ps1).
 import { test, before, after } from 'node:test';

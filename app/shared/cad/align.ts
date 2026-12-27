@@ -1,5 +1,5 @@
 /**
- * Alignment math for imported robot models (ROBOT3D-SPEC §1 "Units and axes").
+ * Alignment math for imported robot models.
  *
  * The import's alignment step places a model (a `MeshDoc` in its file's own units and axes) in the robot frame of
  * `shared/robot3dFrames.ts`: origin at the tracking point on the floor, +X forward, +Y left, +Z up, inches. This module

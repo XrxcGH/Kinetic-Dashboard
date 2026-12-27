@@ -9,7 +9,8 @@ import { create } from 'zustand';
 import { isConnecting } from './connStatus';
 import { isLocalHost } from './competitionStatus';
 import type { RobotLink } from './link';
-import { useRobot, type RobotStore } from './store';
+import type { RobotStore } from './storeTypes';
+import { useRobot } from './store';
 
 /** How long Kinetic tries before it says that it cannot reach the robot. */
 export const REACH_LIMIT_MS = 8000;

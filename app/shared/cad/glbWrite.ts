@@ -12,7 +12,7 @@
  * - Every component of `componentGroups` as ONE node at the scene's top level, named after the
  *   component, with its parts joined: one mesh whose parts keep their colors as vertex colors (`COLOR_0`, linear, on a
  *   white material), or with `componentColors: 'perColor'` one primitive per color with that color's material (the
- *   AdvantageScope export, S25). The node's extras carry `kineticComponent` (the name) and `parts`, so the 3D view finds
+ *   AdvantageScope export). The node's extras carry `kineticComponent` (the name) and `parts`, so the 3D view finds
  *   it whatever the loader does to node names. A part in two components belongs to the first.
  * - One material per color: base color converted from the document's sRGB to glTF's linear values, not metallic,
  *   roughness 0.8 (`fieldcad/tool/glb.mjs`), double-sided so a model with a few flipped triangles shows no holes.

@@ -1,7 +1,7 @@
 // Auto Builder header toolbar: location menu, the open file's name with its unsaved and robot states, undo/redo,
 // editing tools, alliance preview and view options, project settings, Save, and Send to robot.  The location menu also
 // exports route sheets: the open auto or path as a PNG, and every auto of the project at once;
-// and it opens "Export for PathPlanner" (INTEROP Q6).
+// and it opens "Export for PathPlanner".
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { AllianceColor } from '@shared/protocol';
@@ -15,18 +15,13 @@ import { ariaShortcut, redoKeys, shortcutLabel } from '../lib/platform';
 import { useRobot } from '../robot/store';
 import { openConflict } from './ConflictDialog';
 import { AbIcon, type AbIconName } from './icons';
-import {
-  exportFile,
-  importFile,
-  openOtherFolder,
-  openPathPlannerExport,
-  openProjectFolder,
-  openRobot,
-  refreshRobot,
-  saveAll,
-  sendActiveToRobot,
-  locationLabel,
-} from './io';
+import { exportFile, openPathPlannerExport } from './files/exportFiles';
+import { importFile } from './files/importFiles';
+import { openOtherFolder, openProjectFolder, openRobot } from './files/openLocation';
+import { refreshRobot } from './files/robotSync';
+import { saveAll } from './files/saveFiles';
+import { sendActiveToRobot } from './files/sendToRobot';
+import { locationLabel } from './files/storageLocation';
 import { openFileSource, openRouteSources } from './exportRoutes';
 import { activeEntry, anyDirty, undoTarget, useAutoBuilder, type EditorTool, type RobotSync, type ViewState } from './store';
 

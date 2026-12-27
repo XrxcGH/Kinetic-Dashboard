@@ -15,28 +15,15 @@
 // ping, pong, the socket opening and closing, and values messages; no timer of its own), and each round trip also goes
 // into robot/history.ts under LINK_LATENCY_KEY without moving the graphs' right edge.
 import { create } from 'zustand';
-import type {
-  ClientMsg, CompetitionMsg, DevicesMsg, GamepadStatusMsg, HelloMsg, LogMsg, OpModeInfo, OpModeRun, OpModeStateMsg, ResultMsg,
-  ServerConfigInfo, ServerMsg, TelemetryMsg, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField,
-  TunableGroup, TunablesManifestExtras,
-} from '@shared/protocol';
-import { COMPETITION_SETTING_KEY, DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT, PROTOCOL_VERSION } from '@shared/protocol';
+import type { ClientMsg, ResultMsg, ServerMsg, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField, TunableGroup } from '@shared/protocol';
+import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT, PROTOCOL_VERSION } from '@shared/protocol';
 import { clearHistory, endValues, getSeries, pushSample, shiftSeries, toNumber } from './history';
 import { createLinkStats, LINK_LATENCY_KEY, type LinkTime } from './linkStats';
 import { notify } from '../components/toast';
 import { COMPETITION_HOSTS_KEY, readJSON, writeJSON } from '../lib/storage';
-import {
-  COMPETITION_LOCAL_ERROR,
-  COMPETITION_ROBOT_DEFAULT,
-  competitionOffHint,
-  forgetHost,
-  isLocalHost,
-  isRememberedHost,
-  rememberHost,
-} from './competitionStatus';
-import { HELLO_WAIT_MS, isKineticHello, portCandidates, portsText, rememberedPort, rememberPort, ROBOT_PORTS_KEY } from './portProbe';
-import type { ConnectOver } from '../../shared/ipc.ts';
-import { autoNeedsStatus, chooseLink, robotUrlVia, routeRobot, usbForwardPorts, usbLinkTip, wifiFailureHint, type RobotLink } from './link';
+import { COMPETITION_LOCAL_ERROR, COMPETITION_ROBOT_DEFAULT, competitionOffHint, forgetHost, isLocalHost, isRememberedHost } from './competitionStatus';
+import { HELLO_WAIT_MS, isKineticHello, portCandidates, rememberedPort, rememberPort, ROBOT_PORTS_KEY } from './portProbe';
+import { autoNeedsStatus, chooseLink, RC_CONSOLE_PORT, robotUrlVia, usbForwardPorts, wifiFailureHint, type RobotLink } from './link';
 import { usbBridge, usbLinkAvailable } from './usbBridge';
 import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
@@ -46,178 +33,16 @@ import { clearLostNotice, noteOpModeState, otherRun, showLostNotice, showPausedS
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
 import { refusedWhileSilent } from './silentGate';
 import { checkServerMsg } from './messageCheck';
+import type { ReplayEntry, RobotStore } from './storeTypes';
+import { noLibraryText, unreachableText } from './connectionText';
+import { CONNECTION_KEY, loadSaved, rememberCompetitionHost, savedCompetitionLocal } from './savedConnection';
 
 export type { ConnStatus } from './connStatus';
 export { isConnecting } from './connStatus';
 
-/** Where the robot data comes from: the live robot connection, or a recording being replayed. */
-export type DataSource = 'live' | 'replay';
-
-/** One recorded server message: lt = local performance.now() ms when it arrived, m = the message. */
-export interface ReplayEntry {
-  lt: number;
-  m: ServerMsg;
-}
-
-export interface ReplayInfo {
-  name: string;
-  durationMs: number;
-  /** Current position in ms from the start of the recording (updated about 10 times a second). */
-  positionMs: number;
-  playing: boolean;
-  speed: number;
-}
-
 export const REPLAY_BLOCKED_MESSAGE = 'Replay mode: not connected to the robot';
 
-/** Port of the FTC Robot Controller app's own web server (the RC console, OnBot Java, Blocks). */
-export const RC_CONSOLE_PORT = 8080;
-
-/** Where the app looked: "ws://host:port/ws" for one port, "host (ports 5810 and 5812)" when it tried both. */
-function whereText(h: string, ports: number[]) {
-  return ports.length === 1 ? `ws://${h}:${ports[0]}/ws` : `${h} (${portsText(ports)})`;
-}
-/**
- * Why nothing answered.  Over USB: the device and the ports.  On Wi-Fi: `netHint` (robot/link.ts wifiFailureHint: which
- * laptop adapter is on the robot network, or that none is) replaces the question about the robot Wi-Fi when known.
- */
-function unreachableText(h: string, ports: number[], link?: RobotLink | null, netHint?: string | null) {
-  const lib = 'The robot also needs the Kinetic robot library in its code (Help: Put Kinetic in your robot code).';
-  if (link?.kind === 'usb') return `Cannot reach Kinetic ${usbLinkTip(link)} on ${portsText(ports)}. Is the robot app running? ${lib}`;
-  return isLocalHost(h)
-    ? `Cannot reach ${whereText(h, ports)}. Is the simulator running on this laptop?`
-    : `Cannot reach ${whereText(h, ports)}. ${netHint ?? 'Is the laptop on the robot Wi-Fi and the robot app running?'} ${lib}`;
-}
-function noLibraryText(h: string, ports: number[]) {
-  return (
-    `The Robot Controller app answers at ${h}, but Kinetic does not (${portsText(ports)}), so the robot's code does not include the Kinetic robot library. ` +
-    'Add it from Code & Deploy (Install Kinetic), then build and deploy. Plain telemetry, Blocks, and OnBot Java code ' +
-    'show telemetry on the Driver Station, not in Kinetic; the Robot Controller console is on the Robot Web Apps page. ' +
-    'If competition mode is on, the server stays off on purpose.'
-  );
-}
-
-export interface RobotStore {
-  host: string;
-  /**
-   * The EFFECTIVE port: the one connected (or being tried) on `host`.  robotHttpUrl and every robot HTTP request use it.
-   * hello.serverPort says why the robot is on it.
-   */
-  port: number;
-  /**
-   * true when the user typed no port: connect() tries the port this address answered on last time, then the other of
-   * 5810 (DEFAULT_PORT) and 5812 (FALLBACK_PORT).  false = only `port` is tried.
-   */
-  portAuto: boolean;
-  status: ConnStatus;
-  /** Connected, but nothing has arrived from the robot for a while (robot/silence.ts).  STOP still goes out; what can start or keep motion does not (robot/silentGate.ts). */
-  notResponding: boolean;
-  autoReconnect: boolean;
-  lastError: string | null;
-  /**
-   * true when the last failed connection found the FTC Robot Controller app answering on its own web server (port
-   * 8080) but nothing on the Kinetic port: the robot's code does not include the Kinetic robot library (plain
-   * telemetry, Blocks, OnBot Java, or an Android Studio project without it).  Pages show setup help instead of
-   * "connect".  Reset by a successful connection or a new address.
-   */
-  noLibrary: boolean;
-  /** Settings > Network > Connect over (saved with the connection). */
-  connectOver: ConnectOver;
-  /** The USB device picked for Connect over: USB cable; null = the only one plugged in. */
-  usbSerial: string | null;
-  /**
-   * The route of the current (or last) connection attempt: Wi-Fi at `host`, or USB through adb forwards to 127.0.0.1.
-   * null before the first attempt.  Robot URLs go through it (robotUrl, robotEndpoint, robotHttpUrl).
-   */
-  link: RobotLink | null;
-  latencyMs: number | null;
-  connectedSince: number | null;
-  hello: HelloMsg | null;
-
-  topics: Record<string, TopicInfo>;
-  /**
-   * true once the robot's full topic list (the 'topics' message) arrived for the current connection or replay.  Until
-   * then a topic missing from `topics` may still come; after it, a missing topic is not published by this robot.
-   */
-  topicsListed: boolean;
-  values: Record<string, TopicValue>;
-  /** Robot time (ms) of the last value update per topic. */
-  valueTs: Record<string, number>;
-
-  opModes: OpModeInfo[];
-  opModeState: OpModeStateMsg | null;
-  telemetry: TelemetryMsg | null;
-  logs: LogMsg[];
-  tunables: TunableGroup[];
-  tunableById: Record<string, TunableField>;
-  /** The tuning manifest's extra fields (protocol, overrides, snapshot) from the last TunablesMsg; {} before one. */
-  tunablesInfo: TunablesManifestExtras;
-  devices: DevicesMsg | null;
-  gamepadStatus: GamepadStatusMsg | null;
-
-  /** Mirror of the app setting COMPETITION_SETTING_KEY: while true, the app makes no robot connection. */
-  competitionLocal: boolean;
-  /** The robot's last CompetitionMsg this session for the current host; null when none. */
-  competitionRobot: CompetitionMsg | null;
-
-  /** 'live' = robot connection, 'replay' = a recording is being played back (see startReplay). */
-  source: DataSource;
-  /** Replay transport state; null when live. */
-  replay: ReplayInfo | null;
-
-  /**
-   * true while a Drive Tuning test runs (set by robot/testSession.ts): UPDATER-SPEC defers its pop-up then
-   * (shell/update/updateStore.ts useRobotBusy), and the page asks before navigating away.
-   */
-  driveTuningActive: boolean;
-  setDriveTuningActive(on: boolean): void;
-
-  /**
-   * Connects to `host` (default: the current one).  port: undefined keeps the current mode (automatic or the typed
-   * port), null = automatic (5810, then 5812), a number = only that port.
-   */
-  connect(host?: string, port?: number | null): void;
-  /** Saves the robot server's port settings on the robot (the serverConfig command); used after the robot app restarts. */
-  setServerConfig(cfg: ServerConfigInfo): Promise<ResultMsg>;
-  /**
-   * Settings > Network > Connect over: Automatic (USB when exactly one Control Hub is plugged in, else the address),
-   * Wi-Fi, or USB cable (`usbSerial`: the device picked, null = the only one).  Saved with the connection; reconnects
-   * when connected or connecting.  Leaving USB removes Kinetic's adb forwards.
-   */
-  setConnectOver(over: ConnectOver, usbSerial?: string | null): void;
-  disconnect(): void;
-  setAutoReconnect(on: boolean): void;
-  send(msg: ClientMsg): boolean;
-  /** Sends a command with a req id and resolves with the robot's ResultMsg (rejects on timeout / not connected). */
-  request(msg: ClientMsg, timeoutMs?: number): Promise<ResultMsg>;
-  setTopic(name: string, value: TopicValue): Promise<ResultMsg>;
-  tune(id: string, value: unknown): Promise<ResultMsg>;
-  tuneSave(ids?: string[]): Promise<ResultMsg>;
-  tuneRevert(ids?: string[]): Promise<ResultMsg>;
-  /**
-   * STOP always goes out.  INIT and START are refused while the robot is not responding (robot/silentGate.ts).
-   * `run`: only for a STOP that nobody pressed, which must not end another run.
-   */
-  opMode(action: 'init' | 'start' | 'stop', name?: string, run?: OpModeRun): Promise<ResultMsg>;
-  clearLogs(): void;
-  /** Sets competitionLocal (the app setting's mirror). */
-  setCompetitionLocal(on: boolean): void;
-
-  /** Disconnects from the robot (remembering whether to reconnect later) and plays the recording back. */
-  startReplay(name: string, entries: ReplayEntry[]): void;
-  replayPlay(): void;
-  replayPause(): void;
-  /** Jumps to ms from the start of the recording (state is rebuilt by fast-forwarding from the start). */
-  replaySeek(ms: number): void;
-  replaySetSpeed(speed: number): void;
-  /** Leaves replay mode, clears the replayed data, and reconnects if we were connected before. */
-  exitReplay(): void;
-}
-
-// ------------------------------------------------------------------------------------------------
-// Raw message listeners (recorder, test-day auto capture...).  Called for every server message.
-// Not called for replayed messages.
-// ------------------------------------------------------------------------------------------------
+// Raw message listeners (the recorder and the like): called for every server message, not for replayed ones.
 type Listener = (msg: ServerMsg, localTime: number) => void;
 const listeners = new Set<Listener>();
 export function onRobotMessage(cb: Listener): () => void {
@@ -225,10 +50,8 @@ export function onRobotMessage(cb: Listener): () => void {
   return () => listeners.delete(cb);
 }
 
-// ------------------------------------------------------------------------------------------------
 // Tuning-test messages (testProgress, testResult, testSamples) go to robot/testSession.ts through this sink.  Only
 // live messages: a replayed test is history, not the test running now.  (onRobotMessage listeners get them too.)
-// ------------------------------------------------------------------------------------------------
 export type TestServerMsg = TestProgressMsg | TestResultMsg | TestSamplesMsg;
 type TestListener = (msg: TestServerMsg) => void;
 const testListeners = new Set<TestListener>();
@@ -334,104 +157,13 @@ function linkNow(): LinkTime {
 }
 
 /**
- * The one gate for robot requests (API-DESIGN 8.6, FTC rules R704 and R904): true while the competition mode setting is
+ * The one gate for robot requests (FTC rules R704 and R904): true while the competition mode setting is
  * on, when the app makes no robot connection.  connect() refuses then, and every robot HTTP request that is not already
  * conditioned on a live connection checks this first and shows its usual "not connected" state.  Also a store
  * selector: useRobot(robotRequestsBlocked).
  */
 export function robotRequestsBlocked(s: Pick<RobotStore, 'competitionLocal'> = useRobot.getState()): boolean {
   return s.competitionLocal;
-}
-
-/** Remembers that `host` turned Kinetic off for competition mode (its connection failures then say so). */
-export function rememberCompetitionHost(host: string): void {
-  writeJSON(COMPETITION_HOSTS_KEY, rememberHost(readJSON<unknown>(COMPETITION_HOSTS_KEY, []), host));
-}
-
-/** A URL on the Kinetic server (the connected port), over the current route (USB forwards or the robot address). */
-export function robotHttpUrl(path: string): string {
-  const s = useRobot.getState();
-  if (/^https?:\/\//.test(path)) return routeRobotUrl(path, s);
-  return robotUrlVia(s.link, s.host, s.port, path);
-}
-
-/**
- * A full URL as reached now: one on the robot address (a camera URL the robot sent, a custom URL typed with the
- * robot's address) goes through the USB forward of its port; any other URL is returned as it is.
- */
-export function routeRobotUrl(url: string, s: Pick<RobotStore, 'host' | 'link'> = useRobot.getState()): string {
-  if (s.link?.kind !== 'usb') return url;
-  let u: URL;
-  try {
-    u = new URL(url);
-  } catch {
-    return url;
-  }
-  if (u.hostname.replace(/^\[|\]$/g, '') !== s.host.replace(/^\[|\]$/g, '')) return url;
-  const port = u.port ? Number(u.port) : u.protocol === 'https:' ? 443 : 80;
-  return robotUrl(port, `${u.pathname}${u.search}${u.hash}`, u.protocol.replace(/:$/, ''), s);
-}
-
-/**
- * A URL on any robot port ("http://192.168.43.1:8080/", or "http://127.0.0.1:53121/" over USB).  Every page that opens
- * a robot web page, stream, or REST endpoint builds it here.  Over USB a port with no forward yet gets one (ensureRobotPort)
- * and the URL is the robot address until it exists; the store change re-renders useRobotUrl readers.
- */
-export function robotUrl(port: number, path = '/', scheme = 'http', s: Pick<RobotStore, 'host' | 'link'> = useRobot.getState()): string {
-  ensureRobotPort(port, s);
-  return robotUrlVia(s.link, s.host, port, path, scheme);
-}
-
-/** Where robot port `port` is reached now, for main-process calls that take a host and a port (downloads, tuners). */
-export function robotEndpoint(port: number, s: Pick<RobotStore, 'host' | 'link'> = useRobot.getState()): { host: string; port: number } {
-  ensureRobotPort(port, s);
-  const r = routeRobot(s.link, s.host, port);
-  return { host: r.host, port: r.port };
-}
-
-/**
- * robotEndpoint for an address typed on a page (Drive Tuning's Road Runner import and Pedro bridge): the robot address
- * goes through the route (the USB forward of `port`); any other address is used as typed.
- */
-export function robotEndpointAt(host: string, port: number, s: Pick<RobotStore, 'host' | 'link'> = useRobot.getState()): { host: string; port: number } {
-  const h = host.trim();
-  return h === s.host.trim() ? robotEndpoint(port, s) : { host: h, port };
-}
-
-/**
- * The Kinetic server for main-process downloads (robot code, log files): its host and port over the current route, and
- * rcPort, where the same host reaches the Robot Controller console (the "library is missing" check after a failed
- * download), or 0 when it does not (the console's port has no forward yet), so that check is skipped.
- */
-export function robotServerEndpoint(s: Pick<RobotStore, 'host' | 'link' | 'port'> = useRobot.getState()): { host: string; port: number; rcPort: number } {
-  const ep = robotEndpoint(s.port, s);
-  const rc = robotEndpoint(RC_CONSOLE_PORT, s);
-  return { ...ep, rcPort: rc.host === ep.host ? rc.port : 0 };
-}
-
-/** robotUrl as a hook: re-renders when the address or the route changes. */
-export function useRobotUrl(port: number, path = '/', scheme = 'http'): string {
-  const host = useRobot((s) => s.host);
-  const link = useRobot((s) => s.link);
-  return robotUrl(port, path, scheme, { host, link });
-}
-
-const ensuring = new Set<string>();
-/** Over a USB link, forwards robot port `port` when it has no forward yet (a camera's custom port, say). */
-export function ensureRobotPort(port: number, s: Pick<RobotStore, 'link'> = useRobot.getState()): void {
-  const link = s.link;
-  if (link?.kind !== 'usb' || link.ports[port] != null || !Number.isInteger(port) || port < 1 || port > 65535) return;
-  const key = `${link.serial}:${port}`;
-  if (ensuring.has(key)) return;
-  ensuring.add(key);
-  void usbBridge
-    .open(link.serial, [port], false)
-    .then((info) => {
-      const now = useRobot.getState().link;
-      if (now?.kind === 'usb' && now.serial === info.serial) useRobot.setState({ link: { ...now, ports: { ...now.ports, ...info.ports } } });
-    })
-    .catch(() => undefined)
-    .finally(() => setTimeout(() => ensuring.delete(key), 5000));
 }
 
 const MAX_LOGS = 3000;
@@ -484,38 +216,6 @@ const HIDDEN_FLUSH_MS = 250;
  * without re-rendering for every message).  Committed with one set().
  */
 let draft: Partial<RobotStore> | null = null;
-
-/**
- * The competition mode setting as last saved on this computer (lib/appSettings.ts keeps a localStorage copy), so the
- * store starts blocked before the settings file has loaded; robot/competition.ts loadCompetitionSetting() confirms it.
- * Read here by key rather than through lib/appSettings.ts, which would pull lib/ipc.ts (it reads `window` on load) into
- * every node test that bundles this store.
- */
-function savedCompetitionLocal(): boolean {
-  const v = readJSON<Record<string, unknown> | null>('kinetic.appSettings', null);
-  return !!v && typeof v === 'object' && v[COMPETITION_SETTING_KEY] === true;
-}
-
-/** localStorage key of the saved connection ({host, port, auto}). */
-const CONNECTION_KEY = 'kinetic.connection';
-
-/**
- * The saved connection, {host, port, auto}.  A record from before the fallback port has no `auto`: it is automatic
- * when its port is DEFAULT_PORT (the user typed none) and a typed port otherwise.
- */
-function loadSaved(): { host: string; port: number; auto: boolean; over: ConnectOver; serial: string | null } {
-  const s = readJSON<Record<string, unknown> | null>(CONNECTION_KEY, null);
-  if (!s || typeof s !== 'object') return { host: DEFAULT_ROBOT_HOST, port: DEFAULT_PORT, auto: true, over: 'auto', serial: null };
-  const port = typeof s.port === 'number' && Number.isInteger(s.port) && s.port > 0 && s.port < 65536 ? s.port : DEFAULT_PORT;
-  return {
-    host: typeof s.host === 'string' && s.host.trim() ? s.host : DEFAULT_ROBOT_HOST,
-    port,
-    auto: typeof s.auto === 'boolean' ? s.auto : port === DEFAULT_PORT,
-    // A record from before Connect over: Automatic.
-    over: s.over === 'wifi' || s.over === 'usb' ? s.over : 'auto',
-    serial: typeof s.serial === 'string' && s.serial ? s.serial : null,
-  };
-}
 
 export const useRobot = create<RobotStore>((set, get) => {
   function saveConnection(h: string, p: number, auto: boolean) {

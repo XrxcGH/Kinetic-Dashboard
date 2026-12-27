@@ -25,8 +25,12 @@ export function uid(prefix = 'w'): string {
 
 // ------------------------------------------------------------------------------------------------ validation
 
-function num(v: unknown, d: number, min = 0): number {
-  return typeof v === 'number' && Number.isFinite(v) ? Math.max(min, Math.round(v)) : d;
+/** The farthest cell and the largest card a file can ask for: the grid is walked cell by cell, and a card at 1e9 would freeze it. */
+const MAX_CELL = 2000;
+const MAX_SPAN = 200;
+
+function num(v: unknown, d: number, min: number, max: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : d;
 }
 
 function cleanWidget(w: unknown): WidgetInstance | null {
@@ -37,10 +41,10 @@ function cleanWidget(w: unknown): WidgetInstance | null {
     id: typeof o.id === 'string' && o.id ? o.id : uid(),
     type: o.type,
     title: typeof o.title === 'string' ? o.title : '',
-    x: num(o.x, 0),
-    y: num(o.y, 0),
-    w: num(o.w, 3, 1),
-    h: num(o.h, 2, 1),
+    x: num(o.x, 0, 0, MAX_CELL),
+    y: num(o.y, 0, 0, MAX_CELL),
+    w: num(o.w, 3, 1, MAX_SPAN),
+    h: num(o.h, 2, 1, MAX_SPAN),
     config: o.config && typeof o.config === 'object' ? (o.config as Record<string, unknown>) : {},
   };
   if (typeof o.updatePeriodMs === 'number') out.updatePeriodMs = o.updatePeriodMs;

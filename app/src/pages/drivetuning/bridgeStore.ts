@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { PEDRO_DEFAULT_PORTS, type PedroRequestId, type PedroTuner } from '@shared/ipc';
 import { isElectron, native, onNative } from '../../lib/ipc';
 import { joinPath } from '../../lib/paths';
-import { robotEndpointAt } from '../../robot/store';
+import { robotEndpointAt } from '../../robot/robotUrls';
 import { PEDRO_FINGERPRINTS, PEDRO_IDLE_SESSION, pedroSessionReduce, type PedroSession, type PedroSessionEvent } from '../../tuning/drive/pedroAutoTune';
 import { bridgeDriftWarnings } from './bridgeModel';
 

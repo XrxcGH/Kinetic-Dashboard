@@ -15,7 +15,8 @@
 // the status bar's fault chip shows it on every page.  Both only read what the robot already sends (R704: nothing is
 // requested, and competition mode makes no connection at all).
 import { DIAG_TOPICS, type LogMsg } from '@shared/protocol';
-import { linkStats, robotNowMs, useRobot, type RobotStore } from './store';
+import type { RobotStore } from './storeTypes';
+import { linkStats, robotNowMs, useRobot } from './store';
 import { useDiagFaults, type DiagFault } from './diagFaults';
 import { addMark } from './recorder';
 import type { LinkEvent } from './linkStats';

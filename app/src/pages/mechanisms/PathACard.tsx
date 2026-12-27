@@ -1,5 +1,5 @@
-// Path A of the Mechanisms Save step: write into the starter template (MECHANISM-TOOLS-SPEC §4.2.2 row A, §4.2.5,
-// §4.10; item 11 S56, MECH T20).  Mounted once by SaveStep.tsx when the project folder holds the starter template's map
+// Path A of the Mechanisms Save step: write into the starter template.
+// Mounted once by SaveStep.tsx when the project folder holds the starter template's map
 // and the mechanism matches one of its sections.  The decisions are mechanisms/templateWriter.ts (pure); this card shows
 // them and runs the same flow as path C: a dry-run preview (with the robot read-back of applied gains, rule 9), "You
 // changed this in code: keep yours / use Kinetic's" (rule 3, keep yours by default), the uncommitted-changes warning, a
@@ -14,7 +14,7 @@ import { Icon, type IconName } from '../../components/icons';
 import { useFocusAfterWork } from '../../lib/hooks';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { listText, plural } from '../../lib/text';
-import { templateSetpointNames } from '../../mechanisms/codegen';
+import { templateSetpointNames } from '../../mechanisms/java/templateClass';
 import { addedLines, baseHashesOf, gitWarning, projectPath } from '../../mechanisms/ownership';
 import {
   classPasteLines,

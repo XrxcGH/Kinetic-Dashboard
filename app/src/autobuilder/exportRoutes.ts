@@ -12,7 +12,7 @@ import { errorText, plural } from '../lib/text';
 import { native } from '../lib/ipc';
 import type { SheetKeepOuts } from '../field/fieldSheetLayout';
 import { projectToField } from './fieldProject';
-import { projectRootInfo } from './io';
+import { projectRootInfo } from './files/storageLocation';
 import { parseLoaded } from './ioCore';
 import { flipPath, flipsFor } from './math/frames';
 import { buildTimeline, routePlanFor } from './math/timeline';

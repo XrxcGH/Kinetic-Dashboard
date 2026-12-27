@@ -1,5 +1,5 @@
 // What an imported file is, and the plan of a PathPlanner or Choreo import.  The
-// Auto Builder's importFile (io.ts) sorts the picked files with detectImportKind: Kinetic files keep their own import,
+// Auto Builder's importFile (files/importFiles.ts) sorts the picked files with detectImportKind: Kinetic files keep their own import,
 // PathPlanner and Choreo files go to the import dialog (panels/ImportDialog.tsx), which shows planPathPlannerImport's
 // result (the field mapping options, then each file's report) before anything changes.  Pure: no DOM, no store, no I/O
 // (node --test runs it by type stripping, so erasable TypeScript only).
@@ -13,10 +13,10 @@
 // path per split plus a sequential auto for a split trajectory.  A PathPlanner auto with choreoAuto: true names Choreo
 // trajectories ("<name>", or "<name>.<k>" for split k), so it is imported only together with its .traj files.
 //
-// Export for PathPlanner (INTEROP Q6): planPathPlannerExport turns the project and its paths into the files
-// of a PathPlanner folder (settings.json, paths/<name>.path, and navgrid.json), each with its report; io.ts writes them.
-// Autos are not exported (Q6 default).  A read-only sampled path (a Choreo trajectory's samples) is
-// refused with a plain sentence: the spec names no export for it, and its samples are not a path to edit in PathPlanner.
+// Export for PathPlanner: planPathPlannerExport turns the project and its paths into the files
+// of a PathPlanner folder (settings.json, paths/<name>.path, and navgrid.json), each with its report; files/exportFiles.ts writes them.
+// Autos are not exported.  A read-only sampled path (a Choreo trajectory's samples) is
+// refused with a plain sentence: its samples are not a path to edit in PathPlanner.
 import type { KAuto, KCommandNode, KKeepOut, KPath, KProject } from '@shared/protocol';
 import type { CatalogMotor } from '../../../shared/motorCatalog.ts';
 import { baseName } from '../../lib/paths.ts';

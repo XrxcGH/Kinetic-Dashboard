@@ -1,4 +1,4 @@
-// Practice match sounds at run time (practice-real plan, decision 2; FIVE-FEATURES decisions 5): the official FIRST
+// Practice match sounds at run time: the official FIRST
 // match sounds from FTC Live and Kinetic's own recorded sounds and voice (practice/bundledSoundData.ts), Kinetic's
 // look-alike tones made with Web Audio and the system's speech voice (Web Speech API) as the fallbacks, and the team's
 // own files.  What plays when is practice/soundCues.ts; practice/clockStore.ts calls `playMoment` at each moment.

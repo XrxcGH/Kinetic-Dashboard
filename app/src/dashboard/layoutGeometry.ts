@@ -177,7 +177,7 @@ export function fitExtents(extents: { cols: number; rows: number }, cell: number
 }
 
 /**
- * The most Fit to window enlarges a layout (user 2026-12-21, reversing the uncapped 2026-12-18 rule): past it, card
+ * The most Fit to window enlarges a layout: past it, card
  * text would dwarf every other page's text.  A larger view keeps the spare room as gutters instead.
  */
 export const FIT_MAX_SCALE = 1.35;

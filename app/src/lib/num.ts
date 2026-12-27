@@ -65,6 +65,24 @@ export function wrapDeg(d: number): number {
   return a;
 }
 
+/** The most ticks, grid lines, or labels one axis gets. */
+export const TICKS_MAX = 500;
+
+/**
+ * The values first, first + step, ... up to last.  Counted, never by a comparison alone: next to a huge number a step
+ * changes nothing, so `v += step` would never pass `last`, and the window (with STOP) would freeze.
+ */
+export function ticksFrom(first: number, last: number, step: number): number[] {
+  const out: number[] = [];
+  if (!(step > 0) || !Number.isFinite(first)) return out;
+  for (let i = 0; i < TICKS_MAX; i++) {
+    const v = first + i * step;
+    if (!(v <= last) || !Number.isFinite(v) || (i > 0 && v === out[i - 1])) break;
+    out.push(v);
+  }
+  return out;
+}
+
 /** Number array value (pose [x,y,h], path, ...) or undefined. */
 export function numArray(v: unknown): number[] | undefined {
   if (!Array.isArray(v)) return undefined;

@@ -208,6 +208,10 @@ function pos(v: unknown, where: string): number {
   if (n <= 0) throw new ParseError(`${where} must be greater than 0`);
   return n;
 }
+function atMost(n: number, max: number, where: string): number {
+  if (n > max) throw new ParseError(`${where} must be at most ${max}`);
+  return n;
+}
 function posOrNull(v: unknown, where: string): number | null {
   return v === undefined || v === null ? null : pos(v, where);
 }
@@ -515,7 +519,7 @@ function parseRobot(v: unknown, warnings: string[]): KRobotConfig {
   return copyExtras(r, o, robotKeys(o));
 }
 
-// ------------------------------------------------------------------------------------------------ PRACTICE keys
+// ------------------------------------------------------------------------------------------------ practice match keys
 // TypeScript only: the robot never reads them, so a bad value
 // never fails the file.  It is dropped with a warning that names it, and every other key is kept.
 
@@ -638,7 +642,7 @@ function parseMechanismGoal(v: unknown, where: string, warnings: string[]): KMec
   return copyExtras(out, v, GOAL_KEYS);
 }
 
-/** One namedCommands entry: previewSeconds and description as before, the PRACTICE keys, and the unknown keys. */
+/** One namedCommands entry: previewSeconds and description as before, the practice match keys, and the unknown keys. */
 function parseNamedCommand(v: Obj, where: string, warnings: string[]): KNamedCommandInfo {
   const info: KNamedCommandInfo = {};
   if (typeof v.previewSeconds === 'number' && Number.isFinite(v.previewSeconds) && v.previewSeconds >= 0) info.previewSeconds = v.previewSeconds;
@@ -821,8 +825,8 @@ function parseProjectObj(o: Obj, warnings: string[]): KProject {
     version: 1,
     frame: oneOf(o.frame, FRAMES, d.frame),
     fieldPreset: strOr(o.fieldPreset, d.fieldPreset),
-    fieldSizeIn: o.fieldSizeIn === undefined ? d.fieldSizeIn : pos(o.fieldSizeIn, 'fieldSizeIn'),
-    fieldTiles: o.fieldTiles === undefined ? d.fieldTiles : Math.max(1, Math.round(pos(o.fieldTiles, 'fieldTiles'))),
+    fieldSizeIn: o.fieldSizeIn === undefined ? d.fieldSizeIn : atMost(pos(o.fieldSizeIn, 'fieldSizeIn'), 2000, 'fieldSizeIn'),
+    fieldTiles: o.fieldTiles === undefined ? d.fieldTiles : Math.max(1, Math.round(atMost(pos(o.fieldTiles, 'fieldTiles'), 100, 'fieldTiles'))),
     robot,
     holonomic: boolOr(o.holonomic, robot.drivetrain !== 'tank'),
     defaultConstraints: parseConstraints(o.defaultConstraints, 'defaultConstraints', d.defaultConstraints),

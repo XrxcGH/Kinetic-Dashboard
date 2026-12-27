@@ -14,7 +14,7 @@ import { sidecarCameraName } from '../../robot/videoSidecar';
 
 // ------------------------------------------------------------------------------------------------ sidecar playback
 
-/** The sync-offset slider's range either way (ms): VISION-TOOLS-SPEC §4.7. */
+/** The sync-offset slider's range either way (ms). */
 export const SYNC_OFFSET_LIMIT_MS = 500;
 /** The slider's step (ms). */
 export const SYNC_OFFSET_STEP_MS = 10;

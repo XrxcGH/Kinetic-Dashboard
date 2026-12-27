@@ -154,17 +154,17 @@
       "globs": [],
       "twins": [
         {
-          "file": "app/shared/protocol.ts",
+          "file": "app/shared/protocol/diagnostics.ts",
           "symbol": "DEVICE_TESTER_CHECKS",
           "source": "app/tests/deviceTesterChecks.test.mjs"
         },
         {
-          "file": "app/shared/protocol.ts",
+          "file": "app/shared/protocol/diagnostics.ts",
           "symbol": "SIGN_CHECK_RESULTS",
           "source": "app/tests/deviceTesterChecks.test.mjs"
         },
         {
-          "file": "app/shared/protocol.ts",
+          "file": "app/shared/protocol/diagnostics.ts",
           "symbol": "PAIR_NUDGE_STATUSES",
           "source": "app/tests/deviceTesterChecks.test.mjs"
         },
@@ -180,17 +180,17 @@
           "source": "app/tests/deviceTesterChecks.test.mjs"
         },
         {
-          "file": "app/shared/protocol.ts",
+          "file": "app/shared/protocol/diagnostics.ts",
           "symbol": "DEVICE_TESTER_OPMODE",
           "source": "app/tests/mechanismTuningOpMode.test.mjs (OpMode names shared with KineticCore.java)"
         },
         {
-          "file": "app/shared/protocol.ts",
+          "file": "app/shared/protocol/tuningTests.ts",
           "symbol": "DRIVE_TUNING_OPMODE",
           "source": "app/tests/mechanismTuningOpMode.test.mjs"
         },
         {
-          "file": "app/shared/protocol.ts",
+          "file": "app/shared/protocol/tuningTests.ts",
           "symbol": "MECHANISM_TUNING_OPMODE",
           "source": "app/tests/mechanismTuningOpMode.test.mjs"
         },

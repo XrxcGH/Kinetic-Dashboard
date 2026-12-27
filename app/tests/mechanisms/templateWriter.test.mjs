@@ -1,12 +1,12 @@
 // Path A of the Mechanisms Save step (MECH T20): the starter template writer, mechanisms/templateWriter.ts,
-// and the rule 2 class generator, codegen.ts generateTemplateClass.  Runs on a trimmed generic copy of the template's
+// and the rule 2 class generator, java/templateClass.ts generateTemplateClass.  Runs on a trimmed generic copy of the template's
 // RobotConstants.java (the Mechanisms section) and the mechanism entries of its kinetic.template.json.
 // To refresh the created-class goldens after a deliberate change: set KINETIC_UPDATE_GOLDEN=1, then run this file.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { applyTargetEdits } from '../../electron/lib/javaPatterns.ts';
-import { generateTemplateClass } from '../../src/mechanisms/codegen.ts';
+import { generateTemplateClass } from '../../src/mechanisms/java/templateClass.ts';
 import {
   SECTION_FOR_TYPE,
   TEMPLATE_MAP_FILE,

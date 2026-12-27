@@ -4,7 +4,7 @@
 // Live marks (robot/events.ts live mark sources: the practice clock's phases and cues, mechanism tuning's gain changes
 // and tests) are drawn on it through the one marker renderer, `marksPlugin`: ticks with labels, and the match phase
 // bands.  Live only: a replay shows its marks in the Logs viewer and its phases on the replay bar.
-// The feedforward overlay (MECHANISM-TOOLS-SPEC §4.6.3, plan item 10 S29; the `overlay` prop, for a speed graph such as
+// The feedforward overlay (the `overlay` prop, for a speed graph such as
 // the Flywheel tuner's): under the legend, the RMS error of the measured speed against the target over the window, and
 // "Suggest kV and kA", which fits the feedforward from the window's speed and applied volts (tuning/ffOverlay.ts over the
 // shared fitter) and shows the gains, their change from the gains in use, and the fit's notes as icon plus words.
@@ -24,6 +24,8 @@ import {
   type TimedMark,
 } from '../robot/events';
 import { useInterval, useNow } from '../lib/hooks';
+import { ticksFrom } from '../lib/num';
+import { axisSplits } from '../lib/plotAxis';
 import { cssVar } from '../lib/theme';
 import { knownAt, plotTimes } from './stepResponse';
 import { suggestFeedforward, velocityError, type FeedforwardGains, type Suggestion, type VelocityError } from './ffOverlay';
@@ -115,6 +117,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
     };
     const axis = (scale: string, side?: number): uPlot.Axis => ({
       scale,
+      splits: axisSplits,
       ...(side != null ? { side } : {}),
       stroke: text,
       font,
@@ -140,8 +143,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
         ...axis('x'),
         splits: (u) => {
           const { step } = time(u);
-          const n = Math.floor(propsRef.current.windowSec / step + 1e-9);
-          return Array.from({ length: n + 1 }, (_, i) => (i - n) * step);
+          return ticksFrom(0, propsRef.current.windowSec + 1e-9 * step, step).map((s) => 0 - s).reverse();
         },
         values: (u, vals) => vals.map((v) => time(u).label(Math.abs(v))),
       },

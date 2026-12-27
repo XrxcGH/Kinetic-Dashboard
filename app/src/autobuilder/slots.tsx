@@ -43,11 +43,11 @@ export function InspectorSlot({ fallback }: { fallback: ReactNode }) {
 export function ProjectSettingsDialogSlot(props: ProjectSettingsDialogProps) {
   return <Slot C={ProjectSettingsDialogLazy} props={props} fallback={null} />;
 }
-/** The PathPlanner import dialog (io.ts useImportRequest); mount it only while an import waits. */
+/** The PathPlanner import dialog (files/importFiles.ts useImportRequest); mount it only while an import waits. */
 export function ImportDialogSlot() {
   return <Slot C={ImportHostLazy} props={{}} fallback={null} />;
 }
-/** The "Export for PathPlanner" dialog (io.ts useExportRequest); mount it only while it is open. */
+/** The "Export for PathPlanner" dialog (files/exportFiles.ts useExportRequest); mount it only while it is open. */
 export function ExportDialogSlot() {
   return <Slot C={ExportHostLazy} props={{}} fallback={null} />;
 }

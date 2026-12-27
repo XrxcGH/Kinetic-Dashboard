@@ -8,6 +8,7 @@
 // marks), chartHover.ts (the cursor and its card), and chartPalette.ts (colors).
 import { useEffect, useRef } from 'react';
 import { getSeries, latestTime } from '../../robot/history';
+import { ticksFrom } from '../../lib/num';
 import { useTheme } from '../../lib/theme';
 import { plural } from '../../lib/text';
 import { normalizeGraphPeriod, useDefaultGraphPeriod, useDefaultUpdatePeriod, useWidgetEnv } from '../../dashboard/widgetEnv';
@@ -318,13 +319,13 @@ export function TimeChart({
         ctx.strokeStyle = pal.grid;
         ctx.lineWidth = 1;
         ctx.beginPath();
-        for (let v = Math.ceil(lo / yStep) * yStep; v <= hi; v += yStep) {
+        for (const v of ticksFrom(Math.ceil(lo / yStep) * yStep, hi, yStep)) {
           const y = Math.round(yOf(v)) + 0.5;
           ctx.moveTo(left, y);
           ctx.lineTo(left + w, y);
         }
         if (p.axes) {
-          for (let s = tStep; s < windowSecs - 1e-9; s += tStep) {
+          for (const s of ticksFrom(tStep, windowSecs - 1e-9, tStep)) {
             const x = Math.round(left + w - (s / windowSecs) * w) + 0.5;
             ctx.moveTo(x, top);
             ctx.lineTo(x, top + h);
@@ -392,7 +393,7 @@ export function TimeChart({
         }
         if (showX) {
           ctx.textBaseline = 'top';
-          for (let s = 0; s <= windowSecs + 1e-9; s += tStep) {
+          for (const s of ticksFrom(0, windowSecs + 1e-9, tStep)) {
             const x = left + w - (s / windowSecs) * w;
             const label = xAxis.label(s);
             const half = ctx.measureText(label).width / 2;

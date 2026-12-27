@@ -13,7 +13,7 @@ export interface CalloutIn {
   /** The leader's half over the controls (leaderRoutes), offset to the body's place in the diagram. */
   route: readonly [number, number][];
   side: 'left' | 'right';
-  /** 0..2 (section 4.3: one binding wraps to 2 lines; two or more show one line each for the first two; unbound shows 1). */
+  /** 0..2 (one binding wraps to 2 lines; two or more show one line each for the first two; unbound shows 1). */
   actionLines: 0 | 1 | 2;
   /** The "+N more" line (3 or more bindings). */
   more: boolean;

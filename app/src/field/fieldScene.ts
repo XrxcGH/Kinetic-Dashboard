@@ -16,7 +16,9 @@ import { Placer } from './placer';
 import { drawKeepOutAreas } from './keepOutDraw';
 import type { FieldPreset } from './presets';
 import type { FieldKeepOut } from './projectInfo';
-import { drawRoute, type LegendKind, type RouteColors, type RouteDrawInput, type RouteHit } from './routeDraw';
+import type { LegendKind } from './routeLegend';
+import type { RouteColors } from './routeColors';
+import { drawRoute, type RouteDrawInput, type RouteHit } from './routeDraw';
 
 /** Field side (px) under which labels, drive-leg numbers, counts, and the legend are left out (shapes stay). */
 export const SMALL_FIELD = 220;

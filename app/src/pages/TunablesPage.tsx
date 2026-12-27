@@ -13,7 +13,8 @@ import { HTTP_ENDPOINTS, type TunableField, type TunableGroup } from '@shared/pr
 import { modifiedGains, useGainStarts } from '../robot/gainStarts';
 import { ANY_VALUES, TUNABLES } from '../robot/contact';
 import { useOldSince } from '../robot/selectors';
-import { robotHttpUrl, useRobot } from '../robot/store';
+import { robotHttpUrl } from '../robot/robotUrls';
+import { useRobot } from '../robot/store';
 import { isElectron, native } from '../lib/ipc';
 import { openDoc, SETUP_DOC, useNav } from '../lib/nav';
 import { useLiveTuningLocked } from '../components/tunables/TunableEditor';

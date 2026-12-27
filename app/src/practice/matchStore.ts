@@ -9,7 +9,7 @@
 //   Recording  With "Record this match" on, a live robot, and competition mode off, the start opens a recording named
 //              after the match (`practice-<stamp>`) and the end closes it.  Competition mode (R704/R904) keeps it off.
 //   Source     Where the counts come from (`source`): 'manual' (the default: you score the match) or 'sim' (Sim
-//              match, PRACTICE-MATCH-SPEC 4.12: the simulator's autonomous START starts the clock, its counts score the
+//              match: the simulator's autonomous START starts the clock, its counts score the
 //              match, and its pose at the end of AUTO sets LEAVE and AUTO PARK; practice/simMatch.ts and the Practice
 //              page).  A start clears the sim match id, its end-of-AUTO snapshot, and its Review prefill.
 //   Clock      The clock's own marks (an early or late Autonomous or TeleOp START, a STOP Kinetic sent, movement or a

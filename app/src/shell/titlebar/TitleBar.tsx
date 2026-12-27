@@ -274,7 +274,7 @@ export function TitleBar({ pageId, pageLabel }: { pageId: string; pageLabel: str
   }, [macFrame, scale]);
 
   // The mark, focus ring, and open-menu underline: the theme's accent, pushed to 3:1 on the theme's derived bar and its
-  // hover fill (THEME-SPEC 2.6; the Iris default gives brand.css's value, and Graphite its own: Iris Light in dark and
+  // hover fill (the Iris default gives brand.css's value, and Graphite its own: Iris Light in dark and
   // Iris in light).
   useLayoutEffect(() => {
     document.documentElement.style.setProperty('--titlebar-mark', derivedFor(themeColors, theme).vars['--titlebar-mark']);

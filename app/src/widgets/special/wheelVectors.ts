@@ -1,6 +1,6 @@
 // The Wheel vectors widget's pure part: which topics hold the commanded and the
 // measured wheel values, each wheel's vector, the chassis resultant, the scaling rules, and the reversed-wheel hint.
-//   Topics: the KineticDrive leaves by ROLE (API-DESIGN §6.8): role wheelPower = commanded, role wheelVelocity =
+//   Topics: the KineticDrive leaves by ROLE: role wheelPower = commanded, role wheelVelocity =
 //   measured, one topic per meta.wheel in one meta.group, read with mecanumTopics.ts's helpers (the Mecanum card's
 //   rules, imported read-only).  Only when neither role is published does the widget read the hardware monitor's
 //   HW/<motor>/power and HW/<motor>/velocity topics, matched by motor name, the same fallback the Mecanum card uses.

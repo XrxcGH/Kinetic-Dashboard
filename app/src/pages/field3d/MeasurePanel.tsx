@@ -50,7 +50,7 @@ import { useRobot } from '../../robot/store';
 import { keepOutAlliance } from '../../widgets/special/fieldConfig';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
 import { activeComponents, closeComponentsEditor } from './ComponentsPanel';
-import type { Field3dScene } from './Field3dView';
+import type { Field3dScene } from './Field3dScene';
 import type { Field3dPanelContext } from './panels';
 import { numberProblem, parseDecimal } from '../../lib/num';
 import { refuseNumber, useTypedValue } from '../../components/NumberBox';

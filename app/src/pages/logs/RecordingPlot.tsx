@@ -8,6 +8,7 @@
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
 import { marksPlugin, type MarkPlotData } from '../../robot/events';
+import { axisSplits } from '../../lib/plotAxis';
 import { cssVar, seriesColor } from '../../lib/theme';
 import { useStyleVersion } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
@@ -104,6 +105,7 @@ export function RecordingPlot({
       return Math.max(50, Math.ceil(Math.max(...values.map((v) => measure.measureText(String(v)).width))) + 18);
     };
     const axis = (label?: string, fit = false): uPlot.Axis => ({
+      splits: axisSplits,
       stroke: text,
       grid: { stroke: grid, width: 1 },
       ticks: { stroke: border, width: 1 },

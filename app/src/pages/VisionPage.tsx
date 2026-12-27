@@ -4,8 +4,7 @@
 // Tools card lists pages/vision/tools.ts and hides while that list is empty.  It sits at the top of the page, across
 // both columns, so the tools a person runs alone (Accuracy test, Color tuner) are in the first screen.
 // With no card for this robot, the page shows its state panel (not connected, or no camera
-// or vision) under the Tools card, since the tools work offline (visionPageLayout in pages/vision/fusionTopics.ts,
-// amendment W14-b).
+// or vision) under the Tools card, since the tools work offline (visionPageLayout in pages/vision/fusionTopics.ts).
 import { useMemo, type ComponentType } from 'react';
 import { Empty, PanelCard } from '../components/panelKit';
 import { Icon } from '../components/icons';
@@ -14,7 +13,8 @@ import { NotConnected } from '../components/notConnected';
 import { ANY_VALUES } from '../robot/contact';
 import { useOldSince } from '../robot/selectors';
 import { hasDetectionTopics, useVisionSources, type VisionSources } from './vision/visionSources';
-import { useRobot, type RobotStore } from '../robot/store';
+import type { RobotStore } from '../robot/storeTypes';
+import { useRobot } from '../robot/store';
 import type { TopicMap } from '../robot/roles';
 import { hasEstimator, visionPageLayout } from './vision/fusionTopics';
 import { visionSourceGroups } from '../widgets/special/visionTopics';

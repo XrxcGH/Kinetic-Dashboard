@@ -14,7 +14,7 @@
 // The point being placed (picking.ts) is drawn larger with a ring, and its ray becomes the direction arrow with a
 // handle at the tip; the snap marker shows where Shift would snap, with a label that says what it snapped to.
 //
-// A point that rides on a component (`Poi.component`, r3-comp2) is drawn in a follower group
+// A point that rides on a component (`Poi.component`) is drawn in a follower group
 // (components.ts `FOLLOW_KEY`): the component rig moves that group with the parts, so the marker, ray, and view cone
 // turn with a turret, and its label follows (`poiLayerLabels` reads the group each frame).
 //

@@ -7,7 +7,7 @@
  * Counting: `DcMotor` entries are motors; `Servo` and `CRServo` entries are servos. Expansion Hubs are the LynxModule
  * entries other than the Control Hub's built-in module, so they are counted only when that module is identified (a
  * phone Robot Controller or an older report leaves the count unknown, and the hub part is left out). The hub part shows
- * only when the count is over the rule's limit, so the usual line stays the short one the spec gives.
+ * only when the count is over the rule's limit, so the usual line stays the short one.
  *
  * Pure and node-importable (node --test): type-only imports from @shared, runtime imports with the .ts extension.
  */

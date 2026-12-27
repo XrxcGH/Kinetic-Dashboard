@@ -1,6 +1,6 @@
 # Protocol
 
-This page is for people extending Kinetic. The exact message fields are defined in [`app/shared/protocol.ts`](../app/shared/protocol.ts), the source of truth; the Java side mirrors it by hand.
+This page is for people extending Kinetic. The exact message fields are defined in [`app/shared/protocol.ts`](../app/shared/protocol.ts) and the files in `app/shared/protocol/` that it gathers, the source of truth; the Java side mirrors it by hand.
 
 ## Transport
 
@@ -131,7 +131,9 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | `frame`, `robot` | On `Field/` topics: see [Field topics](#field-topics). |
 | `achievement` | A season pack achievement id. Required on a `scoreCount` topic. On a number topic with no role, it makes the topic a gauge: a count right now whose last value fills that achievement's at-rest count when a practice match is reviewed. |
 | `element` | A season pack element id, on a `heldCount` or `launchCount` topic. |
-| `default` | On a `matchAlliance` topic: `true` while nobody picked the alliance (an OpMode's default). |
+| `default` | On a `matchAlliance` topic: `true` while nobody picked the alliance (an OpMode's default, or none). |
+| `pick` | On a `matchAlliance` topic, from library 1.9.29: which pick it is, a text that changes with every pick and every restart of the robot app; empty while nobody picked. Then a dashboard writes `Red` or `Blue` for a person's pick. |
+| `inUse` | On a `matchAlliance` topic: `red` or `blue`, the alliance of the OpMode in INIT or running, when it is fixed to another one than the pick. |
 | `alliance` | On a `scoreCount` topic: `red` or `blue`, the alliance the count is for (absent: the team's own). |
 
 **Roles** (`TOPIC_ROLES` in `protocol.ts`, `KineticRoles` in the library):
@@ -258,7 +260,7 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 | `set` | Sets a writable topic (number, toggle, text, chooser, button). |
 | `tune`, `tuneSave`, `tuneRevert` | Changes a constant; saves on the robot; reverts to the code's value. |
 | `opmode` | `init` (with a name), `start`, or `stop`. A `start` with a name is refused unless that OpMode is the one in INIT; without a name it starts whichever OpMode is in INIT. See [Late INIT and START](#late-init-and-start). A `stop` that nobody pressed (the end of Autonomous, a practice match, or behind an unanswered INIT or START) carries `run`: see [Automatic STOP](#automatic-stop). |
-| `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. From library 1.9.25 on, the connection whose messages drive a slot keeps it until it sends `enabled: false`, closes, or is silent for 500 ms; a connection opened after its last message may take the slot at once (the same laptop after a drop). Another connection's `enabled: true` is refused: with `req` as an error `result`, without it as one `log` line with `src: "notify"` that only this connection gets. It stays refused until it sends `enabled: false`, so a stick held there does not start to drive when the slot becomes free. Its `enabled: false` does not end the other one's. After a slot timed out (500 ms of silence), its frames are ignored until one is at rest (no button, and every stick and trigger below 0.05), whichever connection sends it, or until that connection sent `enabled: false` and then `enabled: true`. A connection that timed out must do so even when another one drove meanwhile. While the robot waits, `gamepadStatus` says `injecting: false`, and the sender is told once per timeout, in the same way as when it is refused. From library 1.9.27 on, a slot that is not at rest when an OpMode goes to INIT or RUNNING reads as centered for 500 ms, or until its next frame at rest; `gamepadStatus` does not change. |
+| `gamepad` | Laptop gamepad state for slot 1 or 2, sent 20 to 50 times a second. The robot stops using it 500 ms after the last message. From library 1.9.25 on, the connection whose messages drive a slot keeps it until it sends `enabled: false`, closes, or is silent for 500 ms; a connection opened after its last message may take the slot at once (the same laptop after a drop). Another connection's `enabled: true` is refused: with `req` as an error `result`, without it as one `log` line with `src: "notify"` that only this connection gets. It stays refused until it sends `enabled: false`, so a stick held there does not start to drive when the slot becomes free. Its `enabled: false` does not end the other one's. After a slot timed out (500 ms of silence), its frames are ignored until one is at rest (no button, and every stick and trigger below 0.05), whichever connection sends it, or until that connection sent `enabled: false` and then `enabled: true`. A connection that timed out must do so even when another one drove meanwhile. While the robot waits, `gamepadStatus` says `injecting: false`, and the sender is told once per timeout, in the same way as when it is refused. From library 1.9.27 on, a slot that is not at rest when an OpMode goes to INIT or RUNNING reads as centered for 500 ms, or until its next frame at rest; `gamepadStatus` does not change. From library 1.9.29 on, a frame may say which OpMode state its sender has let go for: `stateTs`, the `ts` of the newest `opmodeState` it received. While that is not the `ts` of the robot's own state, the slot reads as centered, however long that takes. Send it only for inputs that can stay held by themselves (on-screen sticks and keys), and leave it out for a real controller. Without it, the 500 ms rule applies; an older library ignores it. |
 | `hwMonitor`, `hwSet` | Live device readings; commands for the Device Tester OpMode only. See [Device Tester](#device-tester) and [Robot health](#robot-health). |
 | `gamepadMonitor` | Asks the robot to publish its real `gamepad1` and `gamepad2` (`enabled`, `hz`), renewed every 2 s. See [Gamepad monitor and controller labels](#gamepad-monitor-and-controller-labels). Only when `hello.features.gamepadMonitor` is true. |
 | `layoutPut` | Stores a dashboard layout on the robot. |
@@ -268,7 +270,7 @@ With `hello.features.diag`, each `LynxModule` entry of `devices` carries `hub`: 
 
 Commands that carry `req` get a `result` message with the same number (`ok`, and `error` text when it failed).
 
-`tuneSave`, `tuneRevert`, `layoutPut`, and `serverConfig` write a file. From library 1.9.26 on, their `result` comes when the file is on the disk, and the robot reads and answers later messages, STOP among them, meanwhile: match answers by `req`, not by their order. A `tuneSave` saves the values of the moment it arrived. When several `layoutPut` messages wait for a slow disk, the robot writes only the newest layout and then answers all of them.
+`tuneSave`, `tuneRevert`, `layoutPut`, and `serverConfig` write a file. From library 1.9.26 on, their `result` comes when the file is on the disk, and the robot reads and answers later messages, STOP among them, meanwhile: match answers by `req`, not by their order. A `tuneSave` saves the values of the moment it arrived. When several `layoutPut` messages wait for a slow disk, the robot writes only the newest layout and then answers all of them. From library 1.9.29 on, the others do the same. Several `tuneSave` messages that wait become one write with the newest values, several `tuneRevert` messages, too, and every sender is answered when that write is on the disk, or failed. Of several `serverConfig` messages, the newest is written, and a sender of different settings gets an `error` that names the saved ones. The robot refuses a command with an `error` ("The robot is still saving, so it did not take this one. Try again in a moment") when 1000 of the same connection already wait, or when 16 saves and reverts in turn wait. It disconnects a client that leaves more than 32 MB of messages unread.
 
 ### Late INIT and START
 
@@ -535,7 +537,7 @@ Other `hello.features` keys: `roles` (the library sets `meta.role`), `gamepadMon
 
 ## Gamepad monitor and controller labels
 
-The [Controllers](controllers.md) page reads the robot's real gamepads through the **gamepad monitor**, and the action labels robot code declares with `Kinetic.controls`. The TypeScript names are in the "Gamepad monitor and controller labels" section of [`app/shared/protocol.ts`](../app/shared/protocol.ts) (`GAMEPAD_TOPICS`, `GAMEPAD_BITS`, `GAMEPAD_FLAGS`, `CONTROL_IDS`, and `ControlMapValue`); the Java side is `com.kinetic.core.GamepadSnapshot` and `com.kinetic.KineticControls`.
+The [Controllers](controllers.md) page reads the robot's real gamepads through the **gamepad monitor**, and the action labels robot code declares with `Kinetic.controls`. The TypeScript names are in [`app/shared/protocol/gamepads.ts`](../app/shared/protocol/gamepads.ts) (`GAMEPAD_TOPICS`, `GAMEPAD_BITS`, `GAMEPAD_FLAGS`, `CONTROL_IDS`, and `ControlMapValue`); the Java side is `com.kinetic.core.GamepadSnapshot` and `com.kinetic.KineticControls`.
 
 **Features.** `hello.features.gamepadMonitor` is true when the robot can sample its gamepads (the FTC glue or the simulator provides them), and `hello.features.controls` is true when the library has `Kinetic.controls`.
 
@@ -583,7 +585,7 @@ There is no time field: the SDK's gamepad timestamp is in the Driver Station's c
 
 ## Auto Builder files and endpoints
 
-The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON files. The TypeScript types are in the "Auto Builder" section of [`app/shared/protocol.ts`](../app/shared/protocol.ts) (`KProject`, `KPath`, `KAuto`, `KCommandNode`, and the `RobotAuto*` responses); the Java classes in `com.kinetic.auto` read the same fields. Units are inches, degrees, and seconds.
+The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON files. The TypeScript types are in [`app/shared/protocol/autoBuilder.ts`](../app/shared/protocol/autoBuilder.ts) (`KProject`, `KPath`, `KAuto`, `KCommandNode`, and the `RobotAuto*` responses); the Java classes in `com.kinetic.auto` read the same fields. Units are inches, degrees, and seconds.
 
 ### Files and where they live
 

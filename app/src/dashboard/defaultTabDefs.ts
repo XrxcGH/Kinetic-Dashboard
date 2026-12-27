@@ -1,5 +1,5 @@
-// The content of the generated Setup, Autonomous, TeleOp, and Testing tabs as data (default tabs 2, user 2026-12-18;
-// plans/default-tabs-2/layout.json).  Every tab is a fixed arrangement on one 24 x 13 grid of 64 px cells
+// The content of the generated Setup, Autonomous, TeleOp, and Testing tabs as data.
+// Every tab is a fixed arrangement on one 24 x 13 grid of 64 px cells
 // (DEFAULT_GRID), designed for the dashboard area of a 1920 x 1080 window; Fit to window scales it to any window.
 // Every tab uses the same column lines (x = 0, 10, 17, 24), every column ends on row 13, and a card that is on two
 // tabs keeps its rectangle (OpMode on Setup and Testing; Field, Match time, Game piece, Target in view, and Heading on
@@ -150,7 +150,7 @@ export const SETUP_TAB: TabDef = {
           slot: 'setup.loopTime',
           type: 'gauge',
           title: 'Loop time',
-          // No good or bad colors: a loop time depends on the robot (DIAGNOSTICS G10).
+          // No good or bad colors: a loop time depends on the robot.
           config: { topic: '', min: 0, max: 50, units: 'ms', precision: 1, scale: 'nice' },
           roles: bindTopic('loopTime'),
           ...at(5, 5, 5, 4),

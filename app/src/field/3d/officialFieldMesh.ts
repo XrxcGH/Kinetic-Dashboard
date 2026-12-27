@@ -6,8 +6,8 @@
 // - The store (`useOfficialField`): per preset, whether the user turned the official field on (kept on this computer),
 //   what cad.officialFieldInfo said (imported or not, size, date), whether a view has loaded it, and a plain message.
 //   The view and the dialog share it.
-// - The binding (`bindOfficialField`): one per 3D view (the page's and each 3D Field widget's, Field3dView.tsx
-//   Field3dScene). When the store says the official field is on and imported for the view's preset, it reads the GLB
+// - The binding (`bindOfficialField`): one per 3D view (the page's and each 3D Field widget's,
+//   Field3dScene.ts). When the store says the official field is on and imported for the view's preset, it reads the GLB
 //   (fs.readBinary) and hands the view a group to draw in place of the field meshes; when it is off, missing, or fails
 //   to load, it hands back null and the view draws its own field again (never a blank field), with the message in the
 //   store.

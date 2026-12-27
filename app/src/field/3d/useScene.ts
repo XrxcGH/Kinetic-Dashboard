@@ -1,11 +1,11 @@
-// The 3D view's binding to the robot store (ROBOT3D-SPEC §3 "Time: live data or the existing Logs & Recordings replay
-// timeline"; item 8 plan S14, C4, C11). One `SceneBinding` per 3D view holds the layer context (`layers.ts`): the pose
+// The 3D view's binding to the robot store, for live data or the Logs & Recordings replay
+// timeline. One `SceneBinding` per 3D view holds the layer context (`layers.ts`): the pose
 // input (`poseObjects.ts`), the trail source (`robot/poseTrail.ts`, passed in by the page), and the plan input
 // (`planObjects.ts`, with the shot arc of `shotArc.ts`).
 //
 // - Live or replay: the robot store (`robot/store.ts`) holds the live values or the replayed ones in the same fields,
 //   and `source` says which, so the view reads one store and the shell ReplayBar drives it in a replay (no second
-//   timeline, C4). The robot configuration comes only through `field/projectInfo.ts` `useFieldProject`.
+//   timeline). The robot configuration comes only through `field/projectInfo.ts` `useFieldProject`.
 // - No work per frame: `useScene` marks the binding dirty and asks the renderer for one frame when the store or the
 //   project changes; the view's frame callback calls `flush()`, which refreshes the context once (at most once per
 //   frame, however many messages came in) and returns false on every other frame. The context, its pose and plan
@@ -17,12 +17,13 @@ import { useEffect } from 'react';
 import { resolveColorWith, type TokenReader } from '../../lib/canvas';
 import type { Poi } from '../../../shared/robot3d';
 import type { TopicInfo } from '../../../shared/protocol';
-import { useRobot, type DataSource, type RobotStore } from '../../robot/store';
+import type { DataSource, RobotStore } from '../../robot/storeTypes';
+import { useRobot } from '../../robot/store';
 import { opModeKind } from '../../robot/opMode';
 import { useFieldProject, type FieldProject } from '../projectInfo';
 import { parseRoutePlan, progressTopicName, type RoutePlanView } from '../routePlan';
 import type { KeepOutScene } from '../fieldScene';
-import type { RouteColors } from '../routeDraw';
+import type { RouteColors } from '../routeColors';
 import type { PlanColors, PlanLayerContext, PlanSceneInput, RouteRibbonInput } from './planObjects';
 import { keepOutSceneFor } from './planObjects';
 import { poseTopicsOf, readPose, topicFrame, type GhostKind, type GhostShow, type PoseLayerContext, type PoseSceneInput, type PoseTrailSource } from './poseObjects';

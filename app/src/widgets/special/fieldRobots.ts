@@ -11,7 +11,8 @@ import { frameHeadingToPedro, fromFrame, toScreen, type Frame } from '../../fiel
 import { aroundCands } from '../../field/labelCands';
 import { drawRobot, labelLeader, LEADER_GAP } from '../../field/robotDraw';
 import { estimateErrorText, posePairError, samePose } from '../../field/poseStyle';
-import { mixColor, tagGlyph } from '../../field/routeDraw';
+import { mixColor } from '../../field/routeColors';
+import { tagGlyph } from '../../field/routeShapes';
 import { fmt1, footprintReach, fusedDecisionOf, poseSourceOf, type PoseSource } from '../../field/routePlan';
 import { getStartPose, getTrail, getTravel } from '../../robot/poseTrail';
 import { oldSince } from '../../robot/selectors';
@@ -46,13 +47,11 @@ export function drawPoses(f: FieldFrame): { shown: Shown | null; source: PoseSou
     const [tx, ty] = fromFrame(frame, S, pose[0], pose[1]);
     const th = frameHeadingToPedro(frame, pose[2] ?? 0);
     let sh = state.shown.get(name);
-    if (!sh || !c.smooth || Math.hypot(sh.x - tx, sh.y - ty) > 30) {
+    if (!sh || !c.smooth || !(Math.hypot(sh.x - tx, sh.y - ty) <= 30) || !Number.isFinite(sh.h)) {
       sh = { x: tx, y: ty, h: th };
     } else {
       const k = 1 - Math.exp(-dt / 0.045);
-      let dh = th - sh.h;
-      while (dh > Math.PI) dh -= 2 * Math.PI;
-      while (dh < -Math.PI) dh += 2 * Math.PI;
+      const dh = Math.atan2(Math.sin(th - sh.h), Math.cos(th - sh.h)); // the short way round (no loop: a heading can be any number)
       sh = { x: sh.x + (tx - sh.x) * k, y: sh.y + (ty - sh.y) * k, h: sh.h + dh * k };
       if (Math.hypot(sh.x - tx, sh.y - ty) > 0.02 || Math.abs(dh) > 0.001) animating = true;
     }

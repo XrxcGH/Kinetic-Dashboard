@@ -293,7 +293,7 @@
 .vp-ll .sp-stats.dense {
   grid-template-columns: repeat(auto-fill, minmax(140px, 200px));
 }
-/* The S17 cards' stat tiles: wide enough for "Dropped frames" and "Not reported"; the words wrap rather than cut. */
+/* The cards' stat tiles: wide enough for "Dropped frames" and "Not reported"; the words wrap rather than cut. */
 .sp-stats.dense.vp-stats {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
 }

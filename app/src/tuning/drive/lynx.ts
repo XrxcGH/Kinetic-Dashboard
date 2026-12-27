@@ -1,7 +1,7 @@
-// REV hub (Lynx) encoder velocity repair (DRIVE-TUNING-SPEC §3.5 RAMP_FORWARD; MECHANISM-TOOLS-SPEC §4.4.2(b)).
+// REV hub (Lynx) encoder velocity repair.
 // A Control or Expansion Hub counts encoder edges over a 50 ms window, so its velocity is always a multiple of 20 counts/s,
 // and it reports that velocity as a 16-bit number, so a fast wheel wraps around. Road Runner's tuning pages undo the wrap
-// with a position-derived estimate; this module does the same math (written for Kinetic from the description in Run C):
+// with a position-derived estimate; this module does the same math (written for Kinetic from a description):
 //   1. keep the low 16 bits of the reported value;
 //   2. the true value is a multiple of 20, and 65536 ≡ 16 (mod 20), so the low bits' remainder mod 20 gives the number of
 //      wraps mod 5: add that many × 65536;

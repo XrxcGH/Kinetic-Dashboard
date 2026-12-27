@@ -3,7 +3,7 @@
 // against odometry, and whether MegaTag 2 is missing while MegaTag 1 publishes.  Pure: runtime imports are relative and
 // .ts-suffixed, so node tests load this file; MegaTagCard.tsx reads the store and draws.
 //
-// Topics, by role first (API-DESIGN §4), then the names the Limelight adapter and the simulator publish:
+// Topics, by role first, then the names the Limelight adapter and the simulator publish:
 //   the camera's main pose   role visionPose      "Field/<camera>", else "Field/Limelight", "Field/Vision"
 //   its other MegaTag pose   role visionPoseAlt   "Field/<camera> MT1" or "... MT2" (named after the MegaTag the robot
 //                                                 code did not pick; megaTagPair in visionTopics.ts)

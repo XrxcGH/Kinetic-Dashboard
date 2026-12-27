@@ -25,6 +25,41 @@ final class OpModeTracker {
     /** The OpMode of an accepted INIT that the platform has not reported yet, else null. */
     private volatile String requestedInit;
 
+    /** KineticAuto's reports about one OpMode. They go when the next one starts, or its dashboard shows an old error. */
+    private static final String[] AUTO_REPORTS = {"Kinetic/Auto/Status", "Kinetic/Auto/Warnings"};
+    /** The write counts of {@link #AUTO_REPORTS} when the last OpMode ended. */
+    private final long[] reportsAtEnd = new long[AUTO_REPORTS.length];
+    private volatile long inits;
+
+    /** The INITs since the robot app started. */
+    long inits() {
+        return inits;
+    }
+
+    private void noteReports() {
+        for (int i = 0; i < AUTO_REPORTS.length; i++) {
+            Topic t = core.store.get(AUTO_REPORTS[i]);
+            reportsAtEnd[i] = t == null ? 0 : t.writeCount();
+        }
+    }
+
+    /**
+     * Clears the last OpMode's reports. The SDK makes an OpMode before it reports its INIT, so what was written since the
+     * last one ended comes from the new one's constructor: it stays, and is sent again with a time after INIT.
+     */
+    private void clearOldReports() {
+        for (int i = 0; i < AUTO_REPORTS.length; i++) {
+            Topic t = core.store.get(AUTO_REPORTS[i]);
+            if (t == null) continue;
+            synchronized (t) {
+                Object v = t.value();
+                boolean own = t.writeCount() != reportsAtEnd[i];
+                core.store.setValue(t, i == 0 ? "idle" : new String[0], KineticCore.now());
+                if (own) core.store.setValue(t, v, KineticCore.now());
+            }
+        }
+    }
+
     OpModeTracker(KineticCore core) {
         this.core = core;
     }
@@ -58,7 +93,15 @@ final class OpModeTracker {
         // before the OpMode's own init() or start(), and before RUNNING locks the whileRunning = false fields
         if ("INIT".equals(state) || "RUNNING".equals(state)) {
             core.tunables.lookAgain("RUNNING".equals(state));
-            core.gamepads.opModeChanges();
+            core.gamepads.opModeChanges(KineticCore.round3(ts));
+        } else {
+            core.gamepads.opModeStopped(KineticCore.round3(ts));
+        }
+        boolean wasActive = "INIT".equals(prevState) || "RUNNING".equals(prevState);
+        if (wasActive && !goesOn) noteReports();
+        if ("INIT".equals(state)) {
+            inits++;
+            clearOldReports();
         }
         opName = name;
         opState = state;

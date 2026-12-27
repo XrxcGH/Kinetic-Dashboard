@@ -158,7 +158,7 @@ test('the demo robot decodes through robotMesh.ts with the triangle count the re
 });
 
 test('the 3D Field view reads robots through robotMesh.ts and keeps no decoder of its own', () => {
-  const view = read('src/pages/field3d/Field3dView.tsx');
+  const view = ['Field3dView.tsx', 'Field3dScene.ts'].map((f) => read(`src/pages/field3d/${f}`)).join('\n');
   assert.doesNotMatch(view, /readRobotModel/);
   assert.doesNotMatch(view, /meshoptimizer/);
   assert.doesNotMatch(view, /GLTFLoader/);

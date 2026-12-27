@@ -1,4 +1,4 @@
-// The 3D view's camera views (ROBOT3D-SPEC §3 "Cameras", §3b): the view presets, the camera
+// The 3D view's camera views: the view presets, the camera
 // math behind each view, the keys, the animated transition, and the versioned saved-view format.
 //
 // Views, as in AdvantageScope:
@@ -537,7 +537,7 @@ export const CAMERA_KEY_ROWS: readonly { keys: string; what: string }[] = [
 ];
 
 /**
- * Keys 1 to 6 (Queen Bee input F15) pick a view from anywhere on the 3D Field page, the 3D view included (digits
+ * Keys 1 to 6 pick a view from anywhere on the 3D Field page, the 3D view included (digits
  * are never camera keys), except while typing in a field: 1 the audience view (`reset`: the first Orbit field view,
  * from the audience side), 2 and 3 the red and blue Alliance station, 4 Top, 5 Follow, 6 Robot camera. The page
  * remembers the last one.

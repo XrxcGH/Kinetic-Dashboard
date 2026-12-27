@@ -6,7 +6,9 @@
 // and never regenerates a whole file.  Pure and test-importable (node --test): no React, no IPC.
 import type { CreateFileResult, GitFileStatus, TargetEdit, TargetEditResult } from '../../shared/ipc.ts';
 import type { CatalogMotor } from '../../shared/motorCatalog.ts';
-import { DEFAULT_FOLDER, constantValues, generateMechanism, javaNumber, mechanismClassName, packageForPath } from './codegen.ts';
+import { constantValues } from './java/ownedValues.ts';
+import { javaNumber, mechanismClassName, packageForPath } from './java/javaText.ts';
+import { DEFAULT_FOLDER, generateMechanism } from './codegen.ts';
 import { GAIN_KEYS, isPositionType } from './types.ts';
 import type { AnyKineticMechanism, GainKey, HomingKind, MechOutput } from './types.ts';
 import { isJavaIdentifier } from './validate.ts';

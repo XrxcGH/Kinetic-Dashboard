@@ -166,7 +166,7 @@ export type KeyAction =
   | { kind: 'send'; action: WindowKeyAction };
 
 /**
- * The key map of TITLEBAR-SPEC section 6.2 for the window (isGuest false) and for robot web pages in <webview>s
+ * The key map for the window (isGuest false) and for robot web pages in <webview>s
  * (isGuest true).  keyDown only.  In the host page, Alt, F10, zoom, Ctrl+comma, and F1 are the renderer's own (null
  * here).  Only bare F10 counts: Shift+F10 is the context-menu key, and Ctrl/Alt/Meta+F10 are left alone.  A held key's
  * auto-repeat only steps the zoom (a held F11 must not toggle full screen over and over).  Alt alone in a guest is

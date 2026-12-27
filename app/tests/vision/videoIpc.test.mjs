@@ -208,7 +208,7 @@ test('the five recorderVideo channels are real handlers spread into index.ts, no
   }
   assert.ok(!Object.keys(PENDING_HANDLERS).some((ch) => ch.startsWith('recorderVideo.')));
   // The contract's recorderVideo block has exactly these methods.
-  const ipc = fs.readFileSync(path.join(APP, 'shared/ipc.ts'), 'utf8');
+  const ipc = fs.readFileSync(path.join(APP, 'shared/ipc/api.ts'), 'utf8');
   const block = ipc.slice(ipc.indexOf('  recorderVideo: {'), ipc.indexOf('\n  };', ipc.indexOf('  recorderVideo: {')));
   const methods = [...block.matchAll(/^ {4}(\w+)\(/gm)].map((m) => `recorderVideo.${m[1]}`);
   assert.deepEqual(methods.sort(), [...channels].sort());

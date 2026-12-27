@@ -11,7 +11,7 @@
 
    THEMES: the values below are the default theme, Iris (primary and accent #6b4a94), in each MODE (dark
    and light).  Graphite (preset id 'graphite') is not derived: its blocks below (:root[data-theme-colors='graphite'])
-   are the Groundwork product tokens (Specs/GROUNDWORK-PRODUCT-UI-GUIDE.md section 1): neutral Graphite and Paper
+   are the Groundwork product tokens: neutral Graphite and Paper
    surfaces, Iris Deep chrome, flat cards, and no glow; lib/themeTokens.ts GRAPHITE_TOKENS is a copy (a test compares).
    Every other theme (a preset or custom colors, Settings > Appearance) is derived from the Iris values by
    lib/themeEngine.ts: the primary turns the hue of the surfaces, rules, text, title bar, field, and chrome (their
@@ -487,7 +487,7 @@
 
 /* ---------------------------------------------------------------- Route and pose source
    Field widget route layer (field/routeDraw.ts) and the main robot's pose source (tag fix vs odometry).  Read on
-   the canvas with cssVar(); routeDraw.ts keeps the same values as fallbacks.  Every color is a graphic on the field
+   the canvas with cssVar(); routeColors.ts keeps the same values as fallbacks.  Every color is a graphic on the field
    (needs 3:1, WCAG 1.4.11) and is also used as info-box text on --panel (needs 4.5:1).  Lowest ratio against
    --bg, --bg-2, --panel, --panel-2, --field-bg, and --field-tile, ink / paper:
      --route-red 6.12 / 4.85    --route-blue 6.99 / 4.89    --route-intake 8.22 / 4.83   --route-score 10.08 / 4.78

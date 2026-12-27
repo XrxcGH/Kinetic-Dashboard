@@ -35,7 +35,7 @@ public final class KineticCore {
      * in use, or the fallback because NextFTC's telemetry server is in the robot code and the policy is "yield". */
     public static final String REASON_CONFIGURED = "configured", REASON_FALLBACK_BUSY = "fallback-busy",
             REASON_FALLBACK_NEXTFTC = "fallback-nextftc";
-    public static final String VERSION = "1.9.28";
+    public static final String VERSION = "1.9.29";
     /**
      * {@code hello.features.soloRun.version}: the robot's solo-test rules (1 = the first, Kinetic 1.9.1; protocol.ts
      * {@code SoloRunFeature}).
@@ -213,6 +213,11 @@ public final class KineticCore {
 
     public String opModeState() {
         return opMode.opState;
+    }
+
+    /** The INITs since the robot app started: another number means another OpMode, or the same one again. */
+    public long opModeInits() {
+        return opMode.inits();
     }
 
     // ------------------------------------------------------------------------------------------------ configuration

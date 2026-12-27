@@ -1,4 +1,4 @@
-// Which robot pose is the "main" one (with item 5's odometry criterion).  The Field
+// Which robot pose is the "main" one.  The Field
 // widget, the Odometry view, and the default tabs' heading, speed, and position cards read it.  Pure (relative .ts
 // imports only, so node tests can load it); discover.ts re-exports it with a hook.
 import { resolveRoleTopic, roleMetaOf, type TopicInfo } from '../../shared/protocol.ts';
@@ -29,7 +29,7 @@ const FIELD_PREFIX = 'Field/';
 
 /** The app-side role of an actual (true) pose (no contract change: role strings are free-form meta). */
 export const TRUTH_POSE_ROLE = 'truthPose';
-/** The name of an actual pose without the role (the Kinetic simulator's, and G47's under any log folder). */
+/** The name of an actual pose without the role (the Kinetic simulator's, and the 3D view's automatic binding's, under any log folder). */
 export const TRUTH_POSE_NAME = 'Field/Truth';
 const ROBOT_POSE_NAME = 'Field/Robot';
 
@@ -85,7 +85,7 @@ function poseGroup(name: string, group: unknown): string | undefined {
 
 /**
  * Kind-pose topics, best first: (1) poses without a vision role before vision poses, and an actual (true) pose after
- * the other poses without a vision role (f-pose); within each part (2) an odometry pose first (its group, meta.group or else the leaf of a "Field/X" name with no meta.group, has a topic
+ * the other poses without a vision role; within each part (2) an odometry pose first (its group, meta.group or else the leaf of a "Field/X" name with no meta.group, has a topic
  * with role heading or chassisSpeeds), (3) the name "Field/Robot", (4) shorter names, (5) A-Z.
  */
 export function rankPoseTopics(topics: TopicMap): string[] {
@@ -128,10 +128,10 @@ export function autoCompareTopic(topics: TopicMap): string | undefined {
   return vision && vision !== mainPoseTopic(topics) ? vision : undefined;
 }
 
-// The pose source of the 3D view. With no chooser it is automatic (f-pose): the actual
+// The pose source of the 3D view. With no chooser it is automatic: the actual
 // pose is the main robot and its estimate the ghost, else the ranked main pose alone, so the 3D card pairs them without
 // the 3D page open. The 3D page's pose source control (pages/field3d/PoseSourceControl.tsx) sets a chooser while it is
-// mounted (Automatic: G47's Field/Truth and Field/Robot; or a pose topic the user picked). Only the 3D view reads it
+// mounted (Automatic: Field/Truth and Field/Robot; or a pose topic the user picked). Only the 3D view reads it
 // (field/3d/poseObjects.ts poseTopicsOf); the Field widget, the Odometry view, and the cards keep mainPoseTopic.
 
 /** The 3D view's main pose and the second pose drawn as a dimmed copy of the robot (absent: none). */

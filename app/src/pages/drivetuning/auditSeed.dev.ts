@@ -189,7 +189,7 @@ function seed(step: DriveStepId): string {
 // on Run tests, from made-up runs (nothing is sent to a robot): "rr1-feedback", Road Runner 1.0's FEEDBACK through the
 // team's drive (TeamFeedback-shaped results, along-track "Not measured") with three trials and the refine's proposal;
 // "kinetic-feedback", the Kinetic follower's FEEDBACK with three trials whose overshoot and settling come from the
-// samples, before the refine starts; "pedro2-loop", a Pedro Pathing 2.x PIDF_LOOP drive-loop result (read-only until H3).
+// samples, before the refine starts; "pedro2-loop", a Pedro Pathing 2.x PIDF_LOOP drive-loop result (read-only).
 
 /** A TeamFeedback run: smaller overshoot and quicker settling with better gains (`q`, 1 = the first trial). */
 function rrFeedbackRun(gains: Record<string, number>, q: number): TestRun {

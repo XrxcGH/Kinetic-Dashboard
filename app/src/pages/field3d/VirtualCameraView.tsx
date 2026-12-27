@@ -1,8 +1,8 @@
-// The 3D Field page's Camera view panel (ROBOT3D-SPEC §2 "Camera view"): what a camera point of
+// The 3D Field page's Camera view panel: what a camera point of
 // interest on the robot would see on the 3D field from the robot's pose, and, with "Overlay on the camera feed", the
 // same view over the robot camera's live feed, with the field's AprilTags and elements outlined on top.
 //
-// - The view is a scene of its own (`Field3dView.tsx` Field3dScene on its own renderer, made the first time the panel is
+// - The view is a scene of its own (`Field3dScene.ts` on its own renderer, made the first time the panel is
 //   on screen, like a 3D Field card: `widgets/special/Field3dWidget.tsx` Field3dWidgetLifecycle), with only the Field
 //   layer shown (the field, its tags and elements, and the official field when it is on): no robot, ghosts, routes, or
 //   labels, which the real camera would not see. Its camera is `field/3d/virtualCamera.ts`, written in every frame
@@ -39,12 +39,13 @@ import { monoFont, palette, useStyleVersion } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { useActiveSeason } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
-import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
+import { robotHttpUrl } from '../../robot/robotUrls';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { cameraCandidates, useRobotCameras } from '../../widgets/special/robotCameras';
 import { Field3dWidgetLifecycle, field3dRendererOptions, type Field3dWidgetLifecycleState } from '../../widgets/special/Field3dWidget';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
 import { activeComponents } from './ComponentsPanel';
-import { Field3dScene, fieldChoice } from './Field3dView';
+import { Field3dScene, fieldChoice } from './Field3dScene';
 import type { Field3dPanelContext } from './panels';
 import './virtualCamera.css';
 

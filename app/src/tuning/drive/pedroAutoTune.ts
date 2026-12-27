@@ -76,7 +76,7 @@ function threeWheelKeys(type: 'ThreeWheelConfig' | 'ThreeWheelIMUConfig'): Recor
   };
 }
 
-/** The explicit per-procedure key maps (result keys as the upstream procedures write them; Run C). */
+/** The explicit per-procedure key maps (result keys as the upstream procedures write them). */
 export const pedroProcedures: readonly PedroProcedureInfo[] = [
   {
     kind: 'mecanum',
@@ -195,7 +195,7 @@ export const pedroProcedures: readonly PedroProcedureInfo[] = [
 ];
 
 /**
- * Pedro steps whose OpMode STOP cannot end (TuningOpMode canStop false in the upstream procedures; Run C): every
+ * Pedro steps whose OpMode STOP cannot end (TuningOpMode canStop false in the upstream procedures): every
  * Foresight step.  The bridge also learns a name from opModeRunning {canStop: false} during a session.
  */
 export const pedroNoStopSteps: readonly string[] = [

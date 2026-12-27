@@ -1,4 +1,4 @@
-// Flywheel tools math (§4.5 "Counted versus fed").
+// Flywheel tools math.
 //   readBurst: a BURST testResult's values (the robot measures every burst number; the app only presents them).
 //   burstTrace / ballDips: the burst's samples (testSamples) as speed over time with the per-ball markers aux2 carries
 //     (+k when feed k starts, −k when dip k starts), and each feed's own dip measured from the samples.

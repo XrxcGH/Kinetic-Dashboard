@@ -7,7 +7,7 @@
 // load it by type stripping.
 import { DEVICE_TESTER_CHECKS } from '../../shared/protocol.ts';
 
-/** The fine jog steps (§4.8 (e)); the slider moves by the smaller one. */
+/** The fine jog steps; the slider moves by the smaller one. */
 export const SERVO_JOG_STEPS = [0.005, 0.01] as const;
 /** Quick positions on the servo card (clamped to the marked range like every command). */
 export const SERVO_QUICK = [0, 0.25, 0.5, 0.75, 1] as const;

@@ -1,10 +1,10 @@
-// The 3D Field page's side panels (and the ⚠A rule of PARALLEL-SCHEDULE-2 §1.3): an append-only
+// The 3D Field page's side panels: an append-only
 // registry. The page shows the Robot model card first (the box or the demo robot, built into the view), then these
-// panels in order. A later step adds its panel with ONE line at the end of FIELD3D_PANELS, one entry per line, and
-// edits no other line: 8 S15 Import CAD (r3-import), then 8 S17 points of interest, and on.
+// panels in order. Add a panel with ONE line at the end of FIELD3D_PANELS, one entry per line, and
+// edit no other line.
 //
 // Every panel gets the same context: the layer rows and switch, the robot model state, and the way to show a model in
-// place of the box (S15's import calls it with the GLB and its robot3d.json).
+// place of the box (the CAD import calls it with the GLB and its robot3d.json).
 import type { ComponentType } from 'react';
 import type { IconName } from '../../components/icons';
 import type { LayerId, LayerRow } from '../../field/3d/layers';
@@ -66,7 +66,7 @@ export interface Field3dPanelDef {
   component: ComponentType<{ ctx: Field3dPanelContext }>;
 }
 
-/** The side panels after the Robot model card, in order. Append only: one line per later step. */
+/** The side panels after the Robot model card, in order. Append only: one line per panel. */
 export const FIELD3D_PANELS: readonly Field3dPanelDef[] = [
   { id: 'layers', title: 'Layers', icon: 'eye', component: LayersPanel },
   { id: 'poi', title: 'Points of interest', icon: 'list', component: PoiPanel },

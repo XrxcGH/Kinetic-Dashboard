@@ -193,11 +193,12 @@ public class KineticPoseEstimatorParityTest {
         double[] odoStd = nums(w.get("odometryStdDevs")), visStd = nums(w.get("visionStdDevs"));
         double multiTagScale = dbl(w, "multiTagScale");
         long corrBase = (long) odo[0][0]; // reset, then the first odometry pose
-        double sx = 0, sy = 0, sh = 0; // what the team applied to its localizer
+        double[] applied = {0, 0, 0}; // what the team applied to its localizer
         int next = 0;
         for (int i = 0; i < odo.length; i++) {
             long t = (long) odo[i][0];
-            est.addOdometry(odo[i][1] + sx, odo[i][2] + sy, KineticPoseEstimator.wrap(odo[i][3] + sh), t);
+            double[] local = KineticPoseEstimatorTest.localizer(odo[i], applied);
+            est.addOdometry(local[0], local[1], local[2], t);
             while (next < frames.size() && lng(frames.get(next), "t") == t) {
                 Map<String, Object> v = frames.get(next);
                 est.enabled(Boolean.TRUE.equals(v.get("enabled")));
@@ -216,11 +217,12 @@ public class KineticPoseEstimatorParityTest {
                         double hp = KineticFrames.isFtc(visFrame) ? vh - Math.PI / 2 : vh;
                         h = KineticFrames.isFtc(estFrame) ? hp + Math.PI / 2 : hp;
                     }
-                    // the fused pose at capture: odometry interpolated at the capture plus today's offset
+                    // the fused pose at capture: the odometry's way back to it, turned by today's heading offset
                     double[] at = interpolate(odo, i, Math.min(c, t));
-                    double fx = at[0] + (before[0] - odo[i][1]), fy = at[1] + (before[1] - odo[i][2]);
-                    double fh = KineticPoseEstimator.wrap(at[2]
-                            + KineticPoseEstimator.wrap(before[2] - KineticPoseEstimator.wrap(odo[i][3])));
+                    double oh = KineticPoseEstimator.wrap(before[2] - KineticPoseEstimator.wrap(odo[i][3]));
+                    double bx = at[0] - odo[i][1], by = at[1] - odo[i][2], cs = Math.cos(oh), sn = Math.sin(oh);
+                    double fx = before[0] + bx * cs - by * sn, fy = before[1] + bx * sn + by * cs;
+                    double fh = KineticPoseEstimator.wrap(at[2] + oh);
                     double[] e = {p[0] - fx, p[1] - fy, KineticPoseEstimator.wrap(KineticPoseEstimator.wrap(h) - fh)};
                     double grow = 1 + Math.max(0, c - corrBase) / 1e9;
                     double[] std;
@@ -260,10 +262,7 @@ public class KineticPoseEstimatorParityTest {
                 next++;
             }
             if (teamApplies && est.correctedThisLoop()) {
-                double lx = odo[i][1] + sx, ly = odo[i][2] + sy, lh = odo[i][3] + sh;
-                sx += est.x() - lx;
-                sy += est.y() - ly;
-                sh += KineticPoseEstimator.wrap(est.heading() - lh);
+                applied = KineticPoseEstimatorTest.setPose(odo[i], est);
             }
             run.fused[i] = new double[]{est.x(), est.y(), est.heading()};
         }

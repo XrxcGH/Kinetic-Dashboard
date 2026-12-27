@@ -183,7 +183,7 @@ export interface ScorerGroups {
   atEnd: ScorerItem[];
 }
 
-/** Where each achievement's control goes on the scorer (§4.7 "grouped AUTO, TELEOP, and At the end"). */
+/** Where each achievement's control goes on the scorer (grouped as AUTO, TELEOP, and "At the end"). */
 export function scorerGroups(pack: SeasonPack): ScorerGroups {
   const g: ScorerGroups = { endOfAuto: [], live: [], atEnd: [] };
   for (const a of pack.achievements) {

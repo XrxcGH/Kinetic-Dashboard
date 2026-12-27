@@ -1,5 +1,5 @@
-/* 3D view pose source (r3-posesrc, PoseSourceControl.tsx and PoseLegend.tsx): the Main pose button and the Main/Ghost
-   legend in a row above the view (never over the picture), and the G47 note under the view's notes. Theme tokens only, so both modes and
+/* 3D view pose source (PoseSourceControl.tsx and PoseLegend.tsx): the Main pose button and the Main/Ghost
+   legend in a row above the view (never over the picture), and the automatic-binding note under the view's notes. Theme tokens only, so both modes and
    custom theme colors follow. The legend's words carry the meaning; the swatches only repeat the look. */
 .f3-pose-overlay {
   display: flex;
@@ -81,7 +81,7 @@
   border: 1.5px dashed var(--text-2);
 }
 
-/* the G47 note: a plain note line like the view's own, with a dismiss button */
+/* the automatic-binding note: a plain note line like the view's own, with a dismiss button */
 .f3-bind-note {
   display: flex;
   align-items: flex-start;

@@ -114,6 +114,10 @@ test('the last distance of a camera without a target is no distance; a distance 
   assert.equal(at('Front/dist', { 'Front/seen': false }), undefined);
   assert.equal(at('Limelight/rangeIn'), undefined, 'older names without roles');
   assert.equal(at('Limelight/rangeIn', { 'Limelight/valid': true }), 50);
+  const own = { 'Limelight/rangeIn': topics['Limelight/rangeIn'], 'Limelight/tv': { name: 'Limelight/tv' } };
+  const seen = (tv) => T.liveGoalDistance({ topics: own, values: { 'Limelight/rangeIn': 50, 'Limelight/tv': tv } }, 'Limelight/rangeIn');
+  assert.equal(seen(0), undefined, "the Limelight's own name for it");
+  assert.equal(seen(1), 50);
   assert.equal(at('Shooter/RangeIn'), 60);
   assert.equal(at('plain'), 70);
 });

@@ -31,6 +31,7 @@ export function RobotDiagram({ robot, size }: { robot: KRobotConfig; size: numbe
   if (r.drivetrain === 'tank') for (const x of [wb, 0, -wb]) for (const y of [tw, -tw]) wheels.push({ x, y, rot: 0 });
   else for (const x of [wb, -wb]) for (const y of [tw, -tw]) wheels.push({ x, y, rot: r.drivetrain === 'xdrive' ? (x * y > 0 ? -45 : 45) : 0 });
 
+  const gridLines = Math.min(50, Math.floor(ext / 6));
   const desc =
     `Top view: ${formatNumber(r.widthIn, 2)} by ${formatNumber(r.lengthIn, 2)} in frame` +
     (b > 0 ? ` with ${formatNumber(b, 2)} in bumpers` : '') +
@@ -51,7 +52,7 @@ export function RobotDiagram({ robot, size }: { robot: KRobotConfig; size: numbe
       </defs>
       {/* tile grid behind, one line per 6 in for scale */}
       <g className="ab-rd-grid" aria-hidden>
-        {Array.from({ length: Math.floor(ext / 6) * 2 + 1 }, (_, i) => (i - Math.floor(ext / 6)) * 6).map((v) => (
+        {Array.from({ length: gridLines * 2 + 1 }, (_, i) => (i - gridLines) * 6).map((v) => (
           <g key={v}>
             <line x1={X(0, v)} x2={X(0, v)} y1={pad / 2} y2={size - pad / 2} />
             <line y1={Y(v)} y2={Y(v)} x1={pad / 2} x2={size - pad / 2} />

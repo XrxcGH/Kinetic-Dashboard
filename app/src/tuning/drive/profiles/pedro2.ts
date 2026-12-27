@@ -1,4 +1,4 @@
-// Pedro Pathing 2.x target map (directions §3.3; setup §3.2; order §3.4).
+// Pedro Pathing 2.x target map.
 // Builder chains in the team's constants: `.<member>(<value>)` in the chain of a named builder (FollowerConstants,
 // MecanumConstants, PinpointConstants, ThreeWheelConstants, ...).  Kinetic finds each chain by the builder's TYPE: anchor
 // "{pedro2:FollowerConstants}" is the field or local of type FollowerConstants built with new FollowerConstants() (only a
@@ -9,11 +9,11 @@
 // (2.1.x: PredictiveBrakingCoefficients in source, which takes over from the drive PIDF).  pedro2TargetsForMode filters
 // the map for one of them; the two lists differ only in the drive loop and braking members.
 //
-// Held check H3: no Pedro 2.x member is verified against the 2.x jar yet.  Until it is:
+// No Pedro 2.x member is verified against the 2.x jar yet.  Until it is:
 // - every value is source only (applies "deploy", no live path): the 2.1.1 code's setXVelocity, setYVelocity, and
 //   set...ZeroPowerAcceleration setters and any PIDF setter are not offered live;
 // - the values PIDF_LOOP, PREDICTIVE_BRAKE, and CENTRIPETAL measure are read-only (DriveLoopTests' read-only kinds), and
-//   so is every member Run C could not confirm from the 2.1.1 Quickstart and the docs: the secondary-PIDF switches,
+//   so is every member not confirmed from the 2.1.1 Quickstart and the docs: the secondary-PIDF switches,
 //   MecanumConstants maxPower and the motor builders, PathConstraints, the two-wheel, three-wheel IMU, OTOS, and
 //   drive-encoder localizer builders, and the Pinpoint custom resolution's unit.  Where BrakingStrength and
 //   BrakingStart live is not known, so they are not listed.
@@ -59,7 +59,7 @@ function measuredReadOnly(t: DriveTarget): DriveTarget {
   return { ...t, readOnly: true, note: t.note ?? MEASURED_READ_ONLY };
 }
 
-/** A member not verified in Run C. */
+/** A member not verified. */
 function unverified(t: DriveTarget): DriveTarget {
   return { ...t, readOnly: true, note: t.note ?? UNVERIFIED };
 }
@@ -144,7 +144,7 @@ export const pedro2Targets: DriveTarget[] = [
     note: 'Negative: the robot slows down while it coasts.',
   }),
 
-  // FollowerConstants: the PIDF loops (PIDF_LOOP; read-only until H3).
+  // FollowerConstants: the PIDF loops (PIDF_LOOP; read-only).
   ...pidf('translationalPIDFCoefficients', 'Translational'),
   ...pidf('secondaryTranslationalPIDFCoefficients', 'Secondary translational'),
   ...pidf('headingPIDFCoefficients', 'Heading'),
@@ -164,14 +164,14 @@ export const pedro2Targets: DriveTarget[] = [
       }),
     ),
   ),
-  // The secondary-PIDF switches (UNVERIFIED in Run C: the 2.x builders may set them themselves).
+  // The secondary-PIDF switches (UNVERIFIED: the 2.x builders may set them themselves).
   ...[
     ['useSecondaryTranslationalPIDF', 'Use secondary translational PIDF'],
     ['useSecondaryHeadingPIDF', 'Use secondary heading PIDF'],
     ['useSecondaryDrivePIDF', 'Use secondary drive PIDF'],
   ].map(([m, label]) => unverified(bc('FollowerConstants', m, '', { label, valueKind: 'boolean', advanced: true }))),
 
-  // FollowerConstants: centripetal scaling (CENTRIPETAL) and Predictive Braking (PREDICTIVE_BRAKE); read-only until H3.
+  // FollowerConstants: centripetal scaling (CENTRIPETAL) and Predictive Braking (PREDICTIVE_BRAKE); read-only.
   measuredReadOnly(
     bc('FollowerConstants', 'centripetalScaling', '', {
       label: 'Centripetal scaling',
@@ -194,7 +194,7 @@ export const pedro2Targets: DriveTarget[] = [
     ),
   ),
 
-  // MecanumConstants: top speeds (VMAX).  Names, directions, and maxPower are not verified (Run C).
+  // MecanumConstants: top speeds (VMAX).  Names, directions, and maxPower are not verified.
   bc('MecanumConstants', 'xVelocity', 'in/s', { label: 'Forward top speed', valid: { sign: 'positive' }, measuredBy: ['VMAX'] }),
   bc('MecanumConstants', 'yVelocity', 'in/s', { label: 'Strafe top speed', valid: { sign: 'positive' }, measuredBy: ['VMAX'] }),
   ...[
@@ -217,7 +217,7 @@ export const pedro2Targets: DriveTarget[] = [
   ),
   unverified(bc('MecanumConstants', 'maxPower', 'power', { label: 'Max power', valid: { min: 0, max: 1 }, advanced: true })),
 
-  // PathConstraints: argument meanings UNVERIFIED (Run C).
+  // PathConstraints: argument meanings UNVERIFIED.
   ...['first', 'second', 'third', 'fourth'].map((n, i) =>
     unverified(bcArg('PathConstraints', 'PathConstraints', 'PathConstraints', i, `arg${i}`, '', { label: `Path constraints, ${n} argument`, shape: 'constructorArgs', advanced: true })),
   ),

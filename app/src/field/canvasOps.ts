@@ -1,5 +1,5 @@
-// FTC Dashboard canvas ops (FieldOverlay.canvas, mirrored by KineticAdapters.ftcDashboardPacket; INTEROP-SPEC §4.3 and
-// §6.3) turned into plain shapes: a small state machine over the ops, with no canvas, DOM, or theme in it, so it has a
+// FTC Dashboard canvas ops (FieldOverlay.canvas, mirrored by KineticAdapters.ftcDashboardPacket)
+// turned into plain shapes: a small state machine over the ops, with no canvas, DOM, or theme in it, so it has a
 // node test (tests/canvasOps.test.mjs).  overlayDraw.ts's drawCanvasOps draws the result on a field view.
 //
 // The state: stroke and fill color, stroke width, alpha, and the transform.  Translate, rotation, and scale each

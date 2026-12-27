@@ -4,7 +4,8 @@
 import { create } from 'zustand';
 import type { OpModeStateMsg } from '@shared/protocol';
 import { isIdleState } from './opMode';
-import { useRobot, type RobotStore } from './store';
+import type { RobotStore } from './storeTypes';
+import { useRobot } from './store';
 
 export type LastOpMode = Pick<OpModeStateMsg, 'name' | 'state' | 'ts'> | null;
 type Facts = Pick<RobotStore, 'source' | 'host' | 'opModeState'>;

@@ -4,6 +4,7 @@
 // The contract is app/shared/protocol.ts (RoutePlan, RouteStep, the pose's optional 4th element, "<route>Step" progress).
 import type { RoutePlan, RouteStep, RouteStepKind, TopicInfo } from '@shared/protocol';
 import { plural } from '../lib/text.ts';
+import { TARGET_SEEN_NAMES } from '../robot/roles.ts';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Field frames
@@ -561,7 +562,7 @@ function firstTopicWithRole(topics: Record<string, TopicInfo>, role: string): st
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Fused pose (VISION-TOOLS-SPEC §3.4: KineticPoseEstimator publishes Field/<name> with role fusedPose and meta.frame,
+// Fused pose (KineticPoseEstimator publishes Field/<name> with role fusedPose and meta.frame,
 // and <name>/decision with role visionDecision).  A fused pose is a pose source the Field widget draws as its own
 // trace; it is never the main pose while an odometry pose exists (robot/poseRank.ts, VISION_POSE_ROLES).
 // ---------------------------------------------------------------------------------------------------------------
@@ -636,7 +637,7 @@ export function fusedDecisionOf(
 
 /**
  * The topic to read tag counts from: the setting when set; else the topic with role poseSource (the odometry's tag
- * count), then role tagCount, then Limelight/tagCount, then role visionValid, then Limelight/valid; else ''.
+ * count), then role tagCount, then Limelight/tagCount, then role visionValid, then Limelight/valid or Limelight/tv; else ''.
  * When `mainPose` is a fused pose, the camera's count comes before poseSource: the estimator takes its fixes from
  * vision frames, so the tags a camera saw say what the fused pose used, not the odometry localizer's own count.
  */
@@ -652,8 +653,7 @@ export function resolveTagsTopic(topics: Record<string, TopicInfo>, setting: str
   if (poseSource) return poseSource;
   const valid = firstTopicWithRole(topics, 'visionValid');
   if (valid) return valid;
-  if (topics['Limelight/valid']) return 'Limelight/valid';
-  return '';
+  return TARGET_SEEN_NAMES.map((n) => `Limelight/${n}`).find((n) => topics[n]) ?? '';
 }
 
 /** A tags topic's value as a count: number -> itself, boolean -> 1 / 0, array (tag ids) -> its length. */

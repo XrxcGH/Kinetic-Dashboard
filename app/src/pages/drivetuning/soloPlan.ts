@@ -20,7 +20,7 @@ import { howToStop, STOP_REASON_CLICK, STOP_REASON_GAMEPAD, STOP_REASON_KEY } fr
 import { STOP_REASON_BUTTON, STOP_REASON_ESC, STOP_REASON_RELEASED } from '../../robot/testSessionCore.ts';
 import { POWERED, TEST_INFO, type TestOptions } from './testPlan.ts';
 
-/** A test name, including kinds another train adds (OCTOQUAD on item/tpl). */
+/** A test name, including kinds DriveTestKind does not list. */
 type TestName = DriveTestKind | (string & {});
 
 // ------------------------------------------------------------------------------------------------ kinds
