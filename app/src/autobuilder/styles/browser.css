@@ -246,6 +246,14 @@
   font-size: 12px;
   font-weight: 600;
 }
+/* These rows have a button with a word at the end and no tooltip on the name: a long name wraps. */
+.ab-row-remote .ab-row-main {
+  padding-right: 0;
+}
+.ab-row-remote .ab-row-name {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .ab-row-remote .btn {
   flex: none;
   gap: 4px;

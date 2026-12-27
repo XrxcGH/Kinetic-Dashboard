@@ -124,7 +124,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
           <span className="sp-banner-mark" aria-hidden>
             <LineIcon className="" d={LINE_ICONS.warn} size={16} />
           </span>
-          <span>
+          <span style={{ flex: 1, minWidth: 0 }}>
             <b>Robot on blocks.</b> Wheels off the floor; hands and cables clear.{' '}
             {requireHold
               ? 'Motors run only while you hold the button. Esc or STOP ALL stops everything.'

@@ -81,7 +81,7 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Controllers**: the lines on the gamepad drawing and on the exported sheet no longer cross other buttons, and a small window names every button. Gamepad buttons have the same names on every page.
 - **Practice Match** has less empty space and simpler text.
 - **Drive Tuning**: the safety card says clearly when Kinetic cannot stop a test for you, and the practice screen says what a key really stops.
-- **Hardware**: the two switches are now called **Device readings** and **Hub readings**. The loop time chart has a scale, and the device tables line up.
+- **Hardware**: the two switches are now called **Device readings** and **Hub readings**. The loop time chart has a scale, and the device tables line up and fit a small window.
 - **Tunables**: live gains with a step have minus and plus buttons, and a value you cannot change says why in plain words.
 - **Test Day** starts with plain steps.
 - **Build info**: `kinetic.gradle` no longer puts your computer's user name and name into the robot app. **Update Kinetic in this project** brings the new file.

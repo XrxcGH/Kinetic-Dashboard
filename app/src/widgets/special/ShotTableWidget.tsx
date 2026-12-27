@@ -706,9 +706,10 @@ export function ShotTableEditor({
             )}
           </div>
           {config.showChart && (
-            <div className="sp-col" style={narrow ? { flex: 'none', minWidth: 0, gap: 6 } : { flex: 1, minWidth: 0, minHeight: 0, gap: 6 }}>
+            <div className="sp-col" style={narrow ? { flex: 'none', minWidth: 0, gap: 6 } : { flex: 1, minWidth: 0, minHeight: 0, gap: 6, overflow: 'auto', padding: 4, margin: -4 }}>
               <ShotFitBar mode={fitMode} onMode={setFitMode} fit={fit} better={fits.better} units={units} />
-              <div style={narrow ? { flex: 'none', height: 220, minWidth: 0 } : { flex: 1, minWidth: 0, minHeight: 0 }}>
+              {/* In a low card the column scrolls, like the rows beside it: the chart keeps room for its axis labels. */}
+              <div style={narrow ? { flex: 'none', height: 220, minWidth: 0 } : { flex: 1, minWidth: 0, minHeight: 132 }}>
                 <ShotChart rows={sorted} rangeTopic={config.rangeTopic} targetTopic={config.targetTopic} actualTopic={config.actualTopic} fit={fit} scale={scale} units={units} />
               </div>
             </div>
@@ -1128,7 +1129,7 @@ export function ShotChart({
     // the speed axis's title gets a line over the plot, except on a chart too low to give it one
     const titled = h >= AXIS_TITLE_MIN_H;
     const T = titled ? AXIS_TITLE_ROOM : 12;
-    const B = 36;
+    const B = 39;
     const X = (d: number) => L + ((d - d0) / (d1 - d0)) * (w - L - R);
     const Y = (v: number) => T + (1 - (v - v0) / (v1 - v0)) * (h - T - B);
     // rounded plot area, then grid + axes
