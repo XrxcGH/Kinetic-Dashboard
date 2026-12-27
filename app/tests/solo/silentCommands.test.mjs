@@ -332,6 +332,36 @@ test('the virtual gamepad: turning it off or on lets go of latched buttons and s
   await click(pad(1)); // the choice is remembered
 });
 
+test('the virtual gamepad: what is latched in one OpMode is let go when the OpMode ends, inits, or starts, and it stays on', async () => {
+  const sock = connect(opmode('Drive'));
+  const page = await mount(M.createElement(M.GamepadPanel));
+  await mount(M.createElement(M.ToastHost));
+  const box = () => page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]');
+  const latch = () => M.act(async () => {
+    const b = page.host.querySelector('.ds-pad-visual .vg-l3');
+    for (const type of ['pointerdown', 'pointerup']) b.dispatchEvent(new D.win.MouseEvent(type, { bubbles: true, shiftKey: true }));
+  });
+  const frames = async () => {
+    const n = sock.of('gamepad').length;
+    await M.act(async () => sleep(120));
+    const sent = sock.of('gamepad').slice(n);
+    assert.ok(sent.length > 0 && sent.every((m) => m.enabled), 'still on');
+    return sent.map((m) => m.state.left_stick_button);
+  };
+  await click(box());
+  for (const [name, state] of [['Drive', 'STOPPED'], ['Drive', 'INIT'], ['Drive', 'RUNNING'], ['Other', 'INIT']]) {
+    await latch();
+    assert.ok((await frames()).every(Boolean), 'latched');
+    await M.act(async () => sock.deliver({ ...opmode(name, state), ts: 2000 }));
+    assert.ok((await frames()).every((v) => !v), `${name} ${state}`);
+  }
+  assert.match(D.win.document.body.textContent, /released because the OpMode changed/);
+  // The same state again (a reconnect's first messages repeat it) keeps what the person holds.
+  await latch();
+  await M.act(async () => sock.deliver({ ...opmode('Other', 'INIT'), ts: 2000 }));
+  assert.ok((await frames()).every(Boolean), 'the same state');
+});
+
 test('the virtual gamepad: the badge says why the robot ignores it, in the words the robot sends', async () => {
   const sock = connect(opmode('Drive'));
   const page = await mount(M.createElement(M.GamepadPanel));

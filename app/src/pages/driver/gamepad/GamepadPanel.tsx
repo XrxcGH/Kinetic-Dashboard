@@ -236,6 +236,19 @@ export function GamepadPanel() {
     if (quiet && enabledRef.current) turnOff('the robot is not responding');
   }, [quiet, turnOff]);
 
+  // A stick or button latched in one OpMode must not drive the next one, which can start from the Driver Station: every
+  // INIT, START, and end of an OpMode begins from rest.
+  useEffect(() => {
+    const run = (s: ReturnType<typeof useRobot.getState>) => `${s.opModeState?.name}|${s.opModeState?.state}`;
+    return useRobot.subscribe((s, prev) => {
+      if (s.opModeState === prev.opModeState || run(s) === run(prev)) return;
+      const held = enabledRef.current && sourceRef.current === 'screen' && !sameGamepad(screenRef.current, neutralGamepad());
+      resetInputs();
+      refresh();
+      if (held) notify('Virtual gamepad: the sticks and buttons were released because the OpMode changed.', 'info');
+    });
+  }, [resetInputs, refresh]);
+
   // The title bar ignores Alt, F10, and the menu keys while the keyboard drives (robot/drivingStore.ts).
   useEffect(() => {
     setKeyboardDriving(source === 'keyboard' && enabled);
