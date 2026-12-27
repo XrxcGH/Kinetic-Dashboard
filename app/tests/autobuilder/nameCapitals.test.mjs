@@ -1,4 +1,4 @@
-// Names that differ only by capitals (src/autobuilder/io.ts): on Windows, macOS, and the robot's shared storage they are
+// Names that differ only by capitals (src/autobuilder/files): on Windows, macOS, and the robot's shared storage they are
 // one file.  Every test runs on a store that ignores capitals and on one that respects them, as a project folder and as
 // the robot.  After each change the store must still hold a full copy of the path.
 // Run: npm test

@@ -524,7 +524,7 @@ const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
 
 test('every robot HTTP site checks the one gate (F21); start-up loads the setting before connecting', () => {
   for (const rel of [
-    'src/autobuilder/io.ts',
+    'src/autobuilder/files/robotFiles.ts',
     'src/dashboard/dialogs.tsx',
     'src/pages/LogsPage.tsx',
     'src/widgets/special/robotCameras.ts',

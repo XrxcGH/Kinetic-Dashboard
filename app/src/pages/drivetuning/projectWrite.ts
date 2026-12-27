@@ -3,7 +3,10 @@
 // undoable project edit (robot values also get robot.provenance = "measured"), and the project is saved.  It refuses
 // while the Auto Builder has unsaved work, so Drive Tuning never saves someone's half-finished paths along with it.
 import { useAutoBuilder } from '../../autobuilder/store';
-import { hasUnsavedWork, openLocation, projectRootInfo, saveAll } from '../../autobuilder/io';
+import { hasUnsavedWork } from '../../autobuilder/files/fileText';
+import { openLocation } from '../../autobuilder/files/openLocation';
+import { projectRootInfo } from '../../autobuilder/files/storageLocation';
+import { saveAll } from '../../autobuilder/files/saveFiles';
 import { sameFile } from '../../lib/paths';
 import { setProjectValues, type ProjectValue } from './applyModel';
 

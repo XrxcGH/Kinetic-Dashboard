@@ -268,8 +268,8 @@ test('the Save step uses the guarded channels and the project writer, and reuses
   assert.match(src, /needs the Kinetic desktop app/);
   assert.match(read('saveParts.tsx'), /navigator\.clipboard\.writeText/);
   assert.doesNotMatch(src + cards, /WriteToCodeModal|native\.(fs\.writeText|autos\.)|JSON\.parse/);
-  const io = fs.readFileSync(path.join(APP, 'src', 'autobuilder', 'io.ts'), 'utf8');
-  const save = io.slice(io.indexOf('export async function saveProject'), io.indexOf('// ----', io.indexOf('export async function saveProject')));
+  const io = fs.readFileSync(path.join(APP, 'src', 'autobuilder', 'files', 'saveFiles.ts'), 'utf8');
+  const save = io.slice(io.indexOf('export async function saveProject'));
   assert.match(save, /writeKeys\(backend, \['project'\]\)/, 'only the project file, through the one writer');
   assert.match(save, /markAllRobotSame\(\)/);
   assert.match(save, /refreshRobot\(\{ quiet: true \}\)/);

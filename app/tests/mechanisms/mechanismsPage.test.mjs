@@ -1,6 +1,6 @@
 // Text checks of the Mechanisms page shell: its navigation entry right
 // after Tunables, its nav icon, the Test Day links, the UI audit's scenario, the one project writer (the Auto Builder's
-// editProject and io.ts save), and the GainEditor sources.  No TSX imports (node runs .ts only).
+// editProject and saveFiles.ts save), and the GainEditor sources.  No TSX imports (node runs .ts only).
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -99,7 +99,7 @@ test('the page and its steps carry the selectors the audit scenario uses', () =>
   for (const id of ['calibrate', 'check', 'tune', 'save']) assert.ok(page.includes(`'${id}'`), `step ${id}`);
 });
 
-test('mechanisms are kept only through the Auto Builder project (editProject and io.ts save), writing only kinetic', () => {
+test('mechanisms are kept only through the Auto Builder project (editProject and saveFiles.ts save), writing only kinetic', () => {
   const files = ['pages/MechanismsPage.tsx', 'pages/mechanisms/TypeStep.tsx', 'pages/mechanisms/DevicesStep.tsx'];
   for (const f of files) {
     const src = read(f);
@@ -109,7 +109,7 @@ test('mechanisms are kept only through the Auto Builder project (editProject and
   }
   const page = read('pages/MechanismsPage.tsx');
   assert.match(page, /useAutoBuilder\.getState\(\)\.editProject\(/);
-  assert.match(page, /from '\.\.\/autobuilder\/io'/);
+  assert.match(page, /import \{[^}]*\bsaveProject\b[^}]*\} from '\.\.\/autobuilder\/files\/saveFiles'/);
   assert.match(page, /saveProject\(/);
   assert.match(page, /reduceMechanisms/, 'the wizard state uses mechanismStore reducers');
   // a new mechanism is added with the Auto Builder's own keys at the robot's center; existing entries get only kinetic

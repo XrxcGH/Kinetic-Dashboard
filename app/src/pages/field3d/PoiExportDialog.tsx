@@ -13,7 +13,7 @@
 // - Publish mechanism points: the open Auto Builder project's robot.mechanisms, previewed as a before and after table
 //   (frame-center point = POI + the project's trackingOffset, heading = POI yaw; height, pitch, and roll dropped).
 //   Matching entries update xIn, yIn, and headingDeg only; a point with no entry is added only when ticked. Saved
-//   through autobuilder/io.ts saveProject. With no project open it offers to open one, and it never saves a default
+//   through autobuilder/files/saveFiles.ts saveProject. With no project open it offers to open one, and it never saves a default
 //   project into a folder nobody chose. Other unsaved project edits are named first, since the save writes them too.
 //
 // Layer rule: this page file is the only one that imports autobuilder/ and tuning/ for the export;
@@ -32,7 +32,10 @@ import {
 } from '../../field/3d/poiExport';
 import { usePoiStore } from '../../field/3d/poiStore';
 import { useAutoBuilder } from '../../autobuilder/store';
-import { hasUnsavedProject, lastLocation, locationLabel, openLocation, openOtherFolder, openProjectFolder, openRobot, saveProject } from '../../autobuilder/io';
+import { hasUnsavedProject } from '../../autobuilder/files/fileText';
+import { lastLocation, locationLabel } from '../../autobuilder/files/storageLocation';
+import { openLocation, openOtherFolder, openProjectFolder, openRobot } from '../../autobuilder/files/openLocation';
+import { saveProject } from '../../autobuilder/files/saveFiles';
 import { useWriteToCode } from '../../tuning/writeCode';
 import { useRobot } from '../../robot/store';
 import { isElectron } from '../../lib/ipc';

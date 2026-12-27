@@ -1,5 +1,5 @@
 // What "Send to robot" would change on the robot, worked out from the robot's own files before anything is written.  Pure
-// and test-importable (node --test).  Reading the robot and asking the user are in io.ts and SendDialog.tsx.
+// and test-importable (node --test).  Reading the robot and asking the user are in files/robotConfirm.ts and SendDialog.tsx.
 import type { KAuto, KCommandNode, KPath, KProject, RobotAutoFile } from '@shared/protocol';
 import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
 import { listText } from '../lib/text.ts';

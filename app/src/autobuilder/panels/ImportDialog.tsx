@@ -1,4 +1,4 @@
-// Import from PathPlanner and Choreo: the dialog io.ts importFile opens for
+// Import from PathPlanner and Choreo: the dialog files/importFiles.ts opens for
 // PathPlanner and Choreo files.  First the source field (its size and the corner its origin sits on; the project's frame
 // and field size are used for the result), then what each file becomes with its report (converted, approximated, and
 // dropped), then Import, which adds the files to the editor unsaved and changes the project in one undoable edit.
@@ -6,12 +6,13 @@
 // largest distance from Choreo's samples shown.  Nothing changes before Import.
 //
 // Export for PathPlanner (ExportHost below): the same field questions plus which files to write (robot
-// settings, paths, and the no-go areas as a navgrid), then each file's report, then a folder; io.ts asks before it
+// settings, paths, and the no-go areas as a navgrid), then each file's report, then a folder; files/exportFiles.ts asks before it
 // replaces a file that is already there.  Import and export share the session's field answers.
 import { useMemo, useState, type ReactNode } from 'react';
 import { Modal } from '../../components/Modal';
 import { isElectron } from '../../lib/ipc';
-import { applyImport, closeImport, closePathPlannerExport, importPlan, pathPlannerExportPlan, useExportRequest, useImportRequest, writePathPlannerExport } from '../io';
+import { applyImport, closeImport, importPlan, useImportRequest } from '../files/importFiles';
+import { closePathPlannerExport, pathPlannerExportPlan, useExportRequest, writePathPlannerExport } from '../files/exportFiles';
 import { REFIT_TOLERANCE_IN } from '../interop/choreo';
 import type { ChoreoImportMode, ExportChoice, ImportFieldChoice, ImportFileOutcome, ImportKind, ImportSource } from '../interop/index';
 import { importToolsLabel, needsFieldOptions } from '../interop/index';
