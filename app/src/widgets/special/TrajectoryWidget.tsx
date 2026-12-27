@@ -183,7 +183,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     // Margins: the height labels at the left, and under the plot a row of distance labels, then the axis title on its
     // own line (inside the plot the grid lines and the arcs would cross it).
     const L = 42;
-    const B = 40;
+    const B = 43;
     const titled = h >= AXIS_TITLE_MIN_H; // the height axis's title gets a line over the plot when there is room
     const T = titled ? AXIS_TITLE_ROOM : 12;
     const R = 12;

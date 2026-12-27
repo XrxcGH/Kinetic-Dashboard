@@ -43,12 +43,12 @@ export function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; co
               {TYPE_LABEL[type] ?? type} <span className="badge off">{list.length}</span>
             </h3>
             {type === 'LynxModule' && <div className="hint">Readings for each hub are in the Hubs card above.</div>}
-            <div className="table-box">
+            <div className="table-box sp-dev-box">
               {/* The same first two widths in every table, so the columns start at the same places down the card. */}
-              <table className="table sp-dev-table" style={{ minWidth: 480 + props.length * READING_W }} aria-label={TYPE_LABEL[type] ?? type}>
+              <table className={`table sp-dev-table ${props.length > 1 ? 'many' : ''}`} style={{ minWidth: 480 + props.length * READING_W }} aria-label={TYPE_LABEL[type] ?? type}>
                 <colgroup>
-                  <col style={{ width: '28%' }} />
-                  <col style={{ width: '22%' }} />
+                  <col className="sp-dev-col-name" />
+                  <col className="sp-dev-col-class" />
                   <col />
                   {props.map((p) => (
                     <col key={p} style={{ width: READING_W }} />
@@ -72,7 +72,7 @@ export function DevicesTable({ devices, connected }: { devices: DeviceInfo[]; co
                       <td className="mono" style={{ fontWeight: 600 }}>
                         {d.name}
                       </td>
-                      <td className="muted sp-ellipsis" title={d.className}>
+                      <td className="muted" title={d.className}>
                         {d.className.split('.').pop()}
                       </td>
                       <td className="muted" title={d.connection ? `SDK: ${d.connection}` : undefined}>

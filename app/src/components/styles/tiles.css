@@ -80,6 +80,15 @@
 .sp-stats.dense .sp-stat .v {
   font-size: 14px;
 }
+/* Even tiles, but never narrower than their label; they wrap when a row has no room for all of them. */
+.sp-stats.sp-stats-label {
+  display: flex;
+  flex-wrap: wrap;
+}
+.sp-stats.sp-stats-label > .sp-stat {
+  flex: 1 1 0;
+  min-width: max-content;
+}
 .sp-stat .u {
   margin-left: 4px;
   font-size: 11px;
