@@ -84,6 +84,68 @@ public class KineticAutoCompetitionDefaultsTest {
         return o;
     }
 
+    private static Object auto(String topic) {
+        Object v = KineticCore.get().topics().get("Kinetic/Auto/" + topic).value();
+        return v instanceof Object[] ? Arrays.toString((Object[]) v) : v;
+    }
+
+    /** An OpMode that finds no auto to run, and leaves its error behind. */
+    private void errorIn(String opMode) {
+        KineticCore.get().setOpModeState(opMode, "INIT");
+        KineticAuto.configure(drive, options("Gone", null));
+        KineticAuto.initLoop();
+        assertEquals("error", auto("Status"));
+    }
+
+    @Test
+    public void theStatusAndTheWarningsBelongToTheOpModeInInit() { // LIB-0
+        competition(false);
+        KineticCore core = KineticCore.get();
+        errorIn("First");
+        core.setOpModeState("First", "STOPPED");
+        assertEquals("kept until the next INIT", "error", auto("Status"));
+        core.setOpModeState("No KineticAuto", "INIT");
+        assertEquals("idle", auto("Status"));
+        assertEquals("[]", auto("Warnings"));
+        // an OpMode that goes on with KineticAuto as it was says it again, with the reason
+        KineticAuto.initLoop();
+        assertEquals("error", auto("Status"));
+        assertTrue(String.valueOf(auto("Warnings")).contains("Gone"));
+        core.setOpModeState("No KineticAuto", "RUNNING");
+        assertEquals("START clears nothing", "error", auto("Status"));
+        core.setOpModeState(null, "STOPPED");
+    }
+
+    @Test
+    public void whatTheConstructorOfAnOpModeReportsStays() { // the SDK makes the OpMode before it reports INIT
+        competition(false);
+        KineticCore core = KineticCore.get();
+        errorIn("First");
+        core.setOpModeState("First", "STOPPED");
+        KineticAuto.reset();
+        KineticAuto.setFiles(files);
+        KineticAuto.configure(drive, options("Gone too", null)); // the constructor
+        KineticAuto.initLoop();
+        long writes = core.topics().get("Kinetic/Auto/Status").writeCount();
+        core.setOpModeState("Second", "INIT");
+        assertEquals("error", auto("Status"));
+        assertTrue(String.valueOf(auto("Warnings")).contains("Gone too"));
+        assertTrue("sent again, so its time is after INIT", core.topics().get("Kinetic/Auto/Status").writeCount() > writes);
+        core.setOpModeState(null, "STOPPED");
+    }
+
+    @Test
+    public void aRobotWithoutAutosReportsAnErrorInInit() {
+        competition(false);
+        assertTrue(new File(dir, "autos/Alpha.kauto").delete());
+        assertTrue(new File(dir, "autos/Beta.kauto").delete());
+        KineticAuto.setFiles(files);
+        KineticAuto.configure(drive, options(null, null));
+        KineticAuto.initLoop();
+        assertEquals("error", auto("Status"));
+        assertTrue(warned("no autos on the robot"));
+    }
+
     /** The loaded plan's start pose: x, y (in), and the heading's cosine and sine. */
     private static void assertStart(double x, double y, double headingDeg) {
         double[] sp = KineticAuto.plan().startPose();

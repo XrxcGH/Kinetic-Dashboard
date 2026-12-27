@@ -536,6 +536,10 @@ public class KineticAutoRunnerTest {
         assertTrue(KineticAuto.load("Collide"));
         assertFalse(KineticAuto.issues().isEmpty());
         assertTrue(Arrays.toString(KineticAuto.warnings()), Arrays.toString(KineticAuto.warnings()).contains("box"));
+        assertEquals("said in INIT, before START", "error", KineticAuto.status());
+        assertTrue(Arrays.toString(KineticAuto.warnings()), Arrays.toString(KineticAuto.warnings()).contains("does not start"));
+        KineticAuto.configure(drive, o);
+        assertEquals("error", KineticAuto.status());
         KineticAuto.start();
         assertFalse(KineticAuto.isRunning());
         assertEquals("error", KineticAuto.status());

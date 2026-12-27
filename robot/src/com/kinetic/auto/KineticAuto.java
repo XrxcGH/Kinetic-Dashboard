@@ -197,7 +197,8 @@ public final class KineticAuto {
     private static final LinkedHashSet<String> projectWarnings = new LinkedHashSet<String>();
     private static boolean warningsDirty = true;
     private static String status = STATUS_IDLE;
-    private static String publishedStatus = null;
+    /** {@link KineticCore#opModeInits()} when the warnings were published last: each INIT clears them on the dashboard. */
+    private static long publishedInits = -1;
     private static int step = Integer.MIN_VALUE;
     private static String currentPath = null;
     private static int publishedCommandsVersion = -1;
@@ -234,7 +235,7 @@ public final class KineticAuto {
             options = opts == null ? new Options() : opts.copy();
             if (dt == null) warn("KineticAuto.configure got no drivetrain; autos cannot drive");
             ensureProject();
-            setStatus(loaded != null && loaded.errors.isEmpty() ? STATUS_READY : STATUS_IDLE);
+            setStatus(loaded == null || !loaded.errors.isEmpty() ? STATUS_IDLE : refused(loaded) ? STATUS_ERROR : STATUS_READY);
             publishLists(true);
             publishWarnings();
         } catch (Throwable t) {
@@ -289,7 +290,6 @@ public final class KineticAuto {
             projectWarnings.clear();
             warningsDirty = true;
             status = STATUS_IDLE;
-            publishedStatus = null;
             step = Integer.MIN_VALUE;
             currentPath = null;
             publishedCommandsVersion = -1;
@@ -694,8 +694,19 @@ public final class KineticAuto {
             l.issues.addAll(KineticCollision.check(e.getValue(), e.getKey(), p, alliance));
         }
         for (String e : l.errors) warn(e);
+        if (refused(l)) warn(refusedMessage(l));
         for (String w : l.plan.warnings()) warn(w);
         for (KineticCollision.Issue i : l.issues) warn(i.message);
+    }
+
+    /** Collision mode "refuse" keeps this auto from starting: its paths enter no-go areas. */
+    private static boolean refused(Loaded l) {
+        String mode = options.collisionMode != null ? options.collisionMode : project().collisionMode;
+        return "refuse".equals(mode) && !l.issues.isEmpty();
+    }
+
+    private static String refusedMessage(Loaded l) {
+        return "The auto “" + l.name + "” does not start: its paths enter no-go areas (collision mode refuse)";
     }
 
     /** True when an error about a path repeats one already reported for that path. */
@@ -719,7 +730,7 @@ public final class KineticAuto {
     private static void publishLoaded() {
         Loaded l = loaded;
         if (l == null) return;
-        setStatus(l.errors.isEmpty() ? STATUS_READY : STATUS_ERROR);
+        setStatus(l.errors.isEmpty() && !refused(l) ? STATUS_READY : STATUS_ERROR);
         if (options.publish) {
             Kinetic.put(T_NAME, l.name);
             if (!running) Kinetic.put(T_TIME, 0.0); // not the last run's time while the next one waits for START
@@ -748,7 +759,7 @@ public final class KineticAuto {
                 }
             } else if (loaded != null && !a.equals(loaded.alliance)) {
                 rebuild();
-            } else if (loaded == null && names().length > 0) {
+            } else if (loaded == null) {
                 warn(noAutoMessage());
                 setStatus(STATUS_ERROR);
             }
@@ -788,10 +799,8 @@ public final class KineticAuto {
                 error("The auto “" + (l == null ? "" : l.name) + "” cannot start; see the warnings");
                 return;
             }
-            String mode = options.collisionMode != null ? options.collisionMode : project().collisionMode;
-            if ("refuse".equals(mode) && !l.issues.isEmpty()) {
-                error("The auto “" + l.name + "” was not started: its paths enter no-go areas"
-                        + " (collision mode refuse)");
+            if (refused(l)) {
+                error(refusedMessage(l));
                 return;
             }
             double[] sp = l.plan.startPose();
@@ -1491,10 +1500,7 @@ public final class KineticAuto {
 
     private static void setStatus(String s) {
         status = s;
-        if (options.publish && !s.equals(publishedStatus)) {
-            Kinetic.put(T_STATUS, s);
-            publishedStatus = s;
-        }
+        if (options.publish) Kinetic.put(T_STATUS, s); // also when it is the same: an INIT may have cleared it
     }
 
     private static void setStep(int i) {
@@ -1530,8 +1536,10 @@ public final class KineticAuto {
     }
 
     private static void publishWarnings() {
-        if (!warningsDirty) return;
+        long inits = KineticCore.get().opModeInits();
+        if (!warningsDirty && inits == publishedInits) return;
         warningsDirty = false;
+        publishedInits = inits;
         if (options.publish) Kinetic.put(T_WARNINGS, warnings());
     }
 

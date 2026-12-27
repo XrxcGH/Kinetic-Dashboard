@@ -215,6 +215,11 @@ public final class KineticCore {
         return opMode.opState;
     }
 
+    /** The INITs since the robot app started: another number means another OpMode, or the same one again. */
+    public long opModeInits() {
+        return opMode.inits();
+    }
+
     // ------------------------------------------------------------------------------------------------ configuration
 
     public void setRobotInfo(String name, String sdk, String rcApp, String device, boolean sim) {

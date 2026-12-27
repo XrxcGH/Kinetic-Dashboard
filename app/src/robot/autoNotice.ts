@@ -32,11 +32,12 @@ export function autoNotice(f: Facts): AutoNotice | null {
   if (f.status !== 'error' || (f.initTs != null && !(f.statusTs != null && f.statusTs >= f.initTs))) return null;
   const list = Array.isArray(f.warnings) ? f.warnings.filter((w): w is string => typeof w === 'string' && !!w) : [];
   const none = list.find((w) => /START runs nothing|no autos? /.test(w));
+  const refused = list.find((w) => /does not start: its paths/.test(w));
   const running = f.state.state === 'RUNNING';
   return {
     short: running ? 'Auto not running' : 'START runs nothing',
     title: running ? 'The auto is not running' : none ? 'No auto picked: START runs nothing' : 'The auto has an error: START runs nothing',
-    reason: none ?? list[list.length - 1] ?? '',
+    reason: none ?? refused ?? list[list.length - 1] ?? '',
   };
 }
 
