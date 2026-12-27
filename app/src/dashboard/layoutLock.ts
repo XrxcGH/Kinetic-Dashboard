@@ -40,7 +40,7 @@ export function markSettingUp() {
 }
 
 /**
- * React hook: [shown, setShowGrid] for the faint grid (View > Show grid, Settings > Appearance; user 2026-12-18).
+ * React hook: [shown, setShowGrid] for the faint grid (View > Show grid, Settings > Appearance).
  * The user's own choice always wins and is kept; with none it shows only while the layout on screen is being set up
  * from blank and is unlocked (layoutRev.gridShown).  Locking such a layout ends that for good, wherever it is locked
  * (the menu, L, or Settings), as this hook runs on the Dashboard and in Settings.

@@ -1,8 +1,8 @@
 // Robot widgets: match timer, OpMode control, telemetry mirror, log, and alerts.
 //
-// Layer note (a documented exception in the CLEANUP-SPEC 3.3 table style): the Match timer's
-// `practice` mode imports the feature module practice/clockStore.ts (one practice clock for the whole app), so a
-// Dashboard tab can show the practice match.  clockStore imports nothing from widgets or pages.
+// An exception to the rule that widgets import no feature module: the Match timer's `practice` mode imports
+// practice/clockStore.ts (one practice clock for the whole app), so a Dashboard tab can show the practice match.
+// clockStore imports nothing from widgets or pages.
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { LogLevel, LogMsg } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';

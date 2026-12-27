@@ -45,7 +45,7 @@ export function addWidgetsAuto(tabId: string, ws: Omit<WidgetInstance, 'x' | 'y'
 
 /**
  * A widget after an edit, with the role binds of the config keys the edit changed dropped (pruneRoles: the user took
- * those keys over, DEFAULT-TABS-SPEC §2.3).  Only binds the widget already had can be dropped: a bind the edit adds
+ * those keys over).  Only binds the widget already had can be dropped: a bind the edit adds
  * ("Use automatic" in the settings dialog, which also empties its key) stays.  A type change (Show as) is left alone:
  * its config already went through carryRoles, which moved the binds to the new type's keys.
  */

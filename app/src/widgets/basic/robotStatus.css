@@ -1,4 +1,4 @@
-/* Robot status (.rstat) and Readouts (.rdout) cards: DEFAULT-TABS-SPEC §6.4 and §6.8.
+/* Robot status (.rstat) and Readouts (.rdout) cards.
    Colors are theme tokens only (Ink and Paper, any team color).  Status is never color alone: every tone has a glyph or a
    word beside it.  Robot status names truncate with a tooltip (the OpMode on one line, the connection and the status line
    on two); the Dashboard data count, every Readouts value, and every Readouts label wrap instead; the next step is clamped to two

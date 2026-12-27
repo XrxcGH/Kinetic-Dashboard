@@ -1,6 +1,6 @@
 // Robot inputs ('input-group'): the robot's buttons, toggles, and numbers in one scrolling
 // card, plus setpoint tunables as sliders.  Buttons sit in a wrapping grid (RobotButton), toggles are switches, and
-// numbers are slider rows when a range is known (RangeSlider, range by §6.11) or a number input otherwise.  It finds
+// numbers are slider rows when a range is known (RangeSlider, resolveSliderRange) or a number input otherwise.  It finds
 // its rows by topic kind (every writable button / toggle / number topic, optionally of one group), from a list the user
 // chose, or from rows the user pinned (`items`, which replace the automatic list).  The default tabs use it as
 // "Robot buttons" and "Commands" (kinds ['button']) and "Setpoints" (kinds ['number'] with tunableRoles ['setpoint']).
@@ -171,7 +171,7 @@ export function emptyCopy(config: Partial<InputGroupConfig>, opModeSeen: boolean
   const toggles = kinds.has('toggle');
   const numbers = kinds.has('number') || sliders;
   const later = opModeSeen ? '' : ' Many robots create them only while an OpMode runs, so INIT one first.';
-  // The Setup tab's "Robot buttons" card shows buttons and toggles; §5 names it after the buttons.
+  // The Setup tab's "Robot buttons" card shows buttons and toggles, and is named after the buttons.
   if (buttons && !numbers)
     return {
       title: 'No buttons from the robot yet',

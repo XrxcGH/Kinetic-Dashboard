@@ -2,7 +2,7 @@
 // builds (DriveTuningPage.tsx imports it behind import.meta.env.DEV) and only registered while the audit runs
 // (globalThis.__kineticAudit), like auditSeed.dev.ts.  The browser audit has no IPC, so
 // window.__kineticDriveBridgeSeed(state) lays out one state of the Pedro AutoTune bridge panel from made-up server
-// messages, folded through the S40 page model (pedroSessionReduce) exactly as the desktop app folds the real events:
+// messages, folded through the page model (pedroSessionReduce) exactly as the desktop app folds the real events:
 //   confirm, inputs (one value out of bounds, so its error shows), noStop (the red card before a step Kinetic cannot
 //   stop), running (a step that can stop, with STOP), complete (results mapped to Apply, an unknown key, and Pedro's
 //   generated code), error, alreadyConnected, desktopOnly (the plain-browser line), and reset (closes the bridge).

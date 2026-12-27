@@ -4,7 +4,7 @@
 // the shooter's; the PID tuner uses the group chosen in its settings (none = topics chosen by hand, or the robot's only
 // mechanism while nothing is chosen).
 // Add to tried sets (both tuners) keeps the gains with the step stats they gave,
-// so the tried sets can be compared; "More stats" shows the §4.6.2 metrics (10-90% rise, dead time, peak time, settling
+// so the tried sets can be compared; "More stats" shows more metrics (10-90% rise, dead time, peak time, settling
 // to 5% and 2%, and ITAE). The Flywheel tuner's graph adds the feedforward overlay: the RMS speed error over
 // the window and "Suggest kV and kA" (tuning/ResponseGraph.tsx), with its lines found by role (graphPresets.presetOverlay).
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -623,7 +623,7 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
   );
 }
 
-/** "More stats": the §4.6.2 metrics of the last step, behind a toggle (aria-expanded) so the card stays short. */
+/** "More stats": more metrics of the last step, behind a toggle (aria-expanded) so the card stays short. */
 function MoreStats({ stats: s }: { stats: StepStats | null }) {
   const [open, setOpen] = useState(false);
   const id = useId();
