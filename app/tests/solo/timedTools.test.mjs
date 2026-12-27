@@ -33,9 +33,11 @@ before(async () => {
     `export * as acc from './src/pages/vision/AccuracyTest.tsx';`,
     `export * as ct from './src/pages/vision/ColorTuner.tsx';`,
     `export * as opm from './src/components/OpModeRunner.tsx';`,
-    `export * as shot from './src/pages/shooter/ShotSession.tsx';`,
+    `export * as shotDistances from './src/pages/shooter/shotDistances.ts';`,
+    `export * as shotRating from './src/pages/shooter/shotRating.ts';`,
   ]);
-  ({ acc: ACC, ct: CT, opm: OPM, shot: SHOT } = b.mod);
+  ({ acc: ACC, ct: CT, opm: OPM } = b.mod);
+  SHOT = { ...b.mod.shotDistances, ...b.mod.shotRating };
   cleanup = b.cleanup;
 });
 
@@ -310,8 +312,8 @@ test('shot session: the Distances list parses once, pre-fills each row, and Next
   assert.equal(SHOT.currentDistance([], 0), null);
   const src = read('src/pages/shooter/ShotSession.tsx');
   assert.match(src, /tapedIn: nowDist,/, 'Record shot pre-fills the current distance');
-  assert.match(src, /tapedIn: dist,/, 'a launch row pre-fills it too');
-  assert.match(src, /Next distance/);
+  assert.match(read('src/pages/shooter/useLaunchRows.ts'), /tapedIn: dist,/, 'a launch row pre-fills it too');
+  assert.match(read('src/pages/shooter/ShotDistanceStrip.tsx'), /Next distance/);
   assert.match(src, /const autoRows = autoPref \?\? launchTopics !== '';/, 'launch rows default on when the robot has a launch count');
 });
 
@@ -340,8 +342,9 @@ test('shot session: Made and Missed rate the oldest shot with no result; M and N
   assert.equal(SHOT.shotKeyAction({ key: 'n', repeat: true }, false), null);
   assert.equal(SHOT.shotKeyAction({ key: 'x' }, false), null);
   const src = read('src/pages/shooter/ShotSession.tsx');
-  assert.match(src, /Made \(M\)/);
-  assert.match(src, /Missed \(N\)/);
+  const buttons = read('src/pages/shooter/ShotRateButtons.tsx');
+  assert.match(buttons, /Made \(M\)/);
+  assert.match(buttons, /Missed \(N\)/);
   assert.match(src, /shotKeyAction\(e, isTextTarget\(e\.target\)\)/);
   assert.match(src, /document\.querySelector\('\[aria-modal="true"\], \[data-run-overlay\]'\)\) return;/, 'not behind a dialog or a run view');
 });

@@ -160,7 +160,7 @@ const byLabel = (bins) => Object.fromEntries(bins.map((b) => [b.label, b]));
 
 test('the shot log reads the shot session key, and anything that is not a shot is skipped', () => {
   assert.equal(M.SHOT_LOG_KEY, 'kinetic.shotSession');
-  assert.match(read('src/pages/shooter/ShotSession.tsx'), /export const SHOT_SESSION_KEY = 'kinetic\.shotSession';/, 'the same key the shot session writes');
+  assert.match(read('src/pages/shooter/shotLog.ts'), /export const SHOT_SESSION_KEY = 'kinetic\.shotSession';/, 'the same key the shot session writes');
   const shots = M.logShots([
     { id: 5, time: 5, rangeIn: 40, targetTps: 1150, result: 'score', batteryV: 12.5, legal: true },
     { id: 7, rangeIn: null, targetTps: null, result: '' }, // an older shot with no time keeps its id as the time

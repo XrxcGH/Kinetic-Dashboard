@@ -1,10 +1,9 @@
-// Shot log record fields (7b S9-UI): the pure helpers exported by
-// src/pages/shooter/ShotSession.tsx. Old stored shots load (generic words), the pack's vocabulary drives the result and
+// Shot log record fields: the pure helpers of the shot session (src/pages/shooter). Old stored shots load (generic words), the pack's vocabulary drives the result and
 // the status column ("Scored but penalized" with the rule and foul from the Ultimate Goal fixture), pose (heading in
 // degrees, frame), battery volts by role, robot size sources, the match link, pending launch rows, the `shot` mark, and
 // the Markdown and CSV columns. A robot with no pose, battery, launch count, or season pack still gets a usable log.
 //
-// ShotSession.tsx is React, so it is bundled with esbuild into an OS temp folder with stand-ins for the store, the
+// The page around them is React, so they are bundled with esbuild into an OS temp folder with stand-ins for the store, the
 // recorder, the toast, and the other UI modules (the pure modules it builds on are the real ones). Nothing is written
 // inside the repository; fixtures are generic (no team's names).
 // Run: npm test
@@ -79,7 +78,19 @@ before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-shotsession-'));
   const bundle = path.join(tmp, 'bundle.cjs');
   await build({
-    entryPoints: [path.join(APP, 'src/pages/shooter/ShotSession.tsx')],
+    stdin: {
+      contents: [
+        `export * from './src/pages/shooter/shotLog.ts';`,
+        `export * from './src/pages/shooter/shotStatus.ts';`,
+        `export * from './src/pages/shooter/shotExport.ts';`,
+        `export * from './src/pages/shooter/shotContext.ts';`,
+        `export * from './src/pages/shooter/shotRating.ts';`,
+        `export { clockText } from './src/tuning/runModel.ts';`,
+      ].join('\n'),
+      resolveDir: APP,
+      loader: 'ts',
+      sourcefile: 'shotSession.entry.ts',
+    },
     bundle: true,
     platform: 'node',
     format: 'cjs',

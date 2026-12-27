@@ -20,8 +20,11 @@ before(async () => {
   const b = await bundle('shot-vision-polish', [
     `export * as acc from './src/pages/vision/AccuracyTest.tsx';`,
     `export * as shot from './src/pages/shooter/ShotSession.tsx';`,
+    `export * as table from './src/pages/shooter/ShotLogTable.tsx';`,
+    `export * as rating from './src/pages/shooter/shotRating.ts';`,
   ]);
-  ({ acc: ACC, shot: SHOT } = b.mod);
+  ACC = b.mod.acc;
+  SHOT = { ...b.mod.shot, ...b.mod.table, ...b.mod.rating };
   cleanup = b.cleanup;
 });
 
@@ -34,20 +37,20 @@ test('the Result menu shows each word with its symbol; the option keeps the word
   assert.equal(byId.score, '✓ Score');
   assert.equal(byId.miss, '✕ Miss');
   assert.equal(SHOT.resultOptionText({ symbol: '', label: 'In' }), 'In', 'a word with no symbol stays plain');
-  const src = read('src/pages/shooter/ShotSession.tsx');
+  const src = read('src/pages/shooter/ShotLogTable.tsx');
   assert.match(src, /aria-label=\{r\.label\}/, 'the accessible name is the word, as before');
   assert.match(src, /\{resultOptionText\(r\)\}/);
   assert.match(src, /<option value="">No result<\/option>/, 'the menu stays a menu');
 });
 
 test('the next shot to rate is a highlighted row, with its place said to screen readers', () => {
-  const src = read('src/pages/shooter/ShotSession.tsx');
+  const src = read('src/pages/shooter/ShotLogTable.tsx');
   assert.match(src, /className=\{s\.id === target\?\.id \? 'ss-row-next' : s\.id === lastId \? 'sp-row-flash' : ''\}/);
   assert.match(src, /\{s\.id === target\?\.id && <span className="sp-sr-only">, next to rate<\/span>\}/);
   const css = read('src/pages/shooter/shotSession.css');
   assert.match(css, /\.ss-row-next td \{[^}]*background: var\(--accent-soft/);
   assert.match(css, /\.ss-row-next td:first-child \{[^}]*box-shadow: inset 3px 0 0 var\(--accent/);
-  assert.match(src, /import '\.\/shotSession\.css';/);
+  assert.match(read('src/pages/shooter/ShotSession.tsx'), /import '\.\/shotSession\.css';/);
 });
 
 test('the guide starts closed for new users only: the same key, so a stored choice is kept', () => {
@@ -59,7 +62,8 @@ test('the guide starts closed for new users only: the same key, so a stored choi
 });
 
 test('Made and Missed are large buttons (M and N still work); they stay in place while every shot has a result', () => {
-  const src = read('src/pages/shooter/ShotSession.tsx');
+  const page = read('src/pages/shooter/ShotSession.tsx');
+  const src = read('src/pages/shooter/ShotRateButtons.tsx');
   assert.equal((src.match(/className="btn ss-rate-btn"/g) ?? []).length, 2);
   assert.match(src, /aria-keyshortcuts="M"/);
   assert.match(src, /aria-keyshortcuts="N"/);
@@ -67,11 +71,11 @@ test('Made and Missed are large buttons (M and N still work); they stay in place
   assert.match(src, /Missed \(N\)/);
   assert.equal((src.match(/aria-disabled=\{!target \|\| undefined\}/g) ?? []).length, 3, 'off, not removed, so the table does not jump');
   assert.doesNotMatch(src, /\sdisabled=\{!target\}/, 'aria-disabled, so a focused button keeps the focus after the last rating');
-  assert.match(src, /if \(!target \|\| !word\) return false;/, 'with nothing to rate, a press does nothing');
+  assert.match(page, /if \(!target \|\| !word\) return false;/, 'with nothing to rate, a press does nothing');
   const offCss = read('src/pages/shooter/shotSession.css');
   assert.match(offCss, /\.btn\.ss-rate-btn\[aria-disabled='true'\] \{[^}]*opacity: 0\.5;/);
-  assert.doesNotMatch(src, /className="btn small" onClick=\{\(\) => rate\(/, 'no small rate buttons left in the strip');
-  assert.match(src, /shotKeyAction\(e, isTextTarget\(e\.target\)\)/);
+  for (const s of [page, src, read('src/pages/shooter/ShotDistanceStrip.tsx')]) assert.doesNotMatch(s, /className="btn small" onClick=\{\(\) => rate\(/, 'no small rate buttons left in the strip');
+  assert.match(page, /shotKeyAction\(e, isTextTarget\(e\.target\)\)/);
   const css = read('src/pages/shooter/shotSession.css');
   const big = /\.btn\.ss-rate-btn \{([^}]*)\}/.exec(css)?.[1] ?? '';
   assert.ok(Number(/min-height: (\d+)px/.exec(big)?.[1]) >= 48, 'at least 48 px tall');
@@ -84,7 +88,7 @@ test('the next shot to rate scrolls into view in the table box only, by the near
   assert.equal(SHOT.nearestScrollTop(50, view, { top: 420, bottom: 460 }), 110, 'below: its bottom meets the view bottom');
   assert.equal(SHOT.nearestScrollTop(50, view, { top: 80, bottom: 120 }), 30, 'above (under the header): its top meets the view top');
   assert.equal(SHOT.nearestScrollTop(0, view, { top: 450, bottom: 850 }), 350, 'taller than the view: its top shows');
-  const src = read('src/pages/shooter/ShotSession.tsx');
+  const src = read('src/pages/shooter/ShotLogTable.tsx');
   assert.match(src, /<div className="table-box" ref=\{boxRef\}/);
   const fx = src.slice(src.indexOf('const boxRef = '), src.indexOf('}, [targetId]);'));
   assert.match(fx, /querySelector<HTMLElement>\('tr\.ss-row-next'\)/);
@@ -93,7 +97,7 @@ test('the next shot to rate scrolls into view in the table box only, by the near
 });
 
 test('at 1024 px and narrower, Dip, Battery, Pose, and Predicted hide so the table never scrolls sideways', () => {
-  const src = read('src/pages/shooter/ShotSession.tsx');
+  const src = read('src/pages/shooter/ShotLogTable.tsx');
   assert.match(src, /<table className="table sp-dense-table ss-table"/);
   const heads = [...src.matchAll(/<th className="ss-col-wide"[^>]*>\s*(\w+)\s*<\/th>/g)].map((m) => m[1]);
   assert.deepEqual(heads, ['Dip', 'Battery', 'Pose', 'Predicted']);

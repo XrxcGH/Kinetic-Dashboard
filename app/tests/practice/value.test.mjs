@@ -103,7 +103,7 @@ test('TELEOP window from the pack (after AUTO and the transition) and with no pa
 // ------------------------------------------------------------------------------------------------ shot log and measure
 
 test('the shot log key matches the shot session', () => {
-  const src = readFileSync(new URL('../../src/pages/shooter/ShotSession.tsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../../src/pages/shooter/shotLog.ts', import.meta.url), 'utf8');
   assert.match(src, new RegExp(`SHOT_SESSION_KEY = '${SHOT_LOG_KEY.replace('.', '\\.')}'`));
 });
 

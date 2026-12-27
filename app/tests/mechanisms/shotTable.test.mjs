@@ -97,7 +97,7 @@ test('a goal distance of 0 is no distance: not shown, not marked, and not record
   const widget = ['ShotTableWidget.tsx', 'ShotTableParts.tsx', 'ShotChart.tsx'].map((f) => fs.readFileSync(path.join(APP, 'src/widgets/special', f), 'utf8')).join('\n');
   assert.equal((widget.match(/(?:noTarget \? undefined : goalDistance\(rangeRaw\)|= liveGoalDistance\((?:robot, t|state, config)\.rangeTopic\))/g) ?? []).length, 3);
   assert.match(fs.readFileSync(path.join(APP, 'src/tuning/shotTable.ts'), 'utf8'), /const d = liveGoalDistance\(st, config\.rangeTopic\);/);
-  assert.match(fs.readFileSync(path.join(APP, 'src/pages/shooter/ShotSession.tsx'), 'utf8'), /liveGoalDistance\(useRobot\.getState\(\), config\.rangeTopic\) \?\? null/);
+  assert.match(fs.readFileSync(path.join(APP, 'src/pages/shooter/useLaunchRows.ts'), 'utf8'), /liveGoalDistance\(useRobot\.getState\(\), config\.rangeTopic\) \?\? null/);
 });
 
 test('the last distance of a camera without a target is no distance; a distance from the robot position still is', () => {

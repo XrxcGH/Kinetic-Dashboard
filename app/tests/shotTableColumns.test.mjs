@@ -6,7 +6,7 @@ import { applyTunablesToSource } from '../electron/lib/javaSource.ts';
 
 const { mod: T, cleanup } = await bundle('shot-table-columns', [
   `export * from './src/tuning/shotTable.ts';`,
-  `export { toMarkdown } from './src/pages/shooter/ShotSession.tsx';`,
+  `export { toMarkdown } from './src/pages/shooter/shotExport.ts';`,
   `export { withMeta } from './src/widgets/special/shotTableMeta.ts';`,
 ]);
 after(cleanup);
