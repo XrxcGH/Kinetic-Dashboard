@@ -1136,6 +1136,8 @@ export interface CodeDraft {
   mtime: number | null;
   /** From an earlier run, and not answered yet: closing Kinetic keeps it. */
   kept?: boolean;
+  /** When the text last changed (ms since 1970); missing in copies that 1.9.26 and older kept. */
+  at?: number;
 }
 
 /** Events pushed from main to renderer. */

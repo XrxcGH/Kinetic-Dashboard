@@ -220,7 +220,7 @@ function Workbench({ root }: { root: string }) {
   }, [root]);
 
   // Unsaved text that an earlier run left (a Windows shutdown, a crash).
-  useEffect(() => void askDrafts(), []);
+  useEffect(() => void askDrafts(root), []);
 
   // First visit: open the TeamCode package so the team's OpModes are one click away.
   useEffect(() => {

@@ -40,7 +40,7 @@ before(async () => {
     on: () => () => {},
   };
   await build({
-    entryPoints: [path.join(APP, 'src/robot/recorder.ts')],
+    stdin: { contents: "export * from './src/robot/recorder'; export { useRobot } from './src/robot/store';", resolveDir: APP, loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -104,6 +104,7 @@ test('a write that fails loses no line, also the ones flushed while it was faili
   await wait(600);
   M.addMark({ kind: 'note', label: 'c' });
   await wait(600);
+  M.useRobot.setState({ values: { 'Arm/angle': 12 } });
   release();
   await wait(50);
   M.addMark({ kind: 'note', label: 'd' });
@@ -113,15 +114,22 @@ test('a write that fails loses no line, also the ones flushed while it was faili
   rec.append = async (lines) => void part2.push(...lines);
   rec.stop = async () => ({ file: '/data/recordings/run-part2.jsonl', bytes: 1, lines: part2.length });
   await M.stopRecording();
+  M.useRobot.setState({ values: {} });
 
   assert.deepEqual(labels(disk), ['a']);
+  // The second part opens on its own: the robot's state comes first, at the time of its first line.
+  const rows = part2.map((l) => JSON.parse(l));
+  const first = rows.findIndex((r) => r.mark);
+  assert.deepEqual(rows.slice(0, first).map((r) => r.m.t), ['topics', 'values']);
+  assert.deepEqual(rows[first - 1].m.v, { 'Arm/angle': 12 });
+  assert.ok(rows.slice(0, first).every((r) => r.lt === rows[first].lt));
   assert.deepEqual(labels(part2), ['b', 'c', 'd']);
   assert.equal(downloads.length, 0, 'nobody is asked for a place');
   assert.equal(M.useRecorder.getState().memory.length, 0, 'the file is listed, not a second copy');
   assert.match(toasts[0].text, /\(ENOSPC: no space left on device\)\. The first part is in run\.jsonl\./);
   const end = toasts.at(-1);
   assert.equal(end.title, 'Recording saved in two parts');
-  assert.match(end.text, new RegExp(`The first ${disk.length} lines are in run\\.jsonl\\. The rest \\(3 lines\\) is in run-part2\\.jsonl`));
+  assert.match(end.text, new RegExp(`The first ${disk.length} lines are in run\\.jsonl\\. The rest \\(5 lines\\) is in run-part2\\.jsonl`));
 });
 
 for (const saveTo of ['/usb/run.jsonl', null]) {
@@ -277,5 +285,24 @@ test('desktop app: a file that fails in the middle goes on in another folder, wi
   await M.stopRecording();
   assert.deepEqual(labels(parts.other), ['b', 'c']);
   assert.equal(toasts.at(-1).title, 'Recording saved in two parts');
-  assert.match(toasts.at(-1).text, /The rest \(2 lines\) is in run/);
+  assert.match(toasts.at(-1).text, /The rest \(3 lines\) is in run/);
+});
+
+test('camera video was on, but the recording is in the other folder: both messages say there is no video', async () => {
+  M.useRobot.setState({ hello: { t: 'hello', ts: 0, robot: {}, cameras: [{ name: 'Front', url: '/cam' }] } });
+  for (const video of [true, false]) {
+    toasts.length = 0;
+    let n = 0;
+    rec.start = async (name, spare) => {
+      if (!spare) throw new Error('Kinetic cannot use the folder /data/recordings');
+      return { file: `/other/${name}.jsonl` };
+    };
+    rec.append = async (lines) => void (n += lines.length);
+    rec.stop = async () => ({ file: '/other/run.jsonl', bytes: 1, lines: n });
+    await M.startRecording('run', { video });
+    await M.stopRecording();
+    assert.equal(/It has no camera video, which is only saved in the usual folder\./.test(toasts[0].text), video);
+    assert.equal(/It has no camera video\./.test(toasts.at(-1).text), video);
+  }
+  M.useRobot.setState({ hello: null });
 });

@@ -37,6 +37,11 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **STOP**: a double click on it no longer closes the dialog in front of it, loses what you typed, or presses the menu item that takes its place. A click just beside it, behind a dialog, also stops. In short windows, a dialog's close button no longer lies over it.
 - **Practice stopping**: while an OpMode runs, the big **STOP** also stops that OpMode. It only ended the practice.
 - **Dashboard**: a dialog of a card, such as **Show me how**, stays open when the OpMode stops. The tab changes after you close it.
+- **Bring back unsaved changes?** says from when each change is, from which project, and whether the file has changed since. Of two copies of one file, the newest comes back; an older one could replace it.
+- **Auto save** no longer writes text that you brought back until you change it.
+- **Code Editor**: when Kinetic cannot keep a copy of your unsaved code, it says so.
+- **Update Kinetic in this project**: when an update fails and an old file cannot be put back, its copy stays in the `kinetic-backup` folder, and the message names the folder. The copy was deleted.
+- **Recordings**: the second part of a recording whose file failed partway starts with the robot's state, so it replays on its own. When a recording goes to another folder, Kinetic says that it has no camera video.
 
 ## 1.9.26
 

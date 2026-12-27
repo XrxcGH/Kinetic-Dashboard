@@ -5,7 +5,7 @@ import type { CommandResult, ProjectInfo } from '../../shared/ipc';
 import { LIB_BACKUP_DIR, LIB_GRADLE, TEAMCODE_JAVA_PATH } from '../../shared/names';
 import { plural } from '../../shared/plural';
 import { replaceFile } from '../lib/atomicWrite';
-import { allFiles, replacesText, writeAllOrNone } from '../lib/libraryInstall';
+import { allFiles, replacesText, writeAllOrNone, type FileCopy } from '../lib/libraryInstall';
 import { leftoversText, libLeftovers } from '../lib/libLeftovers';
 import { decodeSource, encodeSource } from '../lib/sourceText';
 import { appInfo } from './settings';
@@ -106,9 +106,9 @@ export async function installLib(dirArg: unknown): Promise<CommandResult> {
     // The old files are kept first, so nothing is replaced that has no copy.
     const old = await replacedFiles(dir);
     const kept = backupDir(dir);
-    const backup = await Promise.all(old.map((f) => copy(path.join(dir, f), path.join(kept, f))));
+    const backup: FileCopy[] = await Promise.all(old.map(async (f) => ({ ...(await copy(path.join(dir, f), path.join(kept, f))), backupIn: kept })));
     const ignore = path.join(dir, LIB_BACKUP_DIR, '.gitignore');
-    if (old.length && !exists(ignore)) backup.push({ file: ignore, data: Buffer.from('*\n') });
+    if (old.length && !exists(ignore)) backup.push({ file: ignore, data: Buffer.from('*\n'), backupIn: kept });
     await writeAllOrNone([...backup, ...copies], async () => {
       if (edit) await replaceFile(edit.file, edit.data);
     });

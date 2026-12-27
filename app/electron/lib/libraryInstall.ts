@@ -9,12 +9,15 @@ export interface FileCopy {
   /** File to write (its folder is created). */
   file: string;
   data: Uint8Array;
+  /** A copy of a file that is about to be replaced: the folder that holds these copies. */
+  backupIn?: string;
 }
 
 /** What a file held before (null: there was none). */
 interface Undo {
   file: string;
   old: Uint8Array | null;
+  backupIn?: string;
 }
 
 const LOCKED = new Set(['EPERM', 'EBUSY', 'EACCES']);
@@ -55,19 +58,28 @@ async function readWritable(file: string): Promise<Uint8Array | null> {
   }
 }
 
-/** Puts files back, new ones first (that frees the disk space the old ones need); returns those that did not work. */
-async function putBack(done: Undo[], newFolders: string[]): Promise<string[]> {
+/**
+ * Puts files back, new ones first (that frees the disk space the old ones need); returns those that did not work.  The
+ * copies in the backup folder go last, and only when every old file is back: until then they may be the only ones.
+ */
+async function putBack(done: Undo[], newFolders: string[]): Promise<{ failed: string[]; backupIn?: string }> {
   const failed: string[] = [];
-  for (const u of [...done].sort((a, b) => Number(!!a.old) - Number(!!b.old))) {
+  let backupIn: string | undefined;
+  const turn = (u: Undo) => (u.backupIn ? 2 : u.old ? 1 : 0);
+  for (const u of [...done].sort((a, b) => turn(a) - turn(b))) {
+    if (u.backupIn && backupIn) continue;
     try {
       await retrying(async () => (u.old ? fsp.writeFile(u.file, u.old) : fsp.rm(u.file, { force: true })));
     } catch {
+      const now = u.old && (await fsp.readFile(u.file).catch(() => null));
+      if (now && now.equals(u.old!)) continue; // it was never changed
       failed.push(path.basename(u.file));
+      if (u.old) backupIn = done.find((d) => d.backupIn)?.backupIn;
     }
   }
   // Only folders made here, the inner ones first, and only when they are empty.
   for (const d of [...newFolders].reverse()) await fsp.rmdir(d).catch(() => undefined);
-  return failed;
+  return { failed, backupIn };
 }
 
 /** Creates a folder and those above it; adds each new one to `made`, the outer ones first. */
@@ -106,15 +118,18 @@ export async function writeAllOrNone(files: FileCopy[], finish?: () => Promise<v
     for (const f of todo) {
       now = f.file;
       await makeFolder(path.dirname(f.file), newFolders);
-      done.push({ file: f.file, old: f.old });
+      done.push({ file: f.file, old: f.old, backupIn: f.backupIn });
       await retrying(() => fsp.writeFile(f.file, f.data));
     }
     now = '';
     await finish?.();
   } catch (e) {
     const why = now ? `${await blockedText(now, e)}.` : e instanceof Error ? e.message : String(e);
-    const failed = await putBack(done, newFolders);
-    if (failed.length) throw new Error(`${why} These files could not be put back, so the project may not build: ${failed.join(', ')}. Close other programs that use the project, then try again.`);
+    const { failed, backupIn } = await putBack(done, newFolders);
+    if (failed.length) {
+      const copies = backupIn ? ` The old files, with any change your team made, are in ${backupIn}.` : '';
+      throw new Error(`${why} These files could not be put back, so the project may not build: ${failed.join(', ')}.${copies} Close other programs that use the project, then try again.`);
+    }
     throw new Error(`${why} Everything was put back as it was. Try again.`);
   }
 }
