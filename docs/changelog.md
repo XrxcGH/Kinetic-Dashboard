@@ -7,6 +7,16 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Settings are not saved**: after you close this message, it comes back with every later change that is not saved. Before, those changes were lost without a word. **Settings** and the **Competition mode** banner also say it for as long as it lasts, and a settings file that Kinetic cannot read is said, too.
 - **OpMode Control**: **INIT**, **START**, and **STOP** show a ring when you reach them with the keyboard.
 - **3D Field**: when you save a robot model over another one, Kinetic says how many points and components the old one has, and you choose to keep or replace them. It kept them without a word. Points that you deleted from a saved model no longer come back.
+- **3D Field**: when a file of the robot model cannot be written, for example because another program has it open, the old model stays complete and Kinetic names the file. It could leave a new model beside the old points. The desktop app also shows what an imported file is missing, such as its material file.
+- **Settings**: when the settings file was damaged, Kinetic takes back the settings that its window still has, and the message names the ones that are lost.
+- **Imported season packs** choose the tag layout everywhere, also when the pack loads after the **Tag map** or the **Accuracy test** opened. **Detections** used the current season's layout.
+- **Limelight** card: it also reads the Limelight's own `tv`. When the robot does not say whether there is a target and sends only zeros, the card shows dashes and what to send, not +0.0°.
+- **Shot log by distance** leaves out shots that an older version stored with a distance of 0.
+- **Layouts**: a layout that another program had open once no longer leaves a "(kept ...)" copy after Kinetic has read it. When Kinetic could never read it, deleting it says which copy is kept.
+- **Auto Builder**: a folder name that differs from an existing one only by capitals uses the existing folder. On the timeline, steps that run together have their own rows, and a step that is cut short has a torn end.
+- **Dashboard**: closing a card's settings or menu, or removing a card, keeps the keyboard focus on the cards. It went to the top of the window.
+- **Update Kinetic in this project** says when it also adds a line to your build file, and a library copy whose version cannot be read says **Unknown version**, not **Installed**.
+- **Choosers** and the **Auto choices** card show a circle for Red and a square for Blue.
 - **Shot table** and shot session: while the camera has no target, Kinetic shows no goal distance and records no row with the last one. The **Trajectory** card then uses the distance typed in its settings and says so.
 - **Robot Web Apps**: **Stop messages from this page** also shows for a page that reloads itself after each message, and it lasts until you reload the page or it goes to another one.
 - **New project** says what the robot needs when you choose a drive motor that is not in the list.
