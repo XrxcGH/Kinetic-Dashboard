@@ -1,4 +1,4 @@
-// Finding a shooter's topics on any robot (pure, so node tests can load it).  Order (API-DESIGN section 4): a topic
+// Finding a shooter's topics on any robot (pure, so node tests can load it).  Order: a topic
 // the user typed wins; then the topic with the shooter ROLE (setpoint, measured, atTarget, targetRange) in the
 // shooter's mechanism group (or the group the user chose); then the names older robot code and the simulator publish
 // (Shooter/TargetTps, ...); then, live only, a guess from the topic names (Launcher/target, Flywheel/rpm, ...); then

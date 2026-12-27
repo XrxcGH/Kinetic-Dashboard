@@ -1,4 +1,4 @@
-// The last resolved selection the robot published for each starter-template project folder (FB-L5;
+// The last resolved selection the robot published for each starter-template project folder (see
 // lib/templateSetup.ts), kept in localStorage so `auto` selectors and derived ticks read offline too.  No React, so
 // Drive Tuning's data module reads it outside a component (lib/useSetupResolution.ts is the hook).
 import type { SetupValue } from './templateSetup';

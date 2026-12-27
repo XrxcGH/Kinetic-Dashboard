@@ -1,4 +1,4 @@
-// One look for the robot's poses on every field card (five features, decision 1, 2026-12-18): the 2D Field widget, the
+// One look for the robot's poses on every field card: the 2D Field widget, the
 // Autos page field, the Auto Builder live view, the 3D Field page, and the 3D Field card.
 //
 // - Actual: the true pose (a topic named Field/Truth under any log folder, or the app-side role truthPose; see

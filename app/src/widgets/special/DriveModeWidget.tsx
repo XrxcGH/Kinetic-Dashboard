@@ -1,4 +1,4 @@
-// The Drive mode card (FIVE-FEATURES-DECISIONS section 3): field-centric or robot-centric as a segmented control, and
+// The Drive mode card: field-centric or robot-centric as a segmented control, and
 // Reset heading.  The control always shows the mode the robot reports (Kinetic.driveMode() publishes the mode the
 // team's TeleOp really uses, so a gamepad toggle shows too); a press asks for a mode through the request topic, and the
 // asked-for option waits with a dashed outline until the robot code applies it.  Team code still drives.

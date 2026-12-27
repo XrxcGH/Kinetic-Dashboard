@@ -1,4 +1,4 @@
-// The shot table model (T32's pure part). The robot-side runtime stays
+// The shot table model. The robot-side runtime stays
 // `shotTable.ts`'s clamped straight-line interpolation (`velocityAt`, `inRange`), which matches the robot's table. Added
 // here: extra output columns (for example a hood position) interpolated the same way, per-row battery volts and evidence
 // (shots and hits near the row, from the shot log through `practice/shotStats.ts`), a hardware setup tag (compression,

@@ -1,6 +1,6 @@
 // Step-response statistics from topic history (setpoint vs measurement): rise time, overshoot, settling time,
 // steady-state error, and dips (a flywheel slowing down when a ball is fed).
-// MECHANISM-TOOLS-SPEC §4.6.2 adds optional fields that keep the existing ones as they were: the
+// Optional fields add to these without changing them: the
 // 10-to-90% rise time, dead time, peak time, settling time to 2% and 5%, ITAE, and a per-cycle table for repeated steps
 // (`stepMetrics`, `findSteps`, `stepCycles`). Node-importable (the imports have the .ts extension).
 import { HOLD_GAP_S, endAfter, type Series } from '../robot/history.ts';
@@ -35,7 +35,7 @@ export interface StepStats {
   cycles?: StepCycle[];
 }
 
-/** The §4.6.2 metrics of one step. */
+/** The metrics of one step. */
 export interface StepMetrics {
   stepAt: number;
   from: number;
@@ -243,7 +243,7 @@ function settling(meas: Series, i0: number, i1: number, tStep: number, to: numbe
 }
 
 /**
- * The §4.6.2 metrics of one step from `from` to `to` at `tStep`, over the measurement up to `tEnd` (the next step or the
+ * The metrics of one step from `from` to `to` at `tStep`, over the measurement up to `tEnd` (the next step or the
  * end of the data). Times are seconds from the step; a metric the response never reached is null.
  */
 export function stepMetrics(meas: Series, tStep: number, from: number, to: number, tEnd: number): StepMetrics {

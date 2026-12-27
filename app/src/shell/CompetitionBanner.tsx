@@ -1,4 +1,4 @@
-// The competition mode banner (API-DESIGN 8.6): a strip under the connection bar while the app setting is on, saying
+// The competition mode banner: a strip under the connection bar while the app setting is on, saying
 // that Kinetic makes no robot connection and why (FTC rules R704 and R904), with a Turn off button.  A region, never a
 // header element: the title bar is the window's one banner landmark.
 import { useRobot } from '../robot/store';

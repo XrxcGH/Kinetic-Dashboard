@@ -24,7 +24,7 @@ export const TYPICAL_MAX_TICKS_PER_SEC = 2800;
 /** Quick velocity values, as fractions of the motor's free speed (the hub's velocity control needs headroom above). */
 export const VELOCITY_PRESETS = [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8] as const;
 
-/** Identify (§4.8 (b)): a short, gentle nudge, so the team can see which device has the name. */
+/** Identify: a short, gentle nudge, so the team can see which device has the name. */
 export const IDENTIFY = {
   /** Motors and continuous servos: this power for `ms`, then 0. */
   power: 0.15,

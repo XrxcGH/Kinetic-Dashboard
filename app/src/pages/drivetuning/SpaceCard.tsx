@@ -1,4 +1,4 @@
-// The Space card (§9 "Space"): before a
+// The Space card: before a
 // test can start, the student reads how much clear floor it needs, in tiles and inches, drawn to scale on 24 in tiles,
 // and confirms the space is clear, once per test this session.  In click mode the test card's Start confirms it ("Space
 // is clear: start"), so this card shows no button of its own (`ackOnStart`); "Require holding the button" keeps the

@@ -3,7 +3,7 @@
  * bursts and cycles, points per cycle from the active pack's `valueModels`, the projected TELEOP points, and what each
  * improvement is worth per match.
  *
- * `detectCycles()` is THE one cycle detector (the shot analytics of T25 call it too): a burst is launches closer than
+ * `detectCycles()` is THE one cycle detector (the shot analytics call it too): a burst is launches closer than
  * `burstGapS` (default 2 s; a gap of exactly `burstGapS` starts a new burst); the cycle time is the time between burst
  * starts (in TELEOP when a TELEOP window is given); pieces per cycle are the launches of a burst, capped at the
  * possession limit.  Median and spread (the middle half) are reported.
@@ -120,7 +120,7 @@ export interface Cycles {
 }
 
 /**
- * THE cycle detector (T25 calls it too).  Bursts are launches closer than `burstGapS`; cycles are the times
+ * THE cycle detector (the shot analytics call it too).  Bursts are launches closer than `burstGapS`; cycles are the times
  * between burst starts in the same group (in TELEOP when a window is given); pieces per cycle are the launches of a
  * burst capped at the possession limit.
  */

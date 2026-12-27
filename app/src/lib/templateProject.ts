@@ -12,7 +12,7 @@ import { blankComments } from '../tuning/drive/detect.ts';
 import { checkValue, listWords, loadTemplateTargetMap } from '../tuning/drive/targetMap.ts';
 import { compareVersions, extractVersion } from '../../shared/semver.ts';
 
-/** Where the template's map sits in a project (TA/kinetic.template.json in TEMPLATE-SPEC). */
+/** Where the template's map sits in a project. */
 export const TEMPLATE_MAP_PATH = 'TeamCode/src/main/assets/kinetic/kinetic.template.json';
 
 /** A target-map entry with the template's own extras. */
@@ -147,7 +147,7 @@ export function parseTemplateProject(json: unknown): TemplateProject | null {
   };
 }
 
-/** Targets a tier preset never sets (FB-L6 `tiers`; design 2.8): vendor and tier are independent of the chassis. */
+/** Targets a tier preset never sets: vendor and tier are independent of the chassis. */
 const NOT_IN_TIERS = new Set([PRESET_DRIVETRAIN_KEY, 'Setup.DRIVE_MOTOR', 'Setup.ODOMETRY_POD']);
 
 /**
@@ -157,7 +157,7 @@ const NOT_IN_TIERS = new Set([PRESET_DRIVETRAIN_KEY, 'Setup.DRIVE_MOTOR', 'Setup
  * the value passes the target's own check (an enum value must be one of its enumValues), so a preset never writes what
  * the map refuses.  An enum value the target does not list yet is `pending`, not an error.  A tier never sets the
  * drivetrain, the drive motor, or the pod; a chassis preset sets `robot.drivetrain` and ids only (enum targets), never a
- * dimension (design K7).  Absent: no presets.
+ * dimension.  Absent: no presets.
  */
 function parsePresets(key: 'tiers' | 'chassisPresets', raw: unknown, targets: readonly TemplateTarget[]): { presets: Record<string, TemplatePreset>; errors: string[] } {
   const presets: Record<string, TemplatePreset> = {};
@@ -224,7 +224,7 @@ function parsePresets(key: 'tiers' | 'chassisPresets', raw: unknown, targets: re
 
 /**
  * The presets New project may offer, in file order: those with nothing pending and nothing refused, so a preset is
- * applied whole or not at all.  A tier is not offered before lane fb-auto in any case (FTC backends design 4.3); that
+ * applied whole or not at all.  Tiers are not offered at all for now; that
  * is the caller's rule.
  */
 export function offeredPresets<P extends TemplatePreset>(presets: Readonly<Record<string, P>>): { name: string; preset: P }[] {

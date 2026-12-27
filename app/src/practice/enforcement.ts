@@ -1,4 +1,4 @@
-// What Kinetic does to the robot during a practice match (practice-real plan, decision 1): drivers press INIT and
+// What Kinetic does to the robot during a practice match: drivers press INIT and
 // START on the Driver Station at the cues, as on the field, and Kinetic only enforces the clock.  A pure decision step,
 // called about 10 times a second by practice/matchRuntime.ts, which sends the STOPs (robot/stopOpMode.ts `sendStop`, the
 // connection bar's STOP path) and adds the marks (clockStore.ts `notePracticeMatch`).

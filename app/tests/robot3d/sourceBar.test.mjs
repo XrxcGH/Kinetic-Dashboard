@@ -154,7 +154,7 @@ test('Run sim in the main process: an argument list, no shell, the project folde
   assert.match(src, /if \(run && run\.endedAt == null\) throw new Error\('A sim run is already running/);
   const index = read('electron/ipc/index.ts');
   assert.match(index, /^\s*\.\.\.simRunHandlers,/m);
-  const ipc = read('shared/ipc.ts');
+  const ipc = ['shared/ipc.ts', ...fs.readdirSync(new URL('../../shared/ipc/', import.meta.url)).map((f) => `shared/ipc/${f}`)].map(read).join('\n');
   assert.equal(ipc.split('// --- g47-play ---').length, 2, 'one marked block');
   for (const m of ['start', 'stop', 'status', 'output', 'probe']) assert.match(src, new RegExp(`'simRun\\.${m}':`), m);
   // the renderer runs only the declared command, after the first-run question

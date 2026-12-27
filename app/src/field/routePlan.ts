@@ -561,7 +561,7 @@ function firstTopicWithRole(topics: Record<string, TopicInfo>, role: string): st
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Fused pose (VISION-TOOLS-SPEC §3.4: KineticPoseEstimator publishes Field/<name> with role fusedPose and meta.frame,
+// Fused pose (KineticPoseEstimator publishes Field/<name> with role fusedPose and meta.frame,
 // and <name>/decision with role visionDecision).  A fused pose is a pose source the Field widget draws as its own
 // trace; it is never the main pose while an odometry pose exists (robot/poseRank.ts, VISION_POSE_ROLES).
 // ---------------------------------------------------------------------------------------------------------------

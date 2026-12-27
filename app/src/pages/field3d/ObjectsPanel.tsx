@@ -1,4 +1,4 @@
-// The 3D Field page's Objects panel (ROBOT3D-SPEC §3b "Object list UX", amendment W18-e):
+// The 3D Field page's Objects panel:
 // AdvantageScope-style objects drawn from robot values on top of the built-in layers (field/3d/objectStore.ts,
 // objectTypes.ts, objectObjects.ts).
 //
@@ -10,14 +10,14 @@
 //   no type is refused with the reason in words.
 // - Clear all asks first (components/Modal askConfirm). The "?" button lists each type and the data it expects.
 // - The 3D view: `useObjectsInScene` (called from Field3dView.tsx) adds the list's objects to the
-//   page's scene only (the 3D Field card's scene has none), outside the layer registry (W18-e), updates them with the
+//   page's scene only (the 3D Field card's scene has none), outside the layer registry, updates them with the
 //   live or replayed values, and frees them with the view. Their labels are DOM chips with the object's icon and
 //   name, laid out like labels.ts's (objectObjects.ts layoutObjectLabels), with the placer.ts Placer (clear of the
 //   view's own labels) and readableInk; the
 //   Labels layer switch hides them too.
 // - UI audit states (only while the audit runs): an empty list, a robot, a ghost, and a trajectory over the demo robot,
 //   the help open, and Clear all's confirmation.
-// - 8 S27 (field/3d/extraObjects.ts, imported here so its drawers are registered): the binding passes the drawers'
+// - More types (field/3d/extraObjects.ts, imported here so its drawers are registered): the binding passes the drawers'
 //   context (the robot model's camera points, the field's tags, the season's elements, the piece settings, and the
 //   pose history) as `input.extra`; a game-pieces object takes its element's color when added and has Game piece and
 //   Diameter fields in its editor; two more audit states show those kinds and the piece editor.
@@ -687,7 +687,7 @@ class ObjectSceneBinding {
     this.scene.invalidate();
   }
 
-  /** The context of 8 S27's drawers (camera points, tags, elements, piece settings, and pose history). */
+  /** The context of extraObjects.ts's drawers (camera points, tags, elements, piece settings, and pose history). */
   setExtra(extra: ExtraObjectContext) {
     if (extra === this.extra) return;
     this.extra = extra;
@@ -830,7 +830,7 @@ function trailOf(topic: string) {
 }
 
 /**
- * The context 8 S27's drawers read (field/3d/extraObjects.ts): the robot model's camera points, the field's tags (the
+ * The context the drawers of field/3d/extraObjects.ts read: the robot model's camera points, the field's tags (the
  * Camera check's list: the tag layout with the team's measured tags, then the 3D field model's), the season's
  * elements, the piece settings, and the pose history.
  */
@@ -937,7 +937,7 @@ function addObjectAuditStates(h: ObjectAuditHooks): () => void {
 
 // ------------------------------------------------------------------------------------------------ UI audit states
 
-/** The 8 S27 state names, in order (after the S26 ones). */
+/** The audit state names of the extraObjects.ts types, in order (after the list's own states). */
 export const EXTRA_OBJECT_AUDIT_STATES = ['Objects: game pieces, 3D trajectory, and more', 'Objects: game piece settings'] as const;
 
 interface ExtraObjectAuditHooks extends ObjectAuditHooks {
@@ -945,7 +945,7 @@ interface ExtraObjectAuditHooks extends ObjectAuditHooks {
   scrollToEditor(): void;
 }
 
-/** One object of each 8 S27 kind, on the robot's topics where one fits by name, else made-up names (the season's first piece). */
+/** One object of each extraObjects.ts type, on the robot's topics where one fits by name, else made-up names (the season's first piece). */
 export function auditExtraObjectList(topics: Parameters<typeof fittingTopics>[1], elements: readonly PieceElement[]): ObjectEntry[] {
   const names = Object.keys(topics).sort();
   const named = (re: RegExp, fallback: string) => names.find((n) => re.test(n)) ?? fallback;
@@ -972,7 +972,7 @@ export function auditExtraObjectList(topics: Parameters<typeof fittingTopics>[1]
   ];
 }
 
-/** Registers the 8 S27 states (a no-op outside the audit), after the S26 ones. Returns the unregister. */
+/** Registers the extraObjects.ts states (a no-op outside the audit), after the list's own. Returns the unregister. */
 function addExtraObjectAuditStates(h: ExtraObjectAuditHooks): () => void {
   const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
   const prepare = async (editor: boolean) => {

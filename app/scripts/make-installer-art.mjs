@@ -7,7 +7,7 @@
 //                               and its baseline under row 156, as OpenArena's wordmark; "Groundwork Robotics" in Inter
 //                               500, 10 px, --muted #aa9fc2 (7.50:1 on the field), centered on rows 284 to 291, 22 px
 //                               above the bottom.  The name only: no Groundwork mark, no caps line, no version
-//                               (Groundwork AGENTS.md, decided 2026-12-20).  Square edges, no gradient.  The rows were
+//                               (the Groundwork brand rule).  Square edges, no gradient.  The rows were
 //                               measured on OpenArena's shipped beta 2 bitmap (only measured: no OpenArena code is used).
 //   build/dmg-background.png    540 x 380 (the dmg window): Iris light --bg #f6f2fb, since Finder draws the icon names in
 //                               black, with the name-only credit "Groundwork Robotics" in Inter 500, --muted #5f5378

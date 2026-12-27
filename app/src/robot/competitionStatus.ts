@@ -1,4 +1,4 @@
-// Competition mode (API-DESIGN 8.6): the words the app shows for it, and the remembered-host list.  Pure: the only
+// Competition mode: the words the app shows for it, and the remembered-host list.  Pure: the only
 // runtime import is shared/protocol.ts (with its .ts suffix, so node tests can load this file).  The store
 // (robot/store.ts) and the shell (ConnectionBar, StatusBar, CompetitionBanner) read their text from here.
 import {
@@ -67,7 +67,7 @@ export function competitionOffHint(host?: string): string {
   return `Kinetic is off on this ${host && isLocalHost(host) ? 'simulator' : 'robot'}: competition mode. ${competitionWaysBack(host)}`;
 }
 
-/** The toast after the app turned the setting on while not connected (API-DESIGN 8.6). */
+/** The toast after the app turned the setting on while not connected. */
 export const COMPETITION_NOT_TOLD =
   `The robot was not told. Turn it on there with the Driver Station OpMode "${COMPETITION_OPMODE}", the flag file, or ` +
   'Kinetic.competitionMode(true).';

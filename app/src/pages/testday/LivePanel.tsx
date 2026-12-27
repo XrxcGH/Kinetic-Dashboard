@@ -1,6 +1,6 @@
 // Live robot parts of Test Day: the side panel (status, active OpMode, telemetry screen), the OpMode buttons of a step,
-// and the telemetry values a step quotes.  An Autonomous in INIT also gets "Start in 5 s" beside START (AutoCountdown.tsx,
-// SOLO-TESTING-SPEC §4.5 Phase B); START itself stays instant.
+// and the telemetry values a step quotes.  An Autonomous in INIT also gets "Start in 5 s" beside START (AutoCountdown.tsx);
+// START itself stays instant.
 import { useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';

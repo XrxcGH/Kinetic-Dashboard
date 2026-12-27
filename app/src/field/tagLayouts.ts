@@ -1,6 +1,6 @@
 // AprilTag layouts for the field presets. One JSON file per layout in
 // ./tagLayouts/, in inches, in the FTC field frame, each citing its source: the FTC SDK AprilTagGameDatabase values,
-// read from the SDK. No value comes from the official field CAD (spec Q2): where the SDK gives no field pose
+// read from the SDK. No value comes from the official field CAD: where the SDK gives no field pose
 // (the DECODE obelisk, the BIOBUZZ clusters, the sample tags), the pose is null and teams add measured positions in the
 // tag map editor.
 //
@@ -17,7 +17,7 @@ import sample from './tagLayouts/sample.json' with { type: 'json' };
 
 export const TAG_LAYOUT_FORMAT = 'kinetic.tagLayout/1';
 
-/** The frame note every layout carries (the spec's frame: FTC center origin, heading 0 along +X, CCW-positive). */
+/** The frame note every layout carries (FTC center origin, heading 0 along +X, CCW-positive). */
 export const TAG_FRAME_NOTE =
   'FTC field frame: origin at the field center, +Z up, right-handed; heading 0 along +X, counterclockwise positive. ' +
   'Positions are inches. Each pose orientation is the SDK quaternion (w, x, y, z) of the tag in this frame.';
@@ -218,7 +218,7 @@ export function tagLayoutProblems(raw: unknown): string[] {
 // ------------------------------------------------------------------------------------------------ frames
 // Kinetic's `ftc` frame (KineticFrames) has +X toward the audience wall, which is the DECODE frame. CENTERSTAGE and INTO
 // THE DEEP put the audience at negative X, so their SDK poses are turned 180 degrees about +Z before they are drawn,
-// compared, or exported (the W9 decision; SimCamera.turnsLayout on the vision train is the Java reference).
+// compared, or exported (the simulator's SimCamera.turnsLayout is the Java reference).
 
 /** The `frame.convention` of a layout already in Kinetic's FTC frame. */
 export const KINETIC_FRAME_CONVENTION = 'decode';
@@ -325,7 +325,7 @@ export function quaternionFromFacing(yawDeg: number, tiltDeg: number): { qw: num
 
 // ------------------------------------------------------------------------------------------------ team-measured tags
 // Tags a team measured on its own field: positions in inches and the facing in degrees, in Kinetic's FTC frame.
-// They are saved as an app setting (lib/storage.ts, one list per layout id); per-project storage is a later step.
+// They are saved as an app setting (lib/storage.ts, one list per layout id), not per project.
 
 /** App setting (localStorage JSON): {layoutId: TeamTag[]}. */
 export const TEAM_TAGS_KEY = 'kinetic.tagMap.teamTags';
@@ -524,15 +524,15 @@ export function javaTagLibrarySnippet(layout: TagLayout): string {
 
 // ------------------------------------------------------------------------------------------------ Limelight .fmap
 // A Limelight field map: {"type": "ftc", "fiducials": [{family, id, size (mm), transform (16 numbers, row-major 4 x 4,
-// meters), unique}]}. HELD (7c S28, V2(i)): the axes of Limelight's FTC map frame relative to Kinetic's FTC frame are
+// meters), unique}]}. Not offered yet: the axes of Limelight's FTC map frame relative to Kinetic's FTC frame are
 // UNVERIFIED, so read and write map the frames one to one (FMAP_FROM_KINETIC) and no button or menu offers them while
-// FMAP_FRAME_CONFIRMED is false. When the user's V2(i) bench check records the frame, apply the mapping it found in
+// FMAP_FRAME_CONFIRMED is false. When a check with a real Limelight records the frame, apply the mapping it found in
 // FMAP_FROM_KINETIC and flip the flag.
 
-/** False until V2(i) records the Limelight map frame: the editor shows no .fmap import or export while false. */
+/** False until a check with a real Limelight records the Limelight map frame: the editor shows no .fmap import or export while false. */
 export const FMAP_FRAME_CONFIRMED = false as boolean;
 
-/** Kinetic FTC frame -> Limelight FTC map frame, a row-major 3 x 3 rotation about the field center. Identity until V2(i). */
+/** Kinetic FTC frame -> Limelight FTC map frame, a row-major 3 x 3 rotation about the field center. Identity until that check. */
 export const FMAP_FROM_KINETIC: readonly number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 /** The family string Limelight writes for the FTC tags. */
@@ -557,7 +557,7 @@ export interface Fmap {
 
 export type FmapAction = 'import' | 'export';
 
-/** The .fmap actions the editor may show: none until FMAP_FRAME_CONFIRMED (V2(i)). */
+/** The .fmap actions the editor may show: none until FMAP_FRAME_CONFIRMED. */
 export function fmapActions(confirmed: boolean = FMAP_FRAME_CONFIRMED): readonly FmapAction[] {
   return confirmed ? ['import', 'export'] : [];
 }

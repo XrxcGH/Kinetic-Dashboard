@@ -1,4 +1,4 @@
-// The 3D Field page's sources (G47 "simple 3D playback", USER DECIDED 2026-12-15): one row in the page header.
+// The 3D Field page's sources: one row in the page header.
 // - Source chips: Robot (the robot address the app uses; "Using the simulator" while the link is a simulator, by the
 //   hello's sim flag), Sim (this laptop's simulator: Found by itself when a Kinetic host answers on localhost), Log… (a Kinetic .jsonl or a .wpilog, read like Logs > Recordings > Open file…, plus the
 //   "Last sim run"), and Hub logs… (Logs > Robot log with its USB list open, the hub's data logs newest first, a match's

@@ -454,20 +454,20 @@ public class DeviceTesterSimTest {
                 refusal(LAUNCHER, "brightness", 1));
     }
 
-    /** The limits equal {@code DEVICE_TESTER_CHECKS} in app/shared/protocol.ts (skipped when no app folder is above). */
+    /** The limits equal {@code DEVICE_TESTER_CHECKS} in app/shared/protocol/diagnostics.ts (skipped when no app folder is above). */
     @Test
     public void theLimitsMatchTheProtocol() throws Exception {
         // from the compiled classes (robot/sim/out/tests) up to this checkout's app folder
         File protocol = null;
         File classes = new File(DeviceTesterSimTest.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         for (File d = classes.getAbsoluteFile(); d != null; d = d.getParentFile()) {
-            File f = new File(d, "app/shared/protocol.ts");
+            File f = new File(d, "app/shared/protocol/diagnostics.ts");
             if (f.isFile()) {
                 protocol = f;
                 break;
             }
         }
-        assumeTrue("app/shared/protocol.ts not found above " + classes, protocol != null);
+        assumeTrue("app/shared/protocol/diagnostics.ts not found above " + classes, protocol != null);
         String text = new String(Files.readAllBytes(protocol.toPath()), StandardCharsets.UTF_8);
         Matcher block = Pattern.compile("DEVICE_TESTER_CHECKS = \\{([^}]*)\\}").matcher(text);
         assertTrue("DEVICE_TESTER_CHECKS in " + protocol, block.find());

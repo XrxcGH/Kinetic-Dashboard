@@ -127,7 +127,7 @@ export function mergeLayoutAutoRecord(rec: LayoutAutoRecord | null | undefined, 
 }
 
 /**
- * Whether the faint grid shows (View > Show grid; user 2026-12-18).  The user's own choice (`choice` true or false)
+ * Whether the faint grid shows (View > Show grid).  The user's own choice (`choice` true or false)
  * always wins.  With none (automatic, the default), it shows only while the layout on screen is being set up from
  * blank (`settingUp`) and is not locked; the first Lock layout ends that for good (the caller clears `settingUp`).
  */
@@ -137,7 +137,7 @@ export function gridShown(choice: boolean | undefined, rec: LayoutAutoRecord | n
 }
 
 /**
- * The Show grid choices in Settings > Appearance (user 2026-12-18): Automatic (no stored choice, so gridShown decides),
+ * The Show grid choices in Settings > Appearance: Automatic (no stored choice, so gridShown decides),
  * On, and Off.  View > Show grid only sets On or Off.
  */
 export type ShowGridMode = 'auto' | 'on' | 'off';

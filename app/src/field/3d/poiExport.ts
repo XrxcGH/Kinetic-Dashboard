@@ -1,4 +1,4 @@
-// POI export (ROBOT3D-SPEC §2 "Export"): the CAD-measured points of interest used in team code, three
+// POI export: the CAD-measured points of interest used in team code, three
 // ways. The 3D Field page's Export points section (pages/field3d/PoiExportDialog.tsx) shows each one in a dialog with a
 // preview first; this file is the pure part.
 //
@@ -13,13 +13,13 @@
 //    picked for the person: the page shows each suggestion as a row they tick. `hints` is the seam for the template
 //    map (kinetic.template.json targets that carry `poi`; `templateTunableHints`): a
 //    hint names the field and the point and wins over the name rules for that field, and its rows come first.
-// 3. Auto Builder mechanism points (`planMechanismPoints`, `applyMechanismPoints`): C10, frame-center point = POI +
+// 3. Auto Builder mechanism points (`planMechanismPoints`, `applyMechanismPoints`): frame-center point = POI +
 //    trackingOffset and heading = POI yaw. Height, pitch, and roll are dropped. A point updates the mechanism of the
 //    same name (case-insensitive): only xIn, yIn, and headingDeg change, and the entry's `kinetic` object and unknown
 //    keys stay. A point with no mechanism of its name is added only when the person ticks it.
 //
-// A point on an articulated component (`Poi.component`) exports its offset at the component's zero (ROBOT3D-SPEC §2
-// KineticRobot.poi caveat, QB-G5); `COMPONENT_NOTE` says so in each preview.
+// A point on an articulated component (`Poi.component`) exports its offset at the component's zero (the
+// same caveat as KineticRobot.poi); `COMPONENT_NOTE` says so in each preview.
 //
 // Layer rule: pure and node-importable. It imports nothing from autobuilder/ or pages/; only
 // type imports from protocol.ts, and the shared robot3d modules at run time.
@@ -290,7 +290,7 @@ export function numericTunables(groups: readonly Pick<TunableGroup, 'fields'>[])
 }
 
 /**
- * A hint from the template map (later, lane tpl-mechmap): the field (its id "<Group>.<FIELD>" or its bare name), the
+ * A hint from the template map: the field (its id "<Group>.<FIELD>" or its bare name), the
  * point by name, and optionally the axis, units, and sign. A hint wins over the name rules for its field.
  */
 export interface TunableHint {
@@ -420,7 +420,7 @@ export function matchTunables(pois: readonly Poi[], fields: readonly TunableTarg
 }
 
 /**
- * A starter-template map entry that may place a point (kinetic.template.json, TEMPLATE-SPEC C2; lib/templateProject.ts
+ * A starter-template map entry that may place a point (kinetic.template.json; lib/templateProject.ts
  * TemplateTarget has these keys).  Only the keys the hints read, so this file needs no import from the loader.
  */
 export interface TemplatePoiTarget {

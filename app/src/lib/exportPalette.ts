@@ -1,6 +1,6 @@
 // Colors of an exported image: the fixed table of the export theme (./exportTokens.ts), or, for a theme other than the
 // default, the theme engine's derivation laid over it with the chosen accent's export tokens on top (./accent.ts
-// exportThemeTokens; THEME-SPEC section 2.9).  Never reads the document's styles, so an export looks the same whatever
+// exportThemeTokens).  Never reads the document's styles, so an export looks the same whatever
 // the app mode, theme preview, or corner radius on screen.  Drawing code resolves each CSS variable name with `read`
 // (resolveColorWith(read, …) for topic colors) and uses `P` where it takes a Palette.
 import { exportThemeTokens, type ExportColors, type ExportTheme } from './accent';

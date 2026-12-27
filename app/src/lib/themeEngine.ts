@@ -2,7 +2,7 @@
 // then pushed to WCAG AA on the values that are actually written.  Pure (no React, no DOM), so node tests, the export
 // palette, and the Settings previews share it.
 //
-// Derivation (section 2.3, token classes in ./themeTokens.ts).  OKLCH; Iris = #6b4a94 =; the primary P,
+// Derivation (token classes in ./themeTokens.ts).  OKLCH; Iris = #6b4a94 =; the primary P,
 // the accent A.  kP = min(1, Cp / C0) and kA = min(1.5, Ca / C0); the hue offsets dhP = Hp - H0 and dhA = Ha - H0 are 0
 // for an achromatic color (C < 0.02).
 //   S   (L_T, C_T x kP, H_T + dhP)                          surfaces, rules, text, the title bar, the field, the inks
@@ -17,7 +17,7 @@
 // <html data-theme-colors='graphite'>; deriveTheme() gives its fixed values (graphiteTheme()) for the previews, the
 // exports, the title bar, and the first paint.
 //
-// AA enforcement (section 2.4) runs on the written values (rounded #rrggbb; rgba composited over its rounded base):
+// AA enforcement runs on the written values (rounded #rrggbb; rgba composited over its rounded base):
 //   1-2   --card-head-text on the title bar, active, and with --card-head-hover on top ............ 4.5
 //         (a panel head's subtitle is drawn at full strength under a theme: components/styles/pages.css .sp-panel-sub)
 //   3-5   tab text on the strip, a hovered tab, and a mode tag; --gold on the strip (3); the active pill (3) and its text
@@ -70,9 +70,9 @@ export interface DerivedTheme {
   adjusted: Adjustment[];
   /** Everything that moved, for tests and debugging. */
   internal: Adjustment[];
-  /** Status colors this theme looks like (section 2.7). */
+  /** Status colors this theme looks like. */
   lookalike: ('go' | 'stop' | 'warn')[];
-  /** The title-bar colors for the Electron caption overlay and the pre-paint (section 2.8). */
+  /** The title-bar colors for the Electron caption overlay and the pre-paint. */
   titleBar: { bg: string; text: string; dim: string; hover: string };
   /** The derived light (PAPER) and dark (INK) inks of this mode, '#rrggbb' (the export accent fill reads them). */
   inks: { paper: string; ink: string };
@@ -449,7 +449,7 @@ export const THEME_SELECTORS: Record<ThemeMode, string> = {
 };
 
 /**
- * Both mode blocks as CSS for the <style id="kinetic-theme"> element (section 2.6), so switching dark and light needs no
+ * Both mode blocks as CSS for the <style id="kinetic-theme"> element, so switching dark and light needs no
  * re-derivation.  '' for the default (Iris / Iris) and for null: then nothing is written and brand.css applies as is.
  * '' for Graphite too: brand.css holds its blocks.
  */

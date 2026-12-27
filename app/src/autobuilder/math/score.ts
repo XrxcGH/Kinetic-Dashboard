@@ -1,7 +1,7 @@
 // The Auto Builder's AUTO estimate and its Rules rows.  Pure and
 // test-importable: type-only imports from @shared and the store, runtime imports with the .ts suffix.  The UI (the
-// estimate chip, the held-count line, and the "Rules" group of the Issues panel) is S51; the envelope row is S55, which
-// adds it to `autoRuleRows` (amendment W16-j).
+// estimate chip, the held-count line, and the "Rules" group of the Issues panel) gets them through
+// ../useAutoEstimate.ts.
 //
 // Every game value comes from the season pack: the preload, the possession limit, the points, the params, the rule ids,
 // and the zones (through the pack's field preset and `resolveZone`).  Nothing here says "legal": rows say "risk of".
@@ -258,7 +258,7 @@ export interface HeldWalk {
   notes: string[];
 }
 
-/** Walks the held count along an auto (PRACTICE-MATCH-SPEC §4.11 "Held count"). */
+/** Walks the held count along an auto. */
 export function heldWalk(pack: SeasonPack | null, project: KProject, tl: AutoTimeline): HeldWalk {
   const autoS = seasonTiming(pack).autoS;
   const limit = possessionLimit(pack);
@@ -332,7 +332,7 @@ export interface LaunchRate {
 }
 
 /**
- * The make rate for a launch at `distanceIn` (§4.11 "Tips"): the distance bin's rate when it has at least
+ * The make rate for a launch at `distanceIn`: the distance bin's rate when it has at least
  * MIN_RATE_SHOTS shots; with no distance, the overall rate when it has that many; else an assumed 100%.
  */
 export function launchRate(rates: ShotRates | null, distanceIn: number | null): LaunchRate {
@@ -616,10 +616,10 @@ export function estimateText(e: AutoEstimate): string {
 
 // ------------------------------------------------------------------------------------------------ Rules rows
 
-/** What a Rules row checks. 'envelope' is S55's (the expansion box after the start). */
+/** What a Rules row checks. 'envelope' is the expansion box after the start. */
 export type RuleRowKind = 'possession' | 'preload' | 'autoSide' | 'startPose' | 'startBox' | 'autoTime' | 'envelope';
 
-/** One row of the Issues panel's "Rules" group (S51 shows them; same focus targets as today's rows). */
+/** One row of the Issues panel's "Rules" group (same focus targets as the panel's other rows). */
 export interface RuleRow {
   id: string;
   kind: RuleRowKind;
@@ -647,7 +647,7 @@ function ruleId(pack: SeasonPack | null, kind: RuleCheck['kind'], fallback?: str
 /**
  * The "Rules" rows of an auto: held count above the possession limit, a preload
  * other than the pack's, crossing into the opponent's half during AUTO, the start pose (own half, touching the wall,
- * not in the own loading zone), the robot larger than the start box, the robot's expansion check (S55: one row per
+ * not in the own loading zone), the robot larger than the start box, the robot's expansion check (one row per
  * practice/legality.ts envelopeCheck issue, ids "rules:envelope:<n>", fixed in Project settings > Extensions), and an
  * auto longer than AUTO. Warnings only. The one function the Rules group reads.
  */
@@ -771,7 +771,7 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
     }
   }
 
-  // ---- S55: the envelope rows (R105 after the start).  practice/legality.ts envelopeCheck is
+  // ---- the envelope rows (R105 after the start).  practice/legality.ts envelopeCheck is
   // the one R105 function: one row per issue it lists (a side or the height over the box, a reach only a software stop
   // limits, a reach it cannot read), each fixed in Project settings > Extensions (the Issues panel opens it there from
   // the "rules:envelope" id, so the focus moves nothing on the field).  No envelope (status 'none') adds nothing; a

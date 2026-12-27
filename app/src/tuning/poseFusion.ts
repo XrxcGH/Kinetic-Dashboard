@@ -1,7 +1,7 @@
-// Fusion replay math (PS3 amendment R40): a TypeScript port of
-// robot/src/com/kinetic/KineticPoseEstimator.java, step for step, so the Replay what-if (pages/logs/FusionReplay.tsx,
-// S37) can rerun a recording with changed std devs and gates.  It adds what the Java estimator does not publish (R40,
-// SIM-TAKEAWAYS K12-22, Queen Bee G34): each frame's innovation (the vision pose minus the fused pose at capture time),
+// Fusion replay math: a TypeScript port of
+// robot/src/com/kinetic/KineticPoseEstimator.java, step for step, so the Replay what-if (pages/logs/FusionReplay.tsx)
+// can rerun a recording with changed std devs and gates.  It adds what the Java estimator does not publish:
+// each frame's innovation (the vision pose minus the fused pose at capture time),
 // its d² under the estimator's own diagonal model, and a what-if chi-square gate on d² that the library does not have.
 // Pure: no imports, so node tests load this file.
 //

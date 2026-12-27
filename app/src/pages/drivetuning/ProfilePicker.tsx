@@ -1,5 +1,5 @@
-// The drive library picker: the Phase 1 profiles as a radio group, the
-// detected one preselected with the evidence Kinetic found, and the later-phase libraries listed with their fallback.
+// The drive library picker: the profiles this version can tune as a radio group, the
+// detected one preselected with the evidence Kinetic found, and the libraries of later versions listed with their fallback.
 import { useId } from 'react';
 import { listText, plural } from '../../lib/text';
 import type { DetectResult } from '../../tuning/drive/detect';

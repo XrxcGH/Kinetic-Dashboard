@@ -331,7 +331,7 @@ export interface CompareRow {
 export const NOT_MEASURED = 'Not measured';
 
 /**
- * Why a team follower's run has no along-track error (d2-follow's spec gap): Road Runner's reference moves with time and
+ * Why a team follower's run has no along-track error: Road Runner's reference moves with time and
  * Kinetic cannot see it; Pedro Pathing has no timed target, only the closest point on the path.
  */
 export const ALONG_NOT_SENT: Record<Exclude<ValidationFollower, 'kinetic'>, string> = {
@@ -379,7 +379,7 @@ const M = {
 /** The six rows every path run has (compareRows). */
 const BASE_ROWS: Metric[] = [M.rmsAlong, M.peakAlong, M.rmsCross, M.peakCross, M.rmsHeading, M.peakHeading];
 
-/** The rows of a path's table (§3.7 metrics: end pose error, cross-track, overshoot, settling time, and duration). */
+/** The rows of a path's table (end pose error, cross-track, overshoot, settling time, and duration). */
 export function metricRowsFor(path: ValidationRun): readonly Metric[] {
   if (path === 'Hold') return [M.holdPeak, M.holdOvershoot, M.holdSettle, M.holdHeading];
   if (path === 'Turn') return [M.rmsHeading, M.peakHeading, M.endHeading, M.duration];

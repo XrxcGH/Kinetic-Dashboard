@@ -1,5 +1,5 @@
-// "Analyze step" and "Compare runs" in the Recording viewer (MECHANISM-TOOLS-SPEC §4.6.2; plan item 10 S29, mounted with
-// one line in RecordingViewer.tsx after the Model check, C15). For each mechanism in the recording (a topic group with a
+// "Analyze step" and "Compare runs" in the Recording viewer (mounted with
+// one line in RecordingViewer.tsx after the Model check). For each mechanism in the recording (a topic group with a
 // `setpoint` and a `measured` topic, as Kinetic.mechanism and Kinetic.pidf publish them):
 //   Analyze step   the same step stats the tuner widgets compute live (tuning/stepResponse.ts stepCycles), one row per
 //                  setpoint step: 10-90% rise, dead time, overshoot, peak time, settling to 5% and 2%, and ITAE; a row's

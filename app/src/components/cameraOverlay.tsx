@@ -7,7 +7,7 @@
 // can be any size and aspect, so one uniform scale (contain) plus the letterbox offsets maps them (`fitImage`).  Without
 // imageW and imageH the stream's own size stands in (the stream bridge keeps the camera's aspect).
 //
-// Tag outlines: KineticVision publishes no tag corners (no corner leaves; reported as a W9 gap), so each detection's
+// Tag outlines: KineticVision publishes no tag corners (no corner leaves), so each detection's
 // pose is projected with the shared camera model (field/cameraModel.ts, `projectTagCorners` with the camera at the
 // origin), at the tag size of the matching field/tagLayouts.ts entry.  Without a known size, or without the three
 // angles, a center mark and the id are drawn instead.
@@ -23,7 +23,7 @@
 //   upright; the tag's outward normal is (sin yaw cos pitch, -cos yaw cos pitch, sin pitch) in (right, forward, up), so
 //   yaw is positive when the tag turns to face the camera's right and pitch is positive when its face tilts up; roll
 //   turns the tag's right edge toward the camera's up.  The adapters pass the SDK's `ftcPose` angles, whose pitch the
-//   SDK defines as positive when the face twists down: the opposite sign (reported; 7c S2's bench part checks it).  A
+//   SDK defines as positive when the face twists down: the opposite sign (not yet checked on a robot).  A
 //   wrong pitch sign only changes the outline's perspective a little; the center and the id stay right.
 //
 // Stale data (`overlayFreshness`): the det/ and box/ arrays cannot be cleared (the library keeps their last values),

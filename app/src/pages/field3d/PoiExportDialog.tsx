@@ -1,4 +1,4 @@
-// The 3D Field page's Export points section (ROBOT3D-SPEC §2 "Export"): the points of interest of the
+// The 3D Field page's Export points section: the points of interest of the
 // robot model shown, used in team code three ways. Each action opens one dialog with a preview first; the math is
 // field/3d/poiExport.ts (pure).
 //

@@ -1,4 +1,4 @@
-// The parts of the robot model on the 3D Field page (ROBOT3D-SPEC §1 "Downscaling"): the parts (GLB
+// The parts of the robot model on the 3D Field page: the parts (GLB
 // nodes: one per color, plus each NOSIMPLIFY part and each moving part) with a Show switch, their triangles, and a tag for
 // a part kept as it is (NOSIMPLIFY), and "Hide parts smaller than" to drop the small hardware from the view. Hidden parts
 // are recorded in robot3d.json (`PartInfo.hidden`); the view and AdvantageScope's export skip them. The changes go into

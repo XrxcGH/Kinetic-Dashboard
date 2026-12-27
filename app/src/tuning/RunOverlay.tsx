@@ -12,8 +12,8 @@
 // control on purpose: during a powered run every non-modifier key (Tab and Enter included) stops the robot, and that
 // rule wins.
 // The legend names gamepad X only while X really stops the run (a page holds the gamepad remote, it is on, and the
-// library has the gamepad monitor), and "X or B" while the robot's own solo rules read them (SOLO-TESTING-SPEC §5 Phase
-// C).  While the robot waits for a gamepad answer, its prompt is the instruction line; in the simulator only, small A, X,
+// library has the gamepad monitor), and "X or B" while the robot's own solo rules read them.
+// While the robot waits for a gamepad answer, its prompt is the instruction line; in the simulator only, small A, X,
 // and B buttons beside it press those buttons on the simulated gamepad (they never stop the run).
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';

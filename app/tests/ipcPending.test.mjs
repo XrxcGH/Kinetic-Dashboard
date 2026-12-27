@@ -14,11 +14,11 @@ const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => readFileSync(path.join(APP, rel), 'utf8');
 const PENDING = Object.keys(PENDING_HANDLERS);
 
-/** Every "<namespace>.<method>" of the KineticNativeApi interface in shared/ipc.ts. */
+/** Every "<namespace>.<method>" of the KineticNativeApi interface in shared/ipc/api.ts. */
 function contractChannels() {
-  const src = read('shared/ipc.ts');
+  const src = read('shared/ipc/api.ts');
   const start = src.indexOf('export interface KineticNativeApi {');
-  assert.ok(start >= 0, 'KineticNativeApi not found in shared/ipc.ts');
+  assert.ok(start >= 0, 'KineticNativeApi not found in shared/ipc/api.ts');
   const end = src.indexOf('\n}\n', start);
   const lines = src.slice(start, end).split('\n');
   const out = [];

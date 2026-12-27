@@ -151,7 +151,7 @@
   flex: none;
 }
 
-/* Quick wins on a device card (MECHANISM-TOOLS-SPEC §4.8 (a), (b)): the Power / Velocity choice with Identify at the
+/* Quick wins on a device card: the Power / Velocity choice with Identify at the
    right (Identify alone on a servo card), the motor picker and typed counts, and the velocity's units and RPM view. */
 .sp-dev-tools {
   display: flex;
@@ -214,7 +214,7 @@
   flex: none;
 }
 
-/* Sign check and pair nudge (MECHANISM-TOOLS-SPEC §4.8 (d), (g)): the button, then the result as a badge (mark and
+/* Sign check and pair nudge: the button, then the result as a badge (mark and
    word) with the sentence that says what to do, wrapping under it when narrow. */
 .sp-dev-table {
   width: 100%;
@@ -297,7 +297,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Strip chart on a device card (§4.8 (f)): the last 10 s, a legend that names each line and its dash. */
+/* Strip chart on a device card: the last 10 s, a legend that names each line and its dash. */
 .sp-dev-strip {
   display: flex;
   flex-direction: column;

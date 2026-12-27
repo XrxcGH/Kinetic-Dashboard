@@ -3,7 +3,7 @@
 // Run: npm test
 //
 // derived.ts imports React, the robot store, and the editor store (JSX among them), which plain Node cannot load.  So
-// esbuild bundles derived.ts on its own: '@shared/protocol' is the real module, and every other import is a stub, which
+// esbuild bundles derived.ts on its own: '@shared/protocol' is the real module with its parts, and every other import is a stub, which
 // the helper does not touch.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,6 +18,7 @@ const stubs = {
     b.onResolve({ filter: /.*/ }, (args) => {
       if (args.kind === 'entry-point') return undefined;
       if (args.path === '@shared/protocol') return { path: join(APP, 'shared', 'protocol.ts') };
+      if (args.importer.startsWith(join(APP, 'shared'))) return undefined;
       return { path: args.path, namespace: 'stub' };
     });
     b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'module.exports = {};', loader: 'js' }));

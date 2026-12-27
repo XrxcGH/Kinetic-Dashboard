@@ -5,11 +5,11 @@
 // and whether the "Kinetic Drive Tuning" OpMode is in INIT or running, with an INIT button), the four step tabs with
 // their lock reasons, the status rail (competition mode, the OpMode, the battery, the gamepad remote, and the
 // always-visible STOP with the status line and fault card from tuning/TestControls), and the leave-the-page confirmation
-// while a test runs.  The steps (Setup, Run tests, Apply, Confirm) live in pages/drivetuning/ (S11b to S11d); the rules
+// while a test runs.  The steps (Setup, Run tests, Apply, Confirm) live in pages/drivetuning/; the rules
 // are in drivetuning/pageState.ts.
 //
 // Safety: a test starts only from its card's own TestControls (one click, a countdown for powered tests, and a run view
-// with every stop input; SOLO-TESTING-SPEC §2), with the §5.8 start gate the step computed.  Test commands go only
+// with every stop input), with the start gate the step computed.  Test commands go only
 // through robot/testSession.ts, which sends nothing in competition mode; the gate says so in words.  The page holds the
 // gamepad remote's lease once (LB+RB starts the test picked at the laptop, X stops).  Leaving the page while a test runs
 // asks first and stops the test; if the page goes away anyway, the test is stopped on the way out.
@@ -381,7 +381,7 @@ export default function DriveTuningPage() {
           </p>
           <section id={panelId} className="dt-panel panel" role="tabpanel" aria-labelledby={`dt-step-${current.id}`}>
             {current.id === 'setup' && <SetupStep gate={gate} batteryV={volts} testActive={testActive} />}
-            {/* d2-rr2: the Road Runner import takes Run tests' place while open (rr1 only). */}
+            {/* The Road Runner import takes Run tests' place while open (rr1 only). */}
             {current.id === 'run' && importOpen ? (
               <ImportPanel gate={gate} testActive={testActive} />
             ) : (

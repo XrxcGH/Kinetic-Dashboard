@@ -1,7 +1,7 @@
 // The shared camera model.
 // Exactly one camera module exists: the 3D field's virtual camera, the predicted tx/ty readout, and the vision page's
-// overlays all use this file. VISION's 7c S12 added `txTyToPixel` (the Camera widget's tx/ty marker mapping); V2(g)
-// (on the bench) still decides its default mapping, which stays `linear` until then. Nobody adds a second module.
+// overlays all use this file. `txTyToPixel` is the Camera widget's tx/ty marker mapping; a check
+// against a real Limelight still decides its default mapping, which stays `linear` until then. Nobody adds a second module.
 //
 // Units are inches and radians, except tx and ty, which are degrees like a Limelight reports them. Image coordinates
 // are pixels with y down and the origin at the top-left corner of the image; pixel i spans [i, i + 1), so the image
@@ -19,14 +19,14 @@
 // - Roll moves the image: a camera mounted upside down (roll 180 degrees) sees the scene rotated half a turn, so its
 //   raw pixels, and its tx and ty, come out negated.
 //
-// tx and ty (C5; VISION V2(g) is open): `predictTxTy` defaults to the simulator's convention (`KineticSim`'s Limelight
+// tx and ty (not yet checked against a real Limelight): `predictTxTy` defaults to the simulator's convention (`KineticSim`'s Limelight
 // block): tx = -(bearing - camera yaw), right positive; ty = atan2(target z - camera z, horizontal distance) - camera
 // pitch, up positive; both in degrees, then turned by the camera roll (180 degrees negates both, the sim's
 // CAMERA_RESULTS_ROLLED_180). The `pinhole` convention instead reads the angles off the camera frame
 // (tx = atan2(-y, x), ty = atan2(z, x)). The two agree on the camera's vertical center line (tx 0) and drift apart off
 // it: the sim's tx is a bearing in the floor plane, so for a tilted camera it reads larger than the pinhole tx, by
 // about 1 / cos(elevation) near the crosshair.
-// Which one a real Limelight matches is not yet checked (V2(g)).
+// Which one a real Limelight matches is not yet checked.
 //
 // Pure and framework-free: no imports, no DOM, erasable TypeScript only, so node --test imports it directly.
 
@@ -76,7 +76,7 @@ export interface PixelPoint {
   py: number;
 }
 
-/** Limelight-style angles to a target, in degrees: tx right positive, ty up positive (until V2(g) settles them). */
+/** Limelight-style angles to a target, in degrees: tx right positive, ty up positive (not yet checked against a real Limelight). */
 export interface TxTy {
   txDeg: number;
   tyDeg: number;
@@ -87,7 +87,7 @@ export type TxTyConvention = 'sim' | 'pinhole';
 
 /**
  * How `txTyToPixel` turns tx and ty into a pixel. `linear`: the angle is a fraction of the half field of view, so the
- * image edge is half the FOV (the Camera widget's marker; the default until V2(g)). `pinhole`: x = cx + fx * tan(tx).
+ * image edge is half the FOV (the Camera widget's marker; the default). `pinhole`: x = cx + fx * tan(tx).
  */
 export type TxTyMapping = 'linear' | 'pinhole';
 
@@ -383,8 +383,8 @@ export function predictTxTy(camera: CameraModel, targetIn: readonly number[], co
  * (tx, ty) vector by the roll (and the pinhole angles are read off the rolled camera axes), and a rolled Limelight
  * reports its angles in its own, rolled image. Turning them again would count the roll twice.
  *
- * Which mapping (and which ty sign) a real Limelight matches is still open: VISION V2(g)'s desk part confirmed
- * degrees from the crosshair only, so `linear` stays the default until the bench part settles it.
+ * Which mapping (and which ty sign) a real Limelight matches is still open: what is confirmed so far is
+ * degrees from the crosshair only, so `linear` stays the default until a test with the camera settles it.
  */
 export function txTyToPixel(camera: CameraModel, txDeg: number, tyDeg: number, mapping: TxTyMapping = 'linear'): PixelPoint | null {
   if (!Number.isFinite(txDeg) || !Number.isFinite(tyDeg)) return null;

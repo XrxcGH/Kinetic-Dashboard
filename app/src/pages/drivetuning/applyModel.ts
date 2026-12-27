@@ -46,7 +46,7 @@ export function targetKey(t: DriveTarget): string {
   return t.result ?? t.member;
 }
 
-/** The targets an accepted value goes to (written, not read-only, Phase 1). */
+/** The targets an accepted value goes to (written, not read-only, and offered in this version). */
 export function targetsForKey(targets: readonly DriveTarget[], key: string): DriveTarget[] {
   return targets.filter((t) => !t.readOnly && (t.phase ?? 1) === 1 && targetKey(t) === key);
 }

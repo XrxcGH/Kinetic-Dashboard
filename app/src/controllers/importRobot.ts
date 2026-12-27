@@ -126,7 +126,7 @@ export interface ViewRow {
 }
 
 /**
- * The merged view (section 3.4): the map's confirmed bindings; then the robot's, where the map has no confirmed binding
+ * The merged view: the map's confirmed bindings; then the robot's, where the map has no confirmed binding
  * with the same pad, control, and modifiers; then unconfirmed guesses where neither has one.
  */
 export function mergedView(map: ControlMap | null | undefined, robot: readonly Binding[]): ViewRow[] {

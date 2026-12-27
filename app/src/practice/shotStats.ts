@@ -1,15 +1,15 @@
 /**
  * Shot statistics: `makeRates(shots, {binIn: 6, bandV: 0.5})` gives the
  * overall make rate, rates per distance bin and per battery band, and counts per result word. Used by the shot log
- * (overall rate only), the analytics view, the game value card, and MECHANISM-TOOLS-SPEC T32 (the shot
- * table's evidence column and "promote this bin to a row").
+ * (overall rate only), the analytics view, the game value card, and the shot table (its
+ * evidence column and "promote this bin to a row").
  *
  * Result ids resolve in the pack's vocabulary first, then in the generic one (score, high, low, and miss), so shots
  * stored before season packs keep counting. A hit from outside the launch area is still a hit (never a miss); it is also
  * counted in `penalized`.
  *
  * The analytics view builds on `makeRates`: `rateGrid` crosses the distance bins
- * with the battery bands, `ratesByPiece` gives the same rates for each game piece (Queen Bee G6, the piece column filled
+ * with the battery bands, `ratesByPiece` gives the same rates for each game piece (the piece column filled
  * from the per-element launch count), and `shotAnalytics` returns all three in one call.
  *
  * Pure and node-importable (node --test): type-only imports from @shared, runtime imports with the .ts extension.
@@ -267,7 +267,7 @@ export function pieceLabel(piece: string, pack?: SeasonPack | null): string {
   return pack && r && pack.elements.some((e) => e.id === r.element) ? elementText(pack, piece) : piece;
 }
 
-/** Make rates per game piece (Queen Bee G6): `makeRates` on each piece's shots, with the same options. */
+/** Make rates per game piece: `makeRates` on each piece's shots, with the same options. */
 export function ratesByPiece(shots: readonly StatShot[], opts: RateOptions = {}): PieceBreakdown {
   const pack = opts.pack ?? null;
   const groups = new Map<string, StatShot[]>();

@@ -8,7 +8,7 @@
 // Pure (no React, no store, no DOM), so tests/slotCoverage.test.mjs runs it in node: keep the runtime imports
 // relative, with the .ts suffix.  The React side (useCoverage) is in SlotHelpDialog.tsx.
 //
-// STABLE INTERFACE (other lanes build on it): CoverageEntry, CoverageRobot, CoverageLayout, CoverageCounters,
+// STABLE INTERFACE (other files build on it): CoverageEntry, CoverageRobot, CoverageLayout, CoverageCounters,
 // coverageOf(), and summarizeCoverage().  Add fields; do not rename or remove them.
 import { ROLE_FALLBACK_NAMES, roleMetaOf, type TopicInfo, type TunableField } from '../../shared/protocol.ts';
 import { mechanismGroups } from '../robot/roles.ts';

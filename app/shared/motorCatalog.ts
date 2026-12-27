@@ -1,10 +1,10 @@
-// FTC motor catalog loader (T26 app side).
+// FTC motor catalog loader.
 // The rows live in app/shared/motorCatalog.json: one JSON array, every row read from its vendor page (`source`) and
 // tagged with its provenance (`datasheet` or `estimate`).  Torque is stored in N·m; the app shows kg·cm and in·lb as
 // the vendors do.  Encoder counts are per revolution of the OUTPUT shaft.
 // Readers: the Mechanisms wizard's Devices step, the Auto Builder (timing), the simulator's plants (through
 // --motor-catalog, Java side), and Drive Tuning (the PUSH_FORWARD ticks-per-inch cross-check and the VMAX expected free
-// speed, DRIVE-TUNING-SPEC §3.5).
+// speed).
 // Pure module: no JSON import here.  The renderer imports the JSON through Vite and passes it to parseMotorCatalog;
 // node tests read it with fs.  Erasable TypeScript only (node runs it by type stripping).
 

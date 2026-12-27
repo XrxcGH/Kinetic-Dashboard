@@ -24,7 +24,7 @@ export const DEFAULT_COMMIT_MESSAGE = `Tuned values from ${PRODUCT}`;
  * the foot of the READMEs.  Set in Spline Sans Mono caps.
  */
 export const GROUNDWORK_LINE = 'A GROUNDWORK ROBOTICS PROJECT';
-/** The name-only credit (Groundwork AGENTS.md, decided 2026-12-20): the installer sidebar and the disk image carry it alone. */
+/** The name-only credit (the Groundwork brand rule): the installer sidebar and the disk image carry it alone. */
 export const GROUNDWORK_NAME = 'Groundwork Robotics';
 /** The startup screen's footer: the name only, with no Groundwork mark and no caps line. */
 export const STARTUP_CREDIT = `${PRODUCT} by ${GROUNDWORK_NAME}`;

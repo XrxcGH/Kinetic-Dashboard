@@ -36,7 +36,7 @@ export const PRACTICE_ID_RE = PRACTICE_NAME_RE;
 /** The line every export carries. */
 export const PRACTICE_ESTIMATE = 'Practice estimate. Official scores come from the referees.';
 
-/** A counter change of the match (§4.8 `events`). */
+/** A counter change of the match (`events`). */
 export interface PracticeEvent {
   /** Local ms (the recorder's clock), when known. */
   lt?: number;
@@ -395,7 +395,7 @@ const longDate = (iso: string) => {
   return Number.isNaN(d.getTime()) ? iso : `${practiceDay(iso)} ${practiceTime(iso)}`;
 };
 
-/** One match as Markdown (§4.8 Export). `pack` (the same season, when available) gives labels and the period names. */
+/** One match as Markdown (Export). `pack` (the same season, when available) gives labels and the period names. */
 export function practiceMarkdown(rec: PracticeMatch, pack: SeasonPack | null = null): string {
   const r = rec.result;
   const out: string[] = [];
@@ -572,7 +572,7 @@ export function rateText(r: RpRate): string {
   return r.rate === null ? 'Not decided' : `${r.met} of ${r.decided} (${Math.round(r.rate * 100)}%)`;
 }
 
-/** A day of matches as Markdown (§4.8 Export, per session). */
+/** A day of matches as Markdown (Export, per session). */
 export function sessionMarkdown(pack: SeasonPack | null, list: readonly PracticeMatch[], day?: string): string {
   const ms = [...list].sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1));
   const s = sessionSummary(pack, ms);
@@ -630,7 +630,7 @@ export function csvColumns(pack: SeasonPack | null, list: readonly PracticeMatch
   return { fixed, achievements };
 }
 
-/** One row per match (§4.8 Export CSV), oldest first. */
+/** One row per match (Export CSV), oldest first. */
 export function practiceCsv(pack: SeasonPack | null, list: readonly PracticeMatch[]): string {
   const ms = [...list].sort((a, b) => (a.startedAt < b.startedAt ? -1 : 1));
   const cols = csvColumns(pack, ms);
@@ -650,7 +650,7 @@ export function practiceCsv(pack: SeasonPack | null, list: readonly PracticeMatc
   return lines.join('\r\n') + '\r\n';
 }
 
-/** The record as JSON (§4.8 Export JSON; the same text the desktop app saves). */
+/** The record as JSON (Export JSON; the same text the desktop app saves). */
 export function practiceJson(rec: PracticeMatch): string {
   return JSON.stringify(rec, null, 2) + '\n';
 }

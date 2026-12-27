@@ -326,7 +326,7 @@ test('the Issues panel shows the Rules group from autoRuleRows, keeps Timing for
   // the auto's own "longer than AUTO" row is gone: autoRuleRows' autoTime row replaces it (never listed twice)
   assert.equal((text.match(/group: 'timing'/g) ?? []).length, 1);
   assert.match(text, /This path takes/);
-  assert.match(text, /S55: the envelope row/);
+  assert.match(text, /The envelope row \(autoRuleRows/);
 });
 
 // ------------------------------------------------------------------------------------------------ the held line

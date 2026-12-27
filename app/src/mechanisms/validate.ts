@@ -208,7 +208,7 @@ export function validateMechanism(name: string, m: AnyKineticMechanism, ctx: Val
 
   if (isMotorType(m.type)) {
     if (m.motors.length === 0) err('motors', `Add the ${label.toLowerCase()}'s motor.`);
-    // a roller may run on continuous-rotation servos (§4.1 Devices), which the configuration lists as servos
+    // a roller may run on continuous-rotation servos, which the configuration lists as servos
     const roller = m.type === 'roller';
     const motorList = live ? (roller ? [...live.motors, ...live.servos] : live.motors) : undefined;
     m.motors.forEach((mo, i) => {

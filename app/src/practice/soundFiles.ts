@@ -1,4 +1,4 @@
-// "Use my own sound" for a practice match cue (practice-real plan, decision 2): the team picks a sound file, Kinetic
+// "Use my own sound" for a practice match cue: the team picks a sound file, Kinetic
 // copies it into the app's data folder (`<userData>/practice-sounds/<slot>-<stamp>.<ext>`), and the app setting
 // `practice.sounds` remembers the copy for this laptop.  Through the desktop app's existing file bridge (dialog.openFile,
 // fs.readBinary, fs.writeBinary, fs.trash, and app.info for the folder); no new IPC.

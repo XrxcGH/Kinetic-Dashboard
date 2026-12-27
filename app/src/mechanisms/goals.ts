@@ -304,7 +304,7 @@ export function kineticOf(m: KMechanism | undefined): KineticMechanism | null {
   return r.ok ? toV2(r.value) : null;
 }
 
-/** Validates one goal against the robot's mechanisms (MECHANISM-TOOLS-SPEC §4.11 (1) and the limit part of (3)). */
+/** Validates one goal against the robot's mechanisms. */
 export function checkGoal(goal: KMechanismGoal, mechanisms: readonly KMechanism[], command: string): GoalCheck {
   const name = goal.mechanism;
   const out: GoalCheck = { mechanism: name, kinetic: null, target: null, problems: [], unreachable: false };

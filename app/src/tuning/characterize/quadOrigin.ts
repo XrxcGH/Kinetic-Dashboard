@@ -1,5 +1,5 @@
-// Through-origin quadratic y = a·x + b·x² and coast-down (DRIVE-TUNING-SPEC §3.5 HEADING_BRAKE, BRAKE, and
-// PREDICTIVE_BRAKE: braking distance against speed; MECHANISM-TOOLS-SPEC §4.4.4 COAST: deceleration d = a·v + b·v² for
+// Through-origin quadratic y = a·x + b·x² and coast-down (HEADING_BRAKE, BRAKE, and
+// PREDICTIVE_BRAKE: braking distance against speed; COAST: deceleration d = a·v + b·v² for
 // spin-down time and braking). The fit is `olsFit` without an intercept on the columns [x, x²], so it carries the same
 // R², residual flags, exclusion mask, and data-sufficiency check. Pure module, tested in node.
 import { centralDifference } from './derivative.ts';

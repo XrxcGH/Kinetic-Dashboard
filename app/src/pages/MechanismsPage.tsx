@@ -5,8 +5,8 @@
 // Calibrated, Checked, Tuned, Saved, last edited), and for the chosen mechanism the left rail checklist (each step with
 // an icon and words: done, needs attention, blocked, to do, skipped, locked), the step body, and the right column with
 // the safety card (robot gate, power cap, soft limits, "Robot on blocks / mechanism free"), the always-visible STOP with
-// the status line and fault card (tuning/TestControls), and a live readout (position, velocity, applied volts).  The
-// Mechanism view slot stays empty until Phase 2.  Every step body (Type, Devices, Calibrate, Check, Tune, and
+// the status line and fault card (tuning/TestControls), and a live readout (position, velocity, applied volts).
+// Every step body (Type, Devices, Calibrate, Check, Tune, and
 // Save) lives in pages/mechanisms/; tests start only from those steps' cards, never from this shell.
 //
 // Data: mechanisms live in the Auto Builder's project document (kinetic.project.json, robot.mechanisms[]).  The wizard
@@ -118,8 +118,8 @@ export const useMechPage = create<MechPageState>(() => ({
   onBlocks: {},
 }));
 
-// A test card's "Free to move: start" ticks the Safety card's "Robot on blocks / mechanism free to move" (SOLO-TESTING-SPEC
-// §2.11); the tick lives here, so Test Day's mechanism checks share it.
+// A test card's "Free to move: start" ticks the Safety card's "Robot on blocks / mechanism free to move";
+// the tick lives here, so Test Day's mechanism checks share it.
 setFreeToMoveHandler((name) => useMechPage.setState((s) => ({ onBlocks: { ...s.onBlocks, [name]: true } })));
 
 const nowIso = () => new Date().toISOString();
@@ -649,7 +649,7 @@ function SafetyColumn({ name, kinetic }: { name: string | null; kinetic: Kinetic
       </section>
       <TestControls />
       {kinetic && <Readout name={name} kinetic={kinetic} />}
-      {/* The Mechanism view goes here in Phase 2. */}
+      {/* The live readout is the column's last block. */}
     </aside>
   );
 }

@@ -312,11 +312,11 @@ export function statusSummary(st: MechanismStatus): string {
 }
 
 // ------------------------------------------------------------------------------------------------ robot tests
-// What the Calibrate, Check, and Tune steps send to the robot's mechanism tests (MECHANISM-TOOLS-SPEC §3.6, the library's
+// What the Calibrate, Check, and Tune steps send to the robot's mechanism tests (the library's
 // MechanismTests) and how they read the answers.  Pure: the steps (pages/mechanisms/*Step.tsx) only render these.
 
 /**
- * Test kinds the steps start (MechanismTests.KINDS).  MAX_SPEED, EXERCISE, BURST, and COAST are the Phase 2 flywheel and
+ * Test kinds the steps start (MechanismTests.KINDS).  MAX_SPEED, EXERCISE, BURST, and COAST are the flywheel and
  * roller tests; the library runs all twelve (MechanismTests.RESERVED is empty).
  */
 export type MechTestKind =
@@ -511,7 +511,7 @@ export function reversedAlone(r: NudgeReading): string[] {
 export type DirectionAnswer = 'right' | 'wrong' | 'still';
 
 /**
- * The student's answer against the encoder's reading (§4.1: a disagreement shows both and needs a re-nudge; directions are
+ * The student's answer against the encoder's reading (a disagreement shows both and needs a re-nudge; directions are
  * never flipped silently).  confirmed: both agree it moved the right way.  reverse: both agree it moved the wrong way,
  * so every motor's direction flips (then nudge again).  disagree: the encoder and the eyes differ.  noMove: the encoder
  * did not move.
@@ -624,7 +624,7 @@ export function ksFromNudge(values: unknown): number | null {
 
 /**
  * The quasistatic points of a RAMP for the kS and kV line: x = speed in units/s from timestamped position (at least
- * 50 ms windows, §4.4.2(b)), y = |applied volts|, only while ramping (phase 1 forward, 3 reverse) and moving faster than
+ * 50 ms windows), y = |applied volts|, only while ramping (phase 1 forward, 3 reverse) and moving faster than
  * `minSpeed` units/s.  Reverse points are mirrored so both directions fit one line.  With `kA` (V per unit/s², from
  * rampKa), each point's volts are less the share that accelerated the mechanism (kA times its acceleration), with speed,
  * volts, and acceleration over the same windows and away from phase changes, so the line's intercept is kS and not kS
@@ -693,7 +693,7 @@ function windowAverage(t: readonly number[], x: readonly number[], held = false)
 }
 
 /**
- * A RAMP run as the §4.4.3 regression reads it: velocity from position over 50 ms windows (v1), acceleration by the same
+ * A RAMP run as the kA regression reads it: velocity from position over 50 ms windows (v1), acceleration by the same
  * difference of it (a), velocity and volts averaged over the windows again (v, Vw) so all three describe the same stretch
  * of time, and the rows a fit may use (finite, moving faster than the hub's velocity step, away from a phase change or a
  * volts reversal, which the windows would straddle).
@@ -721,7 +721,7 @@ function rampSeries(columns: readonly string[] | null, rows: readonly (readonly 
 }
 
 /**
- * kA (V per unit/s²) of a spinning mechanism from one RAMP run, by the §4.4.3 regression: acceleration against speed,
+ * kA (V per unit/s²) of a spinning mechanism from one RAMP run, by a regression: acceleration against speed,
  * volts, and direction over every usable sample (the coast between the ramps is what tells kA from kS).  A slow ramp still
  * accelerates the wheel, by about rate / kV, so a plain line through volts against speed reads kS + kA·rate/kV;
  * rampPoints takes this kA to remove that.  Null when the fit cannot tell the terms apart or kA is over 25% uncertain,

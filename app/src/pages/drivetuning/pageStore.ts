@@ -2,7 +2,7 @@
 // per-session acknowledgments, and the work of each step: the Setup (project read, profile, hardware names), the test
 // runs and the values accepted from them, what was applied live and written to the code, and the validation runs.
 // Kept in memory for this app session (leaving the page and coming back keeps it all); never stored, so a new session
-// asks again (DRIVE-TUNING-SPEC §9 "Space").  The rules are in pageState.ts, the models in setupModel.ts, testPlan.ts,
+// asks again.  The rules are in pageState.ts, the models in setupModel.ts, testPlan.ts,
 // analyze.ts, applyModel.ts, and confirmModel.ts.
 import { create } from 'zustand';
 import type { DriveLocalizerKind, DriveTestKind } from '@shared/protocol';

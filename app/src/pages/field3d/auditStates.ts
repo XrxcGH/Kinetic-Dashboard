@@ -8,7 +8,7 @@
 // `addField3dAuditStates` (an import dialog, the POI editor, ...); scripts/ui-audit/visits/field3d.mjs never changes for them.
 //
 // `sample()` reads back a grid of pixels from a frame drawn right then, so the audit can tell a rendered scene from a
-// blank canvas (headless Chrome renders WebGL only with SwiftShader; plan risk 4).
+// blank canvas (headless Chrome renders WebGL only with SwiftShader).
 import { canvasAuditOn } from '../../lib/canvasAudit';
 
 /** One audit state: its name (the capture's state label) and how to get there. */
@@ -66,7 +66,7 @@ function install() {
 }
 
 /**
- * Registers a group of audit states (the view's, or a later step's) under `key`, in the order given; groups list in
+ * Registers a group of audit states (the view's, or a panel's) under `key`, in the order given; groups list in
  * the order they were added. Returns the unregister. A no-op outside the audit.
  */
 export function addField3dAuditStates(key: string, states: readonly Field3dAuditState[]): () => void {
@@ -120,7 +120,7 @@ export async function showDemoRobot(robot: () => RobotNow): Promise<void> {
   await until(() => shows('demo'));
 }
 
-// ------------------------------------------------------------------------------------------------ 8 S17 points of interest
+// ------------------------------------------------------------------------------------------------ points of interest
 // The Points of interest panel's states (PoiPanel.tsx): the list, the editor open on a point, and the editor open on a
 // camera point (its field of view and resolution). Each state shows the demo robot (its POIs) and every layer first, so
 // it reads the same whichever state ran before it.

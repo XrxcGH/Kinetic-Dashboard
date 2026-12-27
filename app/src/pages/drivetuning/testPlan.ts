@@ -1,4 +1,4 @@
-// Drive Tuning test plan (§9 "Space"): what each test does in words,
+// Drive Tuning test plan: what each test does in words,
 // how the student runs it (hold-to-run for powered tests; push or turn by hand for the others), the space it needs on
 // 24 in tiles, its variants (forward or left, powered or by hand), and the TestStartCmd it sends.  The robot applies its
 // own per-test defaults (power cap, lane distance, time cap) when a field is absent, so only the fields the student set
@@ -73,7 +73,7 @@ const ONE = (lengthIn: number, widthIn: number, text: string): TestSpace => ({ l
 const LEFT: TestVariant = { id: 'left', label: 'Left (strafe)', params: { direction: 'left' }, holonomic: true };
 const FORWARD: TestVariant = { id: 'forward', label: 'Forward', params: { direction: 'forward' } };
 
-/** Every Phase 1 test the Run step offers.  VALIDATE runs on the Confirm step. */
+/** The tests the Run step offers.  VALIDATE runs on the Confirm step. */
 export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
   IMU: {
     test: 'IMU',
@@ -250,7 +250,7 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
     space: ONE(84, 24, 'The robot drives 64 in out and back.'),
     defaultDistanceIn: 64,
   },
-  // Pedro Pathing 2.x (DriveLoopTests).  Read-only kinds until H3: every value they
+  // Pedro Pathing 2.x (DriveLoopTests).  Read-only kinds: every value they
   // measure applies "deploy" and is shown, never written.
   PIDF_LOOP: {
     test: 'PIDF_LOOP',
@@ -302,8 +302,8 @@ export const TEST_INFO: Partial<Record<DriveTestKind, TestInfo>> = {
     variants: [{ id: 'default', label: 'Drive with gamepad 1', params: {} }],
     space: ONE(96, 96, 'The robot drives wherever the driver takes it, at half power.'),
   },
-  // Phase 3 (DriveSetupTests.OctoQuadPods).  The lane distance is the measured push: the robot divides each
-  // pod's ticks by it.  Shown, not written, until a robot run checks Pedro's OctoQuadConfig names (held).
+  // OctoQuad pods (DriveSetupTests.OctoQuadPods).  The lane distance is the measured push: the robot divides each
+  // pod's ticks by it.  Shown, not written, until a robot run checks Pedro's OctoQuadConfig names.
   OCTOQUAD: {
     test: 'OCTOQUAD',
     what: "Finds each OctoQuad pod's direction and ticks per inch: you push the robot forward, then to its left, along a tape measure. Not yet hub-tested with an OctoQuad.",
@@ -377,7 +377,7 @@ export function requiredVariants(test: DriveTestKind, profile: ProfileId, drive:
   return [];
 }
 
-/** Road Runner 1.0's path gains as DriveTeamFollowTests.TeamFeedback names them (FollowerBridge.RrGains, DRIVE §3.8). */
+/** Road Runner 1.0's path gains as DriveTeamFollowTests.TeamFeedback names them (FollowerBridge.RrGains). */
 export const RR_FEEDBACK_GAINS: Record<DriveKind, readonly string[]> = {
   mecanum: ['axialGain', 'lateralGain', 'headingGain', 'axialVelGain', 'lateralVelGain', 'headingVelGain'],
   xdrive: ['axialGain', 'lateralGain', 'headingGain', 'axialVelGain', 'lateralVelGain', 'headingVelGain'],

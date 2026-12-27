@@ -4,7 +4,7 @@
 // Live marks (robot/events.ts live mark sources: the practice clock's phases and cues, mechanism tuning's gain changes
 // and tests) are drawn on it through the one marker renderer, `marksPlugin`: ticks with labels, and the match phase
 // bands.  Live only: a replay shows its marks in the Logs viewer and its phases on the replay bar.
-// The feedforward overlay (MECHANISM-TOOLS-SPEC §4.6.3, plan item 10 S29; the `overlay` prop, for a speed graph such as
+// The feedforward overlay (the `overlay` prop, for a speed graph such as
 // the Flywheel tuner's): under the legend, the RMS error of the measured speed against the target over the window, and
 // "Suggest kV and kA", which fits the feedforward from the window's speed and applied volts (tuning/ffOverlay.ts over the
 // shared fitter) and shows the gains, their change from the gains in use, and the fit's notes as icon plus words.

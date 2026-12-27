@@ -2,7 +2,7 @@
 // robot's own overlays.  'plain' is a generic 6 x 6 tile field whose size comes from the widget settings.
 //
 // Presets may also carry named zones (season rules: launch areas, starting pieces, PARK), and `resolveZone` turns a
-// season pack's zone id into a shape in the frame asked for (PRACTICE-MATCH-SPEC §4.4; item 7b plan C11: zone resolution
+// season pack's zone id into a shape in the frame asked for (zone resolution
 // lives here, not in @shared, because @shared is the lowest layer).  Pure: relative runtime imports carry the .ts suffix
 // so node tests can import this file.
 import type { FieldOp, KKeepOutShape, KPoint } from '@shared/protocol';

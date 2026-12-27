@@ -1,4 +1,4 @@
-// Pedro Pathing 3 (Foresight) target map (directions §3.3; setup §3.2).
+// Pedro Pathing 3 (Foresight) target map.
 // Static config objects built with a lambda; each field is a public final ConfigVar<T> set with c.<field>.set(value).
 // Kinetic finds each config by its TYPE (anchor "{ForesightConfig}" = the static field of that type, wherever the team
 // keeps it), never by a variable name.  Live apply: ConfigVar.set stores without validation and the validators run on
@@ -219,7 +219,7 @@ export const pedro3Targets: DriveTarget[] = [
   ]),
   ...imuOrientation('ThreeWheelIMUConfig', ['deadWheels3']),
 
-  // OctoQuadConfig (Phase 3)
+  // OctoQuadConfig (not written yet)
   ...[
     cv('OctoQuadConfig', 'ticksPerUnit', 'ticks per in', 'rebuild', { label: 'Ticks per inch', valid: { sign: 'positive' }, measuredBy: ['OCTOQUAD'] }),
     cv('OctoQuadConfig', 'xPodDirection', '', 'rebuild', { label: 'Forward pod direction', valueKind: 'enum', enumType: 'OctoQuad.EncoderDirection', enumValues: ['FORWARD', 'REVERSE'], measuredBy: ['OCTOQUAD'], result: 'podDirection.x' }),
@@ -272,7 +272,7 @@ export const pedro3Targets: DriveTarget[] = [
   cvArg('ForesightConfig', 'brake', 'Controller.proportionalFeedforward', 0, 'kV', 'power per in/s', 'immediate', { label: 'Brake kV', valid: { sign: 'positive' }, measuredBy: ['TRANSLATIONAL_ID'], shape: 'configVarSet' }),
 
   // ForesightConfig: hand-set fields (Advanced table: live apply and write, no test).  The parametric-t, heading,
-  // translational, velocity, and timeout constraint names are added once the Pedro 3 jar is read (not verified in Run C).
+  // translational, velocity, and timeout constraint names are added once the Pedro 3 jar is read (not verified yet).
   ...FORESIGHT_ADVANCED.map(([m, units, extra]) => cv('ForesightConfig', m, units, 'immediate', { label: m, advanced: true, ...(extra ?? {}) })),
 ];
 

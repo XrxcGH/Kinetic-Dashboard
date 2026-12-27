@@ -1,4 +1,4 @@
-// Drive Tuning Setup model (DRIVE-TUNING-SPEC §5.2 "Setup"): the drive and localizer the tests
+// Drive Tuning Setup model: the drive and localizer the tests
 // drive, the hardware names they use (guessed from the robot's configuration, then checked against it), the IMU
 // orientation, and the params every drive test carries.  The Setup step edits a DriveSetup; the Run step sends
 // baseParams(setup) plus each test's own fields.
@@ -494,7 +494,7 @@ export function massKgValue(text: string | null | undefined): number | null {
   return parseDecimal(t);
 }
 
-// ------------------------------------------------------------------------------------------------ clear floor (SOLO §4.3)
+// ------------------------------------------------------------------------------------------------ clear floor
 
 /** "How much clear floor ahead?" on Setup: 4, 6, or 8 ft, in inches. */
 export const CLEAR_FLOOR_CHOICES: readonly number[] = [48, 72, 96];

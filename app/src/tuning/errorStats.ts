@@ -1,4 +1,4 @@
-// Error statistics of one recorded topic against another (PS3-AMENDMENT R25, K12-27; AdvantageScope's Statistics tab
+// Error statistics of one recorded topic against another (AdvantageScope's Statistics tab
 // is the reference behavior), for the Recording viewer's Statistics view (pages/logs/StatisticsView.tsx).
 //   Alignment: the Model check's (plant.ts alignSeries). Each measured sample is compared with the newest reference
 //     sample at or before it (the reference is held, as the robot holds a setpoint); measured samples before the first

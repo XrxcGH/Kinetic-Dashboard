@@ -1,5 +1,5 @@
-// Plan objects in the 3D field (ROBOT3D-SPEC §3, the robot row: "the route plan / Auto Builder trajectories as 3D
-// ribbons on the floor, keep-outs as translucent volumes, shot/ball flight arcs"; item 8 plan S13, C14): the 2D plan
+// Plan objects in the 3D field: the route plan and Auto Builder trajectories as
+// ribbons on the floor, keep-outs as translucent volumes, and the shot arc: the 2D plan
 // layers of the Field widget, in 3D.
 //
 // - Trajectories: the planned routes (`field/routePlan.ts` `parseRoutePlan`, resolved the way `field/fieldScene.ts`

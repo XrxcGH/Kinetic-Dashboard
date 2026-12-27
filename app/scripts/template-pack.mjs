@@ -46,7 +46,7 @@ export const EXCLUDED = [
 ];
 /** CAD files never go in the template (field and robot models are large, and the field CAD has no license). */
 export const CAD_EXTENSIONS = ['.step', '.stp', '.glb', '.gltf', '.stl', '.igs', '.iges'];
-/** The template's asset folder (TA/ in TEMPLATE-SPEC) and its manifest. */
+/** The template's asset folder and its manifest. */
 export const TEMPLATE_ASSETS = 'TeamCode/src/main/assets/kinetic/';
 export const MANIFEST = `${TEMPLATE_ASSETS}kinetic.template.json`;
 /** The TA/ files copied to robot/sim/assets/template/kinetic/ (folders end in /). */

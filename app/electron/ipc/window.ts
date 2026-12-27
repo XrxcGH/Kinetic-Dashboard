@@ -180,7 +180,7 @@ export function guestBlur(guest: WebContents) {
 
 /**
  * One key handler for the app page (isGuest false) and for robot web pages (isGuest true), from before-input-event.
- * preventDefault only for the keys of the spec's table (guestKeyAction not null); Alt
+ * preventDefault only for the keys in the key table (guestKeyAction not null); Alt
  * keydown, Space, Alt+Space, and Alt+F4 stay native.  macOS: Command takes Ctrl's place in the table (macKeyInput),
  * and Option alone never moves to the menus (Option types accented letters there; the native menu bar has the menus).
  */

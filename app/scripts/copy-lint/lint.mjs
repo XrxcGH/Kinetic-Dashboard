@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Copy lint CLI (plan .claude/handoff/plans/item6-copy.md §2 and §3 S2). Walks the user-visible sources of
-// §2.1, extracts their text (extract.mjs), checks it (rules.mjs), and reports every finding that is not excused by an
+// Copy lint CLI. Walks the user-visible sources of
+// areas.json, extracts their text (extract.mjs), checks it (rules.mjs), and reports every finding that is not excused by an
 // allow entry (allow/<area>.json, with a reason). Strict: there are no baselines, so only an allow
 // entry excuses a finding. README.md next to this file explains the rules, the files, and the workflow.
 //
@@ -11,7 +11,7 @@
 //   (npm run lint:copy -- <flags> from app/)
 //
 // Exit codes: 0 clean; 1 findings, stale allow entries, unassigned files, or allow entries without a reason; 2 bad
-// arguments (--write-baseline included: baselines were retired at item 6 S20), an unknown area, or a JSON file that
+// arguments (--write-baseline included: there are no baselines), an unknown area, or a JSON file that
 // does not parse.
 // Speed: no type checking (ts.createSourceFile only); the whole repo runs in about 2 s (under 5 s).
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';

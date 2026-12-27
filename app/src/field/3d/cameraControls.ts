@@ -1,10 +1,10 @@
-// The 3D view's camera controls (ROBOT3D-SPEC §3 "Cameras", §3b): AdvantageScope-style navigation on a
+// The 3D view's camera controls: AdvantageScope-style navigation on a
 // three.js PerspectiveCamera, driven by the pointer, the wheel, and ten letter keys on the 3D canvas.
 //
 // - Views (`views.ts`): Orbit field, Orbit robot, Top, Alliance station (pick an alliance and station, or Auto), Follow
 //   (chase), and Robot camera (a camera POI on the robot, or a field-relative override pose for a turret camera). Set FOV,
 //   saved views (capture and apply the versioned `SavedView`), and reset.
-// - Robot camera on a moving mount (QB-G5 3D part, r3-comp2): the override comes from the `cameraOverride`
+// - Robot camera on a moving mount: the override comes from the `cameraOverride`
 //   option, else from the optional `cameraPose` role (the camera's pose relative to the robot, components.ts
 //   `readCameraPose`) placed at the robot pose (`cameraOverrideFromRobot`). Without either, a camera POI that rides on a
 //   component (`Poi.component`) moves with it: its pose comes from what the component rig applied last in the host's

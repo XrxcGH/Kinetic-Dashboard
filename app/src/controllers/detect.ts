@@ -1,5 +1,5 @@
-// Family detection from a browser Gamepad.id, and the standard-mapping conversion to PadInput (CONTROLLERS-SPEC
-// section 5.1).  Raw values: no deadzone here (the diagram and the drift check need raw values).  Pure: works on
+// Family detection from a browser Gamepad.id, and the standard-mapping conversion to PadInput.
+// Raw values: no deadzone here (the diagram and the drift check need raw values).  Pure: works on
 // plain objects shaped like Gamepad, so node --test can pass fakes; laptopInput.ts feeds it the real ones.
 import type { ControlId } from '@shared/protocol';
 import type { FamilyVariant, PadInput } from './types';

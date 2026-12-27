@@ -1,4 +1,4 @@
-// Drive Tuning target maps (TEMPLATE-SPEC "Target map entry").
+// Drive Tuning target maps.
 // A target map says, for every value a drive test measures, where it lives in the team's code (file + class chain +
 // member, never a name alone), how to write it, its units, when a live apply takes effect, and how the robot reaches it
 // at run time.  The in-app maps are data in profiles/*.ts; loadTemplateTargetMap reads a template's kinetic.template.json.
@@ -10,7 +10,7 @@
 // `runtime.path` (it expands to the anchor's runtime root: the fully qualified class, or class + "." + field for a
 // config object).  detect.ts builds the anchors from the team's sources; resolveTargets substitutes them.
 //
-// Runtime kinds follow DRIVE-TUNING-SPEC §4.3 TargetAccess.  For kind "factory" (a value object built by a static
+// Runtime kinds follow the robot library's TargetAccess.  For kind "factory" (a value object built by a static
 // factory or a constructor, such as Controller.proportional(kP), Vector2D.cartesian(a, b), Matrix.diag(f, s)), `path`
 // is the ConfigVar holding the object, `call` names the factory, and every target sharing that path is one argument
 // (`arg`); a live apply sends all of them together.
@@ -19,13 +19,13 @@
 import type { Applies, DriveLocalizerKind, DriveTestKind, TargetAccessKind, TestValueTarget } from '@shared/protocol';
 import { listText } from '../../lib/text.ts';
 
-/** Drive library profiles.  Phase 1 builds pedro3, rr1, kinetic, and measure; Phase 2 adds pedro2. */
+/** Drive library profiles. */
 export type ProfileId = 'pedro3' | 'pedro2' | 'rr1' | 'rr05' | 'kinetic' | 'template' | 'nextftc' | 'measure';
 
 export const PROFILE_IDS: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'template', 'nextftc', 'measure'];
 
 /**
- * Profiles this version can tune: Phase 1 plus Pedro Pathing 2.x (Phase 2) and Road Runner 0.5.x.  Others are detected
+ * Profiles this version can tune.  Others are detected
  * and named, then run as Measure only.
  */
 export const USABLE_PROFILES: readonly ProfileId[] = ['pedro3', 'pedro2', 'rr1', 'rr05', 'kinetic', 'measure'];
@@ -53,8 +53,8 @@ export function holonomicDrive(drive: DriveKind | null | undefined): boolean {
 }
 
 /**
- * Writer shapes.  The writer runs in the main process (app/electron/lib/javaPatterns.ts, item 7
- * S5), which owns the TargetShape union in app/shared/ipc.ts; these ids are the ones the in-app maps use.  projectJson
+ * Writer shapes.  The writer runs in the main process (app/electron/lib/javaPatterns.ts),
+ * which owns the TargetShape union in app/shared/ipc.ts; these ids are the ones the in-app maps use.  projectJson
  * is not a Java shape: the Drive Tuning page writes it through the Auto Builder's project API.
  */
 export const DRIVE_SHAPES = [
@@ -63,7 +63,7 @@ export const DRIVE_SHAPES = [
   'constructorArgs', // new X(a, b, ...): `call` = the class after new, `arg` = index
   'factoryArgs', // Controller.proportional(x), Matrix.diag(a, b), ...: `call`, `arg`
   'configVarSet', // c.<member>.set(<value>); with `call`, the value is that factory's or constructor's argument `arg`
-  'getterSet', // <receiver>.get<Member>().set(<value>) (NextFTC, Phase 3)
+  'getterSet', // <receiver>.get<Member>().set(<value>) (NextFTC)
   'piecewiseLocal', // Controller.piecewise(<var>).put(<threshold>, <var>): arg 0 = secondary, arg 1 = primary
   'builderCall', // .<member>(<value>) in a named builder chain (Pedro 2)
   'enumConstant', // a qualified enum constant
@@ -81,7 +81,7 @@ export type DriveTargetShape = KnownDriveShape | (string & {});
 export const TARGET_ACCESS_KINDS: readonly TargetAccessKind[] = ['staticField', 'nestedField', 'configVar', 'setter', 'topic', 'factory'];
 export const APPLIES_VALUES: readonly Applies[] = ['immediate', 'nextInit', 'rebuild', 'deploy'];
 const VALUE_KINDS = ['number', 'enum', 'boolean', 'class'] as const;
-/** The `when` conditions an entry may carry (TEMPLATE-SPEC "Target map entry" with FB-L6). */
+/** The `when` conditions an entry may carry. */
 const WHEN_KEYS = ['drive', 'localizer', 'driveMotor', 'odometryPod'] as const;
 
 /** How the robot reaches a target live (testApply / testRead through TargetAccess). */
@@ -158,7 +158,7 @@ export interface DriveTarget {
   /** Later phase (default 1): listed, not offered yet. */
   phase?: 1 | 2 | 3;
   /**
-   * The starter template's setup gate (Amendment FB-L6): `set`, a value the team must choose (every
+   * The starter template's setup gate: `set`, a value the team must choose (every
    * selector); `check`, a real hardware number to confirm.
    */
   check?: 'set' | 'check';
@@ -181,7 +181,7 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0;
 
 /**
- * Problems with one entry's P3 fields and the optional extras the app reads (empty when valid).  Messages are one
+ * Problems with one entry's required fields and the optional extras the app reads (empty when valid).  Messages are one
  * sentence each and name the field.
  * A file path must stay inside the project.
  */

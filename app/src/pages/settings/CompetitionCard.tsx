@@ -1,4 +1,4 @@
-// Settings > Network > Competition mode (app setting `competitionMode`, API-DESIGN 8.6).  While it is on, the app makes
+// Settings > Network > Competition mode (app setting `competitionMode`).  While it is on, the app makes
 // no robot connection (connect() refuses and robot/store.ts robotRequestsBlocked() stops every robot HTTP request), and
 // the banner under the connection bar says so.  Turning it on while connected asks first, then tells the robot once.
 import { COMPETITION_OPMODE, MATCH_RULES } from '@shared/protocol';

@@ -110,7 +110,7 @@ function showGettingStartedTip() {
 
 /**
  * The selected cards' actions (Duplicate, Copy, Remove, and clear), docked in the tab strip's tools while a selection
- * exists, so they never cover a card at any Fit to window scale (user 2026-12-18).  From fit level 2 the three actions
+ * exists, so they never cover a card at any Fit to window scale.  From fit level 2 the three actions
  * are icons, named by aria-label with the words they show at the other levels.
  */
 function SelectionTools(p: { count: number; onDuplicate(): void; onCopy(): void; onRemove(): void; onClear(): void }) {
@@ -140,8 +140,8 @@ function SelectionTools(p: { count: number; onDuplicate(): void; onCopy(): void;
 
 /**
  * The tools at the right end of the tab strip: the selected cards' actions (while a selection exists), Auto tabs, Lock,
- * the save state, and the side-panel toggle.  They give way by the strip's fit level (TabBar, TITLEBAR-SPEC section
- * 4.3) instead of clipping: 1 makes Lock icon-only, 2 makes the save state and the selection's actions icons ("Not saved"
+ * the save state, and the side-panel toggle.  They give way by the strip's fit level (TabBar)
+ * instead of clipping: 1 makes Lock icon-only, 2 makes the save state and the selection's actions icons ("Not saved"
  * keeps its words at every level), and 3 drops the Auto tabs label (the switch and the pause mark stay).  While Auto tabs is paused (a tab picked by hand
  * during an OpMode) a Resume button beside it, at every level, turns it back on at once.
  */

@@ -22,7 +22,7 @@ interface AutoStep {
   check: AutoCheckId;
 }
 
-/** The auto-checked steps, in the §4.8 table's order (one per check id). */
+/** The auto-checked steps, in checklist order (one per check id). */
 const AUTO_STEPS: readonly AutoStep[] = [
   { check: 'battery-rest', text: `The battery reads ${BATTERY_WARN} V or more at rest, with no OpMode running` },
   { check: 'versions', text: 'The SDK and Robot Controller (RC) app versions are known, and meet the season minimums when the season pack sets them' },
@@ -38,7 +38,7 @@ const AUTO_STEPS: readonly AutoStep[] = [
   { check: 'robot-check', text: 'The Robot check on the Hardware page passed this session' },
 ];
 
-/** The Driver Station steps (Kinetic cannot see the Driver Station), in the §4.8 order. */
+/** The Driver Station steps (Kinetic cannot see the Driver Station), in checklist order. */
 const DRIVER_STATION_STEPS: readonly string[] = [
   'Self-Inspect on the Driver Station shows no red or orange items in the Driver Station and Robot Controller reports',
   'The Driver Station shows a 5 GHz channel: ____ (skip this step when the hub is mounted inside metal)',
@@ -48,7 +48,7 @@ const DRIVER_STATION_STEPS: readonly string[] = [
   'The Driver Hub is charged',
 ];
 
-/** The robot steps a team checks by looking, in the §4.8 order. */
+/** The robot steps a team checks by looking, in checklist order. */
 const ROBOT_STEPS: readonly string[] = [
   'A camera, if the robot has one, is plugged into the USB 3.0 port',
   'The grounding strap is fitted',

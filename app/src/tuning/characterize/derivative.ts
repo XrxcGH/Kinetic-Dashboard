@@ -1,10 +1,10 @@
-// Derivatives for FTC data with jittery loop times (MECHANISM-TOOLS-SPEC §4.4.2(b); DRIVE-TUNING-SPEC §3.5 RAMP_FORWARD):
+// Derivatives for FTC data with jittery loop times:
 // velocity from timestamped encoder position by a nonuniform difference over at least 50 ms, and acceleration by a
 // nonuniform central difference that uses each sample's real dt (FTC loops jitter between 5 and 50 ms). The SysId-style
 // uniform difference with one mean dt is kept as the reference the nonuniform one must agree with on uniform-dt data.
 // Pure module, tested in node. Times are in seconds and must not decrease.
 
-/** Default minimum window for position-derived velocity, in seconds (spec: at least 50 ms). */
+/** Default minimum window for position-derived velocity, in seconds (at least 50 ms). */
 export const MIN_VELOCITY_WINDOW_S = 0.05;
 
 /**

@@ -1,4 +1,4 @@
-// The Match timer's opt-in sounds (FIVE-FEATURES decisions 5): a Match timer in its robot countdown can play the
+// The Match timer's opt-in sounds: a Match timer in its robot countdown can play the
 // endgame sound and the buzzer at 0:00 while it follows the robot's OpMode.  Off by default (the widget setting
 // `cues`), so a dashboard never makes a sound nobody asked for.  Live robot only: competition mode reads no OpMode,
 // and a replay never sounds (widgets/basic/robot.tsx).

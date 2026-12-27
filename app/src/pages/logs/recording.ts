@@ -1,6 +1,6 @@
 // Recording files: JSONL. Message lines are {"lt": localMs, "m": ServerMsg} (see robot/recorder.ts); mark lines are
 // {"lt": localMs, "mark": {"kind", "label", "data"?}} (the mark model in robot/events.ts);
-// laptop-side lines are {"lt": localMs, "app": {"latencyMs": n}} (DIAGNOSTICS-SPEC §4.1: the laptop link round trip, read
+// laptop-side lines are {"lt": localMs, "app": {"latencyMs": n}} (the laptop link round trip, read
 // into `appSeries` as "Laptop link (ms)"; link lost and back, and latched faults, are `diag` marks).
 // Lines of any other kind (a newer Kinetic's) are skipped without counting as unreadable, so files from older and newer
 // versions load.
@@ -69,7 +69,7 @@ export interface WpilogImportInfo {
   skippedRecords: number;
   /** The file ends in the middle of a record (a log cut off by a power loss, for example). */
   truncated: boolean;
-  /** The robot code build a Kinetic export names in its extra header (i3-prov), when it names one. */
+  /** The robot code build a Kinetic export names in its extra header, when it names one. */
   build?: WpilogBuild;
 }
 
@@ -188,7 +188,7 @@ export function wpilogToRecording(name: string, data: Uint8Array | ArrayBuffer):
   const t0 = entries.length ? entries[0].lt : t0Us / 1000;
   const marks: RecordingMark[] = imp.marks.map(({ us, ...mark }) => ({ ...mark, lt: us / 1000, t: (us / 1000 - t0) / 1000 }));
   const durationMs = entries.length ? entries[entries.length - 1].lt - entries[0].lt : 0;
-  const build = readKineticBuild(imp.extraHeader); // i3-prov
+  const build = readKineticBuild(imp.extraHeader);
   return {
     name,
     entries,
@@ -335,7 +335,7 @@ export function summarize(rec: ParsedRecording): RecordingSummary {
   for (const a of rec.appSeries ?? []) {
     topics.push({ name: a.name, type: 'double', units: a.units, samples: a.v.length, numeric: a.v.length, label: a.label });
   }
-  // An imported WPILOG has no hello: the build its Kinetic header names (i3-prov).
+  // An imported WPILOG has no hello: the build its Kinetic header names.
   if (!build && rec.wpilog?.build) build = buildLabel(rec.wpilog.build) ?? undefined;
   return { messages: rec.entries.length, durationMs: rec.durationMs, byType, topics, opModes: Array.from(opModes), logs, robotName, sim, build };
 }

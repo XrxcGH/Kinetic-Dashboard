@@ -1,5 +1,5 @@
-// Finds an installed AdvantageScope on Windows, macOS, and Linux, behind tools.findAdvantageScope (item 11 S11,
-// INTEROP-SPEC §6.6 T27).  Pure: every file-system and PATH read goes through the injected probe (the same shape as the
+// Finds an installed AdvantageScope on Windows, macOS, and Linux, behind tools.findAdvantageScope.
+// Pure: every file-system and PATH read goes through the injected probe (the same shape as the
 // REV Hardware Client finder's), so `node --test` can load it with a fake file system
 // (tests/interop/advantageScopeOpen.test.mjs).  No electron import.
 //

@@ -354,7 +354,7 @@ test('Project settings: an Extensions section after the named commands, written 
 
 test('Issues panel: the envelope row opens Project settings at Extensions and keeps the S55 marker', () => {
   const t = read('autobuilder/panels/IssuesPanel.tsx');
-  assert.match(t, /S55: the envelope row/);
+  assert.match(t, /The envelope row \(autoRuleRows/);
   assert.match(t, /if \(r\.id\.startsWith\('rules:envelope'\)\) \{\n\s+navigate\('autobuilder', \{ projectSettings: 'extensions' \}\);\n\s+setDialog\(\{ kind: 'project', tab: 'controller' \}\);/);
   assert.equal((t.match(/envelopeCheck\(/g) ?? []).length, 0, 'the rows come only through autoRuleRows (never listed twice)');
 });

@@ -1,6 +1,6 @@
 // titlebar-*: the drag regions, the fit, and the height of the title bar (frame.js calls these).
 //
-// TITLEBAR-SPEC section 11.  Chromium computes -webkit-app-region (drag / no-drag / none) outside Electron too, so
+// Chromium computes -webkit-app-region (drag / no-drag / none) outside Electron too, so
 // the browser audit sees the drag regions the desktop app will have.  Each check is its own function.
 const appRegion = (el) => {
   const s = cs(el);

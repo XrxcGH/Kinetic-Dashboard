@@ -11,7 +11,7 @@
 //     "Raise the arm, then press Continue."; Continue starts run 3 with its countdown, and STOP or Esc ends the sequence
 //     (useRunSequence listens for them during the pause, so this panel keeps no key handler of its own).
 //   Fit: the finished runs' samples go through tuning/characterize (preprocess.ts, mechanismFit.ts,
-//     diagnostics.ts, from 10 S22, used unchanged); the scatter is tuning/ScatterFit.tsx, so a box over points and E or I
+//     diagnostics.ts, used unchanged); the scatter is tuning/ScatterFit.tsx, so a box over points and E or I
 //     (while the plot has focus) excludes or includes them, and the fit reruns on every change.
 //   Verdicts and exports: each verdict is an icon plus words (TestCard's Verdict), a table compares the hold
 //     probe with the fit, "Use these values" writes the same KineticGains as the other Tune cards (setGains, which the
@@ -81,7 +81,7 @@ export function charPauses(type: KineticMechanism['type'], gravity: MechGains['g
   return [null, null, type === 'arm' && gravity !== 'NONE' ? ARM_RAISE_LINE : null];
 }
 
-/** The three runs' Start labels (the plain verbs of SOLO-TESTING-SPEC §6), for an up/down pair such as up and down. */
+/** The three runs' Start labels (plain verbs), for an up/down pair such as up and down. */
 export function charRunLabels(up: string, down: string): [string, string, string] {
   return ['Slow ramp', `Quick step ${up}`, `Quick step ${down}`];
 }

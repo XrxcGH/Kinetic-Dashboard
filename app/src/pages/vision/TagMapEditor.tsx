@@ -5,13 +5,12 @@
 // Frames: everything is shown and exported in Kinetic's FTC frame (the DECODE frame). CENTERSTAGE and INTO THE DEEP
 // layouts are turned 180 degrees first (field/tagLayouts.ts layoutInKineticFrame), and team tags are entered in it.
 //
-// Storage: team tags are an app setting (lib/storage.ts, TEAM_TAGS_KEY, one list per layout); per-project storage is a
-// later step.
+// Storage: team tags are an app setting (lib/storage.ts, TEAM_TAGS_KEY, one list per layout), not per project.
 //
-// .fmap (Limelight field map): read and write live in field/tagLayouts.ts, but no button shows until the user's V2(i)
-// bench check records the Limelight map frame (FMAP_FRAME_CONFIRMED; fmapActions() is empty while it is false).
+// .fmap (Limelight field map): read and write live in field/tagLayouts.ts, but no button shows until a check with
+// a real Limelight records the Limelight map frame (FMAP_FRAME_CONFIRMED; fmapActions() is empty while it is false).
 //
-// Registration: the Vision page's tools list (pages/vision/tools.ts on the vision train) adds
+// Registration: the Vision page's tools list (pages/vision/tools.ts) adds
 // `{ ...TAG_MAP_TOOL, open: openTagMapEditor }`. openTagMapEditor mounts its own
 // small host (like components/Modal.tsx's dialog queue, but without needing a host in App).
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -564,7 +563,7 @@ function TagFieldView({ layout, layoutId, teamIds, selectedId }: { layout: TagLa
   );
 }
 
-// ------------------------------------------------------------------------------------------------ .fmap (HELD on V2(i))
+// ------------------------------------------------------------------------------------------------ .fmap (not offered yet)
 
 /** Import and export of a Limelight .fmap; rendered only when fmapActions() is not empty (FMAP_FRAME_CONFIRMED). */
 function FmapButtons({ layout, teamTags, onImport }: { layout: TagLayout; teamTags: TeamTag[]; onImport(tags: TeamTag[]): void }) {

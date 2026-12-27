@@ -25,7 +25,7 @@
 //              and period).  The Practice page's scorer attaches `onShot` and `addAchievement` with
 //              `attachPracticeScorer()`; until then the shot log offers no "+1" button.
 //
-// Layer note (the documented exception of item 7b plan C10, in the CLEANUP-SPEC 3.3 table style): `widgets/basic/
+// Layer note (a deliberate exception): `widgets/basic/
 // robot.tsx` (a widget) imports this feature module for the Match timer's practice mode.  This module stays small and
 // imports nothing from widgets or pages.
 import { useEffect, useMemo, useState } from 'react';
@@ -364,7 +364,7 @@ function watchRobot() {
       observeOpMode(
         clock,
         getSeasonTiming(),
-        // C7: `autoTransition` arrives with INTEROP-SPEC; read it defensively until the protocol type carries it.
+        // `autoTransition` is optional (absent when the Autonomous preselects no TeleOp).
         { name: st.name ?? '', flavor: info?.flavor, lt, autoTransition: (info as { autoTransition?: string } | undefined)?.autoTransition ?? null },
         { follow, matchId: practiceMatchId(), goLt },
       ),

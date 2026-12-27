@@ -1,4 +1,4 @@
-// The 3D Field page's Camera check panel (ROBOT3D-SPEC §2 "Camera check"): pick a camera point of
+// The 3D Field page's Camera check panel: pick a camera point of
 // interest, and for each AprilTag in its view at the robot's pose see the tx and ty the camera should report
 // (predicted), what the robot reports (measured), and the difference, with a plain-words hint for a large one. The math
 // is field/3d/cameraCheck.ts (pure); this panel gathers its inputs: the POIs (field/3d/poiStore.ts), the main robot
@@ -6,8 +6,8 @@
 // the 3D field's tags (field/3d/fieldModel.ts) and the active tag layout with the team's measured tags
 // (field/tagLayouts.ts).
 //
-// A large difference shows the alert icon and the word "Large", never color alone. The C5 note says the convention is
-// the simulator's and is not yet checked against a real Limelight (VISION V2(g)).
+// A large difference shows the alert icon and the word "Large", never color alone. A note says the convention is
+// the simulator's and is not yet checked against a real Limelight.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/icons';
 import type { Poi } from '../../../shared/robot3d';

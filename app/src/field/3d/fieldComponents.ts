@@ -1,5 +1,5 @@
 // Field components: parts of the FIELD, not the robot, that turn or slide, such as a see-saw or a gate.
-// They live in the field frame and move with a value that comes live or from a replay through a topic, which G47 names
+// They live in the field frame and move with a value that comes live or from a replay through a topic, which the automatic binding (autoBind.ts) names
 // `Field/Elements/<componentId>`.
 //
 // Where they come from, per field preset:
@@ -73,9 +73,9 @@ import type { FieldFrame } from './sceneFrame.ts';
 // ------------------------------------------------------------------------------------------------ the schema
 
 export const FIELD_COMPONENTS_FORMAT = 'kinetic.fieldComponents/1';
-/** The G47 topic prefix of a field component's value. */
+/** The topic prefix of a field component's value. */
 export const FIELD_ELEMENTS_PREFIX = 'Field/Elements/';
-/** The G47 role (topic metadata) of a field component's value, with `component` naming the id. */
+/** The role (topic metadata) of a field component's value, with `component` naming the id. */
 export const FIELD_COMPONENT_ROLE = 'fieldComponent';
 /** The sidecar names looked for next to a local field model: a fixed name, or the model's name with this ending. */
 export const FIELD_SIDECAR_NAME = 'field3d.local.json';
@@ -271,7 +271,7 @@ export function readFieldComponent(def: Pick<Component, 'scale' | 'offset' | 'mi
 }
 
 /**
- * The topic a component reads, or null: its `topic` when it has one; else a topic tagged with the G47 role and its id;
+ * The topic a component reads, or null: its `topic` when it has one; else a topic tagged with the field component role and its id;
  * else `Field/Elements/<id>` itself, or under a log prefix (the fewest prefix levels, then the shortest name). Ids
  * compare without case.
  */
@@ -452,7 +452,7 @@ export function findPart(byName: ReadonlyMap<string, FieldNode>, part: string): 
   return byName.get(part) ?? byName.get(loaderNodeName(part));
 }
 
-/** The node names of the components' parts and every node above them, under `root` (G45 never hides these). */
+/** The node names of the components' parts and every node above them, under `root` (the "Omit game pieces named" pattern never hides these). */
 export function protectedNodes(root: FieldNode, list: readonly Pick<Component, 'parts'>[]): Set<FieldNode> {
   const byName = nodesByName(root);
   const out = new Set<FieldNode>();

@@ -1,11 +1,11 @@
-// The 3D Field page's further object types (ROBOT3D-SPEC §3b "Object list UX"): the
+// The 3D Field page's further object types: the
 // drawers of vision target lines, AprilTags from a tag-pose topic, game pieces, a floor heatmap, axes, and a 3D
-// trajectory, the pure readers they draw from, and small functions G47's automatic binding calls. The types themselves
+// trajectory, the pure readers they draw from, and small functions the automatic binding (autoBind.ts) calls. The types themselves
 // (their ids, the data each expects, and the topic check) are in `objectTypes.ts` OBJECT_TYPE_LIST, so a saved list keeps
 // them on load; this file registers their drawers through `objectObjects.ts` `registerObjectDrawer` when it loads (the
 // Objects panel imports it, and so does anything that calls the functions below).
 //
-// For G47's automatic binding (r3-posesrc), with no Objects panel and nothing saved:
+// For the automatic binding (autoBind.ts), with no Objects panel and nothing saved:
 // - `createPieceObject({ topic, elementId, alliance, elements })`: a game-pieces object for `Field/Pieces/<elementId>`
 //   or `Field/Pieces/<elementId>/<Red|Blue>`. Without `elementId` it reads the element and alliance from the topic name
 //   (`pieceRefFromTopic`). With the season pack's elements it takes the element's color (`elementColor`: its colorName,
@@ -454,7 +454,7 @@ export const usePieceSettings = create<PieceSettingsState>((set, get) => {
 });
 
 // ---------------------------------------------------------------------------------------------------------------
-// Objects without the list (G47's automatic binding)
+// Objects without the list (automatic binding)
 // ---------------------------------------------------------------------------------------------------------------
 
 const ALLIANCE_WORD: Record<PieceAlliance, string> = { red: 'Red', blue: 'Blue' };

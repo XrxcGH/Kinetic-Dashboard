@@ -1,4 +1,4 @@
-// Mechanisms wizard, step 4 (§3.6 NUDGE and CHECKS): confirm every
+// Mechanisms wizard, step 4 (NUDGE and CHECKS): confirm every
 // direction before any tuning.  First the run mode the team's code left on each motor, then a NUDGE (each motor alone,
 // then all together; gravity types nudge upward only from the lower stop) with a direction question; the student's eyes
 // and the encoder must agree.  A disagreement shows both and needs a new nudge; directions are never flipped silently
@@ -29,7 +29,7 @@ import { useRunSettings } from '../../tuning/runSettings';
 const fmt = (x: number | null | undefined, d = 3) => (x == null || !Number.isFinite(x) ? '—' : String(Number(x.toPrecision(d))));
 const nowIso = () => new Date().toISOString();
 
-/** The direction question per type (§4.1 table). */
+/** The direction question per type. */
 export function directionQuestion(type: MechanismType): { q: string; right: string; wrong: string } {
   switch (type) {
     case 'lift':

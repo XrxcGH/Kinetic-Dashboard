@@ -30,8 +30,8 @@ export const HUB_MIN_INPUT_V = 8;
 /** Below this many volts the hub LED blinks orange (REV LED codes). */
 export const HUB_LED_ORANGE_V = 7;
 /**
- * Two hubs on one battery that differ by more than this at rest point at a plug or cable (Kinetic proposal from the
- * research runs; confirmed or changed by the on-robot measurement, DIAGNOSTICS T10).
+ * Two hubs on one battery that differ by more than this at rest point at a plug or cable (a Kinetic estimate,
+ * not yet checked by a measurement on a robot).
  */
 export const HUB_GAP_V = 0.5;
 /** The full scale of a motor current bar, in amps (REV's continuous motor port rating). */

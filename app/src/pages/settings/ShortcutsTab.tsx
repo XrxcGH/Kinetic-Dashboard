@@ -1,5 +1,5 @@
-// Settings > Shortcuts: the keyboard shortcuts.  "Everywhere" lists the title bar and app-wide keys (TITLEBAR-SPEC section
-// 10), "Dashboard" is SHORTCUTS (dashboard/dashKeys.ts), and "Other pages" the keys of single pages.
+// Settings > Shortcuts: the keyboard shortcuts.  "Everywhere" lists the title bar and app-wide keys,
+// "Dashboard" is SHORTCUTS (dashboard/dashKeys.ts), and "Other pages" the keys of single pages.
 // Keys are written the Windows way and shown in the macOS form on a Mac (shortcutLabel in lib/platform.ts), where
 // Option never opens the menus (it types accented letters) and Control+Command+F is full screen.
 import { keyParts, SHORTCUTS, type ShortcutRow } from '../../dashboard/dashKeys';

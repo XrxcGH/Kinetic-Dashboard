@@ -3,7 +3,7 @@
 // a selected range from a drag (clamped, ordered, a minimum width), and the time <-> x mapping the bar draws with.
 // All times are milliseconds from the start of the recording, like ReplayInfo.positionMs.
 // Pure (no DOM, no React): node loads it directly in app/tests/robot3d/replayRange.test.mjs.  The small pub/sub at the
-// end holds the selected range and the visible window for later steps (shell/ReplayBar.tsx useReplayRange reads it).
+// end holds the selected range and the visible window (shell/ReplayBar.tsx useReplayRange reads it).
 
 /** The part of the recording the bar shows: t0 <= t1, both inside [0, duration]. */
 export interface TimeWindow {

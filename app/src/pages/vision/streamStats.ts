@@ -1,4 +1,4 @@
-// The Vision page cards' pure math (correction C11): the camera list as
+// The Vision page cards' pure math: the camera list as
 // /api/info sends it (name, url, the stream caps, and the live counters), the kbps total and its 2 Mbps warning, the
 // per-detection rows of the Detections card, and the USB, exposure, and gain hints of the Health card.  Pure: no DOM,
 // no store, and only type imports, so node tests load this file directly.
@@ -108,8 +108,7 @@ export function viewerTools(coexist: readonly Pick<CoexistEntry, 'id'>[] | undef
 }
 
 /**
- * The one-viewer advice for these tools (an empty string for none).  INTEROP-SPEC T19 writes the docs version of this
- * sentence; keep the two in step.
+ * The one-viewer advice for these tools (an empty string for none).
  */
 export function oneViewerLine(tools: readonly string[]): string {
   if (!tools.length) return '';
@@ -120,7 +119,7 @@ export function oneViewerLine(tools: readonly string[]): string {
 
 /**
  * The det/id AprilTagAdapter writes for a cluster (a group of tags measured as one), not a tag: its NO_DETECTION_ID.
- * Undocumented in the library (reported); the Detections card labels it "Cluster".
+ * Undocumented in the library; the Detections card labels it "Cluster".
  */
 export const CLUSTER_DET_ID = -1;
 

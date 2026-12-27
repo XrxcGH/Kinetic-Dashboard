@@ -30,7 +30,7 @@ export interface DetectFile {
 export interface DetectInput {
   /** The GRADLE_FILES that exist. */
   gradle: DetectFile[];
-  /** TeamCode Java sources (Kotlin files are skipped until INTEROP T25). */
+  /** TeamCode Java sources (Kotlin files are skipped). */
   sources: DetectFile[];
   /** kinetic.project.json text, when the project has one. */
   projectJson?: string | null;
@@ -80,9 +80,9 @@ export interface DetectResult {
   /** The Pedro Pathing version (revhub, core, or ftc artifact). */
   pedroVersion: string | null;
   pedro2Mode: 'pidf' | 'predictiveBraking' | null;
-  /** com.pedropathing:tuning plus a class with @Tuner methods (the AutoTune bridge, Phase 2). */
+  /** com.pedropathing:tuning plus a class with @Tuner methods (the AutoTune bridge). */
   pedroBridge: boolean;
-  /** NextFTC v2 drive config found (works with pedro3; Phase 3). */
+  /** NextFTC v2 drive config found (works with pedro3). */
   nextftc: boolean;
   anchors: AnchorMap;
   /** Anchor names declared more than once (the first is used). */
@@ -361,7 +361,7 @@ function buildAnchors(sources: readonly SourceIndex[]): { anchors: AnchorMap; am
 
 // ------------------------------------------------------------------------------------------------ detection
 
-// A NextFTC drive config runs on Pedro Pathing 3 (DRIVE-TUNING-SPEC §3.1 "with pedro3"), so it ranks ahead of pedro3:
+// A NextFTC drive config runs on Pedro Pathing 3, so it ranks ahead of pedro3:
 // while nextftc is not built, the page starts in Pedro Pathing 3 with a note.
 const PRIORITY: ProfileId[] = ['template', 'nextftc', 'pedro3', 'rr1', 'pedro2', 'rr05', 'kinetic', 'measure'];
 const PHASE: Record<ProfileId, 1 | 2 | 3> = { pedro3: 1, rr1: 1, kinetic: 1, measure: 1, pedro2: 2, template: 1, rr05: 1, nextftc: 3 };

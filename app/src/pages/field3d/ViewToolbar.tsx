@@ -1,11 +1,11 @@
-// The 3D Field page's camera toolbar (ROBOT3D-SPEC §3 "Cameras", §3b): the views of `field/3d/views.ts`
+// The 3D Field page's camera toolbar: the views of `field/3d/views.ts`
 // (Orbit field, Orbit robot, Top, Alliance station with its alliance and station, Follow, and Robot camera), Set FOV,
 // saved views (save the camera now under a name, show one, or delete it), and Reset view. Every control is a native
 // button, select, or range input with a visible label, so Tab reaches each and screen readers name it; the pressed
 // view says so in words (aria-pressed) and with its fill and ring, never by color alone. The canvas keys (W, A, S, D,
 // and the rest) act only while the 3D canvas has the focus (`cameraControls.ts`).
 //
-// View cone (user request 2026-12-15, r3-comp2): a switch, off by default and kept per project, that draws each camera
+// View cone: a switch, off by default and kept per project, that draws each camera
 // point's whole view cone out to its range and outlines the AprilTags the camera reports now (`field/3d/poiObjects.ts`),
 // so a team can check where the robot and its cameras are.
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';

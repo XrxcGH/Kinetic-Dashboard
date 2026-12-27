@@ -13,7 +13,7 @@
 // - three.js stays out of the app's first chunk: this file imports types only from the 3D modules and loads them on
 //   demand (`loadThreeModules`), in the chunks the page uses.
 // - The camera view and the layer switches are saved with the card; the robot follows the 3D Field page's choice.
-// - Actual and estimate (f-pose): the pose source is poseRank's `poseSource3d`, automatic while the 3D page is closed, so
+// - Actual and estimate: the pose source is poseRank's `poseSource3d`, automatic while the 3D page is closed, so
 //   the card pairs the actual pose (solid robot) and its estimate (the see-through copy) by itself. While both are
 //   drawn, the bar shows the legend every field card shares with the error readout (field/poseLegend.tsx).
 // - States are icon plus words: loading, WebGL2 missing (the renderer's message), and the notes over the view (no robot

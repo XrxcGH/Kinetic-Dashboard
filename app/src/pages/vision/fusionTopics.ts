@@ -1,4 +1,4 @@
-// The Fusion card's data (amendment W14-e): every pose estimator the
+// The Fusion card's data: every pose estimator the
 // robot publishes, found by role, and each one's mode, latest decision, counts per reason, would-be correction, and std
 // devs; plus the timeline of accepted and rejected frames, built from the growth of the counts.  Pure: the only runtime
 // import is shared/protocol.ts (with its .ts suffix), so node tests load this file; FusionCard.tsx reads the store.
@@ -380,7 +380,7 @@ export interface VisionPageLayout {
 }
 
 /**
- * The Vision page's layout (amendment W14-b).  With no card for this robot, the page shows its state panel (not
+ * The Vision page's layout.  With no card for this robot, the page shows its state panel (not
  * connected, or connected with no camera or vision), and the Tools card stays below it while any tool exists, since the
  * tools work offline.  With a card (a live robot, or competition mode's Limelight card), the grid shows as before.
  */

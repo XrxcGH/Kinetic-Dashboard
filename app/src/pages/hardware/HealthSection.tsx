@@ -1,13 +1,13 @@
 // Robot health, the top of the Hardware page: the Hubs card (configuration and versions, the
 // "Hub readings" switch, the Robot Controller console, Hub LED codes, the "Update with REV Hardware Client 2"
-// hand-off, the version warnings of §4.9 (hub firmware below 1.8.2 or different between hubs, and the season pack's
+// hand-off, the version warnings (hub firmware below 1.8.2 or different between hubs, and the season pack's
 // minimum versions with its source), latched faults, the SDK's hub warnings, the voltage gap between hubs, one row per
 // hub, and Motor current), the Link and power card (the laptop link and the
 // robot's power, widgets/special/LinkPowerWidget.tsx LinkChart), and the Loop card.  navigate('hardware', {focus:
-// 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  C8 (user, 2026-12-17): the
+// 'hubs'}) scrolls to the Hubs card and focuses it (the status bar's fault chip uses it).  The
 // Hubs card's switch turns on hub readings only (1 Hz); the page's Device readings (top right) turns on every device at
 // its rate.  The slot
-// data-slot="r503" holds PRACTICE-MATCH-SPEC's R503 actuator heads-up (./ActuatorHeadsUp.tsx).
+// data-slot="r503" holds the R503 actuator heads-up (./ActuatorHeadsUp.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DIAG_TOPICS, type DeviceInfo, type HelloMsg } from '@shared/protocol';
 import { RC_CONSOLE_PORT } from '../../robot/link';

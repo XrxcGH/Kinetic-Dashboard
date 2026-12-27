@@ -1,4 +1,4 @@
-// "Align and save" on the 3D Field page (ROBOT3D-SPEC §1 "Units and axes" and "Output"): the
+// "Align and save" on the 3D Field page: the
 // alignment step for an imported robot model, its parts (PartsPanel.tsx), and Save.
 //
 // - Units and up axis: asked when the model's size does not say them (its plan size is not within 3 times the robot

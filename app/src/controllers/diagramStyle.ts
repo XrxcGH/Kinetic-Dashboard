@@ -58,7 +58,7 @@ export const DIAGRAM_STYLE: Readonly<Record<StyleRole, string>> = {
 };
 
 /**
- * The PNG sheet uses the export accent pair for its badges (section 8.5), the export accent line for the trigger bar,
+ * The PNG sheet uses the export accent pair for its badges, the export accent line for the trigger bar,
  * and --border-input (3:1 or more) for the silhouette, so the controller shape survives a black-and-white print.  Every
  * other role is the same as on screen.
  */

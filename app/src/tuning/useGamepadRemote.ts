@@ -10,8 +10,8 @@
 //                        Kinetic window's focus, and never from a Kinetic virtual pad (injected or synthetic flags) or a
 //                        pad that is not a real, assigned gamepad during an OpMode.
 //                        Refused input still counts as a stop.
-//   B stops too          while the running test carries the robot's solo rules (library 1.9.3 or later;
-//                        SOLO-TESTING-SPEC §2.7 graft 9): the robot reads B as a stop itself, and the legend reads
+//   B stops too          while the running test carries the robot's solo rules (library 1.9.3 or later):
+//                        the robot reads B as a stop itself, and the legend reads
 //                        "X or B".  On older libraries B still resumes FF_CHECK, so it is not a stop there.
 //   Simulator answers    pressSimButton presses A, X, or B on the simulated gamepad 2 through the virtual-gamepad
 //                        command, for the run view's answer buttons (the simulator has no Driver Station gamepad).

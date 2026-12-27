@@ -1,5 +1,5 @@
-// The 3D Field page's Components panel (ROBOT3D-SPEC §3 "Articulated components"; item 8 plan S24, amendment R01 with
-// K12-03 and K12-04): the parts of the robot model that move with a robot value, like a turret, an arm, or a lift.
+// The 3D Field page's Components panel:
+// the parts of the robot model that move with a robot value, like a turret, an arm, or a lift.
 //
 // - The list: each component with what moves it and its value now (live or replayed, read four times a second), as a
 //   button that opens the editor. The value is words and numbers, never color alone.

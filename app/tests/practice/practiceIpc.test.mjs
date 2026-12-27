@@ -22,7 +22,7 @@ const root = path.join(userData, 'practice');
 const rec = (id, extra = {}) => JSON.stringify({ format: 'kinetic.practice/1', id, startedAt: '2026-12-03T15:00:00.000Z', result: { total: 10 }, ...extra }, null, 2);
 
 test('the contract has the four practice channels and their handlers', () => {
-  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'shared', 'ipc.ts'), 'utf8');
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'shared', 'ipc', 'api.ts'), 'utf8');
   assert.match(src, /\n  practice: \{\n[^}]*list\(\): Promise<PracticeFileInfo\[\]>;[^}]*read\(day: string, name: string\): Promise<string>;[^}]*write\(day: string, name: string, text: string\): Promise<PracticeFileInfo>;[^}]*delete\(day: string, name: string\): Promise<void>;/);
   for (const c of ['practice.list', 'practice.read', 'practice.write', 'practice.delete']) assert.equal(typeof h[c], 'function', c);
 });
