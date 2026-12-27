@@ -204,7 +204,7 @@
   border: 1.5px solid currentColor;
   border-radius: 50%;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: 11px;
   line-height: 1;
 }
 .ab-msg.info .ab-msg-i {
