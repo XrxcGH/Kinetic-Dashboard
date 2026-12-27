@@ -554,5 +554,5 @@ test('Shot table: the speed header keeps its unit whole, and the live strip spre
   const tsx = read('src/widgets/special/ShotTableWidget.tsx');
   assert.match(tsx, /Speed <span className="th-unit">\{units\}<\/span>/, 'the unit is its own span, so the header never breaks inside it (UI audit SH5)');
   assert.match(tsx, /<ShotLive config=\{config\} rows=\{sorted\} narrow=\{narrow\} units=\{units\} \/>/);
-  assert.match(tsx, /style=\{narrow \? \{ justifyContent: 'space-between' \} : undefined\}/);
+  assert.match(read('src/widgets/special/ShotTableParts.tsx'), /style=\{narrow \? \{ justifyContent: 'space-between' \} : undefined\}/);
 });

@@ -21,7 +21,10 @@ import { LimelightReadout, LimelightSettings, LIMELIGHT_DEFAULTS, type Limelight
 import { autoVisionPrefix, visionSourceGroups } from '../widgets/special/visionTopics';
 import { groupOfPrefix } from '../robot/roles';
 import { Seg } from '../components/pickers';
-import { ShotBinsTable, ShotTableEditor, ShotTableSettings, type ShotTableWidgetConfig } from '../widgets/special/ShotTableWidget';
+import { ShotBinsTable } from '../widgets/special/ShotBinsTable';
+import type { ShotTableWidgetConfig } from '../widgets/special/shotTableConfig';
+import { ShotTableSettings } from '../widgets/special/ShotTableSettings';
+import { ShotTableEditor } from '../widgets/special/ShotTableWidget';
 import { SHOT_TABLE_DEFAULTS } from '../tuning/shotTable';
 import { ControlTuner, FLYWHEEL_DEFAULTS, TunerSettings, type TunerConfig } from '../widgets/special/TunerWidgets';
 import { TrajectorySettings, TrajectoryView, TRAJECTORY_DEFAULTS, type TrajectoryConfig } from '../widgets/special/TrajectoryWidget';

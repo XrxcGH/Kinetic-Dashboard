@@ -25,7 +25,7 @@ test('Shot table card: Record row, then Try (live), Keep on robot, and Write to 
   const bar = src.slice(src.indexOf('<div className="sp-toolbar">'), src.indexOf('<ShotLive config='));
   inOrder(bar, ['/> Record row', '/> Try (live)', '/> Keep on robot', '/> Write to code', '/> Hardware'], 'Shot table toolbar');
   inOrder(src.slice(src.indexOf('<ShotLive config=')), ['/> Add row', '/> Copy as Java', '/> Revert', '/> Restore rows'], 'under the rows');
-  assert.doesNotMatch(src, OLD);
+  for (const f of ['ShotTableWidget.tsx', 'ShotTableParts.tsx', 'ShotTableSettings.tsx', 'ShotSetupDialog.tsx', 'ShotBinsTable.tsx', 'ShotChart.tsx']) assert.doesNotMatch(read(`src/widgets/special/${f}`), OLD, f);
   assert.doesNotMatch(bar, /\/> Setup\b/);
   // the same actions behind the new words
   assert.match(bar, /onClick=\{\(\) => run\('send'\)\}[^>]*>\s*<Icon name="send" size=\{14\} \/> Try \(live\)/);
