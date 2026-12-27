@@ -110,6 +110,18 @@ test('the Toggle switch and Toggle button cards show No value for a missing bool
     assert.equal(control().disabled, false);
   }
 });
+test('the Toggle switch is small only where its text has no room beside the big one', async () => {
+  await M.act(async () => { sock = D.connect(); });
+  const big = async (value, width) => {
+    await robot('ON', 'boolean', value);
+    await ui?.unmount();
+    ui = await D.mount(M.createElement(M.toggleSwitch.component, { config: { binding: { kind: 'tunable', id: 'Demo.ON' } }, setConfig() {}, width, height: 80, widgetId: 'w1' }));
+    return !!ui.host.querySelector('.switch.big');
+  };
+  assert.equal(await big(null, 92), false, 'No value in the smallest card');
+  assert.equal(await big(false, 92), true, 'Off in the smallest card');
+  assert.equal(await big(null, 160), true, 'No value in a wider card');
+});
 for (const [name, kind, old, newer, typed, sent] of CASES) {
   test(`${kind}: only an edited box is sent after another laptop changed the value`, async () => {
     await M.act(async () => { sock = D.connect(); });
