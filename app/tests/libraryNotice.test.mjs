@@ -187,9 +187,9 @@ test('a project with the new version but some old files is offered the update ag
   assert.deepEqual([whole.projectOutdated, whole.projectMixed, whole.message], [false, false, null]);
   const half = M.compareLibrary('1.9.17', '1.9.17', null, ['ApiLog.java', 'Kinetic.java', 'ftc/A.java', 'ftc/B.java']);
   assert.deepEqual([half.projectOutdated, half.projectMixed], [true, true]);
-  assert.match(half.message, /^4 files in the project's com\/kinetic are missing .*Kinetic 1\.9\.17: ApiLog\.java, Kinetic\.java, ftc\/A\.java, and 1 more\. Updating replaces them, also changes your team made on purpose, and keeps a copy of the old files\.$/);
+  assert.match(half.message, /^4 files of Kinetic in the project are missing .*Kinetic 1\.9\.17: ApiLog\.java, Kinetic\.java, ftc\/A\.java, and 1 more\. Updating replaces them, also changes your team made on purpose, and keeps a copy of the old files\.$/);
   const robotToo = M.compareLibrary('1.9.17', '1.9.17', hello('1.9.13'), ['ApiLog.java']);
-  assert.match(robotToo.message, /^Your robot code has Kinetic 1\.9\.13; this app ships 1\.9\.17\. 1 file in/);
+  assert.match(robotToo.message, /^Your robot code has Kinetic 1\.9\.13; this app ships 1\.9\.17\. 1 file of/);
 });
 
 test('the update says when it adds a line to the build file, and a copy with an unreadable version is not called installed', async () => {
@@ -237,7 +237,11 @@ test('the update names the files it replaces, and where the old ones go, before 
   const many = await ask(['A', 'ftc/B', 'C', 'D', 'E', 'F', 'G'].map((f) => `${J}/${f}.java`));
   assert.match(many, /7 files will be replaced: A\.java, ftc\/B\.java, C\.java, D\.java, E\.java, and 2 more\./);
   assert.match(many, /Any change your team made in them is replaced, too\. .*copy of the old files in the project's kinetic-backup folder/);
-  assert.match(await ask(['TeamCode/kinetic.gradle']), /1 file will be replaced: kinetic\.gradle\. Any change your team made in it /);
+  // The rest is one click away.
+  assert.match(many, /Show all 7 files.*F\.javaG\.java/s);
+  const few = await ask(['TeamCode/kinetic.gradle']);
+  assert.doesNotMatch(few, /Show all/);
+  assert.match(few, /1 file will be replaced: kinetic\.gradle\. Any change your team made in it /);
   assert.doesNotMatch(await ask([]), /replaced/);
   assert.match(await ask(undefined), /The files of the older copy will be replaced\. Any change your team made in them /);
 });

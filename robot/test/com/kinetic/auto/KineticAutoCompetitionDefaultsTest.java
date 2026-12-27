@@ -2,6 +2,7 @@ package com.kinetic.auto;
 
 import com.kinetic.Kinetic;
 import com.kinetic.core.AutoFiles;
+import com.kinetic.core.CoreTestAccess;
 import com.kinetic.core.KineticCore;
 import com.kinetic.core.Topic;
 
@@ -317,6 +318,132 @@ public class KineticAutoCompetitionDefaultsTest {
         assertEquals("red", KineticAuto.alliance());
         assertStart(20, 30, 0);
         KineticCore.get().topics().remove(o.chooserTopic);
+    }
+
+    /** What KineticAutoOpMode does at INIT, with competition mode off and one chooser for every OpMode. */
+    private void init(String defaultAuto) {
+        KineticAuto.reset();
+        KineticAuto.setFiles(files);
+        KineticAuto.Options o = options(defaultAuto, null);
+        o.chooserTopic = SHARED;
+        KineticAuto.configure(drive, o);
+        KineticAuto.initLoop();
+        clock.t += 2;
+        KineticAuto.initLoop();
+    }
+
+    private static final String SHARED = "Auto/SharedTestRoutine";
+
+    private static void pick(String auto) {
+        CoreTestAccess.set(KineticCore.get(), SHARED, auto);
+    }
+
+    private static Object shown() {
+        return KineticCore.get().topics().get(SHARED).value();
+    }
+
+    private void runs(String auto) {
+        assertEquals(auto, KineticAuto.loadedAuto());
+        assertEquals("the dashboard shows the same", auto, shown());
+        KineticAuto.start();
+        assertTrue(KineticAuto.isRunning());
+        KineticAuto.stop();
+    }
+
+    @Test
+    public void everyOpModeRunsItsOwnDefaultUntilSomebodyPicks() {
+        competition(false);
+        KineticCore.get().topics().remove(SHARED);
+        init("Beta");
+        runs("Beta");
+        init("Alpha");
+        runs("Alpha");
+        init("Beta");
+        runs("Beta");
+        init(null);
+        runs("Alpha"); // no default is the first by name
+
+        // a pick wins over every OpMode's default, also in the next runs
+        init("Beta");
+        pick("Alpha");
+        KineticAuto.initLoop();
+        runs("Alpha");
+        init("Beta");
+        runs("Alpha");
+        pick("Beta"); // between two runs
+        init("Alpha");
+        runs("Beta");
+        KineticCore.get().topics().remove(SHARED);
+    }
+
+    private void runsNothing(String picked) {
+        KineticAuto.initLoop();
+        assertEquals("", KineticAuto.loadedAuto());
+        assertEquals(KineticAuto.STATUS_ERROR, KineticAuto.status());
+        assertTrue(Arrays.toString(KineticAuto.warnings()), warned("The picked auto “" + picked + "” is not on the robot"));
+        KineticAuto.start();
+        assertEquals("nothing runs", false, KineticAuto.isRunning());
+        assertEquals(KineticAuto.STATUS_ERROR, KineticAuto.status());
+        KineticAuto.stop();
+    }
+
+    @Test
+    public void aPickedAutoRemovedBetweenTwoRunsRunsNothingUntilSomebodyPicks() throws Exception {
+        for (String def : new String[]{null, "Alpha"}) {
+            competition(false);
+            KineticCore.get().topics().remove(SHARED);
+            String beta = KineticAutoRunnerTest.auto("Beta", "{ \"type\": \"path\", \"path\": \"P2\" }");
+            init(def);
+            pick("Beta");
+            KineticAuto.initLoop();
+            runs("Beta");
+            assertTrue(new File(dir, "autos/Beta.kauto").delete());
+            init(def);
+            runsNothing("Beta");
+            assertEquals("the dashboard shows no choice", "", shown());
+            init(def);
+            runsNothing("Beta"); // still, in every later run
+
+            KineticAuto.reset(); // code that loads its own auto in init() is not a pick
+            KineticAuto.setFiles(files);
+            KineticAuto.Options o = options(def, null);
+            o.chooserTopic = SHARED;
+            KineticAuto.configure(drive, o);
+            KineticAuto.load("Alpha");
+            runsNothing("Beta");
+
+            init(def);
+            pick("Alpha");
+            KineticAuto.initLoop();
+            assertEquals(false, warned("picked auto"));
+            runs("Alpha");
+
+            // the picked auto is sent again: it is the choice again
+            write("autos/Beta.kauto", beta);
+            init(def);
+            pick("Beta");
+            KineticAuto.initLoop();
+            assertTrue(new File(dir, "autos/Beta.kauto").delete());
+            init(def);
+            runsNothing("Beta");
+            write("autos/Beta.kauto", beta);
+            init(def);
+            runs("Beta");
+        }
+        KineticCore.get().topics().remove(SHARED);
+    }
+
+    @Test
+    public void aLoadedAutoStillWinsOverTheDefaultInTheNextRun() {
+        competition(false);
+        KineticCore.get().topics().remove(SHARED);
+        init("Alpha");
+        assertTrue(KineticAuto.load("Beta"));
+        KineticAuto.initLoop();
+        runs("Beta");
+        init("Alpha");
+        runs("Alpha");
+        KineticCore.get().topics().remove(SHARED);
     }
 
     @Test

@@ -9,6 +9,8 @@ import com.qualcomm.robotcore.hardware.Gamepad;
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 import java.io.File;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.util.Map;
@@ -16,7 +18,8 @@ import java.util.TreeMap;
 
 /**
  * Run by compile-ftc.ps1 against the real SDK: a team's onUpdate() that throws once does not end the auto, and one that
- * throws in every loop stops the auto and the drivetrain, and the Driver Station says why.
+ * throws in every loop stops the auto and the drivetrain, and the Driver Station says why. It also says when the picked
+ * auto was removed between two runs, and then nothing runs.
  */
 public final class AutoErrorCheck {
     private static final Map<String, String> SCREEN = new TreeMap<String, String>();
@@ -112,8 +115,45 @@ public final class AutoErrorCheck {
         check(op.updates == n + 5, "onUpdate still runs, so the mechanisms can recover");
         check(!KineticAuto.isRunning() && speed == 0, "the auto stays stopped");
         op.stop();
+
+        files.write("autos/B.kauto", ("{\"version\":1,\"name\":\"B\",\"resetPose\":true,\"command\":"
+                + "{\"type\":\"sequential\",\"children\":[{\"type\":\"path\",\"path\":\"P\"}]}}").getBytes("UTF-8"));
+        init(op);
+        check("A".equals(SCREEN.get("Auto")), "the first auto by name without a pick " + SCREEN);
+        pick("B");
+        op.init_loop();
+        check("B".equals(SCREEN.get("Auto")), "the picked auto " + SCREEN);
+        op.stop();
+        files.delete("autos/B.kauto");
+        init(op);
+        check("(none: pick one)".equals(SCREEN.get("Auto")) && "error".equals(SCREEN.get("Status"))
+                && String.valueOf(SCREEN.get("Warning")).contains("The picked auto “B” is not on the robot"),
+                "the Driver Station says that the picked auto is gone " + SCREEN);
+        op.start();
+        loops(op, 5);
+        check(!KineticAuto.isRunning() && speed == 0, "and START runs nothing");
+        op.stop();
         System.out.println("AutoErrorCheck: passed");
         System.exit(0);
+    }
+
+    private static void init(Auto op) {
+        SCREEN.clear();
+        op.init();
+        op.init_loop();
+    }
+
+    /** The app's pick on the chooser. */
+    private static void pick(String auto) throws Exception {
+        Map<String, Object> m = new TreeMap<String, Object>();
+        m.put("name", "Auto/Routine");
+        m.put("value", auto);
+        Field f = KineticCore.class.getDeclaredField("commands");
+        f.setAccessible(true);
+        Object commands = f.get(KineticCore.get());
+        Method set = commands.getClass().getDeclaredMethod("handleSet", Map.class);
+        set.setAccessible(true);
+        set.invoke(commands, m);
     }
 
     private static void loops(Auto op, int n) throws InterruptedException {

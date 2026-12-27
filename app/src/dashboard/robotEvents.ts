@@ -12,6 +12,7 @@ import { activeOpModeName } from '../robot/selectors';
 import { opModeKind } from '../robot/opMode';
 import { addRobotLogMarks } from '../robot/events';
 import { padNotice, useDriving } from '../robot/drivingStore';
+import { modalOpen, onModalsClosed } from '../components/Modal';
 import { notify, type ToastKind } from '../components/toast';
 import { getAppSetting } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
@@ -111,9 +112,16 @@ export function autoTabMode(s: Pick<RobotStore, 'source' | 'opModeState' | 'opMo
   return holdsTab(s, lastKey) || waitsForStart(s) ? null : modeForOpMode(s.opModeState, s.opModes);
 }
 
+/** The tab whose change waits: an open dialog can belong to one of its cards and would close with it, on STOP too. */
+let waitingTab: string | null = null;
+
 function applyAutoSwitch(force: boolean) {
   const l = useLayout.getState();
   if (!l.autoSwitch || !l.loaded) return;
+  if (modalOpen()) {
+    waitingTab = l.activeTabId;
+    return;
+  }
   const r = useRobot.getState();
   if (!force && l.autoSwitchPausedKey != null) return;
   const mode = autoTabMode(r);
@@ -225,6 +233,12 @@ export function startRobotEvents() {
         handleLogs(fresh);
       }
     }
+  });
+
+  onModalsClosed(() => {
+    const same = waitingTab === useLayout.getState().activeTabId; // else the dialog chose a tab
+    waitingTab = null;
+    if (same) applyAutoSwitch(false);
   });
 
   // When the layout finishes loading (or auto switch is turned back on), match the current OpMode.

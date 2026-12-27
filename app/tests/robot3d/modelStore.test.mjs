@@ -518,8 +518,9 @@ test('the first save in a new project replaces only its example points and asks 
   own.pois[1].xIn = 7;
   assert.deepEqual(await withFile(JSON.stringify(own)), { dir, has: 'points', points: own.pois.length, components: 0 }, 'a point was moved');
   assert.equal(await withFile(JSON.stringify({ ...own, pois: [] })), null, 'nothing in it');
-  assert.deepEqual(await withFile('{'), { dir, has: 'points', points: 0, components: 0 }, 'it cannot be read');
+  assert.equal(await withFile('{'), null, 'damaged: Save does not replace it, so there is nothing to ask');
   io.files.set(`${dir}/robot.glb`, new Uint8Array(3));
+  assert.equal(await withFile('{'), null, 'also beside a model');
   assert.deepEqual(await withFile(starter), { dir, has: 'model', points: own.pois.length, components: 0 });
   M.setModelStoreIo(null);
 });

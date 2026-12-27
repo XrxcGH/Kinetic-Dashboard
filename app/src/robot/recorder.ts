@@ -165,9 +165,12 @@ async function stopVideo(): Promise<SidecarStatus | null> {
   return v.sidecar.status;
 }
 
-/** The saved message's video part: " Camera video: 1,234 frames." or the cap. */
+/** Camera video was wanted, but the recording is not in the usual folder, the only place for its video. */
+let videoLeftOut = false;
+
+/** The saved message's video part: " Camera video: 1,234 frames.", the cap, or that there is none. */
 function videoText(s: SidecarStatus | null): string {
-  if (!s) return '';
+  if (!s) return videoLeftOut ? ' It has no camera video.' : '';
   if (s.capped) return ` Camera video stopped at the ${VIDEO_CAP_MB} MB cap.`;
   return ` Camera video: ${s.frames.toLocaleString()} ${s.frames === 1 ? 'frame' : 'frames'}.`;
 }
@@ -220,11 +223,11 @@ function detach() {
   }
 }
 
-/** Messages that recreate the current robot state, so a recording can be replayed on its own. */
-function snapshotMessages(): ServerMsg[] {
+/** Messages that recreate the current robot state, so a recording can be replayed on its own.  `agoMs`: their time. */
+function snapshotMessages(agoMs = 0): ServerMsg[] {
   flushRobotValues();
   const s = useRobot.getState();
-  const now = robotNowMs();
+  const now = Math.max(0, robotNowMs() - agoMs);
   const out: ServerMsg[] = [];
   // The hello is from when Kinetic connected: its wall clock is brought up to now, like its ts.
   if (s.hello) out.push({ ...s.hello, ts: now, robot: { ...s.hello.robot, wallMs: robotWallMsAt(now) } });
@@ -253,6 +256,17 @@ async function startSpare(name: string, lines: string[]): Promise<string | null>
   }
 }
 
+/**
+ * The robot's state in front of `lines`, the start of a second part: the robot sends most values only when they change.
+ * It has the time of the first of these lines, though a value can be up to about a second newer.
+ */
+function withSnapshot(lines: string[]): string[] {
+  const lt = (JSON.parse(lines[0]) as { lt: number }).lt;
+  const snapshot = snapshotMessages(performance.now() - lt).map((m) => JSON.stringify({ lt, m }));
+  lineCount += snapshot.length;
+  return [...snapshot, ...lines];
+}
+
 /** Closes the file that could not be written and goes on from `failedLines` on: in another folder, else in memory. */
 async function leaveFile(failedLines: string[], err: unknown) {
   const { file, name } = useRecorder.getState();
@@ -261,6 +275,7 @@ async function leaveFile(failedLines: string[], err: unknown) {
   const r = await native.recorder.stop().catch(() => null);
   const lines = r?.lines ?? savedLines;
   firstPart = file && lines > 0 ? { file, lines } : null;
+  if (firstPart) memLines = failedLines = withSnapshot(failedLines);
   const spare = await startSpare(`${name}${firstPart ? '-part2' : ''}`, failedLines);
   if (spare) {
     memLines = [];
@@ -315,6 +330,7 @@ export async function startRecording(name?: string, opts: RecordingOptions = {})
     const recName = (name || `recording-${fileStamp()}`).replace(/[\\/:*?"<>|]/g, '_');
     let file: string | null = null;
     onSpare = false;
+    videoLeftOut = false;
     if (isElectron) {
       try {
         const r = await native.recorder.start(recName);
@@ -323,7 +339,9 @@ export async function startRecording(name?: string, opts: RecordingOptions = {})
       } catch (e) {
         file = await startSpare(recName, []);
         if (file) mode = 'native';
-        notify(`The desktop app could not start a recording file: ${ipcErrorText(e).replace(/\.$/, '')}. ${file ? `The recording goes to ${file} instead.` : 'Recording in memory instead.'}`, 'warn');
+        videoLeftOut = !!opts.video && !!useRobot.getState().hello?.cameras?.length && !robotRequestsBlocked();
+        const noVideo = videoLeftOut ? ' It has no camera video, which is only saved in the usual folder.' : '';
+        notify(`The desktop app could not start a recording file: ${ipcErrorText(e).replace(/\.$/, '')}. ${file ? `The recording goes to ${file} instead.` : 'Recording in memory instead.'}${noVideo}`, 'warn');
       }
     }
     buffer = [];

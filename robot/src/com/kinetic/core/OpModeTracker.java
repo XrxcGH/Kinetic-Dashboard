@@ -56,7 +56,10 @@ final class OpModeTracker {
         double ts = KineticCore.now();
         if (!goesOn) opRunTs = ts;
         // before the OpMode's own init() or start(), and before RUNNING locks the whileRunning = false fields
-        if ("INIT".equals(state) || "RUNNING".equals(state)) core.tunables.lookAgain("RUNNING".equals(state));
+        if ("INIT".equals(state) || "RUNNING".equals(state)) {
+            core.tunables.lookAgain("RUNNING".equals(state));
+            core.gamepads.opModeChanges();
+        }
         opName = name;
         opState = state;
         opTs = ts;

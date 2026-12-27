@@ -1,13 +1,15 @@
 // Practice stop: replaces "I read the safety card, and a teammate knows where STOP is." in
 // click mode, once per app session, shared by every page.  A dry countdown starts (nothing is sent to the robot); it
 // passes only when the person stops it with a real stop input (a key, a click, STOP, or gamepad X), and says which one.
-// If it reaches 0 it fails.  Passing sets practicedThisSession, which gates the first click-mode powered start on every
+// If it reaches 0 it fails.  While an OpMode may run, its STOP also stops that one.  Passing sets practicedThisSession, which gates the first click-mode powered start on every
 // page (never safetyChecked, which Hold mode's checkbox can set); onPass lets the Safety card tick its own check.
 // The UI audit (dev builds only, globalThis.__kineticAudit) also gets the page's old checkbox, passed in as
 // auditCheckbox, because the audit script ticks [data-safety-check] (removed in Phase B).
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { escStopsNow, useEscStops } from '../robot/autoStop';
+import { sendStop } from '../robot/stopOpMode';
 import { browserClock, createCountdown, type Countdown, type CountdownSnapshot } from './countdown';
-import { withEscNote } from './escStop';
+import { withEndedNote, withEscNote } from './escStop';
 import { COUNTDOWN_PAUSED, isEscKey } from './runModel';
 import { RunOverlay } from './RunOverlay';
 import { markPracticed, getRunSettings, useRunSession } from './runSettings';
@@ -73,10 +75,14 @@ export function PracticeStop({ onPass, auditCheckbox, compact }: PracticeStopPro
   useEffect(() => () => cd.dispose(), [cd]);
 
   const counting = snap.state === 'counting';
+  const running = useEscStops();
   useCancelInputs(counting, (i) => {
     const how = practiceHow(i);
     if (how) {
-      const text = how === 'Esc' ? withEscNote(practicePassText(how)) : practicePassText(how);
+      // The big STOP covers the real one, so while an OpMode may run it is real too.
+      const real = how === 'STOP' && escStopsNow();
+      const text = how === 'Esc' ? withEscNote(practicePassText(how)) : real ? withEndedNote(practicePassText(how)) : practicePassText(how);
+      if (real) void sendStop();
       cd.cancel(text);
       markPracticed();
       setOutcome({ ok: true, text });
@@ -129,7 +135,13 @@ export function PracticeStop({ onPass, auditCheckbox, compact }: PracticeStopPro
           mode="full"
           state={viewState}
           title="Practice stopping"
-          instruction={counting ? 'Stop it now, the way you would stop a real test. Nothing moves.' : undefined}
+          instruction={
+            !counting
+              ? undefined
+              : running
+                ? 'Stop it now, the way you would stop a real test. STOP and Esc also stop the OpMode that runs.'
+                : 'Stop it now, the way you would stop a real test. Nothing moves.'
+          }
           reason={outcome?.text ?? null}
           secondsLeft={snap.secondsLeft}
           legend="drill"

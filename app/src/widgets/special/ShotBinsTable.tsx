@@ -3,10 +3,11 @@ import { useMemo } from 'react';
 import { Icon, InlineState } from '../../components/panelKit';
 import { notify } from '../../components/toast';
 import { useActiveSeason } from '../../lib/season';
+import { plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { recordRow, useShotTable } from '../../tuning/shotTable';
 import { WidgetState } from '../basic/common';
-import { pct, PROMOTE_MIN_RATE, PROMOTE_MIN_SHOTS, shotBins, type BinStatus, type ShotBin } from './shotBins';
+import { pct, PROMOTE_MIN_RATE, PROMOTE_MIN_SHOTS, shotBins, shotsInUnit, type BinStatus, type ShotBin } from './shotBins';
 import { useGroupTopics, type ShotTableWidgetConfig } from './shotTableConfig';
 import { setupText, useLogShots, useShotMeta } from './shotTableMeta';
 
@@ -35,6 +36,8 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
     () => shotBins(shots, st.sorted, { pack, setupAt: meta?.setupAt ?? null, replaceWithin: st.config.replaceWithin, units: st.units }),
     [shots, st.sorted, pack, meta?.setupAt, st.config.replaceWithin, st.units],
   );
+  const left = shots.length - shotsInUnit(shots, st.units).length;
+  const leftText = left ? ` The table is in ${st.units}: ${plural(left, 'shot')} with a speed in another unit ${left === 1 ? 'is' : 'are'} left out.` : '';
   const rule = `A distance is ready at ${PROMOTE_MIN_SHOTS} or more shots that score ${pct(PROMOTE_MIN_RATE)} or better since the setup last changed.`;
   // Promoting writes into the robot's table: without one, say why instead of leaving the panel empty.
   if (!st.field) {
@@ -57,7 +60,7 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
   if (!bins.length) {
     return (
       <div data-shot-bins>
-        <InlineState kind="empty" icon="target" title="No shots with a distance yet" hint={`Record shots in the shot session below, and choose each result. ${rule}`} />
+        <InlineState kind="empty" icon="target" title={left ? 'No shots with a speed in this unit' : 'No shots with a distance yet'} hint={`Record shots in the shot session below, and choose each result. ${rule}${leftText}`} />
       </div>
     );
   }
@@ -72,6 +75,7 @@ export function ShotBinsTable({ config: raw }: { config: ShotTableWidgetConfig }
     <div className="col" style={{ gap: 10, minWidth: 0 }} data-shot-bins>
       <p className="hint" style={{ margin: 0 }}>
         {rule} {meta?.setup ? `Current setup: ${setupText(meta.setup)}.` : 'Name the hardware setup in the shot table to mark older shots stale after a change.'}
+        {leftText}
       </p>
       {/* minWidth 0: in this column the box takes its card's width, not its table's (narrow windows wrap the cells) */}
       <div className="table-box" style={{ maxHeight: 320, minWidth: 0 }}>

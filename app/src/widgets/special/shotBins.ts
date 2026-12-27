@@ -9,7 +9,13 @@ import { DEFAULT_SPEED_UNITS, roundSpeed, speedScale } from '../../tuning/speedU
 export interface LogShot extends StatShot {
   time: number;
   targetTps: number | null;
+  /** The unit of targetTps; missing in shots that 1.9.25 and older recorded. */
+  speedUnit?: string;
 }
+
+/** The shots whose speed is in the table's unit: a speed in another one would be a wrong row. */
+export const shotsInUnit = (shots: readonly LogShot[], units: string): LogShot[] =>
+  shots.filter((s) => s.targetTps === null || !s.speedUnit || s.speedUnit === units);
 
 export const finite = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
@@ -28,6 +34,7 @@ export function logShots(raw: unknown): LogShot[] {
       rangeIn: finite(s.rangeIn),
       tapedIn: finite(s.tapedIn),
       targetTps: finite(s.targetTps),
+      ...(typeof s.speedUnit === 'string' && s.speedUnit ? { speedUnit: s.speedUnit } : {}),
       batteryV: finite(s.batteryV),
       legal: typeof s.legal === 'boolean' ? s.legal : null,
     });
@@ -78,7 +85,7 @@ export const pct = (x: number) => `${Math.round(x * 100)}%`;
  * speed, and the table does not already hold that speed at that distance (`rows` sorted by distance).
  */
 export function shotBins(
-  shots: readonly LogShot[],
+  log: readonly LogShot[],
   rows: readonly ShotRow[],
   opts: { pack?: SeasonPack | null; setupAt?: number | null; replaceWithin?: number; binIn?: number; units?: string } = {},
 ): ShotBin[] {
@@ -87,6 +94,7 @@ export function shotBins(
   const since = opts.setupAt ?? null;
   const within = opts.replaceWithin ?? SHOT_TABLE_DEFAULTS.replaceWithin;
   const units = opts.units ?? DEFAULT_SPEED_UNITS;
+  const shots = shotsInUnit(log, units);
   const digits = speedScale(units).digits;
   const results = resultsFor(pack);
   const fresh = since === null ? [...shots] : shots.filter((s) => s.time >= since);

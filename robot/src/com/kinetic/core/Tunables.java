@@ -51,7 +51,7 @@ public final class Tunables {
     /** Source of a field found through Panels' configurables. */
     public static final String SOURCE_PANELS = "panels";
 
-    /** Callback for every value change (from the dashboard or a revert). */
+    /** Callback for every value change (from the dashboard, a revert, or a saved value). */
     public interface Listener {
         void onChanged(String id, Object value);
     }
@@ -81,7 +81,10 @@ public final class Tunables {
         /** The field's @KineticTunable after validation; null when the field has none. */
         TunableRules ann;
         String lastJson;
-        /** The object the saved value was applied to, or looked for (this entry for a static field); null = none yet. */
+        /**
+         * The object the saved value was applied to, or looked for, or that got a value from the app or a revert since
+         * (this entry for a static field); null = none yet.
+         */
         Object savedFor;
         /** True once a second registration of this field was logged (it is logged once). */
         boolean duplicateLogged;
@@ -146,15 +149,24 @@ public final class Tunables {
 
     /** Registers classes (nested classes included). Saved overrides are applied now if the storage dir is known. */
     public void register(Class<?>... classes) {
-        List<String> applied;
+        Map<String, Object> applied;
         synchronized (this) {
             boolean added = registry.addClassesLocked(classes);
             added |= registry.findMissingLocked(store.saved.keySet()); // robot code may have created an object since
             applied = store.applySavedLocked();
             if (!added && applied.isEmpty()) return;
         }
+        tellApplied(applied);
+    }
+
+    /** Tells the log, the apps, the listeners, and the after-write hooks about applied saved values (outside the lock). */
+    private void tellApplied(Map<String, Object> applied) {
         store.reportApplied(applied);
         core.onTunablesChanged();
+        for (String id : applied.keySet()) {
+            core.tellTunableListeners(id, get(id));
+            afterWrite(id);
+        }
     }
 
     /**
@@ -164,15 +176,14 @@ public final class Tunables {
      */
     void lookAgain(boolean starting) {
         try {
-            List<String> applied;
+            Map<String, Object> applied;
             synchronized (this) {
                 boolean added = registry.findMissingLocked(store.saved.keySet());
                 applied = store.applySavedLocked();
                 if (starting) store.logMissingLocked();
                 if (!added && applied.isEmpty()) return;
             }
-            store.reportApplied(applied);
-            core.onTunablesChanged();
+            tellApplied(applied);
         } catch (Throwable t) {
             core.logInternal("error", "Cannot apply the saved tuned values: " + t);
         }
@@ -180,14 +191,13 @@ public final class Tunables {
 
     /** Sets the storage directory, loads saved overrides, and applies them to classes registered earlier. */
     public void setStorageDir(File dir) {
-        List<String> applied;
+        Map<String, Object> applied;
         synchronized (this) {
             store.storageDir = dir;
             store.loadLocked();
             applied = store.applySavedLocked();
         }
-        store.reportApplied(applied);
-        core.onTunablesChanged();
+        tellApplied(applied);
     }
 
     /**
@@ -207,13 +217,12 @@ public final class Tunables {
      * @param source where the field was found
      */
     public void registerField(String group, String name, Field f, Object owner, String source) {
-        List<String> applied;
+        Map<String, Object> applied;
         synchronized (this) {
             if (!registry.addFieldLocked(group, name, f, owner, source)) return;
             applied = store.applySavedLocked();
         }
-        store.reportApplied(applied);
-        core.onTunablesChanged();
+        tellApplied(applied);
     }
 
     /** FTC Dashboard's {@code @Config} annotation, matched by name (Kinetic never depends on FTC Dashboard). */
@@ -254,7 +263,7 @@ public final class Tunables {
     }
 
     /**
-     * Told after Kinetic writes a tunable's value at the app's request (a set or a revert), so an adapter can refresh
+     * Told after Kinetic writes a tunable's value (a set, a revert, or a saved value), so an adapter can refresh
      * another tool's view of it (Panels' {@code refreshClass}). Runs on the writer's thread, outside Kinetic's lock; a
      * hook that throws is logged and the write still stands.
      */

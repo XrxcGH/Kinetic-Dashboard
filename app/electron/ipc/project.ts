@@ -5,7 +5,7 @@ import type { CommandResult, ProjectInfo } from '../../shared/ipc';
 import { LIB_BACKUP_DIR, LIB_GRADLE, TEAMCODE_JAVA_PATH } from '../../shared/names';
 import { plural } from '../../shared/plural';
 import { replaceFile } from '../lib/atomicWrite';
-import { allFiles, replacesText, writeAllOrNone } from '../lib/libraryInstall';
+import { allFiles, fileDiffers, libDifferences, replacesText, writeAllOrNone, type FileCopy } from '../lib/libraryInstall';
 import { leftoversText, libLeftovers } from '../lib/libLeftovers';
 import { decodeSource, encodeSource } from '../lib/sourceText';
 import { appInfo } from './settings';
@@ -81,6 +81,14 @@ export async function replacedFiles(dir: string): Promise<string[]> {
   return out.sort();
 }
 
+/** The library files that the project does not have or has with other text: code files as paths in com/<lib>, and the Gradle file. */
+export async function differingFiles(dir: string): Promise<string[]> {
+  const lib = appInfo().robotLibDir;
+  const out = await libDifferences(path.join(lib, 'src', 'com', LIB), libJavaDir(dir));
+  if (await fileDiffers(path.join(lib, LIB_GRADLE), path.join(dir, 'TeamCode', LIB_GRADLE))) out.push(LIB_GRADLE);
+  return out;
+}
+
 /** The folder for the files this install replaces, such as kinetic-backup/library-2026-12-26-1430.  Not inside TeamCode, so Gradle does not build it. */
 function backupDir(dir: string): string {
   const d = new Date();
@@ -106,9 +114,9 @@ export async function installLib(dirArg: unknown): Promise<CommandResult> {
     // The old files are kept first, so nothing is replaced that has no copy.
     const old = await replacedFiles(dir);
     const kept = backupDir(dir);
-    const backup = await Promise.all(old.map((f) => copy(path.join(dir, f), path.join(kept, f))));
+    const backup: FileCopy[] = await Promise.all(old.map(async (f) => ({ ...(await copy(path.join(dir, f), path.join(kept, f))), backupIn: kept })));
     const ignore = path.join(dir, LIB_BACKUP_DIR, '.gitignore');
-    if (old.length && !exists(ignore)) backup.push({ file: ignore, data: Buffer.from('*\n') });
+    if (old.length && !exists(ignore)) backup.push({ file: ignore, data: Buffer.from('*\n'), backupIn: kept });
     await writeAllOrNone([...backup, ...copies], async () => {
       if (edit) await replaceFile(edit.file, edit.data);
     });

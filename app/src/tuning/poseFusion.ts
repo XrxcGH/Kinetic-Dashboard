@@ -307,6 +307,10 @@ export class PoseFusion {
   private jumpX = 0;
   private jumpY = 0;
   private jumpH = 0;
+  /** The fused pose at that frame's capture. */
+  private jumpFx = 0;
+  private jumpFy = 0;
+  private jumpFh = 0;
   private tagIds: readonly number[] | null = null;
   private tagCount = 0;
   private tagsSet = false;
@@ -604,12 +608,28 @@ export class PoseFusion {
     const jumps = (dx: number, dy: number, dh: number) =>
       (c.maxJumpIn > 0 && Math.hypot(dx, dy) > c.maxJumpIn) || (maxTurn > 0 && Math.abs(wrap(dh)) > maxTurn);
     if (jumps(vx - fx, vy - fy, vh - fh)) {
-      const agrees = this.jumpRun > 0 && !jumps(vx - this.jumpX, vy - this.jumpY, vh - this.jumpH);
+      let agrees = false;
+      if (this.jumpRun > 0) {
+        // the robot moved between the two captures: move the older frame's pose along with it
+        const mx = fx - this.jumpFx;
+        const my = fy - this.jumpFy;
+        const turn = maxTurn > 0 ? this.jumpH - this.jumpFh : 0;
+        const cos = Math.cos(turn);
+        const sin = Math.sin(turn);
+        agrees = !jumps(
+          vx - (this.jumpX + mx * cos - my * sin),
+          vy - (this.jumpY + mx * sin + my * cos),
+          vh - (this.jumpH + fh - this.jumpFh),
+        );
+      }
       if (!(agrees && c.recoverFrames > 0 && this.jumpRun >= c.recoverFrames)) {
         this.jumpRun = agrees ? this.jumpRun + 1 : 1;
         this.jumpX = vx;
         this.jumpY = vy;
         this.jumpH = vh;
+        this.jumpFx = fx;
+        this.jumpFy = fy;
+        this.jumpFh = fh;
         return JUMP;
       }
       recovered = true;
