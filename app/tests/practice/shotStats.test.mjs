@@ -89,6 +89,8 @@ test('old stored shots (today\'s record shape) load and count', () => {
   assert.equal(shotDistance(old[0]), 48);
   assert.equal(shotDistance(old[1]), 48.4);
   assert.equal(shotDistance({}), null);
+  assert.equal(shotDistance({ rangeIn: 0 }), null);
+  assert.equal(shotDistance({ tapedIn: 0, rangeIn: 40 }), 40);
 });
 
 test('a hit from outside the launch area stays a hit and is counted as penalized', () => {

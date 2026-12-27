@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import type { LibraryVersions } from '@shared/ipc';
 import type { HelloMsg } from '@shared/protocol';
-import { LIB_BACKUP_DIR, LIB_JAVA_PATH } from '@shared/names';
+import { LIB_BACKUP_DIR, LIB_GRADLE, LIB_JAVA_PATH } from '@shared/names';
 import { plural } from '@shared/plural';
 import { compareVersions, extractVersion } from '@shared/semver';
 import { native } from '../../lib/ipc';
@@ -71,9 +71,12 @@ export async function updateLibraryInProject(projectDir: string): Promise<boolea
   const it = old?.length === 1 ? ['it', 'file'] : ['them', 'files'];
   const replaced =
     old?.length === 0 ? '' : ` ${what}. Any change your team made in ${it[0]} is replaced, too. Kinetic first puts a copy of the old ${it[1]} in the project's ${LIB_BACKUP_DIR} folder.`;
+  // As the install does it (electron/ipc/project.ts gradleEdit).
+  const applied = await native.project.info(projectDir).then((i) => i.hasKineticGradle).catch(() => true);
+  const outside = applied ? 'Your code outside com/kinetic is not touched.' : `It also adds the line that applies ${LIB_GRADLE} to the end of the build file in TeamCode. Your other code outside com/kinetic is not touched.`;
   const ok = await askConfirm({
     title: 'Update Kinetic in this project?',
-    message: `Copies this app's robot library into ${projectDir} (TeamCode/src/main/java/com/kinetic and TeamCode/kinetic.gradle).${replaced} Your code outside com/kinetic is not touched. Build and deploy afterward so the robot runs the new library, and commit the change like any other.`,
+    message: `Copies this app's robot library into ${projectDir} (TeamCode/src/main/java/com/kinetic and TeamCode/kinetic.gradle).${replaced} ${outside} Build and deploy afterward so the robot runs the new library, and commit the change like any other.`,
     okLabel: 'Update Kinetic',
   });
   if (!ok) return false;

@@ -219,3 +219,33 @@ test('settings of a wrong type fall back to their defaults, and the file is kept
   assert.deepEqual(S.getSettings(), { competitionMode: true, later: { x: 1 }, a: 1 });
   assert.equal(S.settingsProblem(), null, 'not again at the next start');
 });
+
+test('after a damaged file the page gives back what it still has, once, and the message names the settings that are lost', async () => {
+  const page = { competitionMode: true, projectDir: 'C:/robot', cornerRadius: 'round', lastRunVersion: '1.0.0', updateDownloaded: { version: '1.0.0' } };
+  // Cut in half: only what the page still has comes back.
+  fs.writeFileSync(file(), '{"competitionMode":true,"projectDir":"C:/ro');
+  assert.deepEqual(S.getSettings(), {});
+  await S.setSettings({ theme: 'dark' });
+  assert.deepEqual(S.restoreSettings({ ...page, theme: 'light' }), { theme: 'dark', competitionMode: true, projectDir: 'C:/robot' });
+  assert.match(S.settingsProblem(), /may be back to their defaults\. Check them in Settings, above all Competition mode/);
+  await S.flushSettings();
+  assert.deepEqual(saved(), { theme: 'dark', competitionMode: true, projectDir: 'C:/robot' });
+  await S.setSettings({ projectDir: undefined });
+  assert.deepEqual(S.restoreSettings(page), { theme: 'dark', competitionMode: true }, 'only once: a setting taken out later stays out');
+  // A healthy file is never filled in.
+  restart();
+  assert.deepEqual(S.restoreSettings(page), { theme: 'dark', competitionMode: true });
+
+  // Values of a wrong type: named, unless the page had a good one.  The same file makes one copy, however often it is read.
+  const copies = () => fs.readdirSync(dir).filter((f) => f.startsWith('settings.damaged-')).length;
+  for (const f of fs.readdirSync(dir)) if (f.startsWith('settings.damaged-')) fs.rmSync(path.join(dir, f));
+  fs.writeFileSync(file(), '{"competitionMode":"yes","projectDir":5,"uiScale":"big"}');
+  for (let i = 0; i < 3; i++) {
+    restart();
+    S.getSettings();
+    if (i === 2) S.restoreSettings({ projectDir: 'C:/robot' });
+    assert.equal(copies(), 1);
+  }
+  assert.match(S.settingsProblem(), /are back to their defaults: Competition mode, ui scale\. Check them in Settings\. The damaged file is kept as settings\.damaged-/);
+  await S.flushSettings();
+});

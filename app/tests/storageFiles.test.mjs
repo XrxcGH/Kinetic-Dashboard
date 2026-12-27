@@ -120,7 +120,8 @@ test('a layout locked for a moment is read, not replaced', async () => {
 });
 
 test('a layout that stays locked is reported, and a later save or removal keeps it under another name', async () => {
-  for (const act of [() => S['layouts.save']('Default', layout('New')), () => S['layouts.remove']('Default')]) {
+  for (const remove of [false, true]) {
+    const act = () => (remove ? S['layouts.remove']('Default') : S['layouts.save']('Default', layout('New')));
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir);
     fs.writeFileSync(file('Default.json'), JSON.stringify(layout('Mine')));
@@ -136,10 +137,27 @@ test('a layout that stays locked is reported, and a later save or removal keeps 
     await assert.rejects(act(), /did not write over it/);
     assert.equal(tabOf('Default.json'), 'Mine');
     Object.assign(fs.promises, { readFile: real.readFile, rename: real.rename });
-    await act();
+    const said = await act();
     const kept = fs.readdirSync(dir).find((f) => f.startsWith('Default (kept '));
     assert.equal(tabOf(kept), 'Mine');
+    assert.equal(said ? `${said}.json` : undefined, remove ? kept : undefined, 'a removal says so');
     assert.ok((await S['layouts.list']()).some((l) => `${l.name}.json` === kept), 'the kept layout can be opened');
+  }
+});
+
+test('a layout that was locked once and then read leaves no extra copy', async () => {
+  for (const act of [() => S['layouts.save']('Default', layout('New')), () => S['layouts.remove']('Default')]) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir);
+    fs.writeFileSync(file('Default.json'), JSON.stringify(layout('Mine')));
+    fs.promises.readFile = async () => {
+      throw busy();
+    };
+    await assert.rejects(S['layouts.load']('Default'));
+    fs.promises.readFile = real.readFile;
+    await S['layouts.load']('Default');
+    await act();
+    assert.ok(!fs.readdirSync(dir).some((f) => f.includes('(kept ')));
   }
 });
 
