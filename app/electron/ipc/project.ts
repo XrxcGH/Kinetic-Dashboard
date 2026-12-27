@@ -5,7 +5,7 @@ import type { CommandResult, ProjectInfo } from '../../shared/ipc';
 import { LIB_BACKUP_DIR, LIB_GRADLE, TEAMCODE_JAVA_PATH } from '../../shared/names';
 import { plural } from '../../shared/plural';
 import { replaceFile } from '../lib/atomicWrite';
-import { allFiles, replacesText, writeAllOrNone, type FileCopy } from '../lib/libraryInstall';
+import { allFiles, fileDiffers, libDifferences, replacesText, writeAllOrNone, type FileCopy } from '../lib/libraryInstall';
 import { leftoversText, libLeftovers } from '../lib/libLeftovers';
 import { decodeSource, encodeSource } from '../lib/sourceText';
 import { appInfo } from './settings';
@@ -79,6 +79,14 @@ export async function replacedFiles(dir: string): Promise<string[]> {
   const out: string[] = [];
   for (const c of await libCopies()) if (await replacesText(c.from, path.join(dir, c.to))) out.push(c.to);
   return out.sort();
+}
+
+/** The library files that the project does not have or has with other text: code files as paths in com/<lib>, and the Gradle file. */
+export async function differingFiles(dir: string): Promise<string[]> {
+  const lib = appInfo().robotLibDir;
+  const out = await libDifferences(path.join(lib, 'src', 'com', LIB), libJavaDir(dir));
+  if (await fileDiffers(path.join(lib, LIB_GRADLE), path.join(dir, 'TeamCode', LIB_GRADLE))) out.push(LIB_GRADLE);
+  return out;
 }
 
 /** The folder for the files this install replaces, such as kinetic-backup/library-2026-12-26-1430.  Not inside TeamCode, so Gradle does not build it. */

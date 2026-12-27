@@ -36,6 +36,7 @@ before(async () => {
     `export { TunableEditor } from './src/components/tunables/TunableEditor.tsx';`,
     `export { shotTableWidget } from './src/widgets/special/ShotTableWidget.tsx';`,
     `export { useShotDrafts } from './src/tuning/shotTable.ts';`,
+    `export { toggleSwitch, toggleButton } from './src/widgets/basic/inputs.tsx';`,
   ]);
   M = D.M;
 });
@@ -90,6 +91,24 @@ test('a missing value of any other type shows No value too, and a missing switch
   assert.match((await show('GRID')).textContent, /No value/);
   assert.match((await show('NONE')).textContent, /Empty list/);
   assert.deepEqual(tunes(), []);
+});
+test('the Toggle switch and Toggle button cards show No value for a missing boolean, and a click sends nothing', async () => {
+  await M.act(async () => { sock = D.connect(); });
+  for (const def of [M.toggleSwitch, M.toggleButton]) {
+    await robot('ON', 'boolean', null);
+    await ui?.unmount();
+    const props = { config: { binding: { kind: 'tunable', id: 'Demo.ON' } }, setConfig() {}, width: 200, height: 80, widgetId: 'w1' };
+    ui = await D.mount(M.createElement(def.component, props));
+    const control = () => ui.host.querySelector('[role="switch"], input, button');
+    assert.match(ui.host.textContent, /No value/);
+    assert.doesNotMatch(ui.host.textContent, /Off/);
+    assert.equal(control().disabled, true);
+    await M.act(async () => control().click());
+    assert.deepEqual(tunes(), []);
+    await robot('ON', 'boolean', false);
+    assert.match(ui.host.textContent, /Off/);
+    assert.equal(control().disabled, false);
+  }
 });
 for (const [name, kind, old, newer, typed, sent] of CASES) {
   test(`${kind}: only an edited box is sent after another laptop changed the value`, async () => {

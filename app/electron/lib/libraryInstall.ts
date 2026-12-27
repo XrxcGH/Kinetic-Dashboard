@@ -155,6 +155,12 @@ export async function libDifferences(libDir: string, projectLibDir: string): Pro
   return out.sort();
 }
 
+/** The project's copy of `from` (one file) is missing or has other text (line ends do not count). */
+export async function fileDiffers(from: string, file: string): Promise<boolean> {
+  const text = await plainText(from);
+  return text !== null && text !== (await plainText(file));
+}
+
 /** True when `file` exists and `from` has other text (line ends do not count). */
 export async function replacesText(from: string, file: string): Promise<boolean> {
   const old = await plainText(file);

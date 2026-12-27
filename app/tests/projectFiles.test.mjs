@@ -25,7 +25,7 @@ before(async () => {
   const bundle = path.join(tmp, 'bundle.cjs');
   const src = (p) => JSON.stringify(path.join(APP, p).replace(/\\/g, '/'));
   await build({
-    stdin: { contents: `export * from ${src('electron/ipc/robot.ts')}; export { installLib, projectInfo, replacedFiles } from ${src('electron/ipc/project.ts')}; export { libDifferences } from ${src('electron/lib/libraryInstall.ts')};`, resolveDir: APP, loader: 'ts' },
+    stdin: { contents: `export * from ${src('electron/ipc/robot.ts')}; export { differingFiles, installLib, projectInfo, replacedFiles } from ${src('electron/ipc/project.ts')}; export { libDifferences } from ${src('electron/lib/libraryInstall.ts')};`, resolveDir: APP, loader: 'ts' },
     bundle: true,
     platform: 'node',
     format: 'cjs',
@@ -297,6 +297,17 @@ test('update: the file with the version is written last, and a half copy is foun
   fs.rmSync(path.join(mine, 'ApiLog.java'));
   fs.writeFileSync(path.join(mine, 'ftc/KineticTelemetry.java'), 'old');
   assert.deepEqual(await M.libDifferences(libSrc, mine), ['ApiLog.java', 'ftc/KineticTelemetry.java']);
+});
+
+test('a missing or changed kinetic.gradle counts as a file that differs', async () => {
+  olderProject();
+  assert.equal((await M.installLib(dir)).ok, true);
+  assert.deepEqual(await M.differingFiles(dir), []);
+  const gradle = path.join(dir, 'TeamCode/kinetic.gradle');
+  fs.writeFileSync(gradle, '// old');
+  assert.deepEqual(await M.differingFiles(dir), ['kinetic.gradle']);
+  fs.rmSync(gradle);
+  assert.deepEqual(await M.differingFiles(dir), ['kinetic.gradle']);
 });
 
 test('update: the files it replaces are known before, and a copy of the old ones stays in the project', async () => {

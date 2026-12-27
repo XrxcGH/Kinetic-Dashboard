@@ -42,6 +42,11 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Code Editor**: when Kinetic cannot keep a copy of your unsaved code, it says so.
 - **Update Kinetic in this project**: when an update fails and an old file cannot be put back, its copy stays in the `kinetic-backup` folder, and the message names the folder. The copy was deleted.
 - **Recordings**: the second part of a recording whose file failed partway starts with the robot's state, so it replays on its own. When a recording goes to another folder, Kinetic says that it has no camera video.
+- **Shot log by distance** leaves out shots whose speed is in another unit than the table's, and says how many. An rpm speed could become a row in ticks/s.
+- **Toggle switch** and **Toggle button** cards show **No value**, not **Off**, while the robot has no value for them, and cannot be clicked then.
+- **3D Field**: saving a model beside a damaged `robot3d.json` no longer asks to replace its points first. Kinetic never replaces that file, and says so.
+- **Update Kinetic in this project** can show all the files that it replaces. A missing or changed `kinetic.gradle` now counts as **Files differ**.
+- **Dashboard** in two browser windows: when one window renames or deletes the layout, the other one says so and no longer writes it again under the old name. The browser asks before you close a window whose changes are not saved, and **Undo** stays available when a window follows the other one.
 
 ## 1.9.26
 
