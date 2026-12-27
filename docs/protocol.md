@@ -35,10 +35,10 @@ The WebSocket can start and drive the robot, so it is stricter. An upgrade reque
 
 ## Field topics
 
-Topics under `Field/` carry a `kind` that tells the Field widget how to draw them. Units are inches and radians (counter-clockwise, 0 along the frame's +x). Their `meta` carries only what the robot code set:
+Topics under `Field/` carry a `kind` that tells the Field card how to draw them. Units are inches and radians (counter-clockwise, 0 along the frame's +x). Their `meta` carries only what the robot code set:
 
-- `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin at the corner of the red alliance wall and the audience side, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the FTC field frame of the DECODE season: origin at the field center, +y from the red wall toward blue, +x toward the audience wall, -72 to 72 in; poses from the CENTERSTAGE and INTO THE DEEP seasons are turned 180 degrees from it). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field widget uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](robot-api.md#field-frames).
-- `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 18, "l": 18 }` in inches, centered on the pose, which the Field widget draws unless the user set a size. After `Kinetic.setRobotExtents(front, rear, left, right)` it also carries the distances from the pose point (the point the robot turns about) to each side: `{ "w": 18, "l": 18, "front": 10.5, "rear": 7.5, "left": 9, "right": 9 }`, with `w` = `left` + `right` and `l` = `front` + `rear`. The Field widget then draws the box off-center around the pose; an older app reads only `w` and `l` and draws a centered box of the same size. Libraries after 1.8.2 also publish the size on its own as `Kinetic/RobotSize` (see below), unchanged on these topics.
+- `meta.frame`, after `Kinetic.setFieldFrame(...)`: `pedro` (Pedro Pathing: origin at the corner of the red alliance wall and the audience side, +x toward blue, +y away from the audience, 0 to 144 in) or `ftc` (the FTC field frame of the DECODE season: origin at the field center, +y from the red wall toward blue, +x toward the audience wall, -72 to 72 in; poses from the CENTERSTAGE and INTO THE DEEP seasons are turned 180 degrees from it). The two are turned 90 degrees apart: x<sub>pedro</sub> = y<sub>ftc</sub> + 72, y<sub>pedro</sub> = 72 − x<sub>ftc</sub>, heading<sub>pedro</sub> = heading<sub>ftc</sub> − 90° (with half the field size for 72), like Pedro Pathing's `FTCCoordinates`. Without `meta.frame` the Field card uses its **Frame** setting (**Automatic** = Pedro). See [Field frames](robot-api.md#field-frames).
+- `meta.robot`, after `Kinetic.setRobotSize(width, length)`: the robot footprint `{ "w": 18, "l": 18 }` in inches, centered on the pose, which the Field card draws unless the user set a size. After `Kinetic.setRobotExtents(front, rear, left, right)` it also carries the distances from the pose point (the point the robot turns about) to each side: `{ "w": 18, "l": 18, "front": 10.5, "rear": 7.5, "left": 9, "right": 9 }`, with `w` = `left` + `right` and `l` = `front` + `rear`. The Field card then draws the box off-center around the pose; an older app reads only `w` and `l` and draws a centered box of the same size. Libraries after 1.8.2 also publish the size on its own as `Kinetic/RobotSize` (see below), unchanged on these topics.
 - `Kinetic/RobotSize` (not a `Field/` topic; libraries after 1.8.2): the same size without a pose, a `double[]` `[w, l, front, rear, left, right]` in inches with `meta.role` = `robotSize` and `meta.units` = `in`. `setRobotSize(w, l)` sends equal halves (`[w, l, l/2, l/2, w/2, w/2]`). It is sent when the size changes and is in every app's first sync, never on every loop, and not in competition mode. The app reads a pose topic's `meta.robot` first, then this topic, then a route's `robot`, the user's settings, and 18 × 18 in.
 - `meta.role` = `targetPose` on a `pose` topic, after `Kinetic.targetPose(x, y, heading)` (topic `Field/Target`) or from an adapter (see [Topics from other libraries](#topics-from-other-libraries)): the pose the robot is driving to, drawn as a long-dashed outline labeled Target instead of a robot.
 
@@ -49,7 +49,7 @@ Topics under `Field/` carry a `kind` that tells the Field widget how to draw the
 | `field` | `json` | An overlay drawing (`FieldOverlay`): `ops`, Kinetic's own shapes, or a `canvas` list of FTC Dashboard operations (see [Topics from other libraries](#topics-from-other-libraries)). |
 | `route` | `json` | A planned autonomous route (`RoutePlan`, below). |
 
-When a pose has no 4th number, the Field widget may read the tag count from another topic instead (its **Tags topic** setting; by default `Limelight/tagCount`, else `Limelight/valid`). A number counts as itself, `true`/`false` as 1/0, and an array (tag IDs) as its length.
+When a pose has no 4th number, the Field card may read the tag count from another topic instead (its **Tags topic** setting; by default `Limelight/tagCount`, else `Limelight/valid`). A number counts as itself, `true`/`false` as 1/0, and an array (tag IDs) as its length.
 
 ### Route plans
 
@@ -80,7 +80,7 @@ While it runs, `Field/AutoStep` counts up through the step indexes (0, 1, ...); 
 | Field | Meaning |
 |---|---|
 | `name`, `id` | Title and machine id. |
-| `frame` | `pedro` or `ftc`; when absent or `null` (the code named no frame): the topic's `meta.frame`, else the widget's frame. |
+| `frame` | `pedro` or `ftc`; when absent or `null` (the code named no frame): the topic's `meta.frame`, else the card's frame. |
 | `alliance` | `red` or `blue`: the path color. |
 | `color` | A CSS color that replaces the alliance color. |
 | `robot` | Footprint `{ w, l }` in inches of the route's shapes; default: the field's robot size. When neither the field's settings, `meta.robot`, nor `Kinetic/RobotSize` give a size, the field also draws the live robot at this size. |
@@ -118,7 +118,7 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | Key | Value |
 |---|---|
 | `role` | What the value means (below). |
-| `group` | Which mechanism, camera, drive, or odometry the value belongs to (`Kinetic.mechanism("Arm")` gives `Arm`). Widgets that show one instance match it without regard to case. |
+| `group` | Which mechanism, camera, drive, or odometry the value belongs to (`Kinetic.mechanism("Arm")` gives `Arm`). Cards that show one instance match it without regard to case. |
 | `units` | Plain words or a short symbol, shown as is (`in`, `ticks/s`, `ms`). |
 | `label`, `description` | A short display name and one sentence. |
 | `min`, `max`, `step` | The range and step of a number (sliders use them). |
@@ -149,7 +149,7 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 
 What each role means, and which call sends it, is in [Roles](robot-api.md#roles).
 
-**How the app finds a topic.** For each value a widget needs and the user has not chosen: the topics with the role, within the widget's `group` when it has one (read-only topics before writable ones except for `gain`, then shorter names, then A to Z); then the older names in `ROLE_FALLBACK_NAMES` (`Robot/Battery`, `Robot/LoopMs`, `Robot/Status`, `Robot/StatusLevel`, `Drive/HeadingDeg`, `Field/Vision`, the `Shooter/` names `TargetTps`, `VelocityTps`, `AtSpeed`, and `RangeIn`, `Shooter/Shots` for `launchCount`, `Kinetic/RobotSize` for `robotSize`, and the `Limelight/` leaves `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` for `latencyMs`, and `status`); then, for a few widgets, a name pattern or the main pose. A user's choice always wins. See [How widgets find your data](robot-api.md#how-cards-find-your-data).
+**How the app finds a topic.** For each value a card needs and the user has not chosen: the topics with the role, within the card's `group` when it has one (read-only topics before writable ones except for `gain`, then shorter names, then A to Z); then the older names in `ROLE_FALLBACK_NAMES` (`Robot/Battery`, `Robot/LoopMs`, `Robot/Status`, `Robot/StatusLevel`, `Drive/HeadingDeg`, `Field/Vision`, the `Shooter/` names `TargetTps`, `VelocityTps`, `AtSpeed`, and `RangeIn`, `Shooter/Shots` for `launchCount`, `Kinetic/RobotSize` for `robotSize`, and the `Limelight/` leaves `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, `tagId`, `rangeIn`, `fps`, `ageMs` for `latencyMs`, and `status`); then, for a few cards, a name pattern or the main pose. A user's choice always wins. See [How cards find your data](robot-api.md#how-cards-find-your-data).
 
 ## Topics from other libraries
 
@@ -392,7 +392,7 @@ Every mechanism test streams the same eight sample columns: `tNanos`, `power` (t
 | `meta.mech` | `{w, h, units, nodes}`: the canvas width and height, the units (`in`, `cm`, or `mm`), and the nodes in the order they were added. Each node is `{name, parent, len, ang, color, weight, type, x, y}`: `type` is `root`, `ligament`, or `wheel`; `parent` is the node it hangs from; `len` and `ang` are the length and angle (degrees counterclockwise from the parent's direction) it was added with; `x` and `y` place a root. `color` and `weight` appear when set. |
 | The value | A `double[]` with four slots per ligament and wheel, in the order they were added (a root has none): `[length, angle, targetLength, targetAngle]` for a ligament and `[speed, NaN, targetSpeed, NaN]` for a wheel. `NaN` means not set: the app then draws the length and angle the node was added with, and no target. |
 
-The canvas has its origin at the bottom left. The Dashboard's [Mechanism view](widgets.md#mechanism-view) widget draws it, with the target as a ghost. A mechanism without a drawing is drawn from its `meta.mech` `{type, units, min, max}` and its `setpoint` and `measured` topics instead.
+The canvas has its origin at the bottom left. The Dashboard's [Mechanism view](widgets.md#mechanism-view) card draws it, with the target as a ghost. A mechanism without a drawing is drawn from its `meta.mech` `{type, units, min, max}` and its `setpoint` and `measured` topics instead.
 
 ### Mechanism simulator topics
 

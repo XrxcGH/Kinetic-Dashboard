@@ -49,10 +49,20 @@ test('one name for going back to the defaults, and for ending a connection attem
   assert.match(read('shell/titlebar/appMenus.ts'), /'connected' \? 'Disconnect' : 'Stop trying'/);
 });
 
+test('the shot table and the flywheel charts name their axis at the default card sizes', () => {
+  const min = Number(/AXIS_TITLE_MIN_H = (\d+);/.exec(read('lib/canvas.ts'))[1]);
+  assert.ok(min <= 156, 'the Shot table card of the default Tuning tab has a chart 156 px high');
+});
+
 test('the Dashboard boxes are called cards: no menu, tooltip, or message there says widget', () => {
   const bad = [];
   for (const f of fs.readdirSync(path.join(SRC, 'dashboard')).filter((x) => /\.tsx?$/.test(x)))
     for (const m of read(`dashboard/${f}`).matchAll(/(?:label|title|desc|hint|what|aria-label|placeholder)(?:=|: )(['"`])((?:(?!\1).)*\bwidgets?\b(?:(?!\1).)*)\1/gi)) bad.push(`${f}: ${m[2]}`);
+  assert.match(read('pages/DashboardPage.tsx'), /`Remove \$\{ids\.length\} cards`/);
+  // Text that the copy lint does not read or that names a card in a guide.
+  const all = { 'pages/editor/lang/ftcApi.ts': /\bwidgets?\b/i, '../../robot/sim/src/com/kinetic/sim/DemoConstants.java': /\bwidgets?\b/i, 'pages/DashboardPage.tsx': /`[^`]*\} widgets?`/ };
+  for (const f of fs.readdirSync(path.join(SRC, '../../docs')).filter((x) => x.endsWith('.md') && x !== 'changelog.md')) all[`../../docs/${f}`] = /(?<![/(#\w-])widgets?\b(?!\.md|-)/i;
+  for (const [f, re] of Object.entries(all)) assert.doesNotMatch(read(f), re, f);
   assert.deepEqual(bad, []);
 });
 

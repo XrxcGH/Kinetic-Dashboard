@@ -370,7 +370,7 @@ export default function DashboardPage() {
       const showAs = inst.type !== LIST_LAYOUT_TYPE && topics[0] ? fittingWidgets(topicInfoFor(topics[0])).filter((c) => c.def.type !== inst.type) : [];
       const others = st.layout.tabs.filter((x) => x.id !== t.id);
       const items: MenuEntry[] = [
-        { kind: 'title', label: many ? `${ids.length} widgets` : inst.title || widgetDef(inst.type)?.name || inst.type },
+        { kind: 'title', label: many ? `${ids.length} cards` : inst.title || widgetDef(inst.type)?.name || inst.type },
         { label: 'Settings…', icon: <DashIcon name="gear" />, shortcut: 'Enter', disabled: many, onSelect: () => openSettings(inst) },
         { label: 'Duplicate', icon: <DashIcon name="duplicate" />, disabled: isLocked, onSelect: () => duplicateWidgets(t.id, ids) },
         { label: 'Copy', icon: <DashIcon name="copy" />, shortcut: 'Ctrl+C', onSelect: () => copyWidgets(t.id, ids) },
@@ -400,7 +400,7 @@ export default function DashboardPage() {
           ? [{ label: 'Unlock the layout to move or remove', icon: <DashIcon name="unlock" />, shortcut: 'L', onSelect: () => setLocked(false) }]
           : [
               {
-                label: many ? `Remove ${ids.length} widgets` : 'Remove',
+                label: many ? `Remove ${ids.length} cards` : 'Remove',
                 icon: <DashIcon name="trash" />,
                 danger: true,
                 shortcut: 'Delete',
