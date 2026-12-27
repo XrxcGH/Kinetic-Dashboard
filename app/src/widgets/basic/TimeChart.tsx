@@ -15,7 +15,7 @@ import { drawHover } from './chartHover';
 import { drawLine, visibleLine } from './chartLines';
 import { drawGuideLabels, drawGuideLines, drawXMarkLabels, drawXMarkShapes, roundRectPath, type DrawnLine } from './chartOverlays';
 import { getPalette, resolveColor, resolveVar } from './chartPalette';
-import { fitRange, niceStep, xTicks, yScaleLabels } from './chartScale';
+import { fitRange, niceStep, wholeRange, xTicks, yScaleLabels } from './chartScale';
 
 export interface ChartSeries {
   topic: string;
@@ -66,6 +66,8 @@ export interface TimeChartProps {
   windowSec?: number;
   yMin?: number;
   yMax?: number;
+  /** The scale starts and ends at a label, for a chart so low that only one would fit between its ends. */
+  labelEnds?: boolean;
   paused?: boolean;
   axes?: boolean;
   grid?: boolean;
@@ -124,15 +126,15 @@ export function chartAriaLabel(series: readonly ChartSeries[], windowSec: number
 }
 
 export function TimeChart({
-  series, width, height, windowSec = 10, yMin, yMax, paused, axes = true, grid = true, lineWidth = 1.75, bands, fill, guides, xMarks, zeroLine, rightLabel, ghost, ariaLabel,
+  series, width, height, windowSec = 10, yMin, yMax, labelEnds, paused, axes = true, grid = true, lineWidth = 1.75, bands, fill, guides, xMarks, zeroLine, rightLabel, ghost, ariaLabel,
 }: TimeChartProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const hoverX = useRef<number | null>(null);
   const theme = useTheme((s) => s.theme);
   const frozenAt = useRef<number | null>(null);
   const period = useGraphPeriod();
-  const props = useRef({ series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, zeroLine, rightLabel, ghost, period });
-  props.current = { series, windowSec, yMin, yMax, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, zeroLine, rightLabel, ghost, period };
+  const props = useRef({ series, windowSec, yMin, yMax, labelEnds, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, zeroLine, rightLabel, ghost, period });
+  props.current = { series, windowSec, yMin, yMax, labelEnds, axes, grid, lineWidth, bands, paused, fill, guides, xMarks, zeroLine, rightLabel, ghost, period };
   // The size lives in a ref so a card glide (width / height change every frame) does not restart the draw loop.
   const size = useRef({ width, height });
   size.current = { width, height };
@@ -177,7 +179,7 @@ export function TimeChart({
         now = frozenAt.current;
       }
       // What the chart looks like (redrawn right away) and which samples it shows (redrawn at most once per period).
-      const view = `${hoverX.current}|${theme}|${pal.stamp}|${width}x${height}|${JSON.stringify([p.series, p.windowSec, p.yMin, p.yMax, p.bands, p.axes, p.grid, p.fill, p.lineWidth, p.ghost, p.guides, p.xMarks, p.zeroLine, p.rightLabel])}`;
+      const view = `${hoverX.current}|${theme}|${pal.stamp}|${width}x${height}|${JSON.stringify([p.series, p.windowSec, p.yMin, p.yMax, p.labelEnds, p.bands, p.axes, p.grid, p.fill, p.lineWidth, p.ghost, p.guides, p.xMarks, p.zeroLine, p.rightLabel])}`;
       const data = `${now}|${p.series.map((s) => getSeries(s.topic)?.t.length ?? 0).join(',')}`;
       if (view === lastView) {
         if (data === lastData) return;
@@ -255,12 +257,13 @@ export function TimeChart({
       const top = p.axes ? 1 : 2;
       const bottom = showX ? 20 : p.axes ? 1 : 2;
       const h = Math.max(1, height - top - bottom);
+      if (p.labelEnds) [lo, hi] = wholeRange(lo, hi, h);
       // The y labels (and so their step) depend only on the height and the range, so they are made first and the
       // left gutter is sized from the widest one: any value range ("-90.5", "-12345.25") fits inside the canvas.  When
       // the widest label would take over a third of the chart, the chart keeps only the plot instead of cutting it.
       ctx.font = `11px ${pal.mono}`;
       const labeled = p.axes && !p.ghost && width >= 150 && height >= 54;
-      const yScale = labeled ? yScaleLabels(ctx, lo, hi, top, h) : { step: niceStep(hi - lo, Math.max(2, Math.floor(h / 36))), labels: [], width: 0 };
+      const yScale = labeled ? yScaleLabels(ctx, lo, hi, top, h, p.labelEnds) : { step: niceStep(hi - lo, Math.max(2, Math.floor(h / 36))), labels: [], width: 0 };
       const yStep = yScale.step;
       const yLabels = yScale.labels;
       const yGutter = Math.ceil(yScale.width) + Y_LABEL_GAP + Y_LABEL_EDGE;

@@ -74,14 +74,34 @@ export function fitRange(lo: number, hi: number, yMin: number | undefined, yMax:
   return [lo, hi];
 }
 
-/** The y labels of a scale from lo to hi on a plot `h` px tall from `top`, and the width of the widest (CSS px). */
-export function yScaleLabels(ctx: CanvasRenderingContext2D, lo: number, hi: number, top: number, h: number): { step: number; labels: { y: number; text: string }[]; width: number } {
-  const step = niceStep(hi - lo, Math.max(2, Math.floor(h / 36)));
+/** The step between the y labels of a scale from lo to hi on a plot `h` px tall. */
+const yStepOf = (lo: number, hi: number, h: number) => niceStep(hi - lo, Math.max(2, Math.floor(h / 36)));
+
+/** The range from lo to hi opened to whole y label steps, so both its ends have a label (yScaleLabels with `ends`). */
+export function wholeRange(lo: number, hi: number, h: number): [number, number] {
+  // a wider range may get a larger step, so once more until it fits
+  for (let i = 0; i < 4; i++) {
+    const step = yStepOf(lo, hi, h);
+    const a = Math.floor(lo / step + 1e-9) * step;
+    const b = Math.ceil(hi / step - 1e-9) * step;
+    if (a === lo && b === hi) break;
+    [lo, hi] = [a, b];
+  }
+  return [lo, hi];
+}
+
+/**
+ * The y labels of a scale from lo to hi on a plot `h` px tall from `top`, and the width of the widest (CSS px).  `ends`:
+ * the labels at the ends show too, moved inside.
+ */
+export function yScaleLabels(ctx: CanvasRenderingContext2D, lo: number, hi: number, top: number, h: number, ends = false): { step: number; labels: { y: number; text: string }[]; width: number } {
+  const step = yStepOf(lo, hi, h);
   const decimals = step < 1 ? Math.min(3, Math.ceil(-Math.log10(step))) : 0;
   const labels: { y: number; text: string }[] = [];
   let width = 0;
-  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) {
-    const y = top + (1 - (v - lo) / (hi - lo)) * h;
+  for (let v = Math.ceil(lo / step) * step; v <= hi + (ends ? step / 1e6 : 0); v += step) {
+    let y = top + (1 - (v - lo) / (hi - lo)) * h;
+    if (ends) y = Math.min(top + h - 5, Math.max(top + 5, y));
     if (y < top + 5 || y > top + h - 5) continue;
     const text = formatNumber(Math.abs(v) < step / 1e6 ? 0 : v, decimals);
     labels.push({ y, text });

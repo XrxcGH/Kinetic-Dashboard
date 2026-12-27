@@ -11,9 +11,9 @@
 // and `layoutLabels` refills one output array, so a steady frame allocates little here.
 //
 // Node-importable: no DOM, no three.js; relative runtime imports carry the .ts suffix.
-import type { BoxRect, LabelSpec } from '../placer.ts';
+import type { BoxRect, Circle, LabelSpec } from '../placer.ts';
 import { samePose } from '../poseStyle.ts';
-import { WORLD_PER_INCH, type Vec3, type WorldPose } from './sceneFrame.ts';
+import { transformPoint, WORLD_PER_INCH, type Vec3, type WorldPose } from './sceneFrame.ts';
 
 export type Mat4 = ArrayLike<number>;
 
@@ -122,6 +122,23 @@ export function projectPoint(vp: Mat4, world: readonly number[], w: number, h: n
   return projectInto(vp, world, w, h, p, slack) ? p : null;
 }
 
+/**
+ * The circle on the view around a box (corners `min` and `max`, placed in the world by `m`), or null when a corner is
+ * behind the camera.
+ */
+export function boxCircle(vp: Mat4, m: number[], min: readonly number[], max: readonly number[], w: number, h: number): Circle | null {
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < 8; i++) {
+    const p = projectPoint(vp, transformPoint(m, [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]), w, h, Infinity);
+    if (!p) return null;
+    x0 = Math.min(x0, p.x);
+    x1 = Math.max(x1, p.x);
+    y0 = Math.min(y0, p.y);
+    y1 = Math.max(y1, p.y);
+  }
+  return { x: (x0 + x1) / 2, y: (y0 + y1) / 2, r: Math.max(x1 - x0, y1 - y0) / 2 };
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Labels
 // ---------------------------------------------------------------------------------------------------------------
@@ -163,7 +180,9 @@ export interface PlacedLabel {
 /** What `layoutLabels` needs from the page. */
 export interface LabelTools {
   /** A `field/placer.ts` Placer (not deferred), reset to the view's size for this frame. */
-  placer: { label(s: LabelSpec): void };
+  placer: { label(s: LabelSpec): void; soft?(x: number, y: number, r: number, wt?: number): void };
+  /** The robot on the view (boxCircle): the names of routes, steps, shots, and no-go areas keep off it where they can. */
+  robot?: Circle | null;
   /** `field/fieldInk.ts` readableInk. */
   readableInk(color: string, bg: string, ink: string, min?: number): string;
   /** The chip size (CSS px) of a text, padding included. */
@@ -215,6 +234,21 @@ export function shortName(text: string): string {
   return text.replace(/\s*\([^()]*\)/g, '').trim() || text;
 }
 
+/** Candidate top-left corners beside and below the robot, for a label whose anchor the robot stands on. */
+export function besideRobot(robot: Circle, w: number, h: number): [number, number][] {
+  const below = robot.y + robot.r + LABEL_GAP_PX;
+  const side = robot.y - h / 2;
+  const out: [number, number][] = [
+    [robot.x + robot.r + LABEL_GAP_PX, side],
+    [robot.x - robot.r - LABEL_GAP_PX - w, side],
+  ];
+  for (const y of [below, below + h + 4]) out.push([robot.x - w / 2, y], [robot.x - 10, y], [robot.x - w + 10, y]);
+  return out;
+}
+
+/** What a label on the robot costs: more than every spot beside it. */
+const ROBOT_COST = 5;
+
 const scratch: ViewPoint = { x: 0, y: 0, depth: 0 };
 
 /**
@@ -227,12 +261,17 @@ export function layoutLabels(labels: readonly SceneLabel[], vp: Mat4, w: number,
   out.length = 0;
   if (!(w > 0) || !(h > 0)) return out;
   const em = tools.em ?? 11;
+  if (tools.robot) tools.placer.soft?.(tools.robot.x, tools.robot.y, tools.robot.r, ROBOT_COST);
   for (const l of labels) {
     if (!l.text || !projectInto(vp, l.at, w, h, scratch)) continue;
     const { w: cw, h: ch } = tools.measure(l.text);
     const ink = tools.readableInk(l.color, tools.bg, tools.ink);
     const ax = scratch.x;
     const ay = scratch.y;
+    const cands = poleCandidates(ax, ay, cw, ch);
+    // the names of the robot and of the points on it belong there
+    const robot = l.id === 'pose:robot' || l.kind.startsWith('poi') ? null : tools.robot;
+    if (robot && Math.hypot(ax - robot.x, ay - robot.y) < robot.r) cands.push(...besideRobot(robot, cw, ch));
     tools.placer.label({
       prio: l.prio,
       w: cw,
@@ -241,9 +280,10 @@ export function layoutLabels(labels: readonly SceneLabel[], vp: Mat4, w: number,
       group: `field3d:${l.kind}`,
       key: l.id,
       leader: [ax, ay],
-      cands: poleCandidates(ax, ay, cw, ch),
+      cands,
       lineCost: 0.5,
-      maxCost: 4,
+      softCost: robot ? 1 : 0,
+      maxCost: robot ? 4 + ROBOT_COST : 4,
       keep: !!l.keep,
       draw: (box: BoxRect) => {
         out.push({ id: l.id, kind: l.kind, text: l.text, x: box.x, y: box.y, w: box.w, h: box.h, ink, bg: tools.bg, border: l.color, poleX: ax - box.x, poleH: Math.max(0, ay - box.y - box.h) });
