@@ -808,8 +808,10 @@ export interface KineticNativeApi {
     unloadShown(): Promise<void>;
     /** Its answer.  True continues the close, quit, reload, or restart that was started. */
     unloadAnswer(leave: boolean): Promise<void>;
-    /** The answer to a 'window.pageMessage'.  `stop`: the page shows no more messages until it loads again. */
+    /** The answer to a 'window.pageMessage'.  `stop`: the page shows no more messages until the person reloads it or it goes to another page. */
     pageMessageAnswer(id: number, ok: boolean, stop: boolean): Promise<void>;
+    /** The person reloads the robot page with this webContents id: stopped messages show again. */
+    pageMessagesAgain(guest: number): Promise<void>;
     /** app.relaunch(), then app.quit(). */
     relaunch(): Promise<void>;
     /** Resolves after `ms` (50 to 1000), on time also while the window is hidden (src/lib/steadyInterval.ts). */
@@ -979,7 +981,7 @@ export interface GuestDialog {
   /** confirm: OK or Cancel.  Else alert: OK alone. */
   asks: boolean;
   message: string;
-  /** Not the page's first one since it loaded: offer to stop them. */
+  /** Not the page's first one since it loaded, or soon after its last one: offer to stop them. */
   repeated: boolean;
 }
 

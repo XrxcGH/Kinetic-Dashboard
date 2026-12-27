@@ -305,6 +305,7 @@ export const windowHandlers = {
   'window.unloadShown': () => unload.shown(),
   'window.unloadAnswer': (leave) => unload.answer(leave === true),
   'window.pageMessageAnswer': (id, ok, stop) => pageMessages.answer(Number(id), ok === true, stop === true),
+  'window.pageMessagesAgain': (guest) => pageMessages.again(Number(guest)),
   'window.busy': () => ({ jobs: runningJobs() }),
   'window.relaunch': () => {
     // Relaunch only once the quit is final (will-quit, after every window closed): the Code Editor's unsaved-changes
