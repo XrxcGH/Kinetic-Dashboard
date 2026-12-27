@@ -1,5 +1,5 @@
 // 3D Field: Align and save takes each model Import CAD shows, however fast the view shows it. The view below answers as
-// Field3dView's setRobot does for a model without textures: `loading` and the shown model land in one React render.
+// Field3dScene's setRobot does for a model without textures: `loading` and the shown model land in one React render.
 // Run through the memory guard (tools/lanes/memguard.ps1).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -174,7 +174,7 @@ test('a save over another model says what it replaces, and can keep the points t
 
 test('the 3D view reports an import it shows, and both imports say they are one', () => {
   const read = (f) => fs.readFileSync(new URL(`../../src/pages/field3d/${f}`, import.meta.url), 'utf8');
-  assert.match(read('Field3dView.tsx'), /onRobot\(\{ kind: this\.robotKind,[^\n]*imported: !res\.fallback && !!src\.imported \}\)/);
+  assert.match(read('Field3dScene.ts'), /onRobot\(\{ kind: this\.robotKind,[^\n]*imported: !res\.fallback && !!src\.imported \}\)/);
   assert.match(read('ImportDialog.tsx'), /setRobotModel\(\{ \.\.\.out\.model, imported: true \}\)/);
   assert.match(read('AdvantageScopeDialog.tsx'), /setRobotModel\(\{ [^\n]*imported: true \}\)/);
 });

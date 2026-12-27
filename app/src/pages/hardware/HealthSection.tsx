@@ -10,7 +10,9 @@
 // data-slot="r503" holds PRACTICE-MATCH-SPEC's R503 actuator heads-up (./ActuatorHeadsUp.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DIAG_TOPICS, type DeviceInfo, type HelloMsg } from '@shared/protocol';
-import { RC_CONSOLE_PORT, robotUrl, useRobot } from '../../robot/store';
+import { RC_CONSOLE_PORT } from '../../robot/link';
+import { robotUrl } from '../../robot/robotUrls';
+import { useRobot } from '../../robot/store';
 import { activeOpModeName, useRobotLive } from '../../robot/selectors';
 import { HUB_FIRMWARE_FLOOR } from '../../robot/powerLimits';
 import { isLocalHost } from '../../robot/competitionStatus';

@@ -1,7 +1,7 @@
 // The 3D Field card ("optional dashboard widget"): the 3D Field page's view in a
 // dashboard card, with a camera view menu and a compact layer menu.
 //
-// - The same view as the page: the page's scene (`pages/field3d/Field3dView.tsx` Field3dScene), so the field, the robot
+// - The same view as the page: the page's scene (`pages/field3d/Field3dScene.ts`), so the field, the robot
 //   (`field/3d/robotMesh.ts`: the box from the robot configuration, or the robot the page shows), the ghosts, trail,
 //   routes, no-go areas, shot arc, and labels are drawn by the same code, on `field/3d/renderer.ts`, bound to the robot
 //   store by `field/3d/useScene.ts` (live or replay), with the layers of `field/3d/layers.ts`.
@@ -30,7 +30,7 @@ import PoseLegend from '../../field/poseLegend';
 import { actualEstimateLegend, estimateErrorShort, posePairError } from '../../field/poseStyle';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { useStyleVersion } from '../../lib/canvas';
-import type { Field3dScene } from '../../pages/field3d/Field3dView';
+import type { Field3dScene } from '../../pages/field3d/Field3dScene';
 import { Icon, type IconName } from '../../components/icons';
 import { Row } from '../../components/pickers';
 import { poseSource3d } from '../../robot/poseRank';

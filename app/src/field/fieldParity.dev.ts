@@ -16,7 +16,7 @@ import { cssVar, SERIES_COLORS, useTheme } from '../lib/theme';
 import { drawFieldScene, makeFramePlacer, sceneView, SMALL_FIELD, LABEL_FIELD, type FieldScene, type SceneColors } from './fieldScene';
 import type { PlacedBox } from './placer';
 import { DEFAULT_FIELD_PRESET, fieldPreset } from './presets';
-import { routeColors } from './routeDraw';
+import { routeColors } from './routeColors';
 import { parseRoutePlan } from './routePlan';
 
 /** The logical size of both canvases: the route sheet's field panel. */

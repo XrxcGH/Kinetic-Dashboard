@@ -1,5 +1,7 @@
 // The open auto on the field editor: its route, the paths it drives, its starting pose, and the robot at the preview time.
-import { drawRoute, routeColors, type LegendKind } from '../../field/routeDraw';
+import { routeColors } from '../../field/routeColors';
+import type { LegendKind } from '../../field/routeLegend';
+import { drawRoute } from '../../field/routeDraw';
 import { asFieldFrame, type RoutePlanView } from '../../field/routePlan';
 import { toScreen } from '../../field/fieldView';
 import type { Placer } from '../../field/placer';

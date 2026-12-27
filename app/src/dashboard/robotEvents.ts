@@ -7,7 +7,8 @@
 //   - default cards for what the robot sends (widgetFactory.adaptLayoutToRobot), checked when its topics change.
 // startRobotEvents() is called once by App.
 import type { LogMsg, OpModeInfo, OpModeStateMsg } from '@shared/protocol';
-import { robotNowMs, useRobot, type RobotStore } from '../robot/store';
+import type { RobotStore } from '../robot/storeTypes';
+import { robotNowMs, useRobot } from '../robot/store';
 import { activeOpModeName } from '../robot/selectors';
 import { opModeKind } from '../robot/opMode';
 import { addRobotLogMarks } from '../robot/events';

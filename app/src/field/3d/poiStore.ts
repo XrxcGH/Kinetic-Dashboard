@@ -298,8 +298,8 @@ export function poiPatchProblems(poi: Poi, patch: PoiPatch, others: readonly Poi
 export const POI_UNDO_LIMIT = 100;
 
 /**
- * "Place on the model" (amendment W17-e): the Points of interest panel turns it on and picks the point it
- * places; the 3D view (Field3dView.tsx, field/3d/picking.ts) then places and aims that point with the pointer and the
+ * "Place on the model": the Points of interest panel turns it on and picks the point it
+ * places; the 3D view (Field3dScene.ts, field/3d/picking.ts) then places and aims that point with the pointer and the
  * keys, through `edit` (a drag is one undo step: its edits share one `coalesce` key), and writes what it did in `note`.
  */
 export interface PoiPlaceState {

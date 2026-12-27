@@ -9,7 +9,8 @@
 // setting itself never changes because of the robot; Run options reads it through useStoredRunSettings.
 import { create } from 'zustand';
 import { peekAppSetting, setAppSetting, useAppSetting } from '../lib/appSettings';
-import { useRobot, type RobotStore } from '../robot/store';
+import type { RobotStore } from '../robot/storeTypes';
+import { useRobot } from '../robot/store';
 import { robotRequiresHold } from './soloRun';
 
 export const RUN_SETTINGS_KEY = 'tests.run';

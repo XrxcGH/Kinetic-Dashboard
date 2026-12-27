@@ -313,7 +313,7 @@ test('the cards use no text under 12 px for values and 11 px for notes, which FI
   // A size in px in a style sheet, a style prop, a canvas font, or a uiFont() or monoFont() call.
   const size = /(?:font-size: |font: (?:\d+ )?|(?:\.font|const font) = [`'"](?:\d+ )?)(\d+(?:\.\d+)?)px|(?:fontSize: |(?:uiFont|monoFont)\(|_FONT(?:_PX)? = )(\d+(?:\.\d+)?)(?!\w)/g;
   let seen = 0;
-  for (const f of [...files.filter((x) => /\.(css|tsx?)$/.test(x)), 'field/fieldText.ts', 'field/robotDraw.ts', 'field/routeDraw.ts', 'field/overlayDraw.ts', 'field/envelopeDraw.ts', 'field/targetLegend.ts', 'robot/events.ts']) {
+  for (const f of [...files.filter((x) => /\.(css|tsx?)$/.test(x)), 'field/fieldText.ts', 'field/robotDraw.ts', 'field/routeDraw.ts', 'field/routeColors.ts', 'field/routeShapes.ts', 'field/routeLegend.ts', 'field/overlayDraw.ts', 'field/envelopeDraw.ts', 'field/targetLegend.ts', 'robot/events.ts']) {
     for (const m of (f.endsWith('.css') ? readCss(f) : readFileSync(new URL(f, src), 'utf8')).matchAll(size)) {
       seen++;
       assert.ok(Number(m[1] ?? m[2]) >= 11, `${f}: ${m[0]}`);

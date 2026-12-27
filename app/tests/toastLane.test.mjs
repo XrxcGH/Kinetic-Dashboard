@@ -126,6 +126,6 @@ test('two Undo messages with the same words both stay: each brings back somethin
 });
 
 test('the locked layout says so in a note that goes away, once', () => {
-  const src = readFileSync(new URL('../src/dashboard/layoutStore.ts', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/dashboard/layoutLock.ts', import.meta.url), 'utf8');
   assert.ok(/The layout is locked\. Unlock it to \$\{what\}\.`, 'info', \{\s+timeoutMs: 4500,\s+once: true,/.test(src));
 });

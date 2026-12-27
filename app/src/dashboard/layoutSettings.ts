@@ -71,7 +71,7 @@ export function useGridSizeSetting(): [GridSize, (px: number) => void] {
 /**
  * React hook: [choice, setShowGrid] for the faint grid: the user's own choice (true or false), or undefined while there
  * is none (automatic).  Setting undefined removes the stored choice (Settings > Appearance > Automatic).  What is
- * shown: layoutStore.useShowGrid.
+ * shown: layoutLock.useShowGrid.
  */
 export function useShowGridChoice(): [boolean | undefined, (on: boolean | undefined) => void] {
   const [raw, setRaw] = useAppSetting<boolean | undefined>(SHOW_GRID_KEY, undefined);

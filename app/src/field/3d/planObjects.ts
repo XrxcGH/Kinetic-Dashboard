@@ -29,7 +29,7 @@ import type { Palette } from '../../lib/canvas.ts';
 import type { KeepOutScene } from '../fieldScene.ts';
 import type { BoxRect, LabelSpec } from '../placer.ts';
 import { keepOutApplies, keepOutLabel, type FieldKeepOut, type FieldProject } from '../projectInfo.ts';
-import type { RouteColors } from '../routeDraw.ts';
+import type { RouteColors } from '../routeColors.ts';
 import { framePointToPedro, stepState, type RoutePlanView, type StepState } from '../routePlan.ts';
 import type { LayerImpl } from './layers.ts';
 import { disposeObject } from './renderer.ts';

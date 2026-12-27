@@ -29,7 +29,10 @@ import {
 import type { Frame, Rotation } from './fieldView';
 import { drawRobot } from './robotDraw';
 import { FIELD_PRESETS, fieldPreset, type FieldPreset } from './presets';
-import { clockGlyph, diamondPath, drawLegend, flagGlyph, pinPath, routeColors, starPath, type LegendKind, type RouteColors, type RouteDrawInput } from './routeDraw';
+import { clockGlyph, diamondPath, flagGlyph, pinPath, starPath } from './routeShapes';
+import { drawLegend, type LegendKind } from './routeLegend';
+import { routeColors, type RouteColors } from './routeColors';
+import type { RouteDrawInput } from './routeDraw';
 import type { PoseSource, RoutePlanView } from './routePlan';
 import type { RouteStepKind } from '@shared/protocol';
 

@@ -24,7 +24,7 @@ import type { SceneColors } from '../../field/fieldScene';
 import { frameHeadingToPedro, fromFrame, toField } from '../../field/fieldView';
 import { usePathfindText } from '../../field/pathfindDraw';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
-import { routeColors } from '../../field/routeDraw';
+import { routeColors } from '../../field/routeColors';
 import { fusedDecisionTopic, resolveTagsTopic } from '../../field/routePlan';
 import { useOpModeSeen } from '../basic/common';
 import {

@@ -123,7 +123,8 @@ test('shortcutLabel rewrites shortcuts inside sample toast sentences (Windows un
 // (or be a `shortcut` prop, which Menu.tsx and IconButton label), so a Mac shows ⌘ instead of Ctrl.
 const SHORTCUT_TEXT_FILES = [
   'dashboard/layoutFiles.ts',
-  'dashboard/layoutStore.ts',
+  'dashboard/layoutSaving.ts',
+  'dashboard/layoutWidgets.ts',
   'dashboard/layoutPersistence.ts',
   'dashboard/dialogs.tsx',
   'dashboard/defaultLayout.ts',

@@ -11,14 +11,17 @@
 //
 // Data: mechanisms live in the Auto Builder's project document (kinetic.project.json, robot.mechanisms[]).  The wizard
 // writes only each entry's `kinetic` object, through useAutoBuilder.editProject (one undoable edit per change), and a
-// new mechanism is added as an entry at the robot's center.  Save writes the project through autobuilder/io.ts.  The
+// new mechanism is added as an entry at the robot's center.  Save writes the project through autobuilder/files/saveFiles.ts.  The
 // wizard state (mechanisms/mechanismStore.ts reducers) reloads from the project whenever the project changes, so an
 // Auto Builder undo or a reopened folder shows here at once.
 import { useEffect, useId, useMemo, type ReactNode } from 'react';
 import { create } from 'zustand';
 import { MECHANISM_TUNING_OPMODE, type KMechanism, type KProject } from '@shared/protocol';
 import { useAutoBuilder } from '../autobuilder/store';
-import { hasUnsavedProject, hasUnsavedWork, lastLocation, locationLabel, openLocation, openProjectFolder, openRobot, saveProject } from '../autobuilder/io';
+import { hasUnsavedProject, hasUnsavedWork } from '../autobuilder/files/fileText';
+import { lastLocation, locationLabel } from '../autobuilder/files/storageLocation';
+import { openLocation, openProjectFolder, openRobot } from '../autobuilder/files/openLocation';
+import { saveProject } from '../autobuilder/files/saveFiles';
 import { isReplaying, robotRequestsBlocked, useRobot } from '../robot/store';
 import { activeOpModeName, useBatteryStatus, useBatteryVolts, useOldSince } from '../robot/selectors';
 import { OFF_NOT_RESPONDING } from '../robot/opMode';
@@ -270,7 +273,7 @@ async function removeSetup(name: string) {
 
 // ------------------------------------------------------------------------------------------------ project (save)
 
-// Save writes kinetic.project.json alone through autobuilder/io.ts saveProject() (the Auto Builder's other unsaved files
+// Save writes kinetic.project.json alone through autobuilder/files/saveFiles.ts saveProject() (the Auto Builder's other unsaved files
 // are left alone; with nothing open yet it asks where to put the project, as the Auto Builder's Save does), then brings
 // the robot sync up to date.  The Save step uses the same call after it writes the code.
 

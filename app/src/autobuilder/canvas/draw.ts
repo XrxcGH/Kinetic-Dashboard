@@ -7,7 +7,7 @@ import { cssVar, seriesColors } from '../../lib/theme';
 import { speedColor } from '../../field/fieldInk';
 import { fitText } from '../../field/fieldText';
 import type { BoxRect } from '../../field/placer';
-import { diamondPath } from '../../field/routeDraw';
+import { diamondPath } from '../../field/routeShapes';
 import { monoFont, uiFont, withAlpha, type Palette } from '../../lib/canvas';
 import { footprintCorners } from '../math/collision';
 import { DEG } from '../math/trajectory';

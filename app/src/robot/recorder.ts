@@ -13,7 +13,8 @@
 import { useState } from 'react';
 import { create } from 'zustand';
 import type { ServerMsg } from '@shared/protocol';
-import { flushRobotValues, isReplaying, linkStats, onRobotMessage, robotHttpUrl, robotNowMs, robotRequestsBlocked, robotWallMsAt, useRobot } from './store';
+import { robotHttpUrl } from './robotUrls';
+import { flushRobotValues, isReplaying, linkStats, onRobotMessage, robotNowMs, robotRequestsBlocked, robotWallMsAt, useRobot } from './store';
 import { ipcErrorText, isElectron, native, onNative } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp, saveTextFile } from '../lib/files';

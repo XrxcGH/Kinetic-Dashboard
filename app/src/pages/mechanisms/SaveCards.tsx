@@ -2,7 +2,7 @@
 import { useId } from 'react';
 import { Icon } from '../../components/icons';
 import { listText } from '../../lib/text';
-import { javaNumber } from '../../mechanisms/codegen';
+import { javaNumber } from '../../mechanisms/java/javaText';
 import { hubHitMotors } from '../../mechanisms/hubGuard';
 import { addedLines, defaultHoming, type CreatePlan, type ReadBack } from '../../mechanisms/ownership';
 import { MECHANISM_TYPE_LABELS, isMotorType, isPositionType, type GainKey, type HomingKind, type KineticMechanism } from '../../mechanisms/types';

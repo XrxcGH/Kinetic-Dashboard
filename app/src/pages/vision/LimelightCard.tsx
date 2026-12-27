@@ -6,7 +6,8 @@
 // robot's Limelight proxy (limelightApi.ts); while competition mode is on the card says the proxy is off and sends
 // nothing.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { robotHttpUrl, robotRequestsBlocked, robotUrl, useRobot } from '../../robot/store';
+import { robotHttpUrl, robotUrl } from '../../robot/robotUrls';
+import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { HeadButton, InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { Callout } from '../../components/pageKit';
 import { COMPETITION_SETTINGS_PLACE } from '../../components/notConnected';

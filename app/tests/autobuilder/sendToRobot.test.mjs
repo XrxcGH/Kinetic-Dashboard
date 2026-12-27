@@ -1,4 +1,4 @@
-// "Send to robot" from end to end (src/autobuilder/io.ts) against a fake robot: what is asked, what is written, in which
+// "Send to robot" from end to end (src/autobuilder/files/sendToRobot.ts) against a fake robot: what is asked, what is written, in which
 // order, and what the file list says afterwards.
 // Run: npm test
 import { beforeEach, test } from 'node:test';

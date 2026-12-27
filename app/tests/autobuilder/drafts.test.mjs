@@ -23,7 +23,7 @@ test('draft keeper: with no offered draft and nothing unsaved, the draft is remo
 });
 
 test('draft keeper: a session that offers, ignores, and closes keeps the draft; new work then undo removes it', () => {
-  // Simulates the keeper's flag through one session, the way io.ts drives it.
+  // Simulates the keeper's flag through one session, the way files/drafts.ts drives it.
   let stored = true;
   let pending = false;
   const tick = (unsaved) => {

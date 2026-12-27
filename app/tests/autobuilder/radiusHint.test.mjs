@@ -12,9 +12,9 @@ import { defaultProject, physicalLimits } from '../../src/autobuilder/model.ts';
 const src = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'src');
 const read = (rel) => readFileSync(join(src, rel), 'utf8');
 
-/** The RADIUS_HINT table in ProjectSettingsDialog.tsx, as { drivetrain: hint }. */
+/** The RADIUS_HINT table in projectSettings/ConstraintsTab.tsx, as { drivetrain: hint }. */
 function radiusHints() {
-  const text = read('autobuilder/panels/ProjectSettingsDialog.tsx');
+  const text = read('autobuilder/panels/projectSettings/ConstraintsTab.tsx');
   const block = /const RADIUS_HINT: Record<DrivetrainType, string> = \{([\s\S]*?)\};/.exec(text);
   assert.ok(block, 'RADIUS_HINT is defined');
   return Object.fromEntries([...block[1].matchAll(/(\w+): '([^']*)'/g)].map((m) => [m[1], m[2]]));
@@ -42,7 +42,7 @@ test('effective turning radius: each drivetrain hint matches physicalLimits', ()
 });
 
 test('effective turning radius: the Constraints tab label and hint', () => {
-  const text = read('autobuilder/panels/ProjectSettingsDialog.tsx');
+  const text = read('autobuilder/panels/projectSettings/ConstraintsTab.tsx');
   assert.match(text, /<dt>Effective turning radius<\/dt>/);
   assert.doesNotMatch(text, /<dt>Turning radius<\/dt>/);
   assert.match(text, /radiusHintText\(project\.robot\.drivetrain\)/);

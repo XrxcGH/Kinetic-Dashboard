@@ -47,7 +47,7 @@ import { fitMechanism, fitRows, type GainName, type MechModel, type MechanismFit
 import { chooseGains, diagnose, type ChosenGains, type Diagnostics, type HoldProbeValues } from '../../tuning/characterize/diagnostics';
 import { MECHANISM_TYPE_LABELS, encoderMotor, isPositionType, type KineticMechanism, type MechGains } from '../../mechanisms/types';
 import { STARTING_POINT_NOTE, gainLabel, gainUnits } from '../../mechanisms/recipes';
-import { mechanismClassName } from '../../mechanisms/codegen';
+import { mechanismClassName } from '../../mechanisms/java/javaText';
 import { TEST_POWER_CAP, readHoldProbe, testParams } from '../../mechanisms/mechanismStore';
 import { sysidNameSets, sysidScale, sysidWpilibNamesOn, sysidWpilog, sysidFileName } from '../../tuning/characterize/sysidExport';
 import { FlywheelIdCard } from './FlywheelIdCard';

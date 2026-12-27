@@ -1,4 +1,4 @@
-// Test helper: loads src/autobuilder/io.ts in node with the real store and HTTP code, and stands in for what needs a
+// Test helper: loads the file steps of src/autobuilder/files in node with the real store and HTTP code, and stands in for what needs a
 // window: the dialogs answer from `ui.answers`, and every question and toast is kept in `ui.log`.
 import { registerHooks } from 'node:module';
 import '../practice/seasonHooks.mjs';
@@ -28,6 +28,7 @@ registerHooks({
 });
 Object.assign(globalThis.window, { setTimeout, clearTimeout, setInterval, clearInterval });
 
-export const io = await import('../../src/autobuilder/io.ts');
+const steps = ['steps', 'fileText', 'robotFiles', 'storageLocation', 'drafts', 'robotSync', 'robotConfirm', 'saveFiles', 'sendToRobot', 'openLocation', 'fileActions', 'importFiles', 'exportFiles'];
+export const io = Object.assign({}, ...(await Promise.all(steps.map((f) => import(`../../src/autobuilder/files/${f}.ts`)))));
 export const { useAutoBuilder } = await import('../../src/autobuilder/store.ts');
 export const { useRobot } = await import('../../src/robot/store.ts');

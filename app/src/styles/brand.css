@@ -487,7 +487,7 @@
 
 /* ---------------------------------------------------------------- Route and pose source
    Field widget route layer (field/routeDraw.ts) and the main robot's pose source (tag fix vs odometry).  Read on
-   the canvas with cssVar(); routeDraw.ts keeps the same values as fallbacks.  Every color is a graphic on the field
+   the canvas with cssVar(); routeColors.ts keeps the same values as fallbacks.  Every color is a graphic on the field
    (needs 3:1, WCAG 1.4.11) and is also used as info-box text on --panel (needs 4.5:1).  Lowest ratio against
    --bg, --bg-2, --panel, --panel-2, --field-bg, and --field-tile, ink / paper:
      --route-red 6.12 / 4.85    --route-blue 6.99 / 4.89    --route-intake 8.22 / 4.83   --route-score 10.08 / 4.78

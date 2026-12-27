@@ -1,6 +1,6 @@
 // How the app reaches the robot (Settings > Network > Connect over): over Wi-Fi at the robot address, or over a USB
 // cable through adb forwards to 127.0.0.1 (electron/ipc/usbLink.ts).  Every robot URL the app builds goes through
-// routeRobot() (robot/store.ts robotUrl, robotEndpoint, robotHttpUrl), so a page never needs to know which one is in use.
+// routeRobot() (robot/robotUrls.ts robotUrl, robotEndpoint, robotHttpUrl), so a page never needs to know which one is in use.
 //
 // Also the "two networks at once" help: which laptop adapter has an address on the robot's subnet
 // (findRobotAdapter), for Settings and for the Wi-Fi failure message.
@@ -22,6 +22,9 @@ export type RobotLink =
       ports: Record<number, number>;
     };
 
+/** Port of the FTC Robot Controller app's own web server (the RC console, OnBot Java, Blocks). */
+export const RC_CONSOLE_PORT = 8080;
+
 /** Where a USB link reaches the robot ports. */
 export const USB_LOCAL_HOST = '127.0.0.1';
 
@@ -30,7 +33,7 @@ export const USB_LOCAL_HOST = '127.0.0.1';
  * (8080, also FTC Dashboard and road-runner's tuning files), the Limelight forwarders (5800 stream, 5801 settings),
  * Panels (8001), and Pedro Pathing's tuner (10158 pages, 12649 socket).  Any other port is forwarded when first used.
  */
-export const ROBOT_WEB_PORTS: readonly number[] = [8080, 5800, 5801, 8001, 10158, 12649];
+export const ROBOT_WEB_PORTS: readonly number[] = [RC_CONSOLE_PORT, 5800, 5801, 8001, 10158, 12649];
 
 /** The ports to forward for a connection: the server ports to try, then the robot web apps' ports, each once. */
 export function usbForwardPorts(serverPorts: readonly number[]): number[] {

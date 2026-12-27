@@ -11,7 +11,8 @@
 // through testApply (tunables, gain topics) call markGainChange from their one send path, never from a widget.
 import { create } from 'zustand';
 import type { DriveTestKind, TestTarget } from '@shared/protocol';
-import { isReplaying, onTestMessage, robotRequestsBlocked, useRobot, type RobotStore } from './store';
+import type { RobotStore } from './storeTypes';
+import { isReplaying, onTestMessage, robotRequestsBlocked, useRobot } from './store';
 import { OFF_NOT_RESPONDING } from './opMode';
 import { addMark } from './recorder';
 import { gainMark, gainNameOf, isGainChange, testMarksBetween, tuningMarkSource, type Mark, type MarkData, type TestNameOf } from './events';

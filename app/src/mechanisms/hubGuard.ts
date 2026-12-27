@@ -16,7 +16,7 @@
 // tests/mechanisms/hubGuard.test.mjs.
 import { findHubVelocityUse, type HubVelocityCall, type HubVelocityUse } from '../../electron/lib/hubVelocityUse.ts';
 import { hubPidfFromMaxSpeed, maxSpeedTps, type HubPidf, type MaxSpeedResult } from '../tuning/burst.ts';
-import { javaNumber, packageForPath } from './codegen.ts';
+import { javaNumber, packageForPath } from './java/javaText.ts';
 import { folderOrDefault, folderProblem, normalizePath } from './ownership.ts';
 import { MECHANISM_TYPE_LABELS, isMotorType, isPositionType } from './types.ts';
 import type { AnyKineticMechanism, MechanismType, MechanismUnits, MechOutput } from './types.ts';

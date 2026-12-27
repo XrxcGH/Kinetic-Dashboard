@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { Icon } from '../../components/icons';
 import { navigate } from '../../lib/nav';
 import { listText } from '../../lib/text';
-import { javaNumber, mechanismClassName } from '../../mechanisms/codegen';
+import { javaNumber, mechanismClassName } from '../../mechanisms/java/javaText';
 import { hubPidfSavedOf } from '../../mechanisms/hubGuard';
 import { classOfFile } from '../../mechanisms/ownership';
 import { pathASavedOf, pathASetpointsWritten, templateCall } from '../../mechanisms/templateWriter';

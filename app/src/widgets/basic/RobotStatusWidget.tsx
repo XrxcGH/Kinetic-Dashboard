@@ -9,7 +9,7 @@
 // Connection and OpMode, and the next step is an icon button whose name reads it.  The Dashboard data count never
 // truncates: What's missing? wraps under it when the row is narrow.
 //
-// The "Dashboard data" row and next-step rule 4 read the layout's coverage (§2.5: dashboard/slotCoverage.ts through
+// The "Dashboard data" row and next-step rule 4 read the layout's coverage (dashboard/slotCoverage.ts through
 // useCoverageSummary), and What's missing? opens the shared help dialog in list mode (dashboard/SlotHelpDialog.tsx).
 // Also here, shared with ReadoutsWidget.tsx: the status level rules (statusLevelOf, levelMark) and numberOf.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -22,7 +22,8 @@ import { SlotHelpDialog, useCoverageSummary } from '../../dashboard/SlotHelpDial
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { NOT_RESPONDING, PAGE_REFUSED, pageRefused, reachChecks, useNotResponding, useUnreachable } from '../../robot/reach';
 import { isLocalHost } from '../../robot/competitionStatus';
-import { isConnecting, useRobot, type RobotStore } from '../../robot/store';
+import type { RobotStore } from '../../robot/storeTypes';
+import { isConnecting, useRobot } from '../../robot/store';
 import { activeOpModeName, addrText, opStateInfo, useCompetitionOff, useRobotLive, visibleOpModeName } from '../../robot/selectors';
 import { UNKNOWN_OPMODE_TIP, useUnknownOpMode } from '../../robot/lastOpMode';
 import { isElectron } from '../../lib/ipc';

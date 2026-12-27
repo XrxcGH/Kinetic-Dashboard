@@ -8,7 +8,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { GAMEPAD_MONITOR_RENEW_MS, GAMEPAD_TOPICS } from '@shared/protocol';
 import { useNotResponding } from '../robot/reach';
 import { useOldSince } from '../robot/selectors';
-import { isConnecting, useRobot, type RobotStore } from '../robot/store';
+import type { RobotStore } from '../robot/storeTypes';
+import { isConnecting, useRobot } from '../robot/store';
 import type { FamilyVariant, PadInput } from './types';
 import {
   decodeSnapshot, familyFromType, robotPadStatus, snapshotSummaryKey, summaryFromKey, type DecodedSnapshot, type RobotPadStatus,

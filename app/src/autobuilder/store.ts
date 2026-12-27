@@ -1,6 +1,6 @@
 // Auto Builder editor state (zustand): the project, every loaded path and auto, the active file, selection, tool, view,
 // preview, dialogs, and undo/redo per file.  Canvas and panels only call the actions below; IO (disk, robot) lives
-// in io.ts.
+// in files/.
 import { create } from 'zustand';
 import { autoFileHash, type AllianceColor, type KAuto, type KPath, type KProject, type RobotAutoList } from '@shared/protocol';
 import type { Rotation } from '../field/fieldView';
@@ -120,7 +120,7 @@ export interface AutoBuilderState {
   dialog: DialogState;
   /** Text of a running IO operation ("Saving…"), null when idle. */
   busy: string | null;
-  /** Last robot listing (io.ts), null when unknown. */
+  /** Last robot listing (files/robotSync.ts), null when unknown. */
   robotFiles: RobotAutoList | null;
   /**
    * autoFileHash of the bytes stored at the location, by HistoryKey ('project' or a FileKey); missing = never saved
@@ -134,7 +134,7 @@ export interface AutoBuilderState {
 
   // lifecycle
   reset(): void;
-  /** Replaces everything with a loaded set of files (io.ts). project null = defaults (unsaved). */
+  /** Replaces everything with a loaded set of files (files/openLocation.ts). project null = defaults (unsaved). */
   loadAll(location: StorageLocation, project: KProject | null, projectSavedJson: string | null, entries: LoadEntry[], extras?: LoadExtras): void;
   setLocation(location: StorageLocation): void;
   /** Adds a file that came from elsewhere (import, robot); replaces nothing (the name must be unused).  Returns its key. */
@@ -150,7 +150,7 @@ export interface AutoBuilderState {
   duplicate(key: FileKey, newName: string): FileKey | null;
   /** Renames in the store (history kept); autos that use a renamed path are updated and become dirty. */
   renameFile(key: FileKey, newName: string): FileKey | null;
-  /** Removes from the store only (io.ts deletes on disk or on the robot). */
+  /** Removes from the store only (files/fileActions.ts deletes on disk or on the robot). */
   removeFile(key: FileKey): void;
 
   // edits (recipes are pure: return the same object for "no change")
@@ -161,7 +161,7 @@ export interface AutoBuilderState {
   endGesture(key: HistoryKey): void;
   undo(key: HistoryKey): void;
   redo(key: HistoryKey): void;
-  /** After io.ts saved or loaded the text of a document; hash = autoFileHash of the stored bytes (default: of savedJson). */
+  /** After files/ saved or loaded the text of a document; hash = autoFileHash of the stored bytes (default: of savedJson). */
   markSaved(key: HistoryKey, savedJson: string, hash?: string): void;
   /** Forgets that a document is stored at the location (deleted there): it becomes unsaved. */
   markUnsaved(key: HistoryKey): void;
@@ -392,7 +392,7 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
           } else files[k] = v;
         } else files[k] = v;
       }
-      // The renamed file is not stored under its new name yet (io.ts writes it and calls markSaved).
+      // The renamed file is not stored under its new name yet (files/fileActions.ts writes it and calls markSaved).
       set({ files, active: s.active === key ? to : s.active, savedHashes: withoutKey(s.savedHashes, key) });
       return to;
     },

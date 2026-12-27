@@ -8,7 +8,7 @@
 // Node-importable (node --test): type-only imports from @shared and the robot store, runtime imports with the .ts suffix.
 import type { ServerMsg, TopicInfo, BuildInfo, TopicValue, ValuesMsg } from '@shared/protocol';
 import { DIAG_TOPICS, roleMetaOf } from '../../../shared/protocol.ts';
-import type { ReplayEntry } from '../../robot/store';
+import type { ReplayEntry } from '../../robot/storeTypes';
 import { toNumber } from '../../robot/history.ts';
 import { isIdleOpMode } from '../../robot/opMode.ts';
 import { ROBOT_MARK_SOURCE, toMark, type MarkKind, type RecordingMark } from '../../robot/events.ts';

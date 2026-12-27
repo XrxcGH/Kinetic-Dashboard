@@ -19,7 +19,7 @@ import {
   type MechanismType,
   type MechanismUnits,
 } from '../../mechanisms/types';
-import { mechanismClassName } from '../../mechanisms/codegen';
+import { mechanismClassName } from '../../mechanisms/java/javaText';
 import type { Issue } from '../../mechanisms/validate';
 import { Icon } from '../../components/icons';
 import { Issues } from './DevicesStep';

@@ -179,7 +179,7 @@ test('the page: one PoseSourceControl mount in Field3dView.tsx, the control and 
   assert.equal((view.match(/<PoseSourceControl /g) || []).length, 1);
   assert.match(view, /<PoseSourceControl scene=\{scene\} viewRef=\{viewRef\} \/>/);
   // the widget builds the same scene without the control (its pose source is the rank's when the page is closed)
-  assert.doesNotMatch(read('src/widgets/special/Field3dWidget.tsx'), /PoseSourceControl|autoBind/);
+  for (const f of ['src/widgets/special/Field3dWidget.tsx', 'src/pages/field3d/Field3dScene.ts']) assert.doesNotMatch(read(f), /PoseSourceControl|autoBind/, f);
   const ctl = read('src/pages/field3d/PoseSourceControl.tsx');
   assert.match(ctl, /setPoseSource3d\(null\)/, 'the chooser is cleared on unmount');
   assert.match(ctl, /import PoseLegend from '\.\/PoseLegend';/);

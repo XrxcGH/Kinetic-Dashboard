@@ -4,7 +4,8 @@
 // restarted, or it is another robot).
 import { create } from 'zustand';
 import { isIdleOpMode } from './opMode';
-import { useRobot, type RobotStore } from './store';
+import type { RobotStore } from './storeTypes';
+import { useRobot } from './store';
 
 export type OpModeRanFacts = Pick<RobotStore, 'status' | 'source' | 'hello' | 'opModeState'>;
 

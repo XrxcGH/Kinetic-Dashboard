@@ -14,7 +14,7 @@ import { Icon, type IconName } from '../../components/icons';
 import { useFocusAfterWork } from '../../lib/hooks';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { listText, plural } from '../../lib/text';
-import { templateSetpointNames } from '../../mechanisms/codegen';
+import { templateSetpointNames } from '../../mechanisms/java/templateClass';
 import { addedLines, baseHashesOf, gitWarning, projectPath } from '../../mechanisms/ownership';
 import {
   classPasteLines,

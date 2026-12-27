@@ -28,7 +28,7 @@
 // imports with the .ts suffix.
 import type { OpModeInfo, ServerMsg, TopicInfo } from '../../../shared/protocol.ts';
 import { isDeviceLogDir, isDevicePullPath, type AdbFile } from '../../../shared/ipc.ts';
-import type { ReplayEntry } from '../../robot/store';
+import type { ReplayEntry } from '../../robot/storeTypes';
 import type { ParsedRecording, RecordingMark, WpilogImportInfo } from './recording.ts';
 import { WPILOG_VERSION, parseWpilogMetadata } from '../../lib/wpilog.ts';
 

@@ -367,7 +367,7 @@ test('Show grid: settingUp is kept by parse and merge, and cleared by naming it 
 
 test('Show grid: a blank layout starts setup, the first lock ends it, and the defaults or a loaded layout never have it', () => {
   const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
-  const store = src('dashboard/layoutStore.ts');
+  const store = ['layoutTabs', 'layoutWidgets', 'layoutLock'].map((f) => src(`dashboard/${f}.ts`)).join('\n');
   assert.match(store, /if \(get\(\)\.layout\.tabs\.some\(\(t\) => t\.widgets\.length\)\) markSettingUp\(\);\s*commit\(/, 'Clear layout…');
   assert.match(store, /if \(!get\(\)\.layout\.tabs\.length\) markSettingUp\(\);/, 'the first tab of a layout with no tabs');
   assert.match(store, /if \(locked && rec\?\.settingUp\) patchLayoutAutoRecord\(name, \{ settingUp: undefined \}\);/, 'the first lock');
@@ -460,7 +460,7 @@ test('New layout: File menu and Ctrl+N; stored, recorded, opened unlocked, with 
   assert.match(prompt, /initial: freeLayoutName\(NEW_LAYOUT_NAME, taken\),/);
   assert.match(prompt, /validate: \(v\) => layoutNameProblem\(v, taken\),/);
   assert.match(prompt, /taken\.push\(useLayout\.getState\(\)\.name\);/, 'the open layout counts as taken');
-  const store = src('dashboard/layoutStore.ts');
+  const store = src('dashboard/namedLayouts.ts');
   const fn = store.slice(store.indexOf('export async function newLayout'), store.indexOf('export async function saveLayoutAs'));
   const order = ['if (get().dirty) await saveNow(true);', 'await writeLayout(name, blankLayout(uid(\'tab\')));', 'writeLayoutAutoRecord(name, newLayoutRecord(', 'await switchLayout(name,', 'setLocked(false);'];
   let at = -1;
@@ -470,5 +470,5 @@ test('New layout: File menu and Ctrl+N; stored, recorded, opened unlocked, with 
     at = i;
   }
   // switchLayout starts a fresh undo history, as every layout switch does.
-  assert.match(store, /set\(\{ name, layout, activeTabId: layout\.tabs\[0\]\?\.id \?\? '', undoStack: fit\.grown \? \[raw\] : \[\], redoStack: \[\],/);
+  assert.match(src('dashboard/layoutSaving.ts'), /set\(\{ name, layout, activeTabId: layout\.tabs\[0\]\?\.id \?\? '', undoStack: fit\.grown \? \[raw\] : \[\], redoStack: \[\],/);
 });

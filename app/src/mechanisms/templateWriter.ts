@@ -7,7 +7,7 @@
 // This module holds the pure parts the Save step's path A card (pages/mechanisms/PathACard.tsx) shows and acts on: the
 // map as path A reads it (over lib/templateProject.ts, the one loader for every page that reads a template project), the
 // Devices step's names from the map's hardware roles (templateDevices), the section match, the wizard-value to template-member table, the unit conversions (exact factors only; anything else is
-// a "needs a manual edit" row), the writer's TargetEdits, the lines to paste, the missing-class plan (codegen.ts
+// a "needs a manual edit" row), the writer's TargetEdits, the lines to paste, the missing-class plan (java/templateClass.ts
 // generateTemplateClass), and the `output.pathA` state.  Pure and test-importable (node --test): no React, no IPC.
 import type { TargetEdit, TargetEditResult } from '../../shared/ipc.ts';
 import type { CatalogMotor } from '../../shared/motorCatalog.ts';
@@ -15,10 +15,17 @@ import { checkValue, loadTemplateTargetMap } from '../tuning/drive/targetMap.ts'
 import { listText } from '../lib/text.ts';
 import { TEMPLATE_MAP_PATH, mechanismHardware, parseTemplateProject, type TemplateProject, type TemplateTarget } from '../lib/templateProject.ts';
 import { isDerivedTicks } from '../lib/templateSetup.ts';
+import { HOMING, homeTimeout } from './java/homeTimeout.ts';
 import {
-  HOMING, TEMPLATE_SETPOINTS, constantValues, generateTemplateClass, hardwareConstant, homeTimeout, javaNumber, templateSetpointNames,
-  type TemplateClassResult, type TemplateSection,
-} from './codegen.ts';
+  TEMPLATE_SETPOINTS,
+  generateTemplateClass,
+  hardwareConstant,
+  templateSetpointNames,
+  type TemplateClassResult,
+  type TemplateSection,
+} from './java/templateClass.ts';
+import { constantValues } from './java/ownedValues.ts';
+import { javaNumber } from './java/javaText.ts';
 import { withHoming } from './ownership.ts';
 import { MECHANISM_TYPE_LABELS, encoderMotor, isPositionType, parentArm, ticksToUnits } from './types.ts';
 import type { AnyKineticMechanism, GainKey, KineticMechanism, MechMotor, MechOutput, MechanismType, MechanismUnits } from './types.ts';
@@ -637,7 +644,7 @@ export function templateClassFile(match: SectionMatch): string {
   return `${f.slice(0, f.lastIndexOf('/') + 1)}subsystems/mechanisms/${match.section}.java`;
 }
 
-/** The section's class from the map (codegen.ts generateTemplateClass), or one sentence why Kinetic cannot create it. */
+/** The section's class from the map (java/templateClass.ts generateTemplateClass), or one sentence why Kinetic cannot create it. */
 export function planTemplateClass(match: SectionMatch, read: TemplateMapRead, date?: string): TemplateClassResult {
   return generateTemplateClass({
     section: match.section,

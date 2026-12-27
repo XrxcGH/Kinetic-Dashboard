@@ -549,11 +549,11 @@ test('goal uses: named steps and the event markers that run a command (their own
   assert.match(tree[0].where, /^Step 1 · marker “tree” runs “scoreHigh” at [\d.]+ s$/);
 });
 
-test('the tolerances are the ones the generated mechanism code uses (codegen.ts)', () => {
-  const src = readFileSync(new URL('../../src/mechanisms/codegen.ts', import.meta.url), 'utf8');
+test('the tolerances are the ones the generated mechanism code uses (java/mechanismShape.ts)', () => {
+  const src = readFileSync(new URL('../../src/mechanisms/java/mechanismShape.ts', import.meta.url), 'utf8');
   const read = (name) => {
     const m = src.match(new RegExp(`const ${name}[^=]*=\\s*(\\{[^}]*\\})`));
-    assert.ok(m, `${name} not found in codegen.ts`);
+    assert.ok(m, `${name} not found in mechanismShape.ts`);
     return Function(`return (${m[1]});`)();
   };
   assert.deepEqual(GOAL_TOLERANCE.position, read('POSITION_TOLERANCE'));

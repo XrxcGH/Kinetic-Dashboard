@@ -2,7 +2,7 @@
 // triangle and a triangle list, the snap math on a known triangle (vertex, edge midpoint, face center), a drag that
 // stays on the surface of a box, the direction arrow, the keyboard nudges and the robot frame's signs (+X forward, +Y
 // left, +Z up), the world-to-robot ray, and the thin three.js picker on a placed box (hidden parts skipped). Also the
-// store's place state (poiStore.ts, additive) and the view's wiring (Field3dView.tsx, PoiPanel.tsx). Synthetic
+// store's place state (poiStore.ts, additive) and the view's wiring (Field3dScene.ts, Field3dView.tsx, PoiPanel.tsx). Synthetic
 // fixtures only.
 // Run: npm test
 import { test } from 'node:test';
@@ -340,7 +340,7 @@ test('poiStore: the place state is additive (setPlace, placeTargetId), and a dra
 });
 
 test('the view: pois layer from poiObjects, POIs from usePoiStore, picking only while placing, capture phase', () => {
-  const view = read('src/pages/field3d/Field3dView.tsx');
+  const view = ['Field3dView.tsx', 'Field3dScene.ts', 'field3dStates.ts'].map((f) => read(`src/pages/field3d/${f}`)).join('\n');
   assert.match(view, /this\.registry\.register\(\s*'pois',\s*createPoiLayer<Field3dCtx>\(/);
   assert.match(view, /usePoiStore\.subscribe\(/);
   assert.match(view, /if \(this\.page\) usePoiStore\.getState\(\)\.loadModel\(ref, fileName, pois\);/, 'the sidecar seeds the store');

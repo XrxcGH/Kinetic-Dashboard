@@ -5,7 +5,7 @@
 // - Geometry is built in the scene's own frame (inches, z up) inside `field`, a group whose matrix is
 //   `sceneFrame.frameToWorldMatrix`, so a 'pedro' or an 'ftc' scene lands on the same physical field in the world.
 // - Colors and lights read the app theme (lib/theme.ts tokens; the alliance colors are the --route-red and --route-blue
-//   tokens of field/routeDraw.ts, which reach 3:1 on the field surfaces in both themes). `setColors(fieldColors())`
+//   tokens of field/routeColors.ts, which reach 3:1 on the field surfaces in both themes). `setColors(fieldColors())`
 //   recolors in place on a theme change (`watchFieldColors`); nothing is rebuilt.
 // - AprilTags are a square with a black border and the id number, not a detectable pattern, kept upright.
 // - HIVE cells are see-through volumes with solid alliance-colored edges: the data give each cell's axis-aligned bounds
@@ -22,7 +22,7 @@ import {
 import { over, parseHex, toHex } from '../../../shared/colorMath.ts';
 import { cssVar, seriesColors, useTheme, type ThemeName } from '../../lib/theme';
 import { paletteFrom, type TokenReader } from '../../lib/canvas';
-import { routeColors } from '../routeDraw';
+import { routeColors } from '../routeColors';
 import type { FieldFrame } from '../routePlan';
 import {
   fieldScene3d, type Alliance3d, type Box3d, type Cylinder3d, type Field3dMaterial, type Field3dOptions, type Field3dPart,
