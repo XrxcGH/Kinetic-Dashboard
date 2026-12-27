@@ -40,7 +40,7 @@ import { canvasAuditOn } from '../../lib/canvasAudit';
 import { useActiveSeason } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
-import { cameraCandidates, useRobotCameras } from '../../widgets/special/CameraWidget';
+import { cameraCandidates, useRobotCameras } from '../../widgets/special/robotCameras';
 import { Field3dWidgetLifecycle, field3dRendererOptions, type Field3dWidgetLifecycleState } from '../../widgets/special/Field3dWidget';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
 import { activeComponents } from './ComponentsPanel';

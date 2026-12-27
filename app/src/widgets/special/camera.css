@@ -1,4 +1,4 @@
-/* Camera widget (CameraWidget.tsx; the Shooter page shows its CameraView too): the picture well, the overlay, and the
+/* Camera widget (CameraView.tsx; the Shooter page shows it too): the picture well, the overlay, and the
    chips.  sp-camera and sp-cam- prefixes.
    Colors come from the theme variables only, each with a fallback; shape and motion use the shared tokens.  It loads
    after components/panelKit.css (the shared sp- kit). */

@@ -527,7 +527,8 @@ test('every robot HTTP site checks the one gate (F21); start-up loads the settin
     'src/autobuilder/io.ts',
     'src/dashboard/dialogs.tsx',
     'src/pages/LogsPage.tsx',
-    'src/widgets/special/CameraWidget.tsx',
+    'src/widgets/special/robotCameras.ts',
+    'src/widgets/special/CameraView.tsx',
     'src/pages/IntegrationsPage.tsx',
   ]) {
     assert.match(read(rel), /robotRequestsBlocked/, `${rel} checks robotRequestsBlocked()`);

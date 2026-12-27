@@ -54,7 +54,7 @@ export function parseCameraList(raw: unknown): CameraInfo[] {
 
 /**
  * Whether two camera lists differ in anything a view shows: a name, an address, a stream cap, or a live counter (each
- * read as parseCameraList reads it).  The shared camera poller (CameraWidget useRobotCameras) takes a newer /api/info
+ * read as parseCameraList reads it).  The shared camera poller (robotCameras.ts useRobotCameras) takes a newer /api/info
  * answer only when it differs, so the views re-render when the counters change and not on every read.
  */
 export function camerasChanged(before: readonly CameraInfo[], after: readonly CameraInfo[]): boolean {

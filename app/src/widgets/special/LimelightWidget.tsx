@@ -9,7 +9,8 @@
 import { Fragment, useMemo } from 'react';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useOpenSettings, useTopicValues } from '../../dashboard/widgetEnv';
-import { CameraView, CAMERA_DEFAULTS, SMALL_VIEW_FPS } from './CameraWidget';
+import { CAMERA_DEFAULTS } from './cameraConfig';
+import { CameraView, SMALL_VIEW_FPS } from './CameraView';
 import { useOpModeSeen, useTopicState, WidgetState, type WidgetStateKind } from '../basic/common';
 import { NumberInput, Row } from '../../components/pickers';
 import { clamp, fx, num } from '../../lib/num';

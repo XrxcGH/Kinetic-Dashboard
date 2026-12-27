@@ -15,7 +15,7 @@ import { Callout } from '../../components/pageKit';
 import { COMPETITION_SETTINGS_PLACE } from '../../components/notConnected';
 import { Icon } from '../../components/icons';
 import { listText } from '../../lib/text';
-import { isLimelightCamera, useRobotCameras } from '../../widgets/special/CameraWidget';
+import { isLimelightCamera, useRobotCameras } from '../../widgets/special/robotCameras';
 import { visionSourceGroups } from '../../widgets/special/visionTopics';
 import {
   BANDWIDTH_WARN_KBPS,

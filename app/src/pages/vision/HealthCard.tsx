@@ -16,7 +16,7 @@ import { scrollBehavior } from '../../lib/a11y';
 import { useThrottledRobot } from '../../dashboard/widgetEnv';
 import { InlineState, PanelCard, Stat } from '../../components/panelKit';
 import { Icon } from '../../components/icons';
-import { isLimelightCamera, useRobotCameras } from '../../widgets/special/CameraWidget';
+import { isLimelightCamera, useRobotCameras } from '../../widgets/special/robotCameras';
 import { visionSourceGroups } from '../../widgets/special/visionTopics';
 import { detectionSources, exposureHints, usbHints, type HealthHint } from './streamStats';
 import './vision.css';

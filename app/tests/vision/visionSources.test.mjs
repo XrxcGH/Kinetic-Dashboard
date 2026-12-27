@@ -18,7 +18,7 @@ const hook = [
   `const CAMERA = ${JSON.stringify(CAMERA)};`,
   'export async function resolve(spec, ctx, next) {',
   "  if (/[/]robot[/]store$/.test(spec)) return { url: STORE, shortCircuit: true };",
-  "  if (/[/]widgets[/]special[/]CameraWidget$/.test(spec)) return { url: CAMERA, shortCircuit: true };",
+  "  if (/[/]widgets[/]special[/]robotCameras$/.test(spec)) return { url: CAMERA, shortCircuit: true };",
   '  try { return await next(spec, ctx); } catch (e) {',
   "    if (/^[.][.]?[/]/.test(spec) && !/[.][a-z]+$/.test(spec)) return next(spec + '.ts', ctx);",
   '    throw e;',

@@ -25,7 +25,7 @@ import { Callout } from '../../components/pageKit';
 import { notify } from '../../components/toast';
 import { useLiveTuningLocked } from '../../components/tunables/TunableEditor';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
-import { cameraCandidates, useRobotCameras } from '../../widgets/special/CameraWidget';
+import { cameraCandidates, useRobotCameras } from '../../widgets/special/robotCameras';
 import { listText } from '../../lib/text';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { useCountdown } from '../../tuning/useCountdown';

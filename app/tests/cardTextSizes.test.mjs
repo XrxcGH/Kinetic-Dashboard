@@ -50,7 +50,7 @@ const FIXED = {
     '.bw-opmode.micro .btn.bw-op': '12px',
   },
   'widgets/special/camera.css': {
-    // CameraWidget.tsx measures the overlay labels at 12 px mono to place them.
+    // TargetMarker.tsx measures the overlay labels at 12 px mono to place them.
     '.sp-cam-overlay text': '12px',
   },
   'widgets/special/mecanum.css': {

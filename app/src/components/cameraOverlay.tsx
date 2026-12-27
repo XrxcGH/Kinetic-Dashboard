@@ -1,6 +1,6 @@
 // Camera overlays: AprilTag outlines and ids from "<name>/det/*", color-blob
 // boxes from "<name>/box/*", the crosshair, and an optional region of interest (ROI), drawn over a camera picture.  The
-// Camera widget (widgets/special/CameraWidget.tsx) reads the topics and draws the shapes this file builds, both on screen
+// Camera widget (widgets/special/useCameraOverlay.ts) reads the topics and draws the shapes this file builds, both on screen
 // (an SVG layer) and into its PNG snapshot (a 2D canvas), so the two always match.
 //
 // Scale: the robot reports detections in its camera's image pixels ("<name>/imageW" and "imageH"); the drawn picture
@@ -387,11 +387,14 @@ function labelRect(text: string, lx: number, ly: number, charW: number): Rect {
   return [lx, ly - LABEL_ASCENT - 1, lx + text.length * charW + 4, ly + (LABEL_LINE - LABEL_ASCENT)];
 }
 
+// Not lib/num clamp: when the box is too small for the label (hi < lo), this keeps it at `lo` (the top or left edge),
+// where clamp would answer `hi`.
 const clampNum = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
 
 /**
- * The tx/ty marker's readout as the Camera widget's TargetMarker lays it out (the same rules, ported here so the tag ids
- * can keep clear of it and the snapshot can draw it where the screen shows it): the marker position (the `linear`
+ * The tx/ty marker's readout, for the Camera widget's TargetMarker, the snapshot, and the tag ids (they keep clear of
+ * it).  It always stays inside the picture: beside the marker (right, else left) when it fits there, otherwise above or
+ * below it, on one line or, in a narrow picture, two (tx over ty).  Returns the marker position (the `linear`
  * mapping), the lines, the block's left edge, the first baseline, its width, and its height.
  */
 export function markerReadout(txDeg: number, tyDeg: number, hfovDeg: number, vfovDeg: number, drawW: number, drawH: number, charW: number) {
@@ -399,7 +402,7 @@ export function markerReadout(txDeg: number, tyDeg: number, hfovDeg: number, vfo
   if (!p) return null;
   const { px: x, py: y } = p;
   const parts = [`tx ${txDeg.toFixed(1)}°`, `ty ${tyDeg.toFixed(1)}°`];
-  const textW = (s: string) => charW * [...s].length + 4;
+  const textW = (s: string) => charW * [...s].length + 4; // + the 3.5 px halo stroke
   const pad = 4;
   const lines = textW(parts.join(' ')) <= drawW - 2 * pad ? [parts.join(' ')] : parts;
   const w = Math.max(...lines.map(textW));
@@ -412,8 +415,10 @@ export function markerReadout(txDeg: number, tyDeg: number, hfovDeg: number, vfo
     by = clampNum(y - 12, top + 11, bottom - blockH + 11);
   } else {
     lx = clampNum(x - w / 2, left, Math.max(left, right - w));
+    // Above the marker's ring when there is room, else under it.
     by = y - 14 - blockH >= top ? y - 14 - blockH + 11 : y + 14 + 11;
   }
+  // A target past the edge of the camera's view puts the marker outside the picture: the readout still stays in it.
   lx = clampNum(lx, left, right - w);
   by = clampNum(by, top + 11, bottom - blockH + 11);
   return { x, y, lines, lx, by, w, blockH };
@@ -617,7 +622,7 @@ function listText(items: readonly string[]): string {
   return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
 }
 
-/** The tx/ty marker's position in a picture for the snapshot: the widget's own `linear` mapping (TargetMarker). */
+/** The tx/ty marker's position in a picture, with the `linear` mapping (TargetMarker.tsx says why). */
 export function markerPoint(txDeg: number, tyDeg: number, hfovDeg: number, vfovDeg: number, drawW: number, drawH: number): PixelPoint | null {
   return txTyToPixel(originCamera(hfovDeg, vfovDeg, drawW, drawH), txDeg, tyDeg, 'linear');
 }

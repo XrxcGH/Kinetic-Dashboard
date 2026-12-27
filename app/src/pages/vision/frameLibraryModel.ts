@@ -2,7 +2,7 @@
 // IPC, so app/tests/vision/frameLibrary.test.mjs loads them in node.
 //   - Sidecar playback: the frame nearest a laptop time with the sync offset (nearestFrame), the replay's start time
 //     (replayStartLt, startLtOfRecordingText), the recording file of a replay or a listed recording (recordingFileFor),
-//     and which recorded camera a Camera widget shows (pickSidecarCamera).  RecordingViewer.tsx and CameraWidget.tsx use
+//     and which recorded camera a Camera widget shows (pickSidecarCamera).  RecordingViewer.tsx and recordedVideo.ts use
 //     them.
 //   - The library: entries from three sources (an app PNG of the Camera widget, a Limelight capture-snapshot through the
 //     robot's Limelight proxy, and frames pulled from a recording's video sidecar), each with the telemetry at that
