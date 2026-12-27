@@ -2,7 +2,7 @@
 // click and hold buttons, drag the sticks, press the triggers (lower = harder).  Shift+click latches a button;
 // releasing a stick with Shift held keeps it where it is.
 // Colors: theme tokens in pages/driver/styles/controller.css (.vg-*); pressed buttons fill and dip (CSS transitions).
-import { memo, useId, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useId, useRef, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import type { GamepadState } from '@shared/protocol';
 import { round3, toCircle, type GamepadButton } from './state';
 import { clamp } from '../../../lib/num';
@@ -11,6 +11,8 @@ export interface VirtualGamepadProps {
   state: GamepadState;
   interactive: boolean;
   latched?: ReadonlySet<GamepadButton>;
+  /** The sticks and triggers that the pointer holds.  The owner clears it to let go of them until the next press. */
+  drags: MutableRefObject<PadDrags>;
   onButton?(b: GamepadButton, pressed: boolean, latch: boolean): void;
   onStick?(side: 'left' | 'right', x: number, y: number, released: boolean, keep: boolean): void;
   onTrigger?(side: 'left' | 'right', v: number): void;
@@ -19,14 +21,14 @@ export interface VirtualGamepadProps {
 const STICK_R = 30; // base radius (viewBox units)
 const KNOB_TRAVEL = 18;
 
-type Capture = { pointerId: number; el: Element };
+/** Control -> the pointer that holds it. */
+export type PadDrags = Partial<Record<'leftStick' | 'rightStick' | 'leftTrigger' | 'rightTrigger', number>>;
 
-function VirtualGamepadImpl({ state, interactive, latched, onButton, onStick, onTrigger }: VirtualGamepadProps) {
+function VirtualGamepadImpl({ state, interactive, latched, drags, onButton, onStick, onTrigger }: VirtualGamepadProps) {
   const leftBase = useRef<SVGCircleElement>(null);
   const rightBase = useRef<SVGCircleElement>(null);
   const ltRect = useRef<SVGRectElement>(null);
   const rtRect = useRef<SVGRectElement>(null);
-  const stickDrag = useRef<{ left: Capture | null; right: Capture | null }>({ left: null, right: null });
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
 
   // ------------------------------------------------------------------ buttons
@@ -70,8 +72,9 @@ function VirtualGamepadImpl({ state, interactive, latched, onButton, onStick, on
     const [cx, cy] = toCircle(x, y);
     return [round3(cx), round3(cy)] as [number, number];
   };
-  const stickHandlers = (side: 'left' | 'right') =>
-    interactive
+  const stickHandlers = (side: 'left' | 'right') => {
+    const held = side === 'left' ? 'leftStick' : 'rightStick';
+    return interactive
       ? {
           onPointerDown: (e: ReactPointerEvent<SVGGElement>) => {
             if (e.button !== 0) return;
@@ -81,34 +84,33 @@ function VirtualGamepadImpl({ state, interactive, latched, onButton, onStick, on
             } catch {
               /* ignore */
             }
-            stickDrag.current[side] = { pointerId: e.pointerId, el: e.currentTarget };
+            drags.current[held] = e.pointerId;
             const [x, y] = stickFromEvent(side, e);
             onStick?.(side, x, y, false, false);
           },
           onPointerMove: (e: ReactPointerEvent<SVGGElement>) => {
-            const d = stickDrag.current[side];
-            if (!d || d.pointerId !== e.pointerId) return;
+            if (drags.current[held] !== e.pointerId) return;
             const [x, y] = stickFromEvent(side, e);
             onStick?.(side, x, y, false, false);
           },
           onPointerUp: (e: ReactPointerEvent<SVGGElement>) => {
-            const d = stickDrag.current[side];
-            if (!d || d.pointerId !== e.pointerId) return;
-            stickDrag.current[side] = null;
+            if (drags.current[held] !== e.pointerId) return;
+            delete drags.current[held];
             const [x, y] = stickFromEvent(side, e);
             onStick?.(side, x, y, true, e.shiftKey);
           },
           onPointerCancel: () => {
-            stickDrag.current[side] = null;
+            delete drags.current[held];
             onStick?.(side, 0, 0, true, false);
           },
           onLostPointerCapture: () => {
-            if (!stickDrag.current[side]) return; // normal release already handled in pointerup
-            stickDrag.current[side] = null;
+            if (drags.current[held] == null) return; // normal release already handled in pointerup
+            delete drags.current[held];
             onStick?.(side, 0, 0, true, false);
           },
         }
       : {};
+  };
 
   // ------------------------------------------------------------------ triggers
   const trigFromEvent = (side: 'left' | 'right', e: ReactPointerEvent) => {
@@ -118,9 +120,9 @@ function VirtualGamepadImpl({ state, interactive, latched, onButton, onStick, on
     // Lower on the trigger = pressed harder; the bottom fifth is a full press.
     return round3(clamp(((e.clientY - r.top) / (r.height || 1)) * 1.25, 0.05, 1));
   };
-  const trigDrag = useRef<{ left: number | null; right: number | null }>({ left: null, right: null });
-  const trigHandlers = (side: 'left' | 'right') =>
-    interactive
+  const trigHandlers = (side: 'left' | 'right') => {
+    const held = side === 'left' ? 'leftTrigger' : 'rightTrigger';
+    return interactive
       ? {
           onPointerDown: (e: ReactPointerEvent<SVGGElement>) => {
             if (e.button !== 0) return;
@@ -130,23 +132,24 @@ function VirtualGamepadImpl({ state, interactive, latched, onButton, onStick, on
             } catch {
               /* ignore */
             }
-            trigDrag.current[side] = e.pointerId;
+            drags.current[held] = e.pointerId;
             onTrigger?.(side, trigFromEvent(side, e));
           },
           onPointerMove: (e: ReactPointerEvent<SVGGElement>) => {
-            if (trigDrag.current[side] !== e.pointerId) return;
+            if (drags.current[held] !== e.pointerId) return;
             onTrigger?.(side, trigFromEvent(side, e));
           },
           onPointerUp: () => {
-            trigDrag.current[side] = null;
+            delete drags.current[held];
             onTrigger?.(side, 0);
           },
           onPointerCancel: () => {
-            trigDrag.current[side] = null;
+            delete drags.current[held];
             onTrigger?.(side, 0);
           },
         }
       : {};
+  };
 
   const knob = (x: number, y: number) => `translate(${x * KNOB_TRAVEL} ${y * KNOB_TRAVEL})`;
   const TRIG_H = 30;

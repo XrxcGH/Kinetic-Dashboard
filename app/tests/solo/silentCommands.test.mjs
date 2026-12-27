@@ -462,3 +462,111 @@ test('the virtual gamepad: Command lets go of every drive key (a Mac sends no re
   assert.equal((await stick()) === 0, true);
   await click(page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]'));
 });
+/** The gamepad with the Keyboard input: key(type, code, shift, repeat), and the frames of the next 120 ms. */
+async function keyboardPad(sock) {
+  const page = await mount(M.createElement(M.GamepadPanel));
+  const toasts = await mount(M.createElement(M.ToastHost));
+  await click([...page.host.querySelectorAll('button')].find((b) => /^Keyboard$/.test(b.textContent.trim())));
+  const box = () => page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]');
+  const key = (type, code, shiftKey = false, repeat = false) => M.act(async () => D.win.dispatchEvent(new D.win.KeyboardEvent(type, { bubbles: true, cancelable: true, code, key: code, shiftKey, repeat })));
+  const y = async () => {
+    const n = sock.of('gamepad').length;
+    await M.act(async () => sleep(120));
+    const sent = sock.of('gamepad').slice(n);
+    assert.ok(sent.length > 0 && sent.every((m) => m.enabled), 'it stays on');
+    return [...new Set(sent.map((m) => m.state.left_stick_y))];
+  };
+  const badge = () => page.host.querySelector('.ds-pad-head [role=status]').textContent;
+  return { box, key, y, badge, said: () => /let go of every key, then press again/.test(toasts.host.textContent + D.win.document.body.textContent) };
+}
+
+test('the virtual gamepad: at INIT, START, and STOP held keys stop driving until all are let go, and a held Shift still means half speed', async () => {
+  const sock = connect(opmode('Drive', 'STOPPED'));
+  const { box, key, y, badge, said } = await keyboardPad(sock);
+  await click(box());
+  let ts = 2000;
+  for (const state of ['INIT', 'RUNNING', 'STOPPED']) {
+    await key('keydown', 'ShiftLeft', true);
+    await key('keydown', 'KeyW', true);
+    await key('keydown', 'KeyS', true);
+    await key('keyup', 'KeyS', true);
+    assert.deepEqual(await y(), [-0.5], `before ${state}`);
+    await M.act(async () => sock.deliver({ ...opmode('Drive', state), ts: ts++ }));
+    await key('keydown', 'KeyW', true, true); // the keyboard repeats only the last key pressed
+    assert.deepEqual(await y(), [0], `${state}: held from before`);
+    assert.match(badge(), /^Paused: let go of the keys$/);
+    assert.equal(said(), true);
+    await key('keydown', 'KeyD', true);
+    await key('keyup', 'KeyW', true);
+    assert.deepEqual([...(await y()), sock.of('gamepad').at(-1).state.left_stick_x], [0, 0], `${state}: one key is still down`);
+    await key('keyup', 'KeyD', true);
+    assert.doesNotMatch(badge(), /Paused/);
+    await key('keydown', 'KeyW', true);
+    assert.deepEqual(await y(), [-0.5], `${state}: pressed again, Shift was never let go`);
+    await key('keyup', 'ShiftLeft');
+    assert.deepEqual(await y(), [-1], `${state}: without Shift`);
+    await key('keyup', 'KeyW');
+  }
+});
+
+test('the virtual gamepad: turning it on, also after a blur, does not drive with keys held from before, and Shift is known', async () => {
+  const sock = connect(opmode('Drive'));
+  const { box, key, y, badge } = await keyboardPad(sock);
+  await key('keydown', 'KeyW', true); // Shift went down in a text field: only the event knows
+  await click(box());
+  assert.deepEqual(await y(), [0]);
+  await key('keyup', 'KeyW', true);
+  await key('keydown', 'KeyW', true);
+  assert.deepEqual(await y(), [-0.5]);
+  await M.act(async () => D.win.dispatchEvent(new D.win.Event('blur')));
+  await click(box());
+  await key('keydown', 'KeyW', true, true);
+  assert.deepEqual(await y(), [0], 'held all the time');
+  assert.match(badge(), /^Paused: let go of the keys$/);
+  await key('keyup', 'KeyW', true);
+  await key('keydown', 'KeyW', true);
+  assert.deepEqual(await y(), [-0.5]);
+  await key('keyup', 'ShiftRight');
+  assert.deepEqual(await y(), [-1]);
+  await key('keyup', 'KeyW');
+});
+
+test('the virtual gamepad: a stick held with the mouse at START drives again only after the next press', async () => {
+  const sock = connect(opmode('Drive', 'INIT'));
+  const page = await mount(M.createElement(M.GamepadPanel));
+  await click([...page.host.querySelectorAll('button')].find((b) => /^On-screen$/.test(b.textContent.trim())));
+  await click(page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]'));
+  const [stick, trigger] = ['.vg-stick', '.vg-trig'].map((q) => page.host.querySelector(`.ds-pad-visual ${q}`));
+  const at = (el, type, clientY) => M.act(async () => el.dispatchEvent(Object.assign(new D.win.MouseEvent(type, { bubbles: true, clientY }), { pointerId: 1 })));
+  const last = () => (({ left_stick_y, left_trigger }) => [left_stick_y, left_trigger > 0])(sock.of('gamepad').at(-1).state);
+  const frames = () => M.act(async () => sleep(80));
+  await at(stick, 'pointerdown', 1);
+  await at(trigger, 'pointerdown', 1);
+  await frames();
+  assert.deepEqual(last(), [1, true]);
+  await M.act(async () => sock.deliver({ ...opmode('Drive', 'RUNNING'), ts: 2000 }));
+  await at(stick, 'pointermove', 2);
+  await at(trigger, 'pointermove', 2);
+  await frames();
+  assert.deepEqual(last(), [0, false], 'a move of 1 px does not bring it back');
+  await at(stick, 'pointerup', 2);
+  await at(stick, 'pointerdown', 2);
+  await frames();
+  assert.deepEqual(last(), [1, false]);
+  await at(stick, 'pointerup', 2);
+});
+
+test('the virtual gamepad: an INIT or START from Kinetic has a frame at rest in front of it', async () => {
+  const sock = connect(opmode('Drive', 'INIT'));
+  const page = await mount(M.createElement(M.GamepadPanel));
+  await click(page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]'));
+  await M.act(async () => {
+    const b = page.host.querySelector('.ds-pad-visual .vg-l3');
+    for (const type of ['pointerdown', 'pointerup']) b.dispatchEvent(new D.win.MouseEvent(type, { bubbles: true, shiftKey: true }));
+    await sleep(80);
+  });
+  assert.equal(sock.of('gamepad').at(-1).state.left_stick_button, true);
+  await M.act(async () => void M.useRobot.getState().opMode('start', 'Drive').catch(() => undefined));
+  const start = sock.sent.findIndex((m) => m.t === 'opmode' && m.action === 'start');
+  assert.equal(sock.sent.slice(0, start).filter((m) => m.t === 'gamepad').at(-1).state.left_stick_button, false);
+});

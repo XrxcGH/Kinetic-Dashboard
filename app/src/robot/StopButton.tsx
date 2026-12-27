@@ -1,5 +1,6 @@
 // The app-wide STOP as a button: in the connection bar, and in whatever covers it (dialogs, menus, the end of a run view).
-// It shows while Esc sends STOP (autoStop.ts useEscStops), so the two never disagree.
+// It shows while Esc sends STOP (autoStop.ts useEscStops), so the two never disagree.  It goes away as soon as the robot
+// has stopped, so for a moment its place takes no clicks: the second click of a double click presses nothing else.
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { escStopsNow, useEscStops } from './autoStop';
 import { sendStop } from './stopOpMode';
@@ -46,14 +47,48 @@ export const visibleBox = (el: Element | null | undefined) => {
   const r = el?.getBoundingClientRect();
   return r && r.width > 0 && r.height > 0 ? r : null;
 };
+/** A press on a backdrop this close (px) to the bar's STOP was meant for it: nothing else is there to press. */
+const NEAR_PX = 8;
+const inBox = (r: DOMRect, e: { clientX: number; clientY: number }, near = 0) =>
+  e.clientX >= r.left - near && e.clientX <= r.right + near && e.clientY >= r.top - near && e.clientY <= r.bottom + near;
+
 /**
- * A press on a dialog's backdrop where the connection bar's STOP shows through it means STOP: sends it, leaves the focus
- * where it is, and returns true (the dialog stays open).
+ * A press on a dialog's backdrop where the connection bar's STOP shows through it, or just beside it, means STOP: sends
+ * it, leaves the focus where it is, and returns true (the dialog stays open).
  */
 export function stopBehind(e: MouseEvent): boolean {
   const r = escStopsNow() ? visibleBox(document.querySelector('.connbar-stop')) : null;
-  if (!r || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return false;
+  if (!r || !inBox(r, e, NEAR_PX)) return false;
   e.preventDefault();
+  keepPlace(r);
   void sendStop();
   return true;
+}
+
+/** How long after a click on STOP its place takes no other click. */
+export const STOP_PLACE_MS = 1000;
+let place: { box: DOMRect; until: number } | null = null;
+const keepPlace = (box: DOMRect) => void (place = { box, until: performance.now() + STOP_PLACE_MS });
+let swallow = false;
+
+/** Swallows a press where a STOP was just clicked, unless there is a STOP or an OpMode may still run: that one stops. */
+function guardPlace(e: globalThis.MouseEvent): void {
+  const at = e.target instanceof Element ? e.target : null;
+  const stop = at?.closest('.op-stop');
+  if (e.type === 'pointerdown' || e.type === 'mousedown') {
+    const near = at?.matches('.modal-backdrop, .ed-quick-backdrop') ? NEAR_PX : 0;
+    swallow = !stop && !!place && performance.now() < place.until && inBox(place.box, e, near) && !escStopsNow();
+    if (swallow) keepPlace(place!.box); // more clicks in a row
+  } else if (e.type === 'click' && e.detail === 0) return; // by the keyboard
+  if (swallow) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  } else if (stop && e.type === 'click') {
+    const box = visibleBox(stop);
+    if (box) keepPlace(box);
+  }
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  // At load, so it comes before the listeners of the menus and the run view.
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick'] as const) window.addEventListener(type, guardPlace, true);
 }

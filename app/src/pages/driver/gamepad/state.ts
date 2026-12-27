@@ -157,6 +157,20 @@ export function keyboardState(keys: Set<string>): GamepadState {
   return s;
 }
 
+/** Whether a key that drives is down: any mapped key but Shift, which only slows the sticks. */
+export const holdsDriveKey = (keys: Set<string>): boolean => [...keys].some((k) => !KEYMAP.slow.includes(k));
+
+/**
+ * Keeps `keys` (the mapped keys that are down) after a keydown or keyup of `code`.  `shift`: the event's shiftKey, which
+ * also knows a Shift whose own keydown went elsewhere, so the sticks are never faster than what is held.
+ */
+export function trackKey(keys: Set<string>, code: string, down: boolean, shift: boolean): void {
+  if (down) keys.add(code);
+  else keys.delete(code);
+  if (shift && !KEYMAP.slow.some((k) => keys.has(k))) keys.add(KEYMAP.slow[0]);
+  if (!shift && !down && KEYMAP.slow.includes(code)) KEYMAP.slow.forEach((k) => keys.delete(k));
+}
+
 /** Human label for a KeyboardEvent.code. */
 export function keyLabel(code: string): string {
   if (code.startsWith('Key')) return code.slice(3);

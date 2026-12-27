@@ -16,12 +16,18 @@ const AGAIN: Readonly<Record<string, string>> = {
 
 const CANCELLED_ESC = 'Canceled with Esc.';
 
-/** `text` and, while an OpMode is in INIT or running, the sentence that Esc ended it and how to go on. */
-export function withEscNote(text: string): string {
+/** `text` and, while an OpMode is in INIT or running, the sentence that this press ended it and how to go on. */
+export function withEndedNote(text: string): string {
   const s = useRobot.getState();
   const name = s.status === 'connected' && s.source === 'live' ? activeOpModeName(s.opModeState) : null;
-  if (name) sayEscStop();
   return name ? `${text} ${name} ended too: ${AGAIN[name] ?? 'INIT it again'} to go on.` : text;
+}
+
+/** The same for Esc, which then shows no notice of its own. */
+export function withEscNote(text: string): string {
+  const out = withEndedNote(text);
+  if (out !== text) sayEscStop();
+  return out;
 }
 
 /** Why a countdown was canceled: with an OpMode active, Esc did send something to the robot (STOP). */
