@@ -13,6 +13,7 @@ import { listText, plural } from '../../lib/text';
 import { isIdleOpMode, matchTimerTotal, OFF_NOT_RESPONDING, opModeButtonTitles } from '../../robot/opMode';
 import { OPMODE } from '../../robot/contact';
 import { useLastOpMode } from '../../robot/lastOpMode';
+import { autoNoticeText, useAutoNotice } from '../../robot/autoNotice';
 import { useNotResponding } from '../../robot/reach';
 import { useOldSince } from '../../robot/selectors';
 import { useCompetitionOffKind } from '../../components/notConnected';
@@ -414,6 +415,8 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
 
   const isRunning = active?.state === 'RUNNING';
   const isInit = !!active && !isRunning;
+  // An autonomous that will not drive: said on the card in every layout, not only in the tooltip.
+  const notice = useAutoNotice();
   const titles = opModeButtonTitles({
     connected,
     notResponding: quiet,
@@ -429,9 +432,13 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     : quiet
       ? `${OFF_NOT_RESPONDING}, so INIT and START are off until it answers.`
     : isRunning
-      ? `${active!.name} is running. STOP ends it.`
+      ? notice
+        ? autoNoticeText(notice)
+        : `${active!.name} is running. STOP ends it.`
       : isInit
-        ? `${active!.name} is initialized. Press START when the robot is clear.`
+        ? notice
+          ? autoNoticeText(notice)
+          : `${active!.name} is initialized. Press START when the robot is clear.`
         : groups.length === 0
           ? 'The robot has not listed any OpModes yet.'
           : choice
@@ -443,9 +450,11 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   // Run mode: while the layout is locked the connected step hint and the step numbers are left out (the state badge
   // and the buttons say it; the hint stays the tooltip), so the buttons get the room.  Offline keeps its line.
   const stepHint = editing || !connected;
-  const hintLines = wrapLineCount(hint, connected ? width - 2 : width - 34, connected ? 12 : 13, connected ? 400 : 600);
+  const showHint = stepHint || !!notice;
+  const shownHint = notice && connected && !quiet ? `${notice.title}.` : hint;
+  const hintLines = wrapLineCount(shownHint, connected ? width - 2 : width - 34, connected ? 12 : 13, connected ? 400 : 600);
   const hintH = Math.max(connected ? 18 : 24, hintLines * 18);
-  const hintRoom = stepHint ? 8 + hintH : 0;
+  const hintRoom = showHint ? 8 + hintH : 0;
   const micro = height < 52;
   // Full: the list (36), the buttons (28 or more), and the hint, 8 px apart.
   const compact = height < 104 || height - 36 - 8 - hintRoom < 28;
@@ -586,7 +595,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
             <span className={`bw-opmode-active-mark ${isRunning ? 'running' : 'init'}`} aria-hidden>
               {isRunning ? '●' : '◐'}
             </span>
-            <span className="truncate">{active.name}</span>
+            <span className={notice ? 'truncate bw-opmode-notice' : 'truncate'}>{notice ? notice.short : active.name}</span>
           </span>
           {isInit && startBtn}
           {squareStop ? square : stopBtn}
@@ -595,10 +604,10 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     );
   }
   return (
-    <div className={`bw-opmode ${compact ? 'compact' : ''} ${width < 264 ? 'narrow' : ''} ${width < 200 ? 'tight' : ''}`} title={compact || !stepHint ? hint : undefined}>
+    <div className={`bw-opmode ${compact ? 'compact' : ''} ${width < 264 ? 'narrow' : ''} ${width < 200 ? 'tight' : ''}`} title={compact || !stepHint || notice ? hint : undefined}>
       <div className="bw-opmode-top">
         {step(1)}
-        {select}
+        {notice && compact ? <span className="bw-opmode-active bw-opmode-notice"><span className="truncate">{notice.short}</span></span> : select}
         <span
           className={`badge ${isRunning ? 'ok' : isInit ? 'warn' : 'off'} bw-opmode-state ${badge === 'hidden' ? 'sr-only' : ''}`}
           role="status"
@@ -617,9 +626,9 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
         {stopBtn}
       </div>
       {!compact &&
-        stepHint &&
+        showHint &&
         (connected ? (
-          <span className="hint bw-opmode-hint">{hint}</span>
+          <span className={`hint bw-opmode-hint${notice ? ' warn' : ''}`}>{shownHint}</span>
         ) : (
           <WidgetState kind="offline" compact title={hint} hint="The Driver Station app stays the emergency stop." />
         ))}

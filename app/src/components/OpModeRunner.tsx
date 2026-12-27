@@ -29,6 +29,7 @@ import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { useCompetitionOffKind } from './notConnected';
 import { Icon, InlineState } from './panelKit';
+import { AutoNoticeCallout } from './AutoNoticeCallout';
 import { Callout } from './pageKit';
 import { LINE_ICONS, LineIcon } from './LineIcon';
 import { useCancelInputs, useCountdown, type CancelInput } from '../tuning/useCountdown';
@@ -563,6 +564,7 @@ export function OpModeRunner({
           </button>
         </div>
       </div>
+      <AutoNoticeCallout />
       {/* Its own row of the runner (14 px under the buttons, like every other row), at the left edge, hint in words. */}
       {!connected && <InlineState kind="offline" what="its OpModes" title="Waiting for the robot" hint="Connect to the robot to run OpModes. The Driver Station app stays the emergency stop." />}
       {countdownSec != null && (

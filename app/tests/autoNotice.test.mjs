@@ -1,0 +1,80 @@
+// LIB-0: when KineticAuto reports that START runs nothing, every place with a START button says so
+// (src/robot/autoNotice.ts), and a normal auto, an older library, a TeleOp, and a status from the last run say nothing.
+// Run: npm test
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setupDom } from './solo/dom.mjs';
+
+const STATUS = 'Kinetic/Auto/Status';
+const WARNINGS = 'Kinetic/Auto/Warnings';
+const GONE = 'The default auto “Far 5” is not on the robot. Pick an auto: without one, START runs nothing';
+let D;
+let M;
+let page;
+let sock;
+let ts = 1000;
+before(async () => {
+  D = await setupDom('autonotice', [
+    `export { opModeControl } from './src/widgets/basic/robot.tsx';`,
+    `export { ChooserGroup } from './src/widgets/special/ChooserWidgets.tsx';`,
+    `export { ToastHost } from './src/components/toast.tsx';`,
+    `export { OpModeRunner } from './src/components/OpModeRunner.tsx';`,
+  ], { beforeLoad: (win) => (globalThis.MutationObserver = win.MutationObserver) });
+  M = D.M;
+  const h = M.createElement;
+  const card = (id, width, height) => h('div', { id }, h(M.opModeControl.component, { config: {}, setConfig() {}, width, height, editing: false, id }));
+  page = await D.mount(
+    h('div', null, card('full', 400, 200), card('compact', 260, 80), card('micro', 260, 40), h('div', { id: 'choices' }, h(M.ChooserGroup, { topics: null })), h('div', { id: 'toasts' }, h(M.ToastHost)), h('div', { id: 'runner' }, h(M.OpModeRunner, { flavor: 'AUTONOMOUS', storageKey: 't' }))),
+  );
+  await M.act(async () => {
+    sock = D.connect();
+    sock.deliver({ t: 'opmodes', list: [{ name: 'Match Auto', flavor: 'AUTONOMOUS', group: '' }, { name: 'Drive', flavor: 'TELEOP', group: '' }] });
+    sock.deliver({ t: 'topics', topics: [{ name: 'Auto/Routine', type: 'string', kind: 'chooser', writable: true, meta: { options: ['A'] } }, { name: STATUS, type: 'string' }, { name: WARNINGS, type: 'string[]' }] });
+  });
+});
+after(() => D?.cleanup());
+
+const wait = (ms) => M.act(() => new Promise((r) => setTimeout(r, ms)));
+const state = (st, name = 'Match Auto') => sock.deliver({ t: 'opmodeState', name: st === 'STOPPED' ? null : name, state: st, ts: ++ts });
+const report = (status, warnings = []) => sock.deliver({ t: 'values', ts: ++ts, v: { [STATUS]: status, [WARNINGS]: warnings } });
+const of = (id) => page.host.querySelector(`#${id}`);
+const SAYS = /START runs nothing|not running/i;
+const quiet = () => ['full', 'compact', 'micro', 'choices', 'runner'].filter((id) => SAYS.test(of(id).textContent) || /START runs nothing/.test(of(id).innerHTML));
+
+test('without an auto, the card in every layout, Auto choices, and the runner say it, and START and STOP stay on', async () => {
+  await M.act(async () => (state('INIT'), report('idle'), report('error', ['Something else', GONE])));
+  await wait(80);
+  assert.match(of('full').textContent, /No auto picked: START runs nothing/);
+  for (const id of ['compact', 'micro']) assert.match(of(id).textContent, /START runs nothing/, id);
+  for (const id of ['choices', 'runner']) assert.match(of(id).textContent, /No auto picked: START runs nothing\..*“Far 5” is not on the robot/, id);
+  assert.doesNotMatch(page.host.innerHTML, /Press START when the robot is clear/);
+  for (const b of of('full').querySelectorAll('button')) if (/START|STOP/.test(b.textContent)) assert.equal(b.disabled, false, b.textContent);
+  await M.act(async () => state('RUNNING'));
+  await wait(80);
+  assert.match(of('full').textContent, /The auto is not running/);
+  assert.match(of('toasts').textContent, /The auto is not running.*Far 5. is not on the robot/, 'also on a page without START');
+  await M.act(async () => (report('idle'), state('STOPPED')));
+  await wait(80);
+  assert.deepEqual(quiet(), []);
+});
+
+test('a normal auto says nothing, also with other warnings', async () => {
+  await M.act(async () => (state('INIT'), report('ready', ['The path enters a no-go area'])));
+  await wait(80);
+  assert.deepEqual(quiet(), []);
+  await M.act(async () => (state('RUNNING'), report('running')));
+  await wait(80);
+  assert.deepEqual(quiet(), []);
+});
+
+test("an error from the last run, and a TeleOp, say nothing", async () => {
+  await M.act(async () => (state('INIT'), report('error', [GONE])));
+  await wait(80);
+  assert.notDeepEqual(quiet(), []);
+  await M.act(async () => (state('STOPPED'), state('INIT')));
+  await wait(80);
+  assert.deepEqual(quiet(), [], 'the next autonomous has not reported yet');
+  await M.act(async () => (state('STOPPED'), state('INIT', 'Drive'), report('error', [GONE])));
+  await wait(80);
+  assert.deepEqual(quiet(), []);
+});

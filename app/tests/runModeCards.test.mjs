@@ -243,8 +243,9 @@ test('the OpMode card leaves out its step hint and numbers while locked; offline
   assert.match(robot, /function OpModeControl\(\{ width, height, editing \}/);
   assert.match(robot, /const stepHint = editing \|\| !connected;/);
   assert.match(robot, /const numbered = !compact && stepHint && width >= 330;/);
-  assert.match(robot, /\{!compact &&\n\s+stepHint &&\n\s+\(connected \? \(/);
-  assert.match(robot, /title=\{compact \|\| !stepHint \? hint : undefined\}/, 'the hint stays the tooltip');
+  assert.match(robot, /const showHint = stepHint \|\| !!notice;/, 'an auto that runs nothing is said on a locked card, too');
+  assert.match(robot, /\{!compact &&\n\s+showHint &&\n\s+\(connected \? \(/);
+  assert.match(robot, /title=\{compact \|\| !stepHint \|\| notice \? hint : undefined\}/, 'the hint stays the tooltip');
 });
 
 // ------------------------------------------------------------------------------------------------ Edit menu and tab strip
