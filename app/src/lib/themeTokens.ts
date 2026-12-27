@@ -1,5 +1,5 @@
 // The Iris ladder: a TS copy of the brand.css value of every color token the theme engine
-// derives, per mode, with its class (section 2.3).  These are the default theme's colors (Iris: purple-tinted dark and
+// derives, per mode, with its class.  These are the default theme's colors (Iris: purple-tinted dark and
 // lavender light surfaces); every preset and custom theme but Graphite derives from them.  Graphite is not derived: it
 // is the Groundwork product tokens of brand.css's :root[data-theme-colors='graphite'] blocks as they are, and
 // GRAPHITE_TOKENS below is their TS copy.  CSS cannot import TS, so tests/themeEngine.test.mjs compares both copies to
@@ -101,7 +101,7 @@ export const THEME_INKS: Record<ThemeName, { paper: string; ink: string }> = {
 export const IRIS_REF = '#6b4a94';
 
 /**
- * Graphite (the Groundwork product tokens, Specs/GROUNDWORK-PRODUCT-UI-GUIDE.md section 1): a copy of brand.css's
+ * Graphite (the Groundwork product tokens): a copy of brand.css's
  * :root[data-theme-colors='graphite'] values of every token the engine derives for the other themes (except --bg-glow:
  * Graphite has no glow), plus --focus and the primary button edge.  The Settings gallery tile, the export tables, the
  * title bar, and the first paint read it; brand.css itself applies it on screen.

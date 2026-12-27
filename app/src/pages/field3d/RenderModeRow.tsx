@@ -1,4 +1,4 @@
-// The 3D Field page's Render mode row (K12-30 readout; lane r3-perf): picks Cinematic, Standard, or
+// The 3D Field page's Render mode row: picks Cinematic, Standard, or
 // Low power for the page's view and shows the measured frame rate and frame time ("58 fps · 17 ms"), or "Idle" while
 // the view redraws only on a change. Mounted once in ViewToolbar.tsx.
 //
@@ -10,7 +10,7 @@
 //   says "On battery" in words next to the readout.
 // - The readout polls the view's stats twice a second and re-renders only when its words change. It is not a live
 //   region: screen readers read it when they reach it, not on every change.
-// - The fidelity knob (sim step and substep) is DECLINED (PS3 amendment R05).
+// - There is no control for the simulator's step and substep.
 import { useEffect, useId, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import {
   RENDER_MODE_LABEL, RENDER_MODES, asRenderMode, frameReadout, getRenderModePreference, preferredViewStats, setRenderModePreference,

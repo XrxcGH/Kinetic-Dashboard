@@ -281,7 +281,7 @@ export function templateCatalogRef(profile: ProfileId | null, read: ProjectRead 
 }
 
 /**
- * One line for a template ticks field whose code holds 0 ("derive", design 2.6): what the robot runs.  Null for any
+ * One line for a template ticks field whose code holds 0 ("derive"): what the robot runs.  Null for any
  * other field or value.
  */
 export function derivedCodeNote(read: ProjectRead | null | undefined, t: Pick<DriveTarget, 'id' | 'units'>, codeValue: unknown): string | null {

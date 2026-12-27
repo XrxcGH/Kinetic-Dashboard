@@ -1,4 +1,4 @@
-// The Replay what-if's data (PS3 amendment R40): reads a recording's
+// The Replay what-if's data: reads a recording's
 // odometry pose, camera pose, and camera readings into the stream tuning/poseFusion.ts replays, works out the starting
 // settings the recording shows, and compares two replays (the fused path, the decision counts with JUMP recovery, the
 // position error against the actual pose, and the sim-only NEES).  FusionReplay.tsx draws it.  Pure: node tests load

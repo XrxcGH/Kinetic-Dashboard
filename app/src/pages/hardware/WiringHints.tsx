@@ -2,8 +2,8 @@
 // configuration from robot/wiringHints.ts, grouped by hub, each with an icon and the word "Suggestion", the devices it
 // names, and the documentation page it comes from.  Dead-wheel encoder names come from Drive Tuning's Setup when the
 // student filled it in this session (pages/drivetuning/pageStore.ts); without them that rule is listed as not checked.
-// Shows "Not yet hub-tested" until DIAG T10 confirms the connection format on a hub (the precedent of Robot health in
-// 1.5.0).  Reads only what the robot already sent: no robot request (competition mode).
+// Shows "Not yet hub-tested" until the connection format is confirmed on a hub.
+// Reads only what the robot already sent: no robot request (competition mode).
 import { useMemo } from 'react';
 import { useRobot } from '../../robot/store';
 import { hintsByHub, uncheckedText, WIRING_NOT_HUB_TESTED, wiringHints, type WiringHint } from '../../robot/wiringHints';

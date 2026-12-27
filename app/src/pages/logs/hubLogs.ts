@@ -1,4 +1,4 @@
-// Hub data logs (datalog-lite, G47 "simple 3D playback", USER DECIDED 2026-12-15): the .wpilog files a team's own logger
+// Hub data logs: the .wpilog files a team's own logger
 // writes on the Control Hub (or a Driver Hub or phone), listed over a USB cable in Logs > Robot log (UsbLogs.tsx) and
 // reached from the 3D Field page's "Hub logs…" chip. Kinetic's library writes no hub log; the folder is the team's, so
 // the list finds every *.wpilog under /sdcard/ (DATA_LOG_FIND_CMD, at most DATA_LOG_DEPTH folders deep).

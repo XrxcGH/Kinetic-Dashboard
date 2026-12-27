@@ -300,7 +300,7 @@ export function fieldPoseTopics(
 }
 
 /**
- * The actual pose and its estimate among the poses a field draws (f-pose, field/poseStyle.ts): the actual pose
+ * The actual pose and its estimate among the poses a field draws (field/poseStyle.ts): the actual pose
  * (robot/poseRank.ts truthPoseTopic) when the list has it, and the first other pose of the list as its estimate (the
  * ranked main pose in an automatic list).  Null when the list has no actual pose or nothing beside it, and the estimate
  * is then drawn solid as before.
@@ -374,8 +374,8 @@ export function ghostAgeText(ageMs: number): string {
 }
 
 /**
- * The vision ghost in words, for the info box, the rows under the field, and the canvas's accessible name (VISION V3:
- * "the legend shows the age"): "Limelight vs. Robot: 0.3 in, 0.8°, 0.3 s old", or "Limelight, 0.3 s old" when there is
+ * The vision ghost in words, for the info box, the rows under the field, and the canvas's accessible name:
+ * "Limelight vs. Robot: 0.3 in, 0.8°, 0.3 s old", or "Limelight, 0.3 s old" when there is
  * no main pose to compare with (a comma, so the row "Measured: Limelight, 0.3 s old" has one colon).  `cmp` holds
  * the main pose's label, the distance in inches, and the heading difference in degrees; an unknown age (no robot clock
  * yet) leaves the age out.

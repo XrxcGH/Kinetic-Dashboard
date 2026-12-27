@@ -5,15 +5,14 @@
 // event and its connection state as a 'pedroAutoTune.state' event.  Client messages: confirm {requestId}, inputs
 // {requestId, values}, stopOpMode {requestId}, and abort.
 //
-// Wire format (tuning 1.0.0 to 1.0.3, Run C) versus the contract in shared/ipc.ts: inputs arrive as {inputs: {name,
+// Wire format (tuning 1.0.0 to 1.0.3) versus the contract in shared/ipc.ts: inputs arrive as {inputs: {name,
 // description, fields: [{id, name, type, defaultValue, min, max, options: [{name, displayName}]}]}} and are flattened to
 // {fields: [{key, label, type, default, min, max, options: string[]}]}; complete.resultCode arrives as a map of language
 // to code and is reduced to the Java text.  A second client is accepted and then closed with code 1008 ("A tuning client
 // is already connected."): that is the alreadyConnected phase.
 //
 // WebSocket: Electron's main process has a global WebSocket (Node 22 and later); the `ws` package (MIT,
-// already a dependency) is used when typeof WebSocket is not "function".  Nothing imports this file yet: item 10 S41
-// adds `...pedroAutoTuneHandlers` to electron/ipc/index.ts and deletes the pedroAutoTune stubs from pending.ts.
+// already a dependency) is used when typeof WebSocket is not "function".
 import type { PedroAutoTuneState, PedroInputField, PedroInputType, PedroRequestId, PedroServerMessage, PedroTuner } from '../../shared/ipc';
 import type { Handler } from './util';
 
@@ -454,10 +453,8 @@ let client: PedroClient | null = null;
 const theClient = (): PedroClient => (client ??= createPedroClient({ emit: broadcastLater }));
 
 /**
- * Channel names.  The handler keys below are computed from these on purpose: tests/ipcPending.test.mjs counts a quoted
- * 'ns.method': key in any electron/ipc file as a registered handler, and the pedroAutoTune stubs stay in pending.ts
- * until item 10 S41.  S41, when it deletes those stubs and adds `...pedroAutoTuneHandlers` to index.ts,
- * writes the keys below as plain quoted keys again so that test finds them.
+ * Channel names.  The handler keys below are computed from these, in this one-name-per-line form:
+ * tests/ipcPending.test.mjs reads it to find the handlers.
  */
 const CH = {
   tuners: 'pedroAutoTune.tuners',

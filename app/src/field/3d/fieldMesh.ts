@@ -1,5 +1,5 @@
 // The 3D field's meshes and lights. Built from `fieldModel.ts`'s primitive
-// list (Kinetic's own field data), never from the official field CAD (§3c): tiles with their seams, the perimeter (rails
+// list (Kinetic's own field data), never from the official field CAD: tiles with their seams, the perimeter (rails
 // and polycarbonate), the HIVE, its cells, the sticker plates, the AprilTags, the floor tape, and the flower pipes.
 //
 // - Geometry is built in the scene's own frame (inches, z up) inside `field`, a group whose matrix is

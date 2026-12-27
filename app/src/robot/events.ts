@@ -1,6 +1,6 @@
 /**
- * Recording marks: the one mark model and the pure helpers its renderer uses (PRACTICE-MATCH-SPEC §4.9, item 7b plan
- * S7). A mark is one timed event written into a recording as its own JSONL line kind,
+ * Recording marks: the one mark model and the pure helpers its renderer uses.
+ * A mark is one timed event written into a recording as its own JSONL line kind,
  *   {"lt": <local ms>, "mark": {"kind": <MarkKind>, "label": <text>, "data"?: {...}}}
  * by `addMark` in `robot/recorder.ts`, and read back by `parseRecording` in `pages/logs/recording.ts`
  * (`ParsedRecording.marks`). `MARK_KINDS` below is the one definition of the kinds; readers skip kinds they do not know.
@@ -18,7 +18,7 @@
  *     other two, with the pure mark makers `gainMark`, `testMarksBetween`, and `addRobotLogMarks`.
  *   - `setReplayMarks` / `useReplayMarks`: the marks of the recording being replayed, for the replay bar (the robot store's
  *     replay state carries no marks). The Logs page sets them right before `startReplay` and clears them when replay ends.
- *     `setReplayPhaseMarks` / `useReplayPhaseMarks`: the phase marks the bar's bands and jumps use (G47 phase sources).
+ *     `setReplayPhaseMarks` / `useReplayPhaseMarks`: the phase marks the bar's bands and jumps use.
  * And the one marker renderer, at the end of this file:
  *   - `MARK_KIND_COLORS` / `MARK_KIND_PRIORITY`: how each kind is drawn (a color token with 3:1 on every plot surface in
  *     both themes, and which labels win when they compete for room). A mark is never shown by color alone: it has a
@@ -357,7 +357,7 @@ export function createMarkSource(id: string, limit = 2000): OwnedMarkSource {
 
 // ------------------------------------------------------------------------------------------------ tuning and robot marks
 
-// MECHANISM-TOOLS-SPEC §4.6.4. The app marks the gain changes it sends (kind `gain`, "kP 0.010 →
+// The app marks the gain changes it sends (kind `gain`, "kP 0.010 →
 // 0.020") and test start and stop from its own command history (kind `test`); robot/testSession.ts writes both through
 // `addMark` (robot/recorder.ts) and into the live source below. The robot's `Kinetic.mark(label)` log messages (source
 // `mark`, kind `robot`) are already in a recording as log lines (the reader turns them into marks), so
@@ -591,7 +591,7 @@ export function clearReplayMarks(): void {
   replayChanged();
 }
 
-// G47 phase sources (field/3d/phaseSource.ts recordingPhaseMarks): the phase marks the replay bar draws its bands and
+// Phase sources (field/3d/phaseSource.ts recordingPhaseMarks): the phase marks the replay bar draws its bands and
 // phase jumps from. A recording's own practice phase marks, else ones made from its Match/Phase entry, else from its
 // OpMode runs and the season timing; the Logs page sets them right after setReplayMarks. Unset, the bar uses the
 // replay marks themselves.
@@ -975,7 +975,7 @@ export function marksToPlotBands<M extends Mark>(marks: readonly M[], toT: (m: M
 }
 
 /**
- * The marks as `TimeChart` `xMarks` (the adapter for DIAG's TimeChart overlay; TimeChart draws them with the same
+ * The marks as `TimeChart` `xMarks` (the adapter for the TimeChart overlay; TimeChart draws them with the same
  * label layout). `toT` gives a mark's time in robot seconds, the chart's axis (`robotSecondsOf` for live marks). Each
  * mark is a tick in its kind's color with its label; with `bands` (default true) the match phases are shaded spans with
  * their labels, the phase in progress still open (it runs to the right edge), and the marks that start them are bare.

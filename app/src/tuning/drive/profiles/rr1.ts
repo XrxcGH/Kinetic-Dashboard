@@ -1,4 +1,4 @@
-// Road Runner 1.0 target map (directions §3.3; setup §3.2).
+// Road Runner 1.0 target map.
 // MecanumDrive and TankDrive are @Config classes with a nested non-static Params class and `public static Params PARAMS`;
 // Params fields are instance fields with initializers, reached at run time as <Drive>.PARAMS.<field>.  Every localizer
 // class has its own PARAMS with overlapping names, so ids carry the class ("PinpointLocalizer.parYTicks").

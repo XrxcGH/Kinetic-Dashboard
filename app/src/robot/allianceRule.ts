@@ -1,4 +1,4 @@
-// The match-wide alliance's rules (FIVE-FEATURES-DECISIONS section 4): one Red or Blue for the whole app (the
+// The match-wide alliance's rules: one Red or Blue for the whole app (the
 // connection bar's chip), the robot's topic it follows, when it may change, and what to do when the app and the robot
 // disagree.  The robot's value wins when it reports one; the app writes its own while the robot reports none.
 //

@@ -33,7 +33,7 @@ export type TunableListConfig = Record<string, never>;
  */
 const colsPx = (cols: number) => cols * DEFAULT_GRID_SIZE - GAP;
 /**
- * Narrower than this, each editor sits under its name.  The spec's floor is 5 columns; at 5 a compact number editor
+ * Narrower than this, each editor sits under its name.  At 5 columns, a compact number editor
  * with its Read-only or Locked tag (about 180 px) does not fit beside a readable name, so 5 stacks too.
  */
 const STACK_BELOW_PX = colsPx(6);

@@ -1,6 +1,6 @@
 // PathPlanner export converters: the Kinetic robot block, a `.kpath`, and the
 // keep-outs to PathPlanner's `settings.json`, a `.path`, and `navgrid.json`, each with a report of what was converted,
-// approximated, and dropped.  No `.auto` export (INTEROP Q6 default: it waits until someone asks).  Kept apart from
+// approximated, and dropped.  No `.auto` export.  Kept apart from
 // the importer; it shares the importer's units, motor facts, and field mapping, so an export loads
 // back through pathplanner.ts within rounding.  Pure: no DOM, no I/O, no JSON import (the caller passes the motor
 // catalog, as motorCatalog.ts asks); erasable TypeScript only.

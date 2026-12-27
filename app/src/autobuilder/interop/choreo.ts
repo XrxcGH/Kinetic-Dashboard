@@ -1,7 +1,7 @@
 // Choreo import converters: a Choreo project (`.chor`) to Kinetic's `robot` block, and a
 // Choreo trajectory (`.traj`) to `.kpath` files (one per split) plus, for a split trajectory, a sequential `.kauto`.  Each
 // comes with a report of what was converted, approximated, and dropped.  Import only (Choreo solves its own
-// trajectories, so there is no export: INTEROP-SPEC §2.2).  Pure: no DOM, no I/O (node --test runs it by type stripping,
+// trajectories, so there is no export).  Pure: no DOM, no I/O (node --test runs it by type stripping,
 // so erasable TypeScript only).
 //
 // File-format facts only: member names and units from Choreo's published file format and docs

@@ -15,7 +15,7 @@
 // through gray or black never snaps the hue strip to red.  The parent does not have to echo 'drag' values back.
 //
 // Styling and a11y: CSS gradients, not canvas (crisp at any zoom; no redraw on theme change).  The square and the strip
-// are sliders (one tab stop each, full keyboard map of THEME-SPEC 3.3), touch-action none, pointer capture.  Nothing is
+// are sliders (one tab stop each, full keyboard map), touch-action none, pointer capture.  Nothing is
 // announced while dragging (no live region).  Disabled: 0.5 opacity, no pointer or key handling, aria-disabled.
 import {
   useCallback,

@@ -1,4 +1,4 @@
-// The Camera check of the 3D Field page (ROBOT3D-SPEC §2 "Camera check"): for a camera point of
+// The Camera check of the 3D Field page: for a camera point of
 // interest (a POI with `camera`: field of view and resolution, `@shared/robot3d.ts` PoiCamera) on the robot at its
 // pose, which AprilTags are in the camera's view, the tx and ty the camera should report for each (predicted), the tx
 // and ty the robot reports (measured), the difference, and a plain-words hint when a difference is large. When nothing
@@ -7,7 +7,7 @@
 //
 // - One camera model: every angle comes from `field/cameraModel.ts` `predictTxTy` in the
 //   'sim' convention (KineticSim's Limelight block), with the camera pose from `cameraPoseFromPose3` and the image from
-//   `intrinsicsFromCameraSpec`. Which convention a real Limelight matches is open (VISION V2(g)), so the panel says
+//   `intrinsicsFromCameraSpec`. Which convention a real Limelight matches is open, so the panel says
 //   "Not yet checked against a real Limelight".
 // - The camera roll: the sim publishes tx and ty negated when its camera is mounted upside down
 //   (DemoConstants.Vision.CAMERA_RESULTS_ROLLED_180), and `predictTxTy` turns the (tx, ty) pair by the POI's roll the

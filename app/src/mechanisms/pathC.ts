@@ -14,7 +14,7 @@
 //     divides the sum by ACHIEVABLE_MAX_TICKS_PER_SECOND to get power.  PositionControl sets power = output × kP × the
 //     error in getDistance() units (encoder ticks unless setDistancePerPulse was called).  ACHIEVABLE_MAX_TICKS_PER_SECOND
 //     = CPR × RPM / 60, from the GoBILDA preset or the CPR and RPM the MotorEx was built with (GOBILDA_PRESETS below).
-//   - NextFTC v2: the builder names were NOT verified against the released v2 sources in S37, so its form stays behind
+//   - NextFTC v2: the builder names were NOT verified against the released v2 sources, so its form stays behind
 //     NEXTFTC_V2_VERIFIED (off).  NextFTC v1 (GPL-3.0) is a concept reference only.
 import { radiansPerUnit } from './types.ts';
 import type { AnyKineticMechanism, GainKey, MechanismType, MechanismUnits } from './types.ts';
@@ -23,8 +23,8 @@ import type { CatalogMotor } from '../../shared/motorCatalog.ts';
 // ------------------------------------------------------------------------------------------------ flags and libraries
 
 /**
- * True only once the NextFTC v2 builder names are checked against the released v2 sources (MECH T34's gate).  S37 did
- * not verify them, so the NextFTC form is never offered unless a developer turns on the override (pathCLibraries).
+ * True only once the NextFTC v2 builder names are checked against the released v2 sources.  They are
+ * not verified yet, so the NextFTC form is never offered unless a developer turns on the override (pathCLibraries).
  */
 export const NEXTFTC_V2_VERIFIED = false;
 
@@ -553,7 +553,7 @@ export function buildPathCForm(id: PathCFormId, m: AnyKineticMechanism, o: PathC
       break;
     }
     case 'nextPosition': {
-      // UNVERIFIED builder names (only shown with the developer override; MECH T34's gate keeps it off).
+      // UNVERIFIED builder names (only shown with the developer override; NEXTFTC_V2_VERIFIED keeps it off).
       unverified = true;
       const steps: [string, GainKey][] = [['withP', 'kP'], ['withI', 'kI'], ['withD', 'kD'], ['withS', 'kS'], ['withV', 'kV'], ['withA', 'kA'], ['withG', 'kG']];
       calls = steps.map(([name, gain]) => ({ kind: 'builder', name, args: [{ name: gain, gain, value: round6(g[gain]), units: gainUnits(gain, 'V', UNIT_SINGULAR[m.units], velocity) }] }));

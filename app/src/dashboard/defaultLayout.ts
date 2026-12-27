@@ -1,7 +1,7 @@
 // The generated default layout (Setup, Autonomous, TeleOp, Testing, Tuning), the robot features that add cards to it,
 // and adding cards when the robot sends more.  widgetFactory re-exports everything here.
 //
-// Default tabs 2 (user 2026-12-18; plans/default-tabs-2): every tab is a fixed arrangement on one 24 x 13 grid of
+// The default tabs: every tab is a fixed arrangement on one 24 x 13 grid of
 // 64 px cells (defaultTabDefs.ts DEFAULT_GRID), designed for the dashboard area of a 1920 x 1080 window.  Fit to window
 // scales the whole layout to any window (Grid.tsx, layoutGeometry.cardScale), so the tabs are never redrawn for the
 // window.  Setup, Autonomous, TeleOp, and Testing are data (defaultTabDefs.ts); their cards find their data by role,
@@ -9,7 +9,7 @@
 // redrawn for the robot is decided by layoutRevAction() (layoutRev.ts): only the untouched current default, never a
 // layout the user changed or one an older generation drew.
 //
-// Item 7a A2b: when the robot has a second mechanism group, the Testing tab's graph area
+// When the robot has a second mechanism group, the Testing tab's graph area
 // holds two graphs: "Target vs. actual" (the first group) on top, and that group's graph (the mechanismResponse
 // preset, graphPresets.ts) under it.  More groups get no graph on the tab (the Mechanisms page shows every group).  The
 // groups are recorded with the robot features ('mechanism:<group>', MechanismFeature), so the layout is the same for
@@ -309,8 +309,8 @@ const AT_SPEED_ROLES: readonly RoleBind[] = [{ key: 'topic', bind: 'mechanism', 
  * The Testing tab's graph area with mechanism groups after the first: with none,
  * "Target vs. actual" fills it; with one or more, "Target vs. actual" takes its top half and the first of those groups
  * (sorted) its bottom half, as the mechanismResponse preset bound by role to the group (graphPresets.presetCard), so it
- * finds the group's setpoint, goal, measured, and applied volts on any robot.  The tab holds at most these two graphs
- * (user 2026-12-18): the Mechanisms page shows every group.  The graph counts as shown when the layout already shows
+ * finds the group's setpoint, goal, measured, and applied volts on any robot.  The tab holds at most these two graphs:
+ * the Mechanisms page shows every group.  The graph counts as shown when the layout already shows
  * the group's measured topic.
  */
 function testingSpecs(specs: Spec[], f: FeatureSet): Spec[] {

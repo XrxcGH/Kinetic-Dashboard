@@ -4,7 +4,7 @@
 // estimate, and Cancel, the memory question for a large STEP, errors with their next steps, and, once the model shows in
 // the view, its triangles before and after with a way to try another quality. field/3d/import/importClient.ts runs
 // the import (the cad channels in the desktop app, a Web Worker in a browser); importProgress.ts holds the reducer.
-// Saving into the project, alignment, and parts are 8 S16.
+// Saving into the project, alignment, and parts are in AlignStep.tsx.
 //
 // States are an icon and words, never color alone. Every control is a native button or radio group with a name, the
 // stage changes are announced in a polite live region, and the spinner stops under reduced motion (theme tokens).

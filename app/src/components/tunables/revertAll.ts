@@ -30,7 +30,7 @@ export interface RevertAllOptions {
 }
 
 /**
- * Asks "Revert every tunable?" and, on OK, reverts every field on the robot (decision D5: every changed field, never
+ * Asks "Revert every tunable?" and, on OK, reverts every field on the robot (every changed field, never
  * only the visible ones).  Resolves true when the robot reverted them.
  */
 export async function confirmRevertAll({ count, gains, filtered, onBusy }: RevertAllOptions): Promise<boolean> {

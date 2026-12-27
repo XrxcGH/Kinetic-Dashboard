@@ -1,6 +1,6 @@
 // Road Runner 1.0 tuning-log import.  Reads the JSON files road-runner-ftc's
-// ramp loggers save (ForwardRampLogger, LateralRampLogger, AngularRampLogger in Tuning.kt; field names as recorded in
-// research Run B and checked against road-runner-ftc v0.1.25) and returns exactly the inputs rrFits.ts takes, or one
+// ramp loggers save (ForwardRampLogger, LateralRampLogger, AngularRampLogger in Tuning.kt; field names
+// checked against road-runner-ftc v0.1.25) and returns exactly the inputs rrFits.ts takes, or one
 // plain error sentence.  Written for Kinetic from the field list; no RR code is copied.
 //
 // File shape: one anonymous object per logger.  Each series is a "signal" {times: number[], values: number[]} (times in

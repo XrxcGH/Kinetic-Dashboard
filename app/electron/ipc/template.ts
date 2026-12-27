@@ -7,10 +7,10 @@
 // create(): checks the request, refuses a target folder that is not empty, reads the zip (electron/lib/zip.ts), builds
 // the files (electron/lib/templateCreate.ts: placeholders, the drive with its optional chassis preset against Kinetic's
 // motor catalog, and the optional package move), writes them atomically, runs
-// installLib (the zip has no library, C5: the new project gets this app's own com.kinetic; when it fails, the written
+// installLib (the zip has no library: the new project gets this app's own com.kinetic; when it fails, the written
 // files are removed again so the same folder name works next time), then, when gitInit is set,
 // git init, git add -A, and a first commit when git has a user name and email (init only when it has none; nothing
-// when git is not installed).  The New project dialog that calls these is item 9 S15.
+// when git is not installed).  The New project dialog (NewProjectDialog.tsx) calls these.
 import { app } from 'electron';
 import crypto from 'node:crypto';
 import fsp from 'node:fs/promises';

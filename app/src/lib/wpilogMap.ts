@@ -22,7 +22,7 @@ import { toMark, type Mark, type RecordingMark } from '../robot/events.ts';
 import { parseWpilogMetadata, WpilogWriter, type WpilogFile, type WpilogValue, type WpilogWriteType } from './wpilog.ts';
 import {
   decodeStruct, isStructName, parseStructType, quaternionYaw, schemaEntryStruct, structProblem, STRUCT_SCHEMA_TYPE, type StructName,
-} from './struct.ts'; // g47-struct
+} from './struct.ts';
 
 /** The one entry that holds a recording's marks. */
 export const WPILOG_MARKS_ENTRY = 'Kinetic/Marks';
@@ -330,7 +330,7 @@ function importedTopic(name: string, type: TopicType, md: Record<string, unknown
   // A Kinetic pose's units are the export's choice; after the import it is inches again, so they are not kept.
   if (typeof md.units === 'string' && !(kind === 'pose' && md.source === WPILOG_SOURCE)) meta.units = md.units;
   if (md.frame === 'ftc' || md.frame === 'pedro') meta.frame = md.frame;
-  g47MetaKeys(md, meta); // g47-struct
+  g47MetaKeys(md, meta);
   if (Object.keys(meta).length) t.meta = meta as TopicInfo['meta'];
   return t;
 }
@@ -362,7 +362,7 @@ export function wpilogToKinetic(file: WpilogFile): WpilogImport {
   const kept: string[] = [];
   const skipped: { name: string; reason: string }[] = [];
   let skippedRecords = file.badRecords;
-  const schemas = structSchemas(file); // g47-struct
+  const schemas = structSchemas(file);
   const keep = (name: string) => {
     if (!kept.includes(name)) kept.push(name);
   };
@@ -383,7 +383,7 @@ export function wpilogToKinetic(file: WpilogFile): WpilogImport {
       skipped.push({ name: e.name, reason: 'it has no name' });
       continue;
     }
-    // g47-struct: WPILib struct entries (the block at the end of this file); schema entries are read, not topics
+    // WPILib struct entries (the block at the end of this file); schema entries are read, not topics
     if (e.type === STRUCT_SCHEMA_TYPE) continue;
     if (parseStructType(e.type)) {
       skippedRecords += importStructEntry(e, name, schemas, byName, topics, skipped, keep);
@@ -395,7 +395,7 @@ export function wpilogToKinetic(file: WpilogFile): WpilogImport {
     }
     const md = parseWpilogMetadata(e.metadata);
     let it = byName.get(name);
-    if (it && (it.topic.type !== type || it.topic.meta?.struct !== undefined)) { // g47-struct: never merge into a struct topic
+    if (it && (it.topic.type !== type || it.topic.meta?.struct !== undefined)) { // never merge into a struct topic
       skipped.push({ name: e.name, reason: `it was started again as ${e.type}, a different type` });
       continue;
     }
@@ -422,7 +422,7 @@ export function wpilogToKinetic(file: WpilogFile): WpilogImport {
   return { extraHeader: file.extraHeader, topics, marks, kept, skipped, skippedRecords, truncated: file.truncated };
 }
 
-// WPILib struct entries to Kinetic values (G47 simple 3D playback; the decode half of R37 S11a; lib/struct.ts decodes
+// WPILib struct entries to Kinetic values (lib/struct.ts decodes
 // the bytes). Structs are meters and radians; Kinetic values are inches and radians. The frame is the entry metadata's
 // "frame" ("ftc" or "pedro"), else "ftc" (the FTC field-center frame, which is AdvantageScope's FTC "Center/Rotated"
 // for 2024-25 to 2026-27: origin at the center, +x to the right seen from the red wall, +y from the red wall toward
@@ -431,20 +431,20 @@ export function wpilogToKinetic(file: WpilogFile): WpilogImport {
 //   Pose2d, Pose3d          kind "pose", [x, y, heading] in; a Pose3d's heading is its yaw (z, pitch, and roll are not
 //                           kept: the 3D view draws no tilt in v1, and a pose's 4th element means AprilTags in view)
 //   Pose2d[], Translation2d[]  kind "path", [x0, y0, x1, y1, ...] in (headings are not kept)
-//   Pose3d[]                double[] stride 7 [x, y, z (in), qw, qx, qy, qz] per value (G44's piece shape)
+//   Pose3d[]                double[] stride 7 [x, y, z (in), qw, qx, qy, qz] per value (the piece shape)
 //   Translation3d(,[])      double[] stride 3 [x, y, z] in per value (the piece and shot-arc shape)
 //   Translation2d           double[] stride 2 [x, y] in
 //   Rotation2d(,[])         double (double[]) radians
 //   Rotation3d, Quaternion(,[])  double[] stride 4 [qw, qx, qy, qz] per value
 //
 // meta.struct names the source type ("Pose3d[]"), meta.stride the numbers per value of a flat array, and meta.frame the
-// frame of every struct with a position. Roles and the other G47 metadata keys (element, alliance, component) are kept
+// frame of every struct with a position. Roles and the other automatic-binding metadata keys (element, alliance, component) are kept
 // on every imported topic, struct or not.
 
-/** G47 entry metadata keys (`{"role":"gamePieces","element":"...","alliance":"red"}`) kept as topic meta. */
+/** The entry metadata keys of the 3D view's automatic binding (`{"role":"gamePieces","element":"...","alliance":"red"}`) kept as topic meta. */
 const G47_META_KEYS = ['element', 'alliance', 'component'] as const;
 
-/** Copies the G47 metadata keys that are strings from entry metadata to topic meta. */
+/** Copies the automatic-binding metadata keys that are strings from entry metadata to topic meta. */
 function g47MetaKeys(md: Record<string, unknown>, meta: Record<string, unknown>): void {
   for (const k of G47_META_KEYS) if (typeof md[k] === 'string') meta[k] = md[k];
 }
@@ -537,7 +537,7 @@ function importStructEntry(
   if (!it) {
     const md = parseWpilogMetadata(e.metadata);
     const topic = importedTopic(name, shape.type, md);
-    // The struct decides the kind and units (meters are converted); the metadata's role, group, and G47 keys stay.
+    // The struct decides the kind and units (meters are converted); the metadata's role, group, and automatic-binding keys stay.
     delete topic.kind;
     if (shape.kind) topic.kind = shape.kind;
     const meta: Record<string, unknown> = { ...(topic.meta ?? {}) };

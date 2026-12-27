@@ -21,12 +21,12 @@
 //           Java: the type names, then the field, method, or enum constant: `KineticDeviceTester.NO_CHANGE`,
 //             `KineticCore.rootPage`; a Javadoc item names the member it documents.
 //           Markdown, HTML: null.
-//   Lane 6-wire tags the twin constants of item 6 C8 by {file, symbol}: a symbol matches a constant NAME when it
+//   areas.json tags the twin constants by {file, symbol}: a symbol matches a constant NAME when it
 //   is NAME or starts with NAME + '.' (symbolMatches below).
 // Each item also carries a non-enumerable `segments` map, so positionAt(item, offset) turns a rule's column inside
 // item.text back into a source line and column (a Markdown paragraph or a Javadoc block spans several lines).
 //
-// What is visible text (C2 lists the code that a raw grep confuses with copy):
+// What is visible text:
 //   TypeScript (ts.createSourceFile only: no program, no type check, so the whole repo extracts in well under 5 s)
 //     - JSX text, with the JSX whitespace rule; inline children (b, strong, em, a, span, ...) join their parent's text
 //       (with a space where an element starts or ends a line: React drops that line break, and the layout shows the

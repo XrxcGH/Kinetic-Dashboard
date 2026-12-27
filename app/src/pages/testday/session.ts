@@ -58,7 +58,7 @@ export function saveSession(s: Session) {
 }
 
 /**
- * Adds a capture to one step of a saved session, without the checklist (PRACTICE-MATCH-SPEC 4.8: the Practice Match
+ * Adds a capture to one step of a saved session, without the checklist (the Practice Match
  * page attaches a match summary to the Test Day step that opened it).  `file` is the session key Test Day uses (the
  * checklist path, or its title when it has no file).  A missing session or step is created; Test Day fills in the
  * rest when it opens the checklist again.  Returns false when the browser storage could not be written.

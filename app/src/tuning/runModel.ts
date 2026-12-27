@@ -115,7 +115,7 @@ export function isPoweredKind(kind: StartKind): boolean {
  * The kind a TestControls uses: the given one; with no `kind`, a caller written before click mode keeps today's
  * behavior: hold-to-run callers get Hold (today's hold path, byte for byte) and the others Hand.  Click mode is opted
  * into only by passing a kind, so a page that has not adopted the solo API never gets a latched run without the guards
- * its lane adds (the 0.5 limit, the budget, the watchdog options, the Driver Hub check).
+ * click mode needs (the 0.5 limit, the budget, the watchdog options, the Driver Hub check).
  */
 export function resolveKind(kind: StartKind | undefined, holdToRun: boolean | undefined): StartKind {
   return kind ?? (holdToRun ? 'hold' : 'hand');

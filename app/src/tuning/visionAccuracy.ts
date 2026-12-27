@@ -1,7 +1,7 @@
 // The Vision accuracy test's math: the marks to place the robot
 // on (default 24, 48, 72, and 96 in from a tag, at 0 and 30 degrees off the way it faces), per-mark stats from the
 // recorded frames of the robot's vision pose (bias in x, y, and heading against the mark, std dev, and dropout), the
-// expected error from the §10 pinhole estimates (estimates, not measurements), suggested estimator std devs, and the
+// expected error from the pinhole estimates (estimates, not measurements), suggested estimator std devs, and the
 // CSV text.  Pure: no imports, so node tests load this file; pages/vision/AccuracyTest.tsx reads the robot and draws.
 //
 // Frame: everything is in Kinetic's FTC frame (inches from the field center, heading in radians counterclockwise from
@@ -12,7 +12,7 @@
 // 46,500 in^2).  So each mark's measured error, divided by the factor at its distance, is an estimate of the base std
 // devs; the suggestion is their root mean square over the marks with enough samples, rounded up.
 //
-// The distance-scale fit (PS3 amendment R40): with marks at two or more distances, each mark's position error
+// The distance-scale fit: with marks at two or more distances, each mark's position error
 // is fitted against d^2 as a straight line, error = base + slope * d^2, which is base * (1 + d^2 / kd) with
 // kd = base / slope.  It fits the error itself (root mean square of x and y), not squared residuals.  When the fit
 // holds, the std dev suggestion divides by the fitted factor, so its line and distanceScaleIn2's line go together.
@@ -41,7 +41,7 @@ export const ESTIMATOR_DEFAULT_STD: Readonly<StdDevs> = { xIn: 8, yIn: 8, headin
 /** The smallest suggestion (a zero std dev would make the estimator trust vision completely). */
 export const STD_FLOOR: Readonly<StdDevs> = { xIn: 0.25, yIn: 0.25, headingRad: 0.01 };
 
-/** §10 error model (estimates, verified=false): range error per inch of range, and the bearing error it assumes. */
+/** Error model (estimates, verified=false): range error per inch of range, and the bearing error it assumes. */
 export const RANGE_ERROR_PER_IN = 1 / 2000; // 1 px of tag size: about 3% at 60 in and 5% at 100 in
 export const BEARING_ERROR_DEG = 1; // 1 degree: about 1.75 in lateral at 100 in
 
@@ -199,7 +199,7 @@ export interface ExpectedError {
   totalIn: number;
 }
 
-/** The §10 pinhole estimate of the position error at a distance from the tag (an estimate, not a measurement). */
+/** The pinhole estimate of the position error at a distance from the tag (an estimate, not a measurement). */
 export function expectedError(distanceIn: number): ExpectedError {
   const rangeIn = distanceIn * distanceIn * RANGE_ERROR_PER_IN;
   const lateralIn = distanceIn * Math.tan(BEARING_ERROR_DEG * RAD);
@@ -415,7 +415,7 @@ export function accuracyCsv(
 
 /**
  * Made-up frames for a mark (tests and the UI audit's seed only): a fixed bias plus noise that grows with distance
- * like the §10 estimate, and every `dropEvery`-th frame dropped.  Deterministic (a small linear congruential generator).
+ * like the pinhole estimate, and every `dropEvery`-th frame dropped.  Deterministic (a small linear congruential generator).
  */
 export function syntheticFrames(mark: Mark, count: number, seed = 1, dropEvery = 0): FrameSample[] {
   let state = (seed * 2654435761) >>> 0 || 1;

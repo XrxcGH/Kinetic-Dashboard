@@ -515,7 +515,7 @@ function parseRobot(v: unknown, warnings: string[]): KRobotConfig {
   return copyExtras(r, o, robotKeys(o));
 }
 
-// ------------------------------------------------------------------------------------------------ PRACTICE keys
+// ------------------------------------------------------------------------------------------------ practice match keys
 // TypeScript only: the robot never reads them, so a bad value
 // never fails the file.  It is dropped with a warning that names it, and every other key is kept.
 
@@ -638,7 +638,7 @@ function parseMechanismGoal(v: unknown, where: string, warnings: string[]): KMec
   return copyExtras(out, v, GOAL_KEYS);
 }
 
-/** One namedCommands entry: previewSeconds and description as before, the PRACTICE keys, and the unknown keys. */
+/** One namedCommands entry: previewSeconds and description as before, the practice match keys, and the unknown keys. */
 function parseNamedCommand(v: Obj, where: string, warnings: string[]): KNamedCommandInfo {
   const info: KNamedCommandInfo = {};
   if (typeof v.previewSeconds === 'number' && Number.isFinite(v.previewSeconds) && v.previewSeconds >= 0) info.previewSeconds = v.previewSeconds;

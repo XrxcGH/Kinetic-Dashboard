@@ -1,6 +1,6 @@
 // Session recorder: captures every message the robot sends as JSONL lines {"lt": localMs, "m": msg}, plus recording
 // marks from addMark() as {"lt": localMs, "mark": {"kind", "label", "data"?}} lines, plus one
-// laptop-side line per round trip of the 1 Hz ping, {"lt": localMs, "app": {"latencyMs": n}} (DIAGNOSTICS-SPEC §4.1: the
+// laptop-side line per round trip of the 1 Hz ping, {"lt": localMs, "app": {"latencyMs": n}} (the
 // laptop link, a series in the recording viewer; robot/linkStats.ts).
 // It lives at module level, so recording continues while the user switches pages.
 // Desktop app: lines are appended every 500 ms through native.recorder.*; in a plain browser (or if the main

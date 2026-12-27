@@ -1,5 +1,5 @@
-// The controls every tuning test page shares (item 7 plan P5; MECHANISM-TOOLS-SPEC §8.2, §8.3, D14; DRIVE-TUNING-SPEC
-// §5.5; SOLO-TESTING-SPEC §2 and §3): an always-visible STOP (reachable by Tab), the test's Start, Esc handled at page
+// The controls every tuning test page shares:
+// an always-visible STOP (reachable by Tab), the test's Start, Esc handled at page
 // level while this is mounted, the status line (icon plus words), and the latched fault card with Clear.  A test card on
 // a page whose title bar and status rail already show STOP passes hideIdleStop: its own STOP then shows only while its
 // countdown or a run is going.

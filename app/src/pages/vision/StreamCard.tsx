@@ -1,4 +1,4 @@
-// The Vision page's Cameras card (correction C11): every robot camera
+// The Vision page's Cameras card: every robot camera
 // (useRobotCameras) with its stream caps and its live frame rate, data rate, and viewers (CameraInfo.live: the hello's
 // snapshot, then the shared camera poller reads /api/info every 2 s while the card is on screen; "Not reported" by an
 // older robot or for a camera the robot does not serve itself), the streams' total with a warning above 2 Mbps, the

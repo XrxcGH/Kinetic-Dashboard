@@ -312,7 +312,7 @@ export interface FieldDoc { className: string; field: string; doc: string; marke
 // ---------------------------------------------------------------------------------------------------------------
 // Drive Tuning and Mechanisms writers.  source.writeTargets edits
 // one value per TargetEdit in the team's Java or Kotlin code through app/electron/lib/javaPatterns.ts (a .kt file in its
-// Kotlin mode, INTEROP-SPEC §6.8): scoped by file + class chain + member (never a name alone); only the value tokens
+// Kotlin mode): scoped by file + class chain + member (never a name alone); only the value tokens
 // change; comments, line endings, and indentation are kept; a second run changes nothing.
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -344,8 +344,8 @@ export type ValueSite =
 
 /**
  * The writer shape of a target.  `path` drills into constructor or factory arguments of the
- * value expression.  getterSet and builderCall always return status "manual" (NextFTC getters in Phase 3, Pedro 2
- * builders in Phase 2) with the exact text to type.
+ * value expression.  getterSet and builderCall always return status "manual" (NextFTC getters, Pedro 2
+ * builders) with the exact text to type.
  */
 export type TargetShape =
   /** `public static <type> NAME = <literal>;` (static final too: source only). */
@@ -379,9 +379,9 @@ export type TargetShape =
   | { kind: 'lineReplace'; site: ValueSite }
   /** Argument `index` of the one call `[<receiver>.]<member>(...)`: `setOffsets`, `setLinearScalar`, `odometryStdDevs`. */
   | { kind: 'callArgs'; receiver?: string; index: number; path?: ArgStep[] }
-  /** `<receiver>.<getter>().set(<value>)` (NextFTC, Phase 3): manual until verified. */
+  /** `<receiver>.<getter>().set(<value>)` (NextFTC): manual until verified. */
   | { kind: 'getterSet'; getter: string }
-  /** `.<member>(<value>)` in the chain of a named builder (Pedro 2, Phase 2): manual until verified. */
+  /** `.<member>(<value>)` in the chain of a named builder (Pedro 2): manual until verified. */
   | { kind: 'builderCall'; builder: string };
 
 /** One value to write. */
@@ -420,7 +420,7 @@ export interface TargetEdit {
 export interface TargetEditResult extends SourceEdit {
   id?: string;
   status: 'ok' | 'unchanged' | 'yoursChanged' | 'manual' | 'reference' | 'missing' | 'stale';
-  /** The value expression as the code has it now (P11 preview). */
+  /** The value expression as the code has it now (for the preview). */
   current?: string;
   /** For manual: the statement as it should read, or the call to add. */
   manualText?: string;
@@ -825,9 +825,9 @@ export interface KineticNativeApi {
     fitBesideDs(opts?: { side?: DsSide; size?: number }): Promise<{ ok: boolean; reserve: number; clamped: boolean; tooSmall: boolean }>;
   };
 
-  // The namespaces below were typed ahead of their handlers.  Until a lane builds one, its
-  // channels live in electron/ipc/pending.ts and reject with "Not available in this version of Kinetic"; no page may
-  // call them before then.  Each implementing lane edits only its own marked block (here and in the types below).
+  // The namespaces below were typed ahead of their handlers.  A channel with no handler yet
+  // lives in electron/ipc/pending.ts and rejects with "Not available in this version of Kinetic"; no page may
+  // call it before it is built.  Each namespace has its own marked block here and one for its types.
 
   // --- stats --- (built in electron/ipc/stats.ts; the key is pending)
   /**
@@ -961,7 +961,7 @@ export interface KineticNativeApi {
     readFrame(recordingFile: string, camera: string, off: number, len: number): Promise<Uint8Array>;
   };
 
-  // --- powerSaveBlocker --- (CF-1 contract, Phase B; built in electron/ipc/powerSave.ts)
+  // --- powerSaveBlocker --- (built in electron/ipc/powerSave.ts)
   /**
    * Keeps the display awake while a test run view is open (Electron powerSaveBlocker 'prevent-display-sleep'), next to
    * the renderer's navigator.wakeLock.  Main process only; the renderer never picks another blocker type.  The main
@@ -1225,8 +1225,7 @@ export interface PracticeFileInfo {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Types of the namespaces typed ahead of their handlers (PARALLEL-SCHEDULE-3 A5; channels pending in
-// electron/ipc/pending.ts until each lane builds them).  One marked block per namespace; a lane edits only its own.
+// Types of the namespaces typed ahead of their handlers, one marked block per namespace.
 // ---------------------------------------------------------------------------------------------------------------
 
 // --- stats --- (types)
@@ -1390,7 +1389,7 @@ export interface CadExportOptions {
    */
   keepParts?: string[];
   /**
-   * The align step's choices (W16-e): the worker runs shared/cad/align.ts alignModel with them on the cached
+   * The align step's choices: the worker runs shared/cad/align.ts alignModel with them on the cached
    * import.  Absent: the default alignment (the file's units or a guess, its up axis, +X forward, the lowest point as
    * the floor, and the frame center at the origin).
    */
@@ -1634,7 +1633,7 @@ export interface KineticNativeApi {
   };
 }
 
-// --- g47-play --- (G47 Run sim on the 3D Field page; electron/ipc/simRun.ts builds it, registered in ipc/index.ts)
+// --- g47-play --- (Run sim on the 3D Field page; electron/ipc/simRun.ts builds it, registered in ipc/index.ts)
 // The project's sim command (Settings > Project, saved on this laptop per project folder) runs in the project folder as
 // an argument list: never a shell string. A Gradle wrapper named first (gradlew, ./gradlew, or gradlew.bat) runs the
 // platform's wrapper with the build's JDK; on Windows a .bat or .cmd runs through cmd.exe, so its arguments must be

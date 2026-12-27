@@ -1,4 +1,4 @@
-// The object types of the 3D Field page's Objects list (ROBOT3D-SPEC §3b "Object list UX"): what each
+// The object types of the 3D Field page's Objects list: what each
 // kind of object draws, the robot data it reads, and a plain check of whether a topic fits it.
 //
 // - Robot and ghost read a pose topic: [x, y, heading], with x and y in inches and the heading in radians, in the
@@ -14,15 +14,15 @@
 //
 // `checkObjectTopic` says in words why a topic does not fit ("Field/Auto is a route plan, and a robot needs a pose
 // topic: ..."), so the list refuses it with that reason. Registration point: `OBJECT_TYPE_LIST` below, one entry per
-// type. 8 S27 appends six types there, so a saved list keeps them on load; their drawers, the pure
-// readers they draw from, and the functions G47's automatic binding calls are in `extraObjects.ts`, which registers the
+// type, so a saved list keeps them on load. The drawers of the last six types, the pure
+// readers they draw from, and the functions the automatic binding (autoBind.ts) calls are in `extraObjects.ts`, which registers the
 // drawers through `objectObjects.ts` `registerObjectDrawer` when it loads:
 // - Vision target lines read the ids of the AprilTags a camera sees (a number list, the `tagIds` role of a Kinetic
 //   vision group) and draw a line from the robot's camera point to each of the field's tags with that id.
 // - AprilTags read a tag-pose topic: eight numbers per tag, [id, x, y, z, qw, qx, qy, qz], inches and the FTC SDK tag
 //   quaternion (the Tag map's convention: x right, y down, z into the tag), in the topic's frame.
 // - Game pieces read three numbers per piece ([x, y, z], the piece's center in inches) or seven ([x, y, z, qw,
-//   qx, qy, qz], QB-G44), in the topic's frame. `pieceStride` says which: meta.stride (3 or 7) or a struct name in the
+//   qx, qy, qz]), in the topic's frame. `pieceStride` says which: meta.stride (3 or 7) or a struct name in the
 //   topic's type or meta.struct (Pose3d is 7, Translation3d is 3) first; else the length (a multiple of only one of 3
 //   and 7 is that stride); a multiple of both (21, 42, …) is 7 only when every quaternion is a unit one, else 3.
 // - A heatmap reads a pose topic and shades the floor by where its poses have been (its history).
@@ -63,7 +63,7 @@ export const OBJECT_ICON_LABEL: Readonly<Record<ObjectIconName, string>> = {
 /** Whether a topic fits a type, and why not in words. */
 export type ObjectFit = { ok: true } | { ok: false; reason: string };
 
-/** How a type is drawn (`objectObjects.ts` has one drawer per name; 8 S27 registers more). */
+/** How a type is drawn (`objectObjects.ts` has one drawer per name; extraObjects.ts registers more). */
 export type ObjectDrawKind = 'robot' | 'ghost' | 'trajectory' | 'components' | 'visionLines' | 'aprilTags' | 'pieces' | 'heatmap' | 'axes' | 'arc' | (string & {});
 
 export interface ObjectTypeDef {
@@ -326,7 +326,7 @@ function checkAxes(name: string, info: TopicInfo | undefined, value: unknown): O
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The registry (8 S27 appended its six types after the component set)
+// The registry (the types drawn by extraObjects.ts come after the component set)
 // ---------------------------------------------------------------------------------------------------------------
 
 export const OBJECT_TYPE_LIST: ObjectTypeDef[] = [
@@ -342,7 +342,7 @@ export const OBJECT_TYPE_LIST: ObjectTypeDef[] = [
   { id: 'trajectory3d', label: '3D trajectory', icon: 'rocket', draw: 'arc', expects: 'A number list with three numbers per point: x, y, and z in inches, in the topic’s frame (such as a shot’s flight). An empty list draws nothing.', looks: 'A tube through the points, with a ball at the last one.', check: checkPoints },
 ];
 
-/** Adds a type (8 S27's way in, besides appending to the list above); a type with the same id is replaced. */
+/** Adds a type (besides appending to the list above); a type with the same id is replaced. */
 export function registerObjectType(def: ObjectTypeDef): void {
   const i = OBJECT_TYPE_LIST.findIndex((t) => t.id === def.id);
   if (i >= 0) OBJECT_TYPE_LIST[i] = def;

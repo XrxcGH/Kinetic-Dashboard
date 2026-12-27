@@ -42,7 +42,7 @@ export type TemplateValues = Pick<
   'folderName' | 'teamNumber' | 'teamName' | 'robotName' | 'javaPackage' | 'chassisPreset' | 'drivetrain' | 'driveMotor' | 'localizer'
 >;
 
-/** Where kinetic.template.json sits in the project (TA/ in TEMPLATE-SPEC). */
+/** Where kinetic.template.json sits in the project. */
 export const TEMPLATE_MANIFEST_PATH = 'TeamCode/src/main/assets/kinetic/kinetic.template.json';
 export const TEMPLATE_FORMAT = 'kinetic.template/1';
 /** The template's Java package, and TeamCode's Android namespace (which never moves). */
@@ -246,15 +246,15 @@ function namesOldPackage(text: string, from: string): boolean {
 
 // ---------------------------------------------------------------- drive setup
 
-/** Where the Auto Builder project sits in the template (TA/ in TEMPLATE-SPEC). */
+/** Where the Auto Builder project sits in the template. */
 export const PROJECT_FILE_PATH = 'TeamCode/src/main/assets/kinetic/kinetic.project.json';
-/** The drive motor selector (a stable target id, AUD 3.0 item 2; lib/templateSetup.ts TEMPLATE_SELECTORS). */
+/** The drive motor selector (a stable target id; lib/templateSetup.ts TEMPLATE_SELECTORS). */
 export const DRIVE_MOTOR_TARGET = 'Setup.DRIVE_MOTOR';
 /** The localizer selector: where the robot's position comes from (lib/templateSetup.ts TEMPLATE_SELECTORS). */
 export const LOCALIZER_TARGET = 'Localizer.TYPE';
 /** robot.drivetrain values the template runs (targetMap.ts DriveKind). */
 export const DRIVETRAINS = ['mecanum', 'xdrive', 'tank'] as const;
-/** The drivetrains New project offers (the user's FB-L7 scope: mecanum as shipped, and tank). */
+/** The drivetrains New project offers: mecanum as shipped, and tank. */
 export const OFFERED_DRIVETRAINS = ['mecanum', 'tank'] as const;
 /** A chassis preset's project-file key, and its text keys (every other key is a target id). */
 const PRESET_DRIVETRAIN_KEY = 'robot.drivetrain';
@@ -348,8 +348,7 @@ function readJsonObject(bytes: Uint8Array | undefined): Record<string, unknown> 
 /**
  * The drive questions New project asks of this template (TemplateInfo.newProject): the shipped drivetrain, the
  * offered drivetrains, the shipped value and choices of Setup.DRIVE_MOTOR and Localizer.TYPE, and the chassis presets whose every value can be
- * written, whose text is text, and whose drivetrain is offered.  Null when the files are not a template or have no kinetic.project.json robot.  Tiers are not offered until
- * lane fb-auto (design 4.3).
+ * written, whose text is text, and whose drivetrain is offered.  Null when the files are not a template or have no kinetic.project.json robot.  Tiers are not offered.
  */
 export function newProjectChoices(input: TemplateFiles, motors: readonly CatalogMotor[]): TemplateNewProjectChoices | null {
   const root = projectRoot(input);

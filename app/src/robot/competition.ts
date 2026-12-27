@@ -1,4 +1,4 @@
-// Competition mode in the app (API-DESIGN 8.6): the app setting `competitionMode` and its mirror in the robot store
+// Competition mode in the app: the app setting `competitionMode` and its mirror in the robot store
 // (competitionLocal; while it is on, connect() refuses and robotRequestsBlocked() stops every robot HTTP request), and
 // the one command that asks the robot to turn its Kinetic server off.  Settings > Network
 // (pages/settings/CompetitionCard.tsx) and the banner (shell/CompetitionBanner.tsx) call these.  turnOnCompetitionMode

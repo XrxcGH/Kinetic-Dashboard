@@ -161,7 +161,7 @@ export interface FieldOverlay {
   frame?: 'pedro' | 'ftc' | null; // default (absent or null): the topic's meta.frame, else the widget's frame
   ops: FieldOp[];
   /**
-   * FTC Dashboard canvas ops mirrored by KineticAdapters.ftcDashboardPacket (INTEROP-SPEC §4.3, topic
+   * FTC Dashboard canvas ops mirrored by KineticAdapters.ftcDashboardPacket (topic
    * "Field/<prefix or Dash>/Overlay", role 'fieldOverlay'), drawn in order after `ops`.  When it is present, `ops` may be
    * empty and `frame` defaults to 'ftc'.
    */
@@ -527,7 +527,7 @@ export interface HwMonitorCmd { t: 'hwMonitor'; enabled: boolean; hz?: number; s
  * prop: 'power' (DcMotor/CRServo, -1..1), 'position' (Servo 0..1), 'velocity' (DcMotorEx ticks/s), 'stop' (all devices off).
  * Diagnostics additions (hello.features.diag): 'currentLimit' (value 0 = off, or 0.1 to 15 A: the over-current trip of the
  * tester's PowerGuard), 'clearFault' (clears the latched Tester/Fault); `name` is ignored for both.  'watch' (a sensor for
- * the Robot Check) is refused until DIAGNOSTICS T24 adds it.
+ * the Robot Check): see TESTER_WATCH_MAX.
  * Checks and servo setup (limits in DEVICE_TESTER_CHECKS):
  * - 'signCheck': value = power 0.15 to 0.25; runs the motor forward 300 ms, then testerTopic(name, 'SignCheck') is one of
  *   SIGN_CHECK_RESULTS (empty while it runs or when interrupted).
@@ -949,7 +949,7 @@ export function autoFileHash(data: Uint8Array | string): string {
 /** Every role the robot library sets.  The app must ignore a role it does not know (a newer robot library). */
 export const TOPIC_ROLES = [
   // mechanism (Kinetic.mechanism, Kinetic.motor, Kinetic.pidf); 'appliedVolts' = the volts the controller applies,
-  // 'goal' = the final target of a profiled move, 'mechanismView' = a Mechanism2d-style view (Phase 2)
+  // 'goal' = the final target of a profiled move, 'mechanismView' = a Mechanism2d-style view
   'setpoint', 'measured', 'output', 'atTarget', 'error', 'position', 'velocity', 'current', 'gain',
   'appliedVolts', 'goal', 'mechanismView',
   // drive (Kinetic.drive) and odometry (Kinetic.odometry); 'robotSize' = the footprint without a pose,
@@ -1029,8 +1029,8 @@ export interface MechMeta {
   feedback?: 'analog';
 }
 /**
- * meta.mech of a 'mechanismView' topic, whose meta.kind is "mechanism2d" (KineticMechanismView, MECHANISM-TOOLS-SPEC
- * §3.5): the structure, sent once.  w, h = the canvas size in `units`, origin bottom left.  The per-loop state is the
+ * meta.mech of a 'mechanismView' topic, whose meta.kind is "mechanism2d" (KineticMechanismView):
+ * the structure, sent once.  w, h = the canvas size in `units`, origin bottom left.  The per-loop state is the
  * double[] topic "<name>/State": [len, ang, targetLen, targetAng] per ligament node, in nodes order, NaN = not set.
  */
 export interface MechanismViewMeta {
@@ -1340,7 +1340,7 @@ export function testerTopic(motor: string, prop: 'peakA' | 'meanA' | 'SignCheck'
   return `Tester/${motor}/${prop}`;
 }
 
-// Robot Check sensor watch (DIAGNOSTICS-SPEC §4.11; built on the robot and in the
+// Robot Check sensor watch (built on the robot and in the
 // app).  The app sends hwSet {name, prop: 'watch', value: 1} for each watched sensor every TESTER_WATCH_RESEND_MS, and
 // value 0 to end it.  While watched, the Device Tester reads the sensor on its OpMode thread at most 10 Hz and publishes
 // testerSensorTopic(name, field).  At most TESTER_WATCH_MAX sensors at once; a watch ends TESTER_WATCH_TTL_MS after the
@@ -1425,8 +1425,8 @@ export interface TestFault {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Tuning tests (test*): one protocol for Drive Tuning and the mechanism tools (MECHANISM-TOOLS-SPEC §3.6, §3.7;
-// DRIVE-TUNING-SPEC §4.4).  The robot accepts them only while a TestHandler is registered (the "Kinetic Drive Tuning" or
+// Tuning tests (test*): one protocol for Drive Tuning and the mechanism tools.
+// The robot accepts them only while a TestHandler is registered (the "Kinetic Drive Tuning" or
 // "Kinetic Mechanism Tuning" OpMode in INIT or RUNNING, or the simulator), never in competition mode.
 // ---------------------------------------------------------------------------------------------------------------
 
@@ -1453,9 +1453,9 @@ export type Applies = 'immediate' | 'nextInit' | 'rebuild' | 'deploy';
 export type Provenance = 'measured' | 'datasheet' | 'typed' | 'estimated';
 
 /**
- * Drive test kinds.  Phase 1: IMU to LOCALIZATION and VALIDATE (the §3.7 validation runs).
- * Reserved (a robot that does not know one refuses it with a message): PREDICTIVE_BRAKE, PIDF_LOOP, CENTRIPETAL
- * (Phase 2, Pedro 2.x) and OCTOQUAD (Phase 3).
+ * Drive test kinds (a robot that does not know one refuses it with a message): IMU to LOCALIZATION, VALIDATE (the
+ * validation runs), PREDICTIVE_BRAKE, PIDF_LOOP, and CENTRIPETAL
+ * (Pedro 2.x), and OCTOQUAD.
  */
 export type DriveTestKind =
   | 'IMU' | 'DIRECTIONS' | 'PUSH_FORWARD' | 'PUSH_LATERAL' | 'SPIN_OFFSETS' | 'OTOS'
@@ -1631,7 +1631,7 @@ export const GAMEPAD_BITS = [
 /** Snapshot flags: assigned (id != -1), injected by Kinetic, synthetic (id == -2), and no active OpMode. */
 export const GAMEPAD_FLAGS = { assigned: 1, injected: 2, synthetic: 4, noOpMode: 8 } as const;
 
-/** Every control id (canonical = the FTC SDK Gamepad field names), in the Controllers spec order. */
+/** Every control id (canonical = the FTC SDK Gamepad field names). */
 export const CONTROL_IDS = [
   'a', 'b', 'x', 'y',
   'dpad_up', 'dpad_down', 'dpad_left', 'dpad_right',

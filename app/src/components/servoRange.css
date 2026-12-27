@@ -1,4 +1,4 @@
-/* Servo range finder (components/ServoRangeFinder.tsx, MECHANISM-TOOLS-SPEC §4.8 (e)): the commanded position and its
+/* Servo range finder (components/ServoRangeFinder.tsx): the commanded position and its
    slider, fine jog and quick chips, the marks, Go limp, named positions, feedback, and the PWM range.  Used on the
    Hardware page's servo cards and in the Mechanisms wizard, so it carries its own slider style (srf-range) rather than
    the Hardware page's.  srf- prefix; colors from the theme variables only, each with a fallback.  It loads after

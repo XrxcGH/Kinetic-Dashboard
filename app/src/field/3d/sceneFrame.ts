@@ -1,4 +1,4 @@
-// The 3D scene frame (§3b): field coordinates (Pedro or FTC inches, z up) to
+// The 3D scene frame: field coordinates (Pedro or FTC inches, z up) to
 // three.js world coordinates and back.
 //
 // World (three.js): meters, +Y up, right-handed, origin at the field center on the tile top. The world is fixed to the

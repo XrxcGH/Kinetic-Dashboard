@@ -15,7 +15,7 @@ export type PadSourceName = 'laptop' | 'robot';
 
 /** What the page remembers on this laptop (localStorage, every access wrapped by the caller). */
 export interface ControllersUi {
-  /** The user's explicit choice; it always wins.  Absent = the default (section 4.1). */
+  /** The user's explicit choice; it always wins.  Absent = the default. */
   source?: PadSourceName;
   /** "Announce presses" (off by default). */
   announce: boolean;

@@ -175,7 +175,7 @@ function savedUiScale(): number {
 
 /**
  * The application menu.  Windows and Linux: none.  A menu bar would fight the title bar's HTML menus for Alt, and the
- * default menu's zoom roles would change page zoom behind the UI scale's back.  TITLEBAR-SPEC section 6.2.
+ * default menu's zoom roles would change page zoom behind the UI scale's back.
  *
  * macOS: the menu bar every Mac app has, built from Electron's roles: Kinetic (About, Settings with Cmd+comma, Services,
  * Hide, and Quit), Edit (the text commands, so Cmd+Z / X / C / V / A work in every text field), View (full screen, and

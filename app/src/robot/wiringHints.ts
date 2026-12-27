@@ -4,7 +4,7 @@
 // pair while another pair on that hub is free, I2C devices on bus 0 with the IMU, a REV Color Sensor V3 and a REV 2m
 // Distance Sensor on one I2C bus, and two devices on one port.  A rule whose input the robot library or the app does not
 // report (an older library without the I2C bus, a hub that cannot be told, no dead-wheel names) stays silent and is
-// listed in `unchecked` instead of guessing.  Not yet hub-tested (DIAG T10 confirms the connection format).
+// listed in `unchecked` instead of guessing.  Not yet hub-tested (the connection format).
 // Pure: the only runtime imports are robot/hubs.ts, robot/deviceLinks.ts, and lib/text.ts (with their .ts suffix, so node
 // tests can load this file); robot/hubs.ts is read, never changed.
 import type { DeviceInfo } from '../../shared/protocol.ts';
@@ -36,7 +36,7 @@ export const REV_I2C_LINK: WiringLink = {
   url: 'https://docs.revrobotics.com/duo-control/sensors/i2c',
 };
 
-/** The card's note until DIAG T10 confirms the connection format on a hub. */
+/** The card's note until the connection format is confirmed on a hub. */
 export const WIRING_NOT_HUB_TESTED = 'New: these rules come from REV’s documentation and FTC Docs, and have not been tried on a real robot yet. Check each result yourself.';
 
 // ------------------------------------------------------------------------------------------------ results

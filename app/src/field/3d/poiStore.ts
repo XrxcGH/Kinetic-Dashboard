@@ -2,7 +2,7 @@
 // store with the POIs in shared/robot3d.ts's `Poi` and `PoiCamera` shapes (keys exactly as `robot3dToJson` writes
 // them), add, edit, delete, and undo, and `updatePoi(name, patch)` for the camera-pose helper to call.
 //
-// Persistence (amendments W14-g and W16-f): while a model is shown that the model store (modelStore.ts)
+// Persistence: while a model is shown that the model store (modelStore.ts)
 // holds, its POIs live in that model's sidecar (robot3d.json): they load from it and each change goes back into it, and
 // once the model is saved they are written into the saved robot3d.json. Until the model is first saved they are also
 // kept in localStorage, as every other model's are, so a reload loses nothing; a model's points from localStorage come
@@ -389,7 +389,7 @@ function idBase(name: string): string {
 
 let lastCoalesce: string | null = null;
 
-/** Where the current POIs live: localStorage, or the model store's sidecar (W16-f). */
+/** Where the current POIs live: localStorage, or the model store's sidecar. */
 let source: 'local' | 'sidecar' = 'local';
 
 /** The model store's POIs when it holds the model with this storage key (`model:<name>`), else null. */

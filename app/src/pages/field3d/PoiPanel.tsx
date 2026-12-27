@@ -6,7 +6,7 @@
 // (the Limelight 3A preset or custom), visibility, and notes. "Export robot3d.json" saves the file KineticRobot.poi
 // reads and says where it goes.
 //
-// "Place on the model" (amendment W17-e): a switch that hands the 3D view's left-button presses on the robot
+// "Place on the model": a switch that hands the 3D view's left-button presses on the robot
 // to placing (field/3d/picking.ts: click to put the chosen point on the surface, Shift or "Always snap" to snap to the
 // nearest vertex, edge midpoint, or face center, drag to slide it along the surface, drag the arrow tip to aim it), the
 // point it places, and six nudge buttons (0.25 in a press, 1 in with Shift) along the robot frame's axes, named with

@@ -1,4 +1,4 @@
-// The match-wide alliance (FIVE-FEATURES-DECISIONS section 4): one Red or Blue for the whole app.  The connection
+// The match-wide alliance: one Red or Blue for the whole app.  The connection
 // bar's chip sets it; the Field cards (unless pinned to a fixed view), Practice, and Shooter read it, and it is written
 // to the robot (`Match/Alliance`, or an older robot's "Auto/Alliance" chooser) while the robot is stopped or in INIT.
 // The robot's value wins when it reports one, with a note.  The choice is remembered between sessions.

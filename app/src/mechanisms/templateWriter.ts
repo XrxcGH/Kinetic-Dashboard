@@ -1,5 +1,5 @@
-// Path A of the Mechanisms Save step: the starter template writer (MECHANISM-TOOLS-SPEC §4.2.2 row A, §4.2.4 template
-// row, §4.2.5 rules 1 to 10, §6.2; item 11 S56, MECH T20).  When the project folder holds the starter template's map
+// Path A of the Mechanisms Save step: the starter template writer.
+// When the project folder holds the starter template's map
 // (TeamCode/src/main/assets/kinetic/kinetic.template.json), the wizard's values go into RobotConstants.Mechanisms.<Section>
 // in place, through the map's own entries (file + class chain + member, never a name alone).  Kinetic never regenerates
 // a file and never edits Superstructure, Robot, or any file the map does not list: it lists the lines to paste instead.

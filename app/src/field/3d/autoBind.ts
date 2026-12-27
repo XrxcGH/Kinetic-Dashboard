@@ -1,27 +1,27 @@
-// G47 automatic binding (g47-bind, folded into r3-posesrc) and the 3D pose source. A team opens a robot log, a
+// Automatic binding and the 3D pose source. A team opens a robot log, a
 // sim log, or connects to a running sim, and the 3D field fills itself: no drag-and-drop and no type picking. Kinetic
-// names, never a team's or a season's (USER DECIDED 2026-12-15):
+// names, never a team's or a season's:
 //
 //   Field/Robot                      pose     the estimate: the main robot, or the ghost when a truth pose exists
 //   Field/Truth                      pose     the true pose: the main robot (solid)
 //   Field/Pieces/<elementId>[/Red|Blue]  3 or 7 numbers per piece   pieces of a season element (pack color and size)
-//   Field/Elements/<componentId>     number or pose   a field component's value (r3-fieldcomp draws it)
+//   Field/Elements/<componentId>     number or pose   a field component's value (fieldComponents.ts draws it)
 //   Field/Shots/<name>               3 numbers per point   a 3D arc
 //   Field/Paths/<name>               path     a floor ribbon
 //   Match/Phase                      string   the phase bands and jumps (field/3d/phaseSource.ts reads it)
 //
-// - Root prefix (USER DECIDED: auto-detected): the one root that holds Field/Robot or Field/Truth ("Logs/" for
-//   Logs/Field/Robot). Several roots: the one with the most G47 entries, then the one whose poses are WPILib structs,
+// - Root prefix (found automatically): the one root that holds Field/Robot or Field/Truth ("Logs/" for
+//   Logs/Field/Robot). Several roots: the one with the most of these entries, then the one whose poses are WPILib structs,
 //   then the shortest; the note names the others.
 // - Entry metadata roles win over names: truthPose, gamePieces (with element and alliance), fieldComponent (with
 //   component), shotPath, and matchPhase. Then the names above under the prefix; then poseRank's rank for the main pose.
 // - Objects the user listed in the Objects panel win: a topic the list reads gets no automatic object.
-// - Nothing here is saved: every log or live source binds from scratch (no stale bindings, QB F11). Only the pose
+// - Nothing here is saved: every log or live source binds from scratch (no stale bindings). Only the pose
 //   source choice (Automatic or a named pose topic) is kept, per project folder.
 // - Pieces from the log replace the season's staged pieces of the same kind only (`hiddenStagedKinds`); field elements
 //   are never hidden by piece entries.
-// - The note (`bindNote`): the G47 entries not found and the entries skipped, in words. Shown only for a source that
-//   follows the convention (`conventional`), so a robot that never heard of G47 gets no note.
+// - The note (`bindNote`): the entries not found and the entries skipped, in words. Shown only for a source that
+//   follows the convention (`conventional`), so a robot that does not use these names gets no note.
 //
 // Pure and node-importable: relative runtime imports with .ts, no DOM, nothing kept between calls.
 import { roleMetaOf, type TopicInfo } from '../../../shared/protocol.ts';
@@ -37,7 +37,7 @@ type TopicMap = Readonly<Record<string, TopicInfo>>;
 
 // ------------------------------------------------------------------------------------------------ the convention
 
-/** The G47 entry names (under the root prefix). */
+/** The entry names of the convention (under the root prefix). */
 export const G47_NAMES = {
   robot: 'Field/Robot',
   truth: 'Field/Truth',
@@ -48,7 +48,7 @@ export const G47_NAMES = {
   phase: 'Match/Phase',
 } as const;
 
-/** The G47 metadata roles (app-side role strings; no contract change). */
+/** The metadata roles of the convention (app-side role strings, not part of the protocol). */
 export const G47_ROLES = {
   truth: 'truthPose',
   pieces: 'gamePieces',
@@ -57,7 +57,7 @@ export const G47_ROLES = {
   phase: 'matchPhase',
 } as const;
 
-/** true when `rest` (a name after the root prefix) is a G47 entry name. */
+/** true when `rest` (a name after the root prefix) is an entry name of the convention. */
 function isG47Name(rest: string): boolean {
   return (
     rest === G47_NAMES.robot ||
@@ -95,7 +95,7 @@ function pieceRefOfName(name: string): { id: string; side?: string } | null {
 }
 
 /**
- * The root prefix of the G47 entries: '' or a root ending in "/" ("Logs/"), and every root found that holds
+ * The root prefix of the convention's entries: '' or a root ending in "/" ("Logs/"), and every root found that holds
  * Field/Robot or Field/Truth.
  */
 export function detectLogPrefix(topics: TopicMap): { prefix: string; roots: string[] } {
@@ -147,7 +147,7 @@ export interface BoundNamed {
   name: string;
 }
 
-/** A G47 part the source does not have (the note lists them). */
+/** A part of the convention the source does not have (the note lists them). */
 export type MissingPart = 'robot' | 'truth' | 'pieces' | 'elements' | 'shots' | 'phase';
 
 /** An entry that is not drawn as named, and why (in words, for the note). */
@@ -169,7 +169,7 @@ export interface AutoBinding {
   paths: BoundNamed[];
   phase: string | null;
   /**
-   * The source follows G47: a root prefix, a G47 role, a piece, element, shot, or path entry (bound or skipped), or a
+   * The source follows the convention: a root prefix, one of its roles, a piece, element, shot, or path entry (bound or skipped), or a
    * WPILib struct robot or truth pose. Only then is a note shown and Field/Robot alone the main robot.
    */
   conventional: boolean;
@@ -183,7 +183,7 @@ export interface AutoBindInput {
   elements?: readonly PieceElement[];
   /** Topics the Objects panel's list reads: they get no automatic object. */
   manualTopics?: Iterable<string>;
-  /** The field component ids the field knows (r3-fieldcomp); absent: not known, so every id binds. */
+  /** The field component ids the field knows; absent: not known, so every id binds. */
   componentIds?: readonly string[] | null;
   /** Entries the WPILOG import left out (`WpilogImport.skipped`), for the note. */
   importSkipped?: readonly BindIssue[];
@@ -205,7 +205,7 @@ const REASON = {
 
 const byLengthThenName = (a: string, b: string) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 
-/** The G47 bindings of a source's topics (see the file comment). Pure: the same topics give the same bindings. */
+/** The automatic bindings of a source's topics (see the file comment). Pure: the same topics give the same bindings. */
 export function autoBind(input: AutoBindInput): AutoBinding {
   const topics = input.topics;
   const elements = input.elements ?? [];
@@ -318,7 +318,7 @@ export function autoBind(input: AutoBindInput): AutoBinding {
   for (const extra of robots.slice(1)) issue(extra, REASON.secondRobot(robot as string));
   const phase = matchPhaseTopic(Object.values(topics));
 
-  // a plain Field/Robot and Field/Truth (the Kinetic simulator's) bind the poses but do not make a G47 source
+  // a plain Field/Robot and Field/Truth (the Kinetic simulator's) bind the poses but do not count as following the convention
   const conventional =
     prefix !== '' ||
     roleBound ||
@@ -371,7 +371,7 @@ export function hiddenStagedKinds(bind: AutoBinding): string[] {
   return [...new Set(bind.pieces.filter((p) => p.known).map((p) => p.elementId.toLowerCase()))].sort();
 }
 
-/** The field components' values now, by component id (r3-fieldcomp reads them): a number, or a pose's numbers. */
+/** The field components' values now, by component id (fieldComponents.ts reads them): a number, or a pose's numbers. */
 export function elementValues(bind: AutoBinding, values: Readonly<Record<string, unknown>>): Record<string, number | readonly number[]> {
   const out: Record<string, number | readonly number[]> = {};
   for (const e of bind.elements) {
@@ -435,7 +435,7 @@ function rankedEstimate(topics: TopicMap, truth: string): string | undefined {
 
 /**
  * The main pose and the ghost. Automatic: a truth pose is the main robot and the estimate (Field/Robot, else the best
- * ranked other pose that is not a vision pose) its ghost (QB F12); else, for a G47 source, the estimate alone; for
+ * ranked other pose that is not a vision pose) its ghost; else, for a source that follows the convention, the estimate alone; for
  * any other source, poseRank's main pose and no ghost. A chosen pose topic: the main robot, with the automatic main pose
  * as its ghost (or the automatic ghost, when the chosen topic is the automatic main pose).
  */
@@ -493,7 +493,7 @@ export interface BindNote {
   key: string;
 }
 
-/** The note's words, or null when there is nothing to say (or the source does not follow G47 and skipped nothing). */
+/** The note's words, or null when there is nothing to say (or the source does not follow the convention and skipped nothing). */
 export function bindNote(bind: AutoBinding): BindNote | null {
   const missing = bind.missing.length ? `Not found: ${listText(bind.missing.map((m) => MISSING_WORDS[m]))}.` : null;
   const lines = bind.issues.map((i) => `${i.name}: ${i.reason}.`);

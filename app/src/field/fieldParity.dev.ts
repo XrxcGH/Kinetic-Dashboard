@@ -1,4 +1,4 @@
-// Dev-only parity hook (task T9a).  Loaded only in dev builds (widgets/special/FieldWidget.tsx
+// Dev-only parity hook.  Loaded only in dev builds (widgets/special/FieldWidget.tsx
 // imports it behind import.meta.env.DEV), it sets window.__kineticFieldParity(theme): draws one fixture scene (the
 // default field preset, an overlay, a path, and a planned route) at the same logical field size twice, through the
 // widget path (the document's colors, as FieldView builds them) and through the export path (exportPalette(theme), a
@@ -6,8 +6,8 @@
 // equal: the export places every label where the screen does.  app/scripts/ui-audit/field-parity.mjs calls it for the
 // ink and paper export themes.
 //
-// The route sheet (field/fieldSheet.ts, task T9b) renders through the same drawFieldScene; when it lands, the export
-// path here should call its renderer instead of drawing the scene itself.
+// The route sheet (field/fieldSheet.ts) renders through the same drawFieldScene, but the export
+// path here draws the scene itself instead of calling its renderer.
 import type { FieldOverlay } from '@shared/protocol';
 import { exportMode, type ExportTheme } from '../lib/accent';
 import { palette } from '../lib/canvas';

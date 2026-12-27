@@ -12,7 +12,7 @@
 // live-lock) keeps the playhead in view while zoomed until the user pans or wheel-zooms away.  Keys on the scrubber
 // (added to its own arrows, Page Up, Page Down, Home, and End): + and - zoom, 0 shows the whole recording, , and . pan,
 // [ and ] set the range's ends at the playhead, and Escape clears the range.  The math is in shell/replayRange.ts; the
-// window and range are published there for later steps (useReplayRange).  Nothing animates the zoom.
+// window and range are published there (useReplayRange).  Nothing animates the zoom.
 // Phase jumps: when the replay has phases, Auto, TeleOp, and Endgame buttons jump to the start of that phase (the
 // next one after the playhead, so a recording of several matches steps through them).  The phases come from
 // `useReplayPhaseMarks` (field/3d/phaseSource.ts: practice marks, a Match/Phase entry, or the OpMode runs with the
@@ -76,8 +76,8 @@ const TRACK_INSET = 7;
 const DRAG_MIN_PX = 4;
 
 /**
- * The replay bar's visible window and selected range (null while no replay runs), for later steps (the 3D view's use
- * of the range is a later ROBOT3D step).  Nothing reads it yet.
+ * The replay bar's visible window and selected range (null while no replay runs).
+ * Nothing reads it yet.
  */
 export function useReplayRange(): ReplaySelection | null {
   return useSyncExternalStore(subscribeReplaySelection, getReplaySelection, getReplaySelection);
@@ -132,7 +132,7 @@ function ReplayBarInner({ replay }: { replay: ReplayInfo }) {
   const posRef = useRef(pos);
   posRef.current = pos;
 
-  // Publish the window and range for later steps; cleared when the replay ends.
+  // Publish the window and range (useReplayRange); cleared when the replay ends.
   const { t0: viewT0, t1: viewT1 } = shown;
   useEffect(() => {
     setReplaySelection({ view: { t0: viewT0, t1: viewT1 }, range, durationMs });

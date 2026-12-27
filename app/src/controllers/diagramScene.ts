@@ -51,7 +51,7 @@ export const COL_W = 300;
 /** Space between two callouts in a column. */
 export const CALLOUT_GAP = 8;
 /**
- * Text sizes in diagram units (section 4.3: names 15, actions 18).  placeholder: the unbound "Add label" / "Not used"
+ * Text sizes in diagram units (names 15, actions 18).  placeholder: the unbound "Add label" / "Not used"
  * line, no larger than the name (compact mode keys off the name, still the smallest callout text).
  */
 export const TEXT_SIZE = { name: 15, action: 18, placeholder: 15, more: 15, glyph: 16, bumper: 13, value: 14, badge: 14, modifier: 16 } as const;
@@ -267,7 +267,7 @@ function controlPrims(g: ControlGeom, screen: boolean, compact: boolean, bodyX: 
   }
   if (screen) {
     // The pressed ring: a shape change that shows in grayscale; a 2-unit stroke 3 units out leaves a 2-unit gap
-    // between the control and the ring (section 4.2).
+    // between the control and the ring.
     const pad = 3;
     if (g.round) {
       overlay.push({ k: 'circle', cx: ox(g.box.x + g.box.w / 2), cy: oy(g.box.y + g.box.h / 2), r: g.box.w / 2 + pad, stroke: 'ring', width: 2, control: c, part: 'ring', hidden: true });

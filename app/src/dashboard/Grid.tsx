@@ -1,16 +1,16 @@
 // The widget grid of one tab: react-grid-layout with square cells whose pitch is the 'gridSize' app setting.  Cards
 // keep their x / y / w / h at every window size.
 //
-// Fit to window (the 'fitToWindow' app setting, on by default; user 2026-12-18): every layout (the default tabs, and
+// Fit to window (the 'fitToWindow' app setting, on by default): every layout (the default tabs, and
 // layouts from the robot or a file) is drawn at one scale, text included, that fills the dashboard area:
 // min(area width / layout width, area height / layout height), smaller to fit down to FIT_MIN_SCALE, and larger to
-// fill up to FIT_MAX_SCALE (1.35; user 2026-12-21), centered across with the spare width as two gutters and
+// fill up to FIT_MAX_SCALE (1.35), centered across with the spare width as two gutters and
 // top-aligned (layoutGeometry.cardScale and fitOffset).  A layout that does not fit at that scale scrolls down, never
 // sideways: the cards past the columns that fit are shown under the others (reflowIntoCols; saved as below), and on a
 // default tab the match time, the battery, and the OpMode control stay in the first screen (showFirst).  One
 // scale for every tab (the widest and the tallest tab count, layoutGeometry.layoutExtents; a layout smaller than
 // FIT_MIN_EXTENTS counts as that size), so a card keeps its size from tab to tab.  The side panel lies over the right
-// of the grid instead of narrowing it (user 2026-12-18), so opening it never changes the scale; new cards go in the
+// of the grid instead of narrowing it, so opening it never changes the scale; new cards go in the
 // columns left of it (the covered width is measured from the panel, `cover`).  It is a CSS transform on .grid-wrap inside a box of the area's
 // size, so the layout, its cells, and the saved positions do not change; it stays while the layout is unlocked (the
 // spare cells right of and under the layout take new cards).  Pointer math measures the wrap on screen (wrapScale, and

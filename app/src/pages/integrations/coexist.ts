@@ -1,4 +1,4 @@
-// The "Running alongside" card's rows (INTEROP-SPEC §3, in the words of docs/integrations.md "Running alongside other
+// The "Running alongside" card's rows (in the words of docs/integrations.md "Running alongside other
 // tools"): one row per tool the robot found in its code (hello.coexist), with the ports it uses on the robot, what
 // Kinetic does about it, and what the team does.  Ids that belong to one tool share a row (FTC Dashboard and its
 // Limelight proxy; Panels and its LimelightProxy plugin; NextFTC's telemetry server, commands, NextControl, and OpMode

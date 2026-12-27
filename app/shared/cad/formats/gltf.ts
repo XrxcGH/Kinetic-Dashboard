@@ -1,13 +1,12 @@
 /**
- * glTF 2.0 reader, binary (`.glb`) and JSON (`.gltf` with its `.bin` files), through glTF Transform (ROBOT3D-SPEC §1
- * and §3b, item 8 S5).
+ * glTF 2.0 reader, binary (`.glb`) and JSON (`.gltf` with its `.bin` files), through glTF Transform.
  *
  * One part per mesh primitive in the default scene, in scene order, with the node's world transform applied (so
  * quantized positions from `KHR_mesh_quantization` come out in meters). The part is named after its node (or its mesh);
  * a mesh with several primitives adds the material name. A part is `NOSIMPLIFY` when its node, its mesh, or any parent
  * node has that marker in its name (AdvantageScope's convention). Colors are the materials' base color factors,
  * converted from glTF's linear values to sRGB; textures are not sampled. `EXT_meshopt_compression` files (Kinetic's own
- * GLB, C8) are decoded; Draco files are refused with next steps.
+ * GLB) are decoded; Draco files are refused with next steps.
  *
  * glTF is meters with Y up, so `units` is `m` and `upAxis` is `y`. Lines and points are skipped.
  */

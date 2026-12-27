@@ -124,8 +124,8 @@ async function commit(dirArg: unknown, messageArg: unknown, filesArg: unknown): 
 
 /**
  * git.status(dir, file?): uncommitted changes of the work tree or of one file (porcelain v1 -z through parseStatus, as
- * gitInfo reads it), so a writer can warn before it edits a file with the student's own changes (MECHANISM-TOOLS-SPEC
- * §4.2.5 rule 7).  A folder outside git (or no git installed) answers repo false; it never throws for that.
+ * gitInfo reads it), so a writer can warn before it edits a file with the student's own changes.
+ * A folder outside git (or no git installed) answers repo false; it never throws for that.
  */
 export async function gitStatus(dirArg: unknown, fileArg?: unknown): Promise<GitFileStatus> {
   const dir = absPath(dirArg, 'dir');

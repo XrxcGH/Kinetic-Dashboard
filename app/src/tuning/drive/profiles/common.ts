@@ -19,7 +19,7 @@ export function callArg(member: string, arg: number, suffix: string, units: stri
 }
 
 /**
- * Suggested odometry standard deviations for VISION-TOOLS-SPEC's KineticPoseEstimator: advisory (shown with copy), and
+ * Suggested odometry standard deviations for KineticPoseEstimator: advisory (shown with copy), and
  * written only through the call-argument writer when the team's code already calls odometryStdDevs with literals.
  */
 export const odometryStdDevsTargets: DriveTarget[] = [

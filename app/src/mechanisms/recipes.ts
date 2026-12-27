@@ -2,7 +2,7 @@
 // PIDF guides teach (feedforward first, then P, then D, then I only if needed), each with the graph preset it opens,
 // plus gain labels and units, the feedforward form a gain set uses, and how the robot's HOLD PROBE result is shown.
 // The HOLD PROBE math runs on the robot; this module only presents it.  Pure and test-importable (node --test).
-// Phase 2 cards (BURST, dip calibration, bang-bang, Measure automatically) are added with those features.
+// The flywheel tools and Measure automatically have their own cards (pages/mechanisms/FlywheelTools.tsx and CharacterizePanel.tsx).
 import { suggestProfile } from './validate.ts';
 import type { AnyKineticMechanism, GainKey, GravityKind, HoldProbeResult, MechGains, MechanismType, MechanismUnits } from './types.ts';
 

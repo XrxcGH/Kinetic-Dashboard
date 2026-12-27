@@ -1,7 +1,7 @@
 // Kinetic follower target map.  Values live in kinetic.project.json and are written by the
 // Drive Tuning page through the Auto Builder's project API, never by the Java writer; the live paths
 // are Kinetic number topics (KineticHolonomicController.PREFIX "Auto/Controller/", and the new
-// "Auto/Controller/Feedforward/" topics, §4.3).  Pose-source offsets and scalars are calls in the team's code, written
+// "Auto/Controller/Feedforward/" topics).  Pose-source offsets and scalars are calls in the team's code, written
 // through the call-argument writer (non-literal arguments: manual edit).
 // Data only.
 import type { DriveTarget, TargetMap } from '../targetMap.ts';

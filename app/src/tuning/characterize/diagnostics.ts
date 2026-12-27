@@ -31,7 +31,7 @@ export interface Verdict {
 const verdict = (id: string, level: VerdictLevel, text: string, gain?: GainName): Verdict =>
   gain ? { id, level, icon: VERDICT_ICON[level], text, gain } : { id, level, icon: VERDICT_ICON[level], text };
 
-/** Acceleration R² under this makes kA unreliable (Kinetic design value; the spec's example verdict reads 0.12). */
+/** Acceleration R² under this makes kA unreliable (Kinetic design value). */
 export const KA_MIN_R2 = 0.5;
 /** A gain whose standard error is over this fraction of its value is uncertain (Kinetic design value). */
 export const MAX_REL_ERR = 0.25;

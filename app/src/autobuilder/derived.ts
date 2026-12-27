@@ -58,7 +58,7 @@ export function pathIssues(path: KPath, project: KProject): CollisionIssue[] {
 
 const joinMemo: Memo<JoinIssue[]> = new WeakMap();
 
-/** Smooth joins of a path where the sideways acceleration jumps (R23 join lint), on the drawn alliance's trajectory. */
+/** Smooth joins of a path where the sideways acceleration jumps (the join lint), on the drawn alliance's trajectory. */
 export function pathJoinIssues(path: KPath, project: KProject): JoinIssue[] {
   return memo(joinMemo, path, project, 'drawn', () => {
     const res = pathTrajectory(path, project, null);

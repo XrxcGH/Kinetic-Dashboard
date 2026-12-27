@@ -1,7 +1,7 @@
 // Parses a markdown checklist (like docs/TEST_DAY.md) into sections, check items, STOP callouts, and free text.
 // Works for any team's checklist: "- [ ] text" lines are items, "## / ###" are sections, indented lines after an item
 // belong to it, indented "> ..." lines are callouts (STOP boxes), and indented "<!-- kinetic-check: <id> -->" lines name
-// the item's auto-checks (DIAGNOSTICS-SPEC §4.8; the ids live in autoChecks.ts, and an unknown id is kept for the page
+// the item's auto-checks (the ids live in autoChecks.ts, and an unknown id is kept for the page
 // to flag).  A check line is invisible in other Markdown viewers and never lands in the item's body.
 
 export interface ChecklistItem {

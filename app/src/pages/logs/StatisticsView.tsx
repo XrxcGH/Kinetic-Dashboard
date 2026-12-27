@@ -1,4 +1,4 @@
-// The Statistics view of the Recording viewer (PS3-AMENDMENT R25, K12-27; AdvantageScope's Statistics tab is the
+// The Statistics view of the Recording viewer (AdvantageScope's Statistics tab is the
 // reference behavior): any measured topic against any reference topic of the recording. It shows the error (measured −
 // reference, or |Error|) as the sample count, mean, RMS, standard deviation, peak, median, and 95th percentile in the
 // measured topic's units, and its histogram. When both topics are angles (by role or units), the difference is wrapped

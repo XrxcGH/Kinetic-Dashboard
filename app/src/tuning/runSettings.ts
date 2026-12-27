@@ -151,7 +151,7 @@ export function fullPowerThisSession(): boolean {
 
 /**
  * How many test controls have a countdown or a run view open now (TestControls registers itself).  Pages disable every
- * input that can change the kind or the spec of a run while it is above 0 (SOLO-TESTING-SPEC §2.4: variant pickers, the
+ * input that can change the kind or the spec of a run while it is above 0 (variant pickers, the
  * Burst feeder choice, the walk-up limit button).  In memory only.
  */
 export const useRunActivity = create<{ busy: number }>(() => ({ busy: 0 }));

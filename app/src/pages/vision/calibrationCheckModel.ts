@@ -1,4 +1,4 @@
-// Calibration check view's pure parts (VISION-TOOLS-SPEC §4.6 "Calibration check" and V28): no DOM
+// Calibration check view's pure parts: no DOM
 // and no IPC, so app/tests/vision/calibrationCheckView.test.mjs loads them in node.  CalibrationCheck.tsx reads a file
 // or pasted text through tuning/calibrationCheck.ts and shows the checks; this file holds what the view needs
 // around that math:
@@ -7,7 +7,7 @@
 //   - the list of calibrations a file holds (an SDK file can hold several cameras and sizes);
 //   - the output: one `<Camera>` entry for an existing file, or a whole file to upload on the Control Hub's Manage
 //     page, refused while the values cannot be used or the USB ids are not ones the SDK reads.
-// Kinetic's calls (S33 review): only values that cannot be used fail; every other problem, the principal point more
+// Kinetic's own choice: only values that cannot be used fail; every other problem, the principal point more
 // than 5% of the width or height from the center included, is a warning.  The math holds those limits.
 import {
   checkCalibration,

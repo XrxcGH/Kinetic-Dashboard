@@ -1,5 +1,5 @@
 // Which topics a vision card reads (the Limelight readout, the Camera widget's target marker, and the Shooter page):
-// by ROLE within the camera's group first (API-DESIGN section 4), then the names older robot code and the simulator
+// by ROLE within the camera's group first, then the names older robot code and the simulator
 // publish under the prefix ("Limelight/tx", ...).  Pure: runtime imports are relative and .ts-suffixed, so node tests can
 // load this file; the widgets import it.
 import { findTopicByRole, roleGroups, roleMetaOf, type RoleName } from '../../../shared/protocol.ts';

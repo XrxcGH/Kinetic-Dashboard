@@ -1,7 +1,7 @@
 // Road Runner 1.0 fits (RAMP_LATERAL, RAMP_ANGULAR, FF_CHECK). These compute
 // the values RR's own tuning pages compute (except the dead-wheel track width, which follows RR's kinematics; below),
 // so a written number means what RR expects, with Kinetic's checks (R², residuals, 3-sigma flags, box exclusion) from
-// the shared fitter. Written for Kinetic from the math described in Run C and the road-runner-ftc v0.1.25 tuning page
+// the shared fitter. Written for Kinetic from a description of the math and the road-runner-ftc v0.1.25 tuning page
 // behavior; no RR code or data is copied.
 //   - Trimming: the first sample and the last two are dropped (RR's trimming), after the velocities are computed on the
 //     whole log.

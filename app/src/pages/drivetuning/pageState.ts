@@ -1,6 +1,6 @@
 // Drive Tuning page state: the four steps and when each can open,
 // the robot gate (connection, competition mode, replay, a library with tuning tests, and the "Kinetic Drive Tuning"
-// OpMode in INIT or running), the §5.8 start gate for one test (battery, prerequisites, and the Space card), the
+// OpMode in INIT or running), the start gate for one test (battery, prerequisites, and the Space card), the
 // per-session acknowledgments (Space card per test, full power once), and the leave-the-page confirmation text.
 // Works for any team and any drive library: nothing here names a team, a robot, or a library-specific class.
 //
@@ -171,7 +171,7 @@ export const GATE_NOT_RUNNING_TITLE = 'No Drive Tuning OpMode is running';
 
 /**
  * Whether drive tests can reach the robot now, and if not, why and what to do, in words.  Competition mode comes first:
- * then Kinetic sends no test commands at all (API-DESIGN 8.6).  Ready only when the robot lists "drive" in
+ * then Kinetic sends no test commands at all.  Ready only when the robot lists "drive" in
  * hello.features.tuning (the "Kinetic Drive Tuning" OpMode in INIT or running, or the simulator's drive handler).
  */
 export function driveRobotGate(f: DriveRobotFacts): DriveGate {
@@ -256,10 +256,10 @@ export function driveRobotGate(f: DriveRobotFacts): DriveGate {
 
 // ------------------------------------------------------------------------------------------------ battery
 
-/** Drive tests do not start below this many volts (DRIVE-TUNING-SPEC §9 "Battery"). */
+/** Drive tests do not start below this many volts. */
 export const DRIVE_BATTERY_BLOCK_V = BATTERY_LOW;
 /**
- * Below this many volts the page warns that results drift with a tired battery (DRIVE-TUNING-SPEC §9: a test
+ * Below this many volts the page warns that results drift with a tired battery (a test
  * repeatability limit, not the match limit).  From here up to BATTERY_WARN the battery is "OK for tests".
  */
 export const DRIVE_BATTERY_WARN_V = 12.5;

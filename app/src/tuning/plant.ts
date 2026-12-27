@@ -49,7 +49,7 @@ export const R2_DROP = 0.1;
 export const DRIFT_SESSIONS = 3;
 /** Sessions kept per mechanism (Kinetic design value). */
 export const MAX_SESSIONS = 20;
-/** The verdict that asks for a new measurement: the spec's words, with the feature's name in quotes (as the house style
+/** The verdict that asks for a new measurement, with the feature's name in quotes (as the house style
  *  quotes a control's name). */
 export const SOMETHING_CHANGED = 'Something changed: re-run “Measure automatically”';
 

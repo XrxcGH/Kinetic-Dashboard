@@ -1,4 +1,4 @@
-// Mechanisms wizard, step 3 (§3.6 SWEEP and JOG): where zero and the far end
+// Mechanisms wizard, step 3 (SWEEP and JOG): where zero and the far end
 // are, so positions can be in inches or degrees.  A lift, arm, or turret is moved by hand from end stop to end stop while
 // the motors float (SWEEP), and the student marks Zero, Top, and (arms) Horizontal from the streamed readings; "Can't move
 // it by hand" switches to JOG: hold-to-run up and down at low power inside a small window until Zero and Top are marked.
@@ -7,7 +7,7 @@
 // Device Tester, which the step asks to INIT; its named positions are the setpoints.  A flywheel or roller needs no
 // calibration.  A live view of the mechanism (the Mechanism view card's drawing) shows it move, with its
 // target and this setup's soft limits.  When an extension of the project's robot.envelope names the mechanism, one line
-// shows its reach and the expansion check (item 10 S55: practice/legality.ts envelopeCheck, the one R105 function; this
+// shows its reach and the expansion check (practice/legality.ts envelopeCheck, the one R105 function; this
 // step runs no comparison of its own) with a link to Project settings > Extensions in the Auto Builder.
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
@@ -49,7 +49,7 @@ import { useActiveSeason } from '../../lib/season';
 import { navigate } from '../../lib/nav';
 import { Issues } from './DevicesStep';
 import { MarkLater, NumberField, TestCard, cardKey, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
-// Automatic marks and gamepad A during the sweep (Phase B).
+// Automatic marks and gamepad A during the sweep.
 import { useRef } from 'react';
 import { useNav } from '../../lib/nav';
 import { getRunSettings } from '../../tuning/runSettings';
@@ -184,7 +184,7 @@ function PositionCalibrate({ name, kinetic: k, session, issues, onBlocks, dispat
     setMarks(name, { zero: Math.round(zero), top: Math.round(top) });
   };
 
-  // Automatic marks (SOLO §4.4 item 7, Phase B; autoMark.ts): while the sweep runs, 1.5 s of stillness after the
+  // Automatic marks (autoMark.ts): while the sweep runs, 1.5 s of stillness after the
   // mechanism moved sets the next unmarked mark, with a chime and Undo; gamepad A (a real pad, this page) sets it too.
   // A is read only while the sweep is live, so it is never taken as anything else here.
   const sweepLive = useTestSession((s) => s.phase === 'running' && s.test === 'SWEEP' && s.target?.kind === 'mechanism' && s.target.group === name);
@@ -686,7 +686,7 @@ function SoftLimits({ name, kinetic: k, issues, dispatch }: Pick<MechStepProps, 
 // ------------------------------------------------------------------------------------------------ servo positions
 
 /**
- * Servo positions (§4.1 step 3 with the range finder of §4.8 (e), item 7a A5): the servo moves through the built-in
+ * Servo positions (with the range finder): the servo moves through the built-in
  * "Kinetic Device Tester" OpMode, which this step asks to INIT (the mechanism tuning OpMode drives no servo).  Mark min
  * and Mark max give the servo's safe range (saved as servoRange; later commands are clamped to it), and the named
  * positions are the mechanism's setpoints (the generated Setpoint enum).  Nothing is sent in competition mode.

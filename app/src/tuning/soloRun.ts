@@ -1,4 +1,4 @@
-// The robot's solo rules, app side (lane solo-c3).  The robot enforces every rule itself;
+// The robot's solo rules, app side.  The robot enforces every rule itself;
 // the app only says how a run was started (testStart params.run, TestRunParams) and mirrors what the robot says.
 //
 //   Level      what the robot's library does with params.run (soloRunLevel): 'none' (no hello.features.soloRun: the
@@ -21,11 +21,11 @@ import type { StartKind } from './runModel.ts';
 
 export type SoloRunLevel = 'none' | 'guard' | 'drive' | 'full';
 
-/** The first library whose drive tests apply the solo rules and whose VALIDATE reads params.path (solo-c2a). */
+/** The first library whose drive tests apply the solo rules and whose VALIDATE reads params.path. */
 export const DRIVE_RULES_SERVER = '1.9.3';
 /**
- * The first library release that carries the mechanism tests' solo rules (solo-c2b).  SOLO_RUN_VERSION stayed 1, so the
- * server version is the signal.  Open: the release number is set when the solo train ships.
+ * The first library release that carries the mechanism tests' solo rules.  SOLO_RUN_VERSION stayed 1, so the
+ * server version is the signal.
  */
 export const MECHANISM_RULES_SERVER = '1.9.7';
 /** soloRun.version from which the mechanism rules are present, should a later library bump it. */

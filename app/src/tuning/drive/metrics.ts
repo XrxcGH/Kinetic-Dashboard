@@ -1,4 +1,4 @@
-// Validation-run metrics (DRIVE-TUNING-SPEC §3.7 "Confirm and try it", §3.5 FEEDBACK and FF_CHECK): end pose error, peak
+// Validation-run metrics (the Confirm step, FEEDBACK, and FF_CHECK): end pose error, peak
 // and RMS cross-track error, overshoot, settling time, and duration, plus the before-vs-after comparison and the
 // per-pass error statistics. Inputs are a measured trace (seconds, inches, radians; x forward, y left, heading
 // counter-clockwise positive) and the reference path as a polyline. Pure module, tested in node.

@@ -5,7 +5,7 @@
  * penalized", or the result's own label).
  *
  * Pure and node-importable (node --test): type-only imports from @shared, runtime imports with the .ts extension.
- * Layer exception (item 7b plan risk 2, CLEANUP §3.3 table style): `practice/` imports the footprint and polygon helpers
+ * Layer exception: `practice/` imports the footprint and polygon helpers
  * of `autobuilder/math/collision.ts` (a lateral import; that module is pure and small) instead of copying them.
  * `envelopeCheck` is the one R105 function: the expansion box after the
  * start, from `robot.envelope` and the mechanisms' calibration (see its own comment, below the shot functions).

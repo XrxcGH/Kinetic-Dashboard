@@ -12,11 +12,11 @@
 //   "Target pose", "Start pose") and color, so a ghost is never told apart by color alone. The vision ghost fades and
 //   hides as the caller says (`ghostState`: pass the Field widget's rule from a page; `field/` never imports widgets).
 // - The robot itself is a `robotMesh.ts` `RobotMesh` (model or box) owned by `PoseObjects`.
-// - The 3D pose source (r3-posesrc): `poseRank.ts` `poseSource3d` may name another main pose and a
-//   second pose (the ghost: G47's estimate when the truth is the main robot). The ghost is a dimmed copy of the robot
+// - The 3D pose source: `poseRank.ts` `poseSource3d` may name another main pose and a
+//   second pose (the ghost: the estimate when the truth is the main robot). The ghost is a dimmed copy of the robot
 //   shown (the imported model, else the box), so it reads as the same robot at another pose; the legend on the page
 //   says which is which. The copy shares the robot's geometry and holds its own see-through materials.
-// - Actual and estimate (f-pose, field/poseStyle.ts, the same look as the 2D field): when the pose source pairs them
+// - Actual and estimate (field/poseStyle.ts, the same look as the 2D field): when the pose source pairs them
 //   (`paired`), the main robot is the actual pose and the copy its estimate, labeled with poseStyle's words. The copy
 //   is ESTIMATE_OPACITY see-through and carries a dashed outline of the robot box, like the 2D estimate.
 //
@@ -43,7 +43,7 @@ import { frameToWorld, poseMatrix, poseToWorld, type FieldFrame, type Mat4, type
 // ---------------------------------------------------------------------------------------------------------------
 
 export type GhostKind = 'vision' | 'target' | 'start';
-/** 'ghost': the second pose of the 3D pose source, drawn as a dimmed copy of the robot (r3-posesrc). */
+/** 'ghost': the second pose of the 3D pose source, drawn as a dimmed copy of the robot. */
 export type PoseObjectId = 'robot' | GhostKind | 'ghost';
 
 export const GHOST_KINDS: readonly GhostKind[] = ['vision', 'target', 'start'];
@@ -57,7 +57,7 @@ export const POSE_OBJECT_LABEL: Readonly<Record<PoseObjectId, string>> = {
   ghost: 'Ghost',
 };
 
-/** The opacity of the robot copy drawn at the ghost pose (r3-posesrc): the estimate's see-through body (poseStyle.ts). */
+/** The opacity of the robot copy drawn at the ghost pose: the estimate's see-through body (poseStyle.ts). */
 export const MODEL_GHOST_OPACITY = ESTIMATE_OPACITY;
 
 type TopicMap = Record<string, TopicInfo>;
@@ -68,7 +68,7 @@ export interface PoseTopicChoice {
   target?: string;
   /** The second pose drawn as a dimmed robot copy (present only when there is one). */
   ghost?: string;
-  /** The main pose is the actual pose and the ghost its estimate (present only when true; f-pose). */
+  /** The main pose is the actual pose and the ghost its estimate (present only when true). */
   paired?: boolean;
 }
 
@@ -294,7 +294,7 @@ function dashedBox(name: string, dims: RobotBoxDims, color: string, opacity: num
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// The robot copy at the ghost pose (r3-posesrc; three.js, no DOM)
+// The robot copy at the ghost pose (three.js, no DOM)
 // ---------------------------------------------------------------------------------------------------------------
 
 /** A source material and its dimmed copy (the copy follows the source's color: an alliance or theme change). */
@@ -397,7 +397,7 @@ export class PoseObjects {
   private robotMesh: RobotMesh | null = null;
   /** The dimmed copy of `robotMesh` at the ghost pose (built when first needed). */
   private copy: { of: RobotMesh; root: Group; materials: DimmedMaterial[] } | null = null;
-  /** The estimate's dashed outline at the ghost pose, beside the copy (built when first needed; f-pose). */
+  /** The estimate's dashed outline at the ghost pose, beside the copy (built when first needed). */
   private outline: Ghost | null = null;
   private dims: RobotBoxDims;
   private colors: PoseColors;

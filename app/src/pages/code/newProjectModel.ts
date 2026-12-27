@@ -1,4 +1,4 @@
-// The New project dialog's model (TPL-10 UI): "New robot project from the Kinetic template".  Pure and
+// The New project dialog's model: "New robot project from the Kinetic template".  Pure and
 // test-importable (node --test; app/tests/template/newProjectModel.test.mjs): no React and no IPC.
 //
 //   defaults(identity, currentDir)  the form a fresh dialog starts with (team number and name from Settings, robot

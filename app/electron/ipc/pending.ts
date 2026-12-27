@@ -2,13 +2,10 @@
 // `Channel` type fails tsc for a channel with no handler, so each one has a stub here that rejects with
 // PENDING_MESSAGE.  No page calls them before they are built (app/tests/ipcPending.test.mjs checks it).
 //
-// RULE FOR THE IMPLEMENTING LANES: when you build a namespace (or method), delete its entries from PENDING_HANDLERS
-// below, add one spread line (or handler line) for your own handlers in electron/ipc/index.ts, and edit only your own
-// block in shared/ipc.ts (the one marked "// --- <namespace> ---").  Never leave a channel both here and in a real
+// Rule: when you build a namespace (or method), delete its entries from PENDING_HANDLERS
+// below, add one spread line (or handler line) for your own handlers in electron/ipc/index.ts.  Its types are in the
+// block of shared/ipc.ts marked "// --- <namespace> ---".  Never leave a channel both here and in a real
 // handler file (the test fails), and never call a channel from app/src while it is still listed here.
-//
-// Built by:  stats.eventsKey* -> stats.ts
-//            cad.* -> cad.ts
 import type { Handler } from './util';
 
 /** What every pending channel rejects with. */

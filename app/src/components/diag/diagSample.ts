@@ -1,7 +1,7 @@
 // Pure helpers behind the Robot health cards and the fault watcher (robot/diagWatch.ts): the
 // topics a hub table reads, which readings are new since the last look (the fault detector must see each reading
 // once), the Loop card's numbers, the bulk-read summary, the versions line, the per-hub firmware notes, and the version
-// warnings (§4.9: hub firmware below the SDK's floor or different between hubs, and the season pack's minVersions rows
+// warnings (hub firmware below the SDK's floor or different between hubs, and the season pack's minVersions rows
 // with its source).  Pure (only .ts-suffixed runtime imports), so node tests can load it.
 import { DIAG_TOPICS, hubTopic, type DeviceInfo, type HelloMsg, type HubTopicProp } from '../../../shared/protocol.ts';
 import { sourceLine, type SeasonPack } from '../../../shared/season.ts';

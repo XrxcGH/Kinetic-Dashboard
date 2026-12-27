@@ -1,4 +1,4 @@
-// One robot test in the Mechanisms wizard (MECHANISM-TOOLS-SPEC §3.6 "Procedure shape"), the
+// One robot test in the Mechanisms wizard, the
 // Pedro AutoTune card shape: a confirm part (what will move, how far, the power cap, and the setup), typed inputs with a
 // default, minimum, and maximum, a running part with STOP and the live readings, and a result part with the values and
 // the code that would change, or an error with a fix.
@@ -169,7 +169,7 @@ export function clearCardRun(key: string) {
 // ------------------------------------------------------------------------------------------------ gate
 
 /**
- * Why this page cannot start a mechanism test now (the app-side mirror of §8.2), or null.  TestControls adds the
+ * Why this page cannot start a mechanism test now (the app-side mirror of the robot's own gate), or null.  TestControls adds the
  * session's own reasons (the robot's tuning support, a latched fault, a test already running).
  */
 export function useMechTestGate(powered: boolean, onBlocks: boolean): string | null {

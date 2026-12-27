@@ -1,4 +1,4 @@
-// NextFTC v2 drive config target map (DRIVE-TUNING-SPEC §3.1 "with pedro3", §5.6 getter then set).
+// NextFTC v2 drive config target map (with pedro3; getter, then set).
 // A NextFTC team drives a Pedro Pathing 3 follower through NextFTC's Pedro module, so its follower and localizer targets
 // are Pedro 3's (profiles/pedro3.ts, reused as is).  The drivetrain is a NextMecanum built from a NextMecanumConfig
 // instead of Pedro's MecanumConfig, so MecanumConfig's targets are left out and the config's four motor modules, ports,
@@ -7,10 +7,10 @@
 // electron/lib/javaPatterns.ts).  The anchor "{nextftc:NextMecanumConfig}" is the class that declares or builds the
 // config (detect.ts).
 //
-// Not verified yet: the research record (Run D) names only getFrontLeftModule() from NextFTC's docs page, never the
+// Not verified yet: only getFrontLeftModule() is known, from NextFTC's docs page and not the
 // released source, and no port or direction getter.  The other getter names follow that one and the direction type is
 // the SDK's DcMotorSimple.Direction; until they are checked against the released NextFTC sources the profile stays in
-// a later phase (profiles/index.ts, detect.ts PHASE) and the page uses Pedro Pathing 3 or Measure only.  A call the
+// phase 3, not offered yet (profiles/index.ts, detect.ts PHASE) and the page uses Pedro Pathing 3 or Measure only.  A call the
 // writer cannot find is shown as a manual edit with the exact text to type.
 // Data only.
 import type { DriveTarget, TargetMap } from '../targetMap.ts';

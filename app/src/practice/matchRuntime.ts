@@ -1,4 +1,4 @@
-// The practice match's run-time watch (practice-real plan, decisions 1 and 2), loaded by everything that shows the
+// The practice match's run-time watch, loaded by everything that shows the
 // practice clock (the Practice page's ClockPanel and the Dashboard Match timer in practice mode), so every match gets it.
 //
 //   Guard    practice/enforcement.ts decides, about 10 times a second while a match runs and shortly after its end:

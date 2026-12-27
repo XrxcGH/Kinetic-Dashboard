@@ -1,11 +1,11 @@
-// Drive Tuning, Run tests: the FEEDBACK gain history and the optional refine (item 10 S47; DRIVE-TUNING-SPEC §3.5
-// FEEDBACK row, D13).  Every FEEDBACK trial of this session with the gains it ran with and, per pass, its step metrics
+// Drive Tuning, Run tests: the FEEDBACK gain history and the optional refine.
+// Every FEEDBACK trial of this session with the gains it ran with and, per pass, its step metrics
 // (overshoot, settling time, and the peak and RMS cross-track, heading, and along-track errors; "Not measured" where
 // the follower sends none, as Road Runner's TeamFeedback does for along-track).  The history follows the PID tuner's
 // pattern (widgets/special/TunerWidgets.tsx GainSet: time, gains, a note), newest first, and Restore puts a past set
 // back in the gain fields.  The refine (tuning/drive/feedbackSearch.ts) is never on by default: the student starts it,
 // and each proposal only fills the gain fields; the student starts the trial from the safety column as usual.
-// Mounted by RunTestCard.tsx for FEEDBACK only; Pedro Pathing 2.x's PIDF_LOOP results stay read-only until H3.
+// Mounted by RunTestCard.tsx for FEEDBACK only; Pedro Pathing 2.x's PIDF_LOOP results are read-only.
 import { useId, useMemo } from 'react';
 import type { DriveKind } from '../../tuning/drive/targetMap';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';

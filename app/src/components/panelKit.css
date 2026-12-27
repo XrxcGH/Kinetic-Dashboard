@@ -1,7 +1,7 @@
 /* Shared kit of the specialized widgets and pages (panelKit.tsx, pickers, tables, the gain editor, the OpMode runner,
    and the page panels).  Prefix: sp-.  Styles with a single owner sit next to it: widgets/special/field.css,
    camera.css, limelight.css, chooser.css, and mecanum.css; pages/hardware/hardware.css; pages/autos/autos.css.
-   Colors come from the theme variables only (fallbacks are the "ink" values of the refresh spec); shape and motion use
+   Colors come from the theme variables only (fallbacks are the "ink" values); shape and motion use
    the shared tokens with fallbacks.  Shared classes (.btn, .input, .panel, .badge, .table...) are used as they are. */
 
 /* The parts, in cascade order: a later part may override an earlier one, so keep this order. */

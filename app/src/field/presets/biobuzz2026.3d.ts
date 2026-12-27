@@ -1,10 +1,10 @@
-// BIOBUZZ 2026-27 in 3D: Kinetic's own description of the field's heights and structures (ROBOT3D-SPEC §3 and §3c; item
-// 8 plan S4, C6, C7). Pedro inches: origin at the red / audience inside corner of the perimeter (the polycarbonate face)
+// BIOBUZZ 2026-27 in 3D: Kinetic's own description of the field's heights and structures.
+// Pedro inches: origin at the red / audience inside corner of the perimeter (the polycarbonate face)
 // at tile-top level, +x from the red wall toward blue, +y away from the audience, +z up.
 //
 // Dimensions only. Every number below was measured from FIRST's official field CAD in a read-only verification run and
-// written down in `.claude/handoff/fieldcad/verified.md` ("verified.md" below) and `fieldcad/frame.md` ("frame.md").
-// No mesh, geometry, or file from that CAD is used or shipped: FIRST publishes the CAD without a license (HANDOFF §0).
+// written down in two measurement notes, "verified.md" and "frame.md", which are not in this repository.
+// No mesh, geometry, or file from that CAD is in this file.
 // Each block cites the table row it came from. Where verified.md has no number (HIVE uprights and braces, flower bases,
 // axle sizes), the block leaves the part out instead of guessing; `field/3d/fieldModel.ts` lists those in its notes.
 //
@@ -149,7 +149,7 @@ export const BIOBUZZ_2026_3D: Field3dPreset = {
     { id: 'tape.allianceArea.blue.far', alliance: 'blue', min: [142.324, 118.084], max: [196.324, 119.084], z: -0.589, source: 'verified.md: Alliance-area tape; frame.md: Evidence 6' },
   ],
 
-  // ROBOT3D-SPEC §3c (download page, version) and frame.md "Converting to the Kinetic Pedro frame". Used only by the
+  // frame.md "Converting to the Kinetic Pedro frame". Used only by the
   // local "Import official field CAD" step to place a user's own import; Kinetic never ships the CAD.
   officialCad: {
     downloadUrl: 'https://ftc-resources.firstinspires.org/ftc/field/field-cad-step',

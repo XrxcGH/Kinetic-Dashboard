@@ -1,5 +1,5 @@
-// Pedro Pathing parity estimators (DRIVE-TUNING-SPEC §3.5 VMAX, DECEL, HEADING_BRAKE, HEADING_ID, BRAKE,
-// TRANSLATIONAL_ID, PREDICTIVE_BRAKE; §3.6). The written value is the library's own estimator, so a number means what
+// Pedro Pathing parity estimators (VMAX, DECEL, HEADING_BRAKE, HEADING_ID, BRAKE,
+// TRANSLATIONAL_ID, PREDICTIVE_BRAKE). The written value is the library's own estimator, so a number means what
 // Pedro expects; each result also carries Kinetic's check (plateau, linear v(t) slope, R², spread over trials).
 //   - Max velocity: mean of the last 10 abs(velocity) samples before the distance was passed (Kinetic refuses fewer than
 //     10; Pedro's buffer starts filled with zeros instead).
@@ -10,7 +10,7 @@
 //     secondary 6.2 with the 2.5 in breakpoint; coast kV = 1/K, brake kV = 0.85 × coast kV (forward run only).  The
 //     values come from shared/followerConstants.json through resolveFollowerConstants (by the team's tuner copy);
 //     the PEDRO_* exports are the current entry's.
-//   - MOI (Kinetic, Phase 3): from linear kA, the FF_CHECK turn variant's angular kA, the mass, and the turn lever
+//   - MOI (Kinetic): from linear kA, the FF_CHECK turn variant's angular kA, the mass, and the turn lever
 //     (moiEstimate).
 // Pure module, tested in node.
 import { fitLine, kahanSum, rSquared } from '../characterize/fit.ts';
@@ -487,7 +487,7 @@ export function brakingCurveR2(trials: ReadonlyArray<BrakeTrial>, a: number, b: 
   return rSquared(y, yhat);
 }
 
-// ------------------------------------------------------------------------------------------------ MOI (Phase 3)
+// ------------------------------------------------------------------------------------------------ MOI
 
 /**
  * The turn lever of a drive (in): wheel surface speed = ω × this.  Mecanum: (trackWidth + wheelbase) / 2, as

@@ -10,7 +10,7 @@
 //   the robot3d.json. Cancel terminates the worker. STEP and IGES are refused before anything runs (the dialog says to
 //   use the desktop app, or to export another format).
 //
-// Saving the model into the project, the alignment step, and the parts list are 8 S16 (modelStore.ts); nothing here
+// Saving the model into the project, the alignment step, and the parts list are in modelStore.ts; nothing here
 // writes into a project. The pure parts (formats, the progress reducer, error messages) live in importProgress.ts.
 import { isElectron, native, onNative } from '../../../lib/ipc';
 import { emptyRobot3d, robot3dToJson } from '../../../../shared/robot3d';

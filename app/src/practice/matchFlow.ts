@@ -1,4 +1,4 @@
-// The practice match before the clock starts (practice-real plan, decisions 3 and 4): a pure state machine
+// The practice match before the clock starts: a pure state machine
 //
 //   idle -> setup -> countdown -> (the clock starts on "Go")      Follow the robot off (the default)
 //   idle -> setup -> countdown -> waiting -> (the robot's START)   Follow the robot on

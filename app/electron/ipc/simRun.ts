@@ -1,4 +1,4 @@
-// simRun.* (G47 Run sim, shared/ipc.ts "g47-play" block): runs the project's sim command for the 3D Field page.
+// simRun.* (Run sim; types in shared/ipc.ts): runs the project's sim command for the 3D Field page.
 // - The command is an argument list run in the project folder with no shell. A Gradle wrapper named first runs the
 //   platform's wrapper (cmd.exe /d /c .\gradlew.bat on Windows, ./gradlew or sh gradlew elsewhere) with the build's JDK
 //   as JAVA_HOME, so each -P or -D argument reaches Gradle as written. Any other .bat or .cmd on Windows also goes

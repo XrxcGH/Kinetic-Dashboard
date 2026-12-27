@@ -221,7 +221,7 @@ export function addMapForOpMode(s: ControlsSettings, profileId: string, opMode: 
   return { settings: touchProfile(s, profileId, now, (x) => ({ ...x, maps: [...x.maps, map] })), map };
 }
 
-/** The binding as the user saved it: source user and confirmed (section 6.1).  Replaces the same id or adds it. */
+/** The binding as the user saved it: source user and confirmed.  Replaces the same id or adds it. */
 export function userEdit(b: Binding): Binding {
   return { ...b, source: 'user', confirmed: true };
 }

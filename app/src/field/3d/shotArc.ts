@@ -1,5 +1,5 @@
-// The shot arc in the 3D field (ROBOT3D-SPEC §3, the robot row: "shot/ball flight arcs from the shooter POI to the
-// HIVE (reuse app/src/tuning/trajectory.ts)"; item 8 plan S13).
+// The shot arc in the 3D field: the ball's flight from the shooter POI to the
+// target, with the math of src/tuning/trajectory.ts.
 //
 // - Start: the shooter-exit POI (`shared/robot3d.ts`, type 'shooterExit'; the first visible one, or the one asked for),
 //   placed at the robot pose. No shooter-exit POI = no arc.

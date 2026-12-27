@@ -1,4 +1,4 @@
-// The starter template's hardware selection in the app (TEMPLATE-SPEC "Amendment FB-L6").
+// The starter template's hardware selection in the app.
 // The template picks each backend with one selector (Setup.DRIVE_MOTOR, Setup.ODOMETRY_POD, Localizer.TYPE, ...), a
 // selector may be `auto` (the robot's configuration decides), and 7 ticks fields ship as 0, which means "derive" (from
 // the selected motor or pod and the typed geometry).  The robot publishes what it resolved as `Setup/<target id>`
@@ -6,8 +6,8 @@
 //
 // Every reader goes through here: Drive Tuning (setup, the code preview, and the catalog cross-check), Tunables (a 0
 // shows what it derives to; writing the drive motor also updates kinetic.project.json), and the Mechanisms page.  The
-// map is still read only by lib/templateProject.ts.  Selector and ticks ids are the map's stable target ids (AUD 3.0
-// item 2), listed once below; a template without them simply has no selection to read.
+// map is still read only by lib/templateProject.ts.  Selector and ticks ids are the map's stable target ids,
+// listed once below; a template without them simply has no selection to read.
 //
 // Pure module (node tests import it): no React and no IPC; the motor catalog is passed in.
 import type { CatalogMotor } from '../../shared/motorCatalog.ts';
@@ -38,7 +38,7 @@ export const POD_TICKS_PER_IN: Readonly<Record<string, number>> = {
   'gobilda-swingarm': GOBILDA_POD_TICKS_PER_IN.swingArm,
 };
 
-/** How a derivable ticks field is computed from the selection (FTC backends design 2.4). Inputs are target ids. */
+/** How a derivable ticks field is computed from the selection. Inputs are target ids. */
 export type DeriveRule =
   | { kind: 'cpr'; motor: string } // CPR
   | { kind: 'perDeg'; motor: string; gear: string } // CPR × G / 360
@@ -46,7 +46,7 @@ export type DeriveRule =
   | { kind: 'podPerMm'; pod: string }
   | { kind: 'podPerIn'; pod: string };
 
-/** The 7 ticks fields where 0 means "derive" (design 2.6 rule 1), by target id.  No other field has that meaning. */
+/** The 7 ticks fields where 0 means "derive", by target id.  No other field has that meaning. */
 export const DERIVED_TICKS: Readonly<Record<string, DeriveRule>> = {
   'Drive.TICKS_PER_REV': { kind: 'cpr', motor: TEMPLATE_SELECTORS.driveMotor },
   'Localizer.PINPOINT_POD_TICKS_PER_MM': { kind: 'podPerMm', pod: TEMPLATE_SELECTORS.odometryPod },
@@ -192,7 +192,7 @@ export interface EffectiveTicks {
 }
 
 /**
- * The value a ticks field runs with (design 2.6): a non-zero code value as typed; for a derivable field at 0, the
+ * The value a ticks field runs with: a non-zero code value as typed; for a derivable field at 0, the
  * robot's published value, else the value derived here, else not known yet.  A field that is not derivable keeps its
  * code value, 0 included.
  */

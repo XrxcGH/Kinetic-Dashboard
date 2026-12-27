@@ -1,5 +1,5 @@
-// The team's Pedro Quickstart tuner copy, read once per project folder (item 11 S44; DRIVE-TUNING-SPEC §3.6, §5.3 item
-// 8): the ForesightTuner.java (or HeadingTuner.java) in TeamCode, by its upstream file name as the drift check finds it,
+// The team's Pedro Quickstart tuner copy, read once per project folder:
+// the ForesightTuner.java (or HeadingTuner.java) in TeamCode, by its upstream file name as the drift check finds it,
 // gives its ALPHA and fingerprint (pedroAutoTune.ts teamTunerIdentity).  The Foresight results and the Pedro AutoTune
 // bridge pick the follower constants from it (estimators.ts resolveFollowerConstants).  Desktop app only; in a plain
 // browser, or with no copy, the identity is null and the current Quickstart constants apply with a note.

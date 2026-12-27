@@ -1,4 +1,4 @@
-// The drive mode convention (FIVE-FEATURES-DECISIONS section 3): the robot library's Kinetic.driveMode() publishes the
+// The drive mode convention: the robot library's Kinetic.driveMode() publishes the
 // mode the team's TeleOp really uses on `Drive/Mode` (role driveMode, "field" or "robot", read-only), and names in its
 // meta the topic the dashboard writes to ask for a mode (`request`) and, once the code calls Kinetic.driveHeading(...),
 // the Reset heading button (`reset`).  Team code still drives; the Drive mode card only asks and shows.

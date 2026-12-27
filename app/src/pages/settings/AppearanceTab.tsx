@@ -110,7 +110,7 @@ function PageVisibilityRow({ id, label }: { id: string; label: string }) {
 const WINDOW_ICON = 'M5 4.5h14A1.5 1.5 0 0 1 20.5 6v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5zM3.5 9h17';
 const NEEDS_DESKTOP = 'Needs the Kinetic desktop app.';
 
-/** The three rows of REFRESH-SPEC section 8.4.1: the title bar, remember the window, and fit beside the Driver Station. */
+/** The three window rows: the title bar, remember the window, and fit beside the Driver Station. */
 function WindowCard() {
   const info = useAppInfo();
   const [rememberRaw, setRemember] = useAppSetting<boolean>('rememberWindow', true);

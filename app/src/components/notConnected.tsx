@@ -4,7 +4,7 @@
 //   <NotConnected icon="list" what="telemetry" compact />   smaller, for a card
 //
 // Four cases:
-//   - competition mode keeps Kinetic off the robot on purpose (API-DESIGN 8.6): say that competition mode is on and
+//   - competition mode keeps Kinetic off the robot on purpose: say that competition mode is on and
 //     where to turn it off (Settings > Network for the app setting; the Driver Station OpMode or the flag file when
 //     the robot announced it), like the banner and the connection bar.  This case wins over the other two;
 //   - the robot app runs without the Kinetic library (the store's `noLibrary`, set when a failed connection finds the

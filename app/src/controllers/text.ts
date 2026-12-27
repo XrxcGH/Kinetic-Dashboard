@@ -49,7 +49,7 @@ export function pressedText(names: readonly string[]): string {
   return names.length ? `Pressed now: ${joinList(names)}` : 'Nothing pressed';
 }
 
-/** "Reverse intake (hold)", "INIT: Red alliance", "Drive (axis)": mode tags are text, never color (section 6.5). */
+/** "Reverse intake (hold)", "INIT: Red alliance", "Drive (axis)": mode tags are text, never color. */
 export function actionText(b: { action: string; mode: string; initOnly?: boolean }): string {
   const action = b.action.trim() || 'Unnamed action';
   const tag = b.mode === 'hold' || b.mode === 'toggle' || b.mode === 'axis' ? ` (${b.mode})` : '';

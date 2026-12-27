@@ -178,7 +178,7 @@ export interface PatternSpec {
   perMatch: { auto?: number; teleop?: number };
 }
 
-/** A scoring achievement (§4.1 "Achievement object"). */
+/** A scoring achievement. */
 export interface Achievement {
   id: string;
   label: string;
@@ -550,7 +550,7 @@ export type MetricParse = { ok: true; metric: Metric } | { ok: false; error: str
  * `points:auto|teleop|noFouls|foulsReceived|foulsCommitted|total`, `rankingScore`, `avg:<metric>`, `random`. Syntax only;
  * `validateSeason` checks that the ids exist.
  *
- * Two small, symmetric additions to §4.1 so outside stats and other seasons map without code: `count:` takes `+` like
+ * Two small, symmetric additions let outside stats and other seasons map without code: `count:` takes `+` like
  * `points:` (DECODE GOAL RP counts two achievements), and both take an `@auto` or `@teleop` suffix (FTCScout
  * `autoParkPoints` = `points:park@auto`). Achievement ids never contain `+` or `@`, so the forms cannot be confused.
  */
@@ -1108,7 +1108,7 @@ export function validateSeason(raw: unknown, options: ValidateOptions = {}): Sea
   }
 
   const pack = clone(raw);
-  // Top-level `reserve` is accepted and moved into `staging` (§4.1 lists it in both places). It is never dropped silently:
+  // Top-level `reserve` is accepted and moved into `staging` (a pack may have it in either place). It is never dropped silently:
   // with no `staging` to hold it, or with a second reserve already in `staging`, it is an error.
   if (pack.reserve !== undefined) {
     if (!isObj(pack.staging)) {

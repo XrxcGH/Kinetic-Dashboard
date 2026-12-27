@@ -11,7 +11,7 @@
 
    THEMES: the values below are the default theme, Iris (primary and accent #6b4a94), in each MODE (dark
    and light).  Graphite (preset id 'graphite') is not derived: its blocks below (:root[data-theme-colors='graphite'])
-   are the Groundwork product tokens (Specs/GROUNDWORK-PRODUCT-UI-GUIDE.md section 1): neutral Graphite and Paper
+   are the Groundwork product tokens: neutral Graphite and Paper
    surfaces, Iris Deep chrome, flat cards, and no glow; lib/themeTokens.ts GRAPHITE_TOKENS is a copy (a test compares).
    Every other theme (a preset or custom colors, Settings > Appearance) is derived from the Iris values by
    lib/themeEngine.ts: the primary turns the hue of the surfaces, rules, text, title bar, field, and chrome (their

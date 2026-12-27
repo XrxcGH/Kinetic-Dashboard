@@ -4,11 +4,11 @@
 // cad.importOfficialField). The dialog says how long it takes and how much memory it needs, shows the progress with
 // Cancel, turns the official field on or off for the 3D view, and clears it.
 //
-// OfficialFieldPanel is registered in panels.ts by one line (S3W15 amendment W15-a). The
+// OfficialFieldPanel is registered in panels.ts by one line. The
 // import job lives in this module, not in the dialog, so closing the dialog keeps it running and opening it again shows
 // its progress. The view reads the same store (field/3d/officialFieldMesh.ts).
 //
-// QB-G43 and G45: the same import takes the user's own .glb or .gltf field (kept on this computer the same way, with its
+// The same import takes the user's own .glb or .gltf field (kept on this computer the same way, with its
 // named nodes; officialFieldMesh.ts), with an "Omit game pieces named" pattern. The panel's Field components section
 // lists the field components of the preset (the season pack's, plus the local model's sidecar: fieldComponents.ts),
 // each with its value now or why it does not move.

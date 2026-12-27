@@ -1,4 +1,4 @@
-// Appearance settings applied to the whole app: the theme colors (app setting `themeColors`, THEME-SPEC section 2.6;
+// Appearance settings applied to the whole app: the theme colors (app setting `themeColors`;
 // the old `accentColor` is mapped at read time by ./themeModel.ts) and the card corner radius (app setting
 // `cornerRadius`).  brand.css holds the defaults (Iris, 12 px).
 //   Theme  the default (Iris) writes nothing: brand.css as is, so the default look is pixel-identical by construction.

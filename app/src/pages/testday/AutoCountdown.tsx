@@ -1,4 +1,4 @@
-// Test Day's "Start in 5 s" for Autonomous OpModes (following §4.9 exactly): a 5 s
+// Test Day's "Start in 5 s" for Autonomous OpModes: a 5 s
 // countdown with ticks (useCountdown; any key, a click, gamepad input, blur, a hidden window, leaving the page, or a
 // connection change cancels it, and nothing is sent before 0), then START and the run view (RunOverlay, legend
 // "opmode").  While START is on its way or the OpMode runs, any key, a click, blur, a hidden window, leaving the page, or

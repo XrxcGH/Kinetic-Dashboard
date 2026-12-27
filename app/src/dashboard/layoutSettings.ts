@@ -11,13 +11,13 @@ export const GRID_SIZE_KEY = 'gridSize';
 /**
  * boolean: the user's own View > Show grid choice for the faint grid on the canvas, kept for good once made.  Unset
  * (everyone who never chose; the old default true was never written, so a stored value is always a choice) is
- * automatic: the grid shows only while a layout is set up from blank (layoutRev.gridShown, user 2026-12-18).
+ * automatic: the grid shows only while a layout is set up from blank (layoutRev.gridShown).
  * Settings > Appearance > Automatic removes it again.
  */
 export const SHOW_GRID_KEY = 'showGrid';
 /**
  * boolean: every layout (the default tabs, and layouts from the robot or a file) is drawn at one scale, text included,
- * that fills the dashboard area, centered (user 2026-12-18), and scrolls down where that would make text too small
+ * that fills the dashboard area, centered, and scrolls down where that would make text too small
  * (layoutGeometry.cardScale).  Off: the grid at its own size, which scrolls.  Only the view changes: the saved layout
  * keeps its cells.
  */

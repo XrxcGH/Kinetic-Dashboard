@@ -1,5 +1,5 @@
-// First-order system identification from a step (DRIVE-TUNING-SPEC §3.5 HEADING_ID and TRANSLATIONAL_ID, with Pedro
-// Pathing 3's guards; MECHANISM-TOOLS-SPEC §4.4.4 flywheel STEP and MAX SPEED runs).
+// First-order system identification from a step (HEADING_ID and TRANSLATIONAL_ID, with Pedro
+// Pathing 3's guards; flywheel STEP and MAX SPEED runs).
 // Model: speed / input = K·(1 − e^(−t/τ)). K is the mean of the last samples (default 15) divided by the input; τ is
 // −1 / slope of a line fit of ln(K − speed/input) against t over the samples between 10% and 80% of K; kP = τ·α² / K for
 // a chosen closed-loop speed-up α. Guards (as upstream Pedro): at least two window samples, a finite negative slope, and a

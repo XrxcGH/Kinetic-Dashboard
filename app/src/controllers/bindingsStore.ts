@@ -1,6 +1,6 @@
 // The live bindings: ControlsSettings in the app setting `controls` (every window shares
 // it; it survives reinstalls), migrated from absent to version 1, saved 300 ms after the last edit; the profile and map
-// shown; and the project copy controls.json (Q4: read back on page load, a dry run then Apply to save, tombstones for
+// shown; and the project copy controls.json (read back on page load, a dry run then Apply to save, tombstones for
 // deleted profiles, unconfirmed guesses kept on this laptop).  Every edit is a pure function in bindingsModel.ts; the
 // file format is bindingsIO.ts.
 import { useEffect, useMemo } from 'react';
@@ -144,7 +144,7 @@ export function useRobotName(): string | null {
   return useRobot((s) => s.hello?.robot?.name ?? null);
 }
 
-/** The profile and map the page shows (section 3.4); null before the first edit creates one. */
+/** The profile and map the page shows; null before the first edit creates one. */
 export function useActiveSelection(): { profile: ControlProfile | null; map: ControlMap | null; robotName: string | null; activeOpMode: string | null } {
   const settings = useControlsSettings();
   const robotName = useRobotName();
@@ -207,7 +207,7 @@ export interface LabelsChoice {
 }
 
 /**
- * The rows the page shows for a map (section 3.4): its own bindings, the robot's labels for the same OpMode where the
+ * The rows the page shows for a map: its own bindings, the robot's labels for the same OpMode where the
  * map has none ("From robot"), and unconfirmed guesses.  robot = the matched robot map, for "Import from robot".
  * fallback: the OpMode whose labels show while none runs (the robot sends no map for every OpMode).
  */

@@ -69,7 +69,7 @@ const CHECK_ICON: Record<NameCheck['status'], string> = {
 };
 const CHECK_LEVEL: Record<NameCheck['status'], string> = { ok: 'ok', unknown: 'unknown', empty: 'warn', missing: 'block', wrongType: 'block', duplicate: 'block' };
 
-/** "Next: Run tests" stays at the bottom of the view while the step scrolls (SOLO §4.3).  A sticky box stops at the page's
+/** "Next: Run tests" stays at the bottom of the view while the step scrolls.  A sticky box stops at the page's
  *  padding, so the offset takes it back: nothing shows under the bar. */
 const STICKY_NEXT: CSSProperties = {
   position: 'sticky',
@@ -670,7 +670,7 @@ const LIBRARY_WRITES: Partial<Record<ProfileId, string>> = {
 };
 
 /**
- * The drive library in one line per library (SOLO §4.3): the detected one is picked already and marked Detected; what
+ * The drive library in one line per library: the detected one is picked already and marked Detected; what
  * each one writes, what Kinetic found, and the libraries of later versions are under More.  The radios stay in view.
  */
 function LibraryLines({ value, detect, disabled, onPick }: { value: ProfileId | null; detect: DetectResult | null; disabled?: boolean; onPick(id: ProfileId): void }) {
@@ -803,8 +803,8 @@ function FollowerCard({
 }
 
 /**
- * The hub firmware line beside the safety card, with the "Update with REV Hardware Client 2" hand-off (DIAGNOSTICS-SPEC
- * §4.9).  A drive library may run its own firmware check (Road Runner's MecanumDrive does) whose floor is not known to
+ * The hub firmware line beside the safety card, with the "Update with REV Hardware Client 2" hand-off.
+ * A drive library may run its own firmware check (Road Runner's MecanumDrive does) whose floor is not known to
  * be 1.8.2, so a pass says "Kinetic knows no problem with it", never that the library's own check passes.
  */
 function FirmwareHandoff({ firmware }: { firmware: HubFirmwareStatus }) {

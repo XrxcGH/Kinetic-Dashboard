@@ -1,5 +1,5 @@
 // The starter checklists Test Day offers (the generic test day one and the mechanism bring-up one), how it finds a
-// checklist by itself, and the evidence the Mechanism checks card adds to a step (MECHANISM-TOOLS-SPEC §4.5: the check
+// checklist by itself, and the evidence the Mechanism checks card adds to a step (the check
 // report and the final gains).  Pure: no React, so the tests run it as it is.
 import { DEVICE_TESTER_OPMODE, DRIVE_TUNING_OPMODE, MECHANISM_TUNING_OPMODE, type OpModeInfo } from '@shared/protocol';
 import { GAIN_KEYS, MECHANISM_TYPE_LABELS, UNIT_NAMES, isPositionType, toV2 } from '../../mechanisms/types';
@@ -188,7 +188,7 @@ function mechanismSteps(n: number, m: BringUpMechanism | null): string[] {
 }
 
 /**
- * The mechanism bring-up starter (MECHANISM-TOOLS-SPEC "Test Day Mechanism bring-up"): one section per set-up mechanism
+ * The mechanism bring-up starter: one section per set-up mechanism
  * of the project (or one with blanks when there are none) with the order the Mechanisms page uses, and a step for the
  * mechanism checks that the Mechanism checks card adds its report to.  Generic for any robot.
  */

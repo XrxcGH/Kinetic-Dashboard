@@ -5,7 +5,7 @@
 //     (stats.fetch skips its cache).  One Load asks for the events, the quick stats, and the match details together.
 //   - Every request goes through the main process (native.stats.fetch, electron/ipc/stats.ts): never from here.
 //   - A failed Refresh keeps what was loaded, with the error beside it; "Fetched <time>" names when the shown data came.
-//   - Load is off while competition mode is on (COMPETITION_SETTING_KEY through the robot store; item 11 §7 risk 7), in
+//   - Load is off while competition mode is on (COMPETITION_SETTING_KEY through the robot store), in
 //     the browser build, with no season rules, with rules that name no FTCScout season, and with no team number.
 //   - The team number is the Public stats setting (Settings > Project), which follows the team number in
 //     Settings > Network until it is changed.
