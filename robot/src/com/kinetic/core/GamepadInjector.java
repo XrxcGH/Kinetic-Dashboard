@@ -16,13 +16,16 @@ final class GamepadInjector {
     private static final long GAMEPAD_TIMEOUT_MS = 500;
     /**
      * A gamepad held at INIT or START reads as centered for this long: the app lets go of a locked stick only once it
-     * hears of the new state. A controller that never rests, or an app that does not let go, drives after it.
+     * hears of the new state. A controller that never rests, or an app that does not let go, drives after it. Frames
+     * that say which state their sender heard of wait for that instead ({@link Slot#heardTs}).
      */
     private static final long CENTERED_MS = 500;
     private static final GamepadState CENTERED = new GamepadState();
 
     private final KineticCore core;
     final Slot[] slots = {new Slot(1), new Slot(2)};
+    /** When the OpMode's state last changed, as the app gets it (opmodeState.ts). */
+    private volatile double stateTs;
 
     GamepadInjector(KineticCore core) {
         this.core = core;
@@ -40,6 +43,12 @@ final class GamepadInjector {
         int timeouts; // how often the slot timed out
         boolean mustRest; // it timed out, and nobody drove it since
         long centeredUntil; // an OpMode changed while it was held: it reads as centered until then; 0 = no
+        /**
+         * The opmodeState.ts that the last frame's sender had heard of; NaN = it does not say. The app's on-screen and
+         * keyboard gamepads say it: what they hold may be locked, and they let go of it when they hear of a new state.
+         * So they read as centered until they did, however slow the link is.
+         */
+        double heardTs = Double.NaN;
 
         Slot(int n) {
             this.n = n;
@@ -126,7 +135,9 @@ final class GamepadInjector {
                 c.padToldAt[slot - 1] = s.timeouts;
             } else if (next != null) {
                 s.state = next;
-                if (next.atRest()) s.centeredUntil = 0;
+                Double heard = Json.num(m, "stateTs");
+                s.heardTs = heard == null ? Double.NaN : heard;
+                if (next.atRest() || s.heardTs == stateTs) s.centeredUntil = 0;
                 s.mustRest = false;
                 c.padTimedOut[slot - 1] = false;
                 s.lastMs = KineticCore.monoMs();
@@ -189,8 +200,11 @@ final class GamepadInjector {
      * it before the app could let go. It is centered here, too, because the gamepad thread's next cycle can be too late
      * for the first loop(): also when the app has just let go or turned its gamepad off, as the OpMode's gamepad still has
      * the frame before. Without the applyLock: this is the OpMode's thread, which the sink may wait for. Never throws.
+     *
+     * @param ts the new state's opmodeState.ts
      */
-    void opModeChanges() {
+    void opModeChanges(double ts) {
+        stateTs = ts;
         for (Slot s : slots) {
             boolean on;
             synchronized (s) {
@@ -221,7 +235,8 @@ final class GamepadInjector {
                                     s.timeOut();
                                     timedOut = true;
                                 } else {
-                                    apply = KineticCore.monoMs() < s.centeredUntil ? CENTERED : s.state;
+                                    boolean unheard = !Double.isNaN(s.heardTs) && s.heardTs != stateTs;
+                                    apply = unheard || KineticCore.monoMs() < s.centeredUntil ? CENTERED : s.state;
                                 }
                             }
                             zero = s.zeroPending;
@@ -312,6 +327,11 @@ final class GamepadInjector {
             core.logInternal("warn", "Virtual gamepad " + s.n + " could not be released after the Kinetic server"
                     + " stopped. If the robot is still moving, press STOP on the Driver Station.");
         }
+    }
+
+    /** No OpMode is in INIT or running any more: nothing to center, but the app hears of that state, too. */
+    void opModeStopped(double ts) {
+        stateTs = ts;
     }
 
     /** See {@link KineticCore#stopGamepads}. */

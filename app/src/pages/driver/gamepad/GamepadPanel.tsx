@@ -18,7 +18,7 @@ import { isTextTarget } from '../../../lib/dom';
 import { readLS, writeLS } from '../../../lib/storage';
 import { navigate } from '../../../lib/nav';
 import {
-  BUTTONS, KEYBOARD_HELP, MAPPED_KEYS, gamepadApiAvailable, holdsDriveKey, keyboardState, listPads, neutralGamepad, readPad,
+  BUTTONS, KEYBOARD_HELP, MAPPED_KEYS, gamepadApiAvailable, gamepadFrame, holdsDriveKey, keyboardState, listPads, neutralGamepad, readPad,
   sameGamepad, samePadList, sendPause, trackKey, type FrameTime, type GamepadButton, type GamepadSource, type PadInfo,
 } from './state';
 
@@ -193,7 +193,8 @@ export function GamepadPanel() {
       lastFrame = enabledRef.current ? frame : null;
       const s = refresh();
       if (enabledRef.current) {
-        const ok = useRobot.getState().send({ t: 'gamepad', slot: slotRef.current, enabled: true, state: s });
+        const robot = useRobot.getState();
+        const ok = robot.send(gamepadFrame(slotRef.current, s, sourceRef.current, robot.opModeState));
         if (ok !== sendOkRef.current) {
           sendOkRef.current = ok;
           setSendOk(ok);
@@ -263,13 +264,14 @@ export function GamepadPanel() {
   // A stick or button latched in one OpMode must not drive the next one, which can start from the Driver Station: every
   // INIT, START, and end of an OpMode begins from rest.  One that Kinetic sends has a frame at rest in front of it.
   useEffect(() => {
-    const run = (s: ReturnType<typeof useRobot.getState>) => `${s.opModeState?.name}|${s.opModeState?.state}`;
+    const run = (s: ReturnType<typeof useRobot.getState>) => `${s.opModeState?.name}|${s.opModeState?.state}|${s.opModeState?.ts}`;
     const letGo = () => {
       const held = enabledRef.current && sourceRef.current === 'screen' && !sameGamepad(screenRef.current, neutralGamepad());
       resetInputs();
       waitForKeys('the OpMode changed');
       const state = refresh();
-      if (enabledRef.current) useRobot.getState().send({ t: 'gamepad', slot: slotRef.current, enabled: true, state });
+      const robot = useRobot.getState();
+      if (enabledRef.current) robot.send(gamepadFrame(slotRef.current, state, sourceRef.current, robot.opModeState));
       if (held) notify('Virtual gamepad: the sticks and buttons were released because the OpMode changed. Press them again to drive.', 'info');
     };
     setPadLetGo(letGo);

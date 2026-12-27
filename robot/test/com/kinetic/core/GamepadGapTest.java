@@ -251,6 +251,35 @@ public class GamepadGapTest {
         assertTrue(told(first).isEmpty());
     }
 
+    /** The on-screen and keyboard gamepads say which state they heard of: a slow link must not end the wait. */
+    @Test
+    public void aLockedStickWaitsUntilTheAppHeardOfTheNewState() throws Exception {
+        String before = ",\"stateTs\":" + opModeTs();
+        for (String s : new String[]{"INIT", "RUNNING", "INIT"}) {
+            frame(first, HELD, before);
+            waitForStick(-0.8);
+            core.setOpModeState("Drive", s);
+            for (long t0 = System.nanoTime(); System.nanoTime() - t0 < 900 * 1000000L; ) { // longer than 500 ms
+                frame(first, HELD, before);
+                assertEquals(s, 0, applied, 0);
+                Thread.sleep(10);
+            }
+            frame(first, REST, before); // an old frame at rest, and then an old locked one
+            frame(first, HELD, before);
+            Thread.sleep(60);
+            assertEquals(s, 0, applied, 0);
+            before = ",\"stateTs\":" + opModeTs(); // the app heard of it: what it holds now, a person pressed again
+        }
+        // an older app, or a controller, does not say: as before
+        frame(first, HELD);
+        waitForStick(-0.8);
+        assertTrue(told(first).isEmpty());
+    }
+
+    private String opModeTs() {
+        return String.valueOf(Json.parseObject(core.opMode.opModeStateJson()).get("ts"));
+    }
+
     /** Kinetic lets go just before it sends INIT or START: the OpMode's gamepad may not have that frame yet. */
     @Test
     public void aStickLetGoJustBeforeInitOrStartDoesNotDriveTheFirstLoop() throws Exception {

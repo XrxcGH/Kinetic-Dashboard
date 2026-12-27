@@ -356,6 +356,24 @@ public class SavedTunablesTest {
     }
 
     @Test
+    public void anObjectFoundByAnotherClassesRegistrationWhileTheRobotRunsWaitsForInit() throws Exception {
+        write(file, "{\"" + LATE + "inPerTick\": 0.75}");
+        Tunables t = start();
+        core.setOpModeState("Drive", "INIT");
+        core.setOpModeState("Drive", "RUNNING");
+        TunNestedFixture.NULL_PARAMS = new TunNestedFixture.Params(); // robot code made it during the run
+        t.register(TunFixtureB.class); // another class
+        assertEquals("no jump", 0.5, TunNestedFixture.NULL_PARAMS.inPerTick, 0);
+        t.register(TunFixtureA.class);
+        assertEquals("no jump", 0.5, TunNestedFixture.NULL_PARAMS.inPerTick, 0);
+        t.save(null);
+        assertEquals("Save All keeps the value that waits", 0.75, onDisk().get(LATE + "inPerTick"));
+        core.setOpModeState("Drive", "STOPPED");
+        core.setOpModeState("Drive", "INIT");
+        assertEquals("the next INIT applies it", 0.75, TunNestedFixture.NULL_PARAMS.inPerTick, 0);
+    }
+
+    @Test
     public void aTunedValueStaysWhenItsObjectIsRegisteredAgainWhileRunning() throws Exception {
         write(file, "{\"Late.gain\": 0.3}");
         Tunables t = start();
