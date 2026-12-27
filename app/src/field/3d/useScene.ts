@@ -23,7 +23,7 @@ import { opModeKind } from '../../robot/opMode';
 import { useFieldProject, type FieldProject } from '../projectInfo';
 import { parseRoutePlan, progressTopicName, type RoutePlanView } from '../routePlan';
 import type { KeepOutScene } from '../fieldScene';
-import type { RouteColors } from '../routeDraw';
+import type { RouteColors } from '../routeColors';
 import type { PlanColors, PlanLayerContext, PlanSceneInput, RouteRibbonInput } from './planObjects';
 import { keepOutSceneFor } from './planObjects';
 import { poseTopicsOf, readPose, topicFrame, type GhostKind, type GhostShow, type PoseLayerContext, type PoseSceneInput, type PoseTrailSource } from './poseObjects';

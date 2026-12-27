@@ -1,7 +1,7 @@
 // Export colors: src/lib/exportTokens.ts and src/lib/accent.ts.
 //   drift guard    the ink and paper tables equal the brand.css (and theme.css) defaults; the series arrays equal
 //                  lib/theme.ts, parsed as text (theme.ts imports zustand, so node cannot load it)
-//   coverage       every token read by paletteFrom (lib/canvas.ts), routeColors (field/routeDraw.ts), and
+//   coverage       every token read by paletteFrom (lib/canvas.ts), routeColors (field/routeColors.ts), and
 //                  controllers/diagramStyle.ts (once it exists) is in every table
 //   AA             default tables, the screen pairs the controller diagram uses, and every theme preset plus the custom
 //                  pairs of the theme engine's sweep in all three export themes (exports follow the whole theme)
@@ -130,7 +130,7 @@ test('print is paper on white; exportSurfaces of the default matches the tables'
 });
 
 test('coverage: every token read by paletteFrom, routeColors, and diagramStyle.ts is in every table', () => {
-  const read = [...tokensIn(src('lib/canvas.ts'), 'paletteFrom'), ...tokensIn(src('field/routeDraw.ts'), 'routeColors')];
+  const read = [...tokensIn(src('lib/canvas.ts'), 'paletteFrom'), ...tokensIn(src('field/routeColors.ts'), 'routeColors')];
   assert.ok(read.includes('--bg') && read.includes('--field-bg') && read.includes('--route-red'), 'parsed the readers');
   const style = new URL('../src/controllers/diagramStyle.ts', import.meta.url);
   if (existsSync(style)) read.push(...[...readFileSync(style, 'utf8').matchAll(/'(--[a-z0-9-]+)'/g)].map((m) => m[1]));

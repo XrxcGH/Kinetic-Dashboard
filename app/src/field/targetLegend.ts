@@ -53,7 +53,7 @@ export function legendStackBox(
 
 /**
  * The "Target" legend entry of the Field widget (target poses): a one-row box styled like the route
- * legend (field/routeDraw.ts drawLegend: 11 px text, 18 px row, 7 px padding) with a small dashed robot outline in `ink`
+ * legend (field/routeLegend.ts drawLegend: 11 px text, 18 px row, 7 px padding) with a small dashed robot outline in `ink`
  * and the word. It is stacked on the route legend's box `main` (as wide as it) or, without one, put in the least
  * crowded field corner; registered in the placer; nothing is drawn (null) when it cannot fit.
  */

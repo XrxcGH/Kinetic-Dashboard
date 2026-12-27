@@ -33,7 +33,7 @@ const MIN_BAND_FIELD = 200;
 export const FIELD_TILE_BAND = 20;
 
 /**
- * The widest legend box of a route (field/routeDraw.ts drawLegend in one column) with its margins: 8 px to the canvas
+ * The widest legend box of a route (field/routeLegend.ts drawLegend in one column) with its margins: 8 px to the canvas
  * edge and 6 px to the field.
  */
 export const LEGEND_ROOM = 118;

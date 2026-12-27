@@ -11,7 +11,8 @@ import { frameHeadingToPedro, fromFrame, toScreen, type Frame } from '../../fiel
 import { aroundCands } from '../../field/labelCands';
 import { drawRobot, labelLeader, LEADER_GAP } from '../../field/robotDraw';
 import { estimateErrorText, posePairError, samePose } from '../../field/poseStyle';
-import { mixColor, tagGlyph } from '../../field/routeDraw';
+import { mixColor } from '../../field/routeColors';
+import { tagGlyph } from '../../field/routeShapes';
 import { fmt1, footprintReach, fusedDecisionOf, poseSourceOf, type PoseSource } from '../../field/routePlan';
 import { getStartPose, getTrail, getTravel } from '../../robot/poseTrail';
 import { oldSince } from '../../robot/selectors';

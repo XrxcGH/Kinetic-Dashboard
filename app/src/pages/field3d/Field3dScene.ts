@@ -40,7 +40,7 @@ import { readableInk } from '../../field/fieldInk';
 import { Placer } from '../../field/placer';
 import { DEFAULT_FIELD_PRESET } from '../../field/presets';
 import type { FieldProject } from '../../field/projectInfo';
-import { routeColors } from '../../field/routeDraw';
+import { routeColors } from '../../field/routeColors';
 import { prefersReducedMotion } from '../../lib/a11y';
 import { palette, uiFont } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
