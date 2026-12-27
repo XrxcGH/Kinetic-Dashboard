@@ -16,6 +16,8 @@ export async function visitField3d(page, combo, p) {
     errors.push({ combo: combo.label, where: `${p.label} › states`, message: 'window.__kinetic3d is missing (a production build, or the 3D view did not load): no 3D state was laid out' });
     return;
   }
+  // The panels register their states before the view does: the first load of the 3D code can take a while.
+  await page.waitForFunction(() => window.__kinetic3d?.sample().status !== 'none' || !!document.querySelector('[data-f3-missing]'), { timeout: 60000 }).catch(() => {});
   const missing = await page.evaluate(() => document.querySelector('[data-f3-missing]')?.textContent?.trim() || '');
   if (missing) {
     errors.push({ combo: combo.label, where: `${p.label} › 3D view`, message: `The 3D view did not start in this browser; the page showed: ${missing.slice(0, 240)}` });
