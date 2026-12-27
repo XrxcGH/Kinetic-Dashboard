@@ -41,7 +41,7 @@ import {
   recipeFor,
 } from '../../mechanisms/recipes';
 import { suggestProfile } from '../../mechanisms/validate';
-import { mechanismClassName } from '../../mechanisms/codegen';
+import { mechanismClassName } from '../../mechanisms/java/javaText';
 import {
   NUDGE_POWER_CAP,
   TEST_POWER_CAP,

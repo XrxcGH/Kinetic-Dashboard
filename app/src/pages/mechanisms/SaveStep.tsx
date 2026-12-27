@@ -23,7 +23,9 @@ import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import { listText, plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { testGateReason, testSession } from '../../robot/testSession';
-import { DEFAULT_FOLDER, constantValues, javaNumber, mechanismClassName } from '../../mechanisms/codegen';
+import { constantValues } from '../../mechanisms/java/ownedValues';
+import { javaNumber, mechanismClassName } from '../../mechanisms/java/javaText';
+import { DEFAULT_FOLDER } from '../../mechanisms/codegen';
 import {
   addedLines,
   appliedGains,

@@ -1,7 +1,7 @@
 // Path C library forms: which argument of each SolversLib and
 // FTCLib feedforward and PIDF form holds which of the mechanism's volt gains, the unit conversions, the form labels with
 // units, a sample line per form, and the InterpLUT `lut.add` export note.  Kinetic writes numbers only; the writer
-// shapes come from FTCLIB_PATTERNS (app/electron/lib/ftclibPatterns.ts), and codegen.ts turns a form built here
+// shapes come from FTCLIB_PATTERNS (app/electron/lib/ftclibPatterns.ts), and java/ownedValues.ts turns a form built here
 // into those TargetEdits.  Pure and test-importable (node --test, erasable TypeScript): no React, no IPC.
 //
 // Sources read for the argument orders (released sources, read only; nothing copied):

@@ -7,7 +7,8 @@ import { useFocusAfterWork } from '../../lib/hooks';
 import { ipcErrorText, native } from '../../lib/ipc';
 import { parseDecimal } from '../../lib/num';
 import { listText, plural } from '../../lib/text';
-import { javaNumber, pathCTargetEdits, pathCValueId, type PathCWriteTarget } from '../../mechanisms/codegen';
+import { javaNumber } from '../../mechanisms/java/javaText';
+import { pathCTargetEdits, pathCValueId, type PathCWriteTarget } from '../../mechanisms/java/ownedValues';
 import { hubPidfSavedOf } from '../../mechanisms/hubGuard';
 import { baseHashesOf, classOfFile, gitWarning, projectPath, relativeToProject, writeOutcome, type SaveOutput } from '../../mechanisms/ownership';
 import {

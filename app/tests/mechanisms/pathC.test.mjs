@@ -1,7 +1,7 @@
 // Path C library forms: which argument holds which gain in each
 // SolversLib and FTCLib form, ArmFeedforward in radians with kCos, the Motor coefficients from a typed max ticks/s,
 // the MotorEx max ticks/s read from source, the InterpLUT note, the NextFTC v2 gate (off by default), and the path C
-// target definitions in codegen.ts written through the shared writer (electron/lib/javaPatterns.ts).  Synthetic setups.
+// target definitions in java/ownedValues.ts written through the shared writer (electron/lib/javaPatterns.ts).  Synthetic setups.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -18,7 +18,7 @@ import {
   perRadian,
   presetMaxTicks,
 } from '../../src/mechanisms/pathC.ts';
-import { pathCTargetEdits } from '../../src/mechanisms/codegen.ts';
+import { pathCTargetEdits } from '../../src/mechanisms/java/ownedValues.ts';
 import { checkTargetEdits } from '../../electron/lib/javaPatternShapes.ts';
 import { applyTargetEdits } from '../../electron/lib/javaPatterns.ts';
 import { exampleArm, exampleFlywheel, exampleLift } from './codegenExamples.mjs';

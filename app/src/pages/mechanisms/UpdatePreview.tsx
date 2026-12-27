@@ -2,7 +2,7 @@
 import { useId } from 'react';
 import type { TargetEditResult } from '@shared/ipc';
 import { Icon } from '../../components/icons';
-import { javaNumber } from '../../mechanisms/codegen';
+import { javaNumber } from '../../mechanisms/java/javaText';
 import { classOfFile, type OwnershipChoice, type ValueRow } from '../../mechanisms/ownership';
 import { ROW_STATUS } from './saveParts';
 

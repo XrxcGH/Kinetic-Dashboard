@@ -1,7 +1,7 @@
 // The starter template's mechanism classes as text, used to create a class the team's project is missing.  Each is the
 // Kinetic FTC Template's own subsystems/mechanisms/<Section>.java (template main 2e770b5), so a re-created class keeps
 // the API that the template's Robot, Superstructure, and tests call.  One file per class: templateClass<Section>.ts.
-// codegen.ts generateTemplateClass fills the placeholders: @PKG@ (the class's package), @ROOT@ (the package of
+// java/templateClass.ts generateTemplateClass fills the placeholders: @PKG@ (the class's package), @ROOT@ (the package of
 // RobotConstants), @HEADER@ (the dated "created by Kinetic" line), and @SETPOINTS@ (the Setpoint enum, built from the
 // setpoint members the template's map lists).  Generic names only (the template's own); no team data.
 import { TEMPLATE_LIFT_JAVA } from './templateClassLift.ts';

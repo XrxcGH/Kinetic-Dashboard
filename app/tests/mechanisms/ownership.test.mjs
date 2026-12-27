@@ -14,7 +14,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { applyTargetEdits } from '../../electron/lib/javaPatterns.ts';
-import { DEFAULT_FOLDER, constantValues } from '../../src/mechanisms/codegen.ts';
+import { DEFAULT_FOLDER } from '../../src/mechanisms/codegen.ts';
+import { constantValues } from '../../src/mechanisms/java/ownedValues.ts';
 import {
   addedLines, appliedGains, baseHashesOf, bindingProblem, classOfFile, classifyExpression, createOutcome, defaultHoming,
   fileMissing, folderOrDefault, folderProblem, gainTarget, gitWarning, leaveUnsavedMessage, leaveUnsavedNeedsConfirm,

@@ -1,10 +1,11 @@
 // The stall-homing contract: the robot's MechanismTests constants and the generated home() constants
-// (codegen.ts HOMING) are the same numbers, and the robot's HOLD PROBE result has the fields HoldProbeResult reads.
+// (java/homeTimeout.ts HOMING) are the same numbers, and the robot's HOLD PROBE result has the fields HoldProbeResult reads.
 // Run: npm test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { HOMING, generateMechanism, homeTimeout, homingSpeedTps } from '../../src/mechanisms/codegen.ts';
+import { HOMING, homeTimeout, homingSpeedTps } from '../../src/mechanisms/java/homeTimeout.ts';
+import { generateMechanism } from '../../src/mechanisms/codegen.ts';
 import { parseMotorCatalog } from '../../shared/motorCatalog.ts';
 import { exampleArm, exampleLift } from './codegenExamples.mjs';
 import { validArm, validLift } from './helpers.mjs';

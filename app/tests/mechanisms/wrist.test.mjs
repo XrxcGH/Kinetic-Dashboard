@@ -11,7 +11,9 @@ import {
   WRIST_TYPES, canMountOnArm, deviceNames, hasServoFeedback, newMechanism, parentArm, parseKinetic,
 } from '../../src/mechanisms/types.ts';
 import { validateMechanism, worstGravityVolts } from '../../src/mechanisms/validate.ts';
-import { FEEDBACK_SERVO, constantValues, generateMechanism } from '../../src/mechanisms/codegen.ts';
+import { FEEDBACK_SERVO } from '../../src/mechanisms/java/mechanismShape.ts';
+import { constantValues } from '../../src/mechanisms/java/ownedValues.ts';
+import { generateMechanism } from '../../src/mechanisms/codegen.ts';
 import { EXAMPLES, GOLDEN_DATE, exampleArm } from './codegenExamples.mjs';
 import { errorsOf, validArm } from './helpers.mjs';
 
