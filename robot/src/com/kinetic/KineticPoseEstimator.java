@@ -140,6 +140,7 @@ public final class KineticPoseEstimator {
     private final String name;
     private final FieldPose pose;
     private KineticTopic decisionTopic, correctionTopic, countsTopic, modeTopic, stdDevsTopic, sizeTopic;
+    private double sentSize = Double.NaN;
 
     // configuration
     private int mode = SHADOW;
@@ -685,7 +686,8 @@ public final class KineticPoseEstimator {
             correctionTopic.putDoubles(correctionOut, 3);
             for (int i = 0; i < REASONS; i++) countsOut[i] = counts[i];
             countsTopic.putDoubles(countsOut, REASONS);
-            sizeTopic.put(fieldSize());
+            double fieldIn = fieldSize();
+            if (fieldIn != sentSize) sizeTopic.put(sentSize = fieldIn); // each put of a number stores a sample
             modeTopic.put(MODE_NAMES[mode]); // a static string: the store sends it only when it changes
             stdDevsOut[0] = hasStd ? lastSx : visSx;
             stdDevsOut[1] = hasStd ? lastSy : visSy;
