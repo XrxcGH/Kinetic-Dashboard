@@ -84,6 +84,68 @@ public class KineticAutoCompetitionDefaultsTest {
         return o;
     }
 
+    private static Object auto(String topic) {
+        Object v = KineticCore.get().topics().get("Kinetic/Auto/" + topic).value();
+        return v instanceof Object[] ? Arrays.toString((Object[]) v) : v;
+    }
+
+    /** An OpMode that finds no auto to run, and leaves its error behind. */
+    private void errorIn(String opMode) {
+        KineticCore.get().setOpModeState(opMode, "INIT");
+        KineticAuto.configure(drive, options("Gone", null));
+        KineticAuto.initLoop();
+        assertEquals("error", auto("Status"));
+    }
+
+    @Test
+    public void theStatusAndTheWarningsBelongToTheOpModeInInit() { // LIB-0
+        competition(false);
+        KineticCore core = KineticCore.get();
+        errorIn("First");
+        core.setOpModeState("First", "STOPPED");
+        assertEquals("kept until the next INIT", "error", auto("Status"));
+        core.setOpModeState("No KineticAuto", "INIT");
+        assertEquals("idle", auto("Status"));
+        assertEquals("[]", auto("Warnings"));
+        // an OpMode that goes on with KineticAuto as it was says it again, with the reason
+        KineticAuto.initLoop();
+        assertEquals("error", auto("Status"));
+        assertTrue(String.valueOf(auto("Warnings")).contains("Gone"));
+        core.setOpModeState("No KineticAuto", "RUNNING");
+        assertEquals("START clears nothing", "error", auto("Status"));
+        core.setOpModeState(null, "STOPPED");
+    }
+
+    @Test
+    public void whatTheConstructorOfAnOpModeReportsStays() { // the SDK makes the OpMode before it reports INIT
+        competition(false);
+        KineticCore core = KineticCore.get();
+        errorIn("First");
+        core.setOpModeState("First", "STOPPED");
+        KineticAuto.reset();
+        KineticAuto.setFiles(files);
+        KineticAuto.configure(drive, options("Gone too", null)); // the constructor
+        KineticAuto.initLoop();
+        long writes = core.topics().get("Kinetic/Auto/Status").writeCount();
+        core.setOpModeState("Second", "INIT");
+        assertEquals("error", auto("Status"));
+        assertTrue(String.valueOf(auto("Warnings")).contains("Gone too"));
+        assertTrue("sent again, so its time is after INIT", core.topics().get("Kinetic/Auto/Status").writeCount() > writes);
+        core.setOpModeState(null, "STOPPED");
+    }
+
+    @Test
+    public void aRobotWithoutAutosReportsAnErrorInInit() {
+        competition(false);
+        assertTrue(new File(dir, "autos/Alpha.kauto").delete());
+        assertTrue(new File(dir, "autos/Beta.kauto").delete());
+        KineticAuto.setFiles(files);
+        KineticAuto.configure(drive, options(null, null));
+        KineticAuto.initLoop();
+        assertEquals("error", auto("Status"));
+        assertTrue(warned("no autos on the robot"));
+    }
+
     /** The loaded plan's start pose: x, y (in), and the heading's cosine and sine. */
     private static void assertStart(double x, double y, double headingDeg) {
         double[] sp = KineticAuto.plan().startPose();
@@ -396,6 +458,7 @@ public class KineticAutoCompetitionDefaultsTest {
 
     private static void pickAlliance(String topic, String alliance) {
         CoreTestAccess.set(KineticCore.get(), topic, alliance);
+        Kinetic.alliance(); // the broadcaster's hook takes it within 20 ms
     }
 
     @Test
@@ -461,12 +524,75 @@ public class KineticAutoCompetitionDefaultsTest {
 
         Kinetic.setAlliance(null);
         init(null, "red", null);
+        KineticCore.get().setOpModeState("Auto", "RUNNING");
         KineticAuto.start();
         pickAlliance("Auto/Alliance", "Blue");
         KineticAuto.stop();
+        KineticCore.get().setOpModeState(null, "STOPPED");
         init(null, "red", null);
         runsFor("red");
         assertEquals("Red", KineticCore.get().topics().get("Auto/Alliance").value());
+    }
+
+    @Test
+    public void thePickOnTheChipAfterOneOnTheChooserIsTheNewestAndBothShowIt() { // STOP-3
+        competition(false);
+        init(null, "red", null);
+        runsFor("red");
+        pickAlliance("Auto/Alliance", "Blue");
+        assertEquals("the chip shows it at once", "blue", KineticCore.get().topics().get(Kinetic.ALLIANCE_TOPIC).value());
+        pickAlliance(Kinetic.ALLIANCE_TOPIC, "blue");
+        pickAlliance(Kinetic.ALLIANCE_TOPIC, "red");
+        assertEquals("the chooser, too", "Red", KineticCore.get().topics().get("Auto/Alliance").value());
+        init(null, "blue", null);
+        runsFor("red");
+    }
+
+    private static Object metaOf(String key) {
+        return KineticCore.get().topics().get(Kinetic.ALLIANCE_TOPIC).meta().get(key);
+    }
+
+    @Test
+    public void aFixedAllianceSaysThatThePickIsNotUsedUntilTheOpModeEnds() { // STOP-5
+        competition(false);
+        KineticCore core = KineticCore.get();
+        init(null, "red", null);
+        pickAlliance(Kinetic.ALLIANCE_TOPIC, "Blue");
+        core.setOpModeState("Fixed", "INIT");
+        init(null, null, "red");
+        assertEquals("red", KineticAuto.alliance());
+        assertEquals("the pick stays", "blue", KineticCore.get().topics().get(Kinetic.ALLIANCE_TOPIC).value());
+        assertEquals("red", metaOf("inUse"));
+        assertTrue(warned("fixed to red"));
+        core.setOpModeState("Fixed", "RUNNING");
+        KineticAuto.start();
+        Kinetic.alliance();
+        assertEquals("red", metaOf("inUse"));
+        KineticAuto.stop();
+        core.setOpModeState(null, "STOPPED");
+        Kinetic.alliance();
+        assertEquals(null, metaOf("inUse"));
+        core.setOpModeState("TeleOp", "INIT");
+        assertEquals("blue", Kinetic.alliance());
+        assertEquals(null, metaOf("inUse"));
+        core.setOpModeState("Fixed", "INIT"); // the pick and the fixed alliance agree: nothing to say
+        init(null, null, "blue");
+        assertEquals(null, metaOf("inUse"));
+        assertEquals(false, warned("fixed to"));
+        core.setOpModeState(null, "STOPPED");
+    }
+
+    @Test
+    public void aMisspelledAllianceIsAWarning() { // STOP-6
+        competition(false);
+        init(null, "purple", null);
+        assertTrue(Arrays.toString(KineticAuto.warnings()), warned("Options.defaultAlliance is “purple”"));
+        init(null, null, "rde");
+        assertTrue(Arrays.toString(KineticAuto.warnings()), warned("Options.alliance is “rde”"));
+        for (String ok : new String[]{null, "", " BLUE "}) {
+            init(null, ok, null);
+            assertEquals(false, warned("not red or blue"));
+        }
     }
 
     @Test

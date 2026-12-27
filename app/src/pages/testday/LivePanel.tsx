@@ -13,6 +13,7 @@ import { useUnknownOpMode } from '../../robot/lastOpMode';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
 import { Icon } from '../../components/icons';
+import { AutoNoticeCallout } from '../../components/AutoNoticeCallout';
 import { StartIn5, StartIn5Note, TimedAutoHost } from './AutoCountdown';
 
 /** Telemetry items whose caption (or line start) matches one of the phrases. */
@@ -178,6 +179,7 @@ export function LivePanel() {
                 </button>
               )}
             </div>
+            <AutoNoticeCallout />
             {active?.state === 'INIT' && activeInfo && <StartIn5Note flavor={activeInfo.flavor} />}
           </>
         )}

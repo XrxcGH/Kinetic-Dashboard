@@ -20,6 +20,7 @@ import { readLS, writeLS } from '../lib/storage';
 import { OPMODE, TELEMETRY } from '../robot/contact';
 import { activeOpModeName, useOldSince } from '../robot/selectors';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
+import { autoNoticeText, useAutoNotice } from '../robot/autoNotice';
 import { NOT_RESPONDING, useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { secondsLabel, secondsWords, useSeasonTiming } from '../lib/season';
@@ -142,6 +143,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
     inInit: active,
   });
 
+  const notice = useAutoNotice();
   const why = !connected
     ? competition === 'local'
       ? `Competition mode is on, so ${PRODUCT} does not connect to the robot. Turn it off in ${COMPETITION_SETTINGS_PLACE} to run OpModes from here.`
@@ -154,6 +156,8 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
       ? `${OFF_NOT_RESPONDING}, so INIT and START are off until it answers.`
     : controlOn === false
       ? "This robot's Kinetic server cannot control OpModes (feature turned off)."
+      : notice
+        ? autoNoticeText(notice)
       : state === 'RUNNING'
         ? 'Stop the running OpMode before you INIT another one.'
         : !selected
@@ -222,7 +226,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
       state: state === 'RUNNING' ? 'done' : state === 'INIT' ? 'current' : 'todo',
     },
   ];
-  const whyTone = !connected || quiet || controlOn === false ? 'off' : state === 'INIT' ? 'warn' : state === 'RUNNING' ? 'run' : '';
+  const whyTone = !connected || quiet || controlOn === false ? 'off' : notice || state === 'INIT' ? 'warn' : state === 'RUNNING' ? 'run' : '';
 
   return (
     <>

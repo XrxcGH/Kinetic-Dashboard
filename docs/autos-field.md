@@ -185,7 +185,7 @@ Three names come up when you run autonomous, and each is a different thing:
 
 - Every **chooser** the robot offers (for example **Route** and **Alliance**) appears as a dropdown or as buttons. The robot's own menu (D-pad) keeps working; whichever changed last wins. Robot code usually offers its choosers when an Autonomous OpMode is in INIT, so until an OpMode runs the card reads **No choices yet**.
 - When you change the route or the alliance, the robot sends the new plan and the field redraws it, so you can check the whole route before INIT and START.
-- The Autonomous OpModes are listed with **INIT**, **START** (with a countdown of the season rules' AUTO period: 30 seconds for BIOBUZZ and with **None**), and **STOP**.
+- The Autonomous OpModes are listed with **INIT**, **START** (with a countdown of the season rules' AUTO period: 30 seconds for BIOBUZZ and with **None**), and **STOP**. When an auto reports that it cannot run (for example, no auto is picked), a warning under the buttons says that START runs nothing, and why. If you start it anyway, a message says that the auto is not running.
 - Telemetry lines with READY, REFUSED, PROBLEM, Waiting, or Stopped are highlighted, so a refused route is obvious.
 
 Stay next to the robot with the Driver Station in hand while an auto runs.

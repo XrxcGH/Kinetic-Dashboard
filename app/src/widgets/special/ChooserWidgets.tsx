@@ -10,6 +10,7 @@ import { notifyError } from '../../components/toast';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
 import { Row, TopicListInput } from '../../components/pickers';
 import { InlineState } from '../../components/panelKit';
+import { AutoNoticeCallout } from '../../components/AutoNoticeCallout';
 import { OptionMark } from '../../components/AllianceMark';
 import { MissingState, shortName, useOpModeSeen, WidgetState } from '../basic/common';
 import '../../components/panelKit.css';
@@ -130,6 +131,8 @@ export function ChooserGroup({ topics, compact }: { topics: string[] | null; com
     );
   return (
     <div className="col" style={{ gap: 8 }}>
+      {/* On a page (compact) the OpMode runner beside it says it. */}
+      {!compact && <AutoNoticeCallout />}
       {list.map((n) => (
         <ChooserControl key={n} name={n} />
       ))}

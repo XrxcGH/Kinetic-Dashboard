@@ -20,31 +20,73 @@
   box-shadow: var(--focus-ring);
 }
 
-/* The match-wide alliance chip (shell/ConnectionBar.tsx AllianceChip): the alliance color as the border and a mark
-   that differs in shape (a circle for red, a square for blue), with the word in the text color, like the Autos page's
-   alliance chip (pages/autos/routeSteps.css).  One width for both words, so a swap never moves the bar. */
+/* The match-wide alliance (shell/ConnectionBar.tsx AllianceChip): Red and Blue side by side, each with its mark (a circle
+   and a square) and its word.  Set on the robot: a solid outline in the alliance color and a filled mark.  Only
+   remembered, or a default: a dashed outline and a hollow mark, so the difference is never only a color.  Every state
+   has the same width, so a pick never moves the bar. */
 .connbar-alliance {
   flex: none;
-  gap: 6px;
-  min-width: 5.75em;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: var(--control-h-sm);
+  padding: 0 2px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+}
+.connbar-alliance > svg {
+  flex: none;
+  margin: 0 4px 0 2px;
+  color: var(--text-2);
+}
+.connbar-alliance-btn {
+  --ally: var(--route-red, var(--stop));
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  color: var(--text);
-  border-color: var(--route-red, var(--stop));
+  gap: 6px;
+  height: calc(var(--control-h-sm) - 4px);
+  min-width: 26px;
+  padding: 0 8px;
+  border: 2px solid transparent;
+  border-radius: max(0px, var(--radius-sm) - 2px);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 }
-.connbar-alliance.icon-only {
-  min-width: var(--control-h-sm);
+.connbar-alliance-btn.blue {
+  --ally: var(--route-blue, var(--series-6));
 }
-.connbar-alliance.blue {
-  border-color: var(--route-blue, var(--series-6));
+.connbar-alliance.icon-only .connbar-alliance-btn {
+  padding: 0;
 }
-.connbar-alliance.locked {
+.connbar-alliance-btn:hover:not([aria-disabled]) {
+  background: var(--panel-hover);
+  color: var(--text);
+}
+.connbar-alliance-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.connbar-alliance-btn.shown,
+.connbar-alliance-btn.ask {
+  border: 2px dashed var(--ally);
+  color: var(--text);
+}
+.connbar-alliance.set .connbar-alliance-btn.shown {
+  border-style: solid;
+  background: color-mix(in srgb, var(--ally) 16%, transparent);
+}
+.connbar-alliance:not(.set) .connbar-alliance-btn.shown .alliance-mark,
+.connbar-alliance-btn.ask .alliance-mark {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--ally);
+}
+.connbar-alliance.locked .connbar-alliance-btn {
   cursor: not-allowed;
-}
-.connbar-alliance.locked:hover {
-  transform: none;
-  box-shadow: none;
-}
-.connbar-alliance.locked .connbar-alliance-word {
-  color: var(--text-2);
 }

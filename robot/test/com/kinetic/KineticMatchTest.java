@@ -153,6 +153,59 @@ public class KineticMatchTest {
     }
 
     @Test
+    public void theTopicIsThereBeforeAnyRobotCodeReadsItSoAPickBeforeInitWins() { // STOP-2
+        MatchState.ALLIANCE_HOOK.run(); // the broadcaster runs it from the start of the robot app
+        assertEquals("", value(Kinetic.ALLIANCE_TOPIC));
+        assertEquals("", meta(Kinetic.ALLIANCE_TOPIC, "pick"));
+        assertEquals("an app of 1.9.28 does not send the alliance it remembers", Boolean.TRUE, meta(Kinetic.ALLIANCE_TOPIC, "default"));
+        dashboardSet(Kinetic.ALLIANCE_TOPIC, "Blue"); // the app's word for a person's pick
+        MatchState.ALLIANCE_HOOK.run();
+        assertNull(meta(Kinetic.ALLIANCE_TOPIC, "default"));
+        KineticCore.get().setOpModeState("Late", "INIT");
+        KineticCore.get().setOpModeState("Late", "RUNNING");
+        assertEquals("blue", Kinetic.alliance("red"));
+        KineticCore.get().setOpModeState("Next", "INIT");
+        assertEquals("blue", Kinetic.alliance("red"));
+    }
+
+    @Test
+    public void everyPickHasItsOwnIdAndCodeThatRepeatsItselfPicksOnce() { // STOP-0: how the app sees a newer pick
+        Kinetic.alliance();
+        dashboardSet(Kinetic.ALLIANCE_TOPIC, "Blue");
+        Kinetic.alliance();
+        Object first = meta(Kinetic.ALLIANCE_TOPIC, "pick");
+        dashboardSet(Kinetic.ALLIANCE_TOPIC, "Blue");
+        Kinetic.alliance();
+        Object second = meta(Kinetic.ALLIANCE_TOPIC, "pick");
+        assertFalse(first.equals(second));
+        Kinetic.setAlliance("blue");
+        Kinetic.setAlliance("blue");
+        assertEquals(second, meta(Kinetic.ALLIANCE_TOPIC, "pick"));
+        Kinetic.setAlliance("red");
+        assertFalse(second.equals(meta(Kinetic.ALLIANCE_TOPIC, "pick")));
+    }
+
+    @Test
+    public void aChooserOfTheTeamsOwnAndTheChipShareTheNewestPick() {
+        String[] options = {"RED", "BLUE"};
+        assertEquals("RED", Kinetic.chooser("Auto/Alliance", options, "RED"));
+        MatchState.ALLIANCE_HOOK.run();
+        assertEquals("what it starts on is a default", "red", value(Kinetic.ALLIANCE_TOPIC));
+        assertEquals(Boolean.TRUE, meta(Kinetic.ALLIANCE_TOPIC, "default"));
+        dashboardSet(Kinetic.ALLIANCE_TOPIC, "Blue");
+        MatchState.ALLIANCE_HOOK.run();
+        assertEquals("BLUE", Kinetic.chooser("Auto/Alliance", options, "RED"));
+        dashboardSet("Auto/Alliance", "RED");
+        MatchState.ALLIANCE_HOOK.run();
+        assertEquals("red", value(Kinetic.ALLIANCE_TOPIC));
+        assertNull(meta(Kinetic.ALLIANCE_TOPIC, "default"));
+        KineticCore.get().setOpModeState("Auto", "RUNNING");
+        dashboardSet("Auto/Alliance", "BLUE");
+        MatchState.ALLIANCE_HOOK.run();
+        assertEquals("red", value(Kinetic.ALLIANCE_TOPIC));
+    }
+
+    @Test
     public void inCompetitionModeOnlyRobotCodeSetsItAndNothingIsPublished() {
         Kinetic.competitionMode(true);
         assertNull(Kinetic.alliance());

@@ -18,8 +18,6 @@ export function linkPracticeAlliance(): void {
   useMatchAllianceStore.subscribe(push);
   usePracticeClock.subscribe((s, prev) => {
     if (s.alliance === prev.alliance || s.alliance == null || s.alliance === matchAlliance()) return;
-    void setMatchAlliance(s.alliance).then((ok) => {
-      if (!ok) push();
-    });
+    void setMatchAlliance(s.alliance).then(push); // refused, or a fixed auto uses the other one
   });
 }

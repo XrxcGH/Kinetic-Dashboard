@@ -29,6 +29,7 @@ const {
   parseAlliance,
   robotAlliance,
   robotAllianceTopic,
+  robotPick,
 } = await import('../src/robot/allianceRule.ts');
 const { ALLIANCE_VIEWS, fieldViewMode, pinViewPatch, withAllianceView } = await import('../src/widgets/special/fieldConfig.ts');
 
@@ -79,6 +80,8 @@ test("allianceWriteValue writes a chooser's own option, else red or blue", () =>
   assert.equal(allianceWriteValue({ ...chooser, meta: { options: ['Near', 'Far'] } }, 'red'), 'Red');
   assert.equal(allianceWriteValue(topic(MATCH_ALLIANCE_TOPIC), 'blue'), 'blue');
   assert.equal(allianceWriteValue(undefined, 'red'), 'red');
+  // A library from 1.9.29 tells a person's pick from an older app's remembered alliance by the capital.
+  assert.equal(allianceWriteValue(topic(MATCH_ALLIANCE_TOPIC, { meta: { pick: '' } }), 'blue'), 'Blue');
 });
 
 // ------------------------------------------------------------------------------------------------ when and who wins
@@ -92,39 +95,31 @@ test('the alliance is locked only while the connected robot runs an OpMode (edit
   assert.equal(allianceLocked({ state: 'RUNNING' }, false), false);
 });
 
-test("sync: the robot's value wins, the app writes its own while the robot reports none, and nothing happens offline or busy", () => {
-  const robot = (value, writable = true) => ({ topic: MATCH_ALLIANCE_TOPIC, value, writable });
-  const base = { live: true, busy: false, locked: false, app: 'red' };
-  assert.deepEqual(allianceSyncStep({ ...base, robot: robot('blue') }), { kind: 'adopt', alliance: 'blue' });
-  assert.deepEqual(allianceSyncStep({ ...base, robot: robot('red') }), { kind: 'none' });
-  assert.deepEqual(allianceSyncStep({ ...base, robot: robot(null) }), { kind: 'write', topic: MATCH_ALLIANCE_TOPIC, value: 'red' });
-  // The robot's own value is adopted even while an OpMode runs (the robot code set it); the app never writes then.
-  assert.deepEqual(allianceSyncStep({ ...base, locked: true, robot: robot('blue') }), { kind: 'adopt', alliance: 'blue' });
-  assert.deepEqual(allianceSyncStep({ ...base, locked: true, robot: robot(null) }), { kind: 'none' });
-  assert.deepEqual(allianceSyncStep({ ...base, robot: robot(null, false) }), { kind: 'none' });
-  assert.deepEqual(allianceSyncStep({ ...base, live: false, robot: robot('blue') }), { kind: 'none' });
-  assert.deepEqual(allianceSyncStep({ ...base, busy: true, robot: robot('blue') }), { kind: 'none' });
-  assert.deepEqual(allianceSyncStep({ ...base, robot: { topic: undefined, value: null, writable: false } }), { kind: 'none' });
-});
-
-test("sync: a person's pick wins over an OpMode's default, but not over the robot's own pick or while the OpMode runs", () => {
-  const robot = { topic: MATCH_ALLIANCE_TOPIC, value: 'blue', writable: true, isDefault: true };
-  const base = { live: true, busy: false, locked: false, app: 'red', picked: true };
+test('sync: without a waiting pick the app only follows; a waiting pick is sent, waits, or asks', () => {
+  const robot = (value, pick, more = {}) => ({ topic: MATCH_ALLIANCE_TOPIC, value, writable: true, ...(pick === '' ? { isDefault: true } : {}), pick, ...more });
+  const none = { topic: undefined, value: null, writable: false };
+  const red = { alliance: 'red', base: '', offline: true };
   const write = { kind: 'write', topic: MATCH_ALLIANCE_TOPIC, value: 'red' };
-  assert.deepEqual(allianceSyncStep({ ...base, robot }), write);
-  // Also when they agree: the robot does not know yet that a person picked it.
-  assert.deepEqual(allianceSyncStep({ ...base, robot: { ...robot, value: 'red' } }), write);
-  assert.deepEqual(allianceSyncStep({ ...base, robot: { ...robot, isDefault: undefined } }), { kind: 'adopt', alliance: 'blue' });
-  assert.deepEqual(allianceSyncStep({ ...base, locked: true, robot }), { kind: 'adopt', alliance: 'blue' });
-  assert.deepEqual(allianceSyncStep({ ...base, picked: false, robot }), { kind: 'adopt', alliance: 'blue' });
-  // A pick made while the app was not connected is newer than the robot's own.
-  const own = { ...robot, isDefault: undefined };
-  assert.deepEqual(allianceSyncStep({ ...base, offline: true, robot: own }), write);
-  assert.deepEqual(allianceSyncStep({ ...base, offline: true, robot: { ...own, value: 'red' } }), { kind: 'none' });
-  assert.deepEqual(allianceSyncStep({ ...base, offline: true, locked: true, robot: own }), { kind: 'adopt', alliance: 'blue' });
-  assert.deepEqual(allianceSyncStep({ ...base, offline: true, robot: { ...own, writable: false } }), { kind: 'adopt', alliance: 'blue' });
+  for (const r of [robot('blue', 'a-1'), robot('blue', ''), robot(null, ''), none]) assert.deepEqual(allianceSyncStep(r, 'STOPPED', null), { kind: 'follow' });
+  assert.equal(robotPick(robot('blue', 'a-1')), 'a-1:blue');
+  assert.equal(robotPick(robot('blue', '')), '');
+  // Nobody picked on the robot: the pick wins over the default, also over the same color.
+  assert.deepEqual(allianceSyncStep(robot('blue', ''), 'STOPPED', red), write);
+  assert.deepEqual(allianceSyncStep(robot('red', ''), 'STOPPED', red), write);
+  assert.deepEqual(allianceSyncStep(robot('blue', 'a-1'), 'STOPPED', { ...red, base: 'a-1:blue' }), write);
+  // Another pick, or a restart.
+  assert.deepEqual(allianceSyncStep(robot('blue', 'a-2'), 'STOPPED', { ...red, base: 'a-1:blue' }), { kind: 'ask' });
+  assert.deepEqual(allianceSyncStep(robot(null, ''), 'STOPPED', { ...red, base: 'a-1:blue' }), { kind: 'ask' });
+  // INIT: only a pick made on this connection.  A run: never.
+  assert.deepEqual(allianceSyncStep(robot('blue', ''), 'INIT', red), { kind: 'ask' });
+  assert.deepEqual(allianceSyncStep(robot('blue', ''), 'INIT', { ...red, offline: false }), write);
+  assert.deepEqual(allianceSyncStep(robot('blue', ''), 'RUNNING', { ...red, offline: false }), { kind: 'wait' });
+  assert.deepEqual(allianceSyncStep(none, 'STOPPED', red), { kind: 'wait' });
+  // The robot has it already, or a newer pick came after the question.
+  assert.deepEqual(allianceSyncStep(robot('red', 'a-2'), 'INIT', red), { kind: 'follow', drop: true });
+  assert.deepEqual(allianceSyncStep(robot('blue', 'a-2'), 'STOPPED', { ...red, asked: 'a-2:blue' }), { kind: 'ask' });
+  assert.deepEqual(allianceSyncStep(robot('blue', 'a-3'), 'STOPPED', { ...red, asked: 'a-2:blue' }), { kind: 'follow', drop: true });
 });
-
 // ------------------------------------------------------------------------------------------------ the Field card's view
 
 test("a Field card follows the alliance until its view is fixed; a turned card saved before keeps its view", () => {
@@ -165,8 +160,12 @@ test('the connection bar has the alliance chip: color, a shape per alliance, and
   assert.match(bar, /<AllianceChip iconOnly=\{iconOnly\} \/>/);
   assert.match(bar, /startMatchAlliance\(\);\n\s*linkPracticeAlliance\(\);/);
   assert.match(bar, /aria-disabled=\{locked \|\| undefined\}/);
-  assert.match(bar, /onClick=\{\(\) => void swapMatchAlliance\(\)\}/);
-  assert.match(bar, /<AllianceMark alliance=\{alliance\} \/>/);
+  assert.match(bar, /onClick=\{\(\) => void setMatchAlliance\(a\)\}/);
+  assert.match(bar, /<AllianceMark alliance=\{a\} \/>/);
+  // Set on the robot or not differs in the outline and the mark, not only in color.
+  const css = read('src/shell/shell.css');
+  assert.match(css, /\.connbar-alliance-btn\.shown,[^}]*border: 2px dashed/);
+  assert.match(css, /\.connbar-alliance\.set \.connbar-alliance-btn\.shown \{[^}]*border-style: solid;/);
 });
 
 test('every Red and Blue choice uses the one alliance mark: a circle for red and a square for blue', () => {

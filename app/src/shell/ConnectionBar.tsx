@@ -37,8 +37,9 @@ import { Age } from '../components/Age';
 import { notify } from '../components/toast';
 import { PRODUCT } from '@shared/names';
 import { useFitLevel } from './useFitLevel';
-import { startMatchAlliance, swapMatchAlliance, useMatchAlliance, useMatchAllianceLocked } from '../robot/alliance';
-import { allianceWord, otherAllianceOf } from '../robot/allianceRule';
+import { setMatchAlliance, startMatchAlliance, useAllianceOldLibrary, useMatchAllianceLocked, useMatchAllianceStore } from '../robot/alliance';
+import { allianceWord } from '../robot/allianceRule';
+import '../robot/autoNotice'; // watches every run, whatever page is open
 import { linkPracticeAlliance } from '../practice/allianceLink';
 
 // Connection bar levels, in the order details give way.  The connection state, the OpMode state and name, and the
@@ -604,36 +605,59 @@ function DetailsPopover({ anchor, rows, onClose }: { anchor: HTMLElement; rows: 
   );
 }
 
+const ALLIANCES = ['red', 'blue'] as const;
+
 /**
- * The match-wide alliance: a Red or Blue chip (the alliance color, a circle for red and a square for blue, and the
- * word) that swaps the alliance everywhere: the Field cards, Practice, Shooter, and the robot.  While the connected
- * robot runs an OpMode it is locked (it says why when pressed).  On the icon-only level of a narrow bar the word moves
- * into the label and the tooltip; the shape still tells the two apart.
+ * The match-wide alliance: Red and Blue side by side (a circle for red, a square for blue, and the word), for the Field
+ * cards, Practice, Shooter, and the robot.  A solid outline and a filled mark: somebody picked it and the robot has it.
+ * A dashed outline and a hollow mark: it is only remembered here, or an OpMode's default, and a click picks it.  While
+ * the connected robot runs an OpMode it is locked (it says why when pressed).  On the icon-only level of a narrow bar
+ * the words move into the labels and the tooltips.
  */
 function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
-  const alliance = useMatchAlliance();
+  const { alliance, set, isDefault, ask, unused } = useMatchAllianceStore();
   const locked = useMatchAllianceLocked();
-  const word = allianceWord(alliance);
-  const other = allianceWord(otherAllianceOf(alliance));
-  const tip = locked
-    ? `${word} alliance. Locked while the OpMode runs: stop it, or change the alliance in INIT.`
-    : `${word} alliance for the Field cards, Practice, Shooter, and the robot. Click to switch to ${other}.`;
+  const oldLibrary = useAllianceOldLibrary();
+  const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
+  const state = unused
+    ? `in use, since this OpMode is fixed to it; the pick, ${unused}, stays for the next OpMode`
+    : set
+      ? 'set on the robot'
+      : isDefault
+        ? "the OpMode's default, nobody picked it"
+        : 'not set on the robot';
+  const note = locked
+    ? '\nLocked while the OpMode runs: stop it, or change the alliance in INIT.'
+    : oldLibrary && !set
+      ? "\nThe robot's Kinetic library is older, so a pick may reach it only in INIT. Check it here before START."
+      : '';
   return (
-    <button
-      type="button"
-      className={`btn small connbar-alliance ${alliance}${locked ? ' locked' : ''}${iconOnly ? ' icon-only' : ''}`}
-      aria-label={locked ? `${word} alliance, locked while the OpMode runs` : `${word} alliance. Switch to ${other}`}
-      aria-disabled={locked || undefined}
-      title={tip}
-      onClick={() => void swapMatchAlliance()}
-    >
-      <AllianceMark alliance={alliance} />
-      {!iconOnly && <span className="connbar-alliance-word">{word}</span>}
+    <div className={`connbar-alliance${set ? ' set' : ''}${locked ? ' locked' : ''}${iconOnly ? ' icon-only' : ''}`} role="group" aria-label="Alliance">
+      {ALLIANCES.map((a) => {
+        const word = allianceWord(a);
+        const shown = a === alliance;
+        const what = shown ? `${word} alliance, ${state}` : a === ask ? `${word} alliance, your pick, not set on the robot` : `${word} alliance`;
+        const action = locked ? '' : shown && (set || !connected) ? '' : `\nClick to set ${a} everywhere${connected ? ' and on the robot' : ''}.`;
+        return (
+          <button
+            key={a}
+            type="button"
+            className={`connbar-alliance-btn ${a}${shown ? ' shown' : ''}${a === ask ? ' ask' : ''}`}
+            aria-label={what}
+            aria-pressed={shown && set}
+            aria-disabled={locked || undefined}
+            title={what + action + note}
+            onClick={() => void setMatchAlliance(a)}
+          >
+            <AllianceMark alliance={a} />
+            {!iconOnly && <span>{word}</span>}
+          </button>
+        );
+      })}
       {locked && !iconOnly && <Icon name="lock" size={12} />}
-    </button>
+    </div>
   );
 }
-
 function RecIndicator({ startedAt }: { startedAt: number | null }) {
   useNow(1000); // re-render every second for the elapsed time
   return (

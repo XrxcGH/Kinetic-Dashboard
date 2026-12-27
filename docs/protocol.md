@@ -131,7 +131,9 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | `frame`, `robot` | On `Field/` topics: see [Field topics](#field-topics). |
 | `achievement` | A season pack achievement id. Required on a `scoreCount` topic. On a number topic with no role, it makes the topic a gauge: a count right now whose last value fills that achievement's at-rest count when a practice match is reviewed. |
 | `element` | A season pack element id, on a `heldCount` or `launchCount` topic. |
-| `default` | On a `matchAlliance` topic: `true` while nobody picked the alliance (an OpMode's default). |
+| `default` | On a `matchAlliance` topic: `true` while nobody picked the alliance (an OpMode's default, or none). |
+| `pick` | On a `matchAlliance` topic, from library 1.9.29: which pick it is, a text that changes with every pick and every restart of the robot app; empty while nobody picked. Then a dashboard writes `Red` or `Blue` for a person's pick. |
+| `inUse` | On a `matchAlliance` topic: `red` or `blue`, the alliance of the OpMode in INIT or running, when it is fixed to another one than the pick. |
 | `alliance` | On a `scoreCount` topic: `red` or `blue`, the alliance the count is for (absent: the team's own). |
 
 **Roles** (`TOPIC_ROLES` in `protocol.ts`, `KineticRoles` in the library):
