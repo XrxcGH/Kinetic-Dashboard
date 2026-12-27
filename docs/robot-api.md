@@ -850,7 +850,7 @@ If your code sends no wheel values and the cards read the hardware monitor, the 
 2. An OpMode's default counts only while nobody picked. It never beats a pick.
 3. A pick ends when the robot app restarts. The dashboard then shows the alliance it remembers with a dashed outline, and does not send it: click it to set it.
 4. A pick made while the dashboard is not connected is sent when it connects, but only while no OpMode is in INIT or runs, and only when nobody picked on the robot meanwhile and the robot app did not restart. Otherwise the robot keeps its alliance, and the dashboard shows both and asks you to choose with one click.
-5. `alliance` in `KineticAuto.Options` fixes that OpMode to one alliance, also against a pick. The dashboard shows the alliance in use and says that the pick is not used. The pick stays for the next OpMode.
+5. `alliance` in `KineticAuto.Options` fixes that OpMode to one alliance, also against a pick. The dashboard shows the alliance in use in the connection bar, and the "Auto/Alliance" chooser keeps the pick and says that it is not used. The pick stays for the next OpMode.
 
 These rules need Kinetic 1.9.29 or later on both sides. A robot with an older library has no alliance topic before your code asks for the alliance, so the dashboard says that the pick is not on the robot yet: check the chip in INIT, before START. Send your code again with the new library to fix it.
 
