@@ -1,0 +1,41 @@
+/* ---------------------------------------------------------------- motion */
+/* transform only: content stays visible even if the animation is paused (hidden window) */
+@keyframes cd-shift {
+  from {
+    transform: translateY(6px);
+  }
+  to {
+    transform: none;
+  }
+}
+@keyframes cd-pop {
+  from {
+    transform: scale(0.6);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+@keyframes cd-pop-in {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cd-console {
+    scroll-behavior: auto;
+  }
+  .cd-step .cd-step-icon {
+    animation: none !important;
+  }
+  .cd-step,
+  .cd-step-icon,
+  .cd-steps-bar > span,
+  .cd-choice {
+    transition: none !important;
+    transform: none;
+  }
+}

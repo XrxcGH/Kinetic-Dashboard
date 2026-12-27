@@ -1,0 +1,381 @@
+/* ================================================================ Code & Deploy */
+/* The browser build's desktop-only placeholder (Code & Deploy, Code Editor, and Help): a centered panel, not a strip. */
+.cd-desktop-only {
+  max-width: 640px;
+  margin: var(--space-8, 32px) auto 0;
+}
+/* The project folder's own name is the part that matters: the folders in front give up all their room first, and the
+   name is cut only when it is wider than the whole well. */
+.cd-path .pg-path-tail {
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.cd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr));
+  gap: var(--space-5, 20px);
+  align-items: start;
+}
+.cd-grid > .span-all {
+  grid-column: 1 / -1;
+}
+.cd-card {
+  min-width: 0;
+}
+.cd-card .tabs {
+  flex: none;
+  max-width: 100%;
+}
+/* Card tabs wrap instead of scrolling, so no tab is ever hidden off the edge of a narrow card. */
+.cd-card .cd-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+.cd-card .cd-tabs .tab {
+  padding: 0 10px;
+  gap: 5px;
+}
+/* In a half-width card the words alone fit on one row (the icon sets its own display inline). */
+.cd-card:has(.cd-tabs) {
+  container: cd-tabs / inline-size;
+}
+@container cd-tabs (max-width: 560px) {
+  .cd-card .cd-tabs .tab .kicon {
+    display: none !important;
+  }
+}
+.cd-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill, 999px);
+  background: var(--warn-soft, var(--panel-2));
+  color: var(--warn, var(--text));
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.tab.active .cd-tab-count {
+  background: var(--btn-primary-text, #fff);
+  color: var(--btn-primary-bg, #000);
+}
+.cd-tab-body[hidden] {
+  display: none;
+}
+.cd-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+.cd-label-row > .cd-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.cd-build-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px var(--space-2, 8px);
+}
+.cd-output {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+.cd-card p {
+  margin: 0;
+  line-height: 1.55;
+}
+.cd-tab-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+  min-width: 0;
+}
+.cd-section-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: var(--track-label, 0.12em);
+}
+
+/* key / value facts in a soft well */
+.cd-kv {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 10px var(--space-4, 16px);
+  font-size: 14px;
+  align-items: baseline;
+  margin: 0;
+  padding: var(--space-3, 12px) 14px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+}
+.cd-kv > dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.cd-kv > dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cd-kv .hint {
+  margin-top: 2px;
+}
+.cd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  align-items: center;
+  min-width: 0;
+}
+.cd-actions .spacer {
+  min-width: 0;
+}
+/* A button whose label holds a long name (a branch): never wider than its row; the name's span truncates. */
+.btn.cd-btn-fit {
+  max-width: 100%;
+  min-width: 0;
+}
+.cd-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cd-field > label,
+.cd-field > .cd-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.cd-field > .hint {
+  overflow-wrap: anywhere;
+}
+.cd-field-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+/* A path too long for the room beside a badge gets a line of its own before any of it is cut. */
+.cd-field-note > .pg-path {
+  flex: 1 1 auto;
+  font-size: 12px;
+}
+.cd-inline {
+  display: flex;
+  gap: var(--space-2, 8px);
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.cd-inline > .input,
+.cd-inline > .select {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.cd-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4, 16px) var(--space-5, 20px);
+  align-items: flex-start;
+  min-width: 0;
+}
+.cd-options > .cd-big-btn {
+  align-self: flex-end;
+}
+.cd-big-btn {
+  min-height: 44px;
+  padding: 0 22px;
+  font-size: 15px;
+  font-weight: 700;
+  gap: 8px;
+}
+/* Disabled: a neutral button, not a faded green one, so it does not look ready to press. */
+.btn.cd-big-btn:disabled {
+  opacity: 0.6;
+  background: var(--panel-2);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+/* option cards: one clear choice out of two (Wi-Fi or USB cable) */
+.cd-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: var(--space-2, 8px);
+}
+.cd-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px var(--space-3, 12px);
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm, 8px);
+  cursor: pointer;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), border-color var(--dur-fast, 120ms) var(--ease, ease-out),
+    box-shadow var(--dur-fast, 120ms) var(--ease, ease-out), transform var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.cd-choice:hover {
+  background: var(--panel-hover);
+  border-color: var(--accent);
+}
+.cd-choice:active {
+  transform: scale(0.985);
+}
+.cd-choice:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring, 0 0 0 3px var(--accent-soft));
+}
+.cd-choice.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.cd-choice.active:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent), var(--focus-ring, 0 0 0 3px var(--accent-soft));
+}
+.cd-choice-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm, 8px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-2);
+  color: var(--text-2);
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.cd-choice.active .cd-choice-icon {
+  background: var(--btn-primary-bg, var(--accent));
+  color: var(--btn-primary-text, var(--accent-text));
+}
+.cd-choice-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cd-choice-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+.cd-choice-hint {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.35;
+}
+.cd-choice-mark {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-input, var(--border-strong));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: transparent;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out), border-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.cd-choice.active .cd-choice-mark {
+  background: var(--btn-primary-bg, var(--accent));
+  border-color: var(--btn-primary-border, var(--accent));
+  color: var(--btn-primary-text, var(--accent-text));
+}
+
+/* lists of files, projects, and devices */
+.cd-file-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  max-height: 232px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-2);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.cd-file-list li {
+  display: flex;
+  gap: var(--space-2, 8px);
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 6px 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  border-radius: var(--radius-xs, 6px);
+  min-width: 0;
+  transition: background-color var(--dur-fast, 120ms) var(--ease, ease-out);
+}
+.cd-file-list li:hover {
+  background: var(--panel-hover);
+}
+.cd-file-list li > .truncate,
+.cd-file-list li > .pg-path {
+  flex: 1;
+  min-width: 0;
+}
+.cd-file-list li > .kicon {
+  color: var(--muted);
+}
+.cd-list-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+/* the built APK */
+.cd-artifact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px) var(--space-3, 12px);
+  padding: 10px var(--space-3, 12px);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 8px);
+  font-size: 14px;
+  min-width: 0;
+}
+.cd-artifact > .pg-path,
+.cd-artifact > .truncate {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.cd-diff {
+  max-height: 320px;
+  margin: 0;
+  line-height: 1.55;
+}

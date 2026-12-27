@@ -1,5 +1,5 @@
 /* Styles for the Help page.  Tokens only (both themes work), each with a fallback; .cd-section-label and the cd-shift
-   keyframes come from pages/code/code.css.  Motion is switched off under prefers-reduced-motion. */
+   keyframes come from pages/code/styles/motion.css.  Motion is switched off under prefers-reduced-motion. */
 
 /* ================================================================ Help */
 .docs-layout {

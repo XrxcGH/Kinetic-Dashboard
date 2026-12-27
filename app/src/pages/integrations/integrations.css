@@ -1,5 +1,5 @@
 /* Styles for the Robot Web Apps page.  Tokens only (both themes work), each with a fallback; .cd-actions and the
-   cd-shift and cd-pop-in keyframes come from pages/code/code.css.  Motion is switched off under prefers-reduced-motion. */
+   cd-shift and cd-pop-in keyframes come from pages/code/styles/motion.css.  Motion is switched off under prefers-reduced-motion. */
 
 /* ================================================================ Robot Web Apps */
 .wa-page {
