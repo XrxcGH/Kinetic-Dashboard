@@ -2,7 +2,7 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
-## Unreleased
+## 1.9.28
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
 
