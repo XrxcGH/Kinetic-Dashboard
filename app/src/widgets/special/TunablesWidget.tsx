@@ -14,10 +14,11 @@ import { navigate, openDoc } from '../../lib/nav';
 import { GAP } from '../../dashboard/layoutStore';
 import { DEFAULT_GRID_SIZE } from '../../dashboard/layoutSettings';
 import { WidgetState } from '../basic/common';
-import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
+import { LINE_ICONS } from '../../components/LineIcon';
 import { TunableEditor, formatTunableValue, tunableArrayDepth, useLiveTuningLocked, useTunableLock } from '../../components/tunables/TunableEditor';
 import { LOCK_REASON, tunableTitle } from '../../components/tunables/tunableMeta';
 import { fieldMatches, searchTerms, type FieldFilters } from '../../components/tunables/search';
+import { Icon, softBreaks } from '../../components/tunables/parts';
 import { confirmRevertAll, revertableCount, revertField } from '../../components/tunables/revertAll';
 import { plural } from '../../lib/text';
 import '../../components/tunables/tunables.css';
@@ -44,22 +45,6 @@ const ONE_ROW_HEADER_FROM_PX = colsPx(7);
 const ROW_INTRINSIC_PX = 56;
 
 const OPEN_PAGE_ICON = 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5';
-/**
- * A Java identifier with line-break chances after "_" and "." and between camelCase words, so a long name wraps at a
- * word boundary in a narrow card instead of mid-word.
- */
-function softBreaks(text: string) {
-  const parts = text.split(/(?<=_)|(?<=\.)(?=[A-Za-z])|(?<=[a-z0-9])(?=[A-Z])/);
-  if (parts.length < 2) return text;
-  return parts.map((p, i) => (
-    <span key={i}>
-      {i > 0 && <wbr />}
-      {p}
-    </span>
-  ));
-}
-
-const Icon = ({ d, size = 14 }: { d: string; size?: number }) => <LineIcon className="tn-ic" d={d} size={size} />;
 
 /** Field is changed: its value differs from the code (read-only fields cannot be changed here). */
 const isChanged = (f: TunableField) => f.modified && !f.readOnly;

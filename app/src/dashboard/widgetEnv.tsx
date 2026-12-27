@@ -144,7 +144,8 @@ export function useThrottledTopic<T = TopicValue>(name: string | undefined): T |
   return useThrottledRobot((s) => (name ? (s.values[name] as T | undefined) : undefined));
 }
 
-function sameItems(a: readonly unknown[], b: readonly unknown[]): boolean {
+/** A change test for useThrottledRobot lists: item by item. */
+export function sameItems(a: readonly unknown[], b: readonly unknown[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;

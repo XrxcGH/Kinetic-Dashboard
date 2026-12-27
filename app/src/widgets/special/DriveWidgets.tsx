@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { findTopicByRole, roleMetaOf, type DriveType, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
+import type { RoleBind } from '../../dashboard/roleBind';
 import { BIND_HELP } from '../../dashboard/slotHelp';
 import { useOpenSettings, useThrottledTopic, useTopicValues } from '../../dashboard/widgetEnv';
 import { useRobot } from '../../robot/store';
@@ -12,7 +13,7 @@ import { useOldSince, useRobotLive } from '../../robot/selectors';
 import { useNamesWithPrefix, useRankedPoseTopics } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
 import { MissingState, WidgetState, useOpModeSeen } from '../basic/common';
-import { GaugeDial } from '../basic/graphs';
+import { GaugeDial } from '../basic/GaugeDial';
 import { getTravel, poseSpeed, trackPose } from '../../robot/poseTrail';
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useElementSize } from '../../lib/canvas';
@@ -631,20 +632,13 @@ export const odometryWidget: WidgetDefinition<OdometryConfig> = {
 
 // ------------------------------------------------------------------------------------------------ robot speed
 
-/** A saved role bind (dashboard/roleBind.ts RoleBind; the host finds an empty `topic` by it). */
-interface SavedRoleBind {
-  key: string;
-  bind: string;
-  [k: string]: unknown;
-}
-
 export interface RobotSpeedConfig {
   /** A chassisSpeeds topic ([vx, vy, omega]) or a pose topic; '' = automatic. */
   topic: string;
   /** The dial's top end; 0 or absent = the topic's meta.max, else a nice maximum that grows from 60 in/s (speedStartMax). */
   max?: number;
   /** Role binds (empty keys are found automatically by the dashboard). */
-  roles?: SavedRoleBind[];
+  roles?: RoleBind[];
 }
 
 /**

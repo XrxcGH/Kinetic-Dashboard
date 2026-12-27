@@ -1,20 +1,18 @@
-// Color tuner: a Vision tool dialog for color-threshold vision code.  Pick a
-// robot camera's stream, click the picture to pick colors, and the tuner sets the min and max bounds (HSV with hue 0 to
-// 180 on OpenCV's scale, or YCrCb; red's hues wrap around 0, so it offers two ranges), draw the region of interest on
-// the picture, and send the bounds and the region to the tunables the robot publishes (a Scalar or a double[3] for a
-// bound; a Rect, x, y, width, and height in pixels, or a unity-center double[4], y up, for the region).  Writes go
-// through the robot store's tune() (the Tunables page's path); a value the robot refuses (a wrong length) shows the
-// robot's message.  The mask preview is computed here on the JPEG stream (lib/visionColor.ts) and says it is an
-// approximation.  The simulator started with --sim-camera has the "Webcam" camera and Sim/Color.lower, upper, and roi.
+// Color tuner: a Vision tool dialog for color-threshold vision code.  Pick a robot camera's stream, click the picture to
+// pick colors, and the tuner sets the min and max bounds (HSV with hue 0 to 180 on OpenCV's scale, or YCrCb; red's hues
+// wrap around 0, so it offers two ranges), draw the region of interest on the picture, and send the bounds and the region
+// to the tunables the robot publishes (a Scalar or a double[3] for a bound; a Rect, x, y, width, and height in pixels, or
+// a unity-center double[4], y up, for the region).  Writes go through the robot store's tune() (the Tunables page's path);
+// a value the robot refuses (a wrong length) shows the robot's message.  The mask preview is computed here on the JPEG
+// stream (lib/visionColor.ts) and says it is an approximation.  The simulator started with --sim-camera has the "Webcam"
+// camera and Sim/Color.lower, upper, and roi.
 //
 // The UI audit fills the dialog with a made-up picture and made-up tunables through window.__kineticColorTunerSeed (dev
 // builds, registered only while globalThis.__kineticAudit is set): its writes change the made-up tunables only, and
 // nothing is sent to a robot.
 //
-// One person: "Freeze in 3 s" beside Freeze counts down (useCountdown: ticks, and any key or
-// click cancels it) and freezes the picture at 0, so the person can hold the sample in front of the camera.  The run view
-// (RunOverlay) is a band at the top, so the picture stays in view while they aim; while it is open, Esc cancels it
-// instead of closing the dialog.
+// "Freeze in 3 s" shows its run view as a band at the top, so the picture stays in view while the person aims; while it is
+// open, Esc cancels it instead of closing the dialog.
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { create } from 'zustand';
@@ -25,16 +23,13 @@ import { Callout } from '../../components/pageKit';
 import { notify } from '../../components/toast';
 import { useLiveTuningLocked } from '../../components/tunables/TunableEditor';
 import { robotHttpUrl, robotRequestsBlocked, useRobot } from '../../robot/store';
-import { cameraCandidates, useRobotCameras } from '../../widgets/special/CameraWidget';
+import { cameraCandidates, useRobotCameras } from '../../widgets/special/robotCameras';
 import { listText } from '../../lib/text';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
-import { useCountdown } from '../../tuning/useCountdown';
 import { RunOverlay } from '../../tuning/RunOverlay';
-import { CANCELLED_TEXT, REFUSE_FOCUS, startFocusOk, type RunViewState } from '../../tuning/runModel';
 import {
   CHANNELS,
   DEFAULT_MARGIN,
-  arrayLength,
   boundCandidates,
   boundFromValue,
   boundToValue,
@@ -56,20 +51,17 @@ import {
   type ColorRange,
   type ColorSpace,
   type PixelRect,
-  type RgbaImage,
   type Triple,
 } from '../../lib/visionColor';
+import { useStreamFrame } from './useStreamFrame';
+import { FREEZE_COUNTDOWN_S, FREEZE_INSTRUCTION, FREEZE_TITLE, useFreezeCountdown } from './useFreezeCountdown';
+import { type Binding, guessField, INT_ARRAY } from './colorTunerTunables';
+import { drawMask, drawPicture } from './colorTunerDrawing';
+import { ColorRangeFields } from './ColorRangeFields';
+import { type Cleanup, ColorRegionFields } from './ColorRegionFields';
+import { type ColorTunerSeed, madeUpSeed } from './colorTunerSeed';
 import './vision.css';
 import './colorTuner.css';
-
-/** "Freeze in 3 s": the countdown before the picture freezes. */
-export const FREEZE_COUNTDOWN_S = 3;
-/** The ended run view closes by itself after this long (any key or click closes it sooner). */
-const FREEZE_LINGER_MS = 2500;
-const FREEZE_TITLE = 'Freeze the picture';
-const FREEZE_INSTRUCTION = 'Hold the sample in front of the camera.';
-const FREEZE_DONE = 'The picture is frozen. Pick colors from it.';
-const FREEZE_CANCELLED = 'The picture was not frozen.';
 
 /** The Vision page's Tools entry, without `open` (tools.ts adds `open: openColorTuner`). */
 export const COLOR_TUNER_TOOL = {
@@ -77,16 +69,6 @@ export const COLOR_TUNER_TOOL = {
   label: 'Color tuner',
   hint: 'Pick a color and send its bounds.',
 } as const;
-
-/** The audit's made-up picture, tunables, and picks (see the seed at the end). */
-interface ColorTunerSeed {
-  frame: RgbaImage;
-  fields: TunableField[];
-  picks: { x: number; y: number }[];
-  roi: PixelRect;
-}
-
-// ------------------------------------------------------------------------------------------------ host
 
 const useColorTunerHost = create<{ open: boolean; seed: ColorTunerSeed | null; key: number }>(() => ({ open: false, seed: null, key: 0 }));
 let hostRoot: Root | null = null;
@@ -111,82 +93,8 @@ export function openColorTuner(): void {
   useColorTunerHost.setState((s) => ({ open: true, seed: null, key: s.key + 1 }));
 }
 
-// ------------------------------------------------------------------------------------------------ stream frames
-
-const FRAME_MS = 250;
-const WORK_WIDTH = 480;
-const STREAM_WAIT_MS = 6000;
 const MAX_PICKS = 40;
-const CORS_MESSAGE = 'The camera server does not allow the app to read its picture (no CORS header), so the tuner cannot pick colors or show the mask.';
 
-/**
- * The camera stream's latest picture as pixels, about 4 times a second (at most 480 px wide): a hidden <img> on the
- * stream (CORS, like the frame library), drawn on a canvas.  Keeps the last picture while `frozen`.  `natural` is the
- * stream's own size (before the 480 px scaling), the robot's image size when the robot does not publish one.
- */
-function useStreamFrame(url: string | null, camera: string, frozen: boolean): { frame: ImageData | null; natural: { w: number; h: number } | null; problem: string | null } {
-  const [frame, setFrame] = useState<ImageData | null>(null);
-  const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const frozenRef = useRef(frozen);
-  frozenRef.current = frozen;
-  useEffect(() => {
-    setFrame(null);
-    setNatural(null);
-    setProblem(null);
-    if (!url) return;
-    const img = document.createElement('img');
-    img.crossOrigin = 'anonymous';
-    img.alt = '';
-    img.setAttribute('aria-hidden', 'true');
-    img.style.cssText = 'position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
-    document.body.appendChild(img);
-    const c = document.createElement('canvas');
-    const ctx = c.getContext('2d', { willReadFrequently: true });
-    const started = Date.now();
-    let seen = false;
-    img.onerror = () => setProblem(`${camera} did not answer, or its camera server does not allow the app to read its picture.`);
-    img.src = `${url}${url.includes('?') ? '&' : '?'}k=${Date.now()}`;
-    const id = window.setInterval(() => {
-      if (!ctx) return;
-      if (!img.naturalWidth) {
-        if (!seen && Date.now() - started > STREAM_WAIT_MS) setProblem(`No picture from ${camera} yet.`);
-        return;
-      }
-      seen = true;
-      const nw = img.naturalWidth;
-      const nh = img.naturalHeight;
-      setNatural((n) => (n && n.w === nw && n.h === nh ? n : { w: nw, h: nh }));
-      if (frozenRef.current) return;
-      const s = Math.min(1, WORK_WIDTH / img.naturalWidth);
-      const w = Math.max(1, Math.round(img.naturalWidth * s));
-      const h = Math.max(1, Math.round(img.naturalHeight * s));
-      if (c.width !== w || c.height !== h) {
-        c.width = w;
-        c.height = h;
-      }
-      ctx.drawImage(img, 0, 0, w, h);
-      try {
-        setFrame(ctx.getImageData(0, 0, w, h));
-        setProblem(null);
-      } catch {
-        window.clearInterval(id);
-        setProblem(CORS_MESSAGE);
-      }
-    }, FRAME_MS);
-    return () => {
-      window.clearInterval(id);
-      img.onerror = null;
-      img.removeAttribute('src');
-      img.remove();
-    };
-  }, [url, camera]);
-  return { frame, natural, problem };
-}
-
-// ------------------------------------------------------------------------------------------------ helpers
-
-type Cleanup = 'none' | 'open' | 'close' | 'both';
 type Mode = 'pick' | 'region';
 const MODES: readonly Mode[] = ['pick', 'region'];
 const SPACES: readonly ColorSpace[] = ['HSV', 'YCrCb'];
@@ -195,59 +103,8 @@ interface Pick {
   y: number;
   rgb: Triple[];
 }
-interface Binding {
-  lower: [string, string];
-  upper: [string, string];
-  roi: string;
-}
 
 const FULL_RANGE = (space: ColorSpace): ColorRange => ({ lower: [0, 0, 0], upper: [channelMax(space, 0), 255, 255] });
-const INT_ARRAY = /^(int|long|short|byte)\[\]$/;
-const valuesText = (v: unknown) => (Array.isArray(v) ? v.map((x) => (typeof x === 'number' ? String(Math.round(x * 1000) / 1000) : String(x))).join(', ') : '');
-
-/** "Sim/Color.lower (double[3])": the tunable's id and its type with its length. */
-function fieldOption(f: TunableField): string {
-  const n = arrayLength(f);
-  return `${f.id} (${f.type.replace('[]', `[${n}]`)})`;
-}
-
-/** The first candidate whose id ends with one of the words (after a dot, slash, or underscore), or ''. */
-function guessField(list: TunableField[], re: RegExp, not: string[] = []): string {
-  return list.find((f) => re.test(f.id) && !not.includes(f.id))?.id ?? '';
-}
-
-/** A number box that keeps its own text while typing; a whole number from min to max is applied as it is typed. */
-export function ChannelBox({ value, min, max, label, onChange }: { value: number; min: number; max: number; label: string; onChange(v: number): void }) {
-  const [text, setText] = useState(String(value));
-  const focused = useRef(false);
-  useEffect(() => {
-    if (!focused.current) setText(String(value));
-  }, [value]);
-  const n = Number(text);
-  const ok = text.trim() !== '' && Number.isFinite(n) && n >= min && n <= max;
-  return (
-    <input
-      className="input small mono vp-ct-num"
-      inputMode="numeric"
-      value={text}
-      aria-label={label}
-      aria-invalid={ok ? undefined : true}
-      title={`${min} to ${max}`}
-      onFocus={() => (focused.current = true)}
-      onBlur={() => {
-        focused.current = false;
-        setText(String(value));
-      }}
-      onChange={(e) => {
-        setText(e.target.value);
-        const v = Number(e.target.value);
-        if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= min && v <= max) onChange(Math.round(v));
-      }}
-    />
-  );
-}
-
-// ------------------------------------------------------------------------------------------------ dialog
 
 function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed | null }) {
   const uid = useId();
@@ -270,57 +127,12 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
   // the picture
   const [frozen, setFrozen] = useState(false);
   const live = !seed && connected && !replay && !blocked && !!cam;
-
-  // "Freeze in 3 s": a countdown, then the picture freezes (nothing is sent to the robot).
-  const freezeCd = useCountdown();
-  const [freezeView, setFreezeView] = useState<{ state: RunViewState; reason: string | null } | null>(null);
-  const freezeRef = useRef({ live, frozen, view: freezeView });
-  freezeRef.current = { live, frozen, view: freezeView };
+  const [said, setSaid] = useState('');
   const freezeKey = useRef<string | null>(null);
-  const freezeGate = (): string | null => {
-    if (!freezeRef.current.live) return 'The camera stream is not available.';
-    if (freezeRef.current.frozen) return 'The picture is already frozen.';
-    if (typeof document !== 'undefined' && !startFocusOk(document)) return REFUSE_FOCUS;
-    return null;
-  };
-  const startFreeze = (startKey: string | null) => {
-    if (freezeRef.current.view || frozen || !live) return;
-    setFreezeView({ state: 'counting', reason: null });
-    freezeCd.start({
-      seconds: FREEZE_COUNTDOWN_S,
-      gate: freezeGate,
-      label: FREEZE_TITLE,
-      instruction: FREEZE_INSTRUCTION,
-      startKey,
-      onFire: () => {
-        setFrozen(true);
-        setFreezeView({ state: 'done', reason: FREEZE_DONE });
-        setSaid('Picture frozen.');
-      },
-    });
-  };
-  const dismissFreeze = () => {
-    if (freezeCd.state === 'counting') freezeCd.cancel();
-    setFreezeView(null);
-    freezeCd.reset();
-  };
-  useEffect(() => {
-    if (freezeCd.state !== 'cancelled') return;
-    setFreezeView((v) => (v ? { state: 'cancelled', reason: !freezeCd.reason || freezeCd.reason === CANCELLED_TEXT ? FREEZE_CANCELLED : freezeCd.reason } : v));
-  }, [freezeCd.state, freezeCd.reason]);
-  const freezeEnded = !!freezeView && freezeView.state !== 'counting';
-  useEffect(() => {
-    if (!freezeEnded) return;
-    const h = setTimeout(() => {
-      setFreezeView(null);
-      freezeCd.reset();
-    }, FREEZE_LINGER_MS);
-    return () => clearTimeout(h);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [freezeEnded]);
+  const freeze = useFreezeCountdown({ live, frozen, setFrozen, setSaid });
   /** While the run view is open, Esc belongs to it (it cancels the countdown or closes the view), not to the dialog. */
   const closeDialog = () => {
-    if (freezeRef.current.view) return;
+    if (freeze.isOpen()) return;
     onClose();
   };
   const stream = useStreamFrame(live && cam ? robotHttpUrl(cam.url) : null, cam?.name ?? '', frozen);
@@ -351,7 +163,6 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
   const [bind, setBind] = useState<Binding>({ lower: ['', ''], upper: ['', ''], roi: '' });
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ ok: string[]; refused: string[] } | null>(null);
-  const [said, setSaid] = useState('');
   const two = space === 'HSV' && ranges.length > 1;
 
   // picks give the bounds (and red's two ranges); recomputed when the color space or the margin changes
@@ -489,83 +300,16 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
   useEffect(() => {
     const c = viewRef.current;
     if (!c || !frame) return;
-    if (c.width !== fw || c.height !== fh) {
-      c.width = fw;
-      c.height = fh;
-    }
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    ctx.putImageData(frame, 0, 0);
-    const box = drag ? rectFromCorners(drag.x0, drag.y0, drag.x1, drag.y1, fw, fh) : roiShown;
-    if (box) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-      ctx.beginPath();
-      ctx.rect(0, 0, fw, fh);
-      ctx.rect(box.x, box.y, box.width, box.height);
-      ctx.fill('evenodd');
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#000';
-      ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.width - 1, box.height - 1);
-      ctx.lineWidth = 1.5;
-      ctx.setLineDash([6, 4]);
-      ctx.strokeStyle = '#fff';
-      ctx.strokeRect(box.x + 0.5, box.y + 0.5, box.width - 1, box.height - 1);
-      ctx.restore();
-    }
-    for (const p of picks) {
-      ctx.beginPath();
-      ctx.arc(p.x + 0.5, p.y + 0.5, 4, 0, Math.PI * 2);
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#000';
-      ctx.stroke();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = '#fff';
-      ctx.stroke();
-    }
-    const cross = focused ? cursor : null;
-    for (const pt of [cross, mode === 'region' ? corner : null]) {
-      if (!pt) continue;
-      ctx.save();
-      for (const [w, col] of [
-        [3, '#000'],
-        [1.5, '#fff'],
-      ] as const) {
-        ctx.lineWidth = w;
-        ctx.strokeStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(pt.x - 8, pt.y + 0.5);
-        ctx.lineTo(pt.x + 9, pt.y + 0.5);
-        ctx.moveTo(pt.x + 0.5, pt.y - 8);
-        ctx.lineTo(pt.x + 0.5, pt.y + 9);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+    drawPicture(c, frame, {
+      box: drag ? rectFromCorners(drag.x0, drag.y0, drag.x1, drag.y1, fw, fh) : roiShown,
+      picks,
+      crosses: [focused ? cursor : null, mode === 'region' ? corner : null],
+    });
   }, [frame, fw, fh, roiShown, drag, picks, cursor, corner, focused, mode]);
   useEffect(() => {
     const c = maskRef.current;
     if (!c || !mask || !fw) return;
-    if (c.width !== fw || c.height !== fh) {
-      c.width = fw;
-      c.height = fh;
-    }
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    const out = ctx.createImageData(fw, fh);
-    const r = roiShown ? { x0: roiShown.x, y0: roiShown.y, x1: roiShown.x + roiShown.width, y1: roiShown.y + roiShown.height } : null;
-    for (let y = 0; y < fh; y++) {
-      for (let x = 0; x < fw; x++) {
-        const p = y * fw + x;
-        const inside = !r || (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1);
-        const v = mask[p] ? 255 : inside ? 0 : 56;
-        out.data[p * 4] = v;
-        out.data[p * 4 + 1] = v;
-        out.data[p * 4 + 2] = v;
-        out.data[p * 4 + 3] = 255;
-      }
-    }
-    ctx.putImageData(out, 0, 0);
+    drawMask(c, mask, fw, fh, roiShown);
   }, [mask, fw, fh, roiShown]);
 
   // picking and drawing the region
@@ -761,8 +505,8 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
             type="button"
             className="btn small"
             onKeyDown={(e) => (freezeKey.current = e.key)}
-            onClick={(e) => startFreeze(e.detail === 0 && freezeKey.current === 'Enter' ? 'Enter' : null)}
-            disabled={!live || frozen || !!freezeView}
+            onClick={(e) => freeze.start(e.detail === 0 && freezeKey.current === 'Enter' ? 'Enter' : null)}
+            disabled={!live || frozen || !!freeze.view}
             title="Freeze the picture after a short countdown, so you can hold the sample in front of the camera"
           >
             <Icon name="clock" size={13} /> Freeze in {FREEZE_COUNTDOWN_S} s
@@ -872,99 +616,22 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
                 <span className="hint mono">± {margin.join(', ')}</span>
               </label>
               {activeRanges.map((r, i) => (
-                <div className="vp-ct-range" key={i} data-vp="color-range" role="group" aria-labelledby={`${uid}-range${i}`}>
-                  <h4 className="vp-ct-legend" id={`${uid}-range${i}`}>
-                    {activeRanges.length > 1 ? (i === 0 ? 'Range 1 (high hues)' : 'Range 2 (low hues)') : 'Range'}
-                  </h4>
-                  <table className="vp-ct-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Channel</th>
-                        <th scope="col">Min</th>
-                        <th scope="col">Max</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {CHANNELS[space].map((name, c) => (
-                        <tr key={name}>
-                          <th scope="row">{name}</th>
-                          <td>
-                            <ChannelBox value={r.lower[c]} min={0} max={channelMax(space, c)} label={`${name} min${activeRanges.length > 1 ? `, range ${i + 1}` : ''}`} onChange={(v) => setChannel(i, 'lower', c, v)} />
-                          </td>
-                          <td>
-                            <ChannelBox value={r.upper[c]} min={0} max={channelMax(space, c)} label={`${name} max${activeRanges.length > 1 ? `, range ${i + 1}` : ''}`} onChange={(v) => setChannel(i, 'upper', c, v)} />
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <div className="vp-ct-binds">
-                    {(['lower', 'upper'] as const).map((which) => {
-                      const f = byId.get(bind[which][i]);
-                      return (
-                        <label className="vp-ct-bind" key={which}>
-                          <span className="vp-ct-label">{which === 'lower' ? 'Lower tunable' : 'Upper tunable'}</span>
-                          <select className="select small" value={bind[which][i]} onChange={(e) => chooseBound(which, i, e.target.value)}>
-                            <option value="">None</option>
-                            {bounds.map((b) => (
-                              <option key={b.id} value={b.id}>
-                                {fieldOption(b)}
-                              </option>
-                            ))}
-                          </select>
-                          {f && <span className="hint mono vp-ct-now">Robot: {valuesText(f.value)}</span>}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
+                <ColorRangeFields key={i} index={i} count={activeRanges.length} range={r} space={space} bounds={bounds} bind={bind} byId={byId} onChannel={setChannel} onBind={chooseBound} />
               ))}
               {!bounds.length && <p className="hint vp-ct-note">No tunable can hold a bound: it needs a Scalar or a double[3] the robot publishes.</p>}
             </div>
-            <div className="vp-ct-group">
-              <h3 className="vp-ct-title">Region of interest</h3>
-              <label className="vp-ct-bind">
-                <span className="vp-ct-label">Region tunable</span>
-                <select className="select small" value={bind.roi} onChange={(e) => chooseRoi(e.target.value)}>
-                  <option value="">None</option>
-                  {rois.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {fieldOption(b)}
-                    </option>
-                  ))}
-                </select>
-                {byId.get(bind.roi) && <span className="hint mono vp-ct-now">Robot: {valuesText(byId.get(bind.roi)?.value)}</span>}
-              </label>
-              <p className="hint vp-ct-note">
-                {bind.roi && byId.get(bind.roi)
-                  ? roiKindOf(byId.get(bind.roi) as TunableField) === 'rect'
-                    ? `A Rect: x, y, width, and height in the robot’s image pixels (${robotW} by ${robotH}).`
-                    : 'Unity-center: left, top, right, and bottom from -1 to 1, with y up.'
-                  : 'A Rect (whole numbers) or a double[4] (unity-center) the robot publishes.'}
-              </p>
-              <div className="vp-ct-row">
-                <span className="vp-ct-chip mono" data-vp="color-roi">
-                  {roi && bind.roi && byId.get(bind.roi)
-                    ? roiFromPixels(roiKindOf(byId.get(bind.roi) as TunableField), roi, robotW, robotH).join(', ')
-                    : roi
-                      ? `${Math.round(roi.width)} by ${Math.round(roi.height)} pixels`
-                      : 'Whole picture'}
-                </span>
-                <button type="button" className="btn ghost small" onClick={() => setDrawnRoi(null)} disabled={!roi}>
-                  <Icon name="undo" size={13} /> Clear the region
-                </button>
-              </div>
-              <label className="vp-ct-field">
-                <span className="vp-ct-label">Cleanup</span>
-                <select className="select small" value={cleanup} onChange={(e) => setCleanup(e.target.value as Cleanup)}>
-                  <option value="none">None</option>
-                  <option value="open">Opening (removes specks)</option>
-                  <option value="close">Closing (fills holes)</option>
-                  <option value="both">Opening, then closing</option>
-                </select>
-              </label>
-              <p className="hint vp-ct-note">Cleanup changes the preview only: use the same 3 by 3 steps in your vision code.</p>
-            </div>
+            <ColorRegionFields
+              rois={rois}
+              boundId={bind.roi}
+              field={byId.get(bind.roi)}
+              roi={roi}
+              robotW={robotW}
+              robotH={robotH}
+              cleanup={cleanup}
+              onBind={chooseRoi}
+              onClear={() => setDrawnRoi(null)}
+              onCleanup={setCleanup}
+            />
             {result && (result.refused.length ? (
               <Callout kind="err" icon="alert" role="alert">
                 {result.refused.map((r) => (
@@ -992,88 +659,28 @@ function ColorTuner({ onClose, seed }: { onClose(): void; seed: ColorTunerSeed |
         </div>
       </div>
       {/* A band at the top, so the picture stays in view while the person aims the sample (any key or click still cancels). */}
-      {freezeView && (
+      {freeze.view && (
         <RunOverlay
           mode="band"
-          state={freezeView.state}
+          state={freeze.view.state}
           title={FREEZE_TITLE}
-          instruction={freezeView.state === 'counting' ? FREEZE_INSTRUCTION : undefined}
-          secondsLeft={freezeCd.secondsLeft}
+          instruction={freeze.view.state === 'counting' ? FREEZE_INSTRUCTION : undefined}
+          secondsLeft={freeze.secondsLeft}
           legend="hand"
-          reason={freezeView.reason}
+          reason={freeze.view.reason}
           graph={false}
-          onStop={() => freezeCd.cancel()}
-          onDismiss={dismissFreeze}
+          onStop={freeze.cancel}
+          onDismiss={freeze.dismiss}
         />
       )}
     </Modal>
   );
 }
 
-// ------------------------------------------------------------------------------------------------ UI audit seed
-
-/** A made-up camera picture: a dark wall, a gray floor, and yellow, blue, and red game pieces (red from orange to pink). */
-function madeUpFrame(): RgbaImage {
-  const w = 320;
-  const h = 240;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  if (!ctx) throw new Error('no canvas');
-  ctx.fillStyle = '#181c22';
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#3c4046';
-  ctx.fillRect(0, 100, w, h - 100);
-  const oval = (x: number, y: number, rx: number, ry: number, fill: string | CanvasGradient) => {
-    ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  oval(70, 160, 34, 20, '#f0c81e');
-  oval(160, 190, 30, 18, '#235ad7');
-  const red = ctx.createLinearGradient(220, 0, 290, 0);
-  red.addColorStop(0, '#d72814');
-  red.addColorStop(1, '#d71e3c');
-  oval(255, 150, 36, 22, red);
-  const d = ctx.getImageData(0, 0, w, h);
-  return { data: d.data, width: w, height: h };
-}
-
-function madeUpField(group: string, name: string, type: 'double[]' | 'int[]', value: number[], label: string): TunableField {
-  return {
-    id: `${group}.${name}`,
-    group,
-    name,
-    className: `org.example.${group}`,
-    type,
-    value,
-    defaultValue: value,
-    saved: false,
-    modified: false,
-    fixedLength: value.length,
-    label,
-  };
-}
-
 /** Opens the tuner with a made-up picture, made-up tunables, and picks on the red piece (nothing goes to a robot). */
 function seedColorTuner(): string {
-  const g = 'ColorPipeline';
-  const fields = [
-    madeUpField(g, 'lower', 'double[]', [15, 100, 100], 'Lower HSV'),
-    madeUpField(g, 'upper', 'double[]', [35, 255, 255], 'Upper HSV'),
-    madeUpField(g, 'lowerRed', 'double[]', [170, 120, 70, 0], 'Lower red HSV'),
-    madeUpField(g, 'upperRed', 'double[]', [180, 255, 255, 0], 'Upper red HSV'),
-    madeUpField(g, 'roi', 'double[]', [-1, 1, 1, -1], 'Region of interest'),
-    madeUpField(g, 'cropRect', 'int[]', [0, 0, 320, 240], 'Crop'),
-  ];
   mountHost();
-  useColorTunerHost.setState((s) => ({
-    open: true,
-    key: s.key + 1,
-    seed: { frame: madeUpFrame(), fields, picks: [{ x: 228, y: 150 }, { x: 255, y: 140 }, { x: 284, y: 152 }], roi: { x: 20, y: 96, width: 290, height: 134 } },
-  }));
+  useColorTunerHost.setState((s) => ({ open: true, key: s.key + 1, seed: madeUpSeed() }));
   return 'seeded';
 }
 

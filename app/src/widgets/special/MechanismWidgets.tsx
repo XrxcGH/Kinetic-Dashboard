@@ -1,6 +1,6 @@
 // The Mechanisms card: one dial per mechanism the robot sends (role measured or setpoint, by
 // meta.group, then the older Shooter/... names), with the measured value, a notch at the setpoint, and the status the
-// Mechanism view card shows (mechanismView.ts mechStatus: "✓ At target", "… Moving", "– Off", "– Idle", or "⏸ No new values for
+// Mechanism view card shows (mechanismStatus.ts mechStatus: "✓ At target", "… Moving", "– Off", "– Idle", or "⏸ No new values for
 // 12 s"), on the range it uses (groupRange: meta.min and meta.max, else the soft limits in meta.mech).  As many dials as
 // fit at about 150 px each; a pager for the rest.  Also the growing nice range that the Robot speed card
 // (DriveWidgets.tsx) shares.
@@ -14,12 +14,14 @@ import { useRobotLive } from '../../robot/selectors';
 import { latestTime } from '../../robot/history';
 import { isTestActive, testSession } from '../../robot/testSession';
 import { WidgetState, useOpModeSeen } from '../basic/common';
-import { GaugeDial } from '../basic/graphs';
+import { GaugeDial } from '../basic/GaugeDial';
 import { niceTicks } from '../basic/ticks';
 import { formatNumber } from '../../lib/format';
 import { Row, Seg } from '../../components/pickers';
 import { Switch } from '../../components/Switch';
-import { ageOf, groupItemId, groupRange, growRange as growSeen, mechStatus, resolveItem, type MechStatus, type Range, type ViewKind } from './mechanismView';
+import { growRange as growSeen, type Range } from './mechanismDrawing';
+import { ageOf, mechStatus, type MechStatus } from './mechanismStatus';
+import { folderOf, groupItemId, groupRange, legacyTopic, resolveItem, truthy, type ViewKind } from './mechanismView';
 import '../../components/panelKit.css';
 
 type TopicMap = Record<string, TopicInfo>;
@@ -90,17 +92,6 @@ export interface MechanismTopics {
   error?: string;
 }
 
-function folderOf(name: string): string {
-  const i = name.indexOf('/');
-  return i > 0 ? name.slice(0, i) : '';
-}
-
-/** An older name for a mechanism role (Shooter/VelocityTps, ...) in this group's name folder, when published. */
-function legacyTopic(topics: TopicMap, role: RoleName, group: string): string | undefined {
-  const names = (ROLE_FALLBACK_NAMES as Record<string, readonly string[] | undefined>)[role] ?? [];
-  return names.find((n) => !!topics[n] && folderOf(n).toLowerCase() === group.toLowerCase());
-}
-
 /**
  * Every mechanism group the robot sends: meta.group of the measured and setpoint topics (A-Z), then the folder of each
  * older measured name that is published (the Shooter group of robots without roles), when no role group has that name.
@@ -150,19 +141,12 @@ export function dialRange(m: Pick<MechanismTopics, 'range'>, prev: GrowingRange 
 
 /**
  * A dial's status, the same one the Mechanism view card shows (mechStatus): "At target", "Moving", "Off", "Idle", or "No new
- * values for 12 s"; null when there is nothing to say.  `seen` is the range the values have grown (mechanismView.ts
+ * values for 12 s"; null when there is nothing to say.  `seen` is the range the values have grown (mechanismDrawing.ts
  * growRange, as that card keeps it: a wheel under 2% of it is stopped); `ageS` the seconds since any of its topics
  * changed (null: not known, as in a replay).
  */
-export function dialStatus(m: Pick<MechanismTopics, 'kind'>, at: boolean | undefined, measured: number | undefined, target: number | undefined, seen: GrowingRange, ageS: number | null): MechStatus | null {
+export function dialStatus(m: Pick<MechanismTopics, 'kind'>, at: boolean | null | undefined, measured: number | undefined, target: number | undefined, seen: GrowingRange, ageS: number | null): MechStatus | null {
   return mechStatus({ kind: m.kind, at: at ?? null, value: measured ?? null, target: target ?? null, hi: Math.max(Math.abs(seen.lo), Math.abs(seen.hi)), ageS });
-}
-
-/** An atTarget value as yes, no, or not known. */
-function truthy(v: unknown): boolean | undefined {
-  if (typeof v === 'boolean') return v;
-  if (typeof v === 'number' && Number.isFinite(v)) return v !== 0;
-  return undefined;
 }
 
 function numberOf(v: unknown): number | undefined {

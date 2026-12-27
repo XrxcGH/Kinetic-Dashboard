@@ -1,4 +1,4 @@
-// Mechanism view card: the pure part, widgets/special/mechanismView.ts
+// Mechanism view card: the pure parts, widgets/special/mechanismView.ts and the files it names
 // (discovery from meta.mech and mechanism2d topics, the shapes of each kind, trees with unset slots, sim drag, error
 // statistics and their windows, the cell and strip layout, and Copy as Java), then the card rendered with
 // react-dom/server from an esbuild bundle (words, badges, and states as icon plus text), and text checks of the
@@ -13,7 +13,15 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import * as V from '../src/widgets/special/mechanismView.ts';
+import * as view from '../src/widgets/special/mechanismView.ts';
+import * as cells from '../src/widgets/special/mechanismCells.ts';
+import * as drawing from '../src/widgets/special/mechanismDrawing.ts';
+import * as java from '../src/widgets/special/mechanismJava.ts';
+import * as stats from '../src/widgets/special/mechanismStats.ts';
+import * as status from '../src/widgets/special/mechanismStatus.ts';
+import * as tree from '../src/widgets/special/mechanismTree.ts';
+
+const V = { ...view, ...cells, ...drawing, ...java, ...stats, ...status, ...tree };
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = path.resolve(APP, '..');

@@ -196,7 +196,7 @@ function fill(M) {
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-widget-followups-'));
   const tail = [`export { pushSample, clearHistory } from ${src('src/robot/history.ts')};`, `export { __flushEffects } from 'react';`];
-  NOW = await bundleChart([`export { TimeChart, staircase, dashFor } from ${src(CHART)};`, ...tail].join('\n'), path.join(tmp, 'now.cjs'));
+  NOW = await bundleChart([`export { TimeChart } from ${src(CHART)};`, `export { staircase, dashFor } from ${src('src/widgets/basic/chartScale.ts')};`, ...tail].join('\n'), path.join(tmp, 'now.cjs'));
   BASE = baseAvailable() ? await bundleChart([`export { TimeChart } from 'base-chart';`, ...tail].join('\n'), path.join(tmp, 'base.cjs')) : null;
   installBrowserStandIns();
   globalThis.devicePixelRatio = 1;
@@ -372,7 +372,7 @@ test('TimeChart: hovering a stepped line reads the level drawn under the cursor'
 test('Graph: the setpoint is dashed and stepped on the Testing tab, and a dashed line has a dashed legend swatch', async () => {
   const { slotDef } = await import('../src/dashboard/defaultTabDefs.ts');
   assert.deepEqual(slotDef('testing.graph').config.series[0], { topic: '', dashed: true, stepped: true });
-  const tsx = read('src/widgets/basic/graphs.tsx');
+  const tsx = read('src/widgets/basic/GraphWidget.tsx');
   const legend = tsx.slice(tsx.indexOf('function LegendValue'), tsx.indexOf('const LEGEND_ROW_H'));
   assert.match(legend, /className=\{s\.dashed \? 'bw-swatch dashed' : 'bw-swatch'\}/);
   assert.match(legend, /linear-gradient\(90deg, \$\{color\} 0 4px, transparent 4px 7px, \$\{color\} 7px\)/);
@@ -554,5 +554,5 @@ test('Shot table: the speed header keeps its unit whole, and the live strip spre
   const tsx = read('src/widgets/special/ShotTableWidget.tsx');
   assert.match(tsx, /Speed <span className="th-unit">\{units\}<\/span>/, 'the unit is its own span, so the header never breaks inside it (UI audit SH5)');
   assert.match(tsx, /<ShotLive config=\{config\} rows=\{sorted\} narrow=\{narrow\} units=\{units\} \/>/);
-  assert.match(tsx, /style=\{narrow \? \{ justifyContent: 'space-between' \} : undefined\}/);
+  assert.match(read('src/widgets/special/ShotTableParts.tsx'), /style=\{narrow \? \{ justifyContent: 'space-between' \} : undefined\}/);
 });

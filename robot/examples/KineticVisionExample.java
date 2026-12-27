@@ -3,8 +3,8 @@ package org.firstinspires.ftc.teamcode;
 // Example only: copy this file into TeamCode/src/main/java/org/firstinspires/ftc/teamcode/. It is not compiled into the
 // Kinetic library, and check-examples skips it because it needs the FTC SDK's vision classes (the SDK stubs have none).
 //
-// A TeleOp that publishes what a Limelight 3A and a USB webcam see, so the Vision page, the Camera widget's overlays,
-// the Limelight widget, and the Field widget show it. Every camera gets its own name:
+// A TeleOp that publishes what a Limelight 3A and a USB webcam see, so the Vision page, the Camera card's overlays,
+// the Limelight card, and the Field card show it. Every camera gets its own name:
 //   "Limelight"   Limelight 3A: Limelight/valid, tx, ty, ta, tags, ..., pipeline, captureAgeMs, stdDevs, Field/Limelight
 //                 (the MegaTag 2 pose), and Field/Limelight MT1 (the other pose)
 //   "Webcam"      AprilTags from a VisionPortal webcam: Webcam/valid, tags, ..., Webcam/det/* (one entry per tag),

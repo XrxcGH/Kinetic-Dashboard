@@ -30,12 +30,14 @@ let cleanup;
 
 before(async () => {
   const b = await bundle('solo-timed', [
-    `export * as acc from './src/pages/vision/AccuracyTest.tsx';`,
-    `export * as ct from './src/pages/vision/ColorTuner.tsx';`,
+    `export * as acc from './src/pages/vision/accuracyFlow.ts';`,
+    `export * as ct from './src/pages/vision/useFreezeCountdown.ts';`,
     `export * as opm from './src/components/OpModeRunner.tsx';`,
-    `export * as shot from './src/pages/shooter/ShotSession.tsx';`,
+    `export * as shotDistances from './src/pages/shooter/shotDistances.ts';`,
+    `export * as shotRating from './src/pages/shooter/shotRating.ts';`,
   ]);
-  ({ acc: ACC, ct: CT, opm: OPM, shot: SHOT } = b.mod);
+  ({ acc: ACC, ct: CT, opm: OPM } = b.mod);
+  SHOT = { ...b.mod.shotDistances, ...b.mod.shotRating };
   cleanup = b.cleanup;
 });
 
@@ -163,7 +165,7 @@ test('Ready starts "Record in 5 s", then waits for a steady pose before it recor
   assert.equal(ACC.recordLabel(false), 'Record in 5 s');
   assert.equal(ACC.recordLabel(true), 'Record again in 5 s');
   assert.match(src, /aria-label=\{`\$\{recordLabel\(!!stats\[m\.id\]\)\}: /, 'the accessible name starts with the visible label');
-  assert.doesNotMatch(src, /markLabel\(/, 'marks have one name, in floor words');
+  assert.doesNotMatch(src + read('src/pages/vision/AccuracyResults.tsx'), /markLabel\(/, 'marks have one name, in floor words');
   // too few frames: the same mark is selected again, so the highlighted button records it
   const short = src.slice(src.indexOf('if (samples < MIN_SAMPLES) {'), src.indexOf('if (samples < MIN_SAMPLES) {') + 400);
   assert.match(short, /setSelected\(again\)/);
@@ -192,12 +194,13 @@ test('Ready starts "Record in 5 s", then waits for a steady pose before it recor
 test('Color tuner: "Freeze in 3 s" freezes the picture at 0, and Esc cancels the countdown', () => {
   assert.equal(CT.FREEZE_COUNTDOWN_S, 3);
   const src = read('src/pages/vision/ColorTuner.tsx');
-  assert.match(src, /seconds: FREEZE_COUNTDOWN_S,/);
+  const hook = read('src/pages/vision/useFreezeCountdown.ts');
+  assert.match(hook, /seconds: FREEZE_COUNTDOWN_S,/);
   assert.match(src, /Freeze in \{FREEZE_COUNTDOWN_S\} s/);
-  const onFire = src.slice(src.indexOf('onFire: () => {', src.indexOf('seconds: FREEZE_COUNTDOWN_S')));
+  const onFire = hook.slice(hook.indexOf('onFire: () => {', hook.indexOf('seconds: FREEZE_COUNTDOWN_S')));
   assert.ok(onFire.indexOf('setFrozen(true)') > 0 && onFire.indexOf('setFrozen(true)') < 120, 'onFire freezes');
   assert.match(src, /onClose=\{closeDialog\}/, 'Esc cancels the countdown, not the dialog');
-  assert.match(src, /\{freezeView && \(\s*<RunOverlay\s*mode="band"/, 'a band, so the picture stays in view while the person aims');
+  assert.match(src, /\{freeze\.view && \(\s*<RunOverlay\s*mode="band"/, 'a band, so the picture stays in view while the person aims');
   // the countdown hook's cancel rule: Esc cancels; at 0 it fires once; a canceled one never fires
   assert.equal(isCountdownCancelKey({ key: 'Escape' }), true);
   const a = countdownOf(CT.FREEZE_COUNTDOWN_S);
@@ -310,8 +313,8 @@ test('shot session: the Distances list parses once, pre-fills each row, and Next
   assert.equal(SHOT.currentDistance([], 0), null);
   const src = read('src/pages/shooter/ShotSession.tsx');
   assert.match(src, /tapedIn: nowDist,/, 'Record shot pre-fills the current distance');
-  assert.match(src, /tapedIn: dist,/, 'a launch row pre-fills it too');
-  assert.match(src, /Next distance/);
+  assert.match(read('src/pages/shooter/useLaunchRows.ts'), /tapedIn: dist,/, 'a launch row pre-fills it too');
+  assert.match(read('src/pages/shooter/ShotDistanceStrip.tsx'), /Next distance/);
   assert.match(src, /const autoRows = autoPref \?\? launchTopics !== '';/, 'launch rows default on when the robot has a launch count');
 });
 
@@ -340,8 +343,9 @@ test('shot session: Made and Missed rate the oldest shot with no result; M and N
   assert.equal(SHOT.shotKeyAction({ key: 'n', repeat: true }, false), null);
   assert.equal(SHOT.shotKeyAction({ key: 'x' }, false), null);
   const src = read('src/pages/shooter/ShotSession.tsx');
-  assert.match(src, /Made \(M\)/);
-  assert.match(src, /Missed \(N\)/);
+  const buttons = read('src/pages/shooter/ShotRateButtons.tsx');
+  assert.match(buttons, /Made \(M\)/);
+  assert.match(buttons, /Missed \(N\)/);
   assert.match(src, /shotKeyAction\(e, isTextTarget\(e\.target\)\)/);
   assert.match(src, /document\.querySelector\('\[aria-modal="true"\], \[data-run-overlay\]'\)\) return;/, 'not behind a dialog or a run view');
 });

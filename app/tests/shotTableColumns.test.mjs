@@ -6,8 +6,8 @@ import { applyTunablesToSource } from '../electron/lib/javaSource.ts';
 
 const { mod: T, cleanup } = await bundle('shot-table-columns', [
   `export * from './src/tuning/shotTable.ts';`,
-  `export { toMarkdown } from './src/pages/shooter/ShotSession.tsx';`,
-  `export { withMeta } from './src/widgets/special/ShotTableWidget.tsx';`,
+  `export { toMarkdown } from './src/pages/shooter/shotExport.ts';`,
+  `export { withMeta } from './src/widgets/special/shotTableMeta.ts';`,
 ]);
 after(cleanup);
 const TABLE = [[24, 1000, 0.21], [36, 1150, 0.34], [48, 1300, 0.47]];

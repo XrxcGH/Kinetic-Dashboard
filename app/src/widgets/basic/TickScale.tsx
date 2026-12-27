@@ -1,6 +1,7 @@
 // The labeled tick scale under (or beside) the bar, voltage, and slider widgets.  The numbers and the label geometry
-// come from ticks.ts (pure, unit-tested).  Re-exported by common.tsx.
-import { SCALE_H, SCALE_H_TICKS, TICK_FONT, TICK_LEN, pickLabelSet, placeScaleLabels, scaleAlong, scaleRun, scaleWidth, tickLabels } from './ticks';
+// come from ticks.ts and niceScale.ts (pure, unit-tested).  Re-exported by common.tsx.
+import { niceScale, niceScaleWidth, type ScaleTick } from './niceScale';
+import { SCALE_H, SCALE_H_TICKS, TICK_FONT, TICK_LEN, pickLabelSet, placeScaleLabels, scaleAlong, scaleRun, scaleWidth, tickLabels, type PlacedLabel } from './ticks';
 
 /**
  * A scale with five labeled major ticks (min ... max) and minor ticks between them.  A horizontal scale sits under a
@@ -36,16 +37,46 @@ export function TickScale({
   const sub = seg >= 44 ? 5 : seg >= 16 ? 2 : 1;
   const total = 4 * sub;
   const ticks = Array.from({ length: total + 1 }, (_, i) => ({ p: scaleAlong(i / total, geo), major: i % sub === 0 }));
+  return tickSvg(vertical, length, scaleWidth(min, max, labels), ticks, placed, shown);
+}
 
+/**
+ * A tick scale on round numbers (niceScale.ts): the majors of a 1-2-5 step wherever they fall, minors between them,
+ * and a short tick at an end that is not on a step.  The same look and props as TickScale.
+ */
+export function NiceTickScale({
+  min,
+  max,
+  length,
+  vertical = false,
+  reverse = false,
+  labels = true,
+  inset = 0,
+}: {
+  min: number;
+  max: number;
+  length: number;
+  vertical?: boolean;
+  reverse?: boolean;
+  labels?: boolean;
+  inset?: number;
+}) {
+  const s = niceScale(min, max, { length, vertical, reverse, inset }, labels);
+  if (!s.ticks.length) return null;
+  return tickSvg(vertical, length, niceScaleWidth(min, max, labels), s.ticks, s.labels, s.shown);
+}
+
+/** The ticks and the labels that are shown (`width` counts only for a vertical scale). */
+function tickSvg(vertical: boolean, length: number, width: number, ticks: readonly ScaleTick[], labels: readonly PlacedLabel[], shown: readonly number[]) {
   if (vertical) {
     return (
-      <svg className="bw-ticks" width={scaleWidth(min, max, labels)} height={length} aria-hidden focusable="false">
+      <svg className="bw-ticks" width={width} height={length} aria-hidden focusable="false">
         {ticks.map((t, i) => (
           <line key={i} className={t.major ? 'major' : 'minor'} x1={0} x2={t.major ? TICK_LEN : TICK_LEN * 0.55} y1={t.p} y2={t.p} />
         ))}
         {shown.map((i) => (
-          <text key={i} className="mono" x={placed[i].x} y={placed[i].y} fontSize={TICK_FONT} dominantBaseline="central">
-            {texts[i]}
+          <text key={i} className="mono" x={labels[i].x} y={labels[i].y} fontSize={TICK_FONT} dominantBaseline="central">
+            {labels[i].text}
           </text>
         ))}
       </svg>
@@ -57,8 +88,8 @@ export function TickScale({
         <line key={i} className={t.major ? 'major' : 'minor'} x1={t.p} x2={t.p} y1={0} y2={t.major ? TICK_LEN : TICK_LEN * 0.55} />
       ))}
       {shown.map((i) => (
-        <text key={i} className="mono" x={placed[i].x} y={placed[i].y} fontSize={TICK_FONT} textAnchor={placed[i].anchor}>
-          {texts[i]}
+        <text key={i} className="mono" x={labels[i].x} y={labels[i].y} fontSize={TICK_FONT} textAnchor={labels[i].anchor}>
+          {labels[i].text}
         </text>
       ))}
     </svg>

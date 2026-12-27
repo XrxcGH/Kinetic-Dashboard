@@ -83,7 +83,7 @@ test('laneDistanceFor: the forward ramp, and no answer keeps the robot default',
 });
 
 test('Run tests uses the clear floor only while the distance field is empty; a typed value still wins', () => {
-  const run = read('src/pages/drivetuning/RunStep.tsx');
+  const run = read('src/pages/drivetuning/RunTestCard.tsx');
   assert.match(run, /const laneIn = laneDistanceFor\(test, variant, setup\?\.clearFloorIn\);/);
   assert.match(run, /const distance = typedDistance\.trim\(\) === '' && typeof laneIn === 'number' \? String\(laneIn\) : typedDistance;/);
   assert.match(run, /value=\{typedDistance\}/);

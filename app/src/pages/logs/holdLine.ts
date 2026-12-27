@@ -1,6 +1,6 @@
 // The line of a recorded topic between its samples.  The robot sends a value only when it changes (robot/history.ts
 // HOLD_GAP_S), so a longer time without a sample is drawn level, then as a step: the same rule as the live graphs
-// (widgets/basic/TimeChart.tsx).  Drawing only: the samples, the CSV, and the statistics stay as recorded.
+// (widgets/basic/chartLines.ts).  Drawing only: the samples, the CSV, and the statistics stay as recorded.
 import { HOLD_GAP_S } from '../../robot/history.ts';
 import type { ParsedRecording } from './recording.ts';
 

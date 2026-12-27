@@ -35,7 +35,7 @@ import { PanelCard, InlineState } from '../../components/panelKit';
 import { Icon } from '../../components/icons';
 import { createCameraControls, type CameraControls, type CameraControlsState } from '../../field/3d/cameraControls';
 import { createFieldMesh, fieldColors, type FieldMesh } from '../../field/3d/fieldMesh';
-import { layoutLabels, placedKey, poseLabels, projectPoint, shortName, viewProjection, type PlacedLabel, type SceneLabel } from '../../field/3d/labels';
+import { boxCircle, layoutLabels, placedKey, poseLabels, projectPoint, shortName, viewProjection, type PlacedLabel, type SceneLabel } from '../../field/3d/labels';
 import { LayerRegistry, parseLayerVisibility, type LayerId, type LayerImpl, type LayerRow } from '../../field/3d/layers';
 import { bindOfficialField, type OfficialFieldBinding } from '../../field/3d/officialFieldMesh';
 import { PLAN_LAYER_IMPLS, planColorsFrom, planLayerLabels } from '../../field/3d/planObjects';
@@ -180,6 +180,8 @@ export class Field3dScene {
   private robotKind: RobotModelKind = 'box';
   private robotToken = 0;
   private robotHeightIn: number;
+  /** The robot's size in its own frame (in), for the labels that keep off it. */
+  private readonly robotBox = new Box3();
   private alliance: RobotAlliance = null;
   private specs: PoseObjectSpec[] = [];
   private previewing = false;
@@ -432,10 +434,11 @@ export class Field3dScene {
     if (this.page) usePoiStore.getState().loadModel(ref, fileName, pois);
     this.pois = this.currentPois();
     this.robotHeightIn = this.dims.heightIn;
+    // robot inches, z up: the root is not placed yet (identity)
+    mesh.root.updateMatrixWorld(true);
+    const box = this.robotBox.setFromObject(mesh.root);
     if (mesh.kind === 'model') {
-      // the model's top (robot inches, z up) lifts its label clear of it; the root is not placed yet (identity)
-      mesh.root.updateMatrixWorld(true);
-      const box = new Box3().setFromObject(mesh.root);
+      // the model's top lifts its label clear of it
       if (Number.isFinite(box.max.z) && box.max.z > 0) this.robotHeightIn = Math.max(this.dims.heightIn, box.max.z);
     }
     this.objects.setRobot(mesh);
@@ -568,17 +571,17 @@ export class Field3dScene {
     const ghostsOn = this.registry.isOn('ghosts');
     const shown = this.specs.filter((s) => (s.id === 'robot' ? robotOn : ghostsOn));
     const pose = poseLabels(shown, this.robotHeightIn, this.colorOf);
-    // the placer places in this order: first what stands still (the no-go areas and the routes' names), so those
-    // labels stay where they are while the robot drives; then the robot, the points of interest (the one being placed
-    // and the snap marker first), the ghosts, and the current step and shot; a POI label never forces its way in
+    // the placer places in this order: first the no-go areas, so those labels stay where they are while the robot
+    // drives; then the robot, the routes' names (they make room for the robot's), the points of interest (the one being
+    // placed and the snap marker first), the ghosts, and the current step and shot; a POI label never forces its way in
     if (this.registry.isOn('keepOuts')) for (const l of planLayerLabels(this.registry.object('keepOuts'))) out.push({ ...l, text: shortName(l.text) });
     const plan = this.registry.isOn('trajectories') ? planLayerLabels(this.registry.object('trajectories')) : [];
-    for (const l of plan) if (l.kind === 'route') out.push(l);
     for (const l of pose) if (l.keep) out.push(l);
     if (this.previewing && robotOn) {
       const at = this.objects.robot?.root.matrix.elements;
       if (at) out.push({ id: 'pose:robot', kind: 'pose', text: FIELD3D_TEXT.previewLabel, at: [at[12], at[13] + (this.robotHeightIn + 3) * 0.0254, at[14]], color: this.labelInk, prio: 100, keep: true });
     }
+    for (const l of plan) if (l.kind === 'route') out.push(l);
     if (this.registry.isOn('pois')) {
       const pois = poiLayerLabels(this.registry.object('pois'));
       for (const l of [...pois].sort((a, b) => b.prio - a.prio)) out.push(l);
@@ -586,6 +589,13 @@ export class Field3dScene {
     for (const l of pose) if (!l.keep) out.push(l);
     for (const l of plan) if (l.kind !== 'route') out.push(l);
     return out;
+  }
+
+  /** Where the robot is on the view, or null when it is not drawn. */
+  private robotCircle(w: number, h: number) {
+    const robot = this.objects.robot;
+    if (!robot?.root.visible || !this.registry.isOn('robot') || this.robotBox.isEmpty()) return null;
+    return boxCircle(this.vp, robot.root.matrix.elements, this.robotBox.min.toArray(), this.robotBox.max.toArray(), w, h);
   }
 
   private drawLabels() {
@@ -598,7 +608,7 @@ export class Field3dScene {
       cam.updateMatrixWorld();
       viewProjection(cam.projectionMatrix.elements, cam.matrixWorldInverse.elements, this.vp);
       this.placer.reset(w, h);
-      placed = layoutLabels(this.collectLabels(), this.vp, w, h, { placer: this.placer, readableInk, measure: this.measure, bg: this.labelBg, ink: this.labelInk, em: LABEL_PX }, this.placed);
+      placed = layoutLabels(this.collectLabels(), this.vp, w, h, { placer: this.placer, robot: this.robotCircle(w, h), readableInk, measure: this.measure, bg: this.labelBg, ink: this.labelInk, em: LABEL_PX }, this.placed);
     }
     const key = placedKey(placed);
     if (key === this.labelsKey) return;

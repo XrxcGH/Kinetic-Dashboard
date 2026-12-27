@@ -335,7 +335,7 @@ test('every robot URL builder goes through the route helper', () => {
   const store = read('../src/robot/store.ts');
   assert.match(store, /new WebSocket\(robotUrlVia\(get\(\)\.link, h, p, '\/ws', 'ws'\)\)/);
   assert.match(store, /fetch\(robotUrlVia\(link, h, RC_CONSOLE_PORT, '\/'\)/);
-  for (const f of ['../src/pages/IntegrationsPage.tsx', '../src/pages/vision/LimelightCard.tsx', '../src/widgets/special/CameraWidget.tsx']) {
+  for (const f of ['../src/pages/IntegrationsPage.tsx', '../src/pages/vision/LimelightCard.tsx', '../src/widgets/special/CameraView.tsx', '../src/widgets/special/robotCameras.ts', '../src/widgets/special/CameraWidget.tsx']) {
     assert.doesNotMatch(read(f), /`https?:\/\/\$\{h(ost)?\}:/, `${f} builds a robot URL by hand`);
   }
 });

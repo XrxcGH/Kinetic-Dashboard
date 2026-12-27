@@ -2,7 +2,7 @@
 package com.kinetic;
 
 /**
- * Drivetrain readouts for the app's Mecanum widget and Driver page. Get one with {@link Kinetic#drive(String)}; stage
+ * Drivetrain readouts for the app's Mecanum card and Driver page. Get one with {@link Kinetic#drive(String)}; stage
  * values each loop, then {@link #send()}:
  *
  * <pre>

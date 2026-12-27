@@ -58,6 +58,10 @@ export function useMatchAllianceLocked(): boolean {
 
 let writing = 0; // writes on their way
 let echoUntil = 0;
+let picked = false; // a person chose the alliance, and the robot has not confirmed it as a pick
+let offline = false; // that pick was made while not connected: it is newer than what the robot has
+/** The alliance topic whose value came over this connection. A topic is announced before its value arrives. */
+let heard: string | undefined;
 
 function setLocal(a: Alliance): void {
   if (useMatchAllianceStore.getState().alliance === a) return;
@@ -75,6 +79,7 @@ async function writeRobot(topic: string, a: Alliance): Promise<boolean> {
   } finally {
     writing--;
     echoUntil = performance.now() + ECHO_MS;
+    setTimeout(syncStep, ECHO_MS + 50); // what the robot changed meanwhile
   }
 }
 
@@ -98,6 +103,8 @@ export async function setMatchAlliance(a: Alliance): Promise<boolean> {
       return false;
     }
   }
+  picked = true;
+  offline = !liveNow(st);
   setLocal(a);
   return true;
 }
@@ -110,6 +117,35 @@ export function swapMatchAlliance(): Promise<boolean> {
 let started = false;
 let autoWriteAfter = 0; // a refused automatic write is tried again only after this time
 
+/** Compares the app with the robot once, and follows the robot or writes to it. */
+function syncStep(): void {
+  const st = useRobot.getState();
+  const now = performance.now();
+  const robot = robotAlliance(st.topics, st.values);
+  const input = {
+    live: liveNow(st),
+    busy: writing > 0 || now < echoUntil || heard !== robot.topic,
+    locked: matchAllianceLocked(st),
+    app: matchAlliance(),
+    robot,
+    picked,
+    offline,
+  };
+  const s = allianceSyncStep(input);
+  // The robot has an alliance of its own again, or took the pick: from here on it decides.
+  if (input.live && !input.busy && input.robot.value && s.kind !== 'write') picked = offline = false;
+  if (s.kind === 'adopt') {
+    setLocal(s.alliance);
+    notify(`The robot reports ${s.alliance}, so Kinetic uses ${s.alliance} everywhere.`, 'info', { title: `Alliance: ${allianceWord(s.alliance)}` });
+  } else if (s.kind === 'write' && now >= autoWriteAfter) {
+    // A refusal (live tuning locked, for example) leaves the robot without one; it is tried again a little later.
+    writeRobot(s.topic, s.value).then(
+      () => (offline = false),
+      () => (autoWriteAfter = performance.now() + 10000),
+    );
+  }
+}
+
 /** Starts the match-wide alliance once: loads the saved choice and keeps it in step with the robot. */
 export function startMatchAlliance(): void {
   if (started) return;
@@ -118,38 +154,22 @@ export function startMatchAlliance(): void {
     const a = parseAlliance(v);
     if (a && a !== matchAlliance()) useMatchAllianceStore.setState({ alliance: a });
   });
-  const step = () => {
-    const st = useRobot.getState();
-    const now = performance.now();
-    const s = allianceSyncStep({
-      live: liveNow(st),
-      busy: writing > 0 || now < echoUntil,
-      locked: matchAllianceLocked(st),
-      app: matchAlliance(),
-      robot: robotAlliance(st.topics, st.values),
-    });
-    if (s.kind === 'adopt') {
-      setLocal(s.alliance);
-      notify(`The robot reports ${s.alliance}, so Kinetic uses ${s.alliance} everywhere.`, 'info', { title: `Alliance: ${allianceWord(s.alliance)}` });
-    } else if (s.kind === 'write' && now >= autoWriteAfter) {
-      // A refusal (live tuning locked, for example) leaves the robot without one; it is tried again a little later.
-      writeRobot(s.topic, s.value).catch(() => {
-        autoWriteAfter = performance.now() + 10000;
-      });
-    }
-  };
+
   useRobot.subscribe((s, prev) => {
+    const topic = robotTopicOf(s.topics);
+    if (s.status !== prev.status || s.hello !== prev.hello || topic !== heard) heard = undefined;
+    const arrived = !heard && !!topic && s.valueTs[topic] !== prev.valueTs[topic] && s.values[topic] !== undefined;
+    if (arrived) heard = topic;
     if (s.topics !== prev.topics || s.status !== prev.status || s.source !== prev.source || s.opModeState !== prev.opModeState) {
       autoWriteAfter = 0;
-      step();
+      syncStep();
       return;
     }
     if (s.values === prev.values) return;
     // Value batches arrive many times a second: only a change of the alliance topic matters.
-    const topic = robotTopicOf(s.topics);
-    if (topic && s.values[topic] !== prev.values[topic]) step();
+    if (topic && (arrived || s.values[topic] !== prev.values[topic])) syncStep();
   });
-  useMatchAllianceStore.subscribe(step);
+  useMatchAllianceStore.subscribe(syncStep);
 }
 
 // robotAllianceTopic per topic map (the map changes only when topics are announced or removed, not on every value batch)

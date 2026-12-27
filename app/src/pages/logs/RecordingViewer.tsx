@@ -3,7 +3,7 @@
 // plot to the event; the legend shows or hides each kind), CSV and marks.csv export, and Replay.
 // Camera video: when the recording has a video sidecar, the frame nearest the
 // plot's cursor (or the Time slider) with a ±500 ms sync-offset slider per camera, and "Add to frame library"; a plain
-// line when it has none.  The sidecar readers are the Camera widget's (widgets/special/CameraWidget.tsx).
+// line when it has none.  The sidecar readers are the Camera widget's (widgets/special/recordedVideo.ts).
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import {
   DIAG_EVENT_KINDS,
@@ -52,7 +52,7 @@ import { StatisticsView } from './StatisticsView';
 import { isElectron } from '../../lib/ipc';
 import { plural } from '../../lib/text';
 import { Seg } from '../../components/pickers';
-import { readSidecarFrame, useRecordingVideo, useSidecarFrame } from '../../widgets/special/CameraWidget';
+import { readSidecarFrame, useRecordingVideo, useSidecarFrame } from '../../widgets/special/recordedVideo';
 import {
   FRAME_GAP_NOTE_MS,
   SYNC_OFFSET_LIMIT_MS,

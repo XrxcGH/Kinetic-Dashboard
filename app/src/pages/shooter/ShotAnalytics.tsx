@@ -26,7 +26,8 @@ import { combineCycles, cycleLaunches, detectCycles, fmt, teleopWindow, DEFAULT_
 import { possessionLimit } from '../../practice/robotEvents';
 import { useRobotReports } from '../../practice/RobotEventChips';
 import type { FieldLayer } from '../../widgets/special/fieldFrame';
-import { normalizeShots, SHOT_SESSION_KEY, statShots, type SessionShot } from './ShotSession';
+import { normalizeShots, SHOT_SESSION_KEY, type SessionShot } from './shotLog';
+import { statShots } from './shotStatus';
 import '../../components/panelKit.css';
 import './shooter.css';
 

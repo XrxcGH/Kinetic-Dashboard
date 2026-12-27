@@ -26,7 +26,7 @@ import java.util.Map;
  *   if (Kinetic.button("Shooter/Record row")) { ... }
  *   Kinetic.tunables(MyConstants.class);
  *
- *   // structured helpers: your names, Kinetic's roles, so every app widget finds the data
+ *   // structured helpers: your names, Kinetic's roles, so every app card finds the data
  *   Kinetic.mechanism("Shooter").units("ticks/s").tolerance(40).setpoint(target).measured(velocity).send();
  *   Kinetic.vision("Limelight").valid(ok).target(tx, ty, ta).tags(ids).send();
  *   Kinetic.odometry("Robot").pose(x, y, heading).velocity(vx, vy, omega).send();
@@ -280,7 +280,7 @@ public final class Kinetic {
 
     /**
      * The robot's footprint in inches (width = side to side, length = front to back), sent as {@code meta.robot} on every
-     * pose topic and drawn by the dashboard's Field widgets unless a field overrides it. Without this call the dashboard
+     * pose topic and drawn by the dashboard's Field cards unless a field overrides it. Without this call the dashboard
      * uses a route's robot size, its own setting, or 18 x 18 in. Field/ topics that already exist are re-announced with
      * the new size right away (once, and only when it changes). The box is centered on the pose; for a robot that turns
      * about another point, use {@link #setRobotExtents(double, double, double, double)}. The size is also published on
@@ -293,7 +293,7 @@ public final class Kinetic {
     /**
      * The robot's footprint as distances in inches from the point it turns about (the point its pose names, usually
      * the odometry or drivetrain center) to each side of the box: front, rear, left, and right. Use it when that point
-     * is not the center of the box, so the Field widgets draw the box where the robot really is; for example
+     * is not the center of the box, so the Field cards draw the box where the robot really is; for example
      * {@code setRobotExtents(10.5, 7.5, 9, 9)} for an 18 x 18 in box whose turning point is 1.5 in behind its center.
      * {@link #setRobotSize(double, double)} is the same with equal halves. Sent as {@code meta.robot} = {w, l, front,
      * rear, left, right} with w = left + right and l = front + rear, so a dashboard that does not know the extents
@@ -349,7 +349,7 @@ public final class Kinetic {
     /**
      * Where the robot is driving to now (a path follower's target, a point-to-point goal): topic "Field/Target" = [x, y,
      * headingRad] (inches), kind pose, {@code meta.role = "targetPose"} ({@link KineticRoles#TARGET_POSE}). The Field
-     * widget draws it as a long-dashed robot outline with a cross at its center, labeled Target, in the frame named with
+     * card draws it as a long-dashed robot outline with a cross at its center, labeled Target, in the frame named with
      * {@link #setFieldFrame}. Call it every loop while the robot drives to a target, like {@link #pose}; no allocation
      * when the target did not change. Does nothing in competition mode.
      */
@@ -366,7 +366,7 @@ public final class Kinetic {
     }
 
     /**
-     * A named target pose: topic "Field/&lt;name&gt;", for a robot with more than one follower or goal. The Field widget
+     * A named target pose: topic "Field/&lt;name&gt;", for a robot with more than one follower or goal. The Field card
      * colors it like the pose of the same group ({@code meta.group}, else the name without a "Target" ending), so
      * {@code targetPose("RobotTarget", ...)} sits next to {@code pose("Robot", ...)}.
      */
@@ -445,7 +445,7 @@ public final class Kinetic {
     }
 
     /**
-     * Odometry for the Field widgets and the app's speed readouts, with unit conversion: {@code pose}, {@code velocity},
+     * Odometry for the Field cards and the app's speed readouts, with unit conversion: {@code pose}, {@code velocity},
      * and {@code tagsInView} published by one {@code send()} as "Field/&lt;name&gt;" (kind pose), "&lt;name&gt;/Velocity"
      * (role chassisSpeeds), and "&lt;name&gt;/HeadingDeg" (role heading). Cached per name. See {@link KineticOdometry}.
      */
@@ -455,7 +455,7 @@ public final class Kinetic {
 
     /**
      * Vision readouts (valid, tx, ty, ta, tags, nearest tag, latency, fps, status, robot pose) under "&lt;name&gt;/",
-     * each with its role and {@code meta.group = name}, so the app's vision card and Field widget find them. Cached per
+     * each with its role and {@code meta.group = name}, so the app's vision card and Field card find them. Cached per
      * name. See {@link KineticVision}.
      */
     public static KineticVision vision(String name) {
@@ -491,7 +491,7 @@ public final class Kinetic {
     // ---- mechanism view (a Mechanism2d-style builder)
 
     /**
-     * A Mechanism2d-style drawing for the app's mechanism view widget: roots on a canvas, ligaments with angles relative
+     * A Mechanism2d-style drawing for the app's mechanism view card: roots on a canvas, ligaments with angles relative
      * to their parent, and wheels, published as "&lt;name&gt;/State" (role mechanismView; the structure once as
      * {@code meta.mech}, the live lengths, angles, and targets as one {@code double[]}). Cached per name: a later call
      * returns the same view with the new canvas size. See {@link KineticMechanismView}.
@@ -514,7 +514,7 @@ public final class Kinetic {
 
     /**
      * Wheel powers and velocities, measured chassis speeds, and the drive command under "&lt;name&gt;/", each with its role
-     * (the app's Mecanum widget reads them). Cached per name. See {@link KineticDrive}.
+     * (the app's Mecanum card reads them). Cached per name. See {@link KineticDrive}.
      */
     public static KineticDrive drive(String name) {
         return Handles.drive(name);
@@ -665,6 +665,16 @@ public final class Kinetic {
      */
     public static String alliance() {
         return MatchState.alliance();
+    }
+
+    /**
+     * {@link #alliance()} for an OpMode with a default of its own ("red" or "blue" in any case): while nobody picked an
+     * alliance, {@code def} becomes the match-wide alliance in place of the default of the OpMode before it, and the
+     * dashboard shows it. A pick on the dashboard and {@link #setAlliance(String)} win over it until the robot app
+     * restarts. Null (or anything else) is the same as {@link #alliance()}. No allocation once the alliance is known.
+     */
+    public static String alliance(String def) {
+        return MatchState.alliance(def);
     }
 
     /**
@@ -927,7 +937,7 @@ public final class Kinetic {
 
     /**
      * Battery voltage: topic "Robot/Battery" (role batteryVolts, units V), read by the app's connection bar, status bar,
-     * Test Day page, and battery widgets. On a Control Hub Kinetic already publishes the hub's voltage once a second; it
+     * Test Day page, and battery cards. On a Control Hub Kinetic already publishes the hub's voltage once a second; it
      * pauses that while robot code called this in the last 3 s, so the two never fight.
      */
     public static void battery(double volts) {

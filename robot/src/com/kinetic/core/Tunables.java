@@ -83,7 +83,7 @@ public final class Tunables {
         String lastJson;
         /**
          * The object the saved value was applied to, or looked for, or that got a value from the app or a revert since
-         * (this entry for a static field); null = none yet.
+         * (this entry for a static field); null = none yet, or a registration moved the entry to a new object.
          */
         Object savedFor;
         /** True once a second registration of this field was logged (it is logged once). */
@@ -147,13 +147,16 @@ public final class Tunables {
 
     // ------------------------------------------------------------------------------------------------ registration
 
-    /** Registers classes (nested classes included). Saved overrides are applied now if the storage dir is known. */
+    /**
+     * Registers classes (nested classes included). Saved overrides are applied now if the storage dir is known; while
+     * an OpMode runs, only to fields that are new.
+     */
     public void register(Class<?>... classes) {
         Map<String, Object> applied;
         synchronized (this) {
             boolean added = registry.addClassesLocked(classes);
             added |= registry.findMissingLocked(store.saved.keySet()); // robot code may have created an object since
-            applied = store.applySavedLocked();
+            applied = store.applySavedLocked("RUNNING".equals(core.opModeState()));
             if (!added && applied.isEmpty()) return;
         }
         tellApplied(applied);
@@ -179,7 +182,7 @@ public final class Tunables {
             Map<String, Object> applied;
             synchronized (this) {
                 boolean added = registry.findMissingLocked(store.saved.keySet());
-                applied = store.applySavedLocked();
+                applied = store.applySavedLocked(false);
                 if (starting) store.logMissingLocked();
                 if (!added && applied.isEmpty()) return;
             }
@@ -195,7 +198,7 @@ public final class Tunables {
         synchronized (this) {
             store.storageDir = dir;
             store.loadLocked();
-            applied = store.applySavedLocked();
+            applied = store.applySavedLocked(false);
         }
         tellApplied(applied);
     }
@@ -208,7 +211,8 @@ public final class Tunables {
      * falls back to the field's class and name. Every registration path dedupes by field plus the object that holds it:
      * the first registration keeps its name, and a second one is logged once and skipped. The same instance field under
      * the same id on a new object (the next OpMode's subsystem) moves the entry to the new object. Saved overrides apply
-     * now when the storage folder is known. Never throws: a field Kinetic cannot tune is logged once.
+     * now when the storage folder is known; while an OpMode runs, only to fields that are new or that moved to a new
+     * object. Never throws: a field Kinetic cannot tune is logged once.
      *
      * @param group  the group (the id is {@code group + "." + name}); null or empty uses the field's class name
      * @param name   the field's name in the app; null or empty uses the Java field name
@@ -220,7 +224,7 @@ public final class Tunables {
         Map<String, Object> applied;
         synchronized (this) {
             if (!registry.addFieldLocked(group, name, f, owner, source)) return;
-            applied = store.applySavedLocked();
+            applied = store.applySavedLocked("RUNNING".equals(core.opModeState()));
         }
         tellApplied(applied);
     }

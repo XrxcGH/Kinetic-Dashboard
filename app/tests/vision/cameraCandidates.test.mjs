@@ -1,4 +1,4 @@
-// Which robot camera the Camera view shows (src/widgets/special/CameraWidget.tsx, cameraCandidates and cameraHintOf;
+// Which robot camera the Camera view shows (src/widgets/special/robotCameras.ts, cameraCandidates and cameraHintOf;
 // 1.9.13 L15): a chosen camera alone; with none chosen, the camera the marker's tx topic belongs to first (so a
 // Limelight readout shows the Limelight, not a webcam), then the team's own cameras before the Limelight.  The
 // built-in Limelight/ names count as automatic (no hint).  Bundled with esbuild into a fresh OS temp folder with
@@ -56,7 +56,10 @@ before(async () => {
   const out = path.join(tmp, 'bundle.cjs');
   await build({
     stdin: {
-      contents: `export { cameraCandidates, cameraHintOf, CAMERA_DEFAULTS } from ${src('src/widgets/special/CameraWidget.tsx')};`,
+      contents: [
+        `export { cameraCandidates, cameraHintOf } from ${src('src/widgets/special/robotCameras.ts')};`,
+        `export { CAMERA_DEFAULTS } from ${src('src/widgets/special/cameraConfig.ts')};`,
+      ].join('\n'),
       resolveDir: APP,
       loader: 'ts',
       sourcefile: 'camera.entry.ts',

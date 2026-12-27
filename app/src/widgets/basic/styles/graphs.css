@@ -150,14 +150,14 @@
   min-width: 0;
 }
 .bw-legend-chips {
-  position: relative; /* the chips' offsetParent (graphs.tsx fitLegendChips) */
+  position: relative; /* the chips' offsetParent (GraphWidget.tsx fitLegendChips) */
   flex: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 4px 6px;
   min-width: 0;
-  /* two rows by default (graphs.tsx sets the cap per card); chips past it are hidden whole, and their lines are still
+  /* two rows by default (GraphWidget.tsx sets the cap per card); chips past it are hidden whole, and their lines are still
      on the graph and in its hover readout */
   max-height: 58px;
   overflow: hidden;
@@ -216,7 +216,7 @@
   height: 9px;
   border-radius: 50%;
 }
-/* A dashed line's swatch is two short dashes (graphs.tsx sets them), the non-color cue for a setpoint; only 2 px wider
+/* A dashed line's swatch is two short dashes (GraphWidget.tsx sets them), the non-color cue for a setpoint; only 2 px wider
    than the dot, so a chip keeps its room. */
 .bw-swatch.dashed {
   width: 11px;

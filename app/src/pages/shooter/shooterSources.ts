@@ -2,7 +2,7 @@
 // whether the navigation lists the page (pages/index.ts).
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useRobot, type RobotStore } from '../../robot/store';
-import { isLimelightCamera } from '../../widgets/special/CameraWidget';
+import { isLimelightCamera } from '../../widgets/special/robotCameras';
 import { LIMELIGHT_DEFAULTS } from '../../widgets/special/LimelightWidget';
 import { FLYWHEEL_DEFAULTS } from '../../widgets/special/TunerWidgets';
 import { guessShooterTopics } from '../../tuning/shooterTopics';

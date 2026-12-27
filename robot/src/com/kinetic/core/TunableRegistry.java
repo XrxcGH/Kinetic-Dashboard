@@ -339,6 +339,7 @@ final class TunableRegistry {
                     && taken.field.equals(f) && samePath(taken.path, path)) {
                 // the same field under the same id on a new object (the next OpMode's subsystem): follow the new one
                 taken.owner = owner;
+                if (taken.savedFor != holder) taken.savedFor = null; // its saved value applies now, also in a run
                 changes++;
                 return;
             }

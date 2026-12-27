@@ -116,6 +116,10 @@
   .sp-aimbar .center {
     background: CanvasText !important;
   }
+  .rec-dot {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
   .alliance-mark {
     forced-color-adjust: none;
     background: ButtonText !important;

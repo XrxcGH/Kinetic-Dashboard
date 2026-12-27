@@ -79,6 +79,6 @@ test('a target dead ahead still reads +0.0° with the marker', async () => {
 });
 
 test('the camera picture draws no target marker for valid false or 0', () => {
-  const src = readFileSync(new URL('../src/widgets/special/CameraWidget.tsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/widgets/special/useCameraOverlay.ts', import.meta.url), 'utf8');
   assert.match(src, /vals\[target\.valid\] !== false && vals\[target\.valid\] !== 0 \?/);
 });

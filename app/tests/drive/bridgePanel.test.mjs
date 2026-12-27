@@ -1,5 +1,5 @@
 // Tests for the Pedro Pathing 3 AutoTune bridge panel (item 10 S41; DRIVE-TUNING-SPEC §5.3;
-// app/src/pages/drivetuning/BridgePanel.tsx).  The panel's model (its store, bridge.event, and the bridge* functions) is
+// app/src/pages/drivetuning/BridgePanel.tsx).  The panel with its model (bridgeModel.ts) and its store (bridgeStore.ts) is
 // bundled with esbuild (the panel is .tsx, which node --test cannot load; the desktop-only modules are stand-ins) and
 // driven by the S40 client (electron/ipc/pedroAutoTune.ts createPedroClient) against a local fake of Pedro's tuning
 // server, the same way the desktop app forwards the pedroAutoTune events: the card order, the red acknowledgment before
@@ -27,7 +27,7 @@ const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
 // ------------------------------------------------------------------------------------------------ the bundle
 
 let tmp = null;
-/** The bundled panel model: BridgePanel.tsx exports plus the page store and applyModel the Apply step uses. */
+/** The bundled panel model: bridgeModel.ts, bridgeStore.ts, and the panel, plus the page store and applyModel the Apply step uses. */
 let M = null;
 
 /** Stand-ins for the desktop-only modules (the IPC bridge, the robot store, toasts, and the project readers). */
@@ -46,6 +46,8 @@ before(async () => {
     stdin: {
       contents: [
         `export * from ${src('src/pages/drivetuning/BridgePanel.tsx')};`,
+        `export * from ${src('src/pages/drivetuning/bridgeModel.ts')};`,
+        `export * from ${src('src/pages/drivetuning/bridgeStore.ts')};`,
         `export { drivePage, useDrivePage } from ${src('src/pages/drivetuning/pageStore.ts')};`,
         `export { targetKey, targetsForKey } from ${src('src/pages/drivetuning/applyModel.ts')};`,
         `export { PEDRO_FINGERPRINTS, pedroFingerprint } from ${src('src/tuning/drive/pedroAutoTune.ts')};`,
@@ -507,7 +509,9 @@ test('wiring: RunStep offers the bridge for pedro3 only, the page shows it in pl
   const seed = read('src/pages/drivetuning/bridgeAuditSeed.dev.ts');
   assert.match(seed, /if \(G\.__kineticAudit\) G\.__kineticDriveBridgeSeed = seed;/);
   // Pedro's generated code is rendered as text only; no writer, clipboard, or file call takes it.
-  const panel = read('src/pages/drivetuning/BridgePanel.tsx');
+  const panel = ['BridgePanel.tsx', 'bridgeModel.ts', 'bridgeStore.ts', 'BridgeOffer.tsx', 'BridgePicker.tsx', 'BridgeConfirmCard.tsx', 'bridgeCountdown.ts', 'BridgeStepCards.tsx', 'BridgeResults.tsx']
+    .map((f) => read(`src/pages/drivetuning/${f}`))
+    .join('\n');
   assert.match(panel, /<pre className="mono" tabIndex=\{0\} aria-label="Pedro’s generated code, read only">\s*\{session\.resultCode\}\s*<\/pre>/);
   assert.ok(!/clipboard|writeTargets|writeText/.test(panel));
   // Every native call goes through native.pedroAutoTune or the project readers; no socket or fetch of its own.

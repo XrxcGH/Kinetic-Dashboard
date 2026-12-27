@@ -46,11 +46,11 @@ public final class DemoConstants {
 
         /** Robot length (in). */
         @KineticTunable(label = "Robot length", units = "in", min = 6, max = 18, step = 0.25, whileRunning = false,
-                description = "Front to back, sent to the app's Field widgets as the robot footprint.")
+                description = "Front to back, sent to the app's Field cards as the robot footprint.")
         public static double LENGTH_IN = 17.5;
         /** Robot width (in). */
         @KineticTunable(label = "Robot width", units = "in", min = 6, max = 18, step = 0.25, whileRunning = false,
-                description = "Side to side, sent to the app's Field widgets as the robot footprint.")
+                description = "Side to side, sent to the app's Field cards as the robot footprint.")
         public static double WIDTH_IN = 16.0;
         /** Intake reach in front of the bumper (in); not measured yet. */
         public static double INTAKE_REACH_IN = 4.0;

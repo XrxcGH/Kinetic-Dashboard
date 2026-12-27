@@ -33,7 +33,7 @@ function LoopTrend() {
   const [ref, size] = useBoxSize<HTMLDivElement>();
   return (
     <div className="sp-col" style={{ gap: 4 }}>
-      <span className="hint">Loop time (ms), last 60 seconds</span>
+      <span className="hint">Mean loop time of each second (ms), last 60 seconds</span>
       <div ref={ref} className="diag-loop-chart">
         {size.width > 20 && (
         <TimeChart
@@ -41,9 +41,11 @@ function LoopTrend() {
           width={size.width}
           height={size.height}
           windowSec={60}
+          yMin={0}
+          labelEnds
           fill
           lineWidth={2}
-          ariaLabel="Loop time over the last 60 seconds"
+          ariaLabel="Mean loop time of each second, over the last 60 seconds"
         />
         )}
       </div>

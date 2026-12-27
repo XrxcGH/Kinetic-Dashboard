@@ -62,7 +62,7 @@ before(async () => {
   await build({
     stdin: {
       contents: [
-        `export { fitLegendChips } from ${src('src/widgets/basic/graphs.tsx')};`,
+        `export { fitLegendChips } from ${src('src/widgets/basic/GraphWidget.tsx')};`,
         `export { fitStateHint, WidgetState } from ${src('src/widgets/basic/common.tsx')};`,
         `export { createElement } from 'react';`,
         `export { renderToStaticMarkup } from 'react-dom/server';`,
@@ -136,7 +136,7 @@ test('legend chips wrap the value under the name instead of cutting the name, wi
   assert.doesNotMatch(chip, /\n\s*height: 27px;/, 'no fixed height that would cut a wrapped chip');
   assert.match(rule(css, '.bw-legend-name'), /min-width: 0;/, 'the name group may shrink, but only when it is alone on its line');
   assert.match(rule(css, '.bw-legend-chips'), /overflow: hidden;/);
-  const tsx = read('src/widgets/basic/graphs.tsx');
+  const tsx = read('src/widgets/basic/GraphWidget.tsx');
   const legend = tsx.slice(tsx.indexOf('function LegendValue'), tsx.indexOf('const LEGEND_ROW_H'));
   assert.match(legend, /data-audit-allow-truncate=\{compact \? undefined : ''\}/, 'a shortened name is an intended, tooltipped truncation');
   assert.match(legend, /const where = s\.topic\.includes\(name\) \? s\.topic : `\$\{name\}: \$\{s\.topic\}`;/, 'the tooltip has the full name and the topic');

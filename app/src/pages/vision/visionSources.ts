@@ -4,7 +4,7 @@
 // camera list stubbed.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useRobot, robotRequestsBlocked, type RobotStore } from '../../robot/store';
-import { isLimelightCamera, useRobotCameras } from '../../widgets/special/CameraWidget';
+import { isLimelightCamera, useRobotCameras } from '../../widgets/special/robotCameras';
 import { VISION_ROLES, type TopicMap } from '../../robot/roles';
 import { ROLE_FALLBACK_NAMES, roleMetaOf } from '../../../shared/protocol.ts';
 

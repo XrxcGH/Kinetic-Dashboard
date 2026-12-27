@@ -54,7 +54,7 @@ test('the menu of a dashboard card draws its icon; it does not print the name of
 test('Tunables: a long choice ends in an ellipsis with its whole value in the tooltip, and a default value stays in one block', () => {
   assert.match(readCss('components/tunables/styles/editor.css'), /\.tn-edit-cell \.select\.tn-enum \{[^}]*text-overflow: ellipsis;/);
   assert.match(readFileSync(new URL('../src/components/tunables/TunableEditor.tsx', import.meta.url), 'utf8'), /className="select tn-enum" value=\{cur\} title=\{cur \|\| undefined\}/);
-  assert.match(readFileSync(new URL('../src/pages/TunablesPage.tsx', import.meta.url), 'utf8'), /<span className="tn-default-value">\{softBreaks\(defaultShort\)\}<\/span>/);
+  assert.match(readFileSync(new URL('../src/pages/tunables/TunableRow.tsx', import.meta.url), 'utf8'), /<span className="tn-default-value">\{softBreaks\(defaultShort\)\}<\/span>/);
   assert.match(readCss('components/tunables/styles/tree.css'), /\.tn-tree-label \{[^}]*overflow-wrap: break-word;/);
 });
 

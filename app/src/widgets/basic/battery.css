@@ -1,4 +1,4 @@
-/* The Battery card's bar (graphs.tsx Battery): the voltage view's track, fill, limit notches, and scale (basic.css
+/* The Battery card's bar (BatteryWidget.tsx): the voltage view's track, fill, limit notches, and scale (basic.css
    .bw-bar-*), placed under the volts.  The fill takes the card's status color, so amber and red never stand alone: the
    word or glyph in the head says Low or Replace. */
 .bw-battery-bar {

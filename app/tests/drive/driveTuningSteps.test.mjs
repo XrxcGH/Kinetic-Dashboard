@@ -682,8 +682,10 @@ test('Rebuild now: the follower factory from the detect anchors for Road Runner 
   assert.equal(factoryProblem(' '), 'Type the factory first.');
 });
 
-test('wiring: RunStep mounts the gain history for FEEDBACK only, with the refine entry; Setup and Apply build the team follower', () => {
-  const run = readFileSync(fileURLToPath(new URL('../../src/pages/drivetuning/RunStep.tsx', import.meta.url)), 'utf8');
+test('wiring: Run tests mounts the gain history for FEEDBACK only, with the refine entry; Setup and Apply build the team follower', () => {
+  const run = ['RunStep.tsx', 'cardChord.ts', 'RunTestCard.tsx', 'LivePanel.tsx', 'ResultCard.tsx', 'FeedbackGains.tsx']
+    .map((f) => readFileSync(fileURLToPath(new URL(`../../src/pages/drivetuning/${f}`, import.meta.url)), 'utf8'))
+    .join('\n');
   assert.match(run, /\{test === 'FEEDBACK' && gainInputs && \(\s*<GainHistory/);
   assert.match(run, /follower=\{feedbackFollower\(profile\)\}/);
   assert.equal((run.match(/<GainHistory/g) ?? []).length, 1, 'mounted once');

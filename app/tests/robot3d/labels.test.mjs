@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PerspectiveCamera } from 'three';
 import {
-  boxesOverlap, candidatesAround, layoutLabels, lookAtViewMatrix, mat4Mul, perspectiveMatrix, placedKey, poleCandidates, poseLabels, POSE_LABEL_LIFT_IN,
+  boxCircle, boxesOverlap, candidatesAround, layoutLabels, lookAtViewMatrix, mat4Mul, perspectiveMatrix, placedKey, poleCandidates, poseLabels, POSE_LABEL_LIFT_IN,
   POSE_LABEL_PRIO, projectPoint, shortName, viewProjection,
 } from '../../src/field/3d/labels.ts';
 import { readableInk } from '../../src/field/fieldInk.ts';
@@ -128,6 +128,24 @@ test('labels laid out with the real Placer never overlap and stay inside the vie
   const moved = viewProjection(perspectiveMatrix(90, w / h, 0.1, 100), lookAtViewMatrix([1, 0, 5], [1, 0, 0]));
   const shifted = layoutLabels(labels, moved, w, h, { placer: placer.reset(w, h), readableInk, measure: (t) => ({ w: t.length * 6.5 + 14, h: 22 }), bg: '#ffffff', ink: '#111111', em: 12 }, []);
   assert.notEqual(placedKey(shifted), key);
+});
+
+test('the names of a route, a step, and a ghost keep off the robot; its own name stays by it', () => {
+  const { vp, w, h } = camera90(600, 500);
+  // a box robot of 18 x 18 x 14 in the middle of the view: robot inches, x to the right, z up
+  const k = 0.04;
+  const m = [k, 0, 0, 0, 0, 0, -k, 0, 0, k, 0, 0, 0, 0, 0, 1];
+  const robot = boxCircle(vp, m, [-9, -9, 0], [9, 9, 14], w, h);
+  assert.ok(near(robot.x, 300) && robot.r > 15 && robot.r < 60, JSON.stringify(robot));
+  assert.equal(boxCircle(vp, m, [-9, -200, 0], [9, 9, 14], w, h), null, 'behind the camera');
+  const label = (id, kind, text, y, prio) => ({ id, kind, text, at: [0, y, 0], color: '#e5484d', prio, keep: id === 'pose:robot' });
+  const labels = [label('pose:robot', 'pose', 'Actual', 17 * k, 100), label('route:a', 'route', 'Wait, shoot four, take three, shoot three', 0, 50), label('pose:start', 'pose', 'Start pose', 17 * k, 80), label('step:a:7', 'step', 'Step 8 · End here', 0, 95)];
+  const covers = (p) => Math.hypot(Math.max(p.x, Math.min(robot.x, p.x + p.w)) - robot.x, Math.max(p.y, Math.min(robot.y, p.y + p.h)) - robot.y) < robot.r;
+  const lay = (more) => layoutLabels(labels, vp, w, h, { placer: new Placer(w, h), readableInk, measure: (t) => ({ w: t.length * 6.5 + 14, h: 22 }), bg: '#ffffff', ink: '#111111', em: 12, ...more });
+  assert.ok(lay({}).some((p) => p.id !== 'pose:robot' && covers(p)), 'they cover it when nobody says where it is');
+  const out = lay({ robot });
+  assert.equal(out.length, 4, 'every name is still shown');
+  assert.deepEqual(out.filter((p) => p.id !== 'pose:robot' && covers(p)).map((p) => p.id), []);
 });
 
 test('candidates: above, below, right, and left of the anchor first', () => {

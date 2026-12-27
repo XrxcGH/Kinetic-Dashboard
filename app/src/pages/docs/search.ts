@@ -24,6 +24,7 @@ const SAME = [
   ['backward', 'reverse'],
   ['rookie', 'beginner', 'first time'],
   ['migrate', 'coming from'],
+  ['widget', 'card'],
 ];
 /** Plain questions whose words are everywhere in the guides, and the section that answers each: it is listed first. */
 const ASKED: [question: RegExp, file: string, hash: string][] = [

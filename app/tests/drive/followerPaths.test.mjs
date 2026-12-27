@@ -358,9 +358,11 @@ test('the Kinetic follower’s FEEDBACK analysis is unchanged (along-track still
 
 // ------------------------------------------------------------------------------------------------ the Run tests card
 
-const RUN_STEP = readFileSync(fileURLToPath(new URL('../../src/pages/drivetuning/RunStep.tsx', import.meta.url)), 'utf8');
+const RUN_STEP = ['RunStep.tsx', 'cardChord.ts', 'RunTestCard.tsx', 'LivePanel.tsx', 'ResultCard.tsx', 'FeedbackGains.tsx']
+  .map((f) => readFileSync(fileURLToPath(new URL(`../../src/pages/drivetuning/${f}`, import.meta.url)), 'utf8'))
+  .join('\n');
 
-/** What RunStep's TestCard starts for a gated step: its first variant for the profile, then runCardParams. */
+/** What the Run tests card starts for a gated step: its first variant for the profile, then runCardParams. */
 function cardStart(step, profile, drive, typedGains = {}) {
   const variant = variantsFor(step.test, drive, profile)[0]?.id ?? 'default';
   return runCardParams({ test: step.test, follower: step.follower, profile, drive, base: { drive }, opts: { variant }, typedGains });
@@ -398,7 +400,7 @@ test('the Pedro Pathing 2.x loop kinds start with their own variant params from 
   }
 });
 
-test('wiring: RunStep passes the profile to variantsFor and starts through runCardParams with the step’s follower', () => {
+test('wiring: the Run tests card passes the profile to variantsFor and starts through runCardParams with the step’s follower', () => {
   assert.match(RUN_STEP, /variantsFor\(test, drive, profile\)/);
   assert.match(RUN_STEP, /runCardParams\(\{\s*test,\s*follower: step\.follower,\s*profile,\s*drive,/);
   assert.ok(!/\btestParams\(/.test(RUN_STEP), 'no direct testParams call that drops the profile');

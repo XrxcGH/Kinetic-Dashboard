@@ -98,6 +98,7 @@ test('plain questions about a problem find Troubleshooting first', () => {
   assert.equal(hit.hash, 'kinetic-does-not-connect');
   assert.equal(hit.snip, 'Kinetic does not connect');
   for (const q of ['motor backwards', 'rookie', 'migrate']) assert.ok(titles(list, q).length > 0, q);
+  for (const q of ['widget', 'how to add a widget']) assert.ok(titles(list, q).includes('Card reference'), q);
   assert.equal(titles(list, 'try without a robot')[0], 'Getting started');
   assert.equal(M.searchDocs(list, 'try without a robot')[0].hash, '5-try-it-without-a-robot');
 });

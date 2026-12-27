@@ -25,7 +25,7 @@ test('Shot table card: Record row, then Try (live), Keep on robot, and Write to 
   const bar = src.slice(src.indexOf('<div className="sp-toolbar">'), src.indexOf('<ShotLive config='));
   inOrder(bar, ['/> Record row', '/> Try (live)', '/> Keep on robot', '/> Write to code', '/> Hardware'], 'Shot table toolbar');
   inOrder(src.slice(src.indexOf('<ShotLive config=')), ['/> Add row', '/> Copy as Java', '/> Revert', '/> Restore rows'], 'under the rows');
-  assert.doesNotMatch(src, OLD);
+  for (const f of ['ShotTableWidget.tsx', 'ShotTableParts.tsx', 'ShotTableSettings.tsx', 'ShotSetupDialog.tsx', 'ShotBinsTable.tsx', 'ShotChart.tsx']) assert.doesNotMatch(read(`src/widgets/special/${f}`), OLD, f);
   assert.doesNotMatch(bar, /\/> Setup\b/);
   // the same actions behind the new words
   assert.match(bar, /onClick=\{\(\) => run\('send'\)\}[^>]*>\s*<Icon name="send" size=\{14\} \/> Try \(live\)/);
@@ -45,7 +45,7 @@ test('Tuner cards: Keep on robot, Write to code, then Add to tried sets (the gai
 test('Tunables page: Revert all, Keep on robot, Write to code; the subtitle names the three steps in order', () => {
   const src = read('src/pages/TunablesPage.tsx');
   inOrder(src, ['} Revert all', '} Keep on robot', '} Write to code…'], 'Tunables header');
-  assert.doesNotMatch(src, OLD);
+  for (const s of [src, read('src/pages/tunables/TunableRow.tsx'), read('src/pages/tunables/GroupSection.tsx'), read('src/pages/tunables/LiveGainsSection.tsx')]) assert.doesNotMatch(s, OLD);
   assert.match(src, /Try constants live, keep them on the robot, and write them back into your code\./);
   assert.match(src, /onClick=\{saveToRobot\}/, 'the same save action');
   // the sidebar hint for the page says the same
@@ -55,7 +55,7 @@ test('Tunables page: Revert all, Keep on robot, Write to code; the subtitle name
 test('Shooter page shot session: the steps and the toasts use the three verbs', () => {
   const src = read('src/pages/shooter/ShotSession.tsx');
   assert.match(src, /then Try \(live\), Keep on robot, and Write to code\./);
-  assert.doesNotMatch(src, OLD);
+  for (const s of [src, ...['ShotLogTable.tsx', 'ShotDistanceStrip.tsx', 'ShotRateButtons.tsx', 'useLaunchRows.ts', 'shotExport.ts'].map((f) => read(`src/pages/shooter/${f}`))]) assert.doesNotMatch(s, OLD);
   assert.equal((src.match(/Press Try \(live\) when ready\./g) || []).length, 2);
 });
 

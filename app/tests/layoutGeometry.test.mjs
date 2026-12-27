@@ -323,7 +323,8 @@ test('the cards use no text under 12 px for values and 11 px for notes, which FI
   assert.match(readFileSync(new URL('field/fieldText.ts', src), 'utf8'), /LABEL_MIN_PX = 11;[\s\S]*monoFont\(opts\.small \? LABEL_MIN_PX : 12, 500\)/);
   assert.match(readFileSync(new URL('styles/brand.css', src), 'utf8'), /--t-label: 11px;/);
   // The numbers of the gauge and heading dials.
-  assert.equal(readFileSync(new URL('widgets/basic/graphs.tsx', src), 'utf8').match(/const value(?:Max|Font) = clamp\(.*, 12, \d+\);/g)?.length, 4);
+  const dials = ['GaugeDial.tsx', 'GyroWidget.tsx', 'NumberBarWidget.tsx', 'BatteryWidget.tsx'].map((f) => readFileSync(new URL(`widgets/basic/${f}`, src), 'utf8')).join('\n');
+  assert.equal(dials.match(/const value(?:Max|Font) = clamp\(.*, 12, \d+\);/g)?.length, 4);
 });
 
 test('scrollToShow: a card moved with the keyboard stays in view', () => {

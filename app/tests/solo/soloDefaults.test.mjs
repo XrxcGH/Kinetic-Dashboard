@@ -194,7 +194,7 @@ test('the gamepad remote chip never shows on a card (the status rail has it)', a
 });
 
 test('item 7: Drive Tuning and Mechanisms cards pass hideIdleStop; the rails keep a bare TestControls', () => {
-  for (const f of ['src/pages/drivetuning/RunStep.tsx', 'src/pages/drivetuning/ConfirmStep.tsx', 'src/pages/mechanisms/TestCard.tsx']) {
+  for (const f of ['src/pages/drivetuning/RunTestCard.tsx', 'src/pages/drivetuning/ConfirmStep.tsx', 'src/pages/mechanisms/TestCard.tsx']) {
     assert.match(read(f), /showFault=\{false\}\s+hideIdleStop\s/, f);
   }
   assert.match(read('src/pages/DriveTuningPage.tsx'), /<TestControls \/>/);
@@ -218,7 +218,7 @@ test('item 9: the ready banner is one line with no box; other states keep the ba
 // ------------------------------------------------------------------------------------------------ G1 and G2: hold mode
 
 test('G1: in hold mode a hand test acknowledges the space with the Space card button, not "Space is clear: start"', () => {
-  const src = read('src/pages/drivetuning/RunStep.tsx');
+  const src = read('src/pages/drivetuning/RunTestCard.tsx');
   assert.match(src, /const ackOnStart = !holdPath && !runSettings\.requireHold;/);
   assert.match(src, /ack=\{ackOnStart && !spaceOk \? 'space' : null\}/);
   assert.match(src, /spaceAcknowledged: ackOnStart \|\| spaceOk,/, 'the Space card tick blocks Start until it is pressed');
@@ -232,7 +232,7 @@ test('G2: hold mode keeps the manual Accept; click mode keeps the automatic acce
   assert.equal(autoAccepts({ kind: 'stand', ...good, holdMode: true }), false);
   assert.equal(autoAccepts({ kind: 'walk', ...good, holdMode: true }), false);
   assert.equal(autoAccepts({ kind: 'hand', ...good, holdMode: false }), false);
-  const src = read('src/pages/drivetuning/RunStep.tsx');
+  const src = read('src/pages/drivetuning/ResultCard.tsx');
   assert.match(src, /const holdMode = useRunSettings\(\)\.requireHold;/);
 });
 

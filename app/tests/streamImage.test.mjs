@@ -11,7 +11,7 @@ import { APP, setupDom } from './solo/dom.mjs';
 let D;
 let M;
 before(async () => {
-  D = await setupDom('stream', [`export { CameraView } from './src/widgets/special/CameraWidget.tsx';`]);
+  D = await setupDom('stream', [`export { CameraView } from './src/widgets/special/CameraView.tsx';`]);
   globalThis.MutationObserver = D.win.MutationObserver;
   M = D.M;
 });

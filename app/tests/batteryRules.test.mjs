@@ -127,7 +127,7 @@ test('legendDecimals: decimals by units (Q7d); other units keep the automatic de
   assert.equal(formatNumber(1.813, legendDecimals('ticks/s')), '2');
   assert.equal(formatNumber(3.316, legendDecimals('deg')), '3.3');
   assert.equal(formatNumber(-10.151, legendDecimals('deg')), '-10.2');
-  const graphs = read('widgets/basic/graphs.tsx');
+  const graphs = read('widgets/basic/GraphWidget.tsx');
   assert.match(graphs, /legendDecimals\(typeof metaUnits === 'string' && metaUnits\.trim\(\) \? metaUnits : unitsInLabel\(s\.label\)\)/);
   assert.match(graphs, /formatNumber\(n, decimals\)\.replace\(\/\^-\(0\(\\\.0\+\)\?\)\$\/, '\$1'\)/, 'no "-0" in a legend');
 });

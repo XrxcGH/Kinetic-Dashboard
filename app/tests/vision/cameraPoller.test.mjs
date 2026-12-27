@@ -1,4 +1,4 @@
-// The shared camera poller's schedule (amendment W14-c, the S3W13/G5 follow-up): src/widgets/special/CameraWidget.tsx
+// The shared camera poller's schedule (amendment W14-c, the S3W13/G5 follow-up): src/widgets/special/robotCameras.ts
 // keeps the schedule in its <camera-poller> block (no imports, no JSX), which this test cuts out, strips of its types
 // (node:module stripTypeScriptTypes), and drives with fake timers, a fake document visibility, and a counting read.
 // While the window is hidden nothing is read; when it shows again one read happens at once and then the normal
@@ -11,10 +11,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stripTypeScriptTypes } from 'node:module';
 
-const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'widgets', 'special', 'CameraWidget.tsx');
+const FILE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'src', 'widgets', 'special', 'robotCameras.ts');
 const src = fs.readFileSync(FILE, 'utf8');
 const m = /\/\/ <camera-poller>[^\n]*\n([\s\S]*?)\/\/ <\/camera-poller>/.exec(src);
-assert.ok(m, 'CameraWidget.tsx has no <camera-poller> block');
+assert.ok(m, 'robotCameras.ts has no <camera-poller> block');
 const block = m[1];
 assert.doesNotMatch(block, /^\s*import\s/m, 'the <camera-poller> block must not import anything');
 const js = stripTypeScriptTypes(block, { mode: 'strip' });
@@ -166,7 +166,7 @@ test('the last view leaving removes the listener and stops the timer; a live vie
   assert.equal(w.reads, before, 'no reads after everyone left');
 });
 
-test('CameraWidget.tsx wires the poller to document.hidden and visibilitychange', () => {
+test('robotCameras.ts wires the poller to document.hidden and visibilitychange', () => {
   assert.match(src, /isHidden: \(\) => document\.hidden/);
   assert.match(src, /addEventListener\('visibilitychange', cb\)/);
   assert.match(src, /removeEventListener\('visibilitychange', cb\)/);

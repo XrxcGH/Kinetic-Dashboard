@@ -2,7 +2,7 @@
 package com.kinetic;
 
 /**
- * Vision readouts for the app's vision card, camera crosshair, Field widget, and shooter pages. Get one with
+ * Vision readouts for the app's vision card, camera crosshair, Field card, and shooter pages. Get one with
  * {@link Kinetic#vision(String)}; stage values each loop, then {@link #send()}:
  *
  * <pre>
@@ -22,7 +22,7 @@ package com.kinetic;
  * {@code ty}, {@code ta}, {@code tags}, {@code tagCount}, {@code tagId}, {@code rangeIn}, {@code bearingDeg},
  * {@code yawDeg}, {@code latencyMs}, {@code fps}, {@code status}, {@code stdDevs}, {@code captureAgeMs}, {@code pipeline},
  * {@code cluster}, {@code clusterPct}, {@code imageW}, and {@code imageH}; {@link #robotPose} publishes
- * "Field/&lt;name&gt;" (kind pose, role visionPose) for the Field widget's compare ghost, and {@link #robotPoseAlt}
+ * "Field/&lt;name&gt;" (kind pose, role visionPose) for the Field card's compare ghost, and {@link #robotPoseAlt}
  * publishes "Field/&lt;name&gt; MT1" (kind pose, role visionPoseAlt). Rename a leaf with {@link #leaf(String, String)}
  * (before the first send), for example {@code leaf(KineticRoles.LATENCY_MS, "ageMs")}. Only leaves you set are created.
  *
@@ -304,7 +304,7 @@ public final class KineticVision {
     /**
      * The total age of this loop's camera frame when it is published, in milliseconds (capture, processing, and
      * staleness). Publishes {@code captureAgeMs} (role visionCaptureAge); {@link #latencyMs(double)} stays the
-     * pipeline latency. The Field widget fades the vision ghost by it.
+     * pipeline latency. The Field card fades the vision ghost by it.
      */
     public KineticVision captureAgeMs(double ms) {
         captureAge = ms;

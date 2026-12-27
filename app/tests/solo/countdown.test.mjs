@@ -225,7 +225,7 @@ test('watchPause: a stall or a sleep counts, also before its own timer woke; a h
 });
 
 test('every countdown in the app runs on the shared clock, which only goes forward', () => {
-  for (const f of ['src/tuning/useCountdown.ts', 'src/tuning/PracticeStop.tsx', 'src/pages/drivetuning/BridgePanel.tsx']) {
+  for (const f of ['src/tuning/useCountdown.ts', 'src/tuning/PracticeStop.tsx', 'src/pages/drivetuning/bridgeCountdown.ts']) {
     const made = read(f).match(/createCountdown\([^)]*\)/g);
     assert.deepEqual(made, ['createCountdown(browserClock)'], f);
   }

@@ -30,7 +30,7 @@ import { makeRates, type ShotRates, type StatShot } from './shotStats.ts';
 import { possessionLimit } from './robotEvents.ts';
 import { assistParams } from './match.ts';
 
-/** The shot log's localStorage key (the same as pages/shooter/ShotSession.tsx `SHOT_SESSION_KEY`; a test checks it). */
+/** The shot log's localStorage key (the same as pages/shooter/shotLog.ts `SHOT_SESSION_KEY`; a test checks it). */
 export const SHOT_LOG_KEY = 'kinetic.shotSession';
 /** Launches closer than this (s) are one burst. */
 export const DEFAULT_BURST_GAP_S = 2;
@@ -211,7 +211,7 @@ export function teleopWindow(pack: SeasonPack | null): { startS: number; endS: n
 
 // ------------------------------------------------------------------------------------------------ the shot log
 
-/** The fields of a stored shot-log row the card reads (pages/shooter/ShotSession.tsx `SessionShot`). */
+/** The fields of a stored shot-log row the card reads (pages/shooter/shotLog.ts `SessionShot`). */
 export interface LogShot extends StatShot {
   /** Date.now() when recorded. */
   time: number;

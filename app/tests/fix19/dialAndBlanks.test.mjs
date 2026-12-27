@@ -106,7 +106,9 @@ test('1: a wheel is Off when stopped with a zero target, and stale when its spee
 
 test('1: the dial card renders the status as icon plus words, on the shared range, with a ticking age', () => {
   const src = read('src/widgets/special/MechanismWidgets.tsx');
-  assert.match(src, /import \{ ageOf, groupItemId, groupRange, growRange as growSeen, mechStatus, resolveItem, type MechStatus, type Range, type ViewKind \} from '\.\/mechanismView';/);
+  assert.ok(src.includes("import { growRange as growSeen, type Range } from './mechanismDrawing';"));
+  assert.ok(src.includes("import { ageOf, mechStatus, type MechStatus } from './mechanismStatus';"));
+  assert.ok(src.includes("import { folderOf, groupItemId, groupRange, legacyTopic, resolveItem, truthy, type ViewKind } from './mechanismView';"));
   assert.doesNotMatch(src, /\?\? \{ lo: 0, hi: 100 \}/);
   assert.doesNotMatch(src, /'… Moving'/, 'the words come from mechStatus');
   assert.match(src, /<span aria-hidden="true">\{status\.icon\}<\/span> \{status\.text\}/);

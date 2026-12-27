@@ -1,5 +1,5 @@
 // Shot table widget and "promote this bin":
-// widgets/special/ShotTableWidget.tsx bundled with esbuild into a fresh OS temp folder and run in node.  The widget's
+// widgets/special/ShotTableWidget.tsx, ShotBinsTable.tsx, shotBins.ts, and shotTableMeta.ts bundled with esbuild into a fresh OS temp folder and run in node.  The widget's
 // own helpers (the shot log read, the distance bins and their statuses against the hit-rate threshold, the setup and
 // row extras, and promoting a bin into the rows), then the editor and the bins table rendered with react-dom/server
 // (the Shots column, the stale tag as icon plus words, the fit switch, the battery-spread warning, the Hardware button,
@@ -120,7 +120,7 @@ before(async () => {
       contents: [
         `import ${JSON.stringify(patch.split(path.sep).join('/'))};`,
         // paths relative to resolveDir, so the bundle holds one copy of each store (the widget's and the test's)
-        `export * from './src/widgets/special/ShotTableWidget.tsx';`,
+        ...['ShotTableWidget.tsx', 'ShotBinsTable.tsx', 'shotBins.ts', 'shotTableMeta.ts'].map((f) => `export * from './src/widgets/special/${f}';`),
         `export { useRobot } from './src/robot/store';`,
         `export { useShotDrafts, velocityAt, recordRow, markStale, batterySpread } from './src/tuning/shotTable';`,
         `export { makeRates } from './src/practice/shotStats';`,
@@ -160,7 +160,7 @@ const byLabel = (bins) => Object.fromEntries(bins.map((b) => [b.label, b]));
 
 test('the shot log reads the shot session key, and anything that is not a shot is skipped', () => {
   assert.equal(M.SHOT_LOG_KEY, 'kinetic.shotSession');
-  assert.match(read('src/pages/shooter/ShotSession.tsx'), /export const SHOT_SESSION_KEY = 'kinetic\.shotSession';/, 'the same key the shot session writes');
+  assert.match(read('src/pages/shooter/shotLog.ts'), /export const SHOT_SESSION_KEY = 'kinetic\.shotSession';/, 'the same key the shot session writes');
   const shots = M.logShots([
     { id: 5, time: 5, rangeIn: 40, targetTps: 1150, result: 'score', batteryV: 12.5, legal: true },
     { id: 7, rangeIn: null, targetTps: null, result: '' }, // an older shot with no time keeps its id as the time
@@ -193,7 +193,7 @@ test('the hit-rate threshold is 10 shots at 80%, and the binomial odds in its co
   assert.equal(choose(10, 8) + choose(10, 9) + choose(10, 10), 56, '"56 of 1024 outcomes"');
   assert.ok(Math.abs(atLeast(10, 8, 0.5) - 0.0547) < 0.001, 'a coin-flip distance passes about 5% of the time');
   assert.ok(Math.abs(atLeast(10, 8, 0.9) - 0.93) < 0.005, 'a 90% distance passes about 93% of the time');
-  const src = read('src/widgets/special/ShotTableWidget.tsx');
+  const src = read('src/widgets/special/shotBins.ts');
   assert.match(src, /reaches 8 of 10 only about 5% of the time \(56 of 1024 outcomes\)/);
   assert.match(src, /reaches it about 93% of the time/);
 });
@@ -280,7 +280,7 @@ test('promoting a ready bin writes its row the way Record row does, and the robo
   assert.equal(res.replaced, true);
   assert.equal(res.index, ready.row, 'the row the bin said it replaces');
   assert.deepEqual(res.rows, [ROWS[0], { d: 36.5, v: 1140 }, ROWS[2]]);
-  const src = read('src/widgets/special/ShotTableWidget.tsx');
+  const src = read('src/widgets/special/ShotBinsTable.tsx');
   assert.match(src, /const res = recordRow\(st\.sorted, b\.d, b\.v, st\.config\.replaceWithin, st\.scale\.digits\);\n\s*st\.setRows\(res\.rows, res\.index\);/);
   assert.match(src, /useShotMeta\.getState\(\)\.tagRows\(st\.id, \[\{ d: res\.rows\[res\.index\]\.d, batteryV: b\.batteryV \}\]\);/);
   assert.match(src, /if \(b\.status !== 'ready' \|\| b\.d === null \|\| b\.v === null\) return;/, 'only a ready bin is promoted');
@@ -428,7 +428,7 @@ test('the bins table with no shots says how to get them', () => {
   seedRobot();
   const empty = M.shotBins([], ROWS);
   assert.deepEqual(empty, []);
-  const src = read('src/widgets/special/ShotTableWidget.tsx');
+  const src = read('src/widgets/special/ShotBinsTable.tsx');
   assert.match(src, /'No shots with a distance yet'\} hint=\{`Record shots in the shot session below, and choose each result\. \$\{rule\}\$\{leftText\}`\}/);
 });
 
@@ -436,7 +436,9 @@ test('the bins table with no shots says how to get them', () => {
 
 test('Shooter & Vision mounts the bins under the shot table and keeps the fit with its table settings', () => {
   const page = read('src/pages/ShooterPage.tsx');
-  assert.match(page, /import \{ ShotBinsTable, ShotTableEditor, ShotTableSettings, type ShotTableWidgetConfig \} from '\.\.\/widgets\/special\/ShotTableWidget';/);
+  for (const name of ['ShotBinsTable', 'ShotTableSettings']) assert.ok(page.includes(`import { ${name} } from '../widgets/special/${name}';`), name);
+  assert.ok(page.includes("import type { ShotTableWidgetConfig } from '../widgets/special/shotTableConfig';"));
+  assert.ok(page.includes("import { ShotTableEditor } from '../widgets/special/ShotTableWidget';"));
   assert.match(page, /usePersistentConfig<ShotTableWidgetConfig>\('kinetic\.shooter\.shotTable', SHOT_TABLE_DEFAULTS\)/);
   assert.match(page, /<Panel icon="chart" title="Shot log by distance" sub="Promote a distance that scores to a table row" className="sp-span-all">\s*<ShotBinsTable config=\{table\} \/>/);
   const iTable = page.indexOf('<ShotTableEditor config={table}');

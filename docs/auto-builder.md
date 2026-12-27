@@ -340,7 +340,7 @@ Your robot code needs one small OpMode that tells Kinetic how to read the robot'
 
 Then, on the robot:
 
-1. **INIT** the auto OpMode (for example **Kinetic Auto**). During INIT, the dashboard shows the **Auto/Routine** chooser with every auto on the robot and, when the project flips paths, **Auto/Alliance** (Red or Blue). Pick them on the dashboard (the **Auto choices** card, or the **Choosers** panel of the Autos & Field page). Your pick also counts for the next runs, until the robot app restarts. Without a pick, the OpMode's own [`defaultAuto`](robot-api.md#your-own-opmode-linearopmode) runs, or the first auto by name.
+1. **INIT** the auto OpMode (for example **Kinetic Auto**). During INIT, the dashboard shows the **Auto/Routine** chooser with every auto on the robot and, when the project flips paths, **Auto/Alliance** (Red or Blue). Pick them on the dashboard (the **Auto choices** card, or the **Choosers** panel of the Autos & Field page). Your pick also counts for the next runs, until the robot app restarts. Without a pick, the OpMode's own [`defaultAuto`](robot-api.md#your-own-opmode-linearopmode) runs, or the first auto by name, for its own `defaultAlliance`.
 2. Check the field: the chosen auto's route is drawn, and the Driver Station shows the auto, the alliance, the status, and any warnings.
 3. Put the robot at the starting pose. At START, Kinetic resets the robot's position to the auto's starting pose, so place the robot carefully.
 4. **START**. The robot follows the paths and runs the commands. The route's steps light up as they run on the Autos & Field page. While a path runs in a group with other steps (for example a deadline group with `intake`), its drive step stays lit until the path ends.

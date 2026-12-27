@@ -159,7 +159,7 @@ test('Fit to window: canvases keep a backing pixel for every screen pixel at any
   const traj = read('src/widgets/special/TrajectoryWidget.tsx');
   assert.match(traj, /const plotFit = useFitScale\(plotRef\);/);
   assert.match(traj, /useEffect\(markDirty, \[[^\]]*plotSize\.width, plotSize\.height, plotFit, markDirty\]\);/);
-  const shot = read('src/widgets/special/ShotTableWidget.tsx');
+  const shot = read('src/widgets/special/ShotChart.tsx');
   assert.match(shot, /const fitK = useFitScale\(ref\);/);
   assert.match(shot, /useEffect\(markDirty, \[rows, fit, scale, units, size\.width, size\.height, fitK, markDirty\]\);/);
   // The Field folds the scale into its own zoom, so its backing store takes the device pixel ratio alone

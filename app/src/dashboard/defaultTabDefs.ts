@@ -63,7 +63,7 @@ const bindTopic = (bind: SlotRoleBind['bind']): SlotRoleBind[] => [{ key: 'topic
 
 /**
  * The Battery card: the volts with a Good, Low, or Replace word over a bar on the widget's own scale that turns amber
- * and then red as the battery runs down, and the last 5 minutes as a trend when the card is tall enough (graphs.tsx
+ * and then red as the battery runs down, and the last 5 minutes as a trend when the card is tall enough (BatteryWidget.tsx
  * BATTERY_TREND_MIN_H).
  */
 const batteryBar = (slot: string, r: Rect): SlotDef => ({

@@ -1,7 +1,7 @@
-// The Battery card (src/widgets/basic/graphs.tsx, 1.9.1 audit B9): one battery look.  The volts with a Good, Getting
+// The Battery card (src/widgets/basic/BatteryWidget.tsx, 1.9.1 audit B9): one battery look.  The volts with a Good, Getting
 // low, or Low: charge it word (Under load while an OpMode runs; 1.9.13 Q2) over a bar with a round-volt scale on 11 to
 // 13.5 V, and the last 5 minutes as a trend once the card is tall enough (BATTERY_TREND_MIN_H).  Older battery cards
-// (topic and roles only, or the old 4 to 13 V range) read the same defaults, and the Voltage view stays in the gallery.  graphs.tsx is bundled with esbuild into a fresh OS temp folder and rendered with react-dom/server;
+// (topic and roles only, or the old 4 to 13 V range) read the same defaults, and the Voltage view stays in the gallery.  The files are bundled with esbuild into a fresh OS temp folder and rendered with react-dom/server;
 // nothing is written inside the repository.  Fixtures are generic; no team's names.
 // Run: npm test
 import { test, before, after } from 'node:test';
@@ -24,7 +24,7 @@ before(async () => {
   await build({
     stdin: {
       contents: [
-        `export * from ${JSON.stringify(slash(path.join(APP, 'src/widgets/basic/graphs.tsx')))};`,
+        ...['graphs.ts', 'BatteryWidget.tsx', 'NumberBarWidget.tsx', 'GaugeDial.tsx', 'GyroWidget.tsx', 'batteryLayout.ts', 'batteryRange.ts'].map((f) => `export * from ${JSON.stringify(slash(path.join(APP, 'src/widgets/basic', f)))};`),
         `export { BATTERY_WARN, BATTERY_LOW } from ${JSON.stringify(slash(path.join(APP, 'src/robot/powerLimits.ts')))};`,
         `export { useRobot } from ${JSON.stringify(slash(path.join(APP, 'src/robot/store.ts')))};`,
         `export { pushSample, clearHistory } from ${JSON.stringify(slash(path.join(APP, 'src/robot/history.ts')))};`,
@@ -156,7 +156,7 @@ test('render at 3x3 and 3x4: the trend joins the bar once it has a sample', () =
 });
 
 test('the trend draws the low band only near Replace; otherwise a dashed line marks the Replace level', () => {
-  const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/graphs.tsx'), 'utf8');
+  const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/BatteryWidget.tsx'), 'utf8');
   assert.match(src, /const nearLow = trendLow <= errBelow \+ 1;/);
   assert.match(src, /bands=\{nearLow \? \[\{ from: trendMin, to: errBelow, color: 'var\(--stop-soft\)' \}\] : undefined\}/);
   assert.match(src, /guides=\{nearLow \? undefined : \[\{ value: errBelow, color: 'var\(--stop\)' \}\]\}/);
@@ -182,8 +182,9 @@ test('Getting low and Low come from BATTERY_WARN and BATTERY_LOW, or the card li
   // Replace and the amber Low are retired (one wording, 1.9.13 Q2d).
   for (const html of [low, replace, narrow]) assert.doesNotMatch(html, /Replace|>! Low</);
   // The literals the card used before (12 and 12.6) are gone from its code.
-  const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/graphs.tsx'), 'utf8');
-  assert.doesNotMatch(src, /n < 12 \?|n < 12\.6/);
+  for (const f of ['BatteryWidget.tsx', 'NumberBarWidget.tsx', 'batteryLayout.ts', 'batteryRange.ts', 'GaugeDial.tsx', 'GaugeWidget.tsx', 'rangeSettings.tsx']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(APP, 'src/widgets/basic', f), 'utf8'), /n < 12 \?|n < 12\.6/, f);
+  }
 });
 
 test('the default tabs config renders the same card (range, limits, decimals)', () => {
@@ -232,7 +233,7 @@ test('a card with its own limits keeps its own last level (hysteresis), apart fr
   const CUSTOM = { topic: '', warnBelow: 13, errBelow: 12.5 };
   // The same card component is rendered fresh each time on the server, so the per-card level is checked in the
   // source, and the shared level through the default limits.
-  const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/graphs.tsx'), 'utf8');
+  const src = fs.readFileSync(path.join(APP, 'src/widgets/basic/BatteryWidget.tsx'), 'utf8');
   assert.match(src, /const ownLevel = useRef<BatteryLevel \| null>\(null\);/);
   assert.match(src, /if \(topic === autoTopic && isDefaultBatteryLimits\(limits\)\) level = sharedBatteryLevel\(n, atRest\);/);
   assert.match(src, /else level = ownLevel\.current = batteryLevel\(n, ownLevel\.current, limits\);/);

@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Builder for a planned autonomous route (topic kind "route", type json), drawn by the Field widget with a shaped marker
+ * Builder for a planned autonomous route (topic kind "route", type json), drawn by the Field card with a shaped marker
  * per step: start, drive legs (dashed), intake (diamond), score (star), wait (clock), park (flag), end (checkered flag),
  * and markers (pin). Units: inches and radians, in the current field frame ({@link Kinetic#setFieldFrame(String)}).
  * <pre>
@@ -72,7 +72,7 @@ public final class RoutePlan {
         return this;
     }
 
-    /** Robot footprint in inches (width, length); without it the widget uses its own robot size. */
+    /** Robot footprint in inches (width, length); without it the card uses its own robot size. */
     public RoutePlan robot(double widthIn, double lengthIn) {
         this.robotW = widthIn;
         this.robotL = lengthIn;

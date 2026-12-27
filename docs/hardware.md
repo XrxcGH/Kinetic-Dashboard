@@ -97,7 +97,7 @@ The card sends nothing to the robot. The round trip is measured live only: a rec
 
 ### Loop time card
 
-How long one pass of your OpMode's loop takes, once a second: **Mean**, **95 of 100 within** (95 of 100 loops were this fast or faster), **Slowest**, and **Loops per second**, with a chart of the last 60 seconds. It shows numbers only, never good or bad colors: a good loop time depends on the robot.
+How long one pass of your OpMode's loop takes, once a second: **Mean**, **95 of 100 within** (95 of 100 loops were this fast or faster), **Slowest**, and **Loops per second**, with a chart of the last 60 seconds that starts at 0. It shows numbers only, never good or bad colors: a good loop time depends on the robot.
 
 Under the numbers:
 

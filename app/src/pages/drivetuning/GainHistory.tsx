@@ -5,7 +5,7 @@
 // pattern (widgets/special/TunerWidgets.tsx GainSet: time, gains, a note), newest first, and Restore puts a past set
 // back in the gain fields.  The refine (tuning/drive/feedbackSearch.ts) is never on by default: the student starts it,
 // and each proposal only fills the gain fields; the student starts the trial from the safety column as usual.
-// Mounted by RunStep.tsx for FEEDBACK only; Pedro Pathing 2.x's PIDF_LOOP results stay read-only until H3.
+// Mounted by RunTestCard.tsx for FEEDBACK only; Pedro Pathing 2.x's PIDF_LOOP results stay read-only until H3.
 import { useId, useMemo } from 'react';
 import type { DriveKind } from '../../tuning/drive/targetMap';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';

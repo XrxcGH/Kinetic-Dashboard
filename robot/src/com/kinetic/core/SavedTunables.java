@@ -146,12 +146,15 @@ final class SavedTunables {
 
     /**
      * Applies the saved values, once to each object that holds a field: again when robot code replaced the object, and
-     * never over a value that was changed since on the same object. Returns the applied ones, id -> JSON value.
+     * never over a value that was changed since on the same object. {@code running}: only to fields that a registration
+     * just added or moved, because a value must not jump while the robot moves; the next INIT does the others. Returns
+     * the applied ones, id -> JSON value.
      */
-    Map<String, Object> applySavedLocked() {
+    Map<String, Object> applySavedLocked(boolean running) {
         Map<String, Object> applied = new LinkedHashMap<String, Object>();
         if (storageDir == null) return applied;
         for (Tunables.Entry e : entries.values()) {
+            if (running && e.savedFor != null) continue;
             Object target;
             try {
                 target = e.isStatic ? e : e.holder();

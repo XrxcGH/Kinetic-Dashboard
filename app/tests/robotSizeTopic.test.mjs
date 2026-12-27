@@ -107,6 +107,6 @@ test('practice legality: the pose meta, then the published size, then the projec
 });
 
 test('the Shot session passes the published size to practice legality', () => {
-  const src = readFileSync(new URL('../src/pages/shooter/ShotSession.tsx', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../src/pages/shooter/shotContext.ts', import.meta.url), 'utf8');
   assert.match(src, /robotForLegality\([^;]*publishedRobotSize\(\{ topics: map, values \}\)\)/);
 });

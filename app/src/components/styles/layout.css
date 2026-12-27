@@ -42,8 +42,8 @@
   height: calc(100% + 8px);
 }
 /* A part of a card with more below its bottom edge (dashboard/moreBelow.ts): the edge fades, so a cut row reads as
-   "scroll". */
-[data-more-below] {
+   "scroll".  A menu draws its own fade (styles/theme/overlays.css): a mask would make the menu itself see-through. */
+[data-more-below]:not(.menu) {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
 }
