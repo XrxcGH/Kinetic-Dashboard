@@ -45,7 +45,7 @@ test('Tuner cards: Keep on robot, Write to code, then Add to tried sets (the gai
 test('Tunables page: Revert all, Keep on robot, Write to code; the subtitle names the three steps in order', () => {
   const src = read('src/pages/TunablesPage.tsx');
   inOrder(src, ['} Revert all', '} Keep on robot', '} Write to code…'], 'Tunables header');
-  assert.doesNotMatch(src, OLD);
+  for (const s of [src, read('src/pages/tunables/TunableRow.tsx'), read('src/pages/tunables/GroupSection.tsx'), read('src/pages/tunables/LiveGainsSection.tsx')]) assert.doesNotMatch(s, OLD);
   assert.match(src, /Try constants live, keep them on the robot, and write them back into your code\./);
   assert.match(src, /onClick=\{saveToRobot\}/, 'the same save action');
   // the sidebar hint for the page says the same

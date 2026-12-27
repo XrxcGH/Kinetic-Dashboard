@@ -58,9 +58,10 @@ test('every source has a label and a tooltip that is a full sentence', () => {
 
 test('the Tunables page shows the badge when sources are mixed or the field is not from Kinetic, and the note on every row', () => {
   const page = read('pages/TunablesPage.tsx');
-  assert.match(page, /\{\(showSource \|\| tunableSource\(field\) !== 'kinetic'\) && <TunableSourceBadge field=\{field\} \/>\}/);
+  const row = read('pages/tunables/TunableRow.tsx');
+  assert.match(row, /\{\(showSource \|\| tunableSource\(field\) !== 'kinetic'\) && <TunableSourceBadge field=\{field\} \/>\}/);
   assert.match(page, /new Set\(allFields\.map\(\(f\) => tunableSource\(f\)\)\)\.size > 1/, 'showSource: more than one source on the page');
-  assert.match(page, /<TunableSourceNote field=\{field\} \/>/);
+  assert.match(row, /<TunableSourceNote field=\{field\} \/>/);
   const editor = read('components/tunables/TunableEditor.tsx');
   assert.match(editor, /export function TunableSourceBadge/);
   assert.match(editor, /<span className="sr-only">Source: <\/span>/, 'screen readers hear "Source:" before the badge text');
