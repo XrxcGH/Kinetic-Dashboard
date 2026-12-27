@@ -5,6 +5,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 ## Unreleased
 
 - **Start in 5 s**: when a pause of the computer stops the countdown, the reason stays on the screen. It went away after 3 seconds.
+- **Field** card: it takes about a fifth less time to draw while the robot moves, which helps slow laptops.
 - **Screen readers** call a Dashboard card a card. They said widget.
 - **Simulator**: starting the Device Tester no longer says to hold the right trigger.
 
