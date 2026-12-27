@@ -189,6 +189,10 @@
 .f3-label[hidden] {
   display: none;
 }
+/* no pole of another label runs over the robot's name */
+.f3-label[data-kind='pose'] {
+  z-index: 1;
+}
 
 /* ---------------------------------------------------------------- WebGL2 missing */
 .f3-missing {

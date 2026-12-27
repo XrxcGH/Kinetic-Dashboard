@@ -21,9 +21,13 @@ export function tellPagePopup({ why, url, page }: PagePopup): void {
   const open = (address: string) => openExternal(address, (e) => notify(String(e), 'err'));
   // One at a time: a page that asks again takes the place of its last message.
   if (shown != null) dismissToast(shown);
-  if (why === 'noClick' && url) {
+  if ((why === 'noClick' || why === 'another') && url) {
     const short = url.length > MAX_CHARS ? `${url.slice(0, MAX_CHARS)}…` : url;
-    shown = notify(`${from} wants to open ${short}. Nobody clicked, so Kinetic did not open it.`, 'info', { action: { label: 'Open', onClick: () => open(url) } });
+    const text =
+      why === 'another'
+        ? `${from} wants to open another window: ${short}. Kinetic opens only one for each click.`
+        : `${from} wants to open ${short}. Nobody clicked, so Kinetic did not open it.`;
+    shown = notify(text, 'info', { action: { label: 'Open', onClick: () => open(url) } });
     return;
   }
   const text =

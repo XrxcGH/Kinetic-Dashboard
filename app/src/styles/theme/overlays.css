@@ -92,8 +92,6 @@
 }
 .menu:has(> .menu-stop) {
   scroll-padding-bottom: 46px;
-  -webkit-mask-image: none; /* the fade of a part with more below (components/styles/layout.css) would pale STOP */
-  mask-image: none;
 }
 .menu:has(> .menu-stop)[data-more-below]::after {
   bottom: 34px; /* the fade ends above STOP */

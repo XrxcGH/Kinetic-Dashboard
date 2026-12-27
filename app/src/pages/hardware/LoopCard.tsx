@@ -41,6 +41,8 @@ function LoopTrend() {
           width={size.width}
           height={size.height}
           windowSec={60}
+          yMin={0}
+          labelEnds
           fill
           lineWidth={2}
           ariaLabel="Loop time over the last 60 seconds"

@@ -101,7 +101,11 @@ test('a link that opens a new window goes to the system browser after a click: o
   now += 300;
   click();
   assert.deepEqual(ask('https://example.com/b'), { open: 'https://example.com/b' }, 'two clicks soon after each other');
-  assert.equal(ask('https://example.com/c').open, undefined, 'one click opens one window');
+  assert.deepEqual(ask('https://example.com/c'), { tell: { why: 'another', url: 'https://example.com/c', page: PAGE } }, 'one click opens one window');
+  assert.deepEqual(ask('https://example.com/c'), {}, 'said once for each click');
+  click();
+  assert.deepEqual(ask('https://example.com/b'), { open: 'https://example.com/b' });
+  assert.equal(ask('https://example.com/c').tell?.why, 'another', 'said again after a new click');
   now += 60_000;
   w.input('mouseMove');
   assert.deepEqual(ask('https://example.com/d'), { tell: { why: 'noClick', url: 'https://example.com/d', page: PAGE } });

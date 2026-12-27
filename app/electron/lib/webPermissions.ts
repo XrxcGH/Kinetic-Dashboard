@@ -77,7 +77,7 @@ export function isRobotPageUrl(url: string): boolean {
   }
 }
 
-/** How long until a page that opens windows by itself is reported again. */
+/** How long until a page that opens windows by itself is reported again, unless the person clicks before that. */
 const TELL_AGAIN_MS = 60_000;
 
 /**
@@ -90,22 +90,29 @@ export function newWindows(now: () => number = Date.now): {
   ask(w: { url: string; page: string; hasData?: boolean }): { open?: string; tell?: PagePopup };
 } {
   let clicked = -Infinity;
+  /** The last click or key already had its window. */
+  let used = false;
   let told = -Infinity;
   return {
     input(type) {
-      if (/^(mouseDown|rawKeyDown|keyDown|touchEnd)$/.test(type)) clicked = now();
+      if (/^(mouseDown|rawKeyDown|keyDown|touchEnd)$/.test(type)) {
+        clicked = now();
+        used = false;
+        told = -Infinity;
+      }
       // A long press: the page acts when the button goes up.
-      else if (type === 'mouseUp' && clicked > -Infinity) clicked = now();
+      else if (type === 'mouseUp' && !used && clicked > -Infinity) clicked = now();
     },
     ask({ url, page, hasData }) {
-      const byPerson = Math.abs(now() - clicked) < COPY_MS;
-      clicked = -Infinity;
+      const recent = Math.abs(now() - clicked) < COPY_MS;
+      const byPerson = recent && !used;
+      used = true;
       const why = !url || url === 'about:blank' ? 'blank' : !isRobotPageUrl(url) ? 'blocked' : hasData ? 'form' : null;
       const address = why ? null : withoutPassword(url);
       if (byPerson) return address ? { open: address } : { tell: { why: why ?? 'blocked', url: null, page } };
       if (Math.abs(now() - told) < TELL_AGAIN_MS) return {};
       told = now();
-      return { tell: { why: why ?? 'noClick', url: address, page } };
+      return { tell: { why: why ?? (recent ? 'another' : 'noClick'), url: address, page } };
     },
   };
 }

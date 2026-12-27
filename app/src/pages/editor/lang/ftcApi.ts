@@ -705,7 +705,7 @@ const KINETIC_TYPES: ApiType[] = [
       m('static setFieldFrame(String frame): void', 'Names the field frame of every pose and path: "pedro" or "ftc".'),
       m('static setRobotSize(double widthIn, double lengthIn): void', "The robot's footprint in inches."),
       m('static setRobotExtents(double frontIn, double rearIn, double leftIn, double rightIn): void', 'The footprint as distances from the turning point to each side (in).'),
-      m('static odometry(String name): KineticOdometry', 'Odometry pose and speeds for the Field widgets.'),
+      m('static odometry(String name): KineticOdometry', 'Odometry pose and speeds for the Field cards.'),
       m('static vision(String name): KineticVision', 'Vision readouts (targets, tags, latency).'),
       m('static mechanism(String name): KineticMechanism', "A mechanism's setpoint, measured value, and output."),
       m('static mechanismControl(String name, KineticMechanismControl.Type type): KineticMechanismControl', 'A mechanism controller (profile, feedforward, PID, limits).'),
@@ -753,7 +753,7 @@ const KINETIC_TYPES: ApiType[] = [
       m('max(): double', 'Highest value the robot accepts.'),
       m('step(): double', 'Increment for the slider and arrows.'),
       m('description(): String', 'One sentence of help in the app.'),
-      m('role(): String', 'What the value means for tuner widgets ("gain", "setpoint").'),
+      m('role(): String', 'What the value means for tuner cards ("gain", "setpoint").'),
       m('whileRunning(): boolean', 'False refuses changes while an OpMode is running.'),
       m('exclude(): boolean', 'True leaves this field or class out of tuning.'),
     ],
@@ -766,7 +766,7 @@ const KINETIC_TYPES: ApiType[] = [
       m('units(String units): KineticTopic', 'Units shown with the value.'),
       m('description(String text): KineticTopic', 'Help text.'),
       m('label(String label): KineticTopic', 'Display label.'),
-      m('role(String role): KineticTopic', 'What the value means for widgets.'),
+      m('role(String role): KineticTopic', 'What the value means for cards.'),
       m('group(String group): KineticTopic', 'Group shown in the app.'),
       m('min(double min): KineticTopic', 'Lowest allowed value.'),
       m('max(double max): KineticTopic', 'Highest allowed value.'),
@@ -834,7 +834,7 @@ const KINETIC_TYPES: ApiType[] = [
   },
   {
     name: 'KineticOdometry', package: K, kind: 'class',
-    doc: 'Odometry for the Field widgets, with unit conversion.',
+    doc: 'Odometry for the Field cards, with unit conversion.',
     members: [
       m('inInches(): KineticOdometry', 'Positions are in inches.'),
       m('inMeters(): KineticOdometry', 'Positions are in meters.'),
@@ -932,7 +932,7 @@ const KINETIC_TYPES: ApiType[] = [
   },
   {
     name: 'KineticDrive', package: K, kind: 'class',
-    doc: 'Wheel powers, velocities, and drive commands for the Mecanum widget.',
+    doc: 'Wheel powers, velocities, and drive commands for the Mecanum card.',
     members: [
       m('type(KineticDrive.Type type): KineticDrive', 'Declares what the drive is, so the app draws and checks it as that.'),
       m('wheels(double fl, double fr, double bl, double br): KineticDrive', 'Mecanum wheel powers.'),

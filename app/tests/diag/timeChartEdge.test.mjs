@@ -82,7 +82,7 @@ before(async () => {
     stdin: {
       contents: [
         `export { TimeChart } from ${src('src/widgets/basic/TimeChart.tsx')};`,
-        `export { windowStart } from ${src('src/widgets/basic/chartScale.ts')};`,
+        `export { windowStart, wholeRange } from ${src('src/widgets/basic/chartScale.ts')};`,
         `export { pushSample, clearHistory, endValues } from ${src('src/robot/history.ts')};`,
         `export { __flushEffects } from 'react';`,
       ].join('\n'),
@@ -179,6 +179,19 @@ test('windowStart: the first sample inside the window, and the value at its left
   assert.deepEqual(M.windowStart(t, v, 101, 4), { first: 4, edge: null }, 'every sample before the window: no line');
   assert.deepEqual(M.windowStart(t, v, 96, 2), { first: 2, edge: null }, 'paused before the window has a sample: nothing to draw');
   assert.deepEqual(M.windowStart(t, v, 93, 3), { first: 2, edge: 12 + (3 - 12) / 3 }, 'paused: the edge still comes from the samples up to the pause');
+});
+
+test('labelEnds: a low chart has a label at the bottom and at the top, inside the plot', () => {
+  for (const [lo, hi] of [[0, 21.6], [0, 24], [0, 36], [0, 5.4], [0, 130], [0, 0.7], [0, 1]]) {
+    const [a, b] = M.wholeRange(lo, hi, 75);
+    assert.ok(a === 0 && b >= hi && b <= hi * 3, `${lo} to ${hi}: ${a} to ${b}`);
+    assert.deepEqual(M.wholeRange(a, b, 75), [a, b], 'whole already');
+  }
+  samples([[90, 19], [95, 22], [100, 20]]);
+  const labels = (log) => log.filter((c) => c[0] === 'fillText' && /^[\d.]+$/.test(c[1])).map((c) => [c[1], c[3]]);
+  // the Loop time card's chart: 96 px high, so a plot from 1 to 76
+  assert.deepEqual(labels(draw({ height: 96, yMin: 0, labelEnds: true })), [['0', 71], ['20', 38.5], ['40', 6]]);
+  assert.ok(!labels(draw({ height: 96, yMin: 0 })).some(([t]) => t === '0'), 'without it, nothing says where the bottom is');
 });
 
 test('a flat line at a y label is drawn only inside the plot, from its left edge', () => {

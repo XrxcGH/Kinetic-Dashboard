@@ -2,6 +2,18 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## Unreleased
+
+- **Gains** (**Shooter & Vision** and the PID and flywheel cards): the minus and plus buttons keep to the minimum, maximum, and step that your code gives a tunable. They sent values that the robot refused, such as a gain below 0.
+- **Robot Web Apps**: when one click makes a page open two windows, Kinetic says that it opens only one for each click. It said that nobody clicked. After a new click, it says so again; before, it was silent for a minute.
+- **Robot Web Apps** with the simulator says that the simulator does not have these pages. The desktop app said to join the robot Wi-Fi.
+- **Logs & Recordings**: the **Record** button keeps its dot in Windows contrast themes.
+- **3D Field**: the names of routes, steps, and the start pose move off the robot when there is room beside it.
+- **Menus** with more items below no longer let the text behind them show through.
+- **Shot table** and flywheel charts name their speed axis at the default card sizes, too.
+- **Loop time** (**Hardware**): the chart's scale starts at 0 and has a number at the bottom and at the top.
+- **Dashboard**: the menu for several selected cards says cards, and so do the Code Editor's completions, the simulator's tunables, and the protocol guide. They said widgets.
+
 ## 1.9.27
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
