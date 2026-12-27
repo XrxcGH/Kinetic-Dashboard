@@ -506,8 +506,12 @@ export class Placer {
     s.placed?.(box);
   }
 
-  /** Scores a candidate spot into evHard (hard collisions), evCost, and evCrossed (a line runs under the text). */
-  private evaluate(s: LabelSpec, x: number, y: number) {
+  /**
+   * Scores a candidate spot into evHard (hard collisions), evCost, and evCrossed (a line runs under the text). It stops
+   * at the first hard collision when only a free spot counts (`free`), and once the cost reaches `limit`: such a spot
+   * cannot win, and scoring every spot to the end was the most expensive part of a frame.
+   */
+  private evaluate(s: LabelSpec, x: number, y: number, free: boolean, limit: number) {
     const w = s.w;
     const h = s.h;
     const round = !!s.round;
@@ -530,6 +534,7 @@ export class Placer {
     const hits = this.hits;
     const n = this.gather(x - REACH, y - REACH, w + 2 * REACH, h + 2 * REACH);
     for (let i = 0; i < n; i++) {
+      if (free && (hard > 0 || cost >= limit)) break;
       const o = hits[i];
       // something that moves never pushes a label of something that does not
       const pass = o.mv && !this.moving;
@@ -572,7 +577,7 @@ export class Placer {
           break;
       }
     }
-    if (s.leader) {
+    if (s.leader && !(free && (hard > 0 || cost >= limit))) {
       const lx = s.leader[0];
       const ly = s.leader[1];
       const near = s.leaderFrom;
@@ -613,17 +618,26 @@ export class Placer {
     let bi = -1;
     let fi = -1;
     const lastAt = s.key === undefined ? -1 : (this.last.get(s.key) ?? -1);
-    // the last frame's spot first (k = -1), then every candidate in order
-    for (let k = lastAt >= 0 && lastAt < cands.length ? -1 : 0; k < cands.length; k++) {
+    // The last frame's spot first (k = -1), then every candidate in order. A label that is never dropped looks a second
+    // time, for the least bad taken spot, only when no spot was free.
+    const n = cands.length;
+    const k0 = lastAt >= 0 && lastAt < n ? -1 : 0;
+    for (let q = k0, free = true; q < (s.keep ? 2 * n - k0 : n); q++) {
+      if (q === n) {
+        if (has) break;
+        free = false;
+      }
+      const k = q < n ? q : q - n + k0;
       const i = k < 0 ? lastAt : k;
       if (k === lastAt) continue;
       if (has && bCost <= i * RANK && k >= 0) break; // nothing later can beat it
+      const rank = i * RANK - (k < 0 ? (this.moving ? STAY_MOVING : STAY) : 0);
       const x = cands[i][0];
       const y = cands[i][1];
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       if (x < 1 || y < 1 || x + s.w > this.w - 1 || y + s.h > this.h - 1) continue;
-      this.evaluate(s, x, y);
-      let cost = this.evCost + i * RANK - (k < 0 ? (this.moving ? STAY_MOVING : STAY) : 0);
+      this.evaluate(s, x, y, free && k >= 0, has ? bCost - rank : Infinity);
+      let cost = this.evCost + rank;
       // a moving label drives over a mark on its way (or close by another label) without jumping, but hides no text
       const passing = k < 0 && this.moving && this.evCover === 0;
       if (passing) cost += this.evHard * 0.5;
@@ -636,7 +650,7 @@ export class Placer {
           bCost = cost;
           bCrossed = this.evCrossed;
         }
-      } else if (s.keep) {
+      } else if (!free) {
         // a label that must be shown sits on a dot or a line before it covers a label placed before it (a higher
         // priority one: the robot's own label under a vision pose's) or an opaque box, which would hide that text
         const fc = cost + this.evHard * 10 + this.evCover * 1000;

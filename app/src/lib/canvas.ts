@@ -1,7 +1,7 @@
 // Canvas drawing helpers shared by widgets and pages: element sizing, device-pixel canvases, redraws after a style
 // change, theme colors and fonts, and the hatch pattern of no-go areas.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { cssVar, seriesColors } from './theme';
+import { cssVar, seriesColors, withCssVars } from './theme';
 import { clamp } from './num';
 
 /**
@@ -154,7 +154,7 @@ export function useCanvasLoop(draw: () => boolean | void, continuous = false): (
       if (!dirty.current && !contRef.current) return;
       dirty.current = false;
       // draw() may return true to ask for another frame (animations still easing).
-      if (drawRef.current()) dirty.current = true;
+      if (withCssVars(drawRef.current)) dirty.current = true;
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);

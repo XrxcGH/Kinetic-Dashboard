@@ -20,9 +20,12 @@ const sizeCache = new Map<string, TextSize>();
 // Widths measured before a web font finished loading belong to the fallback font: forget them once fonts load.
 if (typeof document !== 'undefined' && document.fonts?.addEventListener) document.fonts.addEventListener('loadingdone', () => sizeCache.clear());
 
-/** Width and font height of a text in the context's current font (cached: the draw loop runs every frame). */
-export function textSize(ctx: CanvasRenderingContext2D, text: string): TextSize {
-  const key = ctx.font + '\u0000' + text;
+/**
+ * Width and font height of a text in `font`, which the context already has set (cached: the draw loop runs every frame).
+ * The caller passes the font because reading ctx.font back builds its text anew each time.
+ */
+export function textSize(ctx: CanvasRenderingContext2D, text: string, font: string): TextSize {
+  const key = font + '\u0000' + text;
   let s = sizeCache.get(key);
   if (!s) {
     // measured left-aligned (the ink offsets depend on the alignment), whatever the caller had set
@@ -45,7 +48,7 @@ export function textSize(ctx: CanvasRenderingContext2D, text: string): TextSize 
 /** One-line chip label: the box size for a text in `font`, with padding. */
 export function chipBox(ctx: CanvasRenderingContext2D, font: string, text: string, padX = 4, padY = 2): { w: number; h: number; text: BoxRect; size: TextSize } {
   ctx.font = font;
-  const s = textSize(ctx, text);
+  const s = textSize(ctx, text, font);
   const th = s.asc + s.desc;
   return { w: s.w + padX * 2, h: th + padY * 2, text: { x: padX, y: padY, w: s.w, h: th }, size: s };
 }
@@ -77,7 +80,7 @@ export function drawChipText(ctx: CanvasRenderingContext2D, text: string, box: B
   ctx.globalAlpha = 1;
   ctx.setLineDash([]);
   ctx.font = st.font;
-  const s = textSize(ctx, text);
+  const s = textSize(ctx, text, st.font);
   if (st.bg) {
     ctx.beginPath();
     ctx.roundRect(box.x, box.y, box.w, box.h, Math.min(st.radius ?? 5, box.h / 2));
