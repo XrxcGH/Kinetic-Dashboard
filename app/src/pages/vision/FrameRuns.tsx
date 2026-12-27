@@ -29,7 +29,7 @@ import { listText } from '../../lib/text';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { useRobot } from '../../robot/store';
 import { CHANNELS, channelMax, runFrame, type ColorRange, type ColorSpace, type FrameRun, type Triple } from '../../lib/visionColor';
-import { ChannelBox } from './ColorTuner';
+import { ChannelBox } from './ChannelBox';
 import { MAX_PULL, framesFromRecording, listVideoRecordings, openFrameLibrary, type VideoRecording } from './FrameLibrary';
 import { FRAME_SOURCE_LABELS, frameLibrary, recordingDisplayName, type FrameEntry, type FrameImage } from './frameLibraryModel';
 import {

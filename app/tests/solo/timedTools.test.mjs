@@ -31,7 +31,7 @@ let cleanup;
 before(async () => {
   const b = await bundle('solo-timed', [
     `export * as acc from './src/pages/vision/accuracyFlow.ts';`,
-    `export * as ct from './src/pages/vision/ColorTuner.tsx';`,
+    `export * as ct from './src/pages/vision/useFreezeCountdown.ts';`,
     `export * as opm from './src/components/OpModeRunner.tsx';`,
     `export * as shotDistances from './src/pages/shooter/shotDistances.ts';`,
     `export * as shotRating from './src/pages/shooter/shotRating.ts';`,
@@ -194,12 +194,13 @@ test('Ready starts "Record in 5 s", then waits for a steady pose before it recor
 test('Color tuner: "Freeze in 3 s" freezes the picture at 0, and Esc cancels the countdown', () => {
   assert.equal(CT.FREEZE_COUNTDOWN_S, 3);
   const src = read('src/pages/vision/ColorTuner.tsx');
-  assert.match(src, /seconds: FREEZE_COUNTDOWN_S,/);
+  const hook = read('src/pages/vision/useFreezeCountdown.ts');
+  assert.match(hook, /seconds: FREEZE_COUNTDOWN_S,/);
   assert.match(src, /Freeze in \{FREEZE_COUNTDOWN_S\} s/);
-  const onFire = src.slice(src.indexOf('onFire: () => {', src.indexOf('seconds: FREEZE_COUNTDOWN_S')));
+  const onFire = hook.slice(hook.indexOf('onFire: () => {', hook.indexOf('seconds: FREEZE_COUNTDOWN_S')));
   assert.ok(onFire.indexOf('setFrozen(true)') > 0 && onFire.indexOf('setFrozen(true)') < 120, 'onFire freezes');
   assert.match(src, /onClose=\{closeDialog\}/, 'Esc cancels the countdown, not the dialog');
-  assert.match(src, /\{freezeView && \(\s*<RunOverlay\s*mode="band"/, 'a band, so the picture stays in view while the person aims');
+  assert.match(src, /\{freeze\.view && \(\s*<RunOverlay\s*mode="band"/, 'a band, so the picture stays in view while the person aims');
   // the countdown hook's cancel rule: Esc cancels; at 0 it fires once; a canceled one never fires
   assert.equal(isCountdownCancelKey({ key: 'Escape' }), true);
   const a = countdownOf(CT.FREEZE_COUNTDOWN_S);
