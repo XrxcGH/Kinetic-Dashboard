@@ -35,6 +35,9 @@ test('the tag layout of a season: its own, else its field\'s, else none; no pack
   assert.equal(layout({ tagLayout: undefined, fieldPreset: 'unknown' }), undefined);
   assert.equal(layout({ tagLayout: undefined, fieldPreset: undefined }), undefined);
   assert.equal(S.seasonTagLayoutId(null), 'biobuzz');
+  // the 3D Field gives the drawing it shows
+  assert.equal(S.seasonTagLayoutId({ ...biobuzzPack(), tagLayout: undefined }, 'biobuzz-2026'), 'biobuzz');
+  assert.equal(S.seasonTagLayoutId(null, 'plain'), undefined);
 });
 
 test('the automatic pack: the one whose dates hold today, else the newest', () => {

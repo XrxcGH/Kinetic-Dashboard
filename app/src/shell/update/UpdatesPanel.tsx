@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import type { UpdateState } from '@shared/ipc';
 import { isElectron, native } from '../../lib/ipc';
 import { useRobot } from '../../robot/store';
-import { useProjectDir } from '../../lib/appSettings';
+import { noteSavedSettings, useProjectDir } from '../../lib/appSettings';
 import { Switch } from '../../components/Switch';
 import { notifyError } from '../../components/toast';
 import { compareLibrary, updateLibraryInProject, useLibraryVersions } from './libraryCheck';
@@ -58,7 +58,14 @@ export function UpdatesPanel() {
   const d = describe(st, status.currentVersion, !!manual);
   const working = st.kind === 'checking' || st.kind === 'downloading';
   const setOpt = (opts: { autoDownload?: boolean; allowPrerelease?: boolean }) =>
-    void native.update.setOptions(opts).catch((e) => notifyError('Could not save the update setting', e));
+    void native.update.setOptions(opts).then(
+      () =>
+        noteSavedSettings({
+          ...(opts.autoDownload !== undefined && { updateAutoDownload: opts.autoDownload }),
+          ...(opts.allowPrerelease !== undefined && { updateBeta: opts.allowPrerelease }),
+        }),
+      (e) => notifyError('Could not save the update setting', e),
+    );
 
   return (
     <div className="col" style={{ gap: 'var(--space-3)' }}>

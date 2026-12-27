@@ -31,13 +31,13 @@ import { usePoiStore } from '../../field/3d/poiStore';
 import { createFieldRenderer } from '../../field/3d/renderer';
 import { useScene } from '../../field/3d/useScene';
 import { applyVirtualCamera, fieldOutlineEdges, overlayMarks, virtualCameraMatrices, VIRTUAL_FAR_M, VIRTUAL_NEAR_M, type FieldEdge, type OverlayMarks } from '../../field/3d/virtualCamera';
-import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets';
+import { DEFAULT_FIELD_PRESET } from '../../field/presets';
 import { requestFieldProject, useFieldProject, type FieldProject } from '../../field/projectInfo';
-import { TEAM_TAGS_KEY, defaultTagLayoutId, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
+import { TEAM_TAGS_KEY, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
 import { useFieldAppDefaults } from '../../lib/appSettings';
 import { monoFont, palette, useStyleVersion } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
-import { useActiveSeason } from '../../lib/season';
+import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
 import { robotHttpUrl } from '../../robot/robotUrls';
 import { robotRequestsBlocked, useRobot } from '../../robot/store';
@@ -279,15 +279,14 @@ export default function VirtualCameraView({ ctx }: { ctx: Field3dPanelContext })
   const presetId = defaults.preset ?? DEFAULT_FIELD_PRESET;
   const model = useMemo(() => fieldScene3d(presetId, 'pedro'), [presetId]);
   const edges = useMemo(() => fieldOutlineEdges(model.primitives), [model]);
-  const layoutId = defaultTagLayoutId(season.pack?.tagLayout, fieldPreset(presetId)?.tagLayout);
+  const layoutId = seasonTagLayoutId(season.pack, presetId);
   // the Camera check's tags: the layout with the team's measured tags, then the 3D field's (read again every 2 s; the
   // same list is kept while nothing changed, so the view draws no extra frame)
   const lastTags = useRef<{ key: string; tags: CheckTag[] }>({ key: '', tags: [] });
   const tags: CheckTag[] = useMemo(() => {
     void teamTick;
     const layout = tagLayout(layoutId);
-    const team = readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), layoutId);
-    const fromLayout = layout ? layoutCheckTags(withTeamTags(layout, team), model.size) : [];
+    const fromLayout = layout ? layoutCheckTags(withTeamTags(layout, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), layout.id)), model.size) : [];
     const fromField = fieldCheckTags(model.primitives.filter((p): p is Tag3d => p.kind === 'tag'));
     const next = mergeCheckTags(fromLayout, fromField);
     const key = JSON.stringify(next);
