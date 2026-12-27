@@ -360,9 +360,10 @@ export function exportNavgrid(keepOuts: readonly KKeepOut[], robot: KRobotConfig
   const report = emptyReport();
   const fm = fieldMap(opts);
   if (fm.sizeNote) report.approximated.push(fm.sizeNote);
-  const ns = opts.nodeSizeM && opts.nodeSizeM > 0 ? opts.nodeSizeM : PP_DEFAULT_NODE_SIZE_M;
   const wM = fm.sourceIn.x / IN_PER_M;
   const hM = fm.sourceIn.y / IN_PER_M;
+  // at most 1000 by 1000 cells: the smallest cells a file can hold
+  const ns = Math.max(opts.nodeSizeM && opts.nodeSizeM > 0 ? opts.nodeSizeM : PP_DEFAULT_NODE_SIZE_M, wM / 1000, hM / 1000);
   const cols = Math.ceil(wM / ns - 1e-9);
   const rows = Math.ceil(hM / ns - 1e-9);
   const R = robotRadiusIn(robot);

@@ -294,14 +294,24 @@ export function shotArcColorsFrom(P: Pick<Palette, 'accent' | 'warn'>): ShotArcC
 // Dashes (pure)
 // ---------------------------------------------------------------------------------------------------------------
 
+const DASHES_MAX = 500;
+
 /**
  * A polyline (flat, `stride` numbers per point) cut into dashes `dash` long with `gap` between them (same units), each
- * dash a polyline of its own; the pattern starts with a dash at the first point and runs on across the corners.
+ * dash a polyline of its own; the pattern starts with a dash at the first point and runs on across the corners.  A line
+ * so long that it would need more than DASHES_MAX dashes (a robot far off the field) stays whole.
  */
 export function dashPolyline(pts: readonly number[], stride: number, dash: number, gap: number): number[][] {
   const n = Math.floor(pts.length / stride);
   if (n < 2) return [];
   if (!(dash > 0) || !(gap > 0)) return [pts.slice(0, n * stride)];
+  let total = 0;
+  for (let i = stride; i < n * stride; i += stride) {
+    let d2 = 0;
+    for (let k = 0; k < stride; k++) d2 += (pts[i + k] - pts[i + k - stride]) ** 2;
+    total += Math.sqrt(d2);
+  }
+  if (!(total / (dash + gap) <= DASHES_MAX)) return [pts.slice(0, n * stride)];
   const out: number[][] = [];
   let cur: number[] | null = null;
   // the pattern's state: in a dash or a gap, and the arc length where it changes next (always growing, so it ends)

@@ -11,7 +11,7 @@ import { exitSpeed, hits, impliedEfficiency, MODEL_DEFAULTS, simulate, solveSpee
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { AXIS_TITLE_MIN_H, AXIS_TITLE_ROOM, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
-import { fx, num } from '../../lib/num';
+import { fx, num, ticksFrom } from '../../lib/num';
 import { usePersistentConfig } from '../../lib/storage';
 import { plural } from '../../lib/text';
 import { Icon, Stat } from '../../components/panelKit';
@@ -123,7 +123,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
   const old = useOldSince([...(liveD != null ? [config.distanceTopic] : []), ...(liveTarget != null ? [config.targetTopic] : [])]) != null;
   const byId = useRobot((s) => s.tunableById);
   const table = config.tableId ? byId[config.tableId] : findShotTable(byId);
-  const rows = useMemo(() => sortRows(parseRows(table?.value).filter((r) => r.d > 0 && r.v > 0)), [table?.value]);
+  const rows = useMemo(() => sortRows(parseRows(table?.value).filter((r) => goalDistance(r.d) != null && r.v > 0)), [table?.value]);
   const [boxRef, box] = useElementSize<HTMLDivElement>();
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -207,13 +207,13 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     ctx.font = monoFont(11);
     const stepFor = (range: number, px: number, per = 60) => {
       const n = Math.max(2, Math.floor(px / per));
-      return [6, 12, 24, 48, 96].find((s) => range / s <= n) ?? 96;
+      return [6, 12, 24, 48, 96].find((s) => range / s <= n) ?? 96 * Math.ceil(range / 96 / n);
     };
     const step = stepFor(xMax, w - L - R);
     const ystep = stepFor(yMax, h - T - B, 34);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    for (let x = 0; x <= xMax; x += step) {
+    for (const x of ticksFrom(0, xMax, step)) {
       ctx.globalAlpha = 0.6;
       ctx.beginPath();
       ctx.moveTo(X(x), Y(0));
@@ -224,7 +224,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
     }
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    for (let y = 0; y <= yMax; y += ystep) {
+    for (const y of ticksFrom(0, yMax, ystep)) {
       ctx.globalAlpha = 0.6;
       ctx.beginPath();
       ctx.moveTo(X(0), Y(y));

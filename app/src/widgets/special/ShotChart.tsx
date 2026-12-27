@@ -1,7 +1,7 @@
 // The shot table's chart: speed against distance on a canvas, with the live values and the fit.
 import { useEffect, useRef } from 'react';
 import { AXIS_TITLE_MIN_H, AXIS_TITLE_ROOM, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
-import { num } from '../../lib/num';
+import { num, ticksFrom } from '../../lib/num';
 import { plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { fitAt, liveGoalDistance, velocityAt, type ShotFit, type ShotRow } from '../../tuning/shotTable';
@@ -112,9 +112,7 @@ export function ShotChart({
       const step = Math.pow(10, Math.floor(Math.log10((b - a) / n)));
       const m = [1, 2, 5, 10].find((k) => (b - a) / (k * step) <= n) ?? 10;
       const s = m * step;
-      const out: number[] = [];
-      for (let x = Math.ceil(a / s) * s; x <= b; x += s) out.push(x);
-      return out;
+      return ticksFrom(Math.ceil(a / s) * s, b, s);
     };
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';

@@ -19,6 +19,8 @@ export { MECHANISM_TUNING_OPMODE };
 /** A missing sample chunk is asked for again this often, at most RESEND_MAX_TRIES times, then counted as lost. */
 export const RESEND_RETRY_MS = 500;
 export const RESEND_MAX_TRIES = 3;
+/** More missing chunks than this at once is a bad sequence number: every one of them would be asked for. */
+export const SEQ_GAP_MAX = 10000;
 /** How long an apply or read waits for the robot's testResult. */
 export const APPLY_TIMEOUT_MS = 5000;
 /** A rebuild constructs the team's follower or drive: give it longer. */
@@ -476,12 +478,13 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
 
   function onSamples(msg: TestSamplesMsg) {
     const seq = msg.seq;
-    if (!Number.isInteger(seq) || seq < 0) return;
+    if (!Number.isSafeInteger(seq) || seq < 0) return;
     // The first chunk of a test names the columns and sets where the numbering starts; until it arrives the numbering
     // is taken to start at 0 (docs/protocol.md: the first chunk carries columns).
     if (msg.columns && (base == null || chunks.size === 0)) base = seq;
     if (base == null) base = 0;
     if (seq < base) return; // a chunk of an earlier test
+    if (seq - Math.max(base - 1, highest) > SEQ_GAP_MAX) return; // no lost chunks but a bad number
     let columns = state.samples.columns;
     if (msg.columns) columns = msg.columns.slice();
     if (msg.error) {

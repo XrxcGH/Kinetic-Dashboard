@@ -4,6 +4,7 @@
 // dotted), so no series is told apart by color alone.
 import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
+import { axisSplits } from '../../lib/plotAxis';
 import { cssVar, seriesColor } from '../../lib/theme';
 import { palette, useElementSize, useStyleVersion } from '../../lib/canvas';
 
@@ -33,6 +34,7 @@ export function LiveGraph({ x, series, leftLabel, rightLabel, label, height = 20
     const font = `11px ${cssVar('--font-mono') || 'monospace'}`;
     const axis = (scale: string, text: string, side?: number): uPlot.Axis => ({
       scale,
+      splits: axisSplits,
       label: text,
       labelFont: font,
       labelSize: 18,

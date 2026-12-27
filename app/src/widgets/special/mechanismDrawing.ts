@@ -86,8 +86,7 @@ export function dragValue(d: DragMap, x: number, y: number): number {
     let deg = (Math.atan2(d.cy - y, x - d.cx) * 180) / Math.PI - d.zero;
     // the nearest turn to the middle of the drawn span
     const mid = (d.span[0] + d.span[1]) / 2;
-    while (deg - mid > 180) deg -= 360;
-    while (deg - mid < -180) deg += 360;
+    if (Math.abs(deg - mid) > 180) deg -= 360 * Math.round((deg - mid) / 360);
     v = fromDegrees(deg, d.units, d.range, d.span);
   }
   return d.clamp ? clamp(v, d.clamp.min, d.clamp.max) : v;

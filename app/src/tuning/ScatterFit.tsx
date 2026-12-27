@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import uPlot from 'uplot';
 import { fitLine, fitThroughOrigin, updateExclusion, type LineFit, type SelectBox } from './characterize/fit';
+import { axisSplits } from '../lib/plotAxis';
 import { cssVar } from '../lib/theme';
 import { plural } from '../lib/text';
 import { palette, useElementSize, useStyleVersion } from '../lib/canvas';
@@ -259,6 +260,7 @@ export function ScatterFit(p: ScatterFitProps) {
     };
     const axis = (scale: string, label: string): uPlot.Axis => ({
       scale,
+      splits: axisSplits,
       label,
       labelFont: font,
       labelSize: 18,

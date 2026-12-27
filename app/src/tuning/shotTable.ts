@@ -70,13 +70,16 @@ export function velocityAt(rows: ShotRow[], d: number): number {
   return rows[i - 1].v + t * (rows[i].v - rows[i - 1].v);
 }
 
+/** A distance above this (in) is no reading: a glitch must not stretch a chart until its table is a dot. */
+export const MAX_GOAL_DISTANCE_IN = 10000;
+
 /**
  * The live goal distance, or undefined when there is none.  Robot code sends 0 while its camera has no target; a robot is
  * never 0 in from its goal, so 0 is no distance: not shown, not marked on the chart, and not recorded.
  */
 export function goalDistance(v: unknown): number | undefined {
   const d = num(v);
-  return d != null && d > 0 ? d : undefined;
+  return d != null && d > 0 && d <= MAX_GOAL_DISTANCE_IN ? d : undefined;
 }
 
 const targetTopics = new WeakMap<Record<string, TopicInfo>, Map<string, string>>();
