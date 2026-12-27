@@ -18,13 +18,16 @@ import java.util.concurrent.CountDownLatch;
  *
  * <p>A save or a revert is a {@link Change}: made under the lock, written by the disk thread without it, and part of
  * {@link #saved} only once it is on the disk. So nothing waits for the disk, and nothing is called saved too early.
+ * Saves that wait behind one another become one change, and so do reverts, so a slow disk cannot fill the memory.
  */
 final class SavedTunables {
     /** In a change: the id is no longer saved. */
     private static final Object REMOVED = new Object();
+    /** At most this many changes are on their way to the disk (saves and reverts in turn do not become one). */
+    static final int MAX_PENDING = 16;
 
     private final KineticCore core;
-    private final Object lock;
+    private final Tunables lock;
     private final TunableRegistry registry;
     private final LinkedHashMap<String, Tunables.Entry> entries;
     /** What the file holds: id -> JSON value. */
@@ -37,19 +40,26 @@ final class SavedTunables {
     private boolean savedLoaded;
 
     /** {@code lock} is the {@link Tunables} that owns this. */
-    SavedTunables(KineticCore core, TunableRegistry registry, Object lock) {
+    SavedTunables(KineticCore core, TunableRegistry registry, Tunables lock) {
         this.core = core;
         this.registry = registry;
         this.lock = lock;
         entries = registry.entries;
     }
 
-    /** One save or revert: what it changes in the saved values, and how writing it ended. */
+    /** One write for a save or a revert, and for those of its kind that joined it: the new values, and how it ended. */
     final class Change implements Runnable {
+        final boolean revert;
         private final Map<String, Object> values = new LinkedHashMap<String, Object>();
+        private final List<Tunables.Job> jobs = new ArrayList<Tunables.Job>();
         private final CountDownLatch done = new CountDownLatch(1);
         private volatile Throwable error;
-        private Runnable after;
+        /** The disk thread took the values: nothing joins it anymore. */
+        private boolean writing;
+
+        Change(boolean revert) {
+            this.revert = revert;
+        }
 
         void put(String id, Object jsonValue) {
             values.put(id, jsonValue);
@@ -73,6 +83,7 @@ final class SavedTunables {
                 Map<String, Object> next;
                 File dir;
                 synchronized (lock) {
+                    writing = true;
                     next = new TreeMap<String, Object>(saved);
                     dir = storageDir;
                 }
@@ -86,7 +97,7 @@ final class SavedTunables {
                 pending.remove(this);
             }
             done.countDown();
-            if (after != null) after.run();
+            lock.written(jobs);
         }
 
         /** Waits until the change is on the disk; throws when it could not be written. */
@@ -109,11 +120,31 @@ final class SavedTunables {
         }
     }
 
-    /** Hands a change to the disk thread, which runs {@code after} (may be null) when it is done. */
-    void writeLocked(Change c, Runnable after) {
-        c.after = after;
-        pending.add(c);
-        Io.onDisk(c);
+    /** The newest change, when one of this kind can still join it; else null. */
+    private Change joinableLocked(boolean revert) {
+        Change c = pending.isEmpty() ? null : pending.get(pending.size() - 1);
+        return c != null && !c.writing && c.revert == revert ? c : null;
+    }
+
+    /** True when a save or revert would have to wait behind too many others. */
+    boolean fullLocked(boolean revert) {
+        return pending.size() >= MAX_PENDING && joinableLocked(revert) == null;
+    }
+
+    /**
+     * Hands the job's change to the disk thread, which calls {@link Tunables#written} when it is done. The newest values
+     * win: a change that still waits takes them in, and becomes the job's change.
+     */
+    void writeLocked(Tunables.Job j) {
+        Change c = joinableLocked(j.change.revert);
+        if (c != null) {
+            c.values.putAll(j.change.values);
+            j.change = c;
+        } else {
+            pending.add(j.change);
+            Io.onDisk(j.change);
+        }
+        j.change.jobs.add(j);
     }
 
     /** The saved value of {@code id} with the changes on their way to the disk, or {@link #REMOVED} for none. */
@@ -147,14 +178,14 @@ final class SavedTunables {
     /**
      * Applies the saved values, once to each object that holds a field: again when robot code replaced the object, and
      * never over a value that was changed since on the same object. {@code running}: only to fields that a registration
-     * just added or moved, because a value must not jump while the robot moves; the next INIT does the others. Returns
-     * the applied ones, id -> JSON value.
+     * of their own just added or moved, because a value must not jump while the robot moves; the next INIT does the
+     * others. Returns the applied ones, id -> JSON value.
      */
     Map<String, Object> applySavedLocked(boolean running) {
         Map<String, Object> applied = new LinkedHashMap<String, Object>();
         if (storageDir == null) return applied;
         for (Tunables.Entry e : entries.values()) {
-            if (running && e.savedFor != null) continue;
+            if (running && (e.savedFor != null || e.foundLate)) continue;
             Object target;
             try {
                 target = e.isStatic ? e : e.holder();
@@ -180,6 +211,16 @@ final class SavedTunables {
             }
         }
         return applied;
+    }
+
+    /** True when {@code e} has a saved value that its object did not get yet: the next INIT applies it. */
+    boolean waitsLocked(Tunables.Entry e) {
+        if (!hasLocked(e.id)) return false;
+        try {
+            return e.savedFor != (e.isStatic ? e : e.holder());
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** Logs each saved value (once) whose object still does not exist. */

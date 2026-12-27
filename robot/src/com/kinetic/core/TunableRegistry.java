@@ -82,6 +82,8 @@ final class TunableRegistry {
     private final LinkedHashMap<String, Missing> missing = new LinkedHashMap<String, Missing>();
     /** Counts entries added or moved to a new object, so a registration knows whether anything changed. */
     private int changes;
+    /** The entries added now are {@link Tunables.Entry#foundLate}. */
+    private boolean findingLate;
 
     TunableRegistry(KineticCore core) {
         this.core = core;
@@ -290,18 +292,24 @@ final class TunableRegistry {
 
     /**
      * Walks the objects that were null at registration and exist now, but only those one of {@code ids} belongs to: a
-     * class may hold any number of objects that are no parameters (a drive, a camera). True when a field was added.
+     * class may hold any number of objects that are no parameters (a drive, a camera). {@code running}: their saved
+     * values wait for the next INIT. True when a field was added.
      */
-    boolean findMissingLocked(Collection<String> ids) {
+    boolean findMissingLocked(Collection<String> ids, boolean running) {
         int before = changes;
-        for (String group : new ArrayList<String>(missing.keySet())) {
-            Missing m = missing.get(group);
-            if (m == null || !anyIn(group, ids)) continue;
-            if (m.depth == 1 && findRootLocked(m.path[0], m.owner) != null) {
-                missing.remove(group); // registered since, under another group
-                continue;
+        findingLate = running;
+        try {
+            for (String group : new ArrayList<String>(missing.keySet())) {
+                Missing m = missing.get(group);
+                if (m == null || !anyIn(group, ids)) continue;
+                if (m.depth == 1 && findRootLocked(m.path[0], m.owner) != null) {
+                    missing.remove(group); // registered since, under another group
+                    continue;
+                }
+                walkObjectLocked(group, m.type, m.owner, m.path, m.depth, m.source);
             }
-            walkObjectLocked(group, m.type, m.owner, m.path, m.depth, m.source);
+        } finally {
+            findingLate = false;
         }
         return changes != before;
     }
@@ -340,6 +348,7 @@ final class TunableRegistry {
                 // the same field under the same id on a new object (the next OpMode's subsystem): follow the new one
                 taken.owner = owner;
                 if (taken.savedFor != holder) taken.savedFor = null; // its saved value applies now, also in a run
+                taken.foundLate = false;
                 changes++;
                 return;
             }
@@ -350,6 +359,7 @@ final class TunableRegistry {
             }
             Object v = f.get(holder);
             Tunables.Entry e = new Tunables.Entry(group, name, f, type, TunableValues.deepCopy(v), owner, path, source);
+            e.foundLate = findingLate;
             if (fieldAnn != null) e.ann = readAnnotation(e.id, type, v, fieldAnn);
             Group g = groups.get(group);
             if (g == null) {

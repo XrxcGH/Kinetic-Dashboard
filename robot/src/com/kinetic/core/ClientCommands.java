@@ -13,6 +13,10 @@ import java.util.Map;
  * is checked here, written on the disk thread ({@link Io#onDisk}), and answered from there, once the file is written.
  */
 final class ClientCommands {
+    /** At most this many commands of one client wait for a file to be written; the next ones are refused. */
+    static final int MAX_WAITING = 1000;
+    static final String BUSY = "The robot is still saving, so it did not take this one. Try again in a moment";
+
     private final KineticCore core;
 
     ClientCommands(KineticCore core) {
@@ -50,13 +54,7 @@ final class ClientCommands {
                     throw new IllegalArgumentException("Competition mode can be turned off only on the robot: the Driver"
                             + " Station OpMode \"Kinetic Competition Mode\", or delete the flag file");
                 }
-                // its own thread: competition mode does not wait for a save either
-                Io.daemon("kinetic-competition-flag", new Runnable() {
-                    @Override
-                    public void run() {
-                        competitionOn(c, req);
-                    }
-                });
+                competitionFlag.put(true, c, req);
             } else if ("tune".equals(t)) {
                 requireLiveTuning();
                 String id = Json.str(m, "id");
@@ -65,10 +63,20 @@ final class ClientCommands {
                 reply(c, req, null, core.tunables.fieldJson(id));
             } else if ("tuneSave".equals(t)) {
                 requireLiveTuning();
-                core.tunables.saveThen(stringList(m.get("ids")), written(c, t, req, "Saved tuned values: "));
+                Tunables.Written w = written(c, t, req);
+                try {
+                    core.tunables.saveThen(stringList(m.get("ids")), w);
+                } catch (Throwable e) {
+                    w.done(null, e);
+                }
             } else if ("tuneRevert".equals(t)) {
                 requireLiveTuning();
-                core.tunables.revertThen(stringList(m.get("ids")), written(c, t, req, "Reverted tuned values: "));
+                Tunables.Written w = written(c, t, req);
+                try {
+                    core.tunables.revertThen(stringList(m.get("ids")), w);
+                } catch (Throwable e) {
+                    w.done(null, e);
+                }
             } else if ("opmode".equals(t)) {
                 reply(c, req, null, core.opMode.handleOpMode(m));
             } else if ("gamepad".equals(t)) {
@@ -86,26 +94,14 @@ final class ClientCommands {
             } else if ("layoutPut".equals(t)) {
                 if (core.storageDir == null) throw new IOException("Kinetic has no storage folder");
                 if (!m.containsKey("layout")) throw new IllegalArgumentException("layoutPut needs a layout");
-                saveLayoutSoon(Json.write(m.get("layout")), new LayoutSender(c, req));
+                layout.put(Json.write(m.get("layout")), c, req);
             } else if (TuningTests.TEST_COMMANDS.contains(t)) {
                 Object data = core.tests.handleTest(c, t, m);
                 reply(c, req, null, data);
             } else if ("simFault".equals(t) || "simDrag".equals(t)) {
                 reply(c, req, null, handleSim(t, m));
             } else if ("serverConfig".equals(t)) {
-                final ServerConfig cfg = checkServerConfig(m);
-                final File dir = core.storageDir;
-                Io.onDisk(new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            File f = saveServerConfig(cfg, dir);
-                            reply(c, req, null, Json.obj("restartNeeded", true, "file", f.getAbsolutePath()));
-                        } catch (Throwable e) {
-                            fail(c, t, req, e);
-                        }
-                    }
-                });
+                serverConfig.put(checkServerConfig(m), c, req);
             } else {
                 throw new IllegalArgumentException("Unknown command '" + t + "'");
             }
@@ -120,29 +116,24 @@ final class ClientCommands {
         else core.logInternal("warn", "Command '" + t + "' failed: " + err);
     }
 
-    /** Answers a save or revert once it is on the disk; {@code what} starts its log line. */
-    private Tunables.Written written(final WsClient c, final String t, final Object req, final String what) {
-        return new Tunables.Written() {
-            @Override
-            public void done(List<String> ids, Exception error) {
-                if (error != null) {
-                    fail(c, t, req, error);
-                    return;
-                }
-                if (!ids.isEmpty()) core.logInternal("info", what + KineticCore.joinList(ids));
-                reply(c, req, null, Json.obj("ids", ids));
-            }
-        };
+    /** Counts one more command of the client that waits for a file; throws when there are too many. */
+    private static void startWaiting(WsClient c) {
+        if (c.waitingCommands.incrementAndGet() <= MAX_WAITING) return;
+        c.waitingCommands.decrementAndGet();
+        throw new IllegalStateException(BUSY);
     }
 
-    private void competitionOn(WsClient c, Object req) {
-        boolean written = core.competition.competitionFlagFile != null
-                && core.competition.writeCompetitionFlagFileOnly();
-        core.competition.appWroteFlagFile = written;
-        core.logInternal("info", "Dashboard: competition mode on"
-                + (written ? " (flag file " + core.competition.competitionFlagFile + ")" : ""));
-        reply(c, req, null, null);
-        core.competition.setCompetitionVote(KineticCore.VOTE_APP, true);
+    /** Answers a save or revert once it is on the disk, or was refused. */
+    private Tunables.Written written(final WsClient c, final String t, final Object req) {
+        startWaiting(c);
+        return new Tunables.Written() {
+            @Override
+            public void done(List<String> ids, Throwable error) {
+                c.waitingCommands.decrementAndGet();
+                if (error != null) fail(c, t, req, error);
+                else reply(c, req, null, Json.obj("ids", ids));
+            }
+        };
     }
 
     private void reply(WsClient c, Object req, String error, Object data) {
@@ -293,57 +284,129 @@ final class ClientCommands {
         return f;
     }
 
-    /** Who sent a layout, to answer once it is on the disk. */
-    private static final class LayoutSender {
+    /** Who sent a command that writes a file, to answer once it is on the disk; {@code value}: see Newest#small. */
+    private static final class Sender {
         final WsClient c;
-        final Object req;
+        final Object req, value;
 
-        LayoutSender(WsClient c, Object req) {
+        Sender(WsClient c, Object req, Object value) {
             this.c = c;
             this.req = req;
+            this.value = value;
         }
     }
-
-    private final Object layoutLock = new Object();
-    /** The newest layout that waits for the disk (null = none), and everyone who sent one since the last write. */
-    private String waitingLayout;
-    private List<LayoutSender> layoutSenders = new ArrayList<LayoutSender>();
 
     /**
-     * Saves a layout on the disk thread. Only the newest one waits, so a slow disk cannot fill the memory with layouts:
-     * it replaces the older ones, and their senders are answered when it is on the disk.
+     * A file that a command writes whole. Only the newest content waits, so a slow disk cannot fill the memory: it
+     * replaces the older ones, and their senders are answered when it is on the disk.
      */
-    private void saveLayoutSoon(String layout, LayoutSender from) {
-        synchronized (layoutLock) {
-            boolean queued = waitingLayout != null;
-            waitingLayout = layout;
-            layoutSenders.add(from);
-            if (queued) return;
+    private abstract class Newest<T> {
+        private final String command;
+        /** The content is small: a sender whose content was replaced by a different one is told so. */
+        private final boolean small;
+        private T waiting;
+        private List<Sender> senders = new ArrayList<Sender>();
+
+        Newest(String command, boolean small) {
+            this.command = command;
+            this.small = small;
         }
-        Io.onDisk(new Runnable() {
-            @Override
-            public void run() {
-                String text;
-                List<LayoutSender> senders;
-                synchronized (layoutLock) {
-                    text = waitingLayout;
-                    senders = layoutSenders;
-                    waitingLayout = null;
-                    layoutSenders = new ArrayList<LayoutSender>();
+
+        /** Writes the file. Returns the data for the answer. */
+        abstract Object write(T value) throws Exception;
+
+        /** Runs after the senders were answered. */
+        void answered() {
+        }
+
+        void start(Runnable r) {
+            Io.onDisk(r);
+        }
+
+        final void put(T value, WsClient c, Object req) {
+            startWaiting(c);
+            synchronized (this) {
+                boolean queued = waiting != null;
+                waiting = value;
+                senders.add(new Sender(c, req, small ? value : null));
+                if (queued) return;
+            }
+            start(new Runnable() {
+                @Override
+                public void run() {
+                    writeNewest();
                 }
-                Throwable error = null;
-                try {
-                    saveLayout(core.storageDir, text);
-                } catch (Throwable e) {
-                    error = e;
-                }
-                for (LayoutSender s : senders) {
-                    if (error == null) reply(s.c, s.req, null, null);
-                    else fail(s.c, "layoutPut", s.req, error);
+            });
+        }
+
+        private void writeNewest() {
+            T value;
+            List<Sender> from;
+            synchronized (this) {
+                value = waiting;
+                from = senders;
+                waiting = null;
+                senders = new ArrayList<Sender>();
+            }
+            Object data = null;
+            Throwable error = null;
+            try {
+                data = write(value);
+            } catch (Throwable e) {
+                error = e;
+            }
+            for (Sender s : from) {
+                s.c.waitingCommands.decrementAndGet();
+                if (error != null) {
+                    fail(s.c, command, s.req, error);
+                } else if (small && !String.valueOf(s.value).equals(String.valueOf(value))) {
+                    fail(s.c, command, s.req, new IOException("Not saved: newer settings came first, and the robot"
+                            + " saved those: " + value));
+                } else {
+                    reply(s.c, s.req, null, data);
                 }
             }
-        });
+            answered();
+        }
     }
+
+    private final Newest<String> layout = new Newest<String>("layoutPut", false) {
+        @Override
+        Object write(String text) throws IOException {
+            saveLayout(core.storageDir, text);
+            return null;
+        }
+    };
+
+    private final Newest<ServerConfig> serverConfig = new Newest<ServerConfig>("serverConfig", true) {
+        @Override
+        Object write(ServerConfig cfg) throws IOException {
+            File f = saveServerConfig(cfg, core.storageDir);
+            return Json.obj("restartNeeded", true, "file", f.getAbsolutePath());
+        }
+    };
+
+    private final Newest<Boolean> competitionFlag = new Newest<Boolean>("competition", true) {
+        @Override
+        void start(Runnable r) {
+            Io.daemon("kinetic-competition-flag", r); // its own thread: competition mode does not wait for a save either
+        }
+
+        @Override
+        Object write(Boolean on) {
+            boolean written = core.competition.competitionFlagFile != null
+                    && core.competition.writeCompetitionFlagFileOnly();
+            core.competition.appWroteFlagFile = written;
+            core.logInternal("info", "Dashboard: competition mode on"
+                    + (written ? " (flag file " + core.competition.competitionFlagFile + ")" : ""));
+            return null;
+        }
+
+        @Override
+        void answered() {
+            core.competition.setCompetitionVote(KineticCore.VOTE_APP, true);
+        }
+    };
 
     private void saveLayout(File dir, String layout) throws IOException {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create " + dir);
