@@ -31,8 +31,15 @@ function start(text, blocked = false) {
   };
   const require = createRequire(import.meta.url);
   delete require.cache[require.resolve(out)];
-  U = require(out);
-  U.initUpdater();
+  // As on Windows: a Mac downloads nothing by itself before codesign has answered.
+  const real = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { ...real, value: 'win32' });
+  try {
+    U = require(out);
+    U.initUpdater();
+  } finally {
+    Object.defineProperty(process, 'platform', real);
+  }
 }
 const status = () => U.updateHandlers['update.status']();
 before(async () => {
