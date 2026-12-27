@@ -372,7 +372,7 @@ test('TimeChart: hovering a stepped line reads the level drawn under the cursor'
 test('Graph: the setpoint is dashed and stepped on the Testing tab, and a dashed line has a dashed legend swatch', async () => {
   const { slotDef } = await import('../src/dashboard/defaultTabDefs.ts');
   assert.deepEqual(slotDef('testing.graph').config.series[0], { topic: '', dashed: true, stepped: true });
-  const tsx = read('src/widgets/basic/graphs.tsx');
+  const tsx = read('src/widgets/basic/GraphWidget.tsx');
   const legend = tsx.slice(tsx.indexOf('function LegendValue'), tsx.indexOf('const LEGEND_ROW_H'));
   assert.match(legend, /className=\{s\.dashed \? 'bw-swatch dashed' : 'bw-swatch'\}/);
   assert.match(legend, /linear-gradient\(90deg, \$\{color\} 0 4px, transparent 4px 7px, \$\{color\} 7px\)/);

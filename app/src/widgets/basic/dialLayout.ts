@@ -3,7 +3,7 @@
 // what its range is while the value number keeps its size in the gap at the bottom (DEFAULT-TABS §6.2, review M3).
 //
 // Pure (no React, no DOM): runtime imports are relative and .ts-suffixed, so tests/dialLayout.test.mjs runs it directly.
-// GaugeDial in graphs.tsx uses it.
+// GaugeDial.tsx uses it.
 import { boxesClear, labelWidth, type LabelBox, type PlacedLabel } from './ticks.ts';
 
 /** Gap (px) between an outside end label and the arc's stroke. */

@@ -12,7 +12,7 @@ import { useOldSince, useRobotLive } from '../../robot/selectors';
 import { useNamesWithPrefix, useRankedPoseTopics } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
 import { MissingState, WidgetState, useOpModeSeen } from '../basic/common';
-import { GaugeDial } from '../basic/graphs';
+import { GaugeDial } from '../basic/GaugeDial';
 import { getTravel, poseSpeed, trackPose } from '../../robot/poseTrail';
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useElementSize } from '../../lib/canvas';

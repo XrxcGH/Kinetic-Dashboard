@@ -1,6 +1,6 @@
 // Graph presets: one graph setup per kind of plot, for any team's
 // mechanism.  A preset is a function of the robot's topic list and a mechanism group that returns a Graph card config
-// (GraphCfg, graphs.tsx).  Every line is found by ROLE (resolveRoleTopic, roleGroups), never by a name the app guesses:
+// (GraphCfg, GraphWidget.tsx).  Every line is found by ROLE (resolveRoleTopic, roleGroups), never by a name the app guesses:
 // a team's Kinetic.mechanism("Lift") and Kinetic.mechanism("Launcher") get the same graphs.  The older built-in names
 // (ROLE_FALLBACK_NAMES, such as Shooter/TargetTps) count only for the group they belong to, as resolveRoleTopic's last
 // fallback.
@@ -22,7 +22,7 @@
 import { resolveRoleTopic, roleGroups, type RoleName, type TopicInfo } from '../../../shared/protocol.ts';
 import { topicGroup } from '../../robot/roles.ts';
 import type { RoleBind } from '../../dashboard/roleBind';
-import type { GraphCfg } from './graphs';
+import type { GraphCfg } from './GraphWidget';
 import type { ChartSeries } from './TimeChart';
 
 type TopicMap = Record<string, TopicInfo>;

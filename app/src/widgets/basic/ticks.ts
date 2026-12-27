@@ -1,7 +1,7 @@
 // Tick scale geometry: the numbers of a scale, where each label sits, and which labels fit without touching.
 //
 // Pure (no React, no DOM), so the unit tests (tests/ticks.test.mjs) can run it directly.  TickScale in common.tsx and
-// the radial gauge in graphs.tsx draw from these boxes, so what is tested is what is drawn.
+// the radial gauge in GaugeDial.tsx draw from these boxes, so what is tested is what is drawn.
 
 /** Label size of the scale: the 11 px caption minimum of theme.css (labels are mono, 0.6 em per character). */
 export const TICK_FONT = 11;

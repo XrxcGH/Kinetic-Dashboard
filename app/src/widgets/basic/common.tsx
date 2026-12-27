@@ -234,6 +234,11 @@ export function TopicState({ kind, topic, ...rest }: { kind: WidgetStateKind; to
   return <WidgetState kind={kind} {...rest} />;
 }
 
+/** The topic holds something that is not a number (a string or an array). */
+export function NotANumber({ topic }: { topic: string }) {
+  return <WidgetState kind="error" title="Not a number" hint={`${topic} does not hold a number. Choose a number topic in the settings.`} />;
+}
+
 /** Empty state of a widget that has nothing to show yet because no topic (or tunable) was chosen. */
 export function Unbound({
   what = 'a topic',

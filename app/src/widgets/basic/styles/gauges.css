@@ -47,7 +47,7 @@
   font-weight: 500;
 }
 /* A halo in the card color around the scale's labels, the value, and its units (stroke-width is set per size in
-   graphs.tsx GaugeDial): the needle passes under them, and the digits stay whole and readable over it. */
+   GaugeDial.tsx): the needle passes under them, and the digits stay whole and readable over it. */
 .bw-dial-halo {
   paint-order: stroke fill;
   stroke: var(--panel);

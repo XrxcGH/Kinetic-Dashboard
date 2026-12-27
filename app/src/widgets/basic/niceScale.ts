@@ -3,7 +3,7 @@
 // fall along the scale, and drop to every other one, then to the first and last, when neighbors would touch.
 //
 // Pure (no React, no DOM): runtime imports are relative and .ts-suffixed, so tests/niceScale.test.mjs runs it directly.
-// NiceTickScale in graphs.tsx draws exactly these ticks and labels.
+// NiceTickScale in TickScale.tsx draws exactly these ticks and labels.
 import {
   TICK_CHAR,
   TICK_FONT,

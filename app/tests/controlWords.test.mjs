@@ -84,7 +84,7 @@ test('C6: the Live log freezes instead of pausing; replay and the Auto Builder t
   assert.match(tsx, /\{paused \? 'Unfreeze' : 'Freeze'\}/);
   assert.match(tsx, /<Icon name="pause" size=\{12\} \/> Frozen\n/);
   assert.doesNotMatch(tsx, /'Resume'|'Pause'|> Paused/);
-  const graphs = read('src/widgets/basic/graphs.tsx');
+  const graphs = read('src/widgets/basic/GraphWidget.tsx');
   assert.match(graphs, /\{paused \? 'Unfreeze' : 'Freeze'\}/);
   assert.doesNotMatch(graphs, /Pause the graph|Resume the graph/);
 });

@@ -1,8 +1,8 @@
-// The Graph card's line options (src/widgets/basic/graphs.tsx): a saved Graph config without the new fields
+// The Graph card's line options (src/widgets/basic/GraphWidget.tsx): a saved Graph config without the new fields
 // renders the same card as before (the same markup, the on-graph pause button included), the options reach the chart,
 // the legend gives a dashed line a dashed swatch and a right-axis line an "R" (never color alone), and a line option
 // set back to its default is removed from the saved config, so trying an option and undoing it saves what was there.
-// graphs.tsx is bundled with esbuild into a fresh OS temp folder (React stays the real one) and rendered to static
+// GraphWidget.tsx is bundled with esbuild into a fresh OS temp folder (React stays the real one) and rendered to static
 // markup with react-dom/server; so are graphs.tsx and TimeChart.tsx of the base commit (item/s2 bb95fa0: no A2a, with the
 // S2W9 legend wrap), to compare saved layouts with.  Nothing is written inside the repository.
 // Run: npm test
@@ -21,7 +21,7 @@ const BASIC = path.join(APP, 'src/widgets/basic');
 const BASE_COMMIT = 'bb95fa0';
 const require = createRequire(import.meta.url);
 let tmp;
-let M; // today's graphs.tsx
+let M; // today's GraphWidget.tsx and GraphSettings.tsx
 let BASE; // the base commit's graphs.tsx (with its TimeChart), or null when git or the commit is not available
 
 const slash = (p) => p.replace(/\\/g, '/');
@@ -36,11 +36,11 @@ function baseAvailable() {
   }
 }
 
-async function bundle(graphsImport, out) {
+async function bundle(graphsImports, out) {
   await build({
     stdin: {
       contents: [
-        `export * from ${graphsImport};`,
+        ...graphsImports.map((f) => `export * from ${f};`),
         `export { useRobot } from ${JSON.stringify(slash(path.join(APP, 'src/robot/store.ts')))};`,
         `export { createElement } from 'react';`,
         `export { renderToStaticMarkup } from 'react-dom/server';`,
@@ -87,8 +87,8 @@ before(async () => {
   console.error = (...a) => {
     if (!/useLayoutEffect does nothing on the server/.test(String(a[0]))) error(...a);
   };
-  M = await bundle(JSON.stringify(slash(path.join(BASIC, 'graphs.tsx'))), path.join(tmp, 'now.cjs'));
-  BASE = baseAvailable() ? await bundle(`'base:graphs.tsx'`, path.join(tmp, 'base.cjs')) : null;
+  M = await bundle(['GraphWidget.tsx', 'GraphSettings.tsx'].map((f) => JSON.stringify(slash(path.join(BASIC, f)))), path.join(tmp, 'now.cjs'));
+  BASE = baseAvailable() ? await bundle([`'base:graphs.tsx'`], path.join(tmp, 'base.cjs')) : null;
 });
 
 after(() => {

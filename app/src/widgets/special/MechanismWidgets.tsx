@@ -14,7 +14,7 @@ import { useRobotLive } from '../../robot/selectors';
 import { latestTime } from '../../robot/history';
 import { isTestActive, testSession } from '../../robot/testSession';
 import { WidgetState, useOpModeSeen } from '../basic/common';
-import { GaugeDial } from '../basic/graphs';
+import { GaugeDial } from '../basic/GaugeDial';
 import { niceTicks } from '../basic/ticks';
 import { formatNumber } from '../../lib/format';
 import { Row, Seg } from '../../components/pickers';

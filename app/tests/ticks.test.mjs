@@ -126,7 +126,7 @@ test('gauge labels never touch, at any dial size', () => {
   const SWEEP = Math.PI * 1.4;
   for (const [min, max] of RANGES)
     for (let r = 46; r <= 260; r += 2) {
-      // The same geometry as the Gauge widget in graphs.tsx.
+      // The same geometry as GaugeDial.tsx.
       const sw = Math.max(5, r * 0.17);
       const tickLen = Math.max(4, r * 0.08);
       const font = Math.min(15, Math.max(11, r * 0.13));
@@ -145,7 +145,7 @@ test('the gauge value number and the dial labels never touch', () => {
   for (const [min, max] of RANGES)
     for (const text of ['12.2', '12.210', '-1000.25', '2800'])
       for (let r = 46; r <= 260; r += 3) {
-        // The same geometry as the Gauge widget in graphs.tsx (no units).
+        // The same geometry as GaugeDial.tsx (no units).
         const sw = Math.max(5, r * 0.17);
         const tickLen = Math.max(4, r * 0.08);
         const font = clamp(r * 0.13, 11, 15);
@@ -170,7 +170,7 @@ test('the gauge value number and the dial labels never touch', () => {
 const START = Math.PI * 0.8;
 const SWEEP = Math.PI * 1.4;
 
-/** The label geometry of the Gauge widget in graphs.tsx (no target notch). */
+/** The label geometry of GaugeDial.tsx (no target notch). */
 function dialGeo(r) {
   const sw = Math.max(5, r * 0.17);
   const tickLen = Math.max(4, r * 0.08);
