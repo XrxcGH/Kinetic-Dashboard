@@ -11,7 +11,9 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **3D Field**: the names of routes, steps, and the start pose move off the robot when there is room beside it.
 - **Menus** with more items below no longer let the text behind them show through.
 - **Shot table** and flywheel charts name their speed axis at the default card sizes, too.
-- **Loop time** (**Hardware**): the chart's scale starts at 0 and has a number at the bottom and at the top.
+- **Loop time** (**Hardware**): the chart's scale starts at 0 and has a number at the bottom and at the top. Its title says that it shows the mean of each second.
+- **Help**: a search for "widget" finds the guides about cards.
+- **Renamed in 1.9.26**, and not listed there: on **Controllers**, **Action labels** is now **Labels** and **Add binding** is **Add label**. On **Hardware**, **Warn above** is **Motor current warning**, **95th percentile** is **95 of 100 within**, and **JVM heap** is **Robot app memory**. New in the robot library since then: `KineticAuto.stopWithError(why)` and the pose estimator's `<name>/fieldSizeIn` topic.
 - **Dashboard**: the menu for several selected cards says cards, and so do the Code Editor's completions, the simulator's tunables, and the protocol guide. They said widgets.
 
 ## 1.9.27
