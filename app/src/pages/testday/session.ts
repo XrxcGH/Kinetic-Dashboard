@@ -10,6 +10,7 @@ export interface Capture {
 }
 
 export interface ItemResult {
+  step?: string; // the text of the step this belongs to; step numbers can change (missing in sessions before 1.9.29)
   status: ItemStatus;
   notes: string;
   blanks: string[];
@@ -28,7 +29,7 @@ export interface Session {
 const KEY = 'kinetic.testday.session.';
 
 export function emptyResult(item: ChecklistItem): ItemResult {
-  return { status: 'todo', notes: '', blanks: new Array(item.blanks).fill(''), captures: [] };
+  return { step: item.text, status: 'todo', notes: '', blanks: new Array(item.blanks).fill(''), captures: [] };
 }
 
 export function loadSession(file: string, list: Checklist): Session {
@@ -41,12 +42,42 @@ export function loadSession(file: string, list: Checklist): Session {
   if (!s || typeof s !== 'object' || !s.results) {
     s = { file, title: list.title, startedAt: new Date().toISOString(), results: {} };
   }
+  s.results = resultsByStep(s.results, list);
   for (const item of list.items) {
     const r = s.results[item.id];
-    if (!r) s.results[item.id] = emptyResult(item);
-    else if (r.blanks.length < item.blanks) r.blanks = [...r.blanks, ...new Array(item.blanks - r.blanks.length).fill('')];
+    if (r.blanks.length < item.blanks) r.blanks = [...r.blanks, ...new Array(item.blanks - r.blanks.length).fill('')];
   }
   return s;
+}
+
+/**
+ * The saved results under the step ids the checklist has now.  A result follows its step's text when the file was
+ * renumbered.  A step whose text changed is to do again, and keeps its notes, blanks, and captures.
+ */
+function resultsByStep(saved: Record<string, ItemResult>, list: Checklist): Record<string, ItemResult> {
+  const out = { ...saved };
+  const left = new Map(Object.entries(saved));
+  const open: ChecklistItem[] = [];
+  const take = (item: ChecklistItem, id: string, r: ItemResult) => {
+    left.delete(id);
+    out[item.id] = { ...r, step: item.text };
+  };
+  for (const item of list.items) {
+    const r = saved[item.id];
+    if (r && (r.step === undefined || r.step === item.text)) take(item, item.id, r);
+    else open.push(item);
+  }
+  const edited = open.filter((item) => {
+    const moved = [...left].find(([, r]) => r.step === item.text);
+    if (moved) take(item, moved[0], moved[1]);
+    return !moved;
+  });
+  for (const item of edited) {
+    const r = left.get(item.id);
+    if (r) take(item, item.id, { ...r, status: 'todo', doneAt: undefined });
+    else out[item.id] = emptyResult(item);
+  }
+  return out;
 }
 
 export function saveSession(s: Session) {
