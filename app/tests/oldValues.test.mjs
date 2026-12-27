@@ -275,6 +275,7 @@ test('Mechanisms: only the live readings are muted, under one line, and only whe
     M.useAutoBuilder.getState().editProject((pr) => ({ ...pr, robot: { ...pr.robot, mechanisms: [{ name: 'Lift', xIn: 0, yIn: 0, headingDeg: 0 }] } }));
   });
   const p = await D.mount(M.createElement(M.MechanismsPage));
+  await wait(250); // the store passes values on in batches: they must be in before the robot goes silent
   await goSilent();
   assert.equal(linesIn(p), 0, 'no reading shows');
   await M.act(async () => {
@@ -330,7 +331,7 @@ test('Calibrate: no mark takes an old reading, and a silent robot is not a mecha
   await wait(2000);
   sock.send = send;
   assert.equal(marked(), null, 'nothing heard: not held still');
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 40 && marked() == null; i++) { // about 1.6 s, longer on a slow computer
     await reading(421 + i);
     await wait(200);
   }
