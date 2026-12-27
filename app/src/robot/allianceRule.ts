@@ -1,9 +1,17 @@
-// The match-wide alliance's rules: one Red or Blue for the whole app (the
-// connection bar's chip), the robot's topic it follows, when it may change, and what to do when the app and the robot
-// disagree.  The robot's value wins when it reports one; the app writes its own while the robot reports none.
+// The match-wide alliance's rules: one Red or Blue for the whole app (the connection bar's chip) and the robot.
 //
-// The robot's alliance is `Match/Alliance` (role matchAlliance, from Kinetic.alliance() in the robot library); a robot on
-// an older library has only KineticAuto's "Auto/Alliance" chooser, which the app reads and writes the same way.
+// Who decides (the robot library's half is in MatchState.java, and docs/robot-api.md "Match alliance" says it for teams):
+//  1. The newest pick by a person wins, wherever it was made: the chip, the Auto/Alliance chooser, a gamepad picker, or
+//     another dashboard.  An OpMode's default never beats a pick, and a pick ends when the robot app restarts.
+//  2. The app sends only what a person picked.  An alliance it only remembers is shown as "not set on the robot".
+//  3. A pick made while not connected is sent by itself only when the robot still has the pick the app last saw, and
+//     never in INIT or a run.  Otherwise the robot's stays, and the app shows both and asks for one click.
+//  4. Nothing changes the robot's alliance while an OpMode runs, and the app says so whenever it changes it by itself.
+//  5. An auto fixed to one alliance runs for it.  The app shows that one, and the pick stays for the next OpMode.
+//
+// The robot's alliance is `Match/Alliance` (role matchAlliance).  A library from 1.9.29 has it from the start of the
+// robot app, and its meta says which pick it is (`pick`, "" for none) and the alliance a fixed auto uses (`inUse`).  An
+// older one has it only once robot code reads it, or has only KineticAuto's "Auto/Alliance" chooser.
 //
 // Pure (relative .ts imports only, so node tests can load it); robot/alliance.ts holds the store and the writes.
 import { AUTO_TOPICS, findTopicByRole, type OpModeStateMsg, type TopicInfo, type TopicValue } from '../../shared/protocol.ts';
@@ -50,6 +58,10 @@ export interface RobotAlliance {
   writable: boolean;
   /** Nobody picked the value: it is the default of the robot's OpMode (meta `default`). */
   isDefault?: true;
+  /** Which pick it is, "" for none (meta `pick`); left out by a library before 1.9.29. */
+  pick?: string;
+  /** The alliance the OpMode in INIT or running is fixed to, when it is not the picked one (meta `inUse`). */
+  inUse?: Alliance;
 }
 
 /** What the robot reports now. */
@@ -60,15 +72,27 @@ export function robotAlliance(
   const topic = robotAllianceTopic(topics);
   if (!topic) return { topic: undefined, value: null, writable: false };
   const r: RobotAlliance = { topic, value: parseAlliance(values[topic]), writable: !!topics[topic]?.writable };
-  if (topics[topic]?.meta?.default === true) r.isDefault = true;
+  const meta = topics[topic]?.meta as Record<string, unknown> | undefined;
+  if (meta?.default === true) r.isDefault = true;
+  if (typeof meta?.pick === 'string') r.pick = meta.pick;
+  const inUse = parseAlliance(meta?.inUse);
+  if (inUse) r.inUse = inUse;
   return r;
 }
 
-/** The text to write for an alliance: a chooser's own option ("Red"), else "red" or "blue". */
+/** The robot's pick in one word, to see whether it is still the same one; "" while nobody picked. */
+export function robotPick(robot: RobotAlliance): string {
+  return robot.value && !robot.isDefault ? `${robot.pick ?? ''}:${robot.value}` : '';
+}
+
+/**
+ * The text to write for a person's pick: a chooser's own option ("Red"), "Red" or "Blue" for a library from 1.9.29
+ * (which takes "red" on an empty topic for an older app that only remembers it), else "red" or "blue".
+ */
 export function allianceWriteValue(info: TopicInfo | undefined, a: Alliance): string {
   const options = info?.kind === 'chooser' && Array.isArray(info.meta?.options) ? info.meta.options : null;
   if (options) return options.find((o) => parseAlliance(o) === a) ?? allianceWord(a);
-  return a;
+  return typeof (info?.meta as Record<string, unknown> | undefined)?.pick === 'string' ? allianceWord(a) : a;
 }
 
 /** The alliance is locked while the connected robot runs an OpMode (editable while stopped or in INIT). */
@@ -76,26 +100,36 @@ export function allianceLocked(op: Pick<OpModeStateMsg, 'state'> | null | undefi
   return live && op?.state === 'RUNNING';
 }
 
-export type AllianceSyncStep =
-  | { kind: 'none' }
-  /** The robot reports another alliance: the app follows it (and says so). */
-  | { kind: 'adopt'; alliance: Alliance }
-  /** The robot reports none: the app sends its own. */
-  | { kind: 'write'; topic: string; value: Alliance };
+/** A person's pick that the robot does not have yet. */
+export interface PendingPick {
+  alliance: Alliance;
+  /** The robot's pick (robotPick) the app last saw before it. */
+  base: string;
+  /** Made while not connected, or the connection ended before the robot took it. */
+  offline: boolean;
+  /** The app asked the person: the robot's pick (robotPick) at that time. */
+  asked?: string;
+}
 
-/**
- * One step of keeping the app and the robot on the same alliance.  `live`: connected to a robot (not a replay, not
- * competition mode).  `busy`: a write is on its way, or was just answered, so the robot's older value is not read as
- * its choice; or the robot's value has not arrived on this connection yet.  A default without a value is one whose
- * value is still on its way.  `picked`: a person chose the app's alliance and the robot has not confirmed it, so it
- * wins over an OpMode's default.  `offline`: that pick was made while not connected, so it wins over the robot's
- * older pick, too.
- */
-export function allianceSyncStep(input: { live: boolean; busy: boolean; locked: boolean; app: Alliance; robot: RobotAlliance; picked?: boolean; offline?: boolean }): AllianceSyncStep {
-  const { live, busy, locked, app, robot, picked, offline } = input;
-  if (!live || busy || !robot.topic || (robot.isDefault && !robot.value)) return { kind: 'none' };
-  if (picked && (robot.isDefault || (offline && robot.value !== app)) && robot.writable && !locked) return { kind: 'write', topic: robot.topic, value: app };
-  if (robot.value) return robot.value === app ? { kind: 'none' } : { kind: 'adopt', alliance: robot.value };
-  if (robot.writable && !locked) return { kind: 'write', topic: robot.topic, value: app };
-  return { kind: 'none' };
+export type AllianceSyncStep =
+  /** Show the robot's alliance.  `drop`: the waiting pick is settled (the robot has it, or a newer one). */
+  | { kind: 'follow'; drop?: true }
+  /** Show the robot's alliance; the pick waits (an OpMode runs, or the robot cannot take it yet). */
+  | { kind: 'wait' }
+  /** Send the waiting pick, and say so. */
+  | { kind: 'write'; topic: string; value: Alliance }
+  /** The robot's stays; show both and let the person choose. */
+  | { kind: 'ask' };
+
+/** One step of keeping the app and the robot on the same alliance, once the robot's value and OpMode state are known. */
+export function allianceSyncStep(robot: RobotAlliance, state: OpModeStateMsg['state'], pending: PendingPick | null): AllianceSyncStep {
+  if (!pending) return { kind: 'follow' };
+  const now = robotPick(robot);
+  if (now && robot.value === pending.alliance) return { kind: 'follow', drop: true };
+  if (state === 'RUNNING' || !robot.topic) return { kind: 'wait' };
+  // Asked once, only a click settles it, or a newer pick on the robot.
+  if (pending.asked !== undefined) return now && now !== pending.asked ? { kind: 'follow', drop: true } : { kind: 'ask' };
+  if (!robot.writable) return { kind: 'wait' };
+  if (now !== pending.base || (pending.offline && state === 'INIT')) return { kind: 'ask' };
+  return { kind: 'write', topic: robot.topic, value: pending.alliance };
 }

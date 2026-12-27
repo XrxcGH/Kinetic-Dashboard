@@ -1,153 +1,210 @@
-// The match-wide alliance over a real connection: the robot announces Match/Alliance before its value arrives, and the
-// app must not send the alliance it remembers in between (the robot would take it for a person's pick, and an OpMode's
-// own default would lose).  The real store with a fake robot socket.
+// The match-wide alliance over a real connection: who wins between a pick in the app, a pick on the robot, an OpMode's
+// default, and an alliance the app only remembers (the rules are in src/robot/allianceRule.ts).  The real store with a
+// fake robot socket.
 // Run: npm test
-import { test, before, after } from 'node:test';
+import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { HELLO, setupDom } from './solo/dom.mjs';
+import { setupDom } from './solo/dom.mjs';
 
 const T = 'Match/Alliance';
 let D;
 let M;
 before(async () => {
-  D = await setupDom('alliancesync', [`export { matchAlliance, setMatchAlliance, startMatchAlliance } from './src/robot/alliance.ts';`]);
+  D = await setupDom('alliancesync', [
+    `export { matchAlliance, setMatchAlliance, startMatchAlliance, useMatchAllianceStore } from './src/robot/alliance.ts';`,
+    `export { ToastHost } from './src/components/toast.tsx';`,
+  ]);
   M = D.M;
   M.startMatchAlliance();
+  toasts = await D.mount(M.createElement(M.ToastHost));
 });
 after(() => D?.cleanup());
 
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const topic = (isDefault) => ({ name: T, type: 'string', writable: true, meta: { role: 'matchAlliance', ...(isDefault ? { default: true } : {}) } });
-const values = (sock, v, ts) => sock.deliver({ t: 'values', ts, v: { [T]: v } });
-const writes = (sock) => sock.of('set').filter((m) => m.name === T).length;
-/** A robot that answers every write and takes the value. */
-function connect() {
+let toasts;
+let ts = 1000;
+const wait = (ms) => M.act(() => new Promise((r) => setTimeout(r, ms)));
+const text = () => toasts.host.textContent;
+const shown = () => M.useMatchAllianceStore.getState();
+/** The topic of a library from 1.9.29 (`pick` a text) or of an older one (undefined). */
+const topic = (isDefault, pick, more = {}) => ({
+  name: T,
+  type: 'string',
+  writable: true,
+  meta: { role: 'matchAlliance', ...(isDefault ? { default: true } : {}), ...(pick === undefined ? {} : { pick }), ...more },
+});
+const values = (sock, v) => sock.deliver({ t: 'values', ts: ++ts, v: { [T]: v } });
+const state = (sock, st, name = st === 'STOPPED' ? null : 'Blue Auto') => sock.deliver({ t: 'opmodeState', name, state: st, ts: ++ts });
+const writes = (sock) => sock.of('set').filter((m) => m.name === T).map((m) => m.value);
+let picks = 0;
+
+/** A robot that takes every write as a pick.  `info`: its alliance topic (null: none), `v`: the value, `st`: the OpMode state. */
+async function connect(info, v, st = 'STOPPED') {
   const sock = D.connect();
   const send = sock.send;
-  sock.send = (text) => {
-    send(text);
+  sock.send = (t) => {
+    send(t);
     const m = sock.sent.at(-1);
     if (m.t !== 'set') return;
     queueMicrotask(() => {
       sock.deliver({ t: 'result', re: m.req, ok: true });
-      sock.deliver({ t: 'announce', topics: [topic(false)] });
-      values(sock, m.value, 5000);
+      sock.deliver({ t: 'announce', topics: [topic(false, info?.meta.pick === undefined ? undefined : `s-${++picks}`)] });
+      values(sock, String(m.value).toLowerCase());
     });
   };
+  state(sock, st);
+  sock.deliver({ t: 'topics', topics: info ? [info] : [] });
+  if (info) values(sock, v);
+  await wait(80);
   return sock;
 }
-const state = (sock, name, st) => sock.deliver({ t: 'opmodeState', name, state: st, ts: 1000 });
-
-test("the app waits for the robot's own value: an OpMode's default is followed, not written over", async () => {
-  const sock = connect();
-  sock.deliver({ t: 'topics', topics: [] });
-  state(sock, 'Blue Auto', 'INIT');
-  assert.equal(M.matchAlliance(), 'red');
-  sock.deliver({ t: 'announce', topics: [topic(true)] });
-  await wait(20);
-  assert.equal(writes(sock), 0, 'nothing is written before the value arrives');
-  values(sock, 'blue', 1001);
-  await wait(80);
-  assert.equal(M.matchAlliance(), 'blue');
-  assert.equal(writes(sock), 0);
-});
-
-test("a topic that turns into a default is not read with the empty value from before it", async () => {
-  const sock = connect();
-  sock.deliver({ t: 'topics', topics: [{ ...topic(false), writable: false }] });
-  values(sock, '', 1000);
-  await wait(80);
-  sock.deliver({ t: 'announce', topics: [topic(true)] });
-  await wait(20);
-  assert.equal(writes(sock), 0);
-  values(sock, 'red', 1001);
-  await wait(80);
-  assert.equal(M.matchAlliance(), 'red');
-  assert.equal(writes(sock), 0);
-});
-
-test('a value from before a reconnect does not count: the robot may have another alliance now', async () => {
-  const sock = connect();
-  sock.deliver({ t: 'topics', topics: [{ ...topic(false), writable: false }] });
-  values(sock, '', 1000);
-  await wait(80);
-  sock.deliver({ ...HELLO, ts: 2000 });
-  sock.deliver({ t: 'topics', topics: [topic(false)] });
-  await wait(20);
-  assert.equal(writes(sock), 0);
-  values(sock, 'blue', 2001);
-  await wait(80);
-  assert.equal(M.matchAlliance(), 'blue');
-  assert.equal(writes(sock), 0);
-});
-
-test('a robot that says it knows no alliance still gets the one the app remembers, once, also after a reconnect', async () => {
-  const sock = connect();
-  sock.deliver({ t: 'topics', topics: [topic(false)] });
-  values(sock, '', 1000);
-  await wait(80);
-  assert.equal(writes(sock), 1);
-  const again = connect();
-  again.deliver({ t: 'topics', topics: [topic(false)] });
-  values(again, '', 2000);
-  await wait(1700); // the pause after the write before it
-  assert.equal(writes(again), 1);
-});
-
-test("a person's pick made before the robot's default is known is sent once the default arrives", async () => {
-  await wait(1600);
-  const sock = connect();
-  sock.deliver({ t: 'topics', topics: [] });
-  await M.setMatchAlliance('red');
-  sock.deliver({ t: 'announce', topics: [topic(true)] });
-  await wait(20);
-  assert.equal(writes(sock), 0);
-  values(sock, 'blue', 1001);
-  await wait(80);
-  assert.equal(writes(sock), 1);
-  assert.equal(M.matchAlliance(), 'red');
-});
-
-test("a pick made while the link is down wins over the default from before it", async () => {
-  await wait(1600);
-  const sock = connect();
-  sock.deliver({ t: 'topics', topics: [topic(false)] });
-  values(sock, 'blue', 6000);
-  await wait(80);
-  assert.equal(M.matchAlliance(), 'blue');
+async function drop(sock) {
   sock.readyState = 3;
   sock.onclose?.({});
+  await wait(10);
+}
+beforeEach(async () => {
+  M.useRobot.getState().disconnect();
+  await wait(1600); // the pause after a write before it
+  // no pick waits and nothing is shown from the test before: a robot with a pick of its own settles it
+  await connect(topic(false, `reset-${++picks}`), 'red');
   await M.setMatchAlliance('red');
-  const again = connect();
-  again.deliver({ t: 'topics', topics: [topic(true)] });
-  await wait(20);
-  assert.equal(M.matchAlliance(), 'red');
-  assert.equal(writes(again), 0);
-  values(again, 'blue', 7000);
-  await wait(80);
-  assert.equal(M.matchAlliance(), 'red');
-  assert.equal(writes(again), 1);
+  await wait(0);
+  M.useRobot.getState().disconnect();
+  await wait(1600);
+  for (const b of toasts.host.querySelectorAll('.toast button')) if (/close|dismiss/i.test(`${b.title}${b.getAttribute('aria-label')}`)) b.click();
+  await wait(250);
 });
 
-test("a pick made while the link is down wins over the robot's older pick, and later the robot decides again", async () => {
-  await wait(1600);
-  const sock = connect();
-  sock.deliver({ t: 'topics', topics: [topic(false)] });
-  values(sock, 'blue', 8000);
-  await wait(80);
-  assert.equal(M.matchAlliance(), 'blue');
-  sock.readyState = 3;
-  sock.onclose?.({});
-  await M.setMatchAlliance('red');
-  const again = connect();
-  again.deliver({ t: 'topics', topics: [topic(false)] });
-  values(again, 'blue', 9000);
-  await wait(80);
+test('an alliance the app only remembers is never sent, and shows as not set (STOP-0, STOP-4)', async () => {
+  for (const pick of ['', undefined]) {
+    const sock = await connect(topic(false, pick), '');
+    assert.deepEqual(writes(sock), []);
+    assert.equal(shown().set, false);
+    M.useRobot.getState().disconnect();
+  }
+});
+
+test('a click on the color already shown picks it (STOP-4)', async () => {
+  const sock = await connect(topic(true, ''), '');
   assert.equal(M.matchAlliance(), 'red');
-  assert.equal(writes(again), 1);
-  await wait(1600);
-  values(again, 'blue', 9900); // robot code picks: the app follows, and does not write
+  await M.act(() => M.setMatchAlliance('red'));
+  assert.deepEqual(writes(sock), ['Red'], 'with a capital: a pick, not a remembered alliance');
+  assert.equal(shown().set, true);
+});
+
+test("an OpMode's default is followed, not written over, and shows as a default", async () => {
+  const sock = await connect(topic(true, ''), '', 'INIT');
+  values(sock, 'blue');
   await wait(80);
   assert.equal(M.matchAlliance(), 'blue');
-  assert.equal(writes(again), 1);
+  assert.equal(shown().set, false);
+  assert.equal(shown().isDefault, true);
+  assert.deepEqual(writes(sock), []);
+});
+
+test("a topic is not read before its value arrives on this connection", async () => {
+  const sock = await connect(null);
+  sock.deliver({ t: 'announce', topics: [topic(false, 'a-1')] });
+  await wait(20);
+  assert.equal(shown().set, false);
+  values(sock, 'blue');
+  await wait(80);
+  assert.equal(M.matchAlliance(), 'blue');
+  assert.equal(shown().set, true);
+});
+
+test('a pick made offline is sent when nobody changed the robot, with a message', async () => {
+  const sock = await connect(topic(false, 'a-1'), 'blue');
+  assert.equal(M.matchAlliance(), 'blue');
+  await drop(sock);
+  await M.act(() => M.setMatchAlliance('red'));
+  assert.equal(M.matchAlliance(), 'red');
+  assert.equal(shown().set, false);
+  const again = await connect(topic(false, 'a-1'), 'blue');
+  await wait(20);
+  assert.deepEqual(writes(again), ['Red']);
+  assert.equal(M.matchAlliance(), 'red');
+  assert.equal(shown().set, true);
+  assert.match(text(), /Kinetic sent your pick to the robot, so it uses red now/);
+});
+
+for (const [what, pick, v] of [
+  ['somebody picked on the robot meanwhile, even the same color again', 'a-2', 'blue'],
+  ['the robot app restarted', '', ''],
+])
+  test(`a pick made offline is not sent when ${what}: both show, and one click decides (STOP-0)`, async () => {
+    const sock = await connect(topic(false, 'a-1'), 'blue');
+    await drop(sock);
+    await M.act(() => M.setMatchAlliance('red'));
+    const again = await connect(topic(pick === '', pick), v);
+    assert.deepEqual(writes(again), []);
+    assert.equal(M.matchAlliance(), v || 'red');
+    assert.equal(shown().ask, 'red');
+    assert.match(text(), /Which alliance\?/);
+    const use = [...toasts.host.querySelectorAll('button')].find((b) => b.textContent === 'Use red');
+    await M.act(async () => use.click());
+    await wait(300);
+    assert.deepEqual(writes(again), ['Red']);
+    assert.equal(shown().ask === null && shown().set, true);
+    assert.doesNotMatch(text(), /Which alliance\?/);
+  });
+
+test('a pick made offline is never sent in INIT or a run without a click', async () => {
+  const sock = await connect(topic(false, 'a-1'), 'blue');
+  await drop(sock);
+  await M.act(() => M.setMatchAlliance('red'));
+  const again = await connect(topic(false, 'a-1'), 'blue', 'INIT');
+  assert.equal(shown().ask, 'red');
+  assert.equal(M.matchAlliance(), 'blue');
+  state(again, 'RUNNING');
+  await wait(20);
+  state(again, 'STOPPED');
+  await wait(80);
+  assert.deepEqual(writes(again), [], 'asked once, only a click settles it');
+  await M.act(() => M.setMatchAlliance('blue')); // keeps the robot's
+  assert.equal(shown().ask, null);
+  assert.deepEqual(writes(again), []);
+});
+
+test('a pick on an older library without the topic waits, says so, and reaches the OpMode in INIT (STOP-2, STOP-7)', async () => {
+  const sock = await connect(null);
+  await M.act(() => M.setMatchAlliance('red'));
+  assert.match(text(), /library is older/);
+  assert.equal(shown().set, false);
+  state(sock, 'INIT');
+  sock.deliver({ t: 'announce', topics: [topic(true)] });
+  values(sock, 'blue');
+  await wait(80);
+  assert.deepEqual(writes(sock), ['red']);
+  assert.equal(M.matchAlliance(), 'red');
+  assert.equal(shown().set, true);
+});
+
+test('an older library that first asks after START runs with its own alliance, and the app says so (STOP-2)', async () => {
+  const sock = await connect(null);
+  await M.act(() => M.setMatchAlliance('red'));
+  state(sock, 'INIT');
+  state(sock, 'RUNNING');
+  sock.deliver({ t: 'announce', topics: [topic(true)] });
+  values(sock, 'blue');
+  await wait(80);
+  assert.deepEqual(writes(sock), []);
+  assert.equal(M.matchAlliance(), 'blue');
+  assert.match(text(), /already runs with blue, so your pick, red, is not used/);
+});
+
+test('a fixed auto shows the alliance in use and says that the pick is not used; the pick comes back after it (STOP-5)', async () => {
+  const sock = await connect(topic(false, 'a-1'), 'blue');
+  state(sock, 'INIT');
+  sock.deliver({ t: 'announce', topics: [topic(false, 'a-1', { inUse: 'red' })] });
+  await wait(20);
+  assert.equal(M.matchAlliance(), 'red');
+  assert.equal(shown().unused, 'blue');
+  assert.match(text(), /fixed to red\. Your pick, blue, stays for the next OpMode/);
+  state(sock, 'STOPPED');
+  sock.deliver({ t: 'announce', topics: [topic(false, 'a-1')] });
+  await wait(20);
+  assert.equal(M.matchAlliance(), 'blue');
+  assert.equal(shown().unused, null);
+  assert.deepEqual(writes(sock), []);
 });
