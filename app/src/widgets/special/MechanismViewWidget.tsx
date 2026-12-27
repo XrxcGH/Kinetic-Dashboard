@@ -5,7 +5,7 @@
 // histogram, and mean, RMS, and max error over Visible, AUTO, TELEOP, or the last 10 or 30 s.  Several mechanisms per
 // card (eye toggle, reorder, and remove in the settings), app-only bars on any numeric topic with scale and offset,
 // "Copy as Java" (KineticMechanismView builder code), and, on the simulator only (hello.features.simDrag), dragging a
-// lift, arm, or turret.  The pure part (discovery, shapes, statistics, Java) is mechanismView.ts.  The Mechanisms
+// lift, arm, or turret.  The pure parts (discovery, shapes, statistics, Java) are mechanismView.ts and the files it names.  The Mechanisms
 // wizard's Calibrate step embeds one mechanism through MechanismViewPanel.
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { roleMetaOf, type TopicInfo } from '@shared/protocol';
@@ -23,54 +23,31 @@ import { Row, Seg, NumberInput } from '../../components/pickers';
 import { Switch } from '../../components/Switch';
 import { Icon } from '../../components/icons';
 import { notify } from '../../components/toast';
+import { PAGER_H, STRIP_HEADER_H, STRIP_ROW_H, cellLayout, stripLayout } from './mechanismCells';
+import { dragValue, drawMechanism, growRange, polar, rollerDirection, type Drawing, type Range, type Shape, type Tone } from './mechanismDrawing';
+import { copyAsJava } from './mechanismJava';
+import { errorSeries, errorStats, trackPhase, windowRange, type ErrorStats, type Phase, type Series } from './mechanismStats';
+import { ageOf, mechStatus, type MechStatus } from './mechanismStatus';
+import { drawTree, layoutTree, treeErrors, type TreeLayout } from './mechanismTree';
 import {
   KIND_LABELS,
-  ageOf,
-  mechStatus,
   MECHANISM_VIEW_DEFAULTS,
-  PAGER_H,
   STATS_WINDOWS,
-  STRIP_HEADER_H,
-  STRIP_ROW_H,
   VIEW_KINDS,
   bindItemId,
   bindingCandidates,
-  cellLayout,
-  copyAsJava,
   discoverItems,
-  dragValue,
-  drawMechanism,
-  drawTree,
-  errorSeries,
-  errorStats,
   groupItemId,
-  growRange,
-  layoutTree,
   listedItems,
   parseViewMeta,
-  polar,
   resolveItem,
-  rollerDirection,
   shown,
-  stripLayout,
-  trackPhase,
-  treeErrors,
   truthy,
   viewConfig,
   viewItemId,
-  windowRange,
-  type Drawing,
-  type MechStatus,
-  type ErrorStats,
   type MechanismViewConfig,
-  type Phase,
-  type Range,
   type ResolvedItem,
-  type Series,
-  type Shape,
   type StatsWindow,
-  type Tone,
-  type TreeLayout,
   type ViewItem,
   type ViewKind,
 } from './mechanismView';
