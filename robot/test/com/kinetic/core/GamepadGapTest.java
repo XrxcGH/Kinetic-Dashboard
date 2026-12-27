@@ -251,6 +251,19 @@ public class GamepadGapTest {
         assertTrue(told(first).isEmpty());
     }
 
+    /** Kinetic lets go just before it sends INIT or START: the OpMode's gamepad may not have that frame yet. */
+    @Test
+    public void aStickLetGoJustBeforeInitOrStartDoesNotDriveTheFirstLoop() throws Exception {
+        for (int i = 0; i < 12; i++) {
+            frame(first, HELD);
+            waitForStick(-0.8);
+            if (i % 4 < 2) frame(first, REST);
+            else off(first);
+            core.setOpModeState("Drive", i % 2 == 0 ? "INIT" : "RUNNING");
+            assertEquals("try " + i, 0, applied, 0.05);
+        }
+    }
+
     @Test
     public void anotherLaptopsOffDoesNotEndTheWait() throws Exception {
         timeOut(first);

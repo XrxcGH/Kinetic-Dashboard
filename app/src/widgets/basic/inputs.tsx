@@ -405,17 +405,20 @@ interface ToggleCfg {
 /** Shown for a toggle without a value, for example a tunable whose object is not created yet: it is neither on nor off. */
 const NO_VALUE_WHY = 'The robot has not sent a value yet.';
 
-function ToggleSwitch({ config, height }: WidgetProps<ToggleCfg>) {
+function ToggleSwitch({ config, width, height }: WidgetProps<ToggleCfg>) {
   const b = useBinding(config.binding);
   const [busy, setBusy] = useState(false);
   if (!bindingLabel(config.binding)) return <Unbound what="a robot toggle" />;
   if (!b.connected || !b.exists) return <Missing binding={config.binding} />;
   const none = b.value == null;
   const on = b.value === true;
+  const text = none ? 'No value' : on ? config.onText || 'On' : config.offText || 'Off';
+  // The text wraps between words: its longest word needs room beside the 60 px switch, else both get smaller.
+  const small = 68 + 15 * Math.max(...text.split(' ').map((w) => emWidth(w))) > width;
   return (
     <div className="bw-toggle" title={lockedReason(b) || (none ? NO_VALUE_WHY : undefined)}>
       <Switch
-        big={height >= 30}
+        big={height >= 30 && !small}
         checked={on}
         disabled={!b.writable || none || busy}
         onChange={async (v) => {
@@ -423,7 +426,7 @@ function ToggleSwitch({ config, height }: WidgetProps<ToggleCfg>) {
           await b.set(v);
           setBusy(false);
         }}
-        label={<span className={`bw-toggle-text ${on ? 'on' : ''}`}>{none ? 'No value' : on ? config.onText || 'On' : config.offText || 'Off'}</span>}
+        label={<span className={`bw-toggle-text ${on ? 'on' : ''}`} style={small ? { fontSize: 13 } : undefined}>{text}</span>}
       />
       <Sending on={busy} />
     </div>
