@@ -24,6 +24,8 @@ import {
   type TimedMark,
 } from '../robot/events';
 import { useInterval, useNow } from '../lib/hooks';
+import { ticksFrom } from '../lib/num';
+import { axisSplits } from '../lib/plotAxis';
 import { cssVar } from '../lib/theme';
 import { knownAt, plotTimes } from './stepResponse';
 import { suggestFeedforward, velocityError, type FeedforwardGains, type Suggestion, type VelocityError } from './ffOverlay';
@@ -115,6 +117,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
     };
     const axis = (scale: string, side?: number): uPlot.Axis => ({
       scale,
+      splits: axisSplits,
       ...(side != null ? { side } : {}),
       stroke: text,
       font,
@@ -140,8 +143,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
         ...axis('x'),
         splits: (u) => {
           const { step } = time(u);
-          const n = Math.floor(propsRef.current.windowSec / step + 1e-9);
-          return Array.from({ length: n + 1 }, (_, i) => (i - n) * step);
+          return ticksFrom(0, propsRef.current.windowSec + 1e-9 * step, step).map((s) => 0 - s).reverse();
         },
         values: (u, vals) => vals.map((v) => time(u).label(Math.abs(v))),
       },

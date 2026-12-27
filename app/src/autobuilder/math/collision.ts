@@ -15,6 +15,8 @@ import { sampleAt, DEG } from './trajectory.ts';
 import { convertPoint, toPedro } from './frames.ts';
 
 export const COLLIDE_DT_S = 0.02;
+/** The app checks at most this many times (1,000 s): a tiny speed limit can make a path last for years. */
+const COLLIDE_TIMES_MAX = 50000;
 
 export interface CollisionIssue {
   pathName: string;
@@ -159,7 +161,7 @@ export function collidesAt(dist: number, marginIn: number): boolean {
 /** Collision sample times for a trajectory of length T seconds. */
 export function collisionTimes(T: number): number[] {
   const out: number[] = [];
-  const last = Math.floor(T / COLLIDE_DT_S + 1e-9);
+  const last = Math.min(COLLIDE_TIMES_MAX, Math.floor(T / COLLIDE_DT_S + 1e-9));
   for (let j = 0; j <= last; j++) out.push(j * COLLIDE_DT_S);
   if (T - out[out.length - 1] > 1e-9) out.push(T);
   return out;

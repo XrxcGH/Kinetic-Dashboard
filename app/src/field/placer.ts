@@ -49,6 +49,8 @@ export interface LabelSpec {
   keep?: boolean;
   /** A leader line from this point to the box center: it must not cross a label placed before. */
   leader?: readonly [number, number];
+  /** Only the first this many candidates have the leader (default all): a spot past them draws none, so it crosses nothing. */
+  leaderCands?: number;
   /** The leader is drawn from the box's nearest edge, and only when that is more than this far (px) from the point. */
   leaderFrom?: number;
   /** Names a label from frame to frame: it keeps its spot (the same candidate) while that is free and not much worse. */
@@ -511,7 +513,7 @@ export class Placer {
    * at the first hard collision when only a free spot counts (`free`), and once the cost reaches `limit`: such a spot
    * cannot win, and scoring every spot to the end was the most expensive part of a frame.
    */
-  private evaluate(s: LabelSpec, x: number, y: number, free: boolean, limit: number) {
+  private evaluate(s: LabelSpec, x: number, y: number, free: boolean, limit: number, led = true) {
     const w = s.w;
     const h = s.h;
     const round = !!s.round;
@@ -577,7 +579,7 @@ export class Placer {
           break;
       }
     }
-    if (s.leader && !(free && (hard > 0 || cost >= limit))) {
+    if (s.leader && led && !(free && (hard > 0 || cost >= limit))) {
       const lx = s.leader[0];
       const ly = s.leader[1];
       const near = s.leaderFrom;
@@ -636,7 +638,7 @@ export class Placer {
       const y = cands[i][1];
       if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
       if (x < 1 || y < 1 || x + s.w > this.w - 1 || y + s.h > this.h - 1) continue;
-      this.evaluate(s, x, y, free && k >= 0, has ? bCost - rank : Infinity);
+      this.evaluate(s, x, y, free && k >= 0, has ? bCost - rank : Infinity, i < (s.leaderCands ?? n));
       let cost = this.evCost + rank;
       // a moving label drives over a mark on its way (or close by another label) without jumping, but hides no text
       const passing = k < 0 && this.moving && this.evCover === 0;

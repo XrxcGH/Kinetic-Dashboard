@@ -191,7 +191,8 @@ export async function switchLayout(name: string, note = `Loaded layout "${name}"
   const from = get().name;
   if (get().dirty && !(await saveNow(true)) && !hasPending(from)) {
     // Its changes have no pending copy (keepUnsaved), so leaving would lose them.
-    notify(`Layout "${name}" was not opened, because the changes to "${from}" could not be saved. ${from === unreadName ? 'Use Settings > Layouts to save them under another name first.' : 'Export the layout in Settings > Layouts, or free some space, then try again.'}`, 'err');
+    const why = removedInOtherWindow(from) ? `Another window renamed or deleted "${from}". Press Save this layout as… to keep your changes, then try again.` : '';
+    notify(why ? `Layout "${name}" was not opened. ${why}` : `Layout "${name}" was not opened, because the changes to "${from}" could not be saved. ${from === unreadName ? 'Use Settings > Layouts to save them under another name first.' : 'Export the layout in Settings > Layouts, or free some space, then try again.'}`, 'err');
     return false;
   }
   let raw: DashboardLayout | null = null;

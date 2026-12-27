@@ -464,6 +464,8 @@ export interface PlanLabel {
   color: string;
   /** Placement order in the placer (higher first; the 2D no-go labels are 35). */
   prio: number;
+  /** Always shown: a route's name, and its end. */
+  keep?: boolean;
 }
 
 /** Label priorities: the current step and the shot arc over route names, over no-go names (as in 2D). */
@@ -490,12 +492,12 @@ export function planLabels(input: PlanSceneInput, extra: { shot?: ShotArcSpec | 
   for (const r of input.routes) {
     if (!r?.plan) continue;
     const first = r.plan.steps.find((s) => s.anchor);
-    if (first?.anchor) out.push({ id: `route:${r.topic}`, kind: 'route', text: routeName(r), at: stepAnchorWorld(r, S, first.anchor, lift), color: r.ink, prio: PLAN_LABEL_PRIO.route });
+    if (first?.anchor) out.push({ id: `route:${r.topic}`, kind: 'route', text: routeName(r), at: stepAnchorWorld(r, S, first.anchor, lift), color: r.ink, prio: PLAN_LABEL_PRIO.route, keep: true });
     const cur = r.current;
     if (typeof cur === 'number' && Number.isFinite(cur) && cur >= 0) {
       const at = Math.floor(cur);
       const s = r.plan.steps.find((x) => x.index === at);
-      if (s?.anchor) out.push({ id: `step:${r.topic}:${s.index}`, kind: 'step', text: `Step ${s.number} · ${s.text}`, at: stepAnchorWorld(r, S, s.anchor, lift), color: r.ink, prio: PLAN_LABEL_PRIO.step });
+      if (s?.anchor) out.push({ id: `step:${r.topic}:${s.index}`, kind: 'step', text: `Step ${s.number} · ${s.text}`, at: stepAnchorWorld(r, S, s.anchor, lift), color: r.ink, prio: PLAN_LABEL_PRIO.step, ...(s.kind === 'end' ? { keep: true } : {}) });
     }
   }
   for (const k of keepOutVolumeSpecs(input.keepOuts, S, colors, input.keepOutHeightIn)) {

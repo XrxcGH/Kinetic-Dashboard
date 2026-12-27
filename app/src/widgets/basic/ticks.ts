@@ -256,7 +256,11 @@ export function niceTicks(min: number, max: number, maxMajors = 6): { majors: nu
       if (last - first + 1 > cap) continue;
       const d = stepDecimals(e);
       const majors: number[] = [];
-      for (let k = first; k <= last; k++) majors.push(roundTo(k * step, d));
+      // counted from first: above 2^53, k++ would stay at the same number for ever
+      for (let i = 0; i <= last - first; i++) {
+        const v = roundTo((first + i) * step, d);
+        if (v !== majors[majors.length - 1]) majors.push(v);
+      }
       return { majors, minorPerMajor: m === 5 ? 4 : 1, step: roundTo(step, d) };
     }
   }

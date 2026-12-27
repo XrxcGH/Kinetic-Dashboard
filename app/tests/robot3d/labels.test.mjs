@@ -148,6 +148,41 @@ test('the names of a route, a step, and a ghost keep off the robot; its own name
   assert.deepEqual(out.filter((p) => p.id !== 'pose:robot' && covers(p)).map((p) => p.id), []);
 });
 
+test('a small window: the route name and its end stay on the view, off the robot, while it drives through a crowd', () => {
+  // the places of a 1366 x 768 window (view px), with a view matrix that maps a world point (x, y) to that pixel
+  const [w, h] = [1100, 630];
+  const flat = [2 / w, 0, 0, 0, 0, -2 / h, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1];
+  const placer = new Placer(w, h);
+  const wide = { 'route:a': 276, 'step:a:7': 168, 'poi:aim': 141 };
+  const lay = (x, y) =>
+    layoutLabels(
+      [
+        ...[[404, 487, 'HIVE'], [277, 518, 'FLOWER'], [361, 447, 'FLOWER'], [500, 464, 'FLOWER'], [481, 558, 'FLOWER']].map(([ex, ey, text], i) => ({ id: `keepOut:${i}`, kind: 'keepOut', text, at: [ex, ey, 0], color: '#888888', prio: 35 })),
+        { id: 'pose:robot', kind: 'pose', text: 'Actual', at: [x, y - 16, 0], color: '#111111', prio: 100, keep: true },
+        { id: 'route:a', kind: 'route', text: 'Route', at: [395, 570, 0], color: '#e5484d', prio: 50, keep: true },
+        { id: 'step:a:7', kind: 'step', text: 'Step 8 · End', at: [395, 564, 0], color: '#e5484d', prio: 95, keep: true },
+        { id: 'poi:aim', kind: 'poi', text: 'Aim', at: [x + 12, y - 30, 0], color: '#111111', prio: 60 },
+      ],
+      flat,
+      w,
+      h,
+      { placer: placer.reset(w, h), robot: { x, y, r: 20 }, readableInk, measure: (s) => ({ w: { Route: 276, 'Step 8 · End': wide['step:a:7'], Aim: 141, Actual: 56, HIVE: 47 }[s] ?? 68, h: 24 }), bg: '#ffffff', ink: '#111111', em: 12 },
+    ).map((p) => ({ ...p }));
+  const missing = new Set();
+  const onRobot = new Set();
+  // from the start to a FLOWER and back, then parked at the end
+  for (let i = 0; i <= 400; i++) {
+    const k = i <= 150 ? i / 150 : i <= 300 ? (300 - i) / 150 : 0;
+    const [x, y] = [395 - 90 * k, 565 - 40 * k];
+    const out = lay(x, y);
+    for (const id of ['pose:robot', 'route:a', 'step:a:7']) if (!out.some((p) => p.id === id)) missing.add(id);
+    for (const p of out) if (/^(route|step)/.test(p.id) && Math.hypot(Math.max(p.x, Math.min(x, p.x + p.w)) - x, Math.max(p.y, Math.min(y, p.y + p.h)) - y) < 20) onRobot.add(`${p.id} ${i}`);
+    for (let a = 0; a < out.length; a++) for (let b = a + 1; b < out.length; b++) assert.equal(boxesOverlap(out[a], out[b]), false, `frame ${i}: ${out[a].id} and ${out[b].id} overlap`);
+  }
+  assert.deepEqual([...missing], [], 'dropped in some frame');
+  assert.deepEqual([...onRobot], [], 'on the robot in some frame');
+});
+
 test('candidates: above, below, right, and left of the anchor first', () => {
   const c = candidatesAround(100, 50, 40, 20, 6);
   assert.deepEqual(c.slice(0, 4), [
@@ -192,10 +227,11 @@ test('pose labels: the name above the box top, the robot first and kept, faded g
 
 test('a chip stands on a pole over what it names, and its name drops the note in parentheses', () => {
   const [w, h] = [90, 22];
-  for (const [x, y] of poleCandidates(200, 200, w, h).slice(0, -1)) {
+  for (const [x, y] of poleCandidates(200, 200, w, h, false)) {
     assert.ok(y + h <= 200 - 8, 'at least 8 px over the anchor');
     assert.ok(x < 200 && x + w > 200, 'the pole meets the chip');
   }
+  assert.deepEqual(poleCandidates(200, 20, w, h, false).at(-1), [155, 26], 'below it only at the top edge of the view');
   assert.equal(shortName('FLOWER (far wall)'), 'FLOWER');
   assert.equal(shortName('(a)'), '(a)');
 });

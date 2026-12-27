@@ -126,9 +126,8 @@ export function poseSpeed(name: string): { speed: number; omegaDegS: number } | 
   const first = arr[i];
   const dt = (last.t - first.t) / 1000;
   if (dt <= 0) return null;
-  let dh = last.h - first.h;
-  while (dh > Math.PI) dh -= 2 * Math.PI;
-  while (dh < -Math.PI) dh += 2 * Math.PI;
+  const turn = last.h - first.h;
+  const dh = Math.atan2(Math.sin(turn), Math.cos(turn)); // the short way round (no loop: a heading can be any number)
   return { speed: Math.hypot(last.x - first.x, last.y - first.y) / dt, omegaDegS: (dh * 180) / Math.PI / dt };
 }
 

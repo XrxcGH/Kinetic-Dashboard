@@ -29,6 +29,8 @@ export const CORNER_DEG = 2.0;
 /** A travel-heading jump between neighbor samples above this is a cusp (the path turns back): a stop point. */
 export const CUSP_DEG = 90.0;
 export const MIN_PATH_LEN_IN = 0.1;
+/** The app samples no longer path (one point per RES_IN would fill the memory); only the app has this limit. */
+export const MAX_PATH_LEN_IN = 20000;
 export const POINT_BLEND_IN = 6.0;
 export const UNLIMITED_ACC_IN = 10000;
 export const UNLIMITED_ANG_ACC = 100000;
@@ -189,6 +191,7 @@ export function samplePath(path: KPath): PathSampling {
   }
   const L = segStart[n - 1];
   if (!(L >= MIN_PATH_LEN_IN)) throw new Error('Path is too short to drive');
+  if (L > MAX_PATH_LEN_IN) throw new Error('Path is too long to drive. Check the waypoint positions');
 
   // positions, derivatives
   const samples: PathSample[] = [];

@@ -512,7 +512,7 @@ export class Field3dScene {
     const shown = this.specs.filter((s) => (s.id === 'robot' ? robotOn : ghostsOn));
     const pose = poseLabels(shown, this.robotHeightIn, this.colorOf);
     // the placer places in this order: first the no-go areas, so those labels stay where they are while the robot
-    // drives; then the robot, the routes' names (they make room for the robot's), the points of interest (the one being
+    // drives; then the robot, the routes' names and ends (they make room for the robot's), the points of interest (the one being
     // placed and the snap marker first), the ghosts, and the current step and shot; a POI label never forces its way in
     if (this.registry.isOn('keepOuts')) for (const l of planLayerLabels(this.registry.object('keepOuts'))) out.push({ ...l, text: shortName(l.text) });
     const plan = this.registry.isOn('trajectories') ? planLayerLabels(this.registry.object('trajectories')) : [];
@@ -521,13 +521,13 @@ export class Field3dScene {
       const at = this.objects.robot?.root.matrix.elements;
       if (at) out.push({ id: 'pose:robot', kind: 'pose', text: FIELD3D_TEXT.previewLabel, at: [at[12], at[13] + (this.robotHeightIn + 3) * 0.0254, at[14]], color: this.labelInk, prio: 100, keep: true });
     }
-    for (const l of plan) if (l.kind === 'route') out.push(l);
+    for (const l of plan) if (l.keep) out.push(l);
     if (this.registry.isOn('pois')) {
       const pois = poiLayerLabels(this.registry.object('pois'));
       for (const l of [...pois].sort((a, b) => b.prio - a.prio)) out.push(l);
     }
     for (const l of pose) if (!l.keep) out.push(l);
-    for (const l of plan) if (l.kind !== 'route') out.push(l);
+    for (const l of plan) if (!l.keep) out.push(l);
     return out;
   }
 

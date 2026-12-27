@@ -25,10 +25,12 @@ function Gyro({ config, width, height, updatePeriodMs }: WidgetProps<GyroCfg>) {
   if (st === 'unbound') return <Unbound what="a heading topic" />;
   if (st) return <TopicState kind={st} topic={config.topic} />;
   const n = Array.isArray(raw) ? Number(raw[2]) : toNumber(raw);
-  if (!Number.isFinite(n)) return <WidgetState kind="error" title="Not a heading" hint={`Choose a number topic or a pose topic [x, y, heading] in the settings.`} />;
   const sent = config.units === 'rad' || Array.isArray(raw) ? (n * 180) / Math.PI : n;
+  if (!Number.isFinite(sent)) return <WidgetState kind="error" title="Not a heading" hint={`Choose a number topic or a pose topic [x, y, heading] in the settings.`} />;
   // In the range of the dial's labels, as on the Field card.
-  const deg = config.ccwPositive ? wrapDeg(sent) : ((sent % 360) + 360) % 360;
+  // Rounded as shown before the wrap (never 360.0 or -180.0), and + 0 takes the sign off -0.
+  const shown = Math.round((sent % 360) * 10) / 10;
+  const deg = (config.ccwPositive ? wrapDeg(shown) : (shown + 360) % 360) + 0;
   // Screen angle: 0 deg points up; counter-clockwise positive turns the pointer left.
   const target = config.ccwPositive ? -deg : deg;
   let rot = target;

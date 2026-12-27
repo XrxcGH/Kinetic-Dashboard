@@ -18,6 +18,8 @@ export type TopicMap = Record<string, TopicInfo>;
 
 /** Roles of a camera's topics (one group per camera). */
 export const VISION_ROLES = ['visionValid', 'tx', 'ty', 'ta', 'tagIds', 'tagCount', 'tagId', 'visionStatus', 'visionPose'] as const;
+/** The names, under a camera's prefix, that say whether it sees a target (0 or false: none), for robot code without roles. */
+export const TARGET_SEEN_NAMES: readonly string[] = ['valid', 'tv'];
 /**
  * Roles of a robot pose measured by vision, or fused from odometry and vision (never the main pose while another pose
  * exists): the camera pose, the camera's other pose (visionPoseAlt), and a pose estimator's output (fusedPose).

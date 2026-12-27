@@ -1,7 +1,7 @@
 // The math of a time chart: its time ticks, y range and labels, where a line enters the window, and the staircase of a
 // stepped line.
 import { formatNumber } from '../../lib/format';
-import { lowerBound } from '../../lib/num';
+import { clamp, lowerBound, ticksFrom } from '../../lib/num';
 
 /**
  * Where one line starts inside a window that begins at `t0` (robot seconds), for samples `t`/`v` up to index `end`:
@@ -53,7 +53,8 @@ export function xTicks(windowSecs: number, w: number): { step: number; label: (s
 
 /**
  * The y range [lo, hi] for data from lo to hi (Infinity / -Infinity when there is none): a fixed minimum or maximum
- * wins, an empty range opens to +-1, and an automatic end gets 8 % of padding.
+ * wins, an empty range opens to +-1, and an automatic end gets 8 % of padding.  Huge values are held where the span is
+ * still a number, and a range too narrow for its values (1e17 to 1e17 + 1) counts as empty and opens wider.
  */
 export function fitRange(lo: number, hi: number, yMin: number | undefined, yMax: number | undefined): [number, number] {
   if (!Number.isFinite(lo)) {
@@ -63,9 +64,13 @@ export function fitRange(lo: number, hi: number, yMin: number | undefined, yMax:
   if (yMin != null) lo = yMin;
   if (yMax != null) hi = yMax;
   if (lo > hi) [lo, hi] = [hi, lo];
-  if (hi - lo < 1e-9) {
-    hi += 1;
-    lo -= 1;
+  lo = clamp(lo, -5e307, 5e307);
+  hi = clamp(hi, -5e307, 5e307);
+  const size = Math.max(Math.abs(lo), Math.abs(hi));
+  if (hi - lo < Math.max(1e-9, size * 1e-14)) {
+    const open = Math.max(1, size * 1e-12);
+    hi += open;
+    lo -= open;
   } else if (yMin == null || yMax == null) {
     const pad = (hi - lo) * 0.08;
     if (yMin == null) lo -= pad;
@@ -99,7 +104,7 @@ export function yScaleLabels(ctx: CanvasRenderingContext2D, lo: number, hi: numb
   const decimals = step < 1 ? Math.min(3, Math.ceil(-Math.log10(step))) : 0;
   const labels: { y: number; text: string }[] = [];
   let width = 0;
-  for (let v = Math.ceil(lo / step) * step; v <= hi + (ends ? step / 1e6 : 0); v += step) {
+  for (const v of ticksFrom(Math.ceil(lo / step) * step, hi + (ends ? step / 1e6 : 0), step)) {
     let y = top + (1 - (v - lo) / (hi - lo)) * h;
     if (ends) y = Math.min(top + h - 5, Math.max(top + 5, y));
     if (y < top + 5 || y > top + h - 5) continue;

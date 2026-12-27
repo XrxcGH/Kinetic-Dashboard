@@ -30,6 +30,8 @@ before(async () => {
     define: { 'import.meta.env.DEV': 'false', 'process.env.NODE_ENV': '"production"' },
     logLevel: 'error',
     absWorkingDir: APP,
+    // the messages, as text
+    plugins: [{ name: 'said', setup: (b) => b.onLoad({ filter: /components[\\/]toast\.tsx$/ }, (a) => ({ loader: 'tsx', contents: `${fs.readFileSync(a.path, 'utf8').replace('export function notify(', 'export const notify: typeof show = (...a) => (globalThis.__said?.push(a[0]), show(...a));\nfunction show(')}` })) }],
   });
 });
 after(() => tmp && fs.rmSync(tmp, { recursive: true, force: true }));
@@ -343,6 +345,15 @@ test('a browser whose storage is full never says Saved, and keeps the layout ope
     await settle();
     assert.deepEqual([st().dirty, st().saveFailed], [false, false]);
     assert.equal(await M.switchLayout('Drive'), true);
+    // Another window renames the open layout: the advice is what works, not an export or free space.
+    const said = (globalThis.__said = []);
+    M.commit((l) => ({ ...l, tabs: [{ ...l.tabs[0], name: 'Mine' }] }));
+    for (const key of [...ls.keys()]) if (key.endsWith('.Drive')) ls.delete(key);
+    assert.equal(await M.switchLayout('Pit'), false);
+    const text = said.at(-1);
+    assert.match(text, /Another window renamed or deleted "Drive"\. Press Save this layout as… to keep your changes, then try again\./);
+    assert.doesNotMatch(text, /Export|free some space/);
+    assert.equal(st().layout.tabs[0].name, 'Mine');
   } finally {
     globalThis.kineticNative = bridge;
   }
