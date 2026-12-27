@@ -10,8 +10,10 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -86,6 +88,8 @@ public final class Tunables {
          * (this entry for a static field); null = none yet, or a registration moved the entry to a new object.
          */
         Object savedFor;
+        /** Found while an OpMode ran, when robot code registered something else: its saved value waits for the INIT. */
+        boolean foundLate;
         /** True once a second registration of this field was logged (it is logged once). */
         boolean duplicateLogged;
 
@@ -149,14 +153,16 @@ public final class Tunables {
 
     /**
      * Registers classes (nested classes included). Saved overrides are applied now if the storage dir is known; while
-     * an OpMode runs, only to fields that are new.
+     * an OpMode runs, only to the new fields of these classes: every other one waits for the next INIT.
      */
     public void register(Class<?>... classes) {
         Map<String, Object> applied;
         synchronized (this) {
+            boolean running = "RUNNING".equals(core.opModeState());
             boolean added = registry.addClassesLocked(classes);
-            added |= registry.findMissingLocked(store.saved.keySet()); // robot code may have created an object since
-            applied = store.applySavedLocked("RUNNING".equals(core.opModeState()));
+            // robot code may have created an object since
+            added |= registry.findMissingLocked(store.saved.keySet(), running);
+            applied = store.applySavedLocked(running);
             if (!added && applied.isEmpty()) return;
         }
         tellApplied(applied);
@@ -181,7 +187,7 @@ public final class Tunables {
         try {
             Map<String, Object> applied;
             synchronized (this) {
-                boolean added = registry.findMissingLocked(store.saved.keySet());
+                boolean added = registry.findMissingLocked(store.saved.keySet(), false);
                 applied = store.applySavedLocked(false);
                 if (starting) store.logMissingLocked();
                 if (!added && applied.isEmpty()) return;
@@ -404,34 +410,70 @@ public final class Tunables {
 
     /** Told on the disk thread how a save or revert ended: the ids, or the error (then ids is null). */
     interface Written {
-        void done(List<String> ids, Exception error);
+        void done(List<String> ids, Throwable error);
     }
 
-    /** A save or revert whose values are taken; {@link #finish} tells the apps once it is on the disk. */
-    private abstract static class Job {
+    /** A save or revert whose values are taken: how it ended, once its change is on the disk. */
+    abstract static class Job {
         final List<String> changed = new ArrayList<String>();
         final List<String> failed = new ArrayList<String>();
+        /** The one it was written with, which may hold other saves (or reverts) too. */
         SavedTunables.Change change;
+        /** Told on the disk thread; null when a caller waits instead. */
+        final Written told;
 
-        abstract List<String> finish() throws IOException;
-
-        /** For {@link SavedTunables#writeLocked}: finishes on the disk thread and tells {@code w}. */
-        Runnable then(final Written w) {
-            if (w == null) return null;
-            return new Runnable() {
-                @Override
-                public void run() {
-                    List<String> ids;
-                    try {
-                        ids = finish();
-                    } catch (Exception e) {
-                        w.done(null, e);
-                        return;
-                    }
-                    w.done(ids, null);
-                }
-            };
+        Job(Written told) {
+            this.told = told;
         }
+
+        /** The ids whose saved state the apps must hear of. */
+        abstract List<String> toPublish();
+
+        abstract void publish(String id);
+
+        /** The ids for the caller; throws when some or all of them failed. */
+        abstract List<String> result() throws IOException;
+
+        /** For a caller that waited for the change. */
+        final List<String> finish() throws IOException {
+            change.check();
+            for (String id : toPublish()) publish(id);
+            return result();
+        }
+    }
+
+    /**
+     * On the disk thread: the jobs of one change ended. The apps, the listeners, and the log hear of each field once,
+     * however many saves the change holds; then every sender gets its own answer.
+     */
+    void written(List<Job> jobs) {
+        Set<String> publish = new LinkedHashSet<String>(), log = new LinkedHashSet<String>();
+        IOException[] errors = new IOException[jobs.size()];
+        for (int i = 0; i < errors.length; i++) {
+            Job j = jobs.get(i);
+            if (j.told == null) continue;
+            try {
+                j.change.check();
+                publish.addAll(j.toPublish());
+                log.addAll(j.result());
+            } catch (IOException e) {
+                errors[i] = e;
+            }
+        }
+        for (String id : publish) jobs.get(0).publish(id);
+        if (!log.isEmpty()) {
+            core.logInternal("info", (jobs.get(0).change.revert ? "Reverted" : "Saved") + " tuned values: "
+                    + KineticCore.joinList(new ArrayList<String>(log)));
+        }
+        for (int i = 0; i < errors.length; i++) {
+            Job j = jobs.get(i);
+            if (j.told != null) j.told.done(errors[i] == null ? j.changed : null, errors[i]);
+        }
+    }
+
+    /** Refuses a command (before anything changes) when too many others wait for the disk; robot code waits instead. */
+    private void refuseWhenFull(boolean revert, Written w) throws IOException {
+        if (w != null && store.fullLocked(revert)) throw new IOException(ClientCommands.BUSY);
     }
 
     /**
@@ -455,11 +497,19 @@ public final class Tunables {
     }
 
     private Job startSave(Collection<String> ids, Written w) throws IOException {
-        Job j = new Job() {
+        Job j = new Job(w) {
             @Override
-            List<String> finish() throws IOException {
-                change.check();
-                for (String id : changed) core.onTunableChanged(id, get(id));
+            List<String> toPublish() {
+                return changed;
+            }
+
+            @Override
+            void publish(String id) {
+                core.onTunableChanged(id, get(id));
+            }
+
+            @Override
+            List<String> result() throws IOException {
                 if (!failed.isEmpty()) {
                     throw new IOException("There is no value to save now for " + KineticCore.joinList(failed)
                             + (changed.isEmpty() ? "" : "; the other values were saved"));
@@ -470,9 +520,10 @@ public final class Tunables {
         synchronized (this) {
             if (store.storageDir == null) throw new IOException("Kinetic has no storage folder yet");
             refuseLockedWhileRunning(ids);
-            j.change = store.new Change();
-            saveLocked(ids, j);
-            store.writeLocked(j.change, j.then(w));
+            refuseWhenFull(false, w);
+            j.change = store.new Change(false);
+            saveLocked(ids == null ? null : new LinkedHashSet<String>(ids), j);
+            store.writeLocked(j);
         }
         return j;
     }
@@ -487,7 +538,7 @@ public final class Tunables {
                 if (!json.equals(e.defaultJson)) {
                     j.change.put(e.id, Json.parse(json));
                     j.changed.add(e.id);
-                } else if (store.hasLocked(e.id)) {
+                } else if (store.hasLocked(e.id) && !store.waitsLocked(e)) { // else it has the code's value until INIT
                     j.change.remove(e.id);
                     j.changed.add(e.id);
                 }
@@ -548,11 +599,19 @@ public final class Tunables {
     private Job startRevert(Collection<String> ids, Written w) throws IOException {
         final List<String> wasSaved = new ArrayList<String>();
         final String[] reason = new String[1];
-        Job j = new Job() {
+        Job j = new Job(w) {
             @Override
-            List<String> finish() throws IOException {
-                change.check();
-                for (String id : wasSaved) core.sendTunable(id); // no longer saved
+            List<String> toPublish() {
+                return wasSaved;
+            }
+
+            @Override
+            void publish(String id) {
+                core.sendTunable(id); // no longer saved
+            }
+
+            @Override
+            List<String> result() throws IOException {
                 if (failed.size() == 1 && changed.isEmpty()) throw new IOException(reason[0]);
                 if (!failed.isEmpty()) {
                     throw new IOException(KineticCore.joinList(failed) + (failed.size() == 1 ? " was" : " were")
@@ -570,8 +629,10 @@ public final class Tunables {
                     }
                 }
             }
-            j.change = store.new Change();
-            Collection<String> targets = ids != null ? ids : new ArrayList<String>(entries.keySet());
+            refuseWhenFull(true, w);
+            j.change = store.new Change(true);
+            Collection<String> targets = ids != null ? new LinkedHashSet<String>(ids)
+                    : new ArrayList<String>(entries.keySet());
             for (String id : targets) {
                 Entry e = entries.get(id);
                 if (e == null) {
@@ -599,7 +660,7 @@ public final class Tunables {
                     j.changed.add(id);
                 }
             }
-            store.writeLocked(j.change, j.then(w));
+            store.writeLocked(j);
         }
         // without waiting for the disk: robot code and the apps get the values that are in use now
         for (String id : j.changed) {

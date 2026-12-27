@@ -40,7 +40,17 @@ export interface GamepadState {
  * Safety: the robot stops injecting (and zeroes that gamepad once) if no gamepad message arrives for 500 ms,
  * or when enabled=false arrives.  A real Driver Station gamepad that changes state overwrites the injected one.
  */
-export interface GamepadCmd { t: 'gamepad'; slot: 1 | 2; enabled: boolean; state?: GamepadState }
+export interface GamepadCmd {
+  t: 'gamepad';
+  slot: 1 | 2;
+  enabled: boolean;
+  state?: GamepadState;
+  /**
+   * The ts of the newest opmodeState the app has let go for.  Only from inputs that can stay held by themselves (on-screen
+   * and keyboard): the robot (library 1.9.29 and later) reads them as centered until this is its own OpMode state.
+   */
+  stateTs?: number;
+}
 
 /**
  * Hardware monitor: publish HW/<device>/<prop> topics at hz (1..20). Off by default because each read costs bus time.

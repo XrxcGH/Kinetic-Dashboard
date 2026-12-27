@@ -172,6 +172,121 @@ public class SlowDiskTest {
         assertFalse("no other write", waiting.tryAcquire(100, TimeUnit.MILLISECONDS));
     }
 
+    /** Sends STOP and waits for its answer: the robot read everything before it. */
+    private void stopIsAnswered() throws Exception {
+        send("{\"t\":\"opmode\",\"action\":\"stop\",\"req\":99}");
+        assertEquals("only STOP is answered", 99L, app.next("result").get("re"));
+    }
+
+    @Test
+    public void savesThatWaitBecomeOneWriteWithTheNewestValues() throws Exception {
+        core.tunables().set(KP, 0.5);
+        sendThenStop("{\"t\":\"tuneSave\",\"req\":1}");
+        for (int i = 2; i <= 300; i++) {
+            core.tunables().set(KP, i);
+            send("{\"t\":\"tuneSave\",\"req\":" + i + "}");
+            if (i % 50 == 0) stopIsAnswered();
+        }
+        core.tunables().set(P + "inPerTick", 0.75);
+        send("{\"t\":\"tuneSave\",\"ids\":[\"" + P + "inPerTick\"],\"req\":301}");
+        core.tunables().set(KP, 0.25); // tuned after the last save of it: not on the disk
+        stopIsAnswered();
+        disk.release();
+        assertEquals(1L, app.next("result").get("re"));
+        assertEquals(0.5, file().get(KP));
+        assertTrue(waiting.tryAcquire(2, TimeUnit.SECONDS));
+        disk.release();
+        for (long i = 2; i <= 301; i++) { // one write for all, and nobody is told before it is on the disk
+            Map<String, Object> r = app.next("result");
+            assertEquals(i, r.get("re"));
+            assertEquals(true, r.get("ok"));
+            assertEquals(0.75, file().get(P + "inPerTick"));
+        }
+        assertEquals(300.0, ((Number) file().get(KP)).doubleValue(), 0);
+        assertFalse("no other write", waiting.tryAcquire(100, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    public void everySenderOfASharedWriteHearsThatItFailed() throws Exception {
+        core.tunables().set(KP, 0.5);
+        sendThenStop("{\"t\":\"tuneSave\",\"req\":1}");
+        core.tunables().set(KP, 0.75);
+        for (int i = 2; i <= 5; i++) send("{\"t\":\"tuneSave\",\"req\":" + i + "}");
+        stopIsAnswered();
+        Io.slowDisk = new Runnable() {
+            @Override
+            public void run() {
+                throw new IllegalStateException("disk full");
+            }
+        };
+        disk.release();
+        assertEquals(true, app.next("result").get("ok"));
+        for (long i = 2; i <= 5; i++) {
+            Map<String, Object> r = app.next("result");
+            assertEquals(i, r.get("re"));
+            assertEquals(false, r.get("ok"));
+        }
+        assertEquals(0.5, file().get(KP));
+    }
+
+    @Test
+    public void savesAndRevertsInTurnAreRefusedWhenTooManyWait() throws Exception {
+        core.tunables().set(KP, 0.5);
+        sendThenStop("{\"t\":\"tuneSave\",\"req\":1}");
+        for (int i = 2; i <= 200; i++) {
+            send("{\"t\":\"" + (i % 2 == 0 ? "tuneRevert" : "tuneSave") + "\",\"ids\":[\"" + KP + "\"],\"req\":" + i + "}");
+        }
+        send("{\"t\":\"opmode\",\"action\":\"stop\",\"req\":999}");
+        int refused = 0;
+        Map<String, Object> r;
+        while (!Long.valueOf(999).equals((r = app.next("result")).get("re"))) {
+            assertEquals("not answered as saved: " + r, false, r.get("ok"));
+            refused++;
+        }
+        // behind 16 changes, one kind still joins the newest one, and the other is refused
+        assertEquals((200 - SavedTunables.MAX_PENDING) / 2, refused);
+        disk.release(1000);
+        for (int i = 0; i < 200 - refused; i++) assertEquals(true, app.next("result").get("ok"));
+        assertEquals("each change was one write", SavedTunables.MAX_PENDING - 1, waiting.availablePermits());
+    }
+
+    @Test
+    public void onlyTheNewestPortSettingsAreWrittenAndTheOthersHearSo() throws Exception {
+        String config = "{\"t\":\"serverConfig\",\"fallbackPort\":43601,\"nextFtc\":\"yield\",\"port\":";
+        sendThenStop(config + "43610,\"req\":1}");
+        for (int i = 2; i <= 40; i++) send(config + (43610 + i % 4) + ",\"req\":" + i + "}"); // the last one: 43610
+        stopIsAnswered();
+        disk.release();
+        assertEquals(true, app.next("result").get("ok"));
+        assertTrue(waiting.tryAcquire(2, TimeUnit.SECONDS));
+        disk.release();
+        for (long i = 2; i <= 40; i++) {
+            Map<String, Object> r = app.next("result");
+            assertEquals(i, r.get("re"));
+            assertEquals("true only for what is on the disk: " + r, i % 4 == 0, r.get("ok"));
+            if (i % 4 != 0) assertTrue(r.toString(), r.get("error").toString().contains("newer settings"));
+        }
+        assertEquals(43610, ServerConfig.read(dir, null).port);
+        assertFalse("no other write", waiting.tryAcquire(100, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
+    public void oneClientCannotLetMoreThanAThousandCommandsWait() throws Exception {
+        sendThenStop("{\"t\":\"layoutPut\",\"layout\":{\"v\":0},\"req\":1}");
+        for (int i = 2; i <= ClientCommands.MAX_WAITING; i++) send("{\"t\":\"layoutPut\",\"layout\":{\"v\":" + i + "}}");
+        stopIsAnswered();
+        send("{\"t\":\"layoutPut\",\"layout\":{\"v\":-1},\"req\":2}");
+        Map<String, Object> r = app.next("result");
+        assertEquals(2L, r.get("re"));
+        assertEquals(ClientCommands.BUSY, r.get("error"));
+        disk.release(1000);
+        assertEquals(true, app.next("result").get("ok"));
+        send("{\"t\":\"layoutPut\",\"layout\":{\"v\":1},\"req\":3}"); // the disk is quick again
+        r = app.next("result");
+        assertEquals(3L, r.get("re"));
+        assertEquals(r.toString(), true, r.get("ok"));
+    }
+
     @Test
     public void competitionModeDoesNotWaitForASave() throws Exception {
         core.tunables().set(KP, 0.5);

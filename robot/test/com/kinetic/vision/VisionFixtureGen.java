@@ -129,8 +129,8 @@ public final class VisionFixtureGen {
 
     static Fx bump() {
         Fx f = new Fx("bump", 7104, "The robot is bumped 11.3 in and 0.2 rad at 3.0 s and the odometry does not see it. "
-                + "The first three frames after the bump are JUMP; they agree with each other, so the fourth is "
-                + "ACCEPTED (recovery). Later frames have no intent while the fused pose settles.");
+                + "The first nine frames after the bump are JUMP; they agree with each other while the robot drives, so "
+                + "the tenth is ACCEPTED (recovery). Later frames have no intent while the fused pose settles.");
         f.path = new Keyframes(new double[][]{{0, 30, 36, 0.6}, {6, 110, 96, 0.6}});
         f.durationS = 6;
         f.bumpAtS = 3.0;
@@ -145,7 +145,7 @@ public final class VisionFixtureGen {
             String intent = "ACCEPTED";
             if (capture >= f.bumpAtS) {
                 after++;
-                intent = after <= 3 ? "JUMP" : after == 4 ? "ACCEPTED" : null;
+                intent = after <= 9 ? "JUMP" : after == 10 ? "ACCEPTED" : null; // moving: 3 x recoverFrames
             }
             f.add(f.frame(k, 40, intent));
         }

@@ -316,8 +316,8 @@ public class VisionFixturesTest {
                     c > maxAcceptedCapture);
 
             want = "JUMP".equals(intent);
-            boolean recovering = jump >= maxJump - 1 && "ACCEPTED".equals(intent) && recovers(frames, i, recover,
-                    maxJump, visionFrame, frame);
+            boolean recovering = jump >= maxJump - 1 && "ACCEPTED".equals(intent) && recovers(frames, i,
+                    3 * recover, maxJump, visionFrame, frame); // the robot drives: three times the frames
             expect(problems, where, "JUMP", want, jump > maxJump + 1, jump < maxJump - 1 || recovering);
 
             want = "SPINNING".equals(intent);

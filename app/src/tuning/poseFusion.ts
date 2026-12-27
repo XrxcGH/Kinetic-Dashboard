@@ -164,6 +164,11 @@ const HEADING_IN_PER_RAD = 10;
 const APPLIED_MIN_IN = 0.002;
 /** APPLY: how closely the odometry's jump must match the correction, as a share of the correction's size. */
 const APPLIED_TOLERANCE = 0.2;
+/** JUMP recovery on a robot that moved, away from a pose that vision had confirmed: this many times the frames. */
+const MOVING_RECOVERY = 3;
+/** JUMP recovery: a robot that went or turned less than this during the run of frames stood still. */
+const STILL_IN = 1;
+const STILL_RAD = 3 / RAD_TO_DEG;
 
 const nonNegative = (v: unknown): v is number => typeof v === 'number' && v >= 0;
 const finite = (v: number) => Number.isFinite(v);
@@ -293,9 +298,12 @@ export class PoseFusion {
   private head = -1;
   private size = 0;
 
+  /** fused = the odometry pose turned by oh (about the origin), then moved by ox and oy. */
   private ox = 0;
   private oy = 0;
   private oh = 0;
+  private cosOh = 1;
+  private sinOh = 0;
   private resetPending = false;
   private resetX = 0;
   private resetY = 0;
@@ -311,6 +319,13 @@ export class PoseFusion {
   private jumpFx = 0;
   private jumpFy = 0;
   private jumpFh = 0;
+  /** The fused pose at the capture of the run's first JUMP frame, and whether the robot moved since. */
+  private runFx = 0;
+  private runFy = 0;
+  private runFh = 0;
+  private runMoved = false;
+  /** Frames accepted since the last recovery or reset, up to recoverFrames. */
+  private confirmed = 0;
   private tagIds: readonly number[] | null = null;
   private tagCount = 0;
   private tagsSet = false;
@@ -354,9 +369,7 @@ export class PoseFusion {
       return;
     }
     if (this.resetPending) {
-      this.ox = this.resetX - xIn;
-      this.oy = this.resetY - yIn;
-      this.oh = wrap(this.resetH - h);
+      this.offsetTo(wrap(this.resetH - h), xIn, yIn, this.resetX, this.resetY);
       this.resetPending = false;
       this.corrBase = nanoTime;
     } else if (this.size === 0) {
@@ -424,11 +437,10 @@ export class PoseFusion {
     this.resetPending = true;
     this.size = 0;
     this.head = -1;
-    this.ox = 0;
-    this.oy = 0;
-    this.oh = 0;
+    this.offsetTo(0, 0, 0, 0, 0);
     this.hasAccepted = false;
     this.jumpRun = 0;
+    this.confirmed = 0;
     this.tagsSet = false;
     this.cx = 0;
     this.cy = 0;
@@ -440,12 +452,12 @@ export class PoseFusion {
 
   x(): number {
     if (this.resetPending || this.size === 0) return this.resetPending ? this.resetX : 0;
-    return this.rx[this.head] + this.ox;
+    return this.fusedX(this.rx[this.head], this.ry[this.head]);
   }
 
   y(): number {
     if (this.resetPending || this.size === 0) return this.resetPending ? this.resetY : 0;
-    return this.ry[this.head] + this.oy;
+    return this.fusedY(this.rx[this.head], this.ry[this.head]);
   }
 
   heading(): number {
@@ -589,8 +601,8 @@ export class PoseFusion {
     // 8. the innovation and d², then JUMP against the fused pose at capture time, with recovery
     const a = this.a;
     this.interpolate(Math.min(capture, newest), a);
-    const fx = a[0] + this.ox;
-    const fy = a[1] + this.oy;
+    const fx = this.fusedX(a[0], a[1]);
+    const fy = this.fusedY(a[0], a[1]);
     const fh = wrap(a[2] + this.oh);
     const grow = 1 + Math.max(0, capture - this.corrBase) / 1e9;
     const o = c.odometryStdDevs;
@@ -622,7 +634,15 @@ export class PoseFusion {
           vh - (this.jumpH + fh - this.jumpFh),
         );
       }
-      if (!(agrees && c.recoverFrames > 0 && this.jumpRun >= c.recoverFrames)) {
+      if (!agrees) {
+        this.runFx = fx;
+        this.runFy = fy;
+        this.runFh = fh;
+        this.runMoved = false;
+      }
+      if (Math.hypot(fx - this.runFx, fy - this.runFy) > STILL_IN || Math.abs(wrap(fh - this.runFh)) > STILL_RAD) this.runMoved = true;
+      const need = this.runMoved && this.confirmed >= c.recoverFrames ? MOVING_RECOVERY * c.recoverFrames : c.recoverFrames;
+      if (!(agrees && c.recoverFrames > 0 && this.jumpRun >= need)) {
         this.jumpRun = agrees ? this.jumpRun + 1 : 1;
         this.jumpX = vx;
         this.jumpY = vy;
@@ -640,6 +660,8 @@ export class PoseFusion {
     // 8b. the what-if chi-square gate (app only; never on a JUMP recovery frame, so recoverFrames still works)
     if (c.chiSquareGate > 0 && !recovered && d2 > c.chiSquareGate) return CHI_SQUARE;
 
+    this.confirmed = recovered ? 0 : Math.min(this.confirmed + 1, c.recoverFrames);
+
     // 9. ACCEPTED: per-axis gain, then the correction at capture time added to the current pose
     const gx = gain(q[0], r[0]);
     const gy = gain(q[1], r[1]);
@@ -647,9 +669,9 @@ export class PoseFusion {
     const dx = gx * e[0];
     const dy = gy * e[1];
     const dh = gh * e[2];
-    this.ox += dx;
-    this.oy += dy;
-    this.oh = wrap(this.oh + dh);
+    const px = this.rx[this.head];
+    const py = this.ry[this.head];
+    this.offsetTo(wrap(this.oh + dh), px, py, this.fusedX(px, py) + dx, this.fusedY(px, py) + dy);
     this.cx += dx;
     this.cy += dy;
     this.ch += dh;
@@ -661,9 +683,26 @@ export class PoseFusion {
     return ACCEPTED;
   }
 
+  private fusedX(x: number, y: number): number {
+    return x * this.cosOh - y * this.sinOh + this.ox;
+  }
+
+  private fusedY(x: number, y: number): number {
+    return x * this.sinOh + y * this.cosOh + this.oy;
+  }
+
+  /** Sets the offset: headings turn by `turn`, and the odometry position (x, y) becomes the fused (toX, toY). */
+  private offsetTo(turn: number, x: number, y: number, toX: number, toY: number): void {
+    this.oh = turn;
+    this.cosOh = Math.cos(turn);
+    this.sinOh = Math.sin(turn);
+    this.ox = toX - (x * this.cosOh - y * this.sinOh);
+    this.oy = toY - (x * this.sinOh + y * this.cosOh);
+  }
+
   /**
-   * APPLY: when the new odometry pose shows the team applied the last correction, move the buffer and shrink the
-   * offset.
+   * APPLY: when the new odometry pose shows the team applied the last correction, turn and move the buffer and shrink
+   * the offset.
    */
   private absorbApplied(x: number, y: number, h: number, t: number): void {
     const { rt, rx, ry, rh, a, b } = this;
@@ -694,42 +733,50 @@ export class PoseFusion {
       b[1] = l0 * ry[i0] + l1 * ry[i1] + l2 * ry[i2];
       b[2] = wrap(rh[i2] + l0 * wrap(rh[i0] - rh[i2]) + l1 * wrap(rh[i1] - rh[i2]));
     }
-    const { ox, oy, oh, cx, cy, ch } = this;
-    const full = poseDistance(ox, oy, oh);
+    const { oh, cx, cy, ch } = this;
+    // the localizer after setPose drives where its new heading points: this loop's correction turns by ch about the
+    // newest pose (px, py), then moves by (cx, cy)
+    const px = rx[i2];
+    const py = ry[i2];
+    const fx = this.fusedX(px, py);
+    const fy = this.fusedY(px, py);
+    let c = Math.cos(ch);
+    let sn = Math.sin(ch);
+    let lx = px + cx - (px * c - py * sn);
+    let ly = py + cy - (px * sn + py * c);
+    const full = poseDistance(fx - px, fy - py, oh);
     const loop = poseDistance(cx, cy, ch);
     const eFull = Math.min(
-      poseDistance(x - a[0] - ox, y - a[1] - oy, h - a[2] - oh),
-      poseDistance(x - b[0] - ox, y - b[1] - oy, h - b[2] - oh),
+      poseDistance(x - this.fusedX(a[0], a[1]), y - this.fusedY(a[0], a[1]), h - a[2] - oh),
+      poseDistance(x - this.fusedX(b[0], b[1]), y - this.fusedY(b[0], b[1]), h - b[2] - oh),
     );
     const eLoop = Math.min(
-      poseDistance(x - a[0] - cx, y - a[1] - cy, h - a[2] - ch),
-      poseDistance(x - b[0] - cx, y - b[1] - cy, h - b[2] - ch),
+      poseDistance(x - (a[0] * c - a[1] * sn + lx), y - (a[0] * sn + a[1] * c + ly), h - a[2] - ch),
+      poseDistance(x - (b[0] * c - b[1] * sn + lx), y - (b[0] * sn + b[1] * c + ly), h - b[2] - ch),
     );
     const fullFits = full >= APPLIED_MIN_IN && eFull <= APPLIED_TOLERANCE * full;
     const loopFits = loop >= APPLIED_MIN_IN && eLoop <= APPLIED_TOLERANCE * loop;
-    let sx: number;
-    let sy: number;
     let sh: number;
     if (fullFits && (!loopFits || eFull <= eLoop)) {
-      sx = ox;
-      sy = oy;
+      c = this.cosOh;
+      sn = this.sinOh;
+      lx = this.ox;
+      ly = this.oy;
       sh = oh;
     } else if (loopFits) {
-      sx = cx;
-      sy = cy;
       sh = ch;
     } else {
       return;
     }
     for (let k = 0; k < this.size; k++) {
       const i = (((this.head - k) % cap) + cap) % cap;
-      rx[i] += sx;
-      ry[i] += sy;
+      const x0 = rx[i];
+      const y0 = ry[i];
+      rx[i] = x0 * c - y0 * sn + lx;
+      ry[i] = x0 * sn + y0 * c + ly;
       rh[i] = wrap(rh[i] + sh);
     }
-    this.ox -= sx;
-    this.oy -= sy;
-    this.oh = wrap(this.oh - sh);
+    this.offsetTo(wrap(oh - sh), rx[this.head], ry[this.head], fx, fy); // the fused pose stays where it was
   }
 
   /** The odometry pose at time t (clamped to the buffer), heading on the short way, into out. */
@@ -845,8 +892,8 @@ export interface FusionStream {
 
 export interface ReplayOptions {
   /**
-   * APPLY only: act like team code that calls setPose(fused) whenever correctedThisLoop() is true, by adding what it
-   * applied to every later odometry row.  Use it on odometry that was never corrected (a SHADOW recording or a fixture).
+   * APPLY only: act like team code that calls setPose(fused) whenever correctedThisLoop() is true, by turning and moving
+   * every later odometry row by what it applied.  Use it on odometry that was never corrected (a SHADOW recording or a fixture).
    */
   simulateSetPose?: boolean;
 }
@@ -888,22 +935,26 @@ export function replayFusion(
       next++;
     }
   };
+  // the localizer drives where its own heading points: each row turned by sh, then moved by sx and sy
   let sx = 0;
   let sy = 0;
   let sh = 0;
+  const turned = (x: number, y: number): [number, number] => [
+    x * Math.cos(sh) - y * Math.sin(sh),
+    x * Math.sin(sh) + y * Math.cos(sh),
+  ];
   if (rows.length > 0) feed(rows[0][0]);
   for (let i = 0; i < rows.length; i++) {
     const [t, ox, oy, oh] = rows[i];
-    est.addOdometry(ox + sx, oy + sy, wrap(oh + sh), t);
+    const [rx, ry] = turned(ox, oy);
+    est.addOdometry(rx + sx, ry + sy, wrap(oh + sh), t);
     feed(i + 1 < rows.length ? rows[i + 1][0] : Infinity);
     if (apply && est.correctedThisLoop()) {
       // follower.setPose(new Pose(est.x(), est.y(), est.heading())): the localizer jumps to the fused pose
-      const lx = ox + sx;
-      const ly = oy + sy;
-      const lh = oh + sh;
-      sx += est.x() - lx;
-      sy += est.y() - ly;
-      sh += wrap(est.heading() - lh);
+      sh = wrap(est.heading() - oh);
+      const [x, y] = turned(ox, oy);
+      sx = est.x() - x;
+      sy = est.y() - y;
     }
     fused.push([est.x(), est.y(), est.heading()]);
   }

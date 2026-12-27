@@ -31,7 +31,7 @@ formatter (at most four decimals, never an exponent), so the output does not dep
 | `truth.json` | pedro, pedro | Perfect odometry and lightly noisy vision; every frame is `ACCEPTED` |
 | `drift.json` | pedro, pedro | Odometry drifts about 11 in over 10 s on a loop; every frame is `ACCEPTED`, and the fused error should stay under the odometry-only error |
 | `latency.json` | pedro, pedro | Exactly 100 ms latency at about 40 in/s from a start pose 2.8 in off; frames carry caller std devs; two `STALE` frames after a camera stall |
-| `bump.json` | pedro, pedro | An 11.3 in bump that odometry misses: three `JUMP` frames, then an `ACCEPTED` recovery frame |
+| `bump.json` | pedro, pedro | An 11.3 in bump that odometry misses: nine `JUMP` frames (three times `recoverFrames`, because the robot drives), then an `ACCEPTED` recovery frame |
 | `spin.json` | pedro, pedro | A full turn in place at 360 deg/s, crossing pi: `SPINNING` frames, then a heading that vision must fix |
 | `out-of-order.json` | pedro, pedro | Late frames captured before the frame just accepted (`OUT_OF_ORDER`) and one frame older than the buffer (`TOO_OLD_FOR_BUFFER`) |
 | `out-of-field.json` | ftc, ftc | Glitch frames past a wall or a corner (`OUT_OF_FIELD`) and one frame inside the margin that is `ACCEPTED` |

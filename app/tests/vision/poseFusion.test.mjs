@@ -267,6 +267,37 @@ test('a good heading recovers while the robot turns with a slow camera, as in th
   assert.deepEqual(run(0, 160, 0, 5, 12, [90, -90]), Array(12).fill(JUMP));
 });
 
+test('a run of wrong frames does not move a moving robot, as in the library (aRunOfWrongFramesDoesNotMoveAMovingRobot)', () => {
+  const run = (degPerSec, inPerSec, hz, wrong, deg, inches) => {
+    const est = new PoseFusion({ visionFrame: 'pedro' });
+    est.reset(20, 60, 0);
+    return Array.from({ length: 10 + wrong }, (_, n) => {
+      const s = n / hz;
+      const h = ((degPerSec * Math.PI) / 180) * s;
+      const x = 20 + inPerSec * s;
+      est.addOdometry(x, 60, h, 1e9 + s * 1e9);
+      const bad = n >= 10;
+      return est.addVision(x + (bad ? inches : 0), 60, h + (bad ? (deg * Math.PI) / 180 : 0), 1e9 + s * 1e9, 2, 40, 1);
+    }).slice(10);
+  };
+  for (const c of [[170, 0, 5, 10, 60, 0], [0, 60, 5, 10, 0, 30], [0, 40, 3, 10, 0, 30], [60, 0, 20, 10, 60, 0]]) {
+    assert.deepEqual(run(...c), [...Array(9).fill(JUMP), ACCEPTED], c.join(' '));
+  }
+  assert.deepEqual(run(0, 0, 10, 4, 0, 30), [JUMP, JUMP, JUMP, ACCEPTED], 'a robot that stands still, as before');
+});
+
+test('SHADOW drives where the fused heading points: a wrong start heading does not bend the way after it was fixed', () => {
+  const est = new PoseFusion({ visionFrame: 'pedro' });
+  est.reset(30, 30, Math.PI / 2);
+  for (let i = 0; i <= 400; i++) {
+    const t = 1e9 + i * 20e6;
+    const d = 0.2 * i; // the robot drives along x; its odometry thinks along y
+    est.addOdometry(30, 30 + d, Math.PI / 2, t);
+    if (i % 5 === 0 && i <= 200) est.addVision(30 + d, 30, 0, t, 2, 40, 1);
+  }
+  assert.ok(Math.hypot(est.x() - 110, est.y() - 30) < 2, `${est.x()}, ${est.y()}`);
+});
+
 test('chi-square quantiles for 3 degrees of freedom', () => {
   assert.deepEqual(CHI_SQUARE_3DOF, { p90: 6.251, p95: 7.815, p99: 11.345, p999: 16.266 });
 });
