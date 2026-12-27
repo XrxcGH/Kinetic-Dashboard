@@ -2181,7 +2181,7 @@ KineticAuto.stop();
 |---|---|---|
 | `alliance` | `null` | `"red"` or `"blue"` to fix the alliance of this OpMode, also against a pick (a warning says that the pick is not used). Another word is not used, and a warning says so. `null`: the picked alliance, else `defaultAlliance`. |
 | `resetPose` | `true` | Reset the pose to the starting pose at START (the auto file can also turn this off). |
-| `collisionMode` | `null` | `"warn"` or `"refuse"`; `null` uses the project's setting. |
+| `collisionMode` | `null` | `"warn"` or `"refuse"`; `null` uses the project's setting. With `"refuse"`, an auto whose paths enter a no-go area shows the status `error` and the reason in INIT, and START runs nothing. |
 | `defaultAuto` | `null` | The auto that runs when nobody picked one, for example `"Near 3"`. `null` or empty: the first auto by name. If no auto on the robot has this name, START runs nothing until somebody picks an auto. |
 | `defaultAlliance` | `null` | `"red"` or `"blue"`: the alliance when nobody picked one. `null`: the alliance of the last OpMode, or the project's drawn alliance when there is none. |
 | `chooserTopic` | `"Auto/Routine"` | The chooser that lists the autos. |
@@ -2249,7 +2249,7 @@ Points are in the robot code's field frame (`Kinetic.setFieldFrame`, else Pedro)
 | `Field/AutoPose` | pose | The drivetrain's pose, during INIT and while running. |
 | `Field/Target` | pose | The pose the controller is driving to. |
 | `Field/AutoTrajectory` | path | The path being driven. |
-| `Kinetic/Auto/Status` | text | `idle`, `ready`, `running`, `finished`, or `error`. |
+| `Kinetic/Auto/Status` | text | `idle`, `ready`, `running`, `finished`, or `error`. In INIT, `error` means that START runs nothing: no auto is picked, there are none on the robot, or the picked one cannot start. The INIT of each OpMode sets it back to `idle` and clears the warnings. |
 | `Kinetic/Auto/Name`, `Kinetic/Auto/Path` | text | The loaded auto and the current path. |
 | `Kinetic/Auto/Time` | number | Seconds since START. |
 | `Kinetic/Auto/Error/X`, `/Y`, `/Rotation`, `/Distance` | number | Following error (in, in, degrees, in). |
