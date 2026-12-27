@@ -182,7 +182,7 @@ fused.send();                                      // publishes Field/Fused and 
 
 The capture time is the moment of the picture on the `System.nanoTime()` clock, the same clock as `addOdometry`: for a Limelight, now minus the result's staleness and latencies. `KineticVisionExample.java` (in `robot/examples/` of the Kinetic repository) shows a full loop with the Limelight.
 
-**Shadow first, then Apply.** The estimator starts in **SHADOW**: it runs every gate and publishes the fused pose, but its correction methods return 0, so nothing about your robot changes. Watch the **Fusion** card and the fused pose on the [Field card](widgets.md) (a dotted trace and a diamond labeled **Fused**, drawn beside the robots, never as the main pose). When the fused pose tracks the robot, switch to **APPLY**:
+**Shadow first, then Apply.** The estimator starts in **SHADOW**: it runs every gate and publishes the fused pose, but its correction methods return 0, so nothing about your robot changes. From library 1.9.29 on, the fused pose drives where the fused heading points, as your localizer does after `setPose`, so Shadow shows the path that Apply would give, also when the start heading was wrong. (Before, a wrong start heading stayed in the direction that the Shadow pose drove.) Watch the **Fusion** card and the fused pose on the [Field card](widgets.md) (a dotted trace and a diamond labeled **Fused**, drawn beside the robots, never as the main pose). When the fused pose tracks the robot, switch to **APPLY**:
 
 ```java
 fused.mode(KineticPoseEstimator.APPLY);
@@ -209,7 +209,7 @@ Kinetic never calls your localizer: your code decides what to do with the correc
 | **Stale** | It was older than `maxAgeMs` (250 ms by default) |
 | **Too old for the buffer** | It was older than the odometry buffer, or its capture time was on another clock |
 | **Out of order** | It was captured at or before a frame already accepted |
-| **Jump** | It was farther than `maxJumpIn` (12 in) from the fused pose, or turned more than `maxHeadingJumpDeg` (30 degrees) from it; after a few jumps in a row that agree with each other and with how the robot moved in between, the next one is accepted, so a bumped robot recovers |
+| **Jump** | It was farther than `maxJumpIn` (12 in) from the fused pose, or turned more than `maxHeadingJumpDeg` (30 degrees) from it; after `recoverFrames` (3) jumps in a row that agree with each other and with how the robot moved in between, the next one is accepted, so a bumped robot recovers. On a moving robot whose pose vision had confirmed, it takes three times as many (see below) |
 | **Spinning** | The robot turned faster than `maxSpinDegPerSec` (180 degrees a second) around the capture |
 | **Moving** | The robot drove faster than `maxSpeedInPerSec` (off by default) around the capture |
 | **Low area** | The target was smaller than `minArea` (off by default) |
@@ -218,6 +218,8 @@ Kinetic never calls your localizer: your code decides what to do with the correc
 | **Out of field** | The pose was outside `fieldBounds`, or not a number |
 | **Rate limit** | It came sooner than `minIntervalMs` after the last accepted frame |
 | **Disabled** | You called `enabled(false)` |
+
+**Recovery on a moving robot.** A camera can be wrong several frames in a row, for example when it reads one tag at a steep angle, and those frames agree with each other as well as good ones do. So from library 1.9.29 on, when the robot moves more than 1 in or turns more than 3 degrees during the run of jumps, and vision had confirmed the pose before (`recoverFrames` frames accepted since the last `reset` or recovery), nine jumps come first (3 x `recoverFrames`), and the tenth is accepted. The trade is time: a robot that is bumped while it drives has a wrong fused pose for longer. In our simulation, a 20 in bump was corrected after 2.4 s with a camera at 5 frames a second (before: 1.4 s), 1.3 s at 10 (0.9 s), and 0.7 s at 20 (0.5 s), and a bump that turned the robot by 45 degrees after up to 4 s, 2.6 s, and 1.2 s. A wrong start pose, which vision never confirmed, and a robot that stands still recover after `recoverFrames` jumps, as before. Wrong frames that agree for longer than that still win: `maxRangeIn`, `minArea`, and `allowedTags` keep them out.
 
 A frame that is accepted pulls the fused pose toward vision by a gain per axis: the more the odometry's std devs exceed the vision's, the more it moves. The vision std devs are the ones you give, or a base value that grows with the distance to the tag and shrinks when two or more tags are in view. Measure your own with the [Accuracy test](#accuracy-test), then call `visionStdDevs(...)`. `tunable(true)` publishes the gates as tunables, so you can change them from the [Tunables page](tuning.md) while you watch the card.
 

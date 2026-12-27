@@ -22,6 +22,7 @@ import java.net.URISyntaxException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -184,11 +185,12 @@ public class KineticPoseEstimatorTest {
         double[][] odo = rows(f, "odometry");
         List<Map<String, Object>> frames = vision(f);
         Replay r = new Replay(frames.size(), odo.length, est);
-        double sx = 0, sy = 0, sh = 0; // what the team applied to its localizer
+        double[] applied = {0, 0, 0}; // what the team applied to its localizer
         int next = 0;
         for (int i = 0; i < odo.length; i++) {
             long t = (long) odo[i][0];
-            est.addOdometry(odo[i][1] + sx, odo[i][2] + sy, KineticPoseEstimator.wrap(odo[i][3] + sh), t);
+            double[] at = localizer(odo[i], applied);
+            est.addOdometry(at[0], at[1], at[2], t);
             while (next < frames.size() && lng(frames.get(next), "t") == t) {
                 Map<String, Object> v = frames.get(next);
                 est.enabled(Boolean.TRUE.equals(v.get("enabled")));
@@ -207,16 +209,28 @@ public class KineticPoseEstimatorTest {
                 next++;
             }
             if (teamApplies && est.correctedThisLoop()) {
-                // follower.setPose(new Pose(est.x(), est.y(), est.heading())): the localizer jumps to the fused pose
-                double lx = odo[i][1] + sx, ly = odo[i][2] + sy, lh = odo[i][3] + sh;
-                sx += est.x() - lx;
-                sy += est.y() - ly;
-                sh += KineticPoseEstimator.wrap(est.heading() - lh);
+                applied = setPose(odo[i], est);
             }
             r.fused[i] = new double[]{est.x(), est.y(), est.heading()};
         }
         assertEquals("every frame replayed", frames.size(), next);
         return r;
+    }
+
+    /**
+     * A row [t, x, y, heading] as the localizer gives it after the team's setPose: turned by applied[2], then moved by
+     * applied[0] and [1], because a localizer drives where its own heading points.
+     */
+    static double[] localizer(double[] row, double[] applied) {
+        double c = Math.cos(applied[2]), s = Math.sin(applied[2]);
+        return new double[]{row[1] * c - row[2] * s + applied[0], row[1] * s + row[2] * c + applied[1],
+                KineticPoseEstimator.wrap(row[3] + applied[2])};
+    }
+
+    /** follower.setPose(new Pose(est.x(), est.y(), est.heading())): the localizer jumps to the fused pose. */
+    static double[] setPose(double[] row, KineticPoseEstimator est) {
+        double[] turned = localizer(row, new double[]{0, 0, KineticPoseEstimator.wrap(est.heading() - row[3])});
+        return new double[]{est.x() - turned[0], est.y() - turned[1], KineticPoseEstimator.wrap(est.heading() - row[3])};
     }
 
     @Test
@@ -584,6 +598,73 @@ public class KineticPoseEstimatorTest {
         assertArrayEquals(new int[]{j, j, j, ok}, turning(180, 0, 50, 5, 4, good));
         // frames that disagree with each other still never recover
         for (int d : turning(0, 160, 0, 5, 12, new double[]{90, -90})) assertEquals(j, d);
+    }
+
+    /** Decisions for good frames, then {@code wrong} frames that agree with each other but are turned and shifted. */
+    private static int[] wrongRun(double degPerSec, double inPerSec, double hz, int wrong, double deg, double in) {
+        KineticPoseEstimator est = new KineticPoseEstimator("W").frame("pedro").visionFrame("pedro");
+        est.reset(20, 60, 0);
+        int[] out = new int[10 + wrong];
+        for (int n = 0; n < out.length; n++) {
+            double s = n / hz, h = Math.toRadians(degPerSec) * s, x = 20 + inPerSec * s;
+            long t = 1000000000L + (long) (s * 1e9);
+            est.addOdometry(x, 60, h, t);
+            boolean bad = n >= 10;
+            out[n] = est.addVision(x + (bad ? in : 0), 60, h + (bad ? Math.toRadians(deg) : 0), t, 2, 40, 1);
+        }
+        return out;
+    }
+
+    @Test
+    public void aRunOfWrongFramesDoesNotMoveAMovingRobot() {
+        int j = KineticPoseEstimator.JUMP, ok = KineticPoseEstimator.ACCEPTED;
+        for (double[] c : new double[][]{{170, 0, 5, 60, 0}, {0, 60, 5, 0, 30}, {0, 40, 3, 0, 30}, {60, 0, 20, 60, 0},
+                {0, 20, 10, 60, 0}, {60, 40, 10, 0, 30}}) {
+            String what = Arrays.toString(c);
+            int[] got = wrongRun(c[0], c[1], c[2], 10, c[3], c[4]);
+            for (int i = 0; i < 10; i++) assertEquals(what + " good frame " + i, ok, got[i]);
+            for (int i = 10; i < 19; i++) assertEquals(what + " wrong frame " + (i - 10), j, got[i]);
+            assertEquals(what + ": ten that agree are the truth (a bump)", ok, got[19]);
+        }
+        // a robot that stands still recovers after recoverFrames, as before
+        int[] still = wrongRun(0, 0, 10, 4, 0, 30);
+        assertArrayEquals(new int[]{j, j, j, ok}, Arrays.copyOfRange(still, 10, 14));
+    }
+
+    /** The fused path of a robot that starts with its heading off and drives a square corner, as {x, y, heading}. */
+    private static double[][] wrongStart(double offDeg, boolean apply) {
+        KineticPoseEstimator est = new KineticPoseEstimator("S").frame("pedro").visionFrame("pedro")
+                .mode(apply ? KineticPoseEstimator.APPLY : KineticPoseEstimator.SHADOW);
+        double off = Math.toRadians(offDeg);
+        est.reset(30, 30, off);
+        double[] applied = {0, 0, 0};
+        double[][] out = new double[401][];
+        for (int i = 0; i < out.length; i++) {
+            long t = 1000000000L + i * 20000000L;
+            double[] p = {30 + 0.4 * Math.min(i, 200), 30 + 0.4 * Math.max(0, i - 200)};
+            double dx = p[0] - 30, dy = p[1] - 30, c = Math.cos(off), s = Math.sin(off);
+            double[] row = {t, 30 + dx * c - dy * s, 30 + dx * s + dy * c, off};
+            double[] at = localizer(row, applied);
+            est.addOdometry(at[0], at[1], at[2], t);
+            if (i % 5 == 0 && i >= 10 && i <= 190) est.addVision(p[0], p[1], 0, t, 2, 40, 1); // then the camera sees no tags
+            if (apply && est.correctedThisLoop()) applied = setPose(row, est);
+            out[i] = new double[]{est.x(), est.y(), est.heading()};
+        }
+        return out;
+    }
+
+    @Test
+    public void shadowDrivesWhereTheFusedHeadingPointsAsApplyDoes() {
+        for (double off : new double[]{25, 45, 90, 180}) {
+            double[][] shadow = wrongStart(off, false), applied = wrongStart(off, true);
+            for (int i = 0; i < shadow.length; i++) {
+                assertEquals(off + " deg, loop " + i, 0, Math.hypot(shadow[i][0] - applied[i][0],
+                        shadow[i][1] - applied[i][1]), 0.02); // corrections under 0.002 in are skipped
+            }
+            // 80 in with no tags after the heading was fixed: still at the true place
+            assertEquals(off + " deg, x", 110, shadow[400][0], 3);
+            assertEquals(off + " deg, y", 110, shadow[400][1], 3);
+        }
     }
 
     @Test
