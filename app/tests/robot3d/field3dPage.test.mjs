@@ -119,7 +119,7 @@ test('auditStates.ts installs window.__kinetic3d only while the UI audit runs', 
 
 test('pages/field3d/panels.ts keeps its append-only shape: one panel per line, unique ids, Layers first', () => {
   const src = read('src/pages/field3d/panels.ts');
-  assert.match(src, /S15 Import CAD/, 'the header names the next step that adds a line');
+  assert.match(src, /Add a panel with ONE line at the end of FIELD3D_PANELS/, 'the header says how to add a panel');
   const start = src.indexOf('export const FIELD3D_PANELS');
   assert.ok(start >= 0, 'panels.ts exports FIELD3D_PANELS');
   const open = src.indexOf('[\n', start);
