@@ -134,7 +134,7 @@ test('the stop note under the OpMode runner shows for faults and for stops nobod
   const m = /const UNPRESSED_STOPS: readonly string\[\] = \[([^\]]*)\];/.exec(src);
   assert.ok(m, 'the list of stops nobody pressed');
   const names = m[1].split(',').map((s) => s.trim());
-  assert.deepEqual(names, ['STOP_REASON_BLUR', 'STOP_REASON_HIDDEN', 'STOP_REASON_LEFT', 'OPMODE_STOP_CONNECTION']);
+  assert.deepEqual(names, ['STOP_REASON_BLUR', 'STOP_REASON_HIDDEN', 'STOP_REASON_LEFT', 'OPMODE_STOP_CONNECTION', 'COUNTDOWN_PAUSED']);
   assert.ok(!names.includes('STOP_REASON_KEY') && !names.includes('STOP_REASON_CLICK'), 'a pressed stop leaves no note');
   assert.ok(STOP_REASON_BLUR && STOP_REASON_HIDDEN && STOP_REASON_LEFT && STOP_REASON_KEY && STOP_REASON_CLICK);
   assert.match(src, /setLastEnd\(reason && \(end === 'fault' \|\| UNPRESSED_STOPS\.includes\(reason\)\) \? \{ end, text: reason \} : null\);/);

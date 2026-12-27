@@ -46,7 +46,7 @@ async function show(tp, inst = SAVED, on = true) {
       M.createElement('div', { id: 'card' }, M.createElement(M.widgetDef('boolean-box').component, { config, width: 600, height: 80, setConfig() {}, id: 'w1' })),
     ),
   );
-  const title = h.host.querySelector('[aria-label*=" widget"]')?.getAttribute('aria-label').split(' widget')[0];
+  const title = h.host.querySelector('[aria-label*=" card"]')?.getAttribute('aria-label').split(' card')[0];
   const text = h.host.querySelector('#card .bw-bool-label')?.textContent;
   await h.unmount();
   return [config.topic, title, text];
