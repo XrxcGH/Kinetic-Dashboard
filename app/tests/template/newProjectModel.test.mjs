@@ -15,6 +15,7 @@ import {
   driveMotorGroups,
   driveMotorLabel,
   editDrive,
+  driveMotorHint,
   localizerHint,
   localizerOptions,
   pickKit,
@@ -256,6 +257,9 @@ test('where the position comes from: the template\'s own value, then a kit\'s, t
     { value: 'driveEncoders', label: 'Drive motor encoders (no sensor)' },
   ]);
   assert.match(localizerHint('driveEncoders', choices), /drifts when wheels slip/);
+  assert.match(driveMotorHint('custom'), /INIT stops until you type .*Drive\.TICKS_PER_REV/);
+  assert.match(driveMotorHint('sdk'), /goBILDA or UltraPlanetary motor INIT stops/);
+  assert.equal(driveMotorHint('gobilda-5203-312'), '');
   for (const id of ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2']) assert.match(localizerHint(id, choices), /INIT stops.*Drive motor encoders/, id);
   assert.doesNotMatch(localizerHint('pinpoint', { ...choices, localizer: { value: 'pinpoint', choices: ['pinpoint', 'otos'] } }), /Drive motor encoders/, 'never points at a choice that is not there');
   assert.equal(planLines(kit, null).find((l) => l.id === 'localizer').code, 'Localizer.TYPE = "driveEncoders"');

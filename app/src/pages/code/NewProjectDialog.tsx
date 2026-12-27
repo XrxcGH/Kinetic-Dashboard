@@ -27,6 +27,7 @@ import {
   defaults,
   docPaths,
   driveMotorGroups,
+  driveMotorHint,
   drivetrainWord,
   editDrive,
   editForm,
@@ -431,11 +432,12 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
                     </div>
                   </div>
                   {drive.driveMotor && (
-                    <TextField label="Drive motor" ids={{ id: `${id}-motor` }}>
+                    <TextField label="Drive motor" ids={{ id: `${id}-motor` }} hint={driveMotorHint(form.driveMotor)}>
                       <select
                         id={`${id}-motor`}
                         className="select"
                         value={form.driveMotor}
+                        aria-describedby={driveMotorHint(form.driveMotor) ? `${id}-motor-hint` : undefined}
                         onChange={(e) => setForm((f) => editDrive(f, { driveMotor: e.target.value }, drive))}
                         data-np-motor
                       >

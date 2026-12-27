@@ -147,6 +147,20 @@ test("the template's own unit tests fit a tank project and a project with its ow
   assert.doesNotMatch(mapTest, /assertEquals\("[^"]*", robot\.get\("drivetrain"\)\)/, 'no single drivetrain is expected');
 });
 
+// The template this app was pinned to on 2026-12-26 fails here: a project with the motor "custom" or "sdk" fails 45 of its
+// own unit tests, and one with an OTOS or dead wheels fails 1. Any other template must pass.
+const PINNED = JSON.parse(readFileSync(path.join(APP, 'shared', 'templateInfo.json'), 'utf8')).commit;
+const todo = PINNED === 'f70733dbd11067a2b648c0969a0e4cec08f01155' && 'needs a newer template';
+
+test("the template's own unit tests build a robot with every drive motor and localizer New project offers", { todo }, () => {
+  const java = (name) => dec.decode(SHIPPED[Object.keys(SHIPPED).find((f) => f.startsWith('TeamCode/src/test/java/') && f.endsWith(`/${name}.java`))]);
+  // One Java test goes through the map's own lists, which New project offers, so one Gradle run covers every choice.
+  const each = /void everyNewProjectChoiceBuildsTheRobot\(\)[\s\S]*?\n {4}\}\n/.exec(java('RobotBuildTest'))?.[0] ?? '';
+  for (const id of [DRIVE_MOTOR_TARGET, 'Localizer.TYPE']) assert.ok(each.includes(`choices("${id}")`), id);
+  // The fake robot has goBILDA motors, whatever motor the team chose.
+  assert.match(java('FakeRobotParts'), /\.driveMotor = HardwareSelection\.Inputs\.DEFAULT_DRIVE_MOTOR;/);
+});
+
 test('no drive in the request changes nothing', () => {
   const before = shipped();
   const r = buildFromTemplate(shipped(), REQ, MOTORS);
