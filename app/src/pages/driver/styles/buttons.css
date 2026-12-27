@@ -133,6 +133,10 @@
 .btn.ds-btn.ds-ping {
   animation: ds-ping 480ms var(--ease, ease-out);
 }
+/* The shared focus ring.  !important: it stays above the buttons' own shadows, hovered or pressed, and above the pulses. */
+.btn.ds-btn:focus-visible {
+  box-shadow: var(--focus-ring) !important;
+}
 .ds-why {
   display: flex;
   align-items: center;

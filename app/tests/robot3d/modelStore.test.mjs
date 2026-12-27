@@ -475,11 +475,11 @@ test('the GLB size in words and the warning above 5 MB; the view\'s sidecar uses
   assert.deepEqual(shown.alignment.matrix, s.alignment.matrix);
   assert.equal(s.alignment.units, 'in', 'the store\'s own sidecar is not changed');
   const merged = M.mergeSaved(
-    { ...previewSidecar('Old name'), pois: [newPoi('a', 'sensor', 'Kept')] },
+    { ...previewSidecar('Old name'), pois: [newPoi('a', 'sensor', 'Old')] },
     { ...previewSidecar('New'), parts: previewSidecar().parts.map((p) => ({ ...p, hidden: p.name === 'Frame' })), pois: [] },
   );
   assert.equal(merged.name, 'New', 'the model just imported names the file');
-  assert.deepEqual(merged.pois.map((p) => p.name), ['Kept'], 'the folder\'s points stay when the model has none');
+  assert.deepEqual(merged.pois, [], 'never the points of the model saved there before');
   assert.deepEqual(merged.parts.map((p) => p.hidden), [true, false]);
 });
 
@@ -516,11 +516,11 @@ test('the first save in a new project replaces only its example points and asks 
   assert.equal(await withFile(starter), null, 'the starter of a new project');
   const own = JSON.parse(starter);
   own.pois[1].xIn = 7;
-  assert.deepEqual(await withFile(JSON.stringify(own)), { dir, has: 'points' }, 'a point was moved');
+  assert.deepEqual(await withFile(JSON.stringify(own)), { dir, has: 'points', points: own.pois.length, components: 0 }, 'a point was moved');
   assert.equal(await withFile(JSON.stringify({ ...own, pois: [] })), null, 'nothing in it');
-  assert.deepEqual(await withFile('{'), { dir, has: 'points' }, 'it cannot be read');
+  assert.deepEqual(await withFile('{'), { dir, has: 'points', points: 0, components: 0 }, 'it cannot be read');
   io.files.set(`${dir}/robot.glb`, new Uint8Array(3));
-  assert.deepEqual(await withFile(starter), { dir, has: 'model' });
+  assert.deepEqual(await withFile(starter), { dir, has: 'model', points: own.pois.length, components: 0 });
   M.setModelStoreIo(null);
 });
 
@@ -534,15 +534,56 @@ test('a save that would replace another model is known before it, and the panel 
   assert.equal(await ms().save(), true);
   assert.equal(await M.otherModelIn(), null, 'its own files');
   load();
-  assert.deepEqual(await M.otherModelIn(), { dir, has: 'model' }, 'a new import over the saved model');
+  assert.deepEqual(await M.otherModelIn(), { dir, has: 'model', points: 0, components: 0 }, 'a new import over the saved model');
   io.files.delete(`${dir}/robot3d.json`);
-  assert.deepEqual(await M.otherModelIn(), { dir, has: 'model' }, 'also when only the GLB is there');
+  assert.deepEqual(await M.otherModelIn(), { dir, has: 'model', points: 0, components: 0 }, 'also when only the GLB is there');
   io.files.set(`${dir}/robot3d.json`, robot3dToJson(previewSidecar()));
   assert.equal(await ms().openSaved(), true);
   assert.equal(await M.otherModelIn(), null, 'the saved model, opened');
   load();
   io.exists = async () => { throw new Error('denied'); };
-  assert.deepEqual(await M.otherModelIn(), { dir, has: 'model' }, 'a folder that cannot be checked');
+  assert.deepEqual(await M.otherModelIn(), { dir, has: 'model', points: 0, components: 0 }, 'a folder that cannot be checked');
   M.setModelStoreIo(null);
-  assert.match(read('src/pages/field3d/AlignStep.tsx'), /const other = await otherModelIn\(\)[^\n]*\n\s*const ask = [^\n]*\n\s*if \(ask && !\(await askConfirm\([^\n]*\)\)\) return;\n\s*await useModelStore\.getState\(\)\.save\(\);/);
+});
+
+test('a save over another model takes nothing of the old one, unless it is told to keep it', async () => {
+  const dir = '/data/robot3d';
+  const old = {
+    ...previewSidecar('Old bot'),
+    pois: [newPoi('cam', 'camera', 'Old camera')],
+    components: [{ id: 'lift', name: 'Lift', parts: ['Arm'], motion: { type: 'prismatic', axis: [0, 0, 1], origin: [0, 0, 0] } }],
+  };
+  const oldText = robot3dToJson(old);
+  const io = fakeIo({ geometryBBox: BOX_MM });
+  M.setModelStoreIo(io);
+  const saved = () => parseRobot3d(io.files.get(`${dir}/robot3d.json`)).value;
+  assert.equal(parseRobot3d(oldText).value.components.length, 1, 'the made-up component is valid');
+  for (const key of [KEY, null]) {
+    const over = async (pois, opts) => {
+      io.files.set(`${dir}/robot.glb`, new Uint8Array(3));
+      io.files.set(`${dir}/robot3d.json`, oldText);
+      ms().setModel({ name: 'New bot', bytes: new Uint8Array(300), sidecar: { ...previewSidecar('New bot'), pois }, key, origin: 'import' });
+      assert.deepEqual(await M.otherModelIn(), { dir, has: 'model', points: 1, components: 1 });
+      assert.equal(await ms().save(opts), true, ms().saveError);
+      return [saved().pois.map((p) => p.name), saved().components.map((c) => c.name)];
+    };
+    io.dirs.add(dir);
+    assert.deepEqual(await over([]), [[], []], `replaced (key ${!!key})`);
+    assert.deepEqual(await over([], { keep: true }), [['Old camera'], ['Lift']]);
+    assert.deepEqual(ms().sidecar.pois.map((p) => p.name), ['Old camera'], 'and the view has them');
+    assert.deepEqual(await over([newPoi('in', 'intake', 'Mine')], { keep: true }), [['Mine'], ['Lift']]);
+  }
+  // hiding a part while the save runs does not drop the kept points
+  io.files.set(`${dir}/robot3d.json`, oldText);
+  ms().setModel({ name: 'New bot', bytes: new Uint8Array(300), sidecar: previewSidecar('New bot'), key: KEY, origin: 'import' });
+  const saving = ms().save({ keep: true });
+  ms().setPartsHidden(['Arm'], true);
+  await saving;
+  await sleep(M.POI_AUTOSAVE_MS + 150);
+  assert.deepEqual(saved().pois.map((p) => p.name), ['Old camera']);
+  // the points a person removed from the saved model do not come back
+  ms().setPois([]);
+  assert.equal(await ms().save(), true);
+  assert.deepEqual(saved().pois, []);
+  M.setModelStoreIo(null);
 });

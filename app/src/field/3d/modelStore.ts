@@ -619,8 +619,11 @@ export interface ModelStoreState {
   setPartsHidden(names: readonly string[], hidden: boolean): void;
   /** The points of the current model (from poiStore). Saved ones are written to disk on their own. */
   setPois(pois: readonly Poi[]): void;
-  /** Writes robot.glb and robot3d.json (see the file comment). Resolves true when they are on disk. */
-  save(): Promise<boolean>;
+  /**
+   * Writes robot.glb and robot3d.json (see the file comment). Resolves true when they are on disk. `keep`: the points
+   * and the components of the robot3d.json already in the folder stay when this model has none of its own.
+   */
+  save(opts?: { keep?: boolean }): Promise<boolean>;
   /** Takes the model an Import CAD just showed in the desktop app (from <userData>/cad-preview). */
   adoptPreview(name: string): Promise<boolean>;
   /** Opens the model saved in the save folder. */
@@ -638,7 +641,7 @@ function isDirty(sidecar: Robot3d | null, saved: SavedState | null): boolean {
 
 /**
  * The written sidecar with this store's name (the model just imported names the file, not one saved there before), its
- * hidden parts, its points (when it has any), and its components (when it has any).
+ * hidden parts, its points, and its components: never those of the model saved there before (cad.export keeps them).
  */
 export function mergeSaved(written: Robot3d, ours: Robot3d): Robot3d {
   const hidden = new Set(ours.parts.filter((p) => p.hidden).map((p) => p.name));
@@ -646,8 +649,8 @@ export function mergeSaved(written: Robot3d, ours: Robot3d): Robot3d {
     ...written,
     name: ours.name || written.name,
     parts: written.parts.map((p) => ({ ...p, hidden: hidden.has(p.name) })),
-    pois: ours.pois.length ? ours.pois : written.pois,
-    components: ours.components.length ? ours.components : written.components,
+    pois: ours.pois,
+    components: ours.components,
   };
 }
 
@@ -800,7 +803,7 @@ export const useModelStore = create<ModelStoreState>((set, get) => {
       }
     },
 
-    async save() {
+    async save({ keep = false } = {}) {
       const s = get();
       if (!s.model || !s.sidecar) {
         set({ saveError: MODEL_TEXT.noModel });
@@ -817,11 +820,16 @@ export const useModelStore = create<ModelStoreState>((set, get) => {
         autosaveTimer = null;
       }
       const modelId = s.modelId;
-      const ours = s.sidecar;
+      const before = s.sidecar;
       const model = s.model;
       set({ saving: true, saveError: '' });
       try {
         const target = await resolveSaveTarget(files);
+        const old = keep ? parseRobot3d(await files.readText(joinPath(target.dir, MODEL_SIDECAR_NAME))).value : null;
+        if (keep && !old) throw new Error(MODEL_TEXT.sidecarUnreadable);
+        const ours: Robot3d = old
+          ? { ...before, pois: before.pois.length ? before.pois : old.pois, components: before.components.length ? before.components : old.components }
+          : before;
         await files.mkdir(target.dir);
         const glbPath = joinPath(target.dir, MODEL_GLB_NAME);
         const jsonPath = joinPath(target.dir, MODEL_SIDECAR_NAME);
@@ -892,8 +900,11 @@ export const useModelStore = create<ModelStoreState>((set, get) => {
         });
         // a change made while saving (a point moved) is still not on disk: its points are written by themselves, as
         // every later change to a saved model's points is (poiStore no longer keeps them in localStorage)
-        if (now.sidecar && now.sidecar !== ours) {
-          const later = { ...final, pois: now.sidecar.pois };
+        if (now.sidecar && now.sidecar !== before) {
+          const moved = now.sidecar.pois;
+          // points kept from the folder are not in the shown model yet, so a change made meanwhile must not drop them
+          const kept = before.pois.length ? [] : ours.pois.filter((p) => !moved.some((q) => q.id === p.id));
+          const later = { ...final, pois: [...kept, ...moved] };
           set({ sidecar: later, ...derive({ sidecar: later, geometry: get().geometry, saved }) });
           if (JSON.stringify(later.pois) !== JSON.stringify(final.pois)) {
             if (autosaveTimer) clearTimeout(autosaveTimer);
@@ -979,17 +990,20 @@ function hasOwnPoints(text: string): boolean {
  * What Save would replace that is not the current model's, and the folder it is in, or null: the current model was
  * saved in or opened from that folder, or nothing of the team's is there (a new project starts with a robot3d.json of
  * example points and no model).  'points': a robot3d.json with the team's own points or components, but no model.  A
- * folder that cannot be checked counts as one with a model.
+ * folder that cannot be checked counts as one with a model.  `points` and `components`: how many it has.
  */
-export async function otherModelIn(): Promise<{ dir: string; has: 'model' | 'points' } | null> {
+export async function otherModelIn(): Promise<{ dir: string; has: 'model' | 'points'; points: number; components: number } | null> {
   const files = io;
   if (!files) return null;
   const { dir } = await resolveSaveTarget(files);
   if (useModelStore.getState().saved?.dir === dir) return null;
-  if (await files.exists(joinPath(dir, MODEL_GLB_NAME)).catch(() => true)) return { dir, has: 'model' };
   const json = joinPath(dir, MODEL_SIDECAR_NAME);
-  if (!(await files.exists(json).catch(() => true))) return null;
-  return hasOwnPoints(await files.readText(json).catch(() => '')) ? { dir, has: 'points' } : null;
+  const model = await files.exists(joinPath(dir, MODEL_GLB_NAME)).catch(() => true);
+  if (!model && !(await files.exists(json).catch(() => true))) return null;
+  const text = await files.readText(json).catch(() => '');
+  if (!model && !hasOwnPoints(text)) return null;
+  const old = parseRobot3d(text).value;
+  return { dir, has: model ? 'model' : 'points', points: old?.pois.length ?? 0, components: old?.components.length ?? 0 };
 }
 
 /** Whether the save folder holds a saved model (robot.glb and robot3d.json), and where that folder is. */

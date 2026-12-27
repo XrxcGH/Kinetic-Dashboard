@@ -14,7 +14,7 @@ import { notify } from '../../components/toast';
 import { askConfirm, Modal } from '../../components/Modal';
 import { revertField } from '../../components/tunables/revertAll';
 import {
-  batterySpread, compareShotFits, fillOutputs, FIT_NOTE, fitAt, goalDistance, hasSetup, inRange, isSorted, markStale, outputCount, recordRow, rowBattery, rowEvidence, rowsToJava, rowsToValue,
+  batterySpread, compareShotFits, distanceTargetTopic, fillOutputs, FIT_NOTE, fitAt, goalDistance, hasSetup, inRange, isSorted, liveGoalDistance, markStale, outputCount, recordRow, rowBattery, rowEvidence, rowsToJava, rowsToValue,
   SETUP_FIELDS, SHOT_TABLE_DEFAULTS, sortRows, staleText, useShotDrafts, useShotTable, velocityAt,
   type RowEvidence, type ShotFit, type ShotRow, type ShotSetup, type ShotTableConfig, type ShotTableRow, type SetupField,
 } from '../../tuning/shotTable';
@@ -462,7 +462,7 @@ export function ShotTableEditor({
   const fit = fitMode === 'linear' ? fits.linear : fitMode === 'quadratic' ? fits.quadratic : null;
   // narrow subscription: re-render only when the nearest row changes (not at 50 Hz)
   const nearIdx = useRobot((state) => {
-    const range = goalDistance(state.values[config.rangeTopic]);
+    const range = liveGoalDistance(state, config.rangeTopic);
     if (range == null || !rows.length) return -1;
     let best = -1;
     let bd = Infinity;
@@ -1001,8 +1001,10 @@ function unitAfter(v: number | null | undefined, unit: string): string {
 function ShotLive({ config, rows, narrow, units }: { config: ShotTableConfig; rows: ShotRow[]; narrow?: boolean; units: string }) {
   const { digits } = speedScale(units);
   // One throttled subscription (the widget's update period) for the three fast topics.
-  const [rangeRaw, targetRaw, actualRaw] = useTopicValues([config.rangeTopic, config.targetTopic, config.actualTopic]);
-  const range = goalDistance(rangeRaw);
+  const validTopic = useRobot((s) => distanceTargetTopic(s.topics, config.rangeTopic));
+  const [rangeRaw, targetRaw, actualRaw, validRaw] = useTopicValues([config.rangeTopic, config.targetTopic, config.actualTopic, validTopic]);
+  const noTarget = validRaw === false || validRaw === 0;
+  const range = noTarget ? undefined : goalDistance(rangeRaw);
   const target = num(targetRaw);
   const actual = num(actualRaw);
   const tableV = range != null ? velocityAt(rows, range) : NaN;
@@ -1090,9 +1092,10 @@ export function ShotChart({
     ctx.clearRect(0, 0, w, h);
     const P = palette();
     const rs = rowsRef.current;
-    const vals = useRobot.getState().values;
+    const robot = useRobot.getState();
+    const vals = robot.values;
     const t = topicsRef.current;
-    const range = goalDistance(vals[t.rangeTopic]);
+    const range = liveGoalDistance(robot, t.rangeTopic);
     const target = num(vals[t.targetTopic]);
     const actual = num(vals[t.actualTopic]);
     const ds = rs.map((r) => r.d);
@@ -1285,7 +1288,7 @@ export function ShotChart({
     () =>
       useRobot.subscribe((s, p) => {
         const t = topicsRef.current;
-        if (s.values[t.rangeTopic] !== p.values[t.rangeTopic] || s.values[t.targetTopic] !== p.values[t.targetTopic] || s.values[t.actualTopic] !== p.values[t.actualTopic]) markDirty();
+        if (liveGoalDistance(s, t.rangeTopic) !== liveGoalDistance(p, t.rangeTopic) || s.values[t.targetTopic] !== p.values[t.targetTopic] || s.values[t.actualTopic] !== p.values[t.actualTopic]) markDirty();
       }),
     [markDirty],
   );

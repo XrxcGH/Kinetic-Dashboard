@@ -30,7 +30,7 @@ The shot table is the list of flywheel speeds per distance that the robot interp
 |---|---|
 | See it | The chart shows each row as a point and the line the robot follows between rows, with a marker at the current goal distance and speed. |
 | Edit it | Change a row, add one, delete one, sort by distance. Kinetic warns when rows are out of order. Other columns of your table, such as a hood angle, show as **Column 3** and so on; change them in your code. |
-| Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live goal distance and target speed. |
+| Record a row | Drive (or carry) the robot to a spot, find the lowest speed that scores, and click **Record row**: it takes the live goal distance and target speed. When the camera has no target, there is no live distance, so nothing is recorded. |
 | Try it live | **Try (live)**. Most code reads the table at INIT, so INIT again. |
 | Keep it | **Keep on robot** (survives restarts), then **Write to code** at the end of the day (shows the change to `SHOT_TABLE` first). |
 | Go back | **Restore rows** shows when the robot uses other rows than its code. It removes the rows you tried live or kept on the robot. **Revert** only throws away rows you have not sent. |
