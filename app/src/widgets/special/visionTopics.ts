@@ -3,7 +3,7 @@
 // publish under the prefix ("Limelight/tx", ...).  Pure: runtime imports are relative and .ts-suffixed, so node tests can
 // load this file; the widgets import it.
 import { findTopicByRole, roleGroups, roleMetaOf, type RoleName } from '../../../shared/protocol.ts';
-import { VISION_ROLES, groupOfPrefix, type TopicMap } from '../../robot/roles.ts';
+import { TARGET_SEEN_NAMES, VISION_ROLES, groupOfPrefix, type TopicMap } from '../../robot/roles.ts';
 
 /** The vision card's built-in prefix (LIMELIGHT_DEFAULTS.prefix).  With this prefix the card may find another camera. */
 export const BUILTIN_VISION_PREFIX = 'Limelight/';
@@ -36,7 +36,7 @@ export type VisionLeaf =
  * "Field/<name>" and "Field/<name> MT1", not under its prefix).
  */
 export const VISION_LEAVES: readonly { leaf: VisionLeaf; role: RoleName; names: readonly string[]; fieldNames?: readonly string[] }[] = [
-  { leaf: 'valid', role: 'visionValid', names: ['valid', 'tv'] },
+  { leaf: 'valid', role: 'visionValid', names: TARGET_SEEN_NAMES },
   { leaf: 'tx', role: 'tx', names: ['tx'] },
   { leaf: 'ty', role: 'ty', names: ['ty'] },
   { leaf: 'ta', role: 'ta', names: ['ta'] },

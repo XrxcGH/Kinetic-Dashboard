@@ -39,6 +39,7 @@ import type { ReactNode } from 'react';
 import { findTopicByRole, type TopicInfo } from '@shared/protocol';
 import { intrinsicsFromFov, projectPoint, projectTagCorners, txTyToPixel, type CameraModel, type PixelPoint, type TagPose, type Vec3 } from '../field/cameraModel.ts';
 import { findTag, tagLayout, TAG_LAYOUT_IDS } from '../field/tagLayouts.ts';
+import { TARGET_SEEN_NAMES } from '../robot/roles.ts';
 
 const DEG = Math.PI / 180;
 
@@ -289,7 +290,7 @@ export function autoOverlaySource(sources: readonly string[], cameraName: string
 /** The topics the freshness rule reads for a camera: visionValid and captureAgeMs (by role in its group, else the default leaves). */
 export function freshnessTopics(topics: Readonly<Record<string, TopicInfo>>, name: string): { valid: string; captureAge: string } {
   return {
-    valid: findTopicByRole(topics as Record<string, TopicInfo>, 'visionValid', name) ?? `${name}/valid`,
+    valid: findTopicByRole(topics as Record<string, TopicInfo>, 'visionValid', name) ?? TARGET_SEEN_NAMES.map((n) => `${name}/${n}`).find((n) => topics[n]) ?? `${name}/valid`,
     captureAge: findTopicByRole(topics as Record<string, TopicInfo>, 'visionCaptureAge', name) ?? `${name}/captureAgeMs`,
   };
 }

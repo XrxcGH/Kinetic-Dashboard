@@ -5,7 +5,7 @@ import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import { findTopicByRole } from '../../shared/protocol.ts';
 import type { TopicInfo, TunableField } from '../../shared/protocol.ts';
-import { topicGroup } from '../robot/roles.ts';
+import { TARGET_SEEN_NAMES, topicGroup } from '../robot/roles.ts';
 import { useRobot } from '../robot/store';
 import { findShotTable } from '../robot/discover';
 import { notify } from '../components/toast';
@@ -91,8 +91,9 @@ export function distanceTargetTopic(topics: Record<string, TopicInfo>, rangeTopi
   let name = known.get(rangeTopic);
   if (name === undefined) {
     const group = topicGroup(topics, rangeTopic);
-    const byName = `${rangeTopic.slice(0, rangeTopic.lastIndexOf('/') + 1)}valid`;
-    name = (group && findTopicByRole(topics, 'visionValid', group)) || (byName !== 'valid' && topics[byName] ? byName : '');
+    const prefix = rangeTopic.slice(0, rangeTopic.lastIndexOf('/') + 1);
+    const byName = prefix && TARGET_SEEN_NAMES.map((n) => prefix + n).find((n) => topics[n]);
+    name = (group && findTopicByRole(topics, 'visionValid', group)) || byName || '';
     known.set(rangeTopic, name);
   }
   return name;
