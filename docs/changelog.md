@@ -2,6 +2,12 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## Unreleased
+
+- **Start in 5 s**: when a pause of the computer stops the countdown, the reason stays on the screen. It went away after 3 seconds.
+- **Screen readers** call a Dashboard card a card. They said widget.
+- **Simulator**: starting the Device Tester no longer says to hold the right trigger.
+
 ## 1.9.26
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.

@@ -516,7 +516,7 @@ function WidgetFrameImpl({
       }}
       tabIndex={0}
       role="group"
-      aria-label={`${title} widget${selected ? ', selected' : ''}${stale ? ', not live, last value from the robot' : live || isList ? '' : ', offline, no robot data'}`}
+      aria-label={`${title} card${selected ? ', selected' : ''}${stale ? ', not live, last value from the robot' : live || isList ? '' : ', offline, no robot data'}`}
       aria-describedby={editing && !nested ? CARD_KEYS_HINT_ID : undefined}
     >
       <div

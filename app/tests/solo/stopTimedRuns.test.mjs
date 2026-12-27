@@ -213,6 +213,25 @@ afterEach(async () => {
 });
 
 for (const host of Object.keys(HOSTS)) {
+  test(`${host}: a computer that sleeps during the countdown sends no START, and the reason stays after the view closes`, async () => {
+    const sock = await connect(state('INIT', robotNow()));
+    const toasts = await D.mount(M.createElement(M.ToastHost));
+    const page = await D.mount(HOSTS[host]());
+    pages.push(page, toasts);
+    const date = Date.now;
+    try {
+      await inAct(() => button(page, /Start in 5 s/).click());
+      Date.now = () => date() + 20_000;
+      const open = () => !!D.win.document.querySelector('[data-run-overlay]');
+      for (let i = 0; i < 100 && (i < 10 || open()); i++) await inAct(() => wait(200)); // each act() lets the effects run
+    } finally {
+      Date.now = date;
+    }
+    assert.equal(starts(sock), 0);
+    assert.equal(!!D.win.document.querySelector('[data-run-overlay]'), false, 'the view closed');
+    assert.ok(paused(), 'the reason still shows');
+  });
+
   test(`${host}: the period ends, one STOP`, async () => {
     const toasts = await D.mount(M.createElement(M.ToastHost));
     // Said once: in the run view, not in a toast too.  Watched, because the run view closes by itself.

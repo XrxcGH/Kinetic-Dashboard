@@ -661,7 +661,7 @@ public final class KineticSim {
             String r = SimRoute.route();
             Kinetic.notify("info", "Autonomous started", active + ": route " + r + ", " + autoSecondsText() + " s");
             Kinetic.selectTab("Auto");
-        } else {
+        } else if (!KineticCore.DEVICE_TESTER_OPMODE.equals(active)) {
             Kinetic.notify("info", active + " started", "Hold the right trigger on gamepad 1 to spin up the shooter.");
         }
     }

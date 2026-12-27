@@ -34,6 +34,7 @@ import { LINE_ICONS, LineIcon } from './LineIcon';
 import { useCancelInputs, useCountdown, type CancelInput } from '../tuning/useCountdown';
 import { RunOverlay } from '../tuning/RunOverlay';
 import {
+  COUNTDOWN_PAUSED,
   LEGENDS,
   CANCELLED_TEXT,
   REFUSE_FOCUS,
@@ -169,7 +170,7 @@ export function opModeStopReason(i: CancelInput): string {
 }
 
 /** Stop reasons the person did not press: the note stays under the runner after the run view closes. */
-const UNPRESSED_STOPS: readonly string[] = [STOP_REASON_BLUR, STOP_REASON_HIDDEN, STOP_REASON_LEFT, OPMODE_STOP_CONNECTION];
+const UNPRESSED_STOPS: readonly string[] = [STOP_REASON_BLUR, STOP_REASON_HIDDEN, STOP_REASON_LEFT, OPMODE_STOP_CONNECTION, COUNTDOWN_PAUSED];
 
 type TimedPhase = 'counting' | 'starting' | 'running' | 'ended';
 
