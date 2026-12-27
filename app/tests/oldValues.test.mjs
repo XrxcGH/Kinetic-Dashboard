@@ -423,3 +423,24 @@ test('field: the spoken label gives no distance from Fused to a pose that is no 
   assert.match(full(), /Fused: x /);
   assert.doesNotMatch(full(), / in from /);
 });
+
+test('trajectory: without a target the last distance is not used; the typed one is, and the card says so', async () => {
+  const sock = await start(state('Drive', 'RUNNING'));
+  const send = (v) => M.act(async () => sock.deliver({ t: 'values', ts: 1200, v }));
+  await M.act(async () => sock.deliver({ t: 'topics', topics: [topic('Front/dist', 'double', { role: 'targetRange', group: 'Front' }), topic('Front/seen', 'boolean', { role: 'visionValid', group: 'Front' })] }));
+  await send({ 'Front/dist': 84, 'Front/seen': true });
+  const p = await D.mount(M.createElement(M.TrajectoryView, { config: { ...M.TRAJECTORY_DEFAULTS, speedSource: 'manual', distanceTopic: 'Front/dist' } }));
+  const first = () => p.host.querySelector('[aria-label="Trajectory results"]').firstElementChild.textContent;
+  await wait(250);
+  assert.match(first(), /^Distance84.*in$/);
+  await send({ 'Front/seen': false });
+  await wait(250);
+  assert.match(first(), /^Distance36.*typed$/);
+  await send({ 'Front/seen': true, 'Front/dist': 0 });
+  await wait(250);
+  assert.match(first(), /^Distance36.*typed$/, '0 is no distance');
+  await send({ 'Front/dist': 60 });
+  await wait(250);
+  assert.match(first(), /^Distance60.*in$/);
+  await p.unmount();
+});
