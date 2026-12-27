@@ -152,6 +152,27 @@ public class SlowDiskTest {
     }
 
     @Test
+    public void onlyTheNewestLayoutWaitsForTheDisk() throws Exception {
+        File f = new File(dir, KineticCore.LAYOUT_FILE);
+        sendThenStop("{\"t\":\"layoutPut\",\"layout\":{\"v\":1},\"req\":1}");
+        for (int v = 2; v <= 20; v++) send("{\"t\":\"layoutPut\",\"layout\":{\"v\":" + v + "},\"req\":" + v + "}");
+        send("{\"t\":\"opmode\",\"action\":\"stop\",\"req\":99}"); // answered after the robot read them all
+        assertEquals(99L, app.next("result").get("re"));
+        disk.release();
+        assertEquals(1L, app.next("result").get("re"));
+        assertEquals("{\"v\":1}", Io.readFile(f));
+        assertTrue(waiting.tryAcquire(2, TimeUnit.SECONDS));
+        disk.release();
+        for (long v = 2; v <= 20; v++) { // one write for all, and nobody is told before it is on the disk
+            Map<String, Object> r = app.next("result");
+            assertEquals(v, r.get("re"));
+            assertEquals(true, r.get("ok"));
+            assertEquals("{\"v\":20}", Io.readFile(f));
+        }
+        assertFalse("no other write", waiting.tryAcquire(100, TimeUnit.MILLISECONDS));
+    }
+
+    @Test
     public void competitionModeDoesNotWaitForASave() throws Exception {
         core.tunables().set(KP, 0.5);
         sendThenStop("{\"t\":\"tuneSave\",\"req\":1}");
