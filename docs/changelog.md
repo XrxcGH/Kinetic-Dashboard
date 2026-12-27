@@ -22,6 +22,14 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **New project** says what the robot needs when you choose a drive motor that is not in the list.
 - **Start in 5 s**: when a pause of the computer stops the countdown, the reason stays on the screen. It went away after 3 seconds.
 - **Field** card: it takes about a fifth less time to draw while the robot moves, which helps slow laptops.
+- **A wrong message from the robot** no longer empties the Kinetic window. Kinetic leaves out what is wrong in it, uses the rest, and says so once in **Logs & Recordings**. If a page fails anyway, the page says so and offers **Try again**, and **STOP**, **Esc**, and the other pages keep working. Before, all of them were gone until a restart.
+- **STOP while a file window is open**: on Windows, the Kinetic window stays usable behind a window that opens or saves a file, and shows a **STOP** button and a note. Before, neither **STOP** nor **Esc** reached the robot until the file window closed. **Esc** in the file window itself still only closes that window. On a Mac, and for a file window that a robot web page opened, use STOP on the Driver Station; the guide says so.
+- **Esc**: the notice now says **Esc sent STOP to** and the OpMode's name. It said that Esc stopped the OpMode, also when the OpMode ran on.
+- **Laptop gamepad**: the badge says **On as gamepad1**, not **Driving gamepad1**, because the Driver Station's gamepad wins while it is in use, also when a worn stick rests at 5% or more. The text under the gamepad says so.
+- **Laptop gamepad**, keyboard on a Mac: pressing Command lets go of every drive key. A key released while Command was held stayed pressed.
+- **Vision**: after the connection is lost, the odometry and fused poses say **Last value**, not **Reference** and **Fresh**.
+- **Camera** card: **Snapshot** asks where to save the picture and says when it is saved. It said that the picture was in the Downloads folder before you had chosen a place.
+- **Heading** card: the number stays in the range of the dial's labels, as on the **Field** card (186° is now −174°). The **Field** card shows the unit of x and y.
 - **Screen readers** call a Dashboard card a card. They said widget.
 - **Simulator**: starting the Device Tester no longer says to hold the right trigger.
 

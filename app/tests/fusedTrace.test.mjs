@@ -104,12 +104,12 @@ test('trace pieces: the trail window and fade, newest first, converted from the 
 
 test('readout row: the display frame, the distance to the main robot, and nothing before a pose', () => {
   const p = { x: 72, y: 36, h: Math.PI / 2 };
-  assert.equal(fusedReadoutRow('Fused', p, 'pedro', S), 'Fused: x 72.0, y 36.0, heading 90.0°');
+  assert.equal(fusedReadoutRow('Fused', p, 'pedro', S), 'Fused: x 72.0, y 36.0 in, heading 90.0°');
   // in the FTC display frame: pedro (72, 36) is FTC (36, 0), heading 180°
-  assert.equal(fusedReadoutRow('Fused', p, 'ftc', S), 'Fused: x 36.0, y 0.0, heading 180.0°');
+  assert.equal(fusedReadoutRow('Fused', p, 'ftc', S), 'Fused: x 36.0, y 0.0 in, heading 180.0°');
   assert.equal(
     fusedReadoutRow('Fused (Back)', p, 'pedro', S, { label: 'Drive', pose: { x: 75, y: 40, h: 0 } }),
-    'Fused (Back): x 72.0, y 36.0, heading 90.0°, 5.0 in from Drive',
+    'Fused (Back): x 72.0, y 36.0 in, heading 90.0°, 5.0 in from Drive',
   );
   assert.equal(fusedReadoutRow('Fused', null, 'pedro', S), null);
 });

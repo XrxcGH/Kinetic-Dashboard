@@ -40,7 +40,7 @@ const esc = () => inAct(() => M.auto.onEscStop({ key: 'Escape' }));
 const answer = (ok = true) => inAct(() => sock.deliver({ t: 'result', re: sock.of('opmode').at(-1).req, ok, ...(ok ? {} : { error: 'busy' }) }));
 /** Each test has its own OpMode name, because a notice stays up for a few seconds. */
 let run = '';
-const notices = () => (toasts.host.textContent.match(/Esc stopped [^.]*\./g) ?? []).filter((x) => x.includes(run));
+const notices = () => (toasts.host.textContent.match(/Esc sent STOP to [^.]*\./g) ?? []).filter((x) => x.includes(run));
 
 async function open(page, name) {
   run = name;
@@ -59,7 +59,7 @@ test('Esc on another page says once which OpMode it stopped, after the robot acc
   assert.equal(sock.of('opmode').at(-1).action, 'stop');
   assert.deepEqual(notices(), [], 'not before the robot answered');
   await answer();
-  assert.deepEqual(notices(), ['Esc stopped Drive.']);
+  assert.deepEqual(notices(), ['Esc sent STOP to Drive.']);
 });
 
 test('no notice on OpMode Control, for a refused STOP, or when no OpMode is known', async () => {
@@ -103,7 +103,7 @@ test('a test whose own text already says that the OpMode ended gets no second no
   assert.deepEqual(notices(), []);
   await esc();
   await answer();
-  assert.deepEqual(notices(), ['Esc stopped Lift test.'], 'the next Esc is on its own');
+  assert.deepEqual(notices(), ['Esc sent STOP to Lift test.'], 'the next Esc is on its own');
 });
 
 test('the hint of a field says what Esc does now', async () => {

@@ -94,7 +94,7 @@ export function fusedTraceSegments(
 }
 
 /**
- * The readout row of a fused pose, in the display frame like the robot rows: "Fused: x 72.0, y 36.0, heading 90.0°",
+ * The readout row of a fused pose, in the display frame like the robot rows: "Fused: x 72.0, y 36.0 in, heading 90.0°",
  * plus its distance to the main robot when there is one (", 1.5 in from Robot"); null when there is no pose yet.
  */
 export function fusedReadoutRow(
@@ -107,7 +107,7 @@ export function fusedReadoutRow(
   if (!pose) return null;
   const [x, y] = pedroPointToFrame(disp, S, pose.x, pose.y);
   const hd = pedroHeadingToFrame(disp, pose.h);
-  let row = `${label}: x ${fx(x)}, y ${fx(y)}, heading ${fx(wrapDeg(deg(hd)))}°`;
+  let row = `${label}: x ${fx(x)}, y ${fx(y)} in, heading ${fx(wrapDeg(deg(hd)))}°`;
   if (main) row += `, ${fx(Math.hypot(pose.x - main.pose.x, pose.y - main.pose.y))} in from ${main.label}`;
   return row;
 }

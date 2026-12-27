@@ -401,8 +401,8 @@ test('B1: fieldToolsShown across the three modes, locked and unlocked', () => {
 
 test('the status line: the pose, its source (or its topic), and its error when there is one', () => {
   const at = { x: 12.34, y: -5, heading: 90 };
-  assert.equal(fieldStatusLine(at, 'Pose: tag fix (4 tags)', 'Field/Robot', 'Error 0.8 in'), 'x 12.3, y -5.0, 90.0° · Tag fix (4 tags) · Error 0.8 in');
-  assert.equal(fieldStatusLine(at, '', 'Field/Robot', ''), 'x 12.3, y -5.0, 90.0° · Field/Robot');
+  assert.equal(fieldStatusLine(at, 'Pose: tag fix (4 tags)', 'Field/Robot', 'Error 0.8 in'), 'x 12.3, y -5.0 in, 90.0° · Tag fix (4 tags) · Error 0.8 in');
+  assert.equal(fieldStatusLine(at, '', 'Field/Robot', ''), 'x 12.3, y -5.0 in, 90.0° · Field/Robot');
 });
 
 test('the tools: icons only below 700 px, Measure always in view, and Zero here among the first to move to More tools', () => {

@@ -29,7 +29,7 @@
 //              Disconnect).  The STOP buttons of the connection bar and the OpMode card follow the same rule.  During a
 //              "Start in 5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  OpMode
 //              Control's STOP button flashes on ESC_STOP_EVENT; on the other pages one notice names the OpMode that
-//              Esc stopped, unless the page's own text says so.
+//              Esc sent STOP to, unless the page's own text says so.
 //
 // The decisions are pure (autoStopDue, escStopAction) and tested in tests/autoStop.test.mjs.
 import type { OpModeStateMsg } from '@shared/protocol';
@@ -317,10 +317,10 @@ export function useEscStops(): boolean {
   return useRobot(escStopsNow);
 }
 
-/** Sends the STOP of an Esc press, and names the OpMode it stopped where no STOP button flashes. */
+/** Sends the STOP of an Esc press, and names its OpMode where no STOP button flashes.  Not "stopped": it may run on. */
 async function sendEscStop(): Promise<void> {
   const name = activeOpModeName(currentState(useRobot.getState()));
-  if ((await sendStop()) && name && !escSaid && useNav.getState().page !== 'driver') notify(`Esc stopped ${name}.`, 'info');
+  if ((await sendStop()) && name && !escSaid && useNav.getState().page !== 'driver') notify(`Esc sent STOP to ${name}.`, 'info');
 }
 
 /**

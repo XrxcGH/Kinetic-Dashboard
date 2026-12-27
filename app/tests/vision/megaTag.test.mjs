@@ -360,3 +360,16 @@ test('the empty-state copy: sentence case, American English, no dashes or team n
     assert.doesNotMatch(`${t.title} ${t.hint}`, /[–—]|colour|centre|team \d+/i);
   }
 });
+
+test('odometry and the fused pose are the last values once the robot is not live, and fresh at rest or in a replay', () => {
+  const t = { ...SIM, 'Field/Fused': { name: 'Field/Fused', type: 'pose', kind: 'pose', writable: false } };
+  const st = { ...simState({ values: { 'Field/Fused': [72, 72, 0] }, valueTs: { 'Field/Fused': NOW - 60_000 } }), topics: t };
+  const states = (link) => {
+    const r = readMegaTag({ ...st, ...link }, megaTagTopics(t), NOW, 'pedro', S);
+    return [r.odometry, r.poses.find((p) => p.slot === 'fused')].map(poseStateText);
+  };
+  assert.deepEqual(states({ status: 'connected', source: 'live' }), ['Reference', 'Fresh'], 'a robot at rest');
+  assert.deepEqual(states({ status: 'connected', source: 'live', notResponding: true }), ['Last value', 'Last value']);
+  assert.deepEqual(states({ status: 'connecting', source: 'live' }), ['Last value', 'Last value']);
+  assert.deepEqual(states({ status: 'disconnected', source: 'replay' }), ['Reference', 'Fresh']);
+});

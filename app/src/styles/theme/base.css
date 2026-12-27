@@ -36,3 +36,9 @@ body {
 .app-body {
   border-top: 1px solid var(--titlebar-divider);
 }
+/* STOP beside the text that takes the window's place when Kinetic itself fails (shell/CrashGuard.tsx). */
+.crash-stop {
+  position: absolute;
+  top: 56px; /* below the window buttons, which Windows draws over the page */
+  right: var(--space-4);
+}

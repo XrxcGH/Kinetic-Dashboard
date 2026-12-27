@@ -158,11 +158,15 @@ export interface MegaTagState {
   topics: TopicMap;
   values: Record<string, unknown>;
   valueTs: Record<string, number>;
+  /** The link (absent: live). */
+  status?: string;
+  source?: string;
+  notResponding?: boolean;
 }
 
 export type PoseState = 'fresh' | 'stale' | 'zero' | 'none';
-/** Why a pose is stale: no target, an old capture, or a frozen topic. */
-export type StaleWhy = 'noTarget' | 'old' | 'frozen';
+/** Why a pose is stale: no target, an old capture, a frozen topic, or no live robot. */
+export type StaleWhy = 'noTarget' | 'old' | 'frozen' | 'offline';
 
 export interface StaleCheck {
   stale: boolean;
@@ -258,14 +262,18 @@ export function readMegaTag(st: MegaTagState, found: MegaTagTopics, now: number,
   }
   for (const a of found.alts) if (a !== current) poses.push(camera(a, slotOf(megaTagOfName(a)), true));
 
+  // A robot at rest sends no new odometry or fused pose, so only a lost link makes these old.
+  const offline = st.source !== 'replay' && ((st.status != null && st.status !== 'connected') || !!st.notResponding);
+  const own = (raw: unknown): Pick<PoseReading, 'state' | 'why'> => (!raw ? { state: 'none' } : offline ? { state: 'stale', why: 'offline' } : { state: 'fresh' });
+
   let odometry: PoseReading | undefined;
   if (found.odometry) {
     const raw = poseOf(st.values[found.odometry]);
-    odometry = { slot: 'odometry', topic: found.odometry, label: SLOT_LABEL.odometry, pose: convert(found.odometry, raw), state: raw ? 'fresh' : 'none', ts: st.valueTs[found.odometry] };
+    odometry = { slot: 'odometry', topic: found.odometry, label: SLOT_LABEL.odometry, pose: convert(found.odometry, raw), ...own(raw), ts: st.valueTs[found.odometry] };
   }
   if (found.fused) {
     const raw = poseOf(st.values[found.fused]);
-    poses.push({ slot: 'fused', topic: found.fused, label: SLOT_LABEL.fused, pose: convert(found.fused, raw), state: raw ? 'fresh' : 'none', ts: st.valueTs[found.fused] });
+    poses.push({ slot: 'fused', topic: found.fused, label: SLOT_LABEL.fused, pose: convert(found.fused, raw), ...own(raw), ts: st.valueTs[found.fused] });
   }
 
   const odoPose = odometry?.pose;
@@ -318,6 +326,7 @@ export function poseStateText(p: PoseReading): string {
   if (p.state === 'zero') return 'Not computed (all zero)';
   if (p.state === 'fresh') return p.slot === 'odometry' ? 'Reference' : 'Fresh';
   if (p.why === 'noTarget') return 'Stale: no target in view';
+  if (p.why === 'offline') return 'Last value';
   if (p.why === 'old') return `Stale: ${ageText(p.ageMs ?? 0)} old`;
   return `Stale: no update for ${ageText(p.ageMs ?? 0)}`;
 }

@@ -259,6 +259,11 @@ export function GamepadPanel() {
   useEffect(() => {
     if (source !== 'keyboard') return;
     const down = (e: KeyboardEvent) => {
+      // A Mac sends no keyup for a key let go while Command is held, so Command lets go of all of them.
+      if (e.key === 'Meta' && keysRef.current.size) {
+        keysRef.current.clear();
+        refresh();
+      }
       if (isTextTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (!MAPPED_KEYS.has(e.code)) return;
       e.preventDefault();
@@ -383,7 +388,13 @@ export function GamepadPanel() {
         Paused: let go of the sticks
       </span>
     );
-  else if (injecting) statusBadge = <span className="badge ok">● Driving gamepad{slot}</span>;
+  else if (injecting)
+    // The robot does not say when the Driver Station's gamepad has it, so this does not claim to drive.
+    statusBadge = (
+      <span className="badge ok" title={`The robot gets it as gamepad${slot} while the Driver Station's gamepad ${slot} is at rest`}>
+        ● On as gamepad{slot}
+      </span>
+    );
   else
     statusBadge = (
       <span className="badge warn" title="The robot injects only while an OpMode is INIT or RUNNING">
@@ -591,7 +602,7 @@ export function GamepadPanel() {
 
       <div className="hint ds-pad-foot">
         <PadIcon d={IC_SHIELD} />
-        <span>A Driver Station gamepad that changes state overrides the virtual one, and the Driver Station stays your emergency stop.</span>
+        <span>The Driver Station's gamepad {slot} wins while a button is held or a stick or trigger is at 5% or more, also when a worn stick rests there. The Driver Station stays your emergency stop.</span>
       </div>
     </section>
   );

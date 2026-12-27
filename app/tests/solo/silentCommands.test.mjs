@@ -379,14 +379,14 @@ test('the virtual gamepad: the badge says why the robot ignores it, in the words
   await deliver(say(refused(1)));
   await click(box());
   await deliver(status(true));
-  assert.match(badge(), /Driving gamepad1/, 'an older message does not count');
+  assert.match(badge(), /On as gamepad1/, 'an older message does not count');
   assert.equal(M.useDriving.getState().padSlot, 1);
   await deliver(status(false), say(paused(2)));
   assert.match(badge(), /not injecting yet/, 'the other gamepad');
   await deliver(say(paused(1)), say('Something else'));
   assert.match(badge(), /^Paused: let go of the sticks$/);
   await deliver(status(true));
-  assert.match(badge(), /Driving gamepad1/);
+  assert.match(badge(), /On as gamepad1/);
   await deliver(say(refused(1)));
   assert.match(badge(), /Refused/, 'though the robot reports injecting: true, for the other laptop');
   await deliver(status(false));
@@ -395,7 +395,7 @@ test('the virtual gamepad: the badge says why the robot ignores it, in the words
   assert.equal(M.useDriving.getState().padSlot, null);
   await click(box());
   await deliver(status(true));
-  assert.match(badge(), /Driving gamepad1/);
+  assert.match(badge(), /On as gamepad1/);
 });
 
 test('the robot\'s "paused" message shows while the virtual gamepad is on, not after Kinetic turned it off by itself', async () => {
@@ -442,4 +442,23 @@ test('the step test: silence ends it, and the setpoint does not move again when 
   await quiet(false);
   await M.act(async () => sleep(700));
   assert.equal(sock.of('set').length, n);
+});
+
+test('the virtual gamepad: Command lets go of every drive key (a Mac sends no release of a key while it is held)', async () => {
+  const sock = connect(opmode('Drive', 'RUNNING'));
+  const page = await mount(M.createElement(M.GamepadPanel));
+  const key = (type, init) => M.act(async () => D.win.dispatchEvent(new D.win.KeyboardEvent(type, { bubbles: true, cancelable: true, ...init })));
+  const stick = async () => {
+    await M.act(async () => sleep(120));
+    return sock.of('gamepad').at(-1).state.left_stick_y;
+  };
+  await click([...page.host.querySelectorAll('button')].find((b) => /^Keyboard$/.test(b.textContent.trim())));
+  await click(page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]'));
+  await key('keydown', { code: 'KeyW', key: 'w' });
+  assert.ok((await stick()) !== 0);
+  await key('keydown', { code: 'MetaLeft', key: 'Meta', metaKey: true });
+  assert.equal((await stick()) === 0, true);
+  await key('keyup', { code: 'MetaLeft', key: 'Meta' });
+  assert.equal((await stick()) === 0, true);
+  await click(page.host.querySelector('.ds-pad-enable input, .ds-pad-enable [role=switch]'));
 });
