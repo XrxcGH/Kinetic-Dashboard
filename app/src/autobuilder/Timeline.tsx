@@ -15,7 +15,7 @@ import { CurvatureStrip } from './CurvatureStrip';
 import { useAutoTimeline, usePathTrajectory } from './derived';
 import { EstimateChip, useOpenAutoEstimate } from './EstimateChip';
 import { AbIcon } from './icons';
-import { formatClockSeconds } from './ioCore';
+import { formatClockSeconds, laneRows } from './ioCore';
 import { secondsLabel, useSeasonTiming } from '../lib/season';
 import { timeAtT } from './math/trajectory';
 import { formatSeconds } from './panels/logic';
@@ -25,6 +25,9 @@ import { heldAt, type HeldLine } from './useAutoEstimate';
 const SPEEDS: PreviewState['speed'][] = [0.5, 1, 2];
 /** How far (px) from a step's block a click on the lanes still picks it. */
 const PICK_SLOP_PX = 12;
+/** The height of one row of the lanes (px), and how many rows show before the lanes scroll. */
+const ROW_PX = 21;
+const MAX_ROWS = 4;
 
 interface Mark {
   key: string;
@@ -32,6 +35,8 @@ interface Mark {
   t0: number;
   t1: number;
   lane: 0 | 1;
+  /** The row on the lanes, from the top. */
+  row: number;
   kind: 'path' | 'wait' | 'named' | 'marker' | 'zone';
   node?: number[];
   interrupted?: boolean;
@@ -54,17 +59,19 @@ function useActiveSchedule(): { total: number; marks: Mark[]; error: string | nu
       const marks: Mark[] = (path?.eventMarkers ?? []).map((m, i) => {
         const t0 = timeAtT(t, m.t);
         const zoned = m.endT != null && Number.isFinite(m.endT);
-        return { key: `m${i}`, label: m.name || 'Marker', t0, t1: zoned ? timeAtT(t, m.endT as number) : t0, lane: 1, kind: zoned ? 'zone' : 'marker' };
+        return { key: `m${i}`, label: m.name || 'Marker', t0, t1: zoned ? timeAtT(t, m.endT as number) : t0, lane: 1, row: 0, kind: zoned ? 'zone' : 'marker' };
       });
       return { total: t.totalTimeS, marks, error: null, kind: 'path' as const };
     }
     if (autoName && tl) {
+      const { rows } = laneRows(tl.items.map((it) => ({ t0: it.t0, t1: it.t1, lane: it.type === 'named' ? 1 : 0 })));
       const marks: Mark[] = tl.items.map((it, i) => ({
         key: `i${i}`,
         label: it.label,
         t0: it.t0,
         t1: it.t1,
         lane: it.type === 'named' ? 1 : 0,
+        row: rows[i],
         kind: it.type === 'pathfind' ? 'path' : it.type,
         node: it.node,
         interrupted: it.interrupted,
@@ -168,6 +175,7 @@ export function Timeline() {
   const trackRef = useRef<HTMLDivElement>(null);
 
   const time = Math.min(preview.timeS, total);
+  const rows = sched?.kind === 'auto' ? Math.max(2, ...sched.marks.map((m) => m.row + 1)) : 1;
   const atEnd = total > 0 && time >= total - 1e-6;
   const over = total - autoS;
   const disabled = !sched || total <= 0;
@@ -245,7 +253,8 @@ export function Timeline() {
           // A pointer shortcut to the step list (which has the same steps, times, and selection for the keyboard and
           // screen readers): a whole lane is the click area, so a short step is as easy to hit as a long one.
           <div
-            className={`ab-tl-lanes${sched.kind === 'path' ? ' ab-tl-lanes-path' : ''}`}
+            className={`ab-tl-lanes${rows > MAX_ROWS ? ' ab-tl-scroll' : ''}`}
+            style={{ height: Math.min(rows, MAX_ROWS) * ROW_PX - (rows > 1 ? 2 : 3) }}
             aria-hidden
             onClick={sched.kind === 'auto' ? pickMark : undefined}
           >
@@ -253,9 +262,10 @@ export function Timeline() {
               const point = m.t1 - m.t0 < 1e-6;
               const nodeKey = m.node?.join('.');
               const sel = nodeKey !== undefined && nodeKey === selectedNode;
-              const style = point ? { left: pct(m.t0) } : { left: pct(m.t0), width: `calc(${pct(m.t1)} - ${pct(m.t0)})` };
+              const top = m.row * ROW_PX;
+              const style = point ? { top, left: pct(m.t0) } : { top, left: pct(m.t0), width: `calc(${pct(m.t1)} - ${pct(m.t0)})` };
               const title = `${m.label}: ${m.t0.toFixed(2)} s${point ? '' : ` to ${m.t1.toFixed(2)} s`}${m.interrupted ? ' (cut short)' : ''}`;
-              const cls = `ab-tl-mark ab-tl-${m.kind} ab-tl-lane${m.lane}${point ? ' ab-tl-point' : ''}${m.node ? ' ab-tl-pick' : ''}${sel ? ' selected' : ''}${m.interrupted ? ' ab-tl-cut' : ''}`;
+              const cls = `ab-tl-mark ab-tl-${m.kind}${point ? ' ab-tl-point' : ''}${m.node ? ' ab-tl-pick' : ''}${sel ? ' selected' : ''}${m.interrupted ? ' ab-tl-cut' : ''}`;
               return (
                 <span key={m.key} className={cls} style={style} title={title} data-mark={m.key}>
                   {!point && <span className="ab-tl-mark-label">{m.label}</span>}

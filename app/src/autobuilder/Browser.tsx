@@ -7,7 +7,8 @@ import { PopupMenu, useMenu, type MenuEntry } from '../components/Menu';
 import { openConflict } from './ConflictDialog';
 import { AbIcon } from './icons';
 import { deleteFile, duplicateFile, exportFile, getFromRobot, importFile, newFile, renameFile, robotOnlyFiles, sendThisCopy, takeRobotCopy } from './io';
-import { folderNameError, groupByFolder, type BrowserItem } from './ioCore';
+import { folderFor, folderNameError, groupByFolder, type BrowserItem } from './ioCore';
+import { otherFolders } from './panels/hooks';
 import { SYNC_TEXT } from './Toolbar';
 import { useAutoBuilder, type DocEntry, type FileKey, type FileKind, type RobotSync } from './store';
 import { IS_MAC } from '../lib/platform';
@@ -46,8 +47,8 @@ async function moveToFolder(kind: FileKind, name: string, current: string | null
     validate: (t) => (t.trim().length > 64 ? 'Use at most 64 characters' : null),
   });
   if (v === null) return;
-  const folder = v.trim() || null;
   const s = useAutoBuilder.getState();
+  const folder = folderFor(v, otherFolders(kind, name));
   if (kind === 'path') s.editPath(name, (p) => (p.folder ?? null) === folder ? p : ({ ...p, folder } as KPath));
   else s.editAuto(name, (a) => (a.folder ?? null) === folder ? a : ({ ...a, folder } as KAuto));
 }

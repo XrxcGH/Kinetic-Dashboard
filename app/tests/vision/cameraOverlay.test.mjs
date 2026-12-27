@@ -477,8 +477,9 @@ test('sources: named like the shown camera, else the marker\'s camera, else visi
 });
 
 test('tag sizes: from the chosen layout, the season field\'s by default; unknown tags have none', () => {
-  assert.equal(M.resolveTagLayoutId(''), 'biobuzz');
-  assert.equal(M.resolveTagLayoutId('decode'), 'decode');
+  assert.equal(M.resolveTagLayoutId('', 'biobuzz'), 'biobuzz');
+  assert.equal(M.resolveTagLayoutId('', undefined), undefined);
+  assert.equal(M.resolveTagLayoutId('decode', 'biobuzz'), 'decode');
   assert.equal(M.tagSizeIn('decode', 20), 6.5);
   assert.equal(M.tagSizeIn('decode', 21), 6.5); // no field pose, but a size
   assert.equal(M.tagSizeIn('biobuzz', 34), 3.25); // a cluster member (the sim's demo tags)

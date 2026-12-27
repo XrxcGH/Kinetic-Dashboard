@@ -14,7 +14,8 @@ import { LIST_KEY } from '../pathEdit';
 import { fileKey, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
 import { CommandTree } from './CommandTree';
 import { Msg, NumberField, Section, SwitchRow, TextField, newGesture } from './controls';
-import { useAutoEditor } from './hooks';
+import { folderFor } from '../ioCore';
+import { otherFolders, useAutoEditor } from './hooks';
 import { IssuesPanel, useFileIssues } from './IssuesPanel';
 import { KeepOutEditor, KeepOutPanel } from './KeepOutPanel';
 import { ITEM_NAME, ItemEditor, ItemList, LIST_TITLE, type ListKind } from './ListsPanel';
@@ -358,7 +359,13 @@ function AutoOptions({ name }: { name: string }) {
             return next;
           }, g)
         }
-        onDone={done}
+        onDone={() => {
+          edit((a) => {
+            const folder = folderFor(a.folder, otherFolders('auto', name));
+            return folder && folder !== a.folder ? { ...a, folder } : a;
+          });
+          done();
+        }}
       />
     </>
   );

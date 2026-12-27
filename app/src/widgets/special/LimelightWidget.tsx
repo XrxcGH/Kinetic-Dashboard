@@ -162,16 +162,19 @@ export function LimelightReadout({
   const valid = validRaw === true || validRaw === 1;
   const known = validRaw !== undefined;
   // A camera that says it has no target sends zeros (or its last values) for these: they show as dashes, never as "aimed".
-  const noTarget = known && !valid;
+  // Without a valid topic, 0 and 0 mean the same: a real target is never exactly in the center both ways.
+  const unsaid = !known && num(txRaw) === 0 && (num(tyRaw) ?? 0) === 0;
+  const noTarget = (known && !valid) || unsaid;
   const seen = (v: unknown) => (noTarget ? undefined : num(v));
   const tx = seen(txRaw);
   const ty = seen(tyRaw);
   const ta = seen(taRaw);
   const fps = num(fpsRaw);
+  const validHint = `Send ${p}valid to see whether there is a target.`;
   const range = seen(rangeRaw);
   const latency = num(latencyRaw);
   // Something to read: the readout draws (with dashes for what is still missing).
-  const st = useTopicState([leaf.valid, leaf.tx, leaf.ty, leaf.tags], known || tx != null || ty != null);
+  const st = useTopicState([leaf.valid, leaf.tx, leaf.ty, leaf.tags], known || unsaid || tx != null || ty != null);
   const tags = tagIdList(tagsRaw);
   const aimed = valid && tx != null && Math.abs(tx) < config.tolerance;
   const barRange = config.barRange > 0 ? config.barRange : 27;
@@ -191,7 +194,7 @@ export function LimelightReadout({
   };
   const poseRows: { key: string; label: string; topic: string; parts: string[]; note?: string }[] = [];
   // Muted, as last values, only while the camera says it has no target (a robot without a valid topic never mutes them).
-  const rowsOld = noTarget;
+  const rowsOld = known && noTarget;
   if (topics[leaf.pose] !== undefined) poseRows.push(poseRow('pose', poseLabel(pair.main, false), leaf.pose, poseRaw));
   if (hasAlt) poseRows.push(poseRow('alt', poseLabel(pair.alt, true), leaf.altPose, altRaw));
   if (poseRows.length) poseRows.push({ key: 'frame', label: 'Frame', topic: '', parts: [frameLabel(display.frame)] });
@@ -203,7 +206,8 @@ export function LimelightReadout({
   const spare = config.showCamera ? h - 130 : h;
   // "Found automatically: <camera>" (one 18 px line) only where it leaves the full layout's room.
   const autoNote = !!autoGroup && (height == null || spare >= 236 + 22);
-  const baseRoom = autoNote ? spare - 22 : spare;
+  const validNote = unsaid && (height == null || spare >= 236 + (autoNote ? 66 : 44));
+  const baseRoom = spare - (autoNote ? 22 : 0) - (validNote ? 44 : 0);
   // The rows (18 px lines, 2 px apart, after a gap) only where the full layout keeps its room.  A value wraps between
   // its parts where its column is narrow: about 7.2 px a character at 12 px mono, beside the label column (11 px
   // labels with 0.12em letter-spacing, about 7.92 px a character, plus the 10 px gap).  Each row is budgeted at its
@@ -263,7 +267,7 @@ export function LimelightReadout({
       )}
       <div className="row" style={{ justifyContent: 'space-between', gap: 6, flexWrap: 'nowrap', minWidth: 0 }}>
         <span className="row" style={{ gap: 6, minWidth: 0, flexWrap: 'nowrap', overflow: 'hidden' }} aria-live="polite">
-          <span className={`badge ${!known ? 'off' : valid ? 'ok' : 'err'}`}>{!known ? 'No data' : valid ? '✓ Target' : '✕ No target'}</span>
+          <span className={`badge ${!known ? 'off' : valid ? 'ok' : 'err'}`} title={known ? undefined : validHint}>{!known ? 'No data' : valid ? '✓ Target' : '✕ No target'}</span>
           {/* The second badge only where it fits whole (the tx number and its color say the same in a narrow card). */}
           {aimed && w >= 250 && (
             <span className="badge ok" title={`|tx| is below ${config.tolerance}°`}>
@@ -283,6 +287,11 @@ export function LimelightReadout({
           </span>
         )}
       </div>
+      {validNote && (
+        <div className="hint" style={{ margin: 0, lineHeight: '18px' }}>
+          {validHint}
+        </div>
+      )}
       <div className="sp-tx">
         <span className="label">tx</span>
         <span className={`num-big ${!valid ? 'muted' : aimed ? 'text-go' : 'text-warn'}`} style={{ fontSize: txSize }}>

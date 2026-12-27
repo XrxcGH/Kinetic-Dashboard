@@ -19,8 +19,9 @@ import { robotNowMs, useRobot } from '../../robot/store';
 import { useThrottledRobot } from '../../dashboard/widgetEnv';
 import { InlineState, PanelCard } from '../../components/panelKit';
 import { Icon } from '../../components/icons';
-import { freshnessTopics, overlayFreshness, OVERLAY_STALE_MS, resolveTagLayoutId } from '../../components/cameraOverlay';
+import { freshnessTopics, overlayFreshness, OVERLAY_STALE_MS } from '../../components/cameraOverlay';
 import { findTag, tagLayout } from '../../field/tagLayouts';
+import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
 import { detRowTopics, detectionSources, readDetectionRows, type DetectionRow } from './streamStats';
 import './vision.css';
 
@@ -34,6 +35,7 @@ const UNIT_WORDS: Record<string, string> = { in: 'inches', mm: 'millimeters', cm
 const unitWords = (u: string) => UNIT_WORDS[u] ?? u;
 
 export default function DetectionsCard() {
+  const season = useActiveSeason();
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const lastValues = useOldSince([ANY_VALUES]) != null; // after the connection is lost, they stay
   const topics = useRobot((s) => s.topics);
@@ -69,8 +71,7 @@ export default function DetectionsCard() {
 
   const rows: DetectionRow[] = src ? readDetectionRows(vals, src) : [];
   const freshness = src && fresh ? overlayFreshness(vals[fresh.valid], vals[fresh.captureAge], [ts[fresh.captureAge], ts[`${src}/det/x`]], robotNowMs()) : { show: true };
-  const layoutId = resolveTagLayoutId(undefined);
-  const layout = tagLayout(layoutId);
+  const layout = tagLayout(seasonTagLayoutId(season.pack));
   const xMeta = src ? topics[`${src}/det/x`]?.meta : undefined;
   const lenUnit = metaText(xMeta?.units) ?? 'in';
   const angUnit = metaText(src ? topics[`${src}/det/yaw`]?.meta?.units : undefined) ?? 'deg';
