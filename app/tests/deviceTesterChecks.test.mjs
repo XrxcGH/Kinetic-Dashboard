@@ -19,7 +19,7 @@ import {
 const read = (rel) => readFileSync(new URL(`../../${rel}`, import.meta.url), 'utf8');
 const tester = read('robot/src/com/kinetic/ftc/KineticDeviceTester.java');
 const commands = read('robot/src/com/kinetic/core/ClientCommands.java');
-const protocol = read('app/shared/protocol.ts');
+const protocol = read('app/shared/protocol/client.ts');
 
 /** The value after `NAME = ` in a Java constant declaration (several may share one statement). */
 function javaConst(name) {
@@ -38,10 +38,10 @@ function propList(text) {
   return text.replace(/, or /, ', ').split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-/** The HwSetCmd.prop union in protocol.ts. */
+/** The HwSetCmd.prop union in protocol/client.ts. */
 function hwSetProps() {
   const m = /export interface HwSetCmd \{[\s\S]*?prop:([\s\S]*?);/.exec(protocol);
-  assert.ok(m, 'protocol.ts declares HwSetCmd.prop');
+  assert.ok(m, 'protocol/client.ts declares HwSetCmd.prop');
   return [...m[1].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]);
 }
 

@@ -1,6 +1,6 @@
 # Protocol
 
-This page is for people extending Kinetic. The exact message fields are defined in [`app/shared/protocol.ts`](../app/shared/protocol.ts), the source of truth; the Java side mirrors it by hand.
+This page is for people extending Kinetic. The exact message fields are defined in [`app/shared/protocol.ts`](../app/shared/protocol.ts) and the files in `app/shared/protocol/` that it gathers, the source of truth; the Java side mirrors it by hand.
 
 ## Transport
 
@@ -535,7 +535,7 @@ Other `hello.features` keys: `roles` (the library sets `meta.role`), `gamepadMon
 
 ## Gamepad monitor and controller labels
 
-The [Controllers](controllers.md) page reads the robot's real gamepads through the **gamepad monitor**, and the action labels robot code declares with `Kinetic.controls`. The TypeScript names are in the "Gamepad monitor and controller labels" section of [`app/shared/protocol.ts`](../app/shared/protocol.ts) (`GAMEPAD_TOPICS`, `GAMEPAD_BITS`, `GAMEPAD_FLAGS`, `CONTROL_IDS`, and `ControlMapValue`); the Java side is `com.kinetic.core.GamepadSnapshot` and `com.kinetic.KineticControls`.
+The [Controllers](controllers.md) page reads the robot's real gamepads through the **gamepad monitor**, and the action labels robot code declares with `Kinetic.controls`. The TypeScript names are in [`app/shared/protocol/gamepads.ts`](../app/shared/protocol/gamepads.ts) (`GAMEPAD_TOPICS`, `GAMEPAD_BITS`, `GAMEPAD_FLAGS`, `CONTROL_IDS`, and `ControlMapValue`); the Java side is `com.kinetic.core.GamepadSnapshot` and `com.kinetic.KineticControls`.
 
 **Features.** `hello.features.gamepadMonitor` is true when the robot can sample its gamepads (the FTC glue or the simulator provides them), and `hello.features.controls` is true when the library has `Kinetic.controls`.
 
@@ -583,7 +583,7 @@ There is no time field: the SDK's gamepad timestamp is in the Driver Station's c
 
 ## Auto Builder files and endpoints
 
-The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON files. The TypeScript types are in the "Auto Builder" section of [`app/shared/protocol.ts`](../app/shared/protocol.ts) (`KProject`, `KPath`, `KAuto`, `KCommandNode`, and the `RobotAuto*` responses); the Java classes in `com.kinetic.auto` read the same fields. Units are inches, degrees, and seconds.
+The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON files. The TypeScript types are in [`app/shared/protocol/autoBuilder.ts`](../app/shared/protocol/autoBuilder.ts) (`KProject`, `KPath`, `KAuto`, `KCommandNode`, and the `RobotAuto*` responses); the Java classes in `com.kinetic.auto` read the same fields. Units are inches, degrees, and seconds.
 
 ### Files and where they live
 

@@ -113,7 +113,7 @@ test('the folder name follows the robot name and team number until the student t
 });
 
 test('buildRequest matches TemplateCreateRequest: javaPackage only when set, gitInit a boolean, values trimmed', () => {
-  const ipc = read('shared/ipc.ts');
+  const ipc = read('shared/ipc/template.ts');
   const body = ipc.slice(ipc.indexOf('export interface TemplateCreateRequest {'));
   const keys = [...body.slice(0, body.indexOf('\n}')).matchAll(/^  (\w+)\??:/gm)].map((m) => m[1]).sort();
   assert.deepEqual(keys, ['chassisPreset', 'driveMotor', 'drivetrain', 'folderName', 'gitInit', 'javaPackage', 'localizer', 'parentDir', 'robotName', 'teamName', 'teamNumber']);

@@ -165,10 +165,10 @@ test('export without the option writes the default alignment; with it, the chose
 // ------------------------------------------------------------------------------------------------ the contract
 
 test('ipc.ts: CadExportOptions has the optional alignment, typed with align.ts AlignInput, in the cad block', () => {
-  const src = read('shared/ipc.ts');
+  const src = read('shared/ipc/cad.ts');
   const opts = src.slice(src.indexOf('export interface CadExportOptions {'), src.indexOf('export interface CadExportResult {'));
   assert.match(opts, /\n {2}alignment\?: CadExportAlignment;\n/);
-  assert.match(opts, /export type CadExportAlignment = Partial<Pick<import\('\.\/cad\/align'\)\.AlignInput, 'units' \| 'upAxis'>> &/);
+  assert.match(opts, /export type CadExportAlignment = Partial<Pick<import\('\.\.\/cad\/align\.ts'\)\.AlignInput, 'units' \| 'upAxis'>> &/);
   const worker = read('electron/cad/cadWorker.ts');
   assert.match(worker, /const alignChoice = checkExportAlignment\(exportOptions\.alignment\);/);
   assert.match(worker, /alignModel\(exportAlignInput\(raw, alignChoice, \{ guessUnits, resolveUpAxis \}\)\)/);

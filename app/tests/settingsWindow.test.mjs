@@ -11,7 +11,7 @@ const appearance = read('src/pages/settings/AppearanceTab.tsx');
 const developer = read('src/pages/settings/DeveloperTab.tsx');
 const shortcuts = read('src/pages/settings/ShortcutsTab.tsx');
 const settingsPage = read('src/pages/SettingsPage.tsx');
-const ipc = read('shared/ipc.ts');
+const ipc = read('shared/ipc/api.ts');
 const css = read('src/pages/settings/settings.css');
 
 /** The source of one top-level function, from its declaration to the next top-level declaration. */
@@ -125,10 +125,10 @@ test('Shortcuts: the Everywhere group comes first, then Dashboard and Other page
 });
 
 test('every native.window method these tabs call is in the IPC contract', () => {
-  const block = ipc.slice(ipc.indexOf('  window: {'), ipc.indexOf('/** The app window\'s frame and state'));
+  const block = ipc.slice(ipc.indexOf('  window: {'), ipc.indexOf('\n  };', ipc.indexOf('  window: {')));
   const used = new Set([...`${appearance}\n${developer}`.matchAll(/native\.window\s*\.(\w+)\(/g)].map((m) => m[1]));
   assert.ok(used.size >= 5);
-  for (const m of used) assert.match(block, new RegExp(`\\b${m}\\(`), `window.${m} is declared in shared/ipc.ts`);
+  for (const m of used) assert.match(block, new RegExp(`\\b${m}\\(`), `window.${m} is declared in shared/ipc/api.ts`);
 });
 
 test('the new classes have CSS', () => {
