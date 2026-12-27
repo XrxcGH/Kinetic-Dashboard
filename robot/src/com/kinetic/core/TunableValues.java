@@ -34,8 +34,9 @@ final class TunableValues {
     }
 
     /**
-     * Writes a parsed JSON value to the field, with the lock of {@link Tunables} held. Throws IllegalArgumentException
-     * with a readable message.
+     * Writes a parsed JSON value to the field, with the lock of {@link Tunables} held. The object that holds the field
+     * then counts as looked after: no saved value is written over this one ({@link SavedTunables#applySavedLocked}).
+     * Throws IllegalArgumentException with a readable message.
      */
     static void applyLocked(Tunables.Entry e, Object jsonValue) {
         Class<?> t = e.field.getType();
@@ -53,6 +54,7 @@ final class TunableValues {
             } else {
                 e.field.set(h, v);
             }
+            e.savedFor = e.isStatic ? e : h;
         } catch (IllegalAccessException ex) {
             throw new IllegalArgumentException("Cannot write " + e.id + ": " + ex.getMessage());
         }
