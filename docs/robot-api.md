@@ -838,12 +838,23 @@ If your code sends no wheel values and the cards read the hardware monitor, the 
 
 | Who sets it | When |
 |---|---|
-| The dashboard's alliance chip in the connection bar | While no OpMode runs (stopped or INIT). A change sent while an OpMode runs is refused, and the topic goes back to the current alliance. |
+| The dashboard's alliance chip in the connection bar | While no OpMode runs (stopped or INIT), also before the first INIT. A change sent while an OpMode runs is refused, and the topic goes back to the current alliance. |
 | Your code: `Kinetic.setAlliance("blue")` (any case; `null` forgets it), for example a gamepad picker in INIT | Any time, competition mode included |
-| `KineticAuto.setAlliance(...)` and a pick on the "Auto/Alliance" chooser while no auto runs | The same as your code |
+| `KineticAuto.setAlliance(...)` | The same as your code |
+| A pick on an "Auto/Alliance" chooser (from `KineticAuto`, or your own with the options Red and Blue) | While no OpMode runs, at once |
 | An OpMode's own default, while nobody picked: `Kinetic.alliance("blue")`, or `defaultAlliance` or `alliance` in `KineticAuto.Options` | At every call, competition mode included |
 
-The first three are picks: a pick wins over the default of every OpMode until the robot app restarts, or until your code calls `Kinetic.setAlliance(null)`. An OpMode's default replaces only the default of the OpMode before it, so a blue auto runs as blue after a red one, and a TeleOp that calls `Kinetic.alliance()` keeps the alliance of the auto before it. The alliance chip shows the alliance in use. `Kinetic.setAlliance` in your code is a pick, too: when an OpMode only states its own alliance, use `Kinetic.alliance("blue")`.
+**Who wins:**
+
+1. The newest pick by a person wins, wherever it was made: the alliance chip, the "Auto/Alliance" chooser, a gamepad picker in your code, or another dashboard. The chip and the chooser always show the same alliance.
+2. An OpMode's default counts only while nobody picked. It never beats a pick.
+3. A pick ends when the robot app restarts. The dashboard then shows the alliance it remembers with a dashed outline, and does not send it: click it to set it.
+4. A pick made while the dashboard is not connected is sent when it connects, but only while no OpMode is in INIT or runs, and only when nobody picked on the robot meanwhile and the robot app did not restart. Otherwise the robot keeps its alliance, and the dashboard shows both and asks you to choose with one click.
+5. `alliance` in `KineticAuto.Options` fixes that OpMode to one alliance, also against a pick. The dashboard shows the alliance in use and says that the pick is not used. The pick stays for the next OpMode.
+
+These rules need Kinetic 1.9.29 or later on both sides. A robot with an older library has no alliance topic before your code asks for the alliance, so the dashboard says that the pick is not on the robot yet: check the chip in INIT, before START. Send your code again with the new library to fix it.
+
+The first four rows are picks: a pick wins over the default of every OpMode until the robot app restarts, or until your code calls `Kinetic.setAlliance(null)`. An OpMode's default replaces only the default of the OpMode before it, so a blue auto runs as blue after a red one, and a TeleOp that calls `Kinetic.alliance()` keeps the alliance of the auto before it. The alliance chip shows the alliance in use. `Kinetic.setAlliance` in your code is a pick, too: when an OpMode only states its own alliance, use `Kinetic.alliance("blue")`.
 
 `KineticAuto` uses its own `setAlliance` first, then `Options.alliance`, then a pick, then `Options.defaultAlliance`, then the match-wide alliance of the last OpMode, then the project's drawn alliance. The "Auto/Alliance" chooser shows the match-wide alliance, so the two never disagree. In competition mode the dashboard is off, so only your code sets it.
 
@@ -1193,7 +1204,7 @@ Every role is sent with its topic, and the app's cards look for roles first: a c
 | `gamepad` (`GAMEPAD`) | `double[13]` gamepad snapshot (`meta.group` `gamepad1` or `gamepad2`) | The [gamepad monitor](#the-gamepad-monitor) → `Kinetic/Gamepad1`, `Kinetic/Gamepad2` | Controllers page, Robot source |
 | `gamepadType` (`GAMEPAD_TYPE`) | text, the SDK controller type | The gamepad monitor → `Kinetic/Gamepad1/Type`, `Kinetic/Gamepad2/Type` | Controllers page (which diagram to draw) |
 | `controlMap` (`CONTROL_MAP`) | JSON, the labels of one map | [`Kinetic.controls(n)`](#controller-labels) → `Kinetic/Controls/<n>` | Controllers page labels and the controller sheet |
-| `matchAlliance` (`MATCH_ALLIANCE`) | text: `red`, `blue`, or empty while none is known; writable while no OpMode runs | [`Kinetic.alliance()`](#match-alliance) → `Match/Alliance` | The connection bar's alliance chip, which sets the alliance for the Field cards, Practice, Shooter, and the robot |
+| `matchAlliance` (`MATCH_ALLIANCE`) | text: `red`, `blue`, or empty while none is known; writable while no OpMode runs; there from the start of the robot app | [`Kinetic.alliance()`](#match-alliance) → `Match/Alliance` | The connection bar's alliance chip, which sets the alliance for the Field cards, Practice, Shooter, and the robot |
 | `driveMode` (`DRIVE_MODE`) | text: `field` or `robot` (`meta.request`, `meta.reset`) | [`Kinetic.driveMode()`](#drive-mode) → `Drive/Mode` | The **Drive mode** card on the TeleOp tab |
 
 **Roles for 3D logs.** The 3D Field page also reads the roles `truthPose`, `gamePieces` (with `element` and `alliance`), `fieldComponent` (with `component`), `shotPath`, and `matchPhase` from entry metadata, in place of its log names. They have no `KineticRoles` constant yet; set them with `.role("truthPose")`, or in a WPILOG entry's JSON metadata. See [Log names](field-3d.md#log-names) and [Roles instead of names](field-3d.md#roles-instead-of-names).
@@ -2168,7 +2179,7 @@ KineticAuto.stop();
 
 | Field | Default | Meaning |
 |---|---|---|
-| `alliance` | `null` | `"red"` or `"blue"` to fix the alliance, also against a pick. `null`: the picked alliance, else `defaultAlliance`. |
+| `alliance` | `null` | `"red"` or `"blue"` to fix the alliance of this OpMode, also against a pick (a warning says that the pick is not used). Another word is not used, and a warning says so. `null`: the picked alliance, else `defaultAlliance`. |
 | `resetPose` | `true` | Reset the pose to the starting pose at START (the auto file can also turn this off). |
 | `collisionMode` | `null` | `"warn"` or `"refuse"`; `null` uses the project's setting. |
 | `defaultAuto` | `null` | The auto that runs when nobody picked one, for example `"Near 3"`. `null` or empty: the first auto by name. If no auto on the robot has this name, START runs nothing until somebody picks an auto. |
@@ -2188,7 +2199,7 @@ protected void configure(KineticAuto.Options options) {
 ```
 
 - **A pick wins over `defaultAuto`.** A pick on the dashboard also counts for the next runs and for your other autonomous OpModes, until the robot app restarts. In competition mode, pick with gamepad 1 during INIT instead; that pick counts for one run.
-- **A default or picked auto that is not on the robot never becomes another auto.** The Driver Station shows **Auto: (none: pick one)**, **Status: error**, and a warning with the name, and START runs nothing until somebody picks an auto.
+- **A default or picked auto that is not on the robot never becomes another auto.** The Driver Station shows **Auto: (none: pick one)**, **Status: error**, and a warning with the name, and START runs nothing until somebody picks an auto. The dashboard says so beside START, on **Auto choices**, and on **Autos & Field**.
 - **A pick wins over `defaultAlliance`, too.** That is a pick on the dashboard, with gamepad 1, or by your code with `setAlliance`; it counts for every OpMode until the robot app restarts. Without a pick, each OpMode runs its own `defaultAlliance`, and the TeleOp after it keeps that alliance. Check **Alliance** on the Driver Station before START. To fix the alliance for one OpMode, set `alliance`.
 
 ### Compose commands and pathfindTo
