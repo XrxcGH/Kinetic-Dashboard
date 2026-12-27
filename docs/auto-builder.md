@@ -340,7 +340,7 @@ Your robot code needs one small OpMode that tells Kinetic how to read the robot'
 
 Then, on the robot:
 
-1. **INIT** the auto OpMode (for example **Kinetic Auto**). During INIT, the dashboard shows the **Auto/Routine** chooser with every auto on the robot and, when the project flips paths, **Auto/Alliance** (Red or Blue). Pick them on the dashboard (the **Auto choices** card, or the **Choosers** panel of the Autos & Field page).
+1. **INIT** the auto OpMode (for example **Kinetic Auto**). During INIT, the dashboard shows the **Auto/Routine** chooser with every auto on the robot and, when the project flips paths, **Auto/Alliance** (Red or Blue). Pick them on the dashboard (the **Auto choices** card, or the **Choosers** panel of the Autos & Field page). Your pick also counts for the next runs, until the robot app restarts. Without a pick, the OpMode's own [`defaultAuto`](robot-api.md#your-own-opmode-linearopmode) runs, or the first auto by name.
 2. Check the field: the chosen auto's route is drawn, and the Driver Station shows the auto, the alliance, the status, and any warnings.
 3. Put the robot at the starting pose. At START, Kinetic resets the robot's position to the auto's starting pose, so place the robot carefully.
 4. **START**. The robot follows the paths and runs the commands. The route's steps light up as they run on the Autos & Field page. While a path runs in a group with other steps (for example a deadline group with `intake`), its drive step stays lit until the path ends.
@@ -394,6 +394,7 @@ On a Mac, press **Command (⌘)** where this table says **Ctrl**.
 | Problem | What to check |
 |---|---|
 | The **Auto/Routine** chooser is empty, or the Driver Station says "(none: send one from the Auto Builder)" | No autos on the robot. Click **Send to robot**, or save into the project folder and deploy. |
+| The Driver Station says "(none: pick one)" | The auto you picked, or the OpMode's `defaultAuto`, is not on the robot under that name; the warning says which. START runs nothing. Pick another auto, or send the missing one again. |
 | "There is no auto “X” on the robot" or "Path “X” does not exist" | The auto uses a path that was renamed or never sent. **Send to robot** sends every path the open auto uses. |
 | An old version of the auto runs | The robot reloads only during INIT: stop and INIT again. After a deploy, the app's built-in copy wins if it is newer than the SD card copy; send again, or save before you deploy. |
 | The robot drives the wrong way, spins, or drives in a curve when it should go straight | The localizer and the project disagree. Check the project's **Coordinate frame**, that the pose is in inches and **radians**, counter-clockwise positive, and that power 1 on all four motors drives forward. |

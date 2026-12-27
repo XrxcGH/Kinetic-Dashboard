@@ -400,7 +400,7 @@ public static class MyConstants {
 
 On a class, only `label`, `description`, and `exclude` are used. An invalid annotation (min above max, a negative step, a range on a field that is not a number, or a code value outside the range) never throws: it is logged once and the field is listed without its range.
 
-`Kinetic.addTunableListener((id, value) -> { ... })` runs your code after a field changed (from the laptop, a revert, or a saved value); `id` is `"Group.FIELD"`. It runs on a Kinetic thread: prefer reading the field in your loop.
+`Kinetic.addTunableListener((id, value) -> { ... })` runs your code after a field changed (from the laptop, a revert, or a saved value); `id` is `"Group.FIELD"`. It runs on a Kinetic thread, and for a saved value applied at INIT or START on the OpMode's own thread, just before `init()` or `start()`: keep it short, and prefer reading the field in your loop.
 
 ### OpenCV values and fixed-length arrays
 
@@ -2168,9 +2168,25 @@ KineticAuto.stop();
 | `alliance` | `null` | `"red"` or `"blue"` to fix the alliance. `null`: the **Auto/Alliance** chooser when the project flips paths, else the project's drawn alliance. |
 | `resetPose` | `true` | Reset the pose to the starting pose at START (the auto file can also turn this off). |
 | `collisionMode` | `null` | `"warn"` or `"refuse"`; `null` uses the project's setting. |
+| `defaultAuto` | `null` | The auto that runs when nobody picked one, for example `"Near 3"`. `null` or empty: the first auto by name. If no auto on the robot has this name, START runs nothing until somebody picks an auto. |
+| `defaultAlliance` | `null` | `"red"` or `"blue"`: the alliance when nobody chose one. `null`: the project's drawn alliance. |
 | `chooserTopic` | `"Auto/Routine"` | The chooser that lists the autos. |
 | `allianceChooser` | `true` | Publish **Auto/Alliance** when the project flips paths. |
 | `publish` | `true` | Publish the route, progress, pose, errors, and status topics. |
+
+Set the auto and the alliance that an OpMode starts with in `configure`. This also decides what runs in a match, where competition mode turns the dashboard choosers off:
+
+```java
+@Override
+protected void configure(KineticAuto.Options options) {
+    options.defaultAuto = "Near 3";       // exactly the auto's name in the Auto Builder
+    options.defaultAlliance = "blue";
+}
+```
+
+- **A pick wins over `defaultAuto`.** A pick on the dashboard also counts for the next runs and for your other autonomous OpModes, until the robot app restarts. In competition mode, pick with gamepad 1 during INIT instead; that pick counts for one run.
+- **A default or picked auto that is not on the robot never becomes another auto.** The Driver Station shows **Auto: (none: pick one)**, **Status: error**, and a warning with the name, and START runs nothing until somebody picks an auto.
+- **`defaultAlliance` is the last choice.** The alliance chosen on the dashboard or by an earlier OpMode wins, so check **Alliance** on the Driver Station. To fix the alliance for one OpMode, set `alliance`.
 
 ### Compose commands and pathfindTo
 
