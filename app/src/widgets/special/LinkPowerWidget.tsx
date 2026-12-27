@@ -329,7 +329,7 @@ export function LinkChart({ windowMin, compact, page }: LinkChartProps) {
         </p>
       ) : (
         !replay && (
-          <div className="sp-stats dense" role="group" aria-label={`Laptop link, last ${windowMin} minutes`}>
+          <div className="sp-stats dense sp-stats-label" role="group" aria-label={`Laptop link, last ${windowMin} minutes`}>
             <Stat label="Median" title="Half of the round trips were this fast or faster">
               {latencyText(summary.medianMs)}
             </Stat>

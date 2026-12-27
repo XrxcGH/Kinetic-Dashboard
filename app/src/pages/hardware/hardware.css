@@ -223,6 +223,35 @@
 .sp-dev-table td {
   overflow-wrap: anywhere;
 }
+.sp-dev-col-name {
+  width: 28%;
+}
+.sp-dev-col-class {
+  width: 22%;
+}
+/* A narrow card: more room for a long class name (GoBildaPinpointDriver).  A table with several readings (motors)
+   takes its column widths from the text instead of the shared ones, so it fits without scrolling sideways. */
+.sp-dev-box {
+  container: sp-dev-box / inline-size;
+}
+@container sp-dev-box (max-width: 860px) {
+  .sp-dev-col-class {
+    width: 30%;
+  }
+  .sp-dev-table.many {
+    min-width: 0 !important; /* over the inline width for the shared columns */
+    table-layout: auto;
+  }
+  .sp-dev-table.many col {
+    width: auto !important; /* also the inline width of a reading */
+  }
+  .sp-dev-table.many :is(th, td) {
+    padding-inline: 8px;
+  }
+  .sp-dev-table.many td {
+    overflow-wrap: break-word;
+  }
+}
 .sp-banner-mark {
   display: inline-flex;
   flex: none;
