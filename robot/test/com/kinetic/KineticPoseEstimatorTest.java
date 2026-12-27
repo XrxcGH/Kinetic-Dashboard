@@ -91,6 +91,9 @@ public class KineticPoseEstimatorTest {
         assertEquals("the project's", 0, errorOfAPerfectCamera(est, 141.348), 1e-9);
         est.send();
         assertEquals(141.348, (Double) value("Size/fieldSizeIn"), 0);
+        for (int i = 0; i < 50; i++) est.send();
+        assertEquals("an unchanged size is sent once: every put would store a sample", 1,
+                KineticTestSupport.topic("Size/fieldSizeIn").writeCount());
         // the project's size turns no gate on: a pose far outside the field is not OUT_OF_FIELD
         est.maxJumpIn(0, 3).addOdometry(60, 12, Math.PI / 2, 1100000000L);
         assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(200, 200, Math.PI, 1100000000L, 2, 40, 1));
