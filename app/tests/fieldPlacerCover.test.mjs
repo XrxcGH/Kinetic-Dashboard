@@ -144,3 +144,74 @@ test('a label with a key keeps its side of the robot until that spot is taken', 
   frame(30, () => pl.block(40, 128, 4));
   assert.equal(at, 120, 'it drives over a small mark without jumping');
 });
+
+// Scoring a spot stops early when the spot cannot win. The labels must land where scoring every spot to the end puts
+// them, so the same crowded frames run through both. The numbers come from a fixed seed.
+test('the early stop in label scoring changes no placement', () => {
+  class Full extends M.Placer {
+    evaluate(s, x, y) {
+      super.evaluate(s, x, y, false, Infinity);
+    }
+  }
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const int = (n) => Math.floor(rnd() * n);
+  const many = (n, make) => Array.from({ length: n }, make);
+  let placed = 0;
+  for (let scene = 0; scene < 150; scene++) {
+    const W = 300 + int(400);
+    const H = 300 + int(300);
+    const label = (moves, i) => {
+      const w = 10 + int(90);
+      const round = rnd() < 0.25;
+      const h = round ? w : 12 + int(8);
+      const r = 8 + int(30);
+      const spots = many(1 + int(24), () => {
+        const a = rnd() * 2 * Math.PI;
+        const far = r + int(40);
+        return [Math.cos(a) * far - w / 2, Math.sin(a) * far - h / 2];
+      });
+      const spec = { prio: int(100), w, h, round, keep: rnd() < 0.5, em: rnd() < 0.8 ? 11 : 0, group: rnd() < 0.5 ? 'a' : 'b' };
+      if (rnd() < 0.3) spec.lineCost = 0.2;
+      if (rnd() < 0.2) spec.softCost = 0;
+      if (rnd() < 0.6) spec.key = `${moves}${i}`;
+      if (rnd() < 0.5) spec.leaderFrom = r + 10;
+      return { moves, spec, spots, x: rnd() * W, y: rnd() * H, vx: moves ? rnd() * 8 - 4 : 0, vy: moves ? rnd() * 8 - 4 : 0, leader: rnd() < 0.5 };
+    };
+    const labels = [...many(5 + int(35), (_, i) => label(false, i)), ...many(int(8), (_, i) => label(true, i))];
+    const marks = many(int(120), () => ({ kind: int(4), x: rnd() * W, y: rnd() * H, x1: rnd() * W, y1: rnd() * H, r: rnd() * 12, moves: rnd() < 0.2 }));
+    const placers = [new M.Placer(W, H, { deferred: true }), new Full(W, H, { deferred: true })];
+    for (let frame = 0; frame < 8; frame++) {
+      const [early, full] = placers.map((pl) => {
+        const out = [];
+        pl.reset(W, H);
+        for (const m of marks) {
+          pl.moving = m.moves;
+          const x = m.x + (m.moves ? frame * 4 : 0);
+          if (m.kind === 0) pl.block(x, m.y, m.r);
+          else if (m.kind === 1) pl.line(x, m.y, m.x1, m.y1, m.r / 6);
+          else if (m.kind === 2) pl.soft(x, m.y, m.r * 3);
+          else pl.box({ x, y: m.y, w: m.r * 3, h: m.r });
+        }
+        labels.forEach((l, i) => {
+          pl.moving = l.moves;
+          const x = l.x + l.vx * frame;
+          const y = l.y + l.vy * frame;
+          pl.label({
+            ...l.spec,
+            leader: l.leader ? [x, y] : undefined,
+            cands: l.spots.map(([dx, dy]) => [x + dx, y + dy]),
+            draw: (b, crossed) => out.push([i, b.x, b.y, crossed]),
+            placed: (b) => b || out.push([i, null]),
+          });
+        });
+        pl.moving = false;
+        pl.flush();
+        return out;
+      });
+      placed += full.length;
+      assert.deepEqual(early, full, `scene ${scene}, frame ${frame}`);
+    }
+  }
+  assert.ok(placed > 20000, `${placed} labels compared`);
+});

@@ -1,6 +1,7 @@
 // State of the Code Editor that must survive page changes: the open files (tabs), which one is active, unsaved
 // changes, and the compiler's errors from the last Check.  Each file's CodeMirror state (text, undo history, selection)
 // lives in `docs` below, outside React, so switching tabs or pages keeps the undo history.
+import { createElement } from 'react';
 import { create } from 'zustand';
 import { Transaction, type EditorState, type StateEffect, type TransactionSpec } from '@codemirror/state';
 import type { CodeDraft } from '@shared/ipc';
@@ -14,7 +15,7 @@ import { isTextPath } from './cm/languages';
 import { parseJavacOutput } from './lang/javacOutput';
 import { allowUnloadOnce, registerUnsavedAsk, unloadAllowed } from './unsavedGuard';
 import { registerSaveBefore } from './editorSaveGuard';
-import { draftNames, keptDrafts, saveDrafts, setKeptDrafts } from './drafts';
+import { draftLines, draftNames, keptDrafts, saveDrafts, setKeptDrafts, splitDrafts } from './drafts';
 import { shortcutLabel } from '../../lib/platform';
 
 export type FileKind = 'text' | 'markdown' | 'image';
@@ -104,6 +105,8 @@ export interface DocEntry {
   saved: string;
   /** Unsaved text brought back from an earlier run, until `state` is made from it. */
   draft?: string;
+  /** The same text for as long as the file is not saved: auto save leaves it alone until the person changes it. */
+  restored?: string;
   eol: '\n' | '\r\n';
   /** Scroll position when the file was last shown (EditorView.scrollSnapshot), restored when it is shown again. */
   scroll?: StateEffect<unknown>;
@@ -295,6 +298,7 @@ async function doSave(path: string, auto: boolean): Promise<boolean> {
   // disk version.  This also covers a queued save after one that already wrote this text.
   if (f0 && !f0.dirty) return true;
   const text = textOf(d);
+  if (auto && d.restored === text) return false;
   const declined = () => useEditor.getState().open.find((x) => samePath(x.path, path))?.declinedMtime;
   let st: { modified: number } | null = null;
   try {
@@ -337,6 +341,7 @@ async function doSave(path: string, auto: boolean): Promise<boolean> {
     // The file's own line ends go back on disk, so a CRLF checkout is not rewritten to LF line by line.
     await native.fs.writeText(path, d.eol === '\n' ? text : text.replace(/\n/g, d.eol), true);
     d.saved = text;
+    d.restored = undefined;
     const after = await native.fs.stat(path);
     // Clean only when the editor still holds what was written: keys typed during the save are not on disk yet.
     const now = currentText(path);
@@ -612,6 +617,8 @@ const DRAFT_MS = 1000;
 let draftTimer: number | null = null;
 /** Drafts of this run are on disk. */
 let draftsWritten = false;
+/** The last copy of each file, by normalized path: a draft keeps the time when its text changed. */
+const copies = new Map<string, { text: string; at?: number }>();
 
 /** Copies the text of every file with unsaved changes to disk, or removes the copies when there is none. */
 export async function writeDrafts(): Promise<void> {
@@ -620,7 +627,11 @@ export async function writeDrafts(): Promise<void> {
   const own: CodeDraft[] = [];
   for (const f of useEditor.getState().open) {
     const d = f.dirty ? docs.get(normPath(f.path)) : undefined;
-    if (d) own.push({ path: f.path, text: textOf(d), crlf: d.eol === '\r\n', mtime: f.mtime });
+    if (!d) continue;
+    const text = textOf(d);
+    let copy = copies.get(normPath(f.path));
+    if (copy?.text !== text) copies.set(normPath(f.path), (copy = { text, at: Date.now() }));
+    own.push({ path: f.path, text, crlf: d.eol === '\r\n', mtime: f.mtime, ...(copy.at == null ? {} : { at: copy.at }) });
   }
   if (!own.length && !draftsWritten) return;
   draftsWritten = own.length > 0;
@@ -656,6 +667,8 @@ export async function restoreDrafts(drafts: CodeDraft[]): Promise<CodeDraft[]> {
       continue;
     }
     doc.draft = d.text;
+    doc.restored = d.text;
+    copies.set(normPath(d.path), { text: d.text, at: d.at });
     docs.set(normPath(d.path), doc);
     const kind = kindOf(d.path) ?? 'text';
     const file: OpenFile = { path: d.path, kind, dirty: true, mtime: d.mtime, ...(kind === 'image' ? { asText: true } : {}) };
@@ -671,24 +684,32 @@ export async function restoreDrafts(drafts: CodeDraft[]): Promise<CodeDraft[]> {
 }
 
 let askingDrafts = false;
-/** The Code Editor opened: asks once what to do with unsaved text of an earlier run.  Cancel asks again next time. */
-export async function askDrafts(): Promise<void> {
+/**
+ * The Code Editor opened with the project `root`: asks once what to do with unsaved text of an earlier run.  Cancel asks
+ * again next time.  Of two copies of one file the newest comes back, and the older one waits for the next time.
+ */
+export async function askDrafts(root: string): Promise<void> {
   if (askingDrafts) return;
   askingDrafts = true;
   try {
     const drafts = await keptDrafts();
     if (!drafts.length) return;
+    const { newest, older } = splitDrafts(drafts);
+    const lines = await draftLines(drafts, root);
     const pick = await askChoice({
       title: 'Bring back unsaved changes?',
-      message: `Kinetic closed before your changes to ${draftNames(drafts)} were saved. Bring them back to look at them; nothing is saved until you save the files.`,
+      message: [
+        'Kinetic closed before these changes were saved. Bring them back to look at them; Kinetic writes nothing to a file until you change or save it.',
+        createElement('ul', { key: 'files', style: { margin: '8px 0 0', paddingInlineStart: 20 } }, lines.map((l, i) => createElement('li', { key: i }, l))),
+      ],
       choices: [
         { id: 'restore', label: 'Bring back' },
         { id: 'discard', label: 'Discard', danger: true },
       ],
     });
     if (pick == null) return;
-    const left = pick === 'restore' ? await restoreDrafts(drafts) : [];
-    setKeptDrafts(left);
+    const left = pick === 'restore' ? await restoreDrafts(newest) : [];
+    setKeptDrafts(pick === 'restore' ? [...older, ...left] : []);
     draftsWritten = true; // the file on disk still has the answered ones
     await writeDrafts();
     if (left.length) notify(`The kept changes to ${draftNames(left)} could not be brought back now. Save or close the file, then open the Code Editor again.`, 'warn');

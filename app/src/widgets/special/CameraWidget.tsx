@@ -12,7 +12,7 @@ import { robotHttpUrl, robotNowMs, robotRequestsBlocked, robotUrl, routeRobotUrl
 import { isRobotUrl } from '../../robot/competitionStatus';
 import { topicGroup } from '../../robot/roles';
 import { notify } from '../../components/toast';
-import { fileStamp } from '../../lib/files';
+import { fileStamp, saveBinaryFile } from '../../lib/files';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import type { VideoFrameIndexEntry, VideoSidecarInfo } from '@shared/ipc';
 import { useLogsUi } from '../../pages/logs/logsUi';
@@ -29,6 +29,7 @@ import {
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useElementSize } from '../../lib/canvas';
 import { num } from '../../lib/num';
+import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
 import { Icon } from '../../components/panelKit';
 import { StreamImage } from '../../components/StreamImage';
 import { CARD_HELP } from '../../dashboard/slotHelp';
@@ -755,17 +756,12 @@ export function CameraView({
       }
       c.toBlob((blob) => {
         if (!blob) return;
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `camera_${fileStamp()}.png`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
         // The frame library keeps the picture with the telemetry of this moment.
         const telemetry = snapshotTelemetry(useRobot.getState().values);
         const shot = { width: c.width, height: c.height };
         const camera = playing && rvCamera ? rvCamera : fromRobot ? cam?.name : camName;
-        void blob.arrayBuffer().then((buf) =>
-          frameLibrary.add([
+        void blob.arrayBuffer().then(async (buf) => {
+          void frameLibrary.add([
             {
               source: 'app',
               wallMs: Date.now(),
@@ -774,9 +770,14 @@ export function CameraView({
               telemetry,
               ...(replay && replayName ? { recording: replayName, note: 'Taken during a replay.' } : {}),
             },
-          ]),
-        );
-        notify('Snapshot saved to your Downloads folder and added to the frame library.', 'ok');
+          ]);
+          try {
+            const saved = await saveBinaryFile(`camera_${fileStamp()}.png`, new Uint8Array(buf), [{ name: 'PNG image', extensions: ['png'] }], 'image/png');
+            notify(saved ? 'Snapshot saved and added to the frame library.' : 'Snapshot added to the frame library.', 'ok');
+          } catch (e) {
+            notify(`Could not save the snapshot: ${ipcErrorText(e)} It is in the frame library.`, 'err');
+          }
+        });
       }, 'image/png');
     } catch {
       notify('The camera server does not allow snapshots (no CORS header). Use a robot camera instead of a custom URL.', 'err');
@@ -842,6 +843,7 @@ export function CameraView({
     (s) => (ovTopics ? [ovTopics.list, ...ovTopics.list.map((t) => s.values[t]), ...ovTopics.list.map((t) => s.valueTs[t])] : NO_DATA),
     sameItems,
   );
+  const seasonLayout = seasonTagLayoutId(useActiveSeason().pack);
   const overlayFor = (drawW: number, drawH: number, now: number) => {
     const vals: Record<string, unknown> = {};
     const ts: Record<string, number | undefined> = {};
@@ -854,7 +856,7 @@ export function CameraView({
     // det/x and box/cx change with every measurement (det/id may not), so their arrival says the arrays are current.
     const freshness =
       src && ovTopics?.valid ? overlayFreshness(vals[ovTopics.valid], vals[ovTopics.captureAge], [ts[ovTopics.captureAge], ts[`${src}/det/x`], ts[`${src}/box/cx`]], now) : { show: false };
-    const layoutId = resolveTagLayoutId(config.tagLayout);
+    const layoutId = resolveTagLayoutId(config.tagLayout, seasonLayout);
     const mtx = num(vals[target.tx]);
     const mty = num(vals[target.ty]);
     const marker = targetOn && mtx != null && mty != null && vals[target.valid] !== false && vals[target.valid] !== 0 ? { txDeg: mtx, tyDeg: mty } : null;
@@ -1119,7 +1121,7 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
   const sources = useMemo(() => overlaySources(Object.keys(topics)), [topics]);
   const source = (config.overlaySource ?? '').trim();
   const layouts = tagLayoutChoices();
-  const autoId = resolveTagLayoutId('');
+  const autoId = seasonTagLayoutId(useActiveSeason().pack);
   const autoLayout = layouts.find((l) => l.id === autoId)?.name;
   const roi = config.roi ?? DEFAULT_ROI;
   // The topics the card draws the target from: none while the target is off.

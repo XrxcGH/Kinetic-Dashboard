@@ -9,17 +9,17 @@ import { useRobot } from '../../../robot/store';
 import { holdsLastValues, lastValuesText } from '../../../robot/competition';
 import { OFF_NOT_RESPONDING } from '../../../robot/opMode';
 import { useNotResponding } from '../../../robot/reach';
-import { padNotice, setKeyboardDriving, setPadSlot } from '../../../robot/drivingStore';
+import { padNotice, setKeyboardDriving, setPadLetGo, setPadSlot } from '../../../robot/drivingStore';
 import { Switch } from '../../../components/Switch';
 import { notify } from '../../../components/toast';
-import { VirtualGamepad } from './VirtualGamepad';
+import { VirtualGamepad, type PadDrags } from './VirtualGamepad';
 import { rovingKeyDown, rovingTabIndex } from '../../../lib/a11y';
 import { isTextTarget } from '../../../lib/dom';
 import { readLS, writeLS } from '../../../lib/storage';
 import { navigate } from '../../../lib/nav';
 import {
-  BUTTONS, KEYBOARD_HELP, MAPPED_KEYS, gamepadApiAvailable, keyboardState, listPads, neutralGamepad, readPad,
-  sameGamepad, samePadList, sendPause, type FrameTime, type GamepadButton, type GamepadSource, type PadInfo,
+  BUTTONS, KEYBOARD_HELP, MAPPED_KEYS, gamepadApiAvailable, holdsDriveKey, keyboardState, listPads, neutralGamepad, readPad,
+  sameGamepad, samePadList, sendPause, trackKey, type FrameTime, type GamepadButton, type GamepadSource, type PadInfo,
 } from './state';
 
 const SEND_INTERVAL_MS = 33; // ~30 Hz
@@ -50,6 +50,8 @@ export function GamepadPanel() {
   const [sendOk, setSendOk] = useState(true);
   /** Why the robot ignores the frames, since it was turned on. */
   const [ignored, setIgnored] = useState<'paused' | 'refused' | null>(null);
+  /** Keys held from before do not drive: nothing goes out until every key but Shift is let go. */
+  const [keysWait, setKeysWaitState] = useState(false);
 
   // Refs read by the 30 Hz loop and event handlers (no stale closures).
   const sourceRef = useRef(source);
@@ -58,21 +60,30 @@ export function GamepadPanel() {
   const padIndexRef = useRef<number | null>(null);
   const screenRef = useRef<GamepadState>(neutralGamepad());
   const latchedRef = useRef<Set<GamepadButton>>(new Set());
+  const dragsRef = useRef<PadDrags>({});
+  /** The mapped keys that are down, also while they wait: Shift must stay known. */
   const keysRef = useRef<Set<string>>(new Set());
+  const keysWaitRef = useRef(false);
   const lastDisplay = useRef<GamepadState>(display);
   const padsRef = useRef<PadInfo[]>(pads);
   const sendOkRef = useRef(true);
+
+  const setKeysWait = useCallback((on: boolean) => {
+    keysWaitRef.current = on;
+    setKeysWaitState(on);
+  }, []);
 
   const compute = useCallback((): GamepadState => {
     switch (sourceRef.current) {
       case 'screen':
         return { ...screenRef.current };
       case 'keyboard':
-        return keyboardState(keysRef.current);
+        if (keysWaitRef.current && !holdsDriveKey(keysRef.current)) setKeysWait(false);
+        return keysWaitRef.current ? neutralGamepad() : keyboardState(keysRef.current);
       case 'physical':
         return padIndexRef.current == null ? neutralGamepad() : readPad(padIndexRef.current) ?? neutralGamepad();
     }
-  }, []);
+  }, [setKeysWait]);
 
   const refresh = useCallback((): GamepadState => {
     const s = compute();
@@ -88,8 +99,18 @@ export function GamepadPanel() {
     screenRef.current = neutralGamepad();
     latchedRef.current = new Set();
     setLatched(new Set());
-    keysRef.current.clear();
+    dragsRef.current = {};
   }, []);
+
+  /** Keys that are down now drive only after all of them were let go: a part of what is held could be faster than the whole. */
+  const waitForKeys = useCallback(
+    (since: string) => {
+      if (!enabledRef.current || sourceRef.current !== 'keyboard' || keysWaitRef.current || !holdsDriveKey(keysRef.current)) return;
+      setKeysWait(true);
+      notify(`Virtual gamepad: let go of every key, then press again. Keys held since before ${since} do not drive.`, 'warn');
+    },
+    [setKeysWait],
+  );
 
   /**
    * On and off both start from centered sticks and released buttons, so switching on moves nothing by itself, not even
@@ -100,15 +121,18 @@ export function GamepadPanel() {
       resetInputs();
       enabledRef.current = on;
       setEnabledState(on);
+      if (on) waitForKeys('it was turned on');
+      else setKeysWait(false);
       refresh();
     },
-    [resetInputs, refresh],
+    [resetInputs, waitForKeys, setKeysWait, refresh],
   );
 
   /** Switches off by itself, and says why. */
   const turnOff = useCallback(
     (why: string) => {
       resetInputs();
+      keysRef.current.clear(); // their release can go to another window, or get lost in a sleep
       if (!enabledRef.current) return;
       setEnabled(false);
       notify(`Virtual gamepad turned off: ${why}.`, 'warn');
@@ -237,17 +261,26 @@ export function GamepadPanel() {
   }, [quiet, turnOff]);
 
   // A stick or button latched in one OpMode must not drive the next one, which can start from the Driver Station: every
-  // INIT, START, and end of an OpMode begins from rest.
+  // INIT, START, and end of an OpMode begins from rest.  One that Kinetic sends has a frame at rest in front of it.
   useEffect(() => {
     const run = (s: ReturnType<typeof useRobot.getState>) => `${s.opModeState?.name}|${s.opModeState?.state}`;
-    return useRobot.subscribe((s, prev) => {
-      if (s.opModeState === prev.opModeState || run(s) === run(prev)) return;
+    const letGo = () => {
       const held = enabledRef.current && sourceRef.current === 'screen' && !sameGamepad(screenRef.current, neutralGamepad());
       resetInputs();
-      refresh();
-      if (held) notify('Virtual gamepad: the sticks and buttons were released because the OpMode changed.', 'info');
+      waitForKeys('the OpMode changed');
+      const state = refresh();
+      if (enabledRef.current) useRobot.getState().send({ t: 'gamepad', slot: slotRef.current, enabled: true, state });
+      if (held) notify('Virtual gamepad: the sticks and buttons were released because the OpMode changed. Press them again to drive.', 'info');
+    };
+    setPadLetGo(letGo);
+    const off = useRobot.subscribe((s, prev) => {
+      if (s.opModeState !== prev.opModeState && run(s) !== run(prev)) letGo();
     });
-  }, [resetInputs, refresh]);
+    return () => {
+      off();
+      setPadLetGo(null);
+    };
+  }, [resetInputs, waitForKeys, refresh]);
 
   // The title bar ignores Alt, F10, and the menu keys while the keyboard drives (robot/drivingStore.ts).
   useEffect(() => {
@@ -259,15 +292,24 @@ export function GamepadPanel() {
   useEffect(() => {
     if (source !== 'keyboard') return;
     const down = (e: KeyboardEvent) => {
+      // A Mac sends no keyup for a key let go while Command is held, so Command lets go of all of them.
+      if (e.key === 'Meta' && keysRef.current.size) {
+        keysRef.current.clear();
+        refresh();
+      }
       if (isTextTarget(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       if (!MAPPED_KEYS.has(e.code)) return;
       e.preventDefault();
-      keysRef.current.add(e.code);
+      const heldBefore = e.repeat && !keysRef.current.has(e.code); // down since before the gamepad lost track of the keys
+      trackKey(keysRef.current, e.code, true, e.shiftKey);
+      if (heldBefore) waitForKeys('it was turned on');
       refresh();
     };
     const up = (e: KeyboardEvent) => {
-      if (keysRef.current.delete(e.code)) refresh();
-      if (MAPPED_KEYS.has(e.code) && !isTextTarget(e.target)) e.preventDefault(); // e.g. Space must not click a focused button
+      if (!MAPPED_KEYS.has(e.code)) return;
+      trackKey(keysRef.current, e.code, false, e.shiftKey);
+      refresh();
+      if (!isTextTarget(e.target)) e.preventDefault(); // e.g. Space must not click a focused button
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -276,7 +318,7 @@ export function GamepadPanel() {
       window.removeEventListener('keyup', up);
       keysRef.current.clear();
     };
-  }, [source, refresh]);
+  }, [source, refresh, waitForKeys]);
 
   // ------------------------------------------------------------------ physical controller list
   useEffect(() => {
@@ -377,13 +419,25 @@ export function GamepadPanel() {
         ✕ Refused: {injecting ? 'another laptop drives' : 'turn it off and on'}
       </span>
     );
+  else if (keysWait)
+    statusBadge = (
+      <span className="badge warn" title="Keys held since before the OpMode changed, or before the gamepad was turned on, do not drive. Let go of every key, then press again.">
+        Paused: let go of the keys
+      </span>
+    );
   else if (ignored === 'paused')
     statusBadge = (
       <span className="badge warn" title="Nothing reached the robot for more than half a second. It waits until every stick, trigger, and button is let go, or until you turn the gamepad off and on.">
         Paused: let go of the sticks
       </span>
     );
-  else if (injecting) statusBadge = <span className="badge ok">● Driving gamepad{slot}</span>;
+  else if (injecting)
+    // The robot does not say when the Driver Station's gamepad has it, so this does not claim to drive.
+    statusBadge = (
+      <span className="badge ok" title={`The robot gets it as gamepad${slot} while the Driver Station's gamepad ${slot} is at rest`}>
+        ● On as gamepad{slot}
+      </span>
+    );
   else
     statusBadge = (
       <span className="badge warn" title="The robot injects only while an OpMode is INIT or RUNNING">
@@ -436,6 +490,7 @@ export function GamepadPanel() {
             state={display}
             interactive={source === 'screen'}
             latched={latched}
+            drags={dragsRef}
             onButton={onButton}
             onStick={onStick}
             onTrigger={onTrigger}
@@ -591,7 +646,7 @@ export function GamepadPanel() {
 
       <div className="hint ds-pad-foot">
         <PadIcon d={IC_SHIELD} />
-        <span>A Driver Station gamepad that changes state overrides the virtual one, and the Driver Station stays your emergency stop.</span>
+        <span>The Driver Station's gamepad {slot} wins while a button is held or a stick or trigger is at 5% or more, also when a worn stick rests there. The Driver Station stays your emergency stop.</span>
       </div>
     </section>
   );

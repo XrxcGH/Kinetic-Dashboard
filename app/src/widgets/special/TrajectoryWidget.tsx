@@ -6,7 +6,7 @@ import { useOldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
 import { notify } from '../../components/toast';
 import { findShotTable } from '../../robot/discover';
-import { parseRows, sortRows, velocityAt } from '../../tuning/shotTable';
+import { distanceTargetTopic, goalDistance, parseRows, sortRows, velocityAt } from '../../tuning/shotTable';
 import { exitSpeed, hits, impliedEfficiency, MODEL_DEFAULTS, simulate, solveSpeed, tpsFor, type ShooterModel } from '../../tuning/trajectory';
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
 import { useTopicValues } from '../../dashboard/widgetEnv';
@@ -111,11 +111,14 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
   const [typedModel, setModel] = usePersistentConfig<ShooterModel>(MODEL_KEY, MODEL_DEFAULTS);
   // Speeds in turns, radians, or degrees need no encoder ticks per turn.
   const model = scale.perRev == null ? typedModel : { ...typedModel, ticksPerRev: scale.perRev };
-  const [liveDRaw, liveTargetRaw] = useTopicValues([
+  const validTopic = useRobot((s) => distanceTargetTopic(s.topics, config.distanceTopic));
+  const [liveDRaw, liveTargetRaw, validRaw] = useTopicValues([
     config.useLiveDistance ? config.distanceTopic : undefined,
     config.speedSource === 'target' ? config.targetTopic : undefined,
+    validTopic,
   ]);
-  const liveD = num(liveDRaw);
+  // Without a target the topic keeps the last distance: the typed one is used, as when there is no topic.
+  const liveD = validRaw === false || validRaw === 0 ? undefined : goalDistance(liveDRaw);
   const liveTarget = num(liveTargetRaw);
   const old = useOldSince([...(liveD != null ? [config.distanceTopic] : []), ...(liveTarget != null ? [config.targetTopic] : [])]) != null;
   const byId = useRobot((s) => s.tunableById);
@@ -371,9 +374,14 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
               </span>
             </div>
             <div className="sp-stats dense" style={{ gridTemplateColumns: `repeat(${plotSize.width >= 440 ? 4 : 2}, minmax(0, 1fr))` }} aria-label="Trajectory results">
-              <Stat label="Distance">
-                {fx(d)}
-                <span className="u">in</span>
+              <Stat
+                label="Distance"
+                title={liveD == null && num(liveDRaw) != null ? 'The camera has no target or the distance is 0, so the estimate uses the distance typed in the settings' : undefined}
+              >
+                <span style={liveD != null ? undefined : { whiteSpace: 'normal' }}>
+                  {fx(d)}
+                  <span className="u">{liveD != null ? 'in' : 'in, typed'}</span>
+                </span>
               </Stat>
               <Stat label="Trying">
                 {fx(tryTps, scale.digits)}

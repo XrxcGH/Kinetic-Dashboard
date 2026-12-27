@@ -385,7 +385,7 @@ test('the Timeline mounts the chip next to the AUTO fit chip and draws the held 
   // a step that another one ends early: the class has a style rule, and the tooltip says it in words
   assert.match(tl, /m\.interrupted \? ' ab-tl-cut'/);
   assert.match(tl, /\(cut short\)/);
-  assert.match(read('autobuilder/styles/timeline.css'), /\.ab-tl-cut \{\s*border-right: 2px dashed/);
+  assert.match(read('autobuilder/styles/timeline.css'), /\.ab-tl-cut:not\(\.ab-tl-point\) \{[^}]*clip-path: polygon/);
   assert.match(tl, /<EstimateChip est=\{est\} \/>/);
   assert.ok(tl.indexOf('Fits in') < tl.indexOf('<EstimateChip'));
   assert.match(tl, /<HeldStrip /);

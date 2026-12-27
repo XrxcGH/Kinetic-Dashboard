@@ -29,7 +29,7 @@
 //              Disconnect).  The STOP buttons of the connection bar and the OpMode card follow the same rule.  During a
 //              "Start in 5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  OpMode
 //              Control's STOP button flashes on ESC_STOP_EVENT; on the other pages one notice names the OpMode that
-//              Esc stopped, unless the page's own text says so.
+//              Esc sent STOP to, unless the page's own text says so.
 //
 // The decisions are pure (autoStopDue, escStopAction) and tested in tests/autoStop.test.mjs.
 import type { OpModeStateMsg } from '@shared/protocol';
@@ -40,6 +40,7 @@ import { otherRun } from './stopNotice';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { activeOpModeName } from './selectors';
 import { notify } from '../components/toast';
+import { padLetGo } from './drivingStore';
 import { useNav } from '../lib/nav';
 import { steadyInterval } from '../lib/steadyInterval';
 import { getSeasonTiming, secondsWords } from '../lib/season';
@@ -317,10 +318,10 @@ export function useEscStops(): boolean {
   return useRobot(escStopsNow);
 }
 
-/** Sends the STOP of an Esc press, and names the OpMode it stopped where no STOP button flashes. */
+/** Sends the STOP of an Esc press, and names its OpMode where no STOP button flashes.  Not "stopped": it may run on. */
 async function sendEscStop(): Promise<void> {
   const name = activeOpModeName(currentState(useRobot.getState()));
-  if ((await sendStop()) && name && !escSaid && useNav.getState().page !== 'driver') notify(`Esc stopped ${name}.`, 'info');
+  if ((await sendStop()) && name && !escSaid && useNav.getState().page !== 'driver') notify(`Esc sent STOP to ${name}.`, 'info');
 }
 
 /**
@@ -376,6 +377,7 @@ if (typeof baseOpMode === 'function') {
   useRobot.setState({
     opMode: (action, name, run) => {
       const notSent = action !== 'stop' && useRobot.getState().notResponding;
+      if (action !== 'stop' && !notSent) padLetGo();
       const answer = baseOpMode(action, name, run);
       if (notSent) return answer; // the store refused it: nothing is on its way
       if (action === 'stop') {

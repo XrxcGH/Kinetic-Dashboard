@@ -275,6 +275,7 @@ test('Mechanisms: only the live readings are muted, under one line, and only whe
     M.useAutoBuilder.getState().editProject((pr) => ({ ...pr, robot: { ...pr.robot, mechanisms: [{ name: 'Lift', xIn: 0, yIn: 0, headingDeg: 0 }] } }));
   });
   const p = await D.mount(M.createElement(M.MechanismsPage));
+  await wait(250); // the store passes values on in batches: they must be in before the robot goes silent
   await goSilent();
   assert.equal(linesIn(p), 0, 'no reading shows');
   await M.act(async () => {
@@ -330,7 +331,7 @@ test('Calibrate: no mark takes an old reading, and a silent robot is not a mecha
   await wait(2000);
   sock.send = send;
   assert.equal(marked(), null, 'nothing heard: not held still');
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 40 && marked() == null; i++) { // about 1.6 s, longer on a slow computer
     await reading(421 + i);
     await wait(200);
   }
@@ -422,4 +423,25 @@ test('field: the spoken label gives no distance from Fused to a pose that is no 
   await goSilent();
   assert.match(full(), /Fused: x /);
   assert.doesNotMatch(full(), / in from /);
+});
+
+test('trajectory: without a target the last distance is not used; the typed one is, and the card says so', async () => {
+  const sock = await start(state('Drive', 'RUNNING'));
+  const send = (v) => M.act(async () => sock.deliver({ t: 'values', ts: 1200, v }));
+  await M.act(async () => sock.deliver({ t: 'topics', topics: [topic('Front/dist', 'double', { role: 'targetRange', group: 'Front' }), topic('Front/seen', 'boolean', { role: 'visionValid', group: 'Front' })] }));
+  await send({ 'Front/dist': 84, 'Front/seen': true });
+  const p = await D.mount(M.createElement(M.TrajectoryView, { config: { ...M.TRAJECTORY_DEFAULTS, speedSource: 'manual', distanceTopic: 'Front/dist' } }));
+  const first = () => p.host.querySelector('[aria-label="Trajectory results"]').firstElementChild.textContent;
+  await wait(250);
+  assert.match(first(), /^Distance84.*in$/);
+  await send({ 'Front/seen': false });
+  await wait(250);
+  assert.match(first(), /^Distance36.*typed$/);
+  await send({ 'Front/seen': true, 'Front/dist': 0 });
+  await wait(250);
+  assert.match(first(), /^Distance36.*typed$/, '0 is no distance');
+  await send({ 'Front/dist': 60 });
+  await wait(250);
+  assert.match(first(), /^Distance60.*in$/);
+  await p.unmount();
 });

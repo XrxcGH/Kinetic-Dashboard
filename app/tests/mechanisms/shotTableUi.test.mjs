@@ -198,6 +198,17 @@ test('the hit-rate threshold is 10 shots at 80%, and the binomial odds in its co
   assert.match(src, /reaches it about 93% of the time/);
 });
 
+test('shots with a speed in another unit are left out, so an rpm speed never becomes a row in ticks/s', () => {
+  const rpm = M.logShots(group(39, 2464, 12, 0, 30).map((s) => ({ ...s, speedUnit: 'rpm' })));
+  assert.equal(rpm[0].speedUnit, 'rpm');
+  assert.deepEqual(M.shotBins(rpm, [], { units: 'ticks/s' }), []);
+  assert.equal(M.shotBins(rpm, [], { units: 'rpm' })[0].why, 'Adds a row: 39 in, 2464 rpm.');
+  // The new shots alone count, and shots without a unit (older versions) stay.
+  const [bin] = M.shotBins([...rpm, ...group(39, 1150, 10, 0, 30)], [], { units: 'ticks/s' });
+  assert.deepEqual([bin.n, bin.v], [10, 1150]);
+  assert.equal(M.shotsInUnit([...rpm, ...group(39, 1150, 10, 0, 30)], 'ticks/s').length, 10);
+});
+
 test('a bin is promoted only when it reaches the threshold: 8 of 10 is ready, 9 of 9 needs more, 7 of 10 is too low', () => {
   const rows = [{ d: 24, v: 1000 }];
   const shots = [...group(39, 1150, 8, 2, 30), ...group(45, 1300, 9, 0, 30), ...group(51, 1350, 7, 3, 30)];
@@ -418,7 +429,7 @@ test('the bins table with no shots says how to get them', () => {
   const empty = M.shotBins([], ROWS);
   assert.deepEqual(empty, []);
   const src = read('src/widgets/special/ShotTableWidget.tsx');
-  assert.match(src, /title="No shots with a distance yet" hint=\{`Record shots in the shot session below, and choose each result\. \$\{rule\}`\}/);
+  assert.match(src, /'No shots with a distance yet'\} hint=\{`Record shots in the shot session below, and choose each result\. \$\{rule\}\$\{leftText\}`\}/);
 });
 
 // ------------------------------------------------------------------------------------------------ page and audit

@@ -147,6 +147,28 @@ test("the template's own unit tests fit a tank project and a project with its ow
   assert.doesNotMatch(mapTest, /assertEquals\("[^"]*", robot\.get\("drivetrain"\)\)/, 'no single drivetrain is expected');
 });
 
+// The template this app was pinned to on 2026-12-26 fails here: a project with the motor "custom" or "sdk" fails 45 of its
+// own unit tests, and one with an OTOS or dead wheels fails 1. Any other template must pass.
+const PINNED = JSON.parse(readFileSync(path.join(APP, 'shared', 'templateInfo.json'), 'utf8')).commit;
+const todo = PINNED === 'f70733dbd11067a2b648c0969a0e4cec08f01155' && 'needs a newer template';
+
+test("the template's own unit tests build a robot with every drive motor and localizer New project offers", { todo }, () => {
+  const tests = Object.keys(SHIPPED).filter((f) => f.startsWith('TeamCode/src/test/java/') && f.endsWith('.java')).map((f) => [f, dec.decode(SHIPPED[f])]);
+  // The fake robot has fixed parts, so a test that builds one sets its own constants first, not the ones the team chose.
+  const example = tests.find(([f]) => f.endsWith('/ExampleConstants.java'))?.[1] ?? '';
+  for (const id of [DRIVE_MOTOR_TARGET, 'Drive.TICKS_PER_REV', 'Localizer.TYPE']) assert.ok(example.includes(`RobotConstants.${id} = `), `ExampleConstants sets ${id}`);
+  const builders = tests.filter(([f, code]) => f.endsWith('/PresetsTest.java') || (f.endsWith('Test.java') && /new (FakeRobotParts|OpModeRig)\(/.test(code)));
+  assert.ok(builders.length >= 3, `${builders.length} tests build a robot`);
+  assert.deepEqual(builders.filter(([, code]) => !code.includes('constants.install()')).map(([f]) => f), []);
+});
+
+// The same template does not notice a hub that lost power. When this fails, take the warning out of NewProjectDialog.tsx
+// and docs/code-deploy.md: the new template fixes it.
+test('New project warns about a hub that loses power for as long as the template needs it', () => {
+  for (const f of [path.join(APP, 'src', 'pages', 'code', 'NewProjectDialog.tsx'), path.join(APP, '..', 'docs', 'code-deploy.md')])
+    assert.equal(/If a hub loses power/.test(readFileSync(f, 'utf8')), !!todo, f);
+});
+
 test('no drive in the request changes nothing', () => {
   const before = shipped();
   const r = buildFromTemplate(shipped(), REQ, MOTORS);

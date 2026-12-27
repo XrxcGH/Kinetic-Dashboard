@@ -397,7 +397,7 @@ function sourcePhrase(text: string): string {
  * (the pose source line, else the topic's label), and its error when there is one.
  */
 export function fieldStatusLine(pose: { x: number; y: number; heading: number }, sourceText: string, label: string, error: string): string {
-  const at = `x ${pose.x.toFixed(1)}, y ${pose.y.toFixed(1)}, ${pose.heading.toFixed(1)}°`;
+  const at = `x ${pose.x.toFixed(1)}, y ${pose.y.toFixed(1)} in, ${pose.heading.toFixed(1)}°`;
   return [at, sourceText ? sourcePhrase(sourceText) : label, error].filter(Boolean).join(' · ');
 }
 

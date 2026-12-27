@@ -109,16 +109,15 @@ const STORAGE_FULL = "this browser's storage is full or blocked";
 /** In a browser: per layout name, the stored text this window read or wrote last ('' when there was none). */
 const seenText = new Map<string, string>();
 
-/** The stored text of `name` when another browser window wrote it after this window read or wrote it last, else null. */
-function otherText(name: string): string | null {
-  if (isElectron) return null; // one window only
-  const now = readLS(LS_PREFIX + name);
-  return now && seenText.has(name) && seenText.get(name) !== now ? now : null;
+/** Another browser window changed, renamed, or deleted this layout since this window read or wrote it. */
+export function changedInOtherWindow(name: string): boolean {
+  if (isElectron) return false; // one window only
+  return seenText.has(name) && seenText.get(name) !== (readLS(LS_PREFIX + name) ?? '');
 }
 
-/** Another browser window changed this layout since this window read or wrote it. */
-export function changedInOtherWindow(name: string): boolean {
-  return otherText(name) != null;
+/** That change took the layout away: another browser window renamed or deleted it. */
+export function removedInOtherWindow(name: string): boolean {
+  return changedInOtherWindow(name) && !readLS(LS_PREFIX + name);
 }
 
 /** Calls `fn` with the name of each layout that another browser window writes. */
@@ -148,11 +147,13 @@ export async function writeLayout(name: string, layout: DashboardLayout, keepOth
   if (!writeLS(LS_INDEX, JSON.stringify(index))) throw new Error(STORAGE_FULL);
 }
 
-/** The browser copy of a layout (also kept in the desktop app, as a fallback when the native save fails). */
-export function writeBrowserCopy(name: string, layout: DashboardLayout) {
-  if (changedInOtherWindow(name)) return;
+/** The browser copy of a layout (also kept in the desktop app, as a fallback when the native save fails).  False when it was not written. */
+export function writeBrowserCopy(name: string, layout: DashboardLayout): boolean {
+  if (changedInOtherWindow(name)) return false;
   const text = JSON.stringify(layout);
-  if (writeLS(LS_PREFIX + name, text)) seenText.set(name, text);
+  if (!writeLS(LS_PREFIX + name, text)) return false;
+  seenText.set(name, text);
+  return true;
 }
 
 function readIndex(): { name: string; modified: number }[] {
@@ -280,14 +281,15 @@ export async function listLayouts(): Promise<{ name: string; modified: number }[
   return readIndex().sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Deletes a layout and what the app keeps about it.  Throws, with nothing changed, when its file cannot be deleted. */
-export async function deleteLayout(name: string): Promise<void> {
-  if (isElectron) await native.layouts.remove(name);
+/** Deletes a layout and what the app keeps about it.  Throws, with nothing changed, when its file cannot be deleted.  Returns the name of the copy of a file that could never be read, else null. */
+export async function deleteLayout(name: string): Promise<string | null> {
+  const kept = isElectron ? await native.layouts.remove(name) : null;
   removeLS(LS_PREFIX + name);
   seenText.delete(name);
   clearPending(name);
   removeLS(LS_AUTO + name);
   writeLS(LS_INDEX, JSON.stringify(readIndex().filter((e) => e.name !== name)));
+  return kept ?? null;
 }
 
 /** Writes a layout under a name without switching to it (import into the library). */

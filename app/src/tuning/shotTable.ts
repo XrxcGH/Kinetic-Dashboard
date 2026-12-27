@@ -3,7 +3,9 @@
 // and the shot session panel edit the same rows.
 import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
-import type { TunableField } from '@shared/protocol';
+import { findTopicByRole } from '../../shared/protocol.ts';
+import type { TopicInfo, TunableField } from '../../shared/protocol.ts';
+import { topicGroup } from '../robot/roles.ts';
 import { useRobot } from '../robot/store';
 import { findShotTable } from '../robot/discover';
 import { notify } from '../components/toast';
@@ -75,6 +77,28 @@ export function velocityAt(rows: ShotRow[], d: number): number {
 export function goalDistance(v: unknown): number | undefined {
   const d = num(v);
   return d != null && d > 0 ? d : undefined;
+}
+
+const targetTopics = new WeakMap<Record<string, TopicInfo>, Map<string, string>>();
+
+/** The topic that says whether the camera of this distance has a target ("" for a distance that is not a camera's). */
+export function distanceTargetTopic(topics: Record<string, TopicInfo>, rangeTopic: string): string {
+  let known = targetTopics.get(topics); // the topic list changes far less often than the values
+  if (!known) targetTopics.set(topics, (known = new Map()));
+  let name = known.get(rangeTopic);
+  if (name === undefined) {
+    const group = topicGroup(topics, rangeTopic);
+    const byName = `${rangeTopic.slice(0, rangeTopic.lastIndexOf('/') + 1)}valid`;
+    name = (group && findTopicByRole(topics, 'visionValid', group)) || (byName !== 'valid' && topics[byName] ? byName : '');
+    known.set(rangeTopic, name);
+  }
+  return name;
+}
+
+/** The live goal distance of the robot now: none while its camera has no target, since the topic then keeps the last one. */
+export function liveGoalDistance(s: { topics: Record<string, TopicInfo>; values: Record<string, unknown> }, rangeTopic: string): number | undefined {
+  const valid = s.values[distanceTargetTopic(s.topics, rangeTopic)];
+  return valid === false || valid === 0 ? undefined : goalDistance(s.values[rangeTopic]);
 }
 
 /** True between the first and last rows (inclusive), shrunk by margin. */
@@ -344,8 +368,12 @@ export function useShotTable(raw: ShotTableConfig) {
   /** Records {current range, current target speed}; returns what was recorded or null. */
   function record(): { d: number; v: number; actual?: number; index: number; replaced: boolean } | null {
     const st = useRobot.getState();
-    const d = goalDistance(st.values[config.rangeTopic]);
+    const d = liveGoalDistance(st, config.rangeTopic);
     const v = num(st.values[config.targetTopic]);
+    if (d == null && goalDistance(st.values[config.rangeTopic]) != null) {
+      notify('The camera has no target, so there is no live distance to record. Aim at the goal, then record.', 'warn');
+      return null;
+    }
     if (d == null || v == null) {
       notify(`Need live values for ${config.rangeTopic} (more than 0) and ${config.targetTopic} to record a row.`, 'warn');
       return null;

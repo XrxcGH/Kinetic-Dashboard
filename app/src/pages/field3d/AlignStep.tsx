@@ -25,7 +25,8 @@ import {
 import demoGlbUrl from '../../assets/robot3d/demo-robot.glb?url';
 import demoSidecar from '../../assets/robot3d/demo-robot3d.json';
 import { Icon } from '../../components/icons';
-import { askConfirm } from '../../components/Modal';
+import { askChoice, askConfirm } from '../../components/Modal';
+import { plural } from '../../lib/text';
 import { Seg } from '../../components/pickers';
 import { getAppSetting, useProjectDir } from '../../lib/appSettings';
 import { useStyleVersion } from '../../lib/canvas';
@@ -103,10 +104,14 @@ export const ALIGN_TEXT = {
     },
     points: {
       title: 'Replace the saved points?',
-      text: (dir: string) => `${MODEL_SIDECAR_NAME} in ${dir} has points or components of its own, and no model. Saving this model replaces them, and they cannot be brought back.`,
+      text: (dir: string) => `${MODEL_SIDECAR_NAME} in ${dir} has points or components of its own, and no model. Saving this model replaces the file, and it cannot be brought back.`,
     },
   },
   replaceOk: 'Replace',
+  replaceLoses: (what: string) => ` You also lose its ${what}.`,
+  replaceKeep: (what: string) => ` This model has none of its ${what}. Keep them if it is the same robot.`,
+  replaceKeepOk: 'Keep them',
+  replaceAll: 'Replace all',
   saving: 'Saving the model…',
   notSaved: (name: string) => `${name} is not saved yet.`,
   changed: (name: string) => `The changes to ${name} are not saved yet.`,
@@ -789,9 +794,30 @@ function ModelPreview({ picking, onFace, onStop }: { picking: boolean; onFace: (
 /** Saves the model; asks first when that replaces a model, or points, that are not this one's. */
 async function saveModel() {
   const other = await otherModelIn().catch(() => null); // Save itself says why it cannot find the folder
-  const ask = other && ALIGN_TEXT.replace[other.has];
-  if (ask && !(await askConfirm({ title: ask.title, message: ask.text(other.dir), okLabel: ALIGN_TEXT.replaceOk, danger: true, focusCancel: true }))) return;
-  await useModelStore.getState().save();
+  let keep = false;
+  if (other) {
+    const ask = ALIGN_TEXT.replace[other.has];
+    const ours = useModelStore.getState().sidecar;
+    const points = other.points ? plural(other.points, 'point') : '';
+    const components = other.components ? plural(other.components, 'component') : '';
+    // this model's own points and components always win; the old ones can stay only where it has none
+    const lost = [ours?.pois.length ? points : '', ours?.components.length ? components : ''].filter(Boolean).join(' and ');
+    const spare = [ours?.pois.length ? '' : points, ours?.components.length ? '' : components].filter(Boolean).join(' and ');
+    const message = `${ask.text(other.dir)}${lost && ALIGN_TEXT.replaceLoses(lost)}${spare && ALIGN_TEXT.replaceKeep(spare)}`;
+    if (spare) {
+      const answer = await askChoice({
+        title: ask.title,
+        message,
+        choices: [
+          { id: 'keep', label: ALIGN_TEXT.replaceKeepOk },
+          { id: 'all', label: ALIGN_TEXT.replaceAll, danger: true },
+        ],
+      });
+      if (!answer) return;
+      keep = answer === 'keep';
+    } else if (!(await askConfirm({ title: ask.title, message, okLabel: ALIGN_TEXT.replaceOk, danger: true, focusCancel: true }))) return;
+  }
+  await useModelStore.getState().save({ keep });
 }
 
 function SaveBox({ target }: { target: SaveTarget | null }) {

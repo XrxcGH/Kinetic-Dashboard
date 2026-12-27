@@ -45,7 +45,7 @@ export function readField(c: ResolvedFieldConfig, topics: LiveTopics, frame: Fra
     const [x, y] = toFrame(disp, S, ...fromFrame(tf, S, p[0], p[1]));
     const hd = pedroHeadingToFrame(disp, frameHeadingToPedro(tf, p[2] ?? 0));
     const heading = wrapDeg(deg(hd));
-    const row = `${kindLabel(name, topics, st)}: x ${fx(x)}, y ${fx(y)}, heading ${fx(heading)}°`;
+    const row = `${kindLabel(name, topics, st)}: x ${fx(x)}, y ${fx(y)} in, heading ${fx(heading)}°`;
     rows.push(row);
     if (name === mainName) {
       mainAt = { x, y, heading };

@@ -98,7 +98,7 @@ const SIDECAR_UNREADABLE = 'The robot3d.json in this folder could not be read, s
 const BAD_QUALITY = 'Choose Low, Medium, High, or Original quality.';
 const BAD_TRIANGLES = 'The triangle budget must be a whole number of at least 1,000.';
 const IMPORT_FAILED = 'Kinetic could not import this file. Export it again from the CAD program and try again.';
-const EXPORT_FAILED = 'Kinetic could not save the model. Try again, or choose another folder.';
+const EXPORT_FAILED = 'Kinetic could not save the model. Try again.';
 const BAD_ALIGNMENT = 'The model alignment has a value Kinetic cannot use. Set the alignment again, then save.';
 const BAD_KEEP_PARTS = 'The parts to keep must be a list of part names. Save the model again.';
 
@@ -389,7 +389,8 @@ export function jobErrorMessage(e: unknown, kind: CadRequest['type'] = 'import')
   const msg = e instanceof Error ? e.message : String(e);
   if (e instanceof MeshFormatError) return msg;
   if (/out of memory|\bOOM\b|Cannot enlarge memory|could not allocate memory|Array buffer allocation failed/i.test(msg)) return OUT_OF_MEMORY;
-  if (msg && /^[A-Z].*[.!?]$/.test(msg.trim())) return msg;
+  // a sentence, also one that starts with a file's name (atomicWrite.ts)
+  if (msg && /^([A-Z]|\S+\.(glb|json) could not be ).*[.!?]$/.test(msg.trim())) return msg;
   if (kind === 'ascopeExport') return ASCOPE_TEXT.exportFailed;
   if (kind === 'ascopeImport') return ASCOPE_TEXT.importFailed;
   return kind === 'export' ? EXPORT_FAILED : IMPORT_FAILED;
@@ -603,6 +604,7 @@ function jobResult(key: string, fromCache: boolean, raw: MeshDoc, simplified: Si
     triangles: simplified.trianglesOut,
     originalTriangles: docTriangles(raw),
     bbox: bboxInches(raw),
+    warnings: raw.warnings,
   };
 }
 
@@ -658,8 +660,16 @@ async function exportJob(request: ExportRequest, progress: Progress): Promise<Ca
     parts,
   };
   if (!sidecar.name) sidecar.name = modelName;
+  // Both files or neither: a new model with the old points and sizes would be wrong.
+  const before = fs.existsSync(glbPath) ? fs.readFileSync(glbPath) : null;
   await writeAtomic(glbPath, glb.bytes);
-  await writeAtomic(jsonPath, robot3dToJson(sidecar));
+  try {
+    await writeAtomic(jsonPath, robot3dToJson(sidecar));
+  } catch (e) {
+    if (before) await writeAtomic(glbPath, before);
+    else fs.rmSync(glbPath, { force: true });
+    throw e;
+  }
   return { status: 'ok', glbPath, jsonPath, bytes: glb.size };
 }
 

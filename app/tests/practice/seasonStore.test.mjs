@@ -28,6 +28,15 @@ test('the shipped BIOBUZZ pack validates and is the automatic pack for its seaso
   assert.equal(JSON.parse(S.seasonExportText(shipped[0])).id, 'ftc-2026-biobuzz', 'Export pack saves the JSON');
 });
 
+test('the tag layout of a season: its own, else its field\'s, else none; no pack means the current field', () => {
+  const layout = (over) => S.seasonTagLayoutId({ ...biobuzzPack(), ...over });
+  assert.equal(layout({ tagLayout: 'decode' }), 'decode');
+  assert.equal(layout({ tagLayout: 'unknown', fieldPreset: 'biobuzz-2026' }), 'biobuzz');
+  assert.equal(layout({ tagLayout: undefined, fieldPreset: 'unknown' }), undefined);
+  assert.equal(layout({ tagLayout: undefined, fieldPreset: undefined }), undefined);
+  assert.equal(S.seasonTagLayoutId(null), 'biobuzz');
+});
+
 test('the automatic pack: the one whose dates hold today, else the newest', () => {
   const shipped = shippedEntries();
   assert.equal(S.defaultPackId(shipped, '2026-12-02'), 'ftc-2026-biobuzz');

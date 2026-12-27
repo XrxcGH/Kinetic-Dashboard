@@ -110,8 +110,9 @@ function LayoutsCard() {
     const ok = await askConfirm({ title: `Delete the layout "${name}"?`, message: 'The file is deleted and cannot be brought back.', okLabel: 'Delete', danger: true });
     if (!ok) return;
     try {
-      await deleteLayout(name);
-      notify(`Deleted "${name}".`, 'ok');
+      const kept = await deleteLayout(name);
+      if (kept) notify(`Kinetic could not read "${name}" before, so it is kept as "${kept}". Delete that one too if you do not need it.`, 'info');
+      else notify(`Deleted "${name}".`, 'ok');
     } catch (e) {
       notifyError(`Could not delete "${name}"`, ipcErrorText(e));
     }

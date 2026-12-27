@@ -14,6 +14,12 @@ final class GamepadInjector {
     private static final int RELEASE_TRIES = 100;
     /** A laptop gamepad that sent nothing for this long is released. */
     private static final long GAMEPAD_TIMEOUT_MS = 500;
+    /**
+     * A gamepad held at INIT or START reads as centered for this long: the app lets go of a locked stick only once it
+     * hears of the new state. A controller that never rests, or an app that does not let go, drives after it.
+     */
+    private static final long CENTERED_MS = 500;
+    private static final GamepadState CENTERED = new GamepadState();
 
     private final KineticCore core;
     final Slot[] slots = {new Slot(1), new Slot(2)};
@@ -33,6 +39,7 @@ final class GamepadInjector {
         volatile long lastMs;
         int timeouts; // how often the slot timed out
         boolean mustRest; // it timed out, and nobody drove it since
+        long centeredUntil; // an OpMode changed while it was held: it reads as centered until then; 0 = no
 
         Slot(int n) {
             this.n = n;
@@ -119,6 +126,7 @@ final class GamepadInjector {
                 c.padToldAt[slot - 1] = s.timeouts;
             } else if (next != null) {
                 s.state = next;
+                if (next.atRest()) s.centeredUntil = 0;
                 s.mustRest = false;
                 c.padTimedOut[slot - 1] = false;
                 s.lastMs = KineticCore.monoMs();
@@ -126,6 +134,7 @@ final class GamepadInjector {
                 s.enabled = true;
                 s.zeroPending = false;
             } else if (refusedFor == null && s.enabled) {
+                s.centeredUntil = 0;
                 s.enabled = false;
                 s.zeroPending = true;
             }
@@ -175,6 +184,29 @@ final class GamepadInjector {
         return s.enabled && KineticCore.monoMs() - s.lastMs <= GAMEPAD_TIMEOUT_MS;
     }
 
+    /**
+     * Before an OpMode's own init() or start(): a stick or button held on the laptop, maybe locked there, must not drive
+     * it before the app could let go. It is centered here, too, because the gamepad thread's next cycle can be too late
+     * for the first loop(): also when the app has just let go or turned its gamepad off, as the OpMode's gamepad still has
+     * the frame before. Without the applyLock: this is the OpMode's thread, which the sink may wait for. Never throws.
+     */
+    void opModeChanges() {
+        for (Slot s : slots) {
+            boolean on;
+            synchronized (s) {
+                on = s.enabled;
+                if (!on && !s.zeroPending) continue;
+                if (on && !s.state.atRest()) s.centeredUntil = KineticCore.monoMs() + CENTERED_MS;
+            }
+            GamepadSink sink = core.gamepadSink;
+            try {
+                if (sink != null) sink.apply(s.n, on ? CENTERED : null);
+            } catch (Throwable t) {
+                // OpMode changing; the gamepad thread does it
+            }
+        }
+    }
+
     void gamepadLoop(int gen) {
         try {
             while (core.running && gen == core.generation) {
@@ -189,7 +221,7 @@ final class GamepadInjector {
                                     s.timeOut();
                                     timedOut = true;
                                 } else {
-                                    apply = s.state;
+                                    apply = KineticCore.monoMs() < s.centeredUntil ? CENTERED : s.state;
                                 }
                             }
                             zero = s.zeroPending;

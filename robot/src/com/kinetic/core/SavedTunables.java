@@ -146,10 +146,10 @@ final class SavedTunables {
 
     /**
      * Applies the saved values, once to each object that holds a field: again when robot code replaced the object, and
-     * never over a value that was changed since on the same object.
+     * never over a value that was changed since on the same object. Returns the applied ones, id -> JSON value.
      */
-    List<String> applySavedLocked() {
-        List<String> applied = new ArrayList<String>();
+    Map<String, Object> applySavedLocked() {
+        Map<String, Object> applied = new LinkedHashMap<String, Object>();
         if (storageDir == null) return applied;
         for (Tunables.Entry e : entries.values()) {
             Object target;
@@ -168,7 +168,8 @@ final class SavedTunables {
             }
             try {
                 TunableValues.applyLocked(e, v);
-                applied.add(e.id + " = " + Json.write(v));
+                applied.put(e.id, v);
+                e.lastJson = Json.write(TunableValues.currentValue(e)); // told by the caller, not again by the poll
             } catch (TunableRules.OutOfRangeException ex) {
                 core.logInternal("warn", "Saved value for " + e.id + " ignored: " + ex.getMessage());
             } catch (Exception ex) {
@@ -189,11 +190,13 @@ final class SavedTunables {
         }
     }
 
-    void reportApplied(List<String> applied) {
-        if (applied == null || applied.isEmpty()) return;
+    void reportApplied(Map<String, Object> applied) {
+        if (applied.isEmpty()) return;
+        List<String> lines = new ArrayList<String>();
+        for (Map.Entry<String, Object> e : applied.entrySet()) lines.add(e.getKey() + " = " + Json.write(e.getValue()));
         core.logInternal("warn", "Applied " + applied.size() + " saved tuned "
                 + (applied.size() == 1 ? "value that overrides" : "values that override") + " the code: "
-                + KineticCore.joinList(applied));
+                + KineticCore.joinList(lines));
     }
 
     private static void write(File dir, Map<String, Object> values) throws IOException {

@@ -1,12 +1,17 @@
 // One message that stays while the desktop app cannot write settings.json (electron/ipc/settings.ts tries again by
-// itself).  It goes away once a save works.  It covers every setting, also those with their own path to the file: the
-// light or dark mode, the zoom, and the update options.
+// itself).  Closed, it comes back with the next change that is not saved.  It goes away once a save works.  It covers
+// every setting, also those with their own path to the file: the light or dark mode, the zoom, and the update options.
+import { create } from 'zustand';
 import { dismissToast, notify } from '../components/toast';
 import { isElectron, native, onNative } from './ipc';
+
+/** Why the settings are not on the disk, or null.  Settings and the competition mode banner show it, also after the message was closed. */
+export const useSettingsSaveProblem = create<{ problem: string | null }>(() => ({ problem: null }));
 
 let shown: number | null = null;
 
 function show(problem: string | null) {
+  useSettingsSaveProblem.setState({ problem });
   const next = problem ? notify(problem, 'warn', { title: 'Settings are not saved', keep: true }) : null;
   if (shown != null && shown !== next) dismissToast(shown);
   shown = next;

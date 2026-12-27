@@ -206,7 +206,7 @@ for (const name of Object.keys(CONFIG)) test(`${name}: 2,5 reaches the robot as 
 });
 
 test('Number input on a whole-number tunable: 1.150 is refused with the reason, and nothing is sent', async () => {
-  const field = { id: 'Shooter.speed', name: 'speed', type: 'int', value: 1200, defaultValue: 1200 };
+  const field = { id: 'Shooter.speed', group: 'Shooter', name: 'speed', type: 'int', value: 1200, defaultValue: 1200 };
   const ui = await D.mount([
     M.createElement(M.ToastHost, { key: 't' }),
     M.createElement(card('Number input').component, { key: 'w', config: { binding: { kind: 'tunable', id: field.id } }, setConfig() {}, width: 300, height: 160, editing: false, id: 'w' }),

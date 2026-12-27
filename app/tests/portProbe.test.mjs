@@ -247,7 +247,7 @@ test('the store probes both ports only in automatic mode, and never in competiti
   assert.ok(comp > 0 && comp < connect.indexOf('startLink(h, ports)'));
   assert.match(connect.slice(comp, connect.indexOf('startLink(h, ports)')), /return;\n\s+\}/);
   // the wrong-server guard and the remembered port
-  assert.match(src, /isKineticHello\(msg\)/);
+  assert.match(src, /isKineticHello\(raw\)/);
   assert.match(src, /rememberPort\(readJSON<unknown>\(ROBOT_PORTS_KEY, \{\}\), h, p\)/);
   assert.match(src, /HELLO_WAIT_MS/);
   // an old saved connection without `auto` is automatic only on the default port

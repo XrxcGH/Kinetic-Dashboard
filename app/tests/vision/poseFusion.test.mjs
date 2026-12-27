@@ -236,6 +236,37 @@ test('a wrong heading with a right position is a jump, as in the library (aWrong
   assert.deepEqual(run([0, 90], { odometryStdDevs: [1, 1, 0] }), [ACCEPTED, ACCEPTED]);
 });
 
+test('a good heading recovers while the robot turns with a slow camera, as in the library (aGoodHeadingRecovers...)', () => {
+  const run = (offDeg, degPerSec, inPerSec, hz, frames, badDeg) => {
+    const est = new PoseFusion({ visionFrame: 'pedro' });
+    const off = (offDeg * Math.PI) / 180;
+    est.reset(60, 60, off);
+    let [x, y, h, ox, oy, next] = [60, 60, 0, 60, 60, 0];
+    const dt = 0.01;
+    const out = [];
+    for (let i = 0; out.length < frames; i++) {
+      const t = 1e9 + i * 10e6;
+      est.addOdometry(ox, oy, h + off, t);
+      if (i * dt >= next - 1e-9) {
+        out.push(est.addVision(x, y, h + (badDeg[out.length % badDeg.length] * Math.PI) / 180, t, 2, 40, 1));
+        next += 1 / hz;
+      }
+      x += inPerSec * dt * Math.cos(h);
+      y += inPerSec * dt * Math.sin(h);
+      ox += inPerSec * dt * Math.cos(h + off);
+      oy += inPerSec * dt * Math.sin(h + off);
+      h += ((degPerSec * Math.PI) / 180) * dt;
+    }
+    return out;
+  };
+  const recovers = [JUMP, JUMP, JUMP, ACCEPTED];
+  for (const [w, v, hz] of [[160, 0, 5], [130, 0, 4], [95, 0, 3], [-160, 0, 5], [160, 40, 5], [0, 0, 5]]) {
+    assert.deepEqual(run(45, w, v, hz, 4, [0]), recovers, `${w} deg/s, ${v} in/s, ${hz} Hz`);
+  }
+  assert.deepEqual(run(180, 0, 50, 5, 4, [0]), recovers);
+  assert.deepEqual(run(0, 160, 0, 5, 12, [90, -90]), Array(12).fill(JUMP));
+});
+
 test('chi-square quantiles for 3 degrees of freedom', () => {
   assert.deepEqual(CHI_SQUARE_3DOF, { p90: 6.251, p95: 7.815, p99: 11.345, p999: 16.266 });
 });

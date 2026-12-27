@@ -346,6 +346,56 @@ public class SavedTunablesTest {
     }
 
     @Test
+    public void aValueTunedDuringInitWinsOverTheSavedOne() throws Exception {
+        write(file, "{\"" + P + "inPerTick\": 0.75, \"" + P + "lateralTicks\": 20}");
+        Tunables t = start();
+        core.setOpModeState("Drive", "INIT");
+        TunNestedFixture.PARAMS = new TunNestedFixture.Params(); // init()
+        t.set(P + "inPerTick", 0.9);
+        core.setOpModeState("Drive", "RUNNING");
+        assertEquals("typed during INIT", 0.9, TunNestedFixture.PARAMS.inPerTick, 0);
+        assertEquals("nobody changed this one", 20, TunNestedFixture.PARAMS.lateralTicks);
+        core.setOpModeState("Drive", "STOPPED");
+        core.setOpModeState("Drive", "INIT");
+        assertEquals(0.9, TunNestedFixture.PARAMS.inPerTick, 0);
+    }
+
+    @Test
+    public void aValueTunedAfterTheObjectWasReplacedWhileRunningStays() throws Exception {
+        write(file, "{\"" + P + "inPerTick\": 0.75}");
+        Tunables t = start();
+        core.setOpModeState("Drive", "INIT");
+        core.setOpModeState("Drive", "RUNNING");
+        TunNestedFixture.PARAMS = new TunNestedFixture.Params();
+        t.set(P + "inPerTick", 0.9);
+        core.setOpModeState("Drive", "STOPPED");
+        core.setOpModeState("Drive", "INIT");
+        assertEquals(0.9, TunNestedFixture.PARAMS.inPerTick, 0);
+        core.setOpModeState("Drive", "RUNNING");
+        assertEquals(0.9, TunNestedFixture.PARAMS.inPerTick, 0);
+    }
+
+    @Test
+    public void listenersAndHooksHearASavedValueAppliedAtStart() throws Exception {
+        write(file, "{\"" + P + "inPerTick\": 0.75}");
+        final Tunables t = start();
+        final List<String> hooked = new ArrayList<String>();
+        t.addAfterWrite(new Tunables.AfterWrite() {
+            @Override
+            public void afterWrite(String id, String source, Class<?> rootClass) {
+                hooked.add(id + " locked=" + Thread.holdsLock(t));
+            }
+        });
+        core.setOpModeState("Drive", "INIT");
+        TunNestedFixture.PARAMS = new TunNestedFixture.Params();
+        heard.clear();
+        core.setOpModeState("Drive", "RUNNING");
+        assertEquals(Arrays.asList(P + "inPerTick=0.75"), heard);
+        assertEquals(Arrays.asList(P + "inPerTick locked=false"), hooked);
+        assertNull("the poll does not tell them again", t.pollChanged());
+    }
+
+    @Test
     public void anObjectStillMissingAtStartIsLoggedOnce() throws Exception {
         write(file, "{\"" + LATE + "inPerTick\": 0.75}");
         start();

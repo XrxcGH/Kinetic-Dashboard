@@ -30,6 +30,16 @@ let settingsCache: Record<string, unknown> | null = null;
 let waiting: Record<string, unknown> = {};
 /** The name a damaged file was kept under, until the page has said so. */
 let damagedCopy: string | null = null;
+/** The file was damaged at this start: the page may give back what it still has (restoreSettings), once. */
+let damaged = false;
+/** The settings that had a value of a wrong type. */
+let wrongKeys: string[] = [];
+/** A setting in words: some by their names in the app, the others from their key. */
+const settingWords = (key: string) =>
+  ({ competitionMode: 'Competition mode', updateAutoDownload: 'Download updates automatically', projectDir: 'robot project folder', recentHosts: 'recent robot addresses' })[key] ??
+  key.replace(/^diag\./, '').replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
+/** What main keeps for itself.  The page's copy of these is from an earlier start, so it is never put back. */
+const OWN_KEYS = new Set(['lastRunVersion', 'windowBounds', 'updateDownloaded', 'updateLastChecked']);
 /** A change is not on the disk yet. */
 let unsaved = false;
 let saving: Promise<void> = Promise.resolve();
@@ -71,6 +81,7 @@ function readSettings(): Record<string, unknown> | null {
   }
   try {
     const kept = `settings.damaged-${stamp()}.json`;
+    damaged = true;
     fs.renameSync(file, path.join(path.dirname(file), kept));
     damagedCopy = kept;
     return {};
@@ -83,9 +94,14 @@ function readSettings(): Record<string, unknown> | null {
 function withRightTypes(file: string, read: Record<string, unknown>): Record<string, unknown> {
   const { values, wrong } = checkSettingTypes(read);
   if (!wrong.length) return values;
+  damaged = true;
+  wrongKeys = wrong;
   try {
-    const kept = `settings.damaged-${stamp()}.json`;
-    fs.copyFileSync(file, path.join(path.dirname(file), kept));
+    const dir = path.dirname(file);
+    const bytes = fs.readFileSync(file);
+    // The same file at an earlier start has its copy already.
+    let kept = fs.readdirSync(dir).find((f) => f.startsWith('settings.damaged-') && fs.readFileSync(path.join(dir, f)).equals(bytes));
+    if (!kept) fs.writeFileSync(path.join(dir, (kept = `settings.damaged-${stamp()}.json`)), bytes);
     damagedCopy = kept;
   } catch {
     /* no copy, so nothing to point to: the values were of no use */
@@ -102,14 +118,38 @@ export function getSettings(): Record<string, unknown> {
   return settingsCache;
 }
 
-/** The changes count at once; the promise settles when they are on the disk. */
-export async function setSettings(patch: unknown): Promise<Record<string, unknown>> {
+/**
+ * After a damaged file: the page's own copy fills in the settings the file lost, so the page and main have the same ones
+ * again.  A setting that is in the file is never changed.  Without a damaged file this only answers the settings.
+ */
+export function restoreSettings(copy: unknown): Record<string, unknown> {
+  const now = getSettings();
+  if (!damaged || !settingsCache || !copy || typeof copy !== 'object' || Array.isArray(copy)) return now;
+  damaged = false;
+  const back = Object.entries(checkSettingTypes(copy as Record<string, unknown>).values).filter(([k, v]) => v != null && !OWN_KEYS.has(k) && !(k in now));
+  if (!back.length) return now;
+  wrongKeys = wrongKeys.filter((k) => !back.some(([b]) => b === k));
+  void setSettings(Object.fromEntries(back)).catch(() => undefined); // counts at once, and a failed save is said on its own
+  return getSettings();
+}
+
+/**
+ * The changes count at once; the promise settles when they are on the disk.  A change that is not saved is said each time,
+ * since the message about an earlier one may be closed.  `quiet`: not a change of the person (the window's position).
+ */
+export async function setSettings(patch: unknown, quiet = false): Promise<Record<string, unknown>> {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('settings patch must be an object');
   getSettings();
   if (settingsCache) settingsCache = patched(settingsCache, patch as Record<string, unknown>);
   else waiting = { ...waiting, ...patch };
   unsaved = true;
-  await flushSettings();
+  const said = saveProblem;
+  try {
+    await flushSettings();
+  } catch (e) {
+    if (!quiet && said !== null && saveProblem === said) broadcast('app.settingsSaveProblem', said);
+    throw e;
+  }
   return getSettings();
 }
 
@@ -118,7 +158,10 @@ export function flushSettings(): Promise<void> {
   const p = saving.then(async () => {
     if (!unsaved) return; // the save before this one wrote them too
     const now = getSettings();
-    if (!settingsCache) throw new Error(`${NOT_READ} Kinetic did not write over it.`);
+    if (!settingsCache) {
+      setSaveProblem(`${NOT_READ} Kinetic tries again. Until that works, closing Kinetic loses the settings you changed.`);
+      throw new Error(`${NOT_READ} Kinetic did not write over it.`);
+    }
     unsaved = false;
     try {
       await writeAtomic(settingsFile(), JSON.stringify(now, null, 2));
@@ -182,7 +225,10 @@ export function settingsProblem(): string | null {
   if (!damagedCopy) return null;
   const kept = damagedCopy;
   damagedCopy = null;
-  return `The settings file was damaged, so some settings are back to their defaults. Check them in Settings. The damaged file is kept as ${kept} in the app data folder: Settings > Developer opens it.`;
+  const which = wrongKeys.length
+    ? `These settings had a value that Kinetic cannot use and are back to their defaults: ${wrongKeys.map(settingWords).join(', ')}. Check them in Settings.`
+    : 'Some settings may be back to their defaults. Check them in Settings, above all Competition mode and Download updates automatically.';
+  return `The settings file was damaged. ${which} The damaged file is kept as ${kept} in the app data folder: Settings > Developer opens it.`;
 }
 
 let internetCache: { at: number; ok: boolean } | null = null;
@@ -215,6 +261,7 @@ export const settingsHandlers = {
   'app.info': () => appInfo(),
   'app.getSettings': () => getSettings(),
   'app.setSettings': (patch) => setSettings(patch),
+  'app.restoreSettings': (copy) => restoreSettings(copy),
   'app.settingsProblem': () => settingsProblem(),
   'app.settingsSaveProblem': () => saveProblem,
   'app.checkInternet': () => checkInternet(),

@@ -364,7 +364,9 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   const S = fieldSizeOf(field);
   const frameSetting = field.frame;
 
-  const [layoutId, setLayoutId] = useState<TagLayoutId>(() => defaultTagLayoutId(season.pack?.tagLayout, fieldPreset(season.pack?.fieldPreset)?.tagLayout));
+  // The season's layout until one is picked: an imported pack loads just after the first look at the season.
+  const [pickedLayout, setLayoutId] = useState<TagLayoutId | null>(null);
+  const layoutId = pickedLayout ?? defaultTagLayoutId(season.pack?.tagLayout, fieldPreset(season.pack?.fieldPreset)?.tagLayout);
   const layout = useMemo(() => {
     const base = tagLayout(layoutId) as TagLayout;
     // withTeamTags returns the layout in Kinetic's FTC frame (it applies layoutInKineticFrame first).

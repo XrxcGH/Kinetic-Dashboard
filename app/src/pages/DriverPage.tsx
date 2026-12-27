@@ -422,7 +422,7 @@ const RunStatus = memo(function RunStatus({
       )}
       <div className="ds-autostop">
         <Switch checked={autoStop} onChange={setAutoStop} label={`Stop Autonomous OpModes after ${secondsWords(autoS)}`} />
-        <span className="hint">On every page, except during a practice match.</span>
+        <span className="hint">On every page. In the AUTO of a practice match, the match sends that STOP itself.</span>
       </div>
     </div>
   );

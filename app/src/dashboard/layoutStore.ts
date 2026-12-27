@@ -28,6 +28,7 @@ import {
   readBrowserCopy,
   readLayout,
   readLayoutAutoRecord,
+  removedInOtherWindow,
   uid,
   validateLayout,
   writeBrowserCopy,
@@ -221,21 +222,24 @@ function noteOtherVersion(name: string, silent: boolean) {
   const { changedElsewhere } = get();
   set({ dirty: true, saveFailed: true, notKept: true, changedElsewhere: true });
   if (changedElsewhere && silent) return;
-  const shown = notify(`Another window changed the layout "${name}", so your changes here are not saved. Load the other version, or save yours under another name in Settings > Layouts.`, 'warn', {
-    title: 'Layout changed in another window',
-    keep: true,
-    action: { label: 'Load the other version', onClick: loadOtherVersion },
-  });
+  const gone = removedInOtherWindow(name);
+  const shown = gone
+    ? notify(`Another window renamed or deleted the layout "${name}", so your changes here are not saved. Save them under another name in Settings > Layouts.`, 'warn', {
+        title: 'Layout renamed or deleted in another window',
+        keep: true,
+      })
+    : notify(`Another window changed the layout "${name}", so your changes here are not saved. Load the other version, or save yours under another name in Settings > Layouts.`, 'warn', {
+        title: 'Layout changed in another window',
+        keep: true,
+        action: { label: 'Load the other version', onClick: loadOtherVersion },
+      });
   if (lossWarning != null && lossWarning !== shown) dismissToast(lossWarning);
   lossWarning = shown;
 }
 
 /** Shows the version of the open layout that another browser window saved.  Undo has this window's own one. */
 export function loadOtherVersion() {
-  showOtherVersion([...get().undoStack.slice(-(UNDO_LIMIT - 1)), get().layout]);
-}
-
-function showOtherVersion(undoStack: DashboardLayout[]) {
+  const undoStack = [...get().undoStack.slice(-(UNDO_LIMIT - 1)), get().layout];
   const raw = readBrowserCopy(get().name);
   if (!raw?.tabs.length) return;
   const { layout } = fitLayout(raw);
@@ -249,7 +253,7 @@ function showOtherVersion(undoStack: DashboardLayout[]) {
 // A browser window without changes of its own follows the others.  With changes, saveNow finds the other version.
 onOtherWindowSave((name) => {
   const s = get();
-  if (s.loaded && !s.dirty && name === s.name) showOtherVersion([]);
+  if (s.loaded && !s.dirty && name === s.name) loadOtherVersion();
 });
 
 /**
@@ -270,11 +274,17 @@ function scheduleSave(ms = AUTOSAVE_MS) {
   }, ms);
 }
 
-window.addEventListener('beforeunload', () => {
+window.addEventListener('beforeunload', (e) => {
   if (get().dirty) {
     const { name, layout } = get();
-    keepUnsaved(name, layout);
-    if (isElectron) void native.layouts.save(name, layout).catch(() => {});
+    if (isElectron) {
+      keepUnsaved(name, layout);
+      void native.layouts.save(name, layout).catch(() => {});
+    } else if (!writeBrowserCopy(name, layout)) {
+      // Another window has its own version, or the storage is full: leaving would lose the changes, so the browser asks.
+      e.preventDefault();
+      e.returnValue = '';
+    }
   }
 });
 

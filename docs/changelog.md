@@ -2,6 +2,62 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.27
+
+The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
+
+- **Tunables**: a value you change during INIT no longer jumps back to the older saved value at START when `init()` made the object. The same goes for an object that your code replaced while the OpMode ran.
+- **Autos** (`KineticAuto`): without a pick, every OpMode runs its own `defaultAuto`, and the chooser shows it. It could run the default of the OpMode before it. An auto that your code loads with `load(...)` in INIT also wins over that old default.
+- **Autos** (`KineticAuto`): when the auto you picked was removed from the robot between two runs, START runs nothing until somebody picks again, and the Driver Station says so. Before, another auto ran.
+- **Tunables**: `Kinetic.addTunableListener` now also hears a saved value that is applied at INIT or START, as the guide says, so a controller that you update there gets it.
+- **Pose estimator** (`KineticPoseEstimator`): a wrong heading also recovers while the robot turns and the camera is slow (5 frames a second). The good frames were refused as a **Jump** for as long as the robot turned. The recording viewer's what-if does the same.
+- **Laptop gamepad**: a stick or button that is held at INIT or START reads as let go for the first half second, or until you let go of everything once. Before, a locked stick could move the robot for a moment when START came from the Driver Station.
+- **Guides**: the [robot API](robot-api.md#your-own-opmode-linearopmode) explains `defaultAuto` and `defaultAlliance`, the auto and alliance that run when nobody picks.
+- **Settings are not saved**: after you close this message, it comes back with every later change that is not saved. Before, those changes were lost without a word. **Settings** and the **Competition mode** banner also say it for as long as it lasts, and a settings file that Kinetic cannot read is said, too.
+- **OpMode Control**: **INIT**, **START**, and **STOP** show a ring when you reach them with the keyboard.
+- **3D Field**: when you save a robot model over another one, Kinetic says how many points and components the old one has, and you choose to keep or replace them. It kept them without a word. Points that you deleted from a saved model no longer come back.
+- **3D Field**: when a file of the robot model cannot be written, for example because another program has it open, the old model stays complete and Kinetic names the file. It could leave a new model beside the old points. The desktop app also shows what an imported file is missing, such as its material file.
+- **Settings**: when the settings file was damaged, Kinetic takes back the settings that its window still has, and the message names the ones that are lost.
+- **Imported season packs** choose the tag layout everywhere, also when the pack loads after the **Tag map** or the **Accuracy test** opened. **Detections** used the current season's layout.
+- **Limelight** card: it also reads the Limelight's own `tv`. When the robot does not say whether there is a target and sends only zeros, the card shows dashes and what to send, not +0.0°.
+- **Shot log by distance** leaves out shots that an older version stored with a distance of 0.
+- **Layouts**: a layout that another program had open once no longer leaves a "(kept ...)" copy after Kinetic has read it. When Kinetic could never read it, deleting it says which copy is kept.
+- **Auto Builder**: a folder name that differs from an existing one only by capitals uses the existing folder. On the timeline, steps that run together have their own rows, and a step that is cut short has a torn end.
+- **Dashboard**: closing a card's settings or menu, or removing a card, keeps the keyboard focus on the cards. It went to the top of the window.
+- **Update Kinetic in this project** says when it also adds a line to your build file, and a library copy whose version cannot be read says **Unknown version**, not **Installed**.
+- **Choosers** and the **Auto choices** card show a circle for Red and a square for Blue.
+- **Shot table** and shot session: while the camera has no target, Kinetic shows no goal distance and records no row with the last one. The **Trajectory** card then uses the distance typed in its settings and says so.
+- **Robot Web Apps**: **Stop messages from this page** also shows for a page that reloads itself after each message, and it lasts until you reload the page or it goes to another one.
+- **New project** says what the robot needs when you choose a drive motor that is not in the list.
+- **New project** warns, after it made the project, what to do when a hub loses power: a lift or an arm of the new project does not notice that its encoders count from 0 again, and it can drive into its end stop. Projects from earlier versions have the same problem. See [Start a new robot project](code-deploy.md#start-a-new-robot-project).
+- **Start in 5 s**: when a pause of the computer stops the countdown, the reason stays on the screen. It went away after 3 seconds.
+- **Field** card: it takes about a fifth less time to draw while the robot moves, which helps slow laptops.
+- **A wrong message from the robot** no longer empties the Kinetic window. Kinetic leaves out what is wrong in it, uses the rest, and says so once in **Logs & Recordings**. If a page fails anyway, the page says so and offers **Try again**, and **STOP**, **Esc**, and the other pages keep working. Before, all of them were gone until a restart.
+- **STOP while a file window is open**: on Windows, the Kinetic window stays usable behind a window that opens or saves a file, and shows a **STOP** button and a note. Before, neither **STOP** nor **Esc** reached the robot until the file window closed. **Esc** in the file window itself still only closes that window. On a Mac, and for a file window that a robot web page opened, use STOP on the Driver Station; the guide says so.
+- **Esc**: the notice now says **Esc sent STOP to** and the OpMode's name. It said that Esc stopped the OpMode, also when the OpMode ran on.
+- **Laptop gamepad**: the badge says **On as gamepad1**, not **Driving gamepad1**, because the Driver Station's gamepad wins while it is in use, also when a worn stick rests at 5% or more. The text under the gamepad says so.
+- **Laptop gamepad**, keyboard on a Mac: pressing Command lets go of every drive key. A key released while Command was held stayed pressed.
+- **Vision**: after the connection is lost, the odometry and fused poses say **Last value**, not **Reference** and **Fresh**.
+- **Camera** card: **Snapshot** asks where to save the picture and says when it is saved. It said that the picture was in the Downloads folder before you had chosen a place.
+- **Heading** card: the number stays in the range of the dial's labels, as on the **Field** card (186° is now −174°). The **Field** card shows the unit of x and y.
+- **Screen readers** call a Dashboard card a card. They said widget.
+- **Simulator**: starting the Device Tester no longer says to hold the right trigger.
+- **Laptop gamepad**: keys that you hold when an OpMode is initialized, starts, or stops, or when you turn the gamepad on, do not drive. Let go of every key, then press again: a message and the badge say so. **Shift** (half speed) stays known. In 1.9.26, a held **Shift** was forgotten at START and the robot drove at full speed. A stick held with the mouse also needs a new press.
+- **Laptop gamepad**: before Kinetic sends **INIT** or **START**, it centers the sticks, so a stick you locked does not drive the first moments of the OpMode. When the Driver Station starts it, that needs the robot library of this version.
+- **STOP**: a double click on it no longer closes the dialog in front of it, loses what you typed, or presses the menu item that takes its place. A click just beside it, behind a dialog, also stops. In short windows, a dialog's close button no longer lies over it.
+- **Practice stopping**: while an OpMode runs, the big **STOP** also stops that OpMode. It only ended the practice.
+- **Dashboard**: a dialog of a card, such as **Show me how**, stays open when the OpMode stops. The tab changes after you close it.
+- **Bring back unsaved changes?** says from when each change is, from which project, and whether the file has changed since. Of two copies of one file, the newest comes back; an older one could replace it.
+- **Auto save** no longer writes text that you brought back until you change it.
+- **Code Editor**: when Kinetic cannot keep a copy of your unsaved code, it says so.
+- **Update Kinetic in this project**: when an update fails and an old file cannot be put back, its copy stays in the `kinetic-backup` folder, and the message names the folder. The copy was deleted.
+- **Recordings**: the second part of a recording whose file failed partway starts with the robot's state, so it replays on its own. When a recording goes to another folder, Kinetic says that it has no camera video.
+- **Shot log by distance** leaves out shots whose speed is in another unit than the table's, and says how many. An rpm speed could become a row in ticks/s.
+- **Toggle switch** and **Toggle button** cards show **No value**, not **Off**, while the robot has no value for them, and cannot be clicked then.
+- **3D Field**: saving a model beside a damaged `robot3d.json` no longer asks to replace its points first. Kinetic never replaces that file, and says so.
+- **Update Kinetic in this project** can show all the files that it replaces. A missing or changed `kinetic.gradle` now counts as **Files differ**.
+- **Dashboard** in two browser windows: when one window renames or deletes the layout, the other one says so and no longer writes it again under the old name. The browser asks before you close a window whose changes are not saved, and **Undo** stays available when a window follows the other one.
+
 ## 1.9.26
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.

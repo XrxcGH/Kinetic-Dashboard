@@ -13,6 +13,7 @@ import { TunableEditor } from '../../components/tunables/TunableEditor';
 import { declaredStep, tunableRange } from '../../components/tunables/tunableMeta';
 import { scalarParser } from '../../components/tunables/values';
 import { notify, notifyError } from '../../components/toast';
+import { OptionMark } from '../../components/AllianceMark';
 import {
   BindingPicker,
   Check,
@@ -401,24 +402,31 @@ interface ToggleCfg {
   offText?: string;
 }
 
-function ToggleSwitch({ config, height }: WidgetProps<ToggleCfg>) {
+/** Shown for a toggle without a value, for example a tunable whose object is not created yet: it is neither on nor off. */
+const NO_VALUE_WHY = 'The robot has not sent a value yet.';
+
+function ToggleSwitch({ config, width, height }: WidgetProps<ToggleCfg>) {
   const b = useBinding(config.binding);
   const [busy, setBusy] = useState(false);
   if (!bindingLabel(config.binding)) return <Unbound what="a robot toggle" />;
   if (!b.connected || !b.exists) return <Missing binding={config.binding} />;
+  const none = b.value == null;
   const on = b.value === true;
+  const text = none ? 'No value' : on ? config.onText || 'On' : config.offText || 'Off';
+  // The text wraps between words: its longest word needs room beside the 60 px switch, else both get smaller.
+  const small = 68 + 15 * Math.max(...text.split(' ').map((w) => emWidth(w))) > width;
   return (
-    <div className="bw-toggle" title={lockedReason(b) || undefined}>
+    <div className="bw-toggle" title={lockedReason(b) || (none ? NO_VALUE_WHY : undefined)}>
       <Switch
-        big={height >= 30}
+        big={height >= 30 && !small}
         checked={on}
-        disabled={!b.writable || busy}
+        disabled={!b.writable || none || busy}
         onChange={async (v) => {
           setBusy(true);
           await b.set(v);
           setBusy(false);
         }}
-        label={<span className={`bw-toggle-text ${on ? 'on' : ''}`}>{on ? config.onText || 'On' : config.offText || 'Off'}</span>}
+        label={<span className={`bw-toggle-text ${on ? 'on' : ''}`} style={small ? { fontSize: 13 } : undefined}>{text}</span>}
       />
       <Sending on={busy} />
     </div>
@@ -430,15 +438,16 @@ function ToggleButton({ config, width, height }: WidgetProps<ToggleCfg>) {
   const [busy, setBusy] = useState(false);
   if (!bindingLabel(config.binding)) return <Unbound what="a robot toggle" />;
   if (!b.connected || !b.exists) return <Missing binding={config.binding} />;
+  const none = b.value == null;
   const on = b.value === true;
-  const text = on ? config.onText || 'On' : config.offText || 'Off';
+  const text = none ? 'No value' : on ? config.onText || 'On' : config.offText || 'Off';
   return (
     <button
       type="button"
       className={`btn bw-fill ${on ? 'go' : ''} ${busy ? 'busy' : ''}`}
-      aria-pressed={on}
-      disabled={!b.writable}
-      title={lockedReason(b) || `Click to turn ${shortName(bindingLabel(config.binding))} ${on ? 'off' : 'on'}`}
+      aria-pressed={none ? undefined : on}
+      disabled={!b.writable || none}
+      title={lockedReason(b) || (none && NO_VALUE_WHY) || `Click to turn ${shortName(bindingLabel(config.binding))} ${on ? 'off' : 'on'}`}
       style={{ fontSize: fitSize(width - 24, height - 10, emWidth(text) + 1.3, 13, 34, 1.3) }}
       onClick={async () => {
         setBusy(true);
@@ -711,6 +720,7 @@ function SplitChooser({ config, width, height }: WidgetProps<ChooserCfg>) {
           >
             {selected && <span aria-hidden>✓</span>}
             {c.pending === o && c.busy !== o && <span aria-hidden>!</span>}
+            <OptionMark option={o} options={options} />
             <span className="truncate">{o}</span>
           </button>
         );

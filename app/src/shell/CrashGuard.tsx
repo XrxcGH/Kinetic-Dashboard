@@ -1,0 +1,57 @@
+// What stays on screen when a part of the window fails while it draws: the rest of the window, with STOP, Esc, and the
+// other pages.  Without it, React takes the whole window away.
+import { Component, type ReactNode } from 'react';
+import { WidgetState } from '../components/WidgetState';
+import { ToastHost } from '../components/toast';
+import { StopButton } from '../robot/StopButton';
+
+/** Shows `fallback` (nothing by default) in place of children that failed; its argument draws them again. */
+export class CrashGuard extends Component<{ children: ReactNode; fallback?: (retry: () => void) => ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return this.props.fallback?.(() => this.setState({ failed: false })) ?? null;
+  }
+}
+
+export const pageCrash = (retry: () => void) => (
+  <WidgetState
+    kind="error"
+    title="This page stopped working"
+    hint="The other pages, STOP, and Esc still work."
+    action={{ label: 'Try again', icon: 'refresh', onClick: retry }}
+  />
+);
+
+export const connectionBarCrash = (retry: () => void) => (
+  <section className="connbar" aria-label="Robot connection">
+    <div className="connbar-group">
+      <span className="connbar-status">The connection bar stopped working.</span>
+      <button type="button" className="btn small" onClick={retry}>
+        Try again
+      </button>
+      <StopButton className="connbar-stop" />
+    </div>
+  </section>
+);
+
+/** In place of the whole window. */
+export const windowCrash = () => (
+  <main className="shell" aria-label="Kinetic stopped working">
+    <div className="page-wrap">
+      <WidgetState
+        kind="error"
+        title="Kinetic stopped working"
+        hint="Esc still sends STOP to the robot. If it runs on, press STOP on the Driver Station."
+        action={{ label: 'Reload', icon: 'refresh', onClick: () => window.location.reload() }}
+      />
+      <div className="crash-stop">
+        <StopButton />
+      </div>
+    </div>
+    <ToastHost />
+  </main>
+);

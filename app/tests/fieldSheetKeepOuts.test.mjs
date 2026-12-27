@@ -31,6 +31,7 @@ export default {};
 const THEME_STUB = `
 export const SERIES_COLORS = ['#111111', '#222222'];
 export function cssVar() { return ''; }
+export function withCssVars(draw) { return draw(); }
 export function seriesColors() { return SERIES_COLORS; }
 export function useTheme(sel) { return sel({ theme: 'ink' }); }
 `;

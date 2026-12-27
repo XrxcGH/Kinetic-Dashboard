@@ -10,6 +10,7 @@ import { notifyError } from '../../components/toast';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
 import { Row, TopicListInput } from '../../components/pickers';
 import { InlineState } from '../../components/panelKit';
+import { OptionMark } from '../../components/AllianceMark';
 import { MissingState, shortName, useOpModeSeen, WidgetState } from '../basic/common';
 import '../../components/panelKit.css';
 import './chooser.css';
@@ -71,6 +72,7 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
                 disabled={!info?.writable}
                 onClick={() => set(o)}
               >
+                <OptionMark option={o} options={options} />
                 {o}
               </button>
             ))}

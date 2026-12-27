@@ -67,7 +67,7 @@ test('Dashboard: a widget title that does not fit wraps to two lines, with the f
   const literals = hint.match(/`[^`]*`/g) ?? [];
   assert.ok(literals.length >= 2);
   for (const l of literals) assert.ok(l.startsWith('`${title}'), `titleHint starts with the title: ${l.slice(0, 40)}`);
-  assert.match(tsx, /aria-label=\{`\$\{title\} widget/);
+  assert.match(tsx, /aria-label=\{`\$\{title\} card/);
 });
 
 test('Dashboard: a nested widget title stays on one line inside its 28 px bar, with the full title as its tooltip', () => {

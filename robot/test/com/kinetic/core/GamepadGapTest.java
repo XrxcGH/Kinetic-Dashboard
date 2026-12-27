@@ -214,6 +214,56 @@ public class GamepadGapTest {
         drives(first);
     }
 
+    /** The app sends 30 frames a second; how long the OpMode reads 0 after the event, up to maxMs. */
+    private long centeredMs(String state, long maxMs) throws Exception {
+        long t0 = System.nanoTime();
+        while (System.nanoTime() - t0 < maxMs * 1000000L) {
+            frame(first, state);
+            if (applied != 0) break;
+            Thread.sleep(5);
+        }
+        return (System.nanoTime() - t0) / 1000000L;
+    }
+
+    @Test
+    public void aStickHeldAtInitOrStartWaitsHalfASecondForTheAppToLetGo() throws Exception {
+        for (String s : new String[]{"INIT", "RUNNING"}) {
+            frame(first, HELD);
+            waitForStick(-0.8);
+            core.setOpModeState("Drive", s);
+            assertEquals("centered before the OpMode's own code: " + s, 0, applied, 0);
+            long ms = centeredMs(HELD, 5000);
+            assertTrue(s + ": " + ms + " ms", ms >= 450);
+            assertTrue(driving());
+            waitForStick(-0.8); // a controller that never rests drives on
+        }
+        // the app let go: nothing to wait for
+        core.setOpModeState("Drive", "INIT");
+        assertEquals(0, applied, 0);
+        frame(first, REST);
+        frame(first, HELD);
+        waitForStick(-0.8);
+        assertEquals(0, core.gamepads.slots[0].centeredUntil);
+        // a gamepad at rest is not held up
+        frame(first, REST);
+        core.setOpModeState("Drive", "RUNNING");
+        assertEquals(0, core.gamepads.slots[0].centeredUntil);
+        assertTrue(told(first).isEmpty());
+    }
+
+    /** Kinetic lets go just before it sends INIT or START: the OpMode's gamepad may not have that frame yet. */
+    @Test
+    public void aStickLetGoJustBeforeInitOrStartDoesNotDriveTheFirstLoop() throws Exception {
+        for (int i = 0; i < 12; i++) {
+            frame(first, HELD);
+            waitForStick(-0.8);
+            if (i % 4 < 2) frame(first, REST);
+            else off(first);
+            core.setOpModeState("Drive", i % 2 == 0 ? "INIT" : "RUNNING");
+            assertEquals("try " + i, 0, applied, 0.05);
+        }
+    }
+
     @Test
     public void anotherLaptopsOffDoesNotEndTheWait() throws Exception {
         timeOut(first);

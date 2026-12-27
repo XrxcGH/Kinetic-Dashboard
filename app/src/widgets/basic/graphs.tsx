@@ -5,6 +5,7 @@ import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../d
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { getSeries, latestTime, toNumber } from '../../robot/history';
 import { formatNumber, legendDecimals, unitsInLabel } from '../../lib/format';
+import { wrapDeg } from '../../lib/num';
 import { SERIES_COLORS } from '../../lib/theme';
 import { useRobot } from '../../robot/store';
 import {
@@ -799,7 +800,9 @@ function Gyro({ config, width, height, updatePeriodMs }: WidgetProps<GyroCfg>) {
   if (st) return <TopicState kind={st} topic={config.topic} />;
   const n = Array.isArray(raw) ? Number(raw[2]) : toNumber(raw);
   if (!Number.isFinite(n)) return <WidgetState kind="error" title="Not a heading" hint={`Choose a number topic or a pose topic [x, y, heading] in the settings.`} />;
-  const deg = config.units === 'rad' || Array.isArray(raw) ? (n * 180) / Math.PI : n;
+  const sent = config.units === 'rad' || Array.isArray(raw) ? (n * 180) / Math.PI : n;
+  // In the range of the dial's labels, as on the Field card.
+  const deg = config.ccwPositive ? wrapDeg(sent) : ((sent % 360) + 360) % 360;
   // Screen angle: 0 deg points up; counter-clockwise positive turns the pointer left.
   const target = config.ccwPositive ? -deg : deg;
   let rot = target;

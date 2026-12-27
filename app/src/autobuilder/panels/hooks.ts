@@ -5,7 +5,7 @@ import { AUTO_COMMAND_SOURCES_TOPIC, AUTO_TOPICS, type KAuto, type KPath, type K
 import { useRobot } from '../../robot/store';
 import { robotCommandList, robotCommandSources, useKnownCommandNames } from '../derived';
 import { physicalLimits } from '../model';
-import { fileKey, useAutoBuilder, type Selection } from '../store';
+import { fileKey, useAutoBuilder, type DocEntry, type FileKind, type Selection } from '../store';
 
 export function usePathEditor(name: string) {
   const editPath = useAutoBuilder((s) => s.editPath);
@@ -28,6 +28,10 @@ export function useAutoEditor(name: string) {
   const done = useCallback(() => endGesture(fileKey('auto', name)), [endGesture, name]);
   return { edit, done };
 }
+
+/** The folders of the other files of a kind (ioCore.ts folderFor). */
+export const otherFolders = (kind: FileKind, name: string) =>
+  (Object.values(useAutoBuilder.getState().files) as DocEntry[]).filter((e) => e.kind === kind && e.name !== name).map((e) => e.doc.folder);
 
 export function useProjectEditor() {
   const editProject = useAutoBuilder((s) => s.editProject);

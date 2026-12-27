@@ -106,7 +106,7 @@ function joinPath(dir: string, name: string): string {
 }
 
 function summaryOf(r: Extract<CadJobResult, { status: 'ok' }>, name: string, quality: CadQuality): ImportSummary {
-  return { name, triangles: r.triangles, originalTriangles: r.originalTriangles, parts: r.parts.length, quality, fromCache: r.fromCache, key: r.key, warnings: [] };
+  return { name, triangles: r.triangles, originalTriangles: r.originalTriangles, parts: r.parts.length, quality, fromCache: r.fromCache, key: r.key, warnings: r.warnings ?? [] };
 }
 
 /**

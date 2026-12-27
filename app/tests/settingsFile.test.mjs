@@ -169,6 +169,29 @@ test('a save that fails is reported once, tried again by itself, and the report 
   assert.equal(S.settingsHandlers['app.settingsSaveProblem'](), null);
 });
 
+test('a later change that is not saved either is said again, also when the file could not even be read; a retry and the window position say nothing', async () => {
+  fs.writeFileSync(file(), '{"competitionMode":false}');
+  refuse();
+  await assert.rejects(S.setSettings({ gridSize: 8 }));
+  await assert.rejects(S.setSettings({ competitionMode: true }));
+  assert.equal(problems().length, 2);
+  assert.equal(problems()[1], problems()[0]);
+  await assert.rejects(S.flushSettings());
+  await assert.rejects(S.setSettings({ windowBounds: {} }, true));
+  assert.equal(problems().length, 2);
+  reset();
+  await S.flushSettings();
+  assert.equal(problems().at(-1), null);
+
+  globalThis.__kineticSent = [];
+  restart();
+  lock();
+  await assert.rejects(S.setSettings({ competitionMode: true }));
+  await assert.rejects(S.setSettings({ competitionMode: false }));
+  assert.equal(problems().length, 2);
+  assert.match(problems()[0], /could not be read: .*closing Kinetic loses/);
+});
+
 test('the last try at quit saves, never fails, and does not wait for a disk that does not answer', async () => {
   refuse();
   await assert.rejects(S.setSettings({ a: 1 }));
@@ -195,4 +218,34 @@ test('settings of a wrong type fall back to their defaults, and the file is kept
   restart();
   assert.deepEqual(S.getSettings(), { competitionMode: true, later: { x: 1 }, a: 1 });
   assert.equal(S.settingsProblem(), null, 'not again at the next start');
+});
+
+test('after a damaged file the page gives back what it still has, once, and the message names the settings that are lost', async () => {
+  const page = { competitionMode: true, projectDir: 'C:/robot', cornerRadius: 'round', lastRunVersion: '1.0.0', updateDownloaded: { version: '1.0.0' } };
+  // Cut in half: only what the page still has comes back.
+  fs.writeFileSync(file(), '{"competitionMode":true,"projectDir":"C:/ro');
+  assert.deepEqual(S.getSettings(), {});
+  await S.setSettings({ theme: 'dark' });
+  assert.deepEqual(S.restoreSettings({ ...page, theme: 'light' }), { theme: 'dark', competitionMode: true, projectDir: 'C:/robot' });
+  assert.match(S.settingsProblem(), /may be back to their defaults\. Check them in Settings, above all Competition mode/);
+  await S.flushSettings();
+  assert.deepEqual(saved(), { theme: 'dark', competitionMode: true, projectDir: 'C:/robot' });
+  await S.setSettings({ projectDir: undefined });
+  assert.deepEqual(S.restoreSettings(page), { theme: 'dark', competitionMode: true }, 'only once: a setting taken out later stays out');
+  // A healthy file is never filled in.
+  restart();
+  assert.deepEqual(S.restoreSettings(page), { theme: 'dark', competitionMode: true });
+
+  // Values of a wrong type: named, unless the page had a good one.  The same file makes one copy, however often it is read.
+  const copies = () => fs.readdirSync(dir).filter((f) => f.startsWith('settings.damaged-')).length;
+  for (const f of fs.readdirSync(dir)) if (f.startsWith('settings.damaged-')) fs.rmSync(path.join(dir, f));
+  fs.writeFileSync(file(), '{"competitionMode":"yes","projectDir":5,"uiScale":"big"}');
+  for (let i = 0; i < 3; i++) {
+    restart();
+    S.getSettings();
+    if (i === 2) S.restoreSettings({ projectDir: 'C:/robot' });
+    assert.equal(copies(), 1);
+  }
+  assert.match(S.settingsProblem(), /are back to their defaults: Competition mode, ui scale\. Check them in Settings\. The damaged file is kept as settings\.damaged-/);
+  await S.flushSettings();
 });

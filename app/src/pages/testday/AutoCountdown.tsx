@@ -18,6 +18,7 @@ import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useCompetitionOff } from '../../robot/selectors';
 import { useSeasonTiming } from '../../lib/season';
 import { Icon } from '../../components/icons';
+import { notify } from '../../components/toast';
 import {
   OPMODE_CONNECTION_LOST,
   OPMODE_ENDED,
@@ -40,7 +41,7 @@ import {
 } from '../../components/OpModeRunner';
 import { useCancelInputs, useCountdown } from '../../tuning/useCountdown';
 import { RunOverlay } from '../../tuning/RunOverlay';
-import { CANCELLED_TEXT, REFUSE_FOCUS, STOP_REASON_BLUR, STOP_REASON_HIDDEN, startFocusOk, type RunViewState } from '../../tuning/runModel';
+import { CANCELLED_TEXT, COUNTDOWN_PAUSED, REFUSE_FOCUS, STOP_REASON_BLUR, STOP_REASON_HIDDEN, startFocusOk, type RunViewState } from '../../tuning/runModel';
 import { getRunSettings, practicedThisSession, useRunSession, useRunSettings } from '../../tuning/runSettings';
 import { playCue } from '../../tuning/runCues';
 import { PracticeStop } from '../../tuning/PracticeStop';
@@ -241,7 +242,10 @@ export function TimedAutoHost() {
 
   // A canceled countdown shows as ended; the ended view closes by itself after a moment.
   useEffect(() => {
-    if (countdown.state === 'cancelled' && timedRef.current?.phase === 'counting') endTimed('cancelled', countdown.reason ?? CANCELLED_TEXT);
+    if (countdown.state !== 'cancelled' || timedRef.current?.phase !== 'counting') return;
+    endTimed('cancelled', countdown.reason ?? CANCELLED_TEXT);
+    // nobody may be looking when the computer wakes up: the message stays after the view closes
+    if (countdown.reason === COUNTDOWN_PAUSED) notify(COUNTDOWN_PAUSED, 'warn');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [countdown.state, countdown.reason]);
   useEffect(() => {

@@ -482,6 +482,8 @@ export interface KineticNativeApi {
      */
     getSettings(): Promise<Record<string, unknown>>;
     setSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
+    /** After a damaged settings.json: fills in the settings it lost from the page's own copy.  Returns the settings. */
+    restoreSettings(copy: Record<string, unknown>): Promise<Record<string, unknown>>;
     /** A sentence for the person when settings.json was damaged (said once) or cannot be read, else null. */
     settingsProblem(): Promise<string | null>;
     /** A sentence for the person while settings.json cannot be written, else null.  Changes come as an event of the same name. */
@@ -492,6 +494,8 @@ export interface KineticNativeApi {
     openFolder(title?: string, defaultPath?: string): Promise<string | null>;
     openFile(title?: string, filters?: FileFilter[]): Promise<string | null>;
     saveFile(title?: string, defaultName?: string, filters?: FileFilter[]): Promise<string | null>;
+    /** The page opens (true) or closed (false) a file input: STOP keeps working meanwhile, as with the ones above. */
+    fileInput(open: boolean): Promise<void>;
   };
   fs: {
     readText(path: string): Promise<string>;
@@ -701,7 +705,8 @@ export interface KineticNativeApi {
     load(name: string): Promise<unknown | null>;
     /** Atomic.  A file that load could not read is first kept under another name. */
     save(name: string, data: unknown): Promise<void>;
-    remove(name: string): Promise<void>;
+    /** The name of the copy when load could not read the file (it is kept, as for save), else null. */
+    remove(name: string): Promise<string | null>;
     /** Puts the page's localStorage on disk now (Chromium can wait a minute), so a layout kept there survives a crash. */
     flushKept(): Promise<void>;
   };
@@ -808,8 +813,10 @@ export interface KineticNativeApi {
     unloadShown(): Promise<void>;
     /** Its answer.  True continues the close, quit, reload, or restart that was started. */
     unloadAnswer(leave: boolean): Promise<void>;
-    /** The answer to a 'window.pageMessage'.  `stop`: the page shows no more messages until it loads again. */
+    /** The answer to a 'window.pageMessage'.  `stop`: the page shows no more messages until the person reloads it or it goes to another page. */
     pageMessageAnswer(id: number, ok: boolean, stop: boolean): Promise<void>;
+    /** The person reloads the robot page with this webContents id: stopped messages show again. */
+    pageMessagesAgain(guest: number): Promise<void>;
     /** app.relaunch(), then app.quit(). */
     relaunch(): Promise<void>;
     /** Resolves after `ms` (50 to 1000), on time also while the window is hidden (src/lib/steadyInterval.ts). */
@@ -979,7 +986,7 @@ export interface GuestDialog {
   /** confirm: OK or Cancel.  Else alert: OK alone. */
   asks: boolean;
   message: string;
-  /** Not the page's first one since it loaded: offer to stop them. */
+  /** Not the page's first one since it loaded, or soon after its last one: offer to stop them. */
   repeated: boolean;
 }
 
@@ -1080,7 +1087,7 @@ export interface LibraryVersions {
   bundled: string | null;
   /** KineticCore.VERSION in <projectDir>/TeamCode/src/main/java/com/kinetic (null when not installed or unknown). */
   project: string | null;
-  /** Code files that the project's copy of the same version does not have or has with other text (an update cut off halfway, or a change of the team). */
+  /** Library files, kinetic.gradle too, that the project's copy of the same version does not have or has with other text (an update cut off halfway, or a change of the team). */
   differs?: string[];
   /** Files in the project that an install replaces with other text, as paths in the project folder.  In an older copy that is what changed since, too. */
   replaces?: string[];
@@ -1129,6 +1136,8 @@ export interface CodeDraft {
   mtime: number | null;
   /** From an earlier run, and not answered yet: closing Kinetic keeps it. */
   kept?: boolean;
+  /** When the text last changed (ms since 1970); missing in copies that 1.9.26 and older kept. */
+  at?: number;
 }
 
 /** Events pushed from main to renderer. */
@@ -1145,6 +1154,8 @@ export interface KineticNativeEvents {
   'window.key': { action: WindowKeyAction };
   /** Something is not saved, and the window was about to close or reload: ask (src/shell/UnloadQuestion.tsx). */
   'window.unloadAsk': { message: string; detail: string };
+  /** A file window of the system is over Kinetic's window (src/shell/FileWindowNotice.tsx), or null once it closed. */
+  'window.fileWindow': 'usable' | 'blocked' | null;
   /** Windows signs out or shuts down: what is not on disk yet is written now. */
   'window.sessionEnding': null;
   /** A robot web page shows a message and waits for the answer (electron/lib/guestDialogs.ts). */
@@ -1357,6 +1368,8 @@ export type CadJobResult =
       originalTriangles: number;
       /** Inches: [minX, minY, minZ, maxX, maxY, maxZ]. */
       bbox: [number, number, number, number, number, number];
+      /** What the reader could not use, as sentences for the person. */
+      warnings: string[];
     }
   | { status: 'confirmMemory'; estimateBytes: number; freeBytes: number }
   | { status: 'canceled' };

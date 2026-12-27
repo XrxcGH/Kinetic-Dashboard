@@ -95,9 +95,27 @@ test('a goal distance of 0 is no distance: not shown, not marked, and not record
   assert.equal(T.goalDistance(undefined), undefined);
   assert.equal(T.goalDistance(36.5), 36.5);
   const widget = fs.readFileSync(path.join(APP, 'src/widgets/special/ShotTableWidget.tsx'), 'utf8');
-  assert.equal((widget.match(/goalDistance\((?:rangeRaw|vals\[t\.rangeTopic\]|state\.values\[config\.rangeTopic\])\)/g) ?? []).length, 3);
-  assert.match(fs.readFileSync(path.join(APP, 'src/tuning/shotTable.ts'), 'utf8'), /const d = goalDistance\(st\.values\[config\.rangeTopic\]\);/);
-  assert.match(fs.readFileSync(path.join(APP, 'src/pages/shooter/ShotSession.tsx'), 'utf8'), /goalDistance\(values\[config\.rangeTopic\]\) \?\? null/);
+  assert.equal((widget.match(/(?:noTarget \? undefined : goalDistance\(rangeRaw\)|= liveGoalDistance\((?:robot, t|state, config)\.rangeTopic\))/g) ?? []).length, 3);
+  assert.match(fs.readFileSync(path.join(APP, 'src/tuning/shotTable.ts'), 'utf8'), /const d = liveGoalDistance\(st, config\.rangeTopic\);/);
+  assert.match(fs.readFileSync(path.join(APP, 'src/pages/shooter/ShotSession.tsx'), 'utf8'), /liveGoalDistance\(useRobot\.getState\(\), config\.rangeTopic\) \?\? null/);
+});
+
+test('the last distance of a camera without a target is no distance; a distance from the robot position still is', () => {
+  const role = (r, group) => ({ meta: { role: r, group } });
+  const topics = {
+    'Front/dist': role('targetRange', 'Front'), 'Front/seen': role('visionValid', 'Front'),
+    'Back/valid': role('visionValid', 'Back'), 'Limelight/rangeIn': {}, 'Limelight/valid': {},
+    'Shooter/RangeIn': role('targetRange', 'Shooter'),
+  };
+  for (const name in topics) topics[name].name = name;
+  const values = { 'Front/dist': 40, 'Front/seen': true, 'Back/valid': false, 'Limelight/rangeIn': 50, 'Limelight/valid': 0, 'Shooter/RangeIn': 60, plain: 70 };
+  const at = (t, v = {}) => T.liveGoalDistance({ topics, values: { ...values, ...v } }, t);
+  assert.equal(at('Front/dist'), 40);
+  assert.equal(at('Front/dist', { 'Front/seen': false }), undefined);
+  assert.equal(at('Limelight/rangeIn'), undefined, 'older names without roles');
+  assert.equal(at('Limelight/rangeIn', { 'Limelight/valid': true }), 50);
+  assert.equal(at('Shooter/RangeIn'), 60);
+  assert.equal(at('plain'), 70);
 });
 
 test('velocityAt and inRange are unchanged, and the model is re-exported from shotTable.ts', () => {

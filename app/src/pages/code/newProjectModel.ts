@@ -174,6 +174,13 @@ export function driveMotorLabel(id: string): string {
   return m ? `${m.vendor} ${m.model}` : (MOTOR_OTHER_LABELS[id] ?? id);
 }
 
+/** What a drive motor that is not in the catalog needs before the robot drives ('' for one that needs nothing). */
+export function driveMotorHint(id: string): string {
+  if (id === 'custom') return 'INIT stops until you type the motor in the code: Drive.TICKS_PER_REV in RobotConstants.java.';
+  if (id === 'sdk') return 'For REV spur, Core Hex, NeveRest, and similar motors. With a goBILDA or UltraPlanetary motor INIT stops: choose it in the list.';
+  return '';
+}
+
 /** The drive motor list by vendor (in catalog order; each label whole, as the closed list shows it), then "Other". */
 export function driveMotorGroups(choices: TemplateNewProjectChoices | null | undefined): { label: string; options: { value: string; label: string }[] }[] {
   const groups: { label: string; options: { value: string; label: string }[] }[] = [];

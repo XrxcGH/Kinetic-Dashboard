@@ -10,6 +10,8 @@ import { notify, ToastHost } from './components/toast';
 import { DialogHost } from './components/Modal';
 import { UpdatePrompt } from './shell/update/UpdatePrompt';
 import { UnloadQuestion } from './shell/UnloadQuestion';
+import { FileWindowNotice } from './shell/FileWindowNotice';
+import { connectionBarCrash, CrashGuard, pageCrash, windowCrash } from './shell/CrashGuard';
 import { ReplayBar } from './shell/ReplayBar';
 import { StatusBar } from './shell/StatusBar';
 import { CollapseIcon, NavIcon } from './shell/NavIcons';
@@ -25,6 +27,7 @@ import { guardRecordings } from './robot/recordingGuard';
 import { navigate, useNav } from './lib/nav';
 import { isElectron, native } from './lib/ipc';
 import { watchSettingsSave } from './lib/settingsSave';
+import { loadAppSettings } from './lib/appSettings';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
@@ -38,6 +41,28 @@ const FILL_PAGES = new Set(['dashboard', 'autobuilder', 'editor']);
 guardRecordings();
 
 export default function App() {
+  // Esc = STOP on every page while an OpMode may be running (robot/autoStop.ts).  Capture phase, so it runs first even
+  // in a text field, a dialog, or the Code Editor; it never prevents the key, so they still get it.  A layout effect, so
+  // it is added before any page's own key listeners (they come in effects), which may keep Esc to themselves.  Outside
+  // the guard: Esc still stops the robot when the window below it fails.
+  useLayoutEffect(() => {
+    window.addEventListener('keydown', onEscStop, true);
+    window.addEventListener('keyup', onEscKeyUp, true);
+    window.addEventListener('focus', resetEscKey);
+    return () => {
+      window.removeEventListener('keydown', onEscStop, true);
+      window.removeEventListener('keyup', onEscKeyUp, true);
+      window.removeEventListener('focus', resetEscKey);
+    };
+  }, []);
+  return (
+    <CrashGuard fallback={windowCrash}>
+      <Shell />
+    </CrashGuard>
+  );
+}
+
+function Shell() {
   const pageId = useNav((s) => s.page);
   useUiScale((s) => s.scale);
   const narrow = useNarrowWindow();
@@ -53,7 +78,8 @@ export default function App() {
     void finishLeftRecording(); // first, before anything can start a recording
     void offerDrafts();
     if (isElectron)
-      native.app.settingsProblem().then(
+      // after the settings: a damaged file got back what this window still had
+      loadAppSettings().then(() => native.app.settingsProblem()).then(
         (problem) => problem && notify(problem, 'warn', { title: 'Settings', timeoutMs: 0, once: true }),
         () => undefined,
       );
@@ -69,20 +95,6 @@ export default function App() {
     watchFirstRun();
     startFieldBridge();
     void ensureLayoutLoaded(makeDefaultLayout);
-  }, []);
-
-  // Esc = STOP on every page while an OpMode may be running (robot/autoStop.ts).  Capture phase, so it runs first even
-  // in a text field, a dialog, or the Code Editor; it never prevents the key, so they still get it.  A layout effect, so
-  // it is added before any page's own key listeners (a child's effect runs first), which may keep Esc to themselves.
-  useLayoutEffect(() => {
-    window.addEventListener('keydown', onEscStop, true);
-    window.addEventListener('keyup', onEscKeyUp, true);
-    window.addEventListener('focus', resetEscKey);
-    return () => {
-      window.removeEventListener('keydown', onEscStop, true);
-      window.removeEventListener('keyup', onEscKeyUp, true);
-      window.removeEventListener('focus', resetEscKey);
-    };
   }, []);
 
   useEffect(() => {
@@ -198,24 +210,35 @@ export default function App() {
         </nav>
         {overlay && <div className="nav-scrim fade-in" onClick={() => setNarrowOpen(false)} aria-hidden />}
         <div className="main">
-          <ConnectionBar />
-          <CompetitionBanner />
+          <CrashGuard fallback={connectionBarCrash}>
+            <ConnectionBar />
+          </CrashGuard>
+          <CrashGuard>
+            <CompetitionBanner />
+          </CrashGuard>
           <div className="page-wrap">
             {/* tabIndex -1: the focus can be put here (never by Tab) when the control that had it goes away. */}
             <main key={page.id} className={`page page-anim ${FILL_PAGES.has(page.id) ? 'fill' : ''}`} aria-label={page.label} tabIndex={-1}>
-              <Page />
+              <CrashGuard fallback={pageCrash}>
+                <Page />
+              </CrashGuard>
             </main>
           </div>
           {/* The toast lane: closed when empty; while a toast shows it opens and the page area above gets shorter, so a
               toast never covers a card or the field.  It sits above the replay bar, which therefore never moves. */}
           <ToastHost />
-          <ReplayBar />
-          <StatusBar />
+          <CrashGuard>
+            <ReplayBar />
+          </CrashGuard>
+          <CrashGuard>
+            <StatusBar />
+          </CrashGuard>
         </div>
       </div>
       <DialogHost />
       <UpdatePrompt />
       <UnloadQuestion />
+      <FileWindowNotice />
     </div>
   );
 }

@@ -39,7 +39,6 @@ import type { ReactNode } from 'react';
 import { findTopicByRole, type TopicInfo } from '@shared/protocol';
 import { intrinsicsFromFov, projectPoint, projectTagCorners, txTyToPixel, type CameraModel, type PixelPoint, type TagPose, type Vec3 } from '../field/cameraModel.ts';
 import { findTag, tagLayout, TAG_LAYOUT_IDS } from '../field/tagLayouts.ts';
-import { fieldPreset } from '../field/presets/index.ts';
 
 const DEG = Math.PI / 180;
 
@@ -239,11 +238,9 @@ export function boxCorners(b: Box): PixelPoint[] {
 
 // ------------------------------------------------------------------------------------------------ tag sizes
 
-/** The layout the Camera widget reads tag sizes from: '' means the current season field's layout. */
-export function resolveTagLayoutId(setting: string | undefined): string | undefined {
-  const s = (setting ?? '').trim();
-  if (s) return s;
-  return fieldPreset(undefined)?.tagLayout;
+/** The layout the Camera widget reads tag sizes from: '' means the layout of the season in use (lib/season.ts seasonTagLayoutId). */
+export function resolveTagLayoutId(setting: string | undefined, ofSeason: string | undefined): string | undefined {
+  return (setting ?? '').trim() || ofSeason;
 }
 
 /** The tag layouts Kinetic ships, for the widget settings: id and name. */

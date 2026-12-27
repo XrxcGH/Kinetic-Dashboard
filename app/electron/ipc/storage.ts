@@ -47,19 +47,21 @@ async function keepAs(file: string, name: (when: string) => string): Promise<str
   }
 }
 
-/** Before a save or a removal: a file that could not be read is renamed, never lost.  Its copy is listed as a layout. */
-async function keepUnread(file: string): Promise<void> {
+/** Before a save or a removal: a file that could not be read is renamed, never lost.  Returns the name of its copy, which is listed as a layout, or null. */
+async function keepUnread(file: string): Promise<string | null> {
   const key = file.toLowerCase();
-  if (!unread.has(key)) return;
+  if (!unread.has(key)) return null;
   const base = path.basename(file, '.json');
+  let kept: string | null = null;
   try {
-    await keepAs(file, (when) => `${base} (kept ${when})`);
+    kept = await keepAs(file, (when) => `${base} (kept ${when})`);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code !== 'ENOENT') {
       throw new Error(`${base}.json could not be read before and is still in use, so Kinetic did not write over it: ${whyNot(e)}`);
     }
   }
   unread.delete(key);
+  return kept && path.basename(kept, '.json');
 }
 
 /** The layout in `file`, or null only when there is no such file.  Throws, with the file's name, when it cannot be read. */
@@ -84,7 +86,10 @@ async function loadLayout(file: string): Promise<unknown> {
   }
   try {
     const data = JSON.parse(text.replace(/^\uFEFF/, ''));
-    if (data && Array.isArray(data.tabs)) return data;
+    if (data && Array.isArray(data.tabs)) {
+      unread.delete(file.toLowerCase()); // the page has it now
+      return data;
+    }
   } catch {
     /* damaged, below */
   }
@@ -190,11 +195,12 @@ export const storageHandlers = {
   },
   'layouts.remove': async (name) => {
     const file = layoutFile(name);
-    await inTurn(async () => {
-      await keepUnread(file);
+    return inTurn(async () => {
+      const kept = await keepUnread(file);
       await fsp.rm(file, { force: true }).catch((e) => {
         throw new Error(`${path.basename(file)} could not be deleted: ${whyNot(e)}.`);
       });
+      return kept;
     });
   },
   'layouts.flushKept': () => session.defaultSession.flushStorageData(),

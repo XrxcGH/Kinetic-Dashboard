@@ -36,7 +36,7 @@ export type VisionLeaf =
  * "Field/<name>" and "Field/<name> MT1", not under its prefix).
  */
 export const VISION_LEAVES: readonly { leaf: VisionLeaf; role: RoleName; names: readonly string[]; fieldNames?: readonly string[] }[] = [
-  { leaf: 'valid', role: 'visionValid', names: ['valid'] },
+  { leaf: 'valid', role: 'visionValid', names: ['valid', 'tv'] },
   { leaf: 'tx', role: 'tx', names: ['tx'] },
   { leaf: 'ty', role: 'ty', names: ['ty'] },
   { leaf: 'ta', role: 'ta', names: ['ta'] },

@@ -27,6 +27,7 @@ import {
   defaults,
   docPaths,
   driveMotorGroups,
+  driveMotorHint,
   drivetrainWord,
   editDrive,
   editForm,
@@ -431,11 +432,12 @@ export function NewProjectDialog({ info, currentDir, tools, onClose, onOpenProje
                     </div>
                   </div>
                   {drive.driveMotor && (
-                    <TextField label="Drive motor" ids={{ id: `${id}-motor` }}>
+                    <TextField label="Drive motor" ids={{ id: `${id}-motor` }} hint={driveMotorHint(form.driveMotor)}>
                       <select
                         id={`${id}-motor`}
                         className="select"
                         value={form.driveMotor}
+                        aria-describedby={driveMotorHint(form.driveMotor) ? `${id}-motor-hint` : undefined}
                         onChange={(e) => setForm((f) => editDrive(f, { driveMotor: e.target.value }, drive))}
                         data-np-motor
                       >
@@ -593,6 +595,14 @@ function ResultView({ result, gitText }: { result: TemplateCreateResult; gitText
           <PathText path={result.projectDir} />
         </div>
         <span>{gitText}</span>
+      </Callout>
+      {/* Until the app has a template that notices it (tests/template/templatePresets.test.mjs). */}
+      <Callout kind="warn">
+        <strong>If a hub loses power, turn the whole robot off and on</strong>
+        <span>
+          Its encoders count from 0 again, and a lift or an arm does not notice: it can drive into its end stop. Press STOP, lower the mechanism, then turn the robot off and on. <b>Restart Robot</b> is not enough. A turret must face forward
+          when you switch the robot on.
+        </span>
       </Callout>
       {result.log.length > 0 && (
         <div className="cd-field">

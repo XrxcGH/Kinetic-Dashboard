@@ -13,7 +13,7 @@ function cleanDrafts(v: unknown): CodeDraft[] {
   if (!Array.isArray(v)) return [];
   return v
     .filter((d) => d && typeof d === 'object' && typeof d.path === 'string' && path.isAbsolute(d.path) && typeof d.text === 'string')
-    .map((d) => ({ path: d.path, text: d.text, crlf: d.crlf === true, mtime: typeof d.mtime === 'number' ? d.mtime : null, ...(d.kept === true ? { kept: true } : {}) }));
+    .map((d) => ({ path: d.path, text: d.text, crlf: d.crlf === true, mtime: typeof d.mtime === 'number' ? d.mtime : null, ...(d.kept === true ? { kept: true } : {}), ...(typeof d.at === 'number' ? { at: d.at } : {}) }));
 }
 
 async function read(): Promise<CodeDraft[]> {
