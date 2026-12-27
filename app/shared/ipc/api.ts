@@ -43,9 +43,9 @@ export interface KineticNativeApi {
     setSettings(patch: Record<string, unknown>): Promise<Record<string, unknown>>;
     /** After a damaged settings.json: fills in the settings it lost from the page's own copy.  Returns the settings. */
     restoreSettings(copy: Record<string, unknown>): Promise<Record<string, unknown>>;
-    /** A sentence for the person when settings.json was damaged (said once) or cannot be read, else null. */
+    /** A sentence for the person when settings.json was damaged (said once), else null. */
     settingsProblem(): Promise<string | null>;
-    /** A sentence for the person while settings.json cannot be written, else null.  Changes come as an event of the same name. */
+    /** A sentence for the person while settings.json cannot be read or written, else null.  Changes come as an event of the same name. */
     settingsSaveProblem(): Promise<string | null>;
     checkInternet(): Promise<boolean>;
   };

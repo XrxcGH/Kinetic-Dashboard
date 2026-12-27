@@ -54,6 +54,12 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 const QUIT_SAVE_MS = 3000;
 
 const NOT_READ = 'settings.json could not be read: another program is using it, or access is denied.';
+const BLOCKED = `${NOT_READ} Kinetic tries again. Until that works, some settings may be back to their defaults, and closing Kinetic loses the settings you changed.`;
+/** Called when the file gives main its settings after the start: it was damaged and the page filled it in, or it was blocked. */
+let onBack: () => void = () => {};
+export const onSettingsBack = (fn: () => void) => void (onBack = fn);
+/** The file could not be read at least once. */
+let blocked = false;
 
 function patched(base: Record<string, unknown>, patch: Record<string, unknown>): Record<string, unknown> {
   const next = { ...base };
@@ -112,9 +118,13 @@ function withRightTypes(file: string, read: Record<string, unknown>): Record<str
 export function getSettings(): Record<string, unknown> {
   if (settingsCache) return settingsCache;
   const read = readSettings();
-  if (!read) return patched({}, waiting);
+  if (!read) {
+    blocked = true;
+    return patched({}, waiting);
+  }
   settingsCache = patched(read, waiting);
   waiting = {};
+  if (blocked) onBack();
   return settingsCache;
 }
 
@@ -130,6 +140,7 @@ export function restoreSettings(copy: unknown): Record<string, unknown> {
   if (!back.length) return now;
   wrongKeys = wrongKeys.filter((k) => !back.some(([b]) => b === k));
   void setSettings(Object.fromEntries(back)).catch(() => undefined); // counts at once, and a failed save is said on its own
+  onBack();
   return getSettings();
 }
 
@@ -156,12 +167,13 @@ export async function setSettings(patch: unknown, quiet = false): Promise<Record
 /** Writes the changes that are not on the disk yet, after any save that is running. */
 export function flushSettings(): Promise<void> {
   const p = saving.then(async () => {
-    if (!unsaved) return; // the save before this one wrote them too
+    if (!unsaved && !saveProblem) return; // the save before this one wrote them too
     const now = getSettings();
     if (!settingsCache) {
-      setSaveProblem(`${NOT_READ} Kinetic tries again. Until that works, closing Kinetic loses the settings you changed.`);
+      setSaveProblem(BLOCKED);
       throw new Error(`${NOT_READ} Kinetic did not write over it.`);
     }
+    if (!unsaved) return setSaveProblem(null); // only the reading had failed
     unsaved = false;
     try {
       await writeAtomic(settingsFile(), JSON.stringify(now, null, 2));
@@ -218,10 +230,17 @@ function saveErrorText(e: unknown): string {
   return `settings.json could not be saved: ${message.replace(/\.$/, '')}.`;
 }
 
-/** What went wrong with settings.json, for the person, or null.  A damaged file is reported once. */
+/**
+ * What went wrong with settings.json, for the person, or null.  A damaged file is reported once.  A blocked one is the save
+ * problem (app.settingsSaveProblem), which goes away by itself once the file can be read.
+ */
 export function settingsProblem(): string | null {
   getSettings();
-  if (!settingsCache) return `${NOT_READ} Some settings may be back to their defaults for now. Kinetic does not write over the file, and closing Kinetic while it is still blocked loses the settings you changed. Close the program that has it open, then restart Kinetic.`;
+  if (!settingsCache) {
+    setSaveProblem(BLOCKED);
+    void flushSettings().catch(() => undefined); // tries again until it works
+    return null;
+  }
   if (!damagedCopy) return null;
   const kept = damagedCopy;
   damagedCopy = null;

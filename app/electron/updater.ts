@@ -31,7 +31,7 @@ import { LIB, PRODUCT, RELEASES_URL } from '../shared/names';
 import { compareVersions, extractVersion, isVersion } from '../shared/semver';
 import { broadcast } from './ipc/events';
 import { differingFiles, replacedFiles, TEAMCODE_JAVA } from './ipc/project';
-import { appInfo, getSettings, setSettings } from './ipc/settings';
+import { appInfo, getSettings, onSettingsBack, setSettings } from './ipc/settings';
 import { UpdateController, type UpdateInfoLike } from './lib/updateLogic';
 import { isDeveloperIdSigned, isHttpsUrl, macBundlePath, macDownloadUrl, macManualInstallNote, MAC_PENDING_NOTE, type MacUpdateInfoLike } from './lib/macUpdate';
 import { errText, optStr, readTextSafe } from './ipc/util';
@@ -222,6 +222,8 @@ export function initUpdater() {
     lastInfo = info;
   });
   controller.setWhatsNew(detectWhatsNew(current));
+  // A damaged or blocked settings.json has the person's choices only after this start.
+  onSettingsBack(() => controller?.setOptions(macManual ? false : settingBool('updateAutoDownload', true), settingBool('updateBeta', false)));
   writeLog('info', `Kinetic ${current} started; updates ${reason ? `off (${reason})` : `from ${override ?? 'GitHub Releases'}`}`);
   if (reason) {
     macManual = null; // a development build or a copy without a feed: the unsupported reason says it all
