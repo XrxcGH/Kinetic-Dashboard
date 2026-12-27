@@ -12,7 +12,7 @@ import { robotHttpUrl, robotNowMs, robotRequestsBlocked, robotUrl, routeRobotUrl
 import { isRobotUrl } from '../../robot/competitionStatus';
 import { topicGroup } from '../../robot/roles';
 import { notify } from '../../components/toast';
-import { fileStamp } from '../../lib/files';
+import { fileStamp, saveBinaryFile } from '../../lib/files';
 import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import type { VideoFrameIndexEntry, VideoSidecarInfo } from '@shared/ipc';
 import { useLogsUi } from '../../pages/logs/logsUi';
@@ -755,17 +755,12 @@ export function CameraView({
       }
       c.toBlob((blob) => {
         if (!blob) return;
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `camera_${fileStamp()}.png`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 2000);
         // The frame library keeps the picture with the telemetry of this moment.
         const telemetry = snapshotTelemetry(useRobot.getState().values);
         const shot = { width: c.width, height: c.height };
         const camera = playing && rvCamera ? rvCamera : fromRobot ? cam?.name : camName;
-        void blob.arrayBuffer().then((buf) =>
-          frameLibrary.add([
+        void blob.arrayBuffer().then(async (buf) => {
+          void frameLibrary.add([
             {
               source: 'app',
               wallMs: Date.now(),
@@ -774,9 +769,14 @@ export function CameraView({
               telemetry,
               ...(replay && replayName ? { recording: replayName, note: 'Taken during a replay.' } : {}),
             },
-          ]),
-        );
-        notify('Snapshot saved to your Downloads folder and added to the frame library.', 'ok');
+          ]);
+          try {
+            const saved = await saveBinaryFile(`camera_${fileStamp()}.png`, new Uint8Array(buf), [{ name: 'PNG image', extensions: ['png'] }], 'image/png');
+            notify(saved ? 'Snapshot saved and added to the frame library.' : 'Snapshot added to the frame library.', 'ok');
+          } catch (e) {
+            notify(`Could not save the snapshot: ${ipcErrorText(e)} It is in the frame library.`, 'err');
+          }
+        });
       }, 'image/png');
     } catch {
       notify('The camera server does not allow snapshots (no CORS header). Use a robot camera instead of a custom URL.', 'err');

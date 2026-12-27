@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { FileFilter } from '../../shared/ipc';
+import { broadcast } from './events';
+import { fileWindows } from '../lib/fileWindow';
 import { binaryData, pngData, replaceFile, writeAtomic, writeBinaryFile } from '../lib/atomicWrite';
 import { dialogStart, rememberDialogDir } from '../lib/dialogDir';
 import { isAllowedPdfUrl, isLocalDrivePath, resolveLocalPath } from '../lib/localUrl';
@@ -60,8 +62,23 @@ export async function findFiles(dir: string, pattern: string, max = 2000): Promi
 }
 
 /** The window a dialog belongs to: the focused one, else the first. */
-export function parentWindow() {
+function parentWindow() {
   return BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
+}
+
+const withFileWindow = fileWindows(process.platform, (state) => broadcast('window.fileWindow', state));
+
+/** The Open window; its STOP and Esc rules are in lib/fileWindow.ts.  Null when canceled. */
+export async function askOpen(opts: Electron.OpenDialogOptions): Promise<string | null> {
+  const win = parentWindow();
+  const r = await withFileWindow(win, () => dialog.showOpenDialog(win, opts));
+  return r ? chosenPath(r.canceled, r.filePaths[0]) : null;
+}
+
+async function askSave(opts: Electron.SaveDialogOptions): Promise<string | null> {
+  const win = parentWindow();
+  const r = await withFileWindow(win, () => dialog.showSaveDialog(win, opts));
+  return r ? chosenPath(r.canceled, r.filePath) : null;
 }
 
 function filters(v: unknown): FileFilter[] | undefined {
@@ -170,23 +187,24 @@ function chosenPath(canceled: boolean, chosen: string | undefined): string | nul
   return chosen;
 }
 
+/** Ends the note about a file window that the page opened with a file input. */
+let inputClosed = () => {};
+
 export const fileHandlers = {
-  'dialog.openFolder': async (title, defaultPath) => {
-    const r = await dialog.showOpenDialog(parentWindow(), {
+  'dialog.fileInput': (open) => {
+    inputClosed();
+    if (open === true) void withFileWindow(parentWindow(), () => new Promise<void>((resolve) => (inputClosed = resolve)));
+  },
+  'dialog.openFolder': (title, defaultPath) =>
+    askOpen({
       title: optStr(title, 'title'),
       defaultPath: dialogStart(optStr(defaultPath, 'defaultPath')),
       properties: ['openDirectory', 'createDirectory'],
-    });
-    return chosenPath(r.canceled, r.filePaths[0]);
-  },
-  'dialog.openFile': async (title, f) => {
-    const r = await dialog.showOpenDialog(parentWindow(), { title: optStr(title, 'title'), defaultPath: dialogStart(), filters: filters(f), properties: ['openFile'] });
-    return chosenPath(r.canceled, r.filePaths[0]);
-  },
-  'dialog.saveFile': async (title, defaultName, f) => {
-    const r = await dialog.showSaveDialog(parentWindow(), { title: optStr(title, 'title'), defaultPath: optStr(defaultName, 'defaultName'), filters: filters(f) });
-    return chosenPath(r.canceled, r.filePath);
-  },
+    }),
+  'dialog.openFile': (title, f) =>
+    askOpen({ title: optStr(title, 'title'), defaultPath: dialogStart(), filters: filters(f), properties: ['openFile'] }),
+  'dialog.saveFile': (title, defaultName, f) =>
+    askSave({ title: optStr(title, 'title'), defaultPath: optStr(defaultName, 'defaultName'), filters: filters(f) }),
 
   // readText, exists, stat, listDir, findFiles, and readBinary go through localOrRefuse: none of them follows a link
   // to a share (indexing, search, and the editor's stat run before any read the user asked for).

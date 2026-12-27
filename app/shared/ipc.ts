@@ -492,6 +492,8 @@ export interface KineticNativeApi {
     openFolder(title?: string, defaultPath?: string): Promise<string | null>;
     openFile(title?: string, filters?: FileFilter[]): Promise<string | null>;
     saveFile(title?: string, defaultName?: string, filters?: FileFilter[]): Promise<string | null>;
+    /** The page opens (true) or closed (false) a file input: STOP keeps working meanwhile, as with the ones above. */
+    fileInput(open: boolean): Promise<void>;
   };
   fs: {
     readText(path: string): Promise<string>;
@@ -1147,6 +1149,8 @@ export interface KineticNativeEvents {
   'window.key': { action: WindowKeyAction };
   /** Something is not saved, and the window was about to close or reload: ask (src/shell/UnloadQuestion.tsx). */
   'window.unloadAsk': { message: string; detail: string };
+  /** A file window of the system is over Kinetic's window (src/shell/FileWindowNotice.tsx), or null once it closed. */
+  'window.fileWindow': 'usable' | 'blocked' | null;
   /** Windows signs out or shuts down: what is not on disk yet is written now. */
   'window.sessionEnding': null;
   /** A robot web page shows a message and waits for the answer (electron/lib/guestDialogs.ts). */

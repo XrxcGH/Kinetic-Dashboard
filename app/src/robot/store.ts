@@ -45,6 +45,7 @@ import { createSilence, LOOK_MS } from './silence';
 import { clearLostNotice, noteOpModeState, otherRun, showLostNotice, showPausedStart, watchStop } from './stopNotice';
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
 import { refusedWhileSilent } from './silentGate';
+import { checkServerMsg } from './messageCheck';
 
 export type { ConnStatus } from './connStatus';
 export { isConnecting } from './connStatus';
@@ -562,9 +563,33 @@ export const useRobot = create<RobotStore>((set, get) => {
     if (!replayActive && !draft) contact.stamp([name], contact.at());
   }
 
+  /** The types of message that the log already said were wrong, since the last hello. */
+  const saidBad = new Set<string>();
+
+  /**
+   * Checks and handles one message, live or recorded; returns it without what was wrong in it, or null when nothing of
+   * it was used.  The log says once per type that the robot sent something wrong.
+   */
+  function receive(raw: unknown): ServerMsg | null {
+    const { msg, bad } = checkServerMsg(raw);
+    let what = bad;
+    try {
+      if (msg) handle(msg);
+    } catch (e) {
+      console.error('Bad robot message', e);
+      what ??= msg!.t;
+    }
+    if (what && !saidBad.has(what)) {
+      saidBad.add(what);
+      handle({ t: 'log', ts: robotNowMs(), level: 'warn', src: 'kinetic', msg: `Kinetic could not read part of a message from the robot (${what}) and left it out.` });
+    }
+    return msg;
+  }
+
   function handle(msg: ServerMsg) {
     switch (msg.t) {
       case 'hello':
+        saidBad.clear();
         if (msg.protocol !== PROTOCOL_VERSION) {
           apply({ lastError: `The robot speaks protocol ${msg.protocol}, and this app speaks ${PROTOCOL_VERSION}. Update one of them.` });
         }
@@ -1143,15 +1168,15 @@ export const useRobot = create<RobotStore>((set, get) => {
         if (kinetic) contact.message(h, now);
         set({ notResponding: false });
       }
-      let msg: ServerMsg;
+      let raw: unknown;
       try {
-        msg = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
+        raw = JSON.parse(typeof ev.data === 'string' ? ev.data : '');
       } catch {
         if (!last && !kinetic) tryNext();
         return;
       }
       if (!kinetic) {
-        if (isKineticHello(msg)) {
+        if (isKineticHello(raw)) {
           kinetic = true;
           // The port that answered for this address is tried first next time.
           writeJSON(ROBOT_PORTS_KEY, rememberPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h, p));
@@ -1166,7 +1191,8 @@ export const useRobot = create<RobotStore>((set, get) => {
         }
       }
       if (kinetic) contact.message(h, now);
-      handle(msg);
+      const msg = receive(raw);
+      if (!msg) return;
       // Nothing runs any more: a STOP that was never answered needs no one at the Driver Station.
       if (msg.t === 'opmodeState') noteOpModeState(isIdleState(msg), msg.ts);
       for (const l of listeners) {
@@ -1212,11 +1238,7 @@ export const useRobot = create<RobotStore>((set, get) => {
           rLastTs = ts;
           rLastTsRel = rRel[i];
         }
-        try {
-          handle(m);
-        } catch (e) {
-          console.error('Replay: bad message', e);
-        }
+        receive(m);
       }
     } finally {
       rIdx = end;

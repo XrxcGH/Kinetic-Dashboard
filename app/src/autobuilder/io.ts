@@ -1133,11 +1133,13 @@ function pickFiles(accept: string): Promise<File[]> {
       if (done) return;
       done = true;
       input.remove();
+      if (isElectron) void native.dialog.fileInput(false).catch(() => undefined);
       resolve(f);
     };
     input.addEventListener('change', () => finish([...(input.files ?? [])]));
     input.addEventListener('cancel', () => finish([]));
     document.body.appendChild(input);
+    if (isElectron) void native.dialog.fileInput(true).catch(() => undefined);
     input.click();
   });
 }

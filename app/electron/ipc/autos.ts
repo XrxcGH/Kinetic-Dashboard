@@ -2,7 +2,7 @@
 // Safety: the root must be <project>/TeamCode/src/main/assets/kinetic or a folder the user chose with autos.chooseFolder;
 // relative paths must pass isValidAutoPath and stay inside the root after resolving symlinks; writes are size-capped,
 // must be a JSON object with version 1, and are atomic (temp file + rename); deletes go to the OS trash.
-import { dialog, shell } from 'electron';
+import { shell } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { AutoFileEntry, AutoRootInfo } from '../../shared/ipc';
@@ -10,8 +10,8 @@ import { KINETIC_ASSETS_SEGMENTS } from '../../shared/names';
 import { AUTO_FILE_MAX_BYTES, AUTO_FILE_VERSION, AUTO_PROJECT_FILE, autoFileHash, isValidAutoPath } from '../../shared/protocol';
 import { writeAtomic } from '../lib/atomicWrite';
 import { hasAutoProject } from '../lib/controlsFile';
-import { dialogStart, rememberDialogDir } from '../lib/dialogDir';
-import { parentWindow } from './files';
+import { dialogStart } from '../lib/dialogDir';
+import { askOpen } from './files';
 import { getSettings, setSettings } from './settings';
 import { absPath, errText, isWin, optStr, str, type Handler } from './util';
 
@@ -136,14 +136,12 @@ export const autosHandlers = {
     return { root, exists: await hasAutoProject(root), projectDir: dir };
   },
   'autos.chooseFolder': async (defaultPath): Promise<string | null> => {
-    const r = await dialog.showOpenDialog(parentWindow(), {
+    const dir = await askOpen({
       title: 'Choose a folder for Auto Builder files',
       defaultPath: dialogStart(optStr(defaultPath, 'defaultPath')),
       properties: ['openDirectory', 'createDirectory'],
     });
-    const dir = r.canceled ? null : r.filePaths[0] ?? null;
     if (dir) {
-      rememberDialogDir(dir);
       const list = chosenFolders().filter((f) => norm(f) !== norm(dir));
       await setSettings({ [SETTING_KEY]: [dir, ...list].slice(0, 20) });
     }
