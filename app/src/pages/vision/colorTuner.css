@@ -165,6 +165,7 @@
 .vp-ct-check {
   display: flex;
   align-items: center;
+  min-height: 24px;
   gap: 8px;
   font-size: 13px;
   line-height: 1.4;
