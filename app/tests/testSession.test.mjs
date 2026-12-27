@@ -348,6 +348,32 @@ test('samples: a missing chunk is asked for again, acked once it arrives, and ro
   assert.equal(tr.of('testResend').length, n, 'no more asks once complete');
 });
 
+test('samples: joining a long test late, or coming back after a long gap, still gets every later chunk', async () => {
+  for (const first of [[], [0]]) {
+    const { clock, tr, s } = setup();
+    await s.start(SPEC);
+    for (const q of first) s.handleMessage(chunk(q, [[q]], { columns: ['t'] }));
+    for (let q = 50_000; q < 50_005; q++) s.handleMessage(chunk(q, [[q]]));
+    assert.deepEqual(s.getSamples().rows.map((r) => r[0]), [...first, 50_000, 50_001, 50_002, 50_003, 50_004]);
+    assert.equal(s.getSamples().complete, false, 'the gap is not hidden');
+    assert.equal(tr.of('testAck').at(-1).seq, 50_004, 'the robot can let go of them');
+    assert.deepEqual(tr.of('testResend'), [], 'the robot no longer has the chunks of the gap');
+    // a small gap after it is asked for as always, and a number the robot cannot count to changes nothing
+    s.handleMessage(chunk(50_006, [[50_006]]));
+    for (const wild of [2 ** 31, 1e15, 1e308]) s.handleMessage(chunk(wild, [[-1]]));
+    assert.deepEqual(tr.of('testResend').at(-1).seqs, [50_005]);
+    s.handleMessage(chunk(50_005, [[50_005]]));
+    assert.equal(tr.of('testAck').at(-1).seq, 50_006);
+    assert.equal(s.getSamples().rows.length, first.length + 7);
+    // the next test starts clean
+    s.handleMessage(result(true));
+    await s.start(SPEC);
+    s.handleMessage(chunk(0, [[0]], { columns: ['t'] }));
+    assert.equal(s.getSamples().complete, true);
+    clock.advance(RESEND_RETRY_MS);
+  }
+});
+
 test('samples: a recycled chunk ("samples lost") is reported and acknowledged past', async () => {
   const { tr, s } = setup();
   await s.start(SPEC);
