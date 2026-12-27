@@ -290,6 +290,10 @@
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
+.settings-preset.active:focus-visible,
+.settings-theme.active:focus-visible {
+  box-shadow: inset 0 0 0 1px var(--accent), var(--focus-ring);
+}
 .settings-preset-check {
   flex: none;
   width: 20px;
