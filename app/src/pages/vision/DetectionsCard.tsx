@@ -23,11 +23,12 @@ import { freshnessTopics, overlayFreshness, OVERLAY_STALE_MS } from '../../compo
 import { findTag, tagLayout } from '../../field/tagLayouts';
 import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
 import { detRowTopics, detectionSources, readDetectionRows, type DetectionRow } from './streamStats';
+import { fixed } from '../../lib/num';
 import './vision.css';
 
 const NONE: unknown[] = [];
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-const fmt = (v: number, digits = 1) => (Number.isFinite(v) ? v.toFixed(digits) : '–');
+const fmt = (v: number, digits = 1) => (Number.isFinite(v) ? fixed(v, digits) : '–');
 const metaText = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 /** A unit as words in a sentence ("in" reads "inches"); other units as they are. */
 const UNIT_WORDS: Record<string, string> = { in: 'inches', mm: 'millimeters', cm: 'centimeters', m: 'meters', deg: 'degrees', rad: 'radians' };

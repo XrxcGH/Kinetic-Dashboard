@@ -25,7 +25,7 @@ import { NumberInput, Row, TopicInput, TunablePicker } from '../../components/pi
 import { useThrottledRobot, useTopicValues } from '../../dashboard/widgetEnv';
 import { useElementSize } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
-import { clamp, fx } from '../../lib/num';
+import { clamp, fixed, fx } from '../../lib/num';
 import { useWriteToCode } from '../../tuning/writeCode';
 import { Icon, Stat } from '../../components/panelKit';
 import { isOffSpeed } from '../basic/speedIdle';
@@ -90,11 +90,11 @@ export function rememberStats(s: StepStats | null | undefined): RememberedStats 
 export function rememberedLine(st: RememberedStats | undefined, units: string): string {
   if (!st) return '';
   const parts: string[] = [];
-  if (st.riseTime != null) parts.push(`rise ${st.riseTime.toFixed(2)} s`);
-  if (st.overshootPct != null) parts.push(`overshoot ${st.overshootPct.toFixed(1)}%`);
-  if (st.settlingTime != null) parts.push(`settle ${st.settlingTime.toFixed(2)} s`);
+  if (st.riseTime != null) parts.push(`rise ${fixed(st.riseTime, 2)} s`);
+  if (st.overshootPct != null) parts.push(`overshoot ${fixed(st.overshootPct, 1)}%`);
+  if (st.settlingTime != null) parts.push(`settle ${fixed(st.settlingTime, 2)} s`);
   if (st.steadyErr != null) parts.push(`error ${fx(st.steadyErr, Math.abs(st.steadyErr) >= 10 ? 0 : 2)}${units ? ` ${units}` : ''}`);
-  if (st.dipPct != null) parts.push(`dip ${st.dipPct.toFixed(1)}%`);
+  if (st.dipPct != null) parts.push(`dip ${fixed(st.dipPct, 1)}%`);
   if (st.itae != null) parts.push(`ITAE ${fx(st.itae, Math.abs(st.itae) >= 10 ? 0 : 2)}`);
   return parts.join(', ');
 }
@@ -165,10 +165,10 @@ export function tunerUnits(topics: TopicMap, t: { setpointTopic: string; measTop
 
 function statsLine(s: StepStats, units: string): string {
   const parts: string[] = [];
-  if (s.riseTime != null) parts.push(`rise ${s.riseTime.toFixed(2)} s`);
-  if (s.overshootPct != null) parts.push(`overshoot ${s.overshootPct.toFixed(1)}%`);
-  if (s.settlingTime != null) parts.push(`settle ${s.settlingTime.toFixed(2)} s`);
-  if (s.steadyErr != null) parts.push(`error ${s.steadyErr.toFixed(1)} ${units}`);
+  if (s.riseTime != null) parts.push(`rise ${fixed(s.riseTime, 2)} s`);
+  if (s.overshootPct != null) parts.push(`overshoot ${fixed(s.overshootPct, 1)}%`);
+  if (s.settlingTime != null) parts.push(`settle ${fixed(s.settlingTime, 2)} s`);
+  if (s.steadyErr != null) parts.push(`error ${fixed(s.steadyErr, 1)} ${units}`);
   return parts.join(', ');
 }
 
@@ -446,24 +446,24 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
               {/* 112 px: room for the longest caption ("Steady error") inside the tile's 8 px inset */}
               <div className="sp-stats dense" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(112px, 1fr))' }} aria-label="Step response">
                 <Stat label="Rise to 90%" title="Time from the last setpoint step to 90% of the change">
-                  {s?.riseTime != null ? `${s.riseTime.toFixed(2)} s` : dash}
+                  {s?.riseTime != null ? `${fixed(s.riseTime, 2)} s` : dash}
                 </Stat>
                 <Stat label="Overshoot" title="How far it went past the new setpoint, as % of the step" tone={s?.overshootPct != null && s.overshootPct > 10 ? 'warn' : undefined}>
-                  {s?.overshootPct != null ? `${s.overshootPct > 10 ? '▲ ' : ''}${s.overshootPct.toFixed(1)}%` : dash}
+                  {s?.overshootPct != null ? `${s.overshootPct > 10 ? '▲ ' : ''}${fixed(s.overshootPct, 1)}%` : dash}
                 </Stat>
                 <Stat label="Settling" title={`Time until it stays within ±${(config.bandFrac * 100).toFixed(0)}% for 0.3 s`}>
-                  {s?.settlingTime != null ? `${s.settlingTime.toFixed(2)} s` : dash}
+                  {s?.settlingTime != null ? `${fixed(s.settlingTime, 2)} s` : dash}
                 </Stat>
                 <Stat label="Steady error" title="Average error once settled (measured minus setpoint)">
-                  {!off && s?.steadyErr != null ? `${s.steadyErr.toFixed(mode === 'flywheel' ? 0 : 2)}${s.steadyErrPct != null ? ` (${s.steadyErrPct.toFixed(1)}%)` : ''}` : dash}
+                  {!off && s?.steadyErr != null ? `${fixed(s.steadyErr, mode === 'flywheel' ? 0 : 2)}${s.steadyErrPct != null ? ` (${fixed(s.steadyErrPct, 1)}%)` : ''}` : dash}
                 </Stat>
                 {mode === 'flywheel' && (
                   <>
                     <Stat label="Dip on feed" title="Deepest drop below the band in the last dip (a ball being fed)">
-                      {s?.dipPct != null ? `${s.dipPct.toFixed(1)}%` : dash}
+                      {s?.dipPct != null ? `${fixed(s.dipPct, 1)}%` : dash}
                     </Stat>
                     <Stat label="Recovery" title="Time to get back into the band after the dip">
-                      {s?.dipRecovery != null ? `${s.dipRecovery.toFixed(2)} s` : dash}
+                      {s?.dipRecovery != null ? `${fixed(s.dipRecovery, 2)} s` : dash}
                     </Stat>
                     <Stat label="Dips" title="Dips counted since the last step (balls fed)">
                       {s ? s.dips : dash}
@@ -628,7 +628,7 @@ function MoreStats({ stats: s }: { stats: StepStats | null }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const dash = '—';
-  const secs = (v: number | null | undefined) => (v != null ? `${v.toFixed(2)} s` : dash);
+  const secs = (v: number | null | undefined) => (v != null ? `${fixed(v, 2)} s` : dash);
   return (
     // flex: none, so the card's scrolling column never squeezes it under the rows that follow
     <div className="sp-col" style={{ gap: 6, flex: 'none' }}>

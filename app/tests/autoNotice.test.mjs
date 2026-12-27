@@ -17,6 +17,7 @@ before(async () => {
   D = await setupDom('autonotice', [
     `export { opModeControl } from './src/widgets/basic/robot.tsx';`,
     `export { ChooserGroup } from './src/widgets/special/ChooserWidgets.tsx';`,
+    `export { AutoNoticeBadge } from './src/components/AutoNoticeCallout.tsx';`,
     `export { ToastHost } from './src/components/toast.tsx';`,
     `export { OpModeRunner } from './src/components/OpModeRunner.tsx';`,
   ], { beforeLoad: (win) => (globalThis.MutationObserver = win.MutationObserver) });
@@ -24,11 +25,11 @@ before(async () => {
   const h = M.createElement;
   const card = (id, width, height) => h('div', { id }, h(M.opModeControl.component, { config: {}, setConfig() {}, width, height, editing: false, id }));
   page = await D.mount(
-    h('div', null, card('full', 400, 200), card('compact', 260, 80), card('micro', 260, 40), h('div', { id: 'choices' }, h(M.ChooserGroup, { topics: null })), h('div', { id: 'toasts' }, h(M.ToastHost)), h('div', { id: 'runner' }, h(M.OpModeRunner, { flavor: 'AUTONOMOUS', storageKey: 't' }))),
+    h('div', null, card('full', 400, 200), card('compact', 260, 80), card('micro', 260, 40), h('div', { id: 'choices' }, h(M.ChooserGroup, { topics: null })), h('div', { id: 'head' }, h(M.AutoNoticeBadge)), h('div', { id: 'toasts' }, h(M.ToastHost)), h('div', { id: 'runner' }, h(M.OpModeRunner, { flavor: 'AUTONOMOUS', storageKey: 't' }))),
   );
   await M.act(async () => {
     sock = D.connect();
-    sock.deliver({ t: 'opmodes', list: [{ name: 'Match Auto', flavor: 'AUTONOMOUS', group: '' }, { name: 'Drive', flavor: 'TELEOP', group: '' }] });
+    sock.deliver({ t: 'opmodes', list: [{ name: 'Match Auto', flavor: 'AUTONOMOUS', group: '' }, { name: 'Second Auto', flavor: 'AUTONOMOUS', group: '' }, { name: 'Drive', flavor: 'TELEOP', group: '' }] });
     sock.deliver({ t: 'topics', topics: [{ name: 'Auto/Routine', type: 'string', kind: 'chooser', writable: true, meta: { options: ['A'] } }, { name: STATUS, type: 'string' }, { name: WARNINGS, type: 'string[]' }] });
   });
 });
@@ -53,9 +54,37 @@ test('without an auto, the card in every layout, Auto choices, and the runner sa
   await wait(80);
   assert.match(of('full').textContent, /The auto is not running/);
   assert.match(of('toasts').textContent, /The auto is not running.*Far 5. is not on the robot/, 'also on a page without START');
+  assert.match(of('toasts').textContent, /Pick an auto, then press INIT again\./);
+  for (const id of ['full', 'choices', 'runner', 'toasts']) assert.doesNotMatch(of(id).textContent, /START runs nothing/, `${id}: START was already pressed`);
   await M.act(async () => (report('idle'), state('STOPPED')));
   await wait(80);
   assert.deepEqual(quiet(), []);
+});
+
+test('the runner says it beside its buttons, and its page beside Auto choices', async () => {
+  await M.act(async () => (state('INIT'), report('error', [GONE])));
+  await wait(80);
+  const step = of('runner').querySelector('.sp-steps').parentElement;
+  assert.match(step.textContent, /START runs nothing/, 'in the step of the START button');
+  assert.match(of('head').textContent, /START runs nothing/);
+  await M.act(async () => (report('idle'), state('STOPPED')));
+  await wait(80);
+  assert.match(step.textContent, /Step 2/);
+  assert.equal(of('head').textContent, '');
+});
+
+test('an auto initialized elsewhere is the one that the runner starts; a TeleOp changes nothing', async () => {
+  const picker = () => of('runner').querySelector('select');
+  const start = () => [...of('runner').querySelectorAll('button')].find((b) => /^\s*START/.test(b.textContent));
+  await M.act(async () => state('INIT', 'Second Auto'));
+  await wait(80);
+  assert.equal(picker().value, 'Second Auto');
+  assert.equal(start().disabled, false);
+  await M.act(async () => (state('STOPPED'), state('INIT', 'Drive')));
+  await wait(80);
+  assert.equal(picker().value, 'Second Auto');
+  assert.equal(start().disabled, true);
+  await M.act(async () => state('STOPPED'));
 });
 
 test('an auto that collision mode refuse keeps from starting says so in INIT, before its other warnings', async () => {

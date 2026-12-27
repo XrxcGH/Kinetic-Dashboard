@@ -14,6 +14,7 @@ import { batteryLayout } from './batteryLayout';
 import { BATTERY_MAX_V, BATTERY_MIN_V, batteryRoles, rangeSetter, withBatteryRange } from './batteryRange';
 import { Field, FieldGrid, NiceTickScale, NotANumber, NumberInput, ThresholdFields, TickScale, TopicPicker, TopicState, clamp, useTopicState } from './common';
 import { TimeChart } from './TimeChart';
+import { fixed } from '../../lib/num';
 import './battery.css';
 
 interface BatteryCfg {
@@ -63,7 +64,7 @@ function Battery({ config, width, height, updatePeriodMs }: WidgetProps<BatteryC
   const text = BATTERY_TEXT[shown];
   const status = text.tone;
   const word = text.word;
-  const volts = n.toFixed(clamp(Math.round(config.precision ?? 2), 0, 4));
+  const volts = fixed(n, clamp(Math.round(config.precision ?? 2), 0, 4));
   const L = batteryLayout(width, height, word, volts.length);
   const posOf = (v: number) => clamp((v - min) / (max - min || 1), 0, 1);
   const marks = [

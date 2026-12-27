@@ -33,6 +33,7 @@ import {
   type FusionReading,
   type Triple,
 } from './fusionTopics';
+import { fixed } from '../../lib/num';
 import '../../components/panelKit.css';
 import '../../components/pageKit.css';
 import './fusion.css';
@@ -216,7 +217,7 @@ function StdDevTable({ reading, sent }: { reading: FusionReading; sent: boolean 
 }
 
 function correctionText(c: Triple): string {
-  return `x ${c[0].toFixed(2)} in, y ${c[1].toFixed(2)} in, heading ${c[2].toFixed(3)} rad`;
+  return `x ${fixed(c[0], 2)} in, y ${fixed(c[1], 2)} in, heading ${fixed(c[2], 3)} rad`;
 }
 
 function EstimatorView({ e, reading, sampler, titled }: { e: EstimatorTopics; reading: FusionReading; sampler: Sampler | undefined; titled: boolean }) {

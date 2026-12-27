@@ -49,7 +49,7 @@ A pack is one JSON file. The keys Kinetic reads:
 | `source` | yes | `document`, `version`, `url`, and `checkedOn` (a date), and optionally `teamUpdatesThrough` and `qaUrl`. Shown as "Rules from Competition Manual TU11 (checked 2026-12-02)", with links to the manual and the Q&A. |
 | `changelog` | no | `[{ version, date, note }]`: your one-line notes per Team Update. |
 | `fieldPreset` | no | The field the pack's zones belong to (`biobuzz-2026`). Season rules warns when the project's field is another one, and when a pack names no field while the BIOBUZZ field is chosen. |
-| `tagLayout` | no | The AprilTag layout id, such as `decode`. The vision tools, the **Camera** card, and **3D Field** use it. Without it, they use the layout of the field preset. |
+| `tagLayout` | no | The AprilTag layout id, such as `decode`. The vision tools, the **Camera** card, and **3D Field** use it. Without it, they use the layout of the field preset. When that has none, **Tag map** and **Accuracy test** ask you to pick one. |
 | `minVersions` | no | The software versions a rule asks for (`sdk`, `rcApp`, `hubFirmware`, `rule`). Checked when present, not used yet. |
 | `alliances`, `robotsPerAlliance` | yes | `["red", "blue"]` and `2`. |
 | `periods` | yes | `[{ id, label, seconds, driverControl, scoring? }]` in order: AUTO first, then any transition, then TELEOP. |

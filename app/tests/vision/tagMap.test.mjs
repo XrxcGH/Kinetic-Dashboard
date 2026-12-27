@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  KINETIC_FRAME_CONVENTION, TAG_LAYOUT_IDS, defaultTagLayoutId, javaTagLibrarySnippet, layoutInKineticFrame, layoutTurns,
+  KINETIC_FRAME_CONVENTION, TAG_LAYOUT_IDS, javaTagLibrarySnippet, layoutInKineticFrame, layoutTurns,
   newTeamTag, quaternionFromFacing, readTeamTags, tagFacing, tagLayout, tagLayoutProblems, teamTagFromEntry, teamTagPose,
   teamTagProblems, turnPose180, withTeamTags,
 } from '../../src/field/tagLayouts.ts';
@@ -128,13 +128,6 @@ test('stored team tags are read per layout and malformed entries are dropped', (
   assert.deepEqual(readTeamTags(stored, 'decode'), []);
   assert.deepEqual(readTeamTags(null, 'decode'), []);
   assert.deepEqual(readTeamTags([], 'decode'), []);
-});
-
-test('the default layout: the season pack\'s, else its field preset\'s, else DECODE', () => {
-  assert.equal(defaultTagLayoutId('intothedeep', 'biobuzz'), 'intothedeep');
-  assert.equal(defaultTagLayoutId(undefined, 'biobuzz'), 'biobuzz');
-  assert.equal(defaultTagLayoutId('unknown', 'nope'), 'decode');
-  assert.equal(defaultTagLayoutId(null, null), 'decode');
 });
 
 test('the Java AprilTagLibrary text for DECODE (inches, Java 8, the SDK builder calls)', () => {

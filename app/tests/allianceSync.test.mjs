@@ -200,6 +200,8 @@ test('a fixed auto shows the alliance in use and says that the pick is not used;
   await wait(20);
   assert.equal(M.matchAlliance(), 'red');
   assert.equal(shown().unused, 'blue');
+  assert.match(text(), /This OpMode uses red, not blue/);
+  assert.doesNotMatch(text(), /Running/, 'it is only in INIT');
   assert.match(text(), /fixed to red\. Your pick, blue, stays for the next OpMode/);
   state(sock, 'STOPPED');
   sock.deliver({ t: 'announce', topics: [topic(false, 'a-1')] });

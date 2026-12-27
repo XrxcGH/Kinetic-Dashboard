@@ -3,6 +3,7 @@
 // Pure (no React, no store), so tests/limelightPose.test.mjs runs it in node: keep the runtime imports relative, with
 // the .ts suffix.
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, type FieldFrame } from '../../field/routePlan.ts';
+import { fixed } from '../../lib/num.ts';
 
 /** [x, y, heading] in inches and radians; a pose without a heading has two entries. */
 export type PoseNumbers = readonly number[];
@@ -23,7 +24,7 @@ export function convertPose(pose: PoseNumbers, from: FieldFrame, to: FieldFrame,
 /** "−12.3" with a real minus sign, one decimal, never "−0.0". */
 function signed(v: number): string {
   const r = Math.round(v * 10) / 10;
-  return `${r < 0 ? '−' : ''}${Math.abs(r).toFixed(1)}`;
+  return `${r < 0 ? '−' : ''}${fixed(Math.abs(r), 1)}`;
 }
 
 /** Radians -> degrees from −180 (not included) to 180. */

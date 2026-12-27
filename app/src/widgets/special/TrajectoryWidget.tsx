@@ -11,7 +11,7 @@ import { exitSpeed, hits, impliedEfficiency, MODEL_DEFAULTS, simulate, solveSpee
 import { NumberInput, Row, Seg, TopicInput, TunablePicker } from '../../components/pickers';
 import { useTopicValues } from '../../dashboard/widgetEnv';
 import { AXIS_TITLE_MIN_H, AXIS_TITLE_ROOM, monoFont, palette, prepCanvas, uiFont, useCanvasLoop, useElementSize, useFitScale, useStyleVersion, withAlpha } from '../../lib/canvas';
-import { fx, num, ticksFrom } from '../../lib/num';
+import { fixed, fx, num, ticksFrom } from '../../lib/num';
 import { usePersistentConfig } from '../../lib/storage';
 import { plural } from '../../lib/text';
 import { Icon, Stat } from '../../components/panelKit';
@@ -305,7 +305,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
       return;
     }
     setModel({ efficiency: Math.round(meanEff * 1000) / 1000 });
-    notify(`Efficiency set to ${meanEff.toFixed(3)} (average of ${plural(effs.length, 'table row')}).`, 'ok');
+    notify(`Efficiency set to ${fixed(meanEff, 3)} (average of ${plural(effs.length, 'table row')}).`, 'ok');
   }
 
   useStyleVersion(); // re-render the legend after a theme or team-color change
@@ -351,7 +351,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
                   ref={canvasRef}
                   className="sp-canvas"
                   role="img"
-                  aria-label={`Ball flight side view at ${d.toFixed(1)} in: ${ok ? 'predicted to go in' : 'predicted to miss'}.`}
+                  aria-label={`Ball flight side view at ${fixed(d, 1)} in: ${ok ? 'predicted to go in' : 'predicted to miss'}.`}
                 />
               </div>
             </div>
@@ -397,7 +397,7 @@ export function TrajectoryView({ config: raw }: { config: TrajectoryConfig }) {
               <Stat label="Needed" title={Number.isFinite(tpsNeed) ? 'Flywheel speed the model says puts the ball through the middle of the opening' : 'No speed puts the ball in from here at this launch angle'} valueClass={Number.isFinite(tpsNeed) ? 'text-go' : 'muted'}>
                 {Number.isFinite(tpsNeed) ? (
                   <>
-                    {tpsNeed.toFixed(scale.digits)}
+                    {fixed(tpsNeed, scale.digits)}
                     <span className="u">{units}</span>
                   </>
                 ) : (

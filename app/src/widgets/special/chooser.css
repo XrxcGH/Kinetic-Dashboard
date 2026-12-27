@@ -23,6 +23,27 @@
   gap: 8px;
   min-width: 0;
 }
+/* The alliance's note: beside its buttons, or under them on a narrow card. */
+.sp-chooser-row:has(> .sp-chooser-note) {
+  flex-wrap: wrap;
+}
+.sp-chooser-note {
+  flex: 1 1 160px;
+  min-width: 0;
+  line-height: 16px;
+}
+/* An alliance that is only the default, or that this OpMode does not use: a dashed outline, as in the connection bar. */
+.sp-chooser .seg button.active.unused {
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  outline: 2px dashed var(--text-2);
+  outline-offset: -2px;
+}
+.sp-chooser .seg button.active.unused:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
 /* Chooser buttons while a choice is being sent: still focusable, visibly waiting. */
 .sp-chooser .seg button[aria-disabled='true'] {
   opacity: 0.6;

@@ -1,10 +1,12 @@
 // Chooser group / auto selector: every chooser topic (kind 'chooser') as a segmented control or a dropdown (like the
 // Auto Mode chooser of an FRC dashboard).  The control always shows the option the robot reports, so it needs no
 // round mark beside it: a pick moves only once the robot has taken it, and while it is sent the buttons dim.
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { AUTO_TOPICS } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot, useTopicInfo } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
+import { allianceChoiceNote, robotAlliance } from '../../robot/allianceRule';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { notifyError } from '../../components/toast';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
@@ -38,6 +40,8 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
   const useSeg = options.length > 0 && options.length <= 4 && options.join('').length <= 36;
   const readOnly = !!info && !info.writable;
   // A chosen topic that this robot does not publish (its full topic list arrived without it).
+  const note = useRobot((s) => (name === AUTO_TOPICS.alliance ? allianceChoiceNote(robotAlliance(s.topics, s.values)) : null));
+  const noteId = useId();
   const missing = useRobot((s) => !info && s.topicsListed && s.values[name] === undefined && s.source === 'live');
   if (missing)
     return (
@@ -62,12 +66,12 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
         {useSeg ? (
           // Toggle buttons, not radios: each press is a write to the robot (with a pending state), so arrow keys must
           // not change the choice.  While sending, the buttons stay focusable (aria-disabled) so focus is not lost.
-          <div className="seg" role="group" aria-label={title} aria-busy={busy || undefined} style={{ flexWrap: 'wrap', minWidth: 0 }}>
+          <div className="seg" role="group" aria-label={title} aria-describedby={note ? noteId : undefined} aria-busy={busy || undefined} style={{ flexWrap: 'wrap', minWidth: 0 }}>
             {options.map((o) => (
               <button
                 type="button"
                 key={o}
-                className={o === cur ? 'active' : ''}
+                className={o !== cur ? '' : note ? 'active unused' : 'active'}
                 aria-pressed={o === cur}
                 aria-disabled={busy || undefined}
                 disabled={!info?.writable}
@@ -79,7 +83,7 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
             ))}
           </div>
         ) : (
-          <select className="select" value={cur} disabled={busy || !info?.writable} onChange={(e) => set(e.target.value)} aria-label={title} style={{ flex: 1, minWidth: 0, width: '100%' }}>
+          <select className="select" value={cur} disabled={busy || !info?.writable} onChange={(e) => set(e.target.value)} aria-label={title} aria-describedby={note ? noteId : undefined} style={{ flex: 1, minWidth: 0, width: '100%' }}>
             {!options.includes(cur) && <option value={cur}>{cur || '(none)'}</option>}
             {options.map((o) => (
               <option key={o} value={o}>
@@ -87,6 +91,12 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
               </option>
             ))}
           </select>
+        )}
+        {/* Beside the buttons where it fits, so that it moves nothing below the card. */}
+        {note && (
+          <span id={noteId} className="hint sp-chooser-note" role="status">
+            {note}
+          </span>
         )}
         <span className="sr-only" role="status">
           {busy ? 'Sending to the robot' : ''}

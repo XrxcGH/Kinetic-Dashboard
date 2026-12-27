@@ -64,6 +64,7 @@ import { parseChecklist } from '../testday/parse';
 import { appendCapture } from '../testday/session';
 import { getRunSettings } from '../../tuning/runSettings';
 import { playCue, prepareCues } from '../../tuning/runCues';
+import { fixed } from '../../lib/num';
 
 /** Shown until the on-robot Robot check with a team confirms the sensor reads on a hub. */
 export const ROBOT_CHECK_NOT_HUB_TESTED = 'New: this check has only been tried on the simulator. On a real robot, check each result yourself.';
@@ -252,7 +253,7 @@ function useLiveText(s: RobotCheckSensor): string | null {
   const red = useTopicValue(s.kind === 'color' ? t('red') : undefined);
   const green = useTopicValue(s.kind === 'color' ? t('green') : undefined);
   const blue = useTopicValue(s.kind === 'color' ? t('blue') : undefined);
-  const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : null);
+  const n = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? fixed(v, d) : null);
   if (s.kind === 'imu') return n(yaw, 1) == null ? null : `Yaw ${n(yaw, 1)}°${n(rate, 1) == null ? '' : `, rate ${n(rate, 1)}°/s`}`;
   if (s.kind === 'switch') return typeof state === 'boolean' ? (state ? 'On' : 'Off') : null;
   if (s.kind === 'distance') return typeof dist === 'number' ? (Number.isFinite(dist) ? `${Math.round(dist)} mm` : 'No finite reading') : null;

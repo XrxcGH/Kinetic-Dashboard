@@ -34,10 +34,12 @@ export function autoNotice(f: Facts): AutoNotice | null {
   const none = list.find((w) => /START runs nothing|no autos? /.test(w));
   const refused = list.find((w) => /does not start: its paths/.test(w));
   const running = f.state.state === 'RUNNING';
+  // The robot's words are for INIT; after START they must also fit once the OpMode has stopped.
+  const reason = none ?? refused ?? list[list.length - 1] ?? '';
   return {
     short: running ? 'Auto not running' : 'START runs nothing',
     title: running ? 'The auto is not running' : none ? 'No auto picked: START runs nothing' : 'The auto has an error: START runs nothing',
-    reason: none ?? refused ?? list[list.length - 1] ?? '',
+    reason: running ? reason.replace('Pick an auto: without one, START runs nothing', 'Pick an auto, then press INIT again.') : reason,
   };
 }
 

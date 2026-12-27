@@ -35,6 +35,7 @@ import {
   type PoseReading,
   type PoseSlot,
 } from './megaTag';
+import { drawable, fixed } from '../../lib/num';
 import '../../components/panelKit.css';
 import '../../components/pageKit.css';
 import './megatag.css';
@@ -122,7 +123,7 @@ function MegaTagMap({ reading, S, tiles, near }: { reading: MegaTagReading; S: n
   const box = near && center ? { x0: center[0] - nearW / 2, y1: center[1] + nearW / 2, w: nearW } : { x0: -S * 0.04, y1: S * 1.04, w: S * 1.08 };
   const scale = side / box.w; // px per inch
   // Everything is drawn in CSS px (text keeps its real size): Pedro -> px, y down.
-  const px = (x: number, y: number): [number, number] => [(x - box.x0) * scale, (box.y1 - y) * scale];
+  const px = (x: number, y: number): [number, number] => [drawable((x - box.x0) * scale), drawable((box.y1 - y) * scale)];
   const [fx0, fy0] = px(0, S);
   const fieldW = S * scale;
   const lines: number[] = [];
@@ -143,7 +144,7 @@ function MegaTagMap({ reading, S, tiles, near }: { reading: MegaTagReading; S: n
     if (words[i]) spots[i] = placedInOrder[k];
   });
   const summary = drawn
-    .map((p) => `${p.label} (${SHAPE_WORD[p.slot]})${p.errorIn != null ? `, ${p.errorIn.toFixed(1)} in from odometry` : ''}${p.state === 'stale' ? `, ${poseStateText(p).toLowerCase()}` : ''}`)
+    .map((p) => `${p.label} (${SHAPE_WORD[p.slot]})${p.errorIn != null ? `, ${fixed(p.errorIn, 1)} in from odometry` : ''}${p.state === 'stale' ? `, ${poseStateText(p).toLowerCase()}` : ''}`)
     .join('; ');
 
   return (
@@ -173,7 +174,7 @@ function MegaTagMap({ reading, S, tiles, near }: { reading: MegaTagReading; S: n
             const spot = spots[i];
             return (
               <g key={p.topic} className={stale ? 'mt-stale' : undefined}>
-                <g transform={`translate(${X} ${Y}) rotate(${(-h * 180) / Math.PI})`}>
+                <g transform={`translate(${X} ${Y}) rotate(${(-(h % (2 * Math.PI)) * 180) / Math.PI})`}>
                   <ShapePath slot={p.slot} r={r} stale={stale} color={color} />
                   <line x1={0} y1={0} x2={r * 1.9} y2={0} stroke={color} strokeWidth={2} />
                 </g>
@@ -262,7 +263,7 @@ function LegendRow({ p }: { p: PoseReading }) {
       <span className={`mt-state ${p.state}`}>
         <span aria-hidden>{stateIcon(p)}</span> {poseStateText(p)}
       </span>
-      <span className="mono mt-err">{p.errorIn != null ? `${p.errorIn.toFixed(1)} in` : '—'}</span>
+      <span className="mono mt-err">{p.errorIn != null ? `${fixed(p.errorIn, 1)} in` : '—'}</span>
     </li>
   );
 }
