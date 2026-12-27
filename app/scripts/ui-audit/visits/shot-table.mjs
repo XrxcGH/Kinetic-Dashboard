@@ -30,12 +30,14 @@ export async function visitShotTable(page, combo, p) {
   // On the Dashboard the Shot table card may sit on another tab (the default layout puts it on Tuning): try each tab,
   // and choose the first one again afterward.
   let backTo = -1;
+  let cardTab = id && p.id === 'dashboard' ? (await tabState()).selected : -1;
   if (!id && p.id === 'dashboard') {
     const tabs = await tabState();
     for (let t = 0; t < Math.min(tabs.n, 12) && !id; t++) {
       if (t === tabs.selected) continue;
       await clickTab(t);
       id = await findTable(1500);
+      if (id) cardTab = t;
     }
     if (tabs.selected >= 0) {
       if (id) backTo = tabs.selected;
@@ -48,7 +50,15 @@ export async function visitShotTable(page, combo, p) {
   }
   const KEYS = ['kinetic.shotSession', 'kinetic.shotTableMeta', 'kinetic.shooter.shotTable'];
   const saved = await page.evaluate((keys) => keys.map((k) => localStorage.getItem(k)), KEYS);
+  // Auto tabs may change the Dashboard's tab under the visit (an OpMode that ends goes back to Setup): find the card's
+  // tab again before a step.  A card that is there and lacks a button still fails the step.
+  const holdTab = async () => {
+    if (cardTab < 0 || (await page.$('[data-shot-table]'))) return;
+    await clickTab(cardTab);
+    if (!(await findTable(3000))) throw new Error('The Shot table card is no longer on its tab');
+  };
   const fitTo = async (label) => {
+    await holdTab();
     const ok = await page.evaluate((l) => {
       const b = [...document.querySelectorAll('[data-shot-fit] [role="radiogroup"] button')].find((x) => x.textContent.trim() === l);
       b?.click();
@@ -91,6 +101,7 @@ export async function visitShotTable(page, combo, p) {
           }),
         );
       }, id);
+      await holdTab();
       // the table reads its storage again every 1.5 s
       await page.waitForSelector('[data-shot-stale]', { timeout: 6000 });
       if (p.id === 'shooter') await page.waitForSelector('[data-shot-bin="ready"]', { timeout: 6000 });
