@@ -216,16 +216,17 @@ export const LABEL_POLE_PX = 12;
 
 /**
  * Candidate top-left corners of a chip that stands on a pole over its anchor, like a flag: centered, then to the right
- * and to the left, then the same one, two, and three chips higher. Below the anchor only at the view's top edge, where
- * no spot over it is left. A chip never hops around its anchor: it only goes up or slides along.
+ * and to the left, then the same one, two, and three chips higher. Below the anchor last, for the view's top
+ * edge; with `below` off only there (the robot's own name: a chip keeps its spot, so it would stay on the robot). A chip
+ * never hops around its anchor: it only goes up or slides along.
  */
-export function poleCandidates(ax: number, ay: number, w: number, h: number): [number, number][] {
+export function poleCandidates(ax: number, ay: number, w: number, h: number, below = true): [number, number][] {
   const out: [number, number][] = [];
   for (let k = 0; k < 4; k++) {
     const y = ay - LABEL_POLE_PX - h - k * (h + 4);
     out.push([ax - w / 2, y], [ax - 10, y], [ax - w + 10, y]);
   }
-  out.push([ax - w / 2, ay + LABEL_GAP_PX]);
+  if (below || out[0][1] < 1) out.push([ax - w / 2, ay + LABEL_GAP_PX]);
   return out;
 }
 
@@ -234,20 +235,30 @@ export function shortName(text: string): string {
   return text.replace(/\s*\([^()]*\)/g, '').trim() || text;
 }
 
-/** Candidate top-left corners beside and below the robot, for a label whose anchor the robot stands on. */
+/**
+ * Candidate top-left corners beside and below the robot, for a label whose anchor the robot stands on: level with it, then
+ * in rows farther down and up its sides, and in rows under it.
+ */
 export function besideRobot(robot: Circle, w: number, h: number): [number, number][] {
   const below = robot.y + robot.r + LABEL_GAP_PX;
   const side = robot.y - h / 2;
+  const right = robot.x + robot.r + LABEL_GAP_PX;
+  const left = robot.x - robot.r - LABEL_GAP_PX - w;
+  const row = h + 4;
   const out: [number, number][] = [
-    [robot.x + robot.r + LABEL_GAP_PX, side],
-    [robot.x - robot.r - LABEL_GAP_PX - w, side],
+    [right, side],
+    [left, side],
   ];
-  for (const y of [below, below + h + 4]) out.push([robot.x - w / 2, y], [robot.x - 10, y], [robot.x - w + 10, y]);
+  for (const y of [below, below + row]) out.push([robot.x - w / 2, y], [robot.x - 10, y], [robot.x - w + 10, y]);
+  for (const k of [1, -1, 2, -2]) out.push([right, side + k * row], [left, side + k * row]);
   return out;
 }
 
-/** What a label on the robot costs: more than every spot beside it. */
-const ROBOT_COST = 5;
+/** A label whose anchor is this near (px) to the robot may stand beside it too. */
+const NEAR_ROBOT_PX = 40;
+
+/** What a label on the robot costs: more than every spot beside it, also for a label that keeps its spot. */
+const ROBOT_COST = 8;
 
 const scratch: ViewPoint = { x: 0, y: 0, depth: 0 };
 
@@ -268,10 +279,17 @@ export function layoutLabels(labels: readonly SceneLabel[], vp: Mat4, w: number,
     const ink = tools.readableInk(l.color, tools.bg, tools.ink);
     const ax = scratch.x;
     const ay = scratch.y;
-    const cands = poleCandidates(ax, ay, cw, ch);
+    const cands = poleCandidates(ax, ay, cw, ch, l.id !== 'pose:robot');
     // the names of the robot and of the points on it belong there
     const robot = l.id === 'pose:robot' || l.kind.startsWith('poi') ? null : tools.robot;
-    if (robot && Math.hypot(ax - robot.x, ay - robot.y) < robot.r) cands.push(...besideRobot(robot, cw, ch));
+    const poles = cands.length;
+    if (robot) {
+      const d = Math.hypot(ax - robot.x, ay - robot.y) - robot.r;
+      if (d < NEAR_ROBOT_PX) cands.push(...besideRobot(robot, cw, ch));
+      // around the anchor (above and below it are among the poles), then a row lower, clear of a name that is there
+      // already (a route often ends where it starts)
+      if (d > 0) cands.push(...candidatesAround(ax, ay, cw, ch).slice(2), ...candidatesAround(ax, ay + ch + 10, cw, ch).slice(1));
+    }
     tools.placer.label({
       prio: l.prio,
       w: cw,
@@ -280,13 +298,15 @@ export function layoutLabels(labels: readonly SceneLabel[], vp: Mat4, w: number,
       group: `field3d:${l.kind}`,
       key: l.id,
       leader: [ax, ay],
+      leaderCands: poles,
       cands,
       lineCost: 0.5,
       softCost: robot ? 1 : 0,
       maxCost: robot ? 4 + ROBOT_COST : 4,
       keep: !!l.keep,
       draw: (box: BoxRect) => {
-        out.push({ id: l.id, kind: l.kind, text: l.text, x: box.x, y: box.y, w: box.w, h: box.h, ink, bg: tools.bg, border: l.color, poleX: ax - box.x, poleH: Math.max(0, ay - box.y - box.h) });
+        const over = ax >= box.x && ax <= box.x + box.w; // a chip beside its anchor has no pole
+        out.push({ id: l.id, kind: l.kind, text: l.text, x: box.x, y: box.y, w: box.w, h: box.h, ink, bg: tools.bg, border: l.color, poleX: ax - box.x, poleH: over ? Math.max(0, ay - box.y - box.h) : 0 });
       },
     });
   }
