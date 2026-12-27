@@ -138,7 +138,7 @@ before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-timechart-options-'));
   const src = (p) => JSON.stringify(path.join(APP, p).replace(/\\/g, '/'));
   const tail = [`export { pushSample, clearHistory } from ${src('src/robot/history.ts')};`, `export { __flushEffects } from 'react';`];
-  NOW = await bundle([`export { TimeChart, staircase, dashFor, chartAriaLabel, xTicks, GUIDE_LABEL_MIN_PLOT_H } from ${src(CHART)};`, ...tail].join('\n'), path.join(tmp, 'now.cjs'));
+  NOW = await bundle([`export { TimeChart, chartAriaLabel } from ${src(CHART)};`, `export { staircase, dashFor, xTicks } from ${src('src/widgets/basic/chartScale.ts')};`, `export { GUIDE_LABEL_MIN_PLOT_H } from ${src('src/widgets/basic/chartOverlays.ts')};`, ...tail].join('\n'), path.join(tmp, 'now.cjs'));
   BASE = baseAvailable() ? await bundle([`export { TimeChart } from 'base-chart';`, ...tail].join('\n'), path.join(tmp, 'base.cjs')) : null;
   globalThis.window ??= globalThis;
   globalThis.devicePixelRatio = 1;

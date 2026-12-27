@@ -196,7 +196,7 @@ function fill(M) {
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-widget-followups-'));
   const tail = [`export { pushSample, clearHistory } from ${src('src/robot/history.ts')};`, `export { __flushEffects } from 'react';`];
-  NOW = await bundleChart([`export { TimeChart, staircase, dashFor } from ${src(CHART)};`, ...tail].join('\n'), path.join(tmp, 'now.cjs'));
+  NOW = await bundleChart([`export { TimeChart } from ${src(CHART)};`, `export { staircase, dashFor } from ${src('src/widgets/basic/chartScale.ts')};`, ...tail].join('\n'), path.join(tmp, 'now.cjs'));
   BASE = baseAvailable() ? await bundleChart([`export { TimeChart } from 'base-chart';`, ...tail].join('\n'), path.join(tmp, 'base.cjs')) : null;
   installBrowserStandIns();
   globalThis.devicePixelRatio = 1;

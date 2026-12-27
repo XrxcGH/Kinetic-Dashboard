@@ -1,4 +1,4 @@
-// TimeChart's window edge (src/widgets/basic/TimeChart.tsx, windowStart): a line that started before the visible
+// TimeChart's window edge (src/widgets/basic/chartScale.ts, windowStart): a line that started before the visible
 // window enters at the plot's left edge, at its value there (linear between the last sample before the window and the
 // first one inside), so nothing is drawn left of the plot under the y labels, and a sample far before the window no
 // longer leaves a gap at the left edge.  Guide labels keep off the lines as drawn: of the right and left ends, one the
@@ -81,7 +81,8 @@ before(async () => {
   await build({
     stdin: {
       contents: [
-        `export { TimeChart, windowStart } from ${src('src/widgets/basic/TimeChart.tsx')};`,
+        `export { TimeChart } from ${src('src/widgets/basic/TimeChart.tsx')};`,
+        `export { windowStart } from ${src('src/widgets/basic/chartScale.ts')};`,
         `export { pushSample, clearHistory, endValues } from ${src('src/robot/history.ts')};`,
         `export { __flushEffects } from 'react';`,
       ].join('\n'),

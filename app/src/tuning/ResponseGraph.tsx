@@ -32,7 +32,7 @@ import { Icon, type IconName } from '../components/icons';
 import { AXIS_TITLE_MIN_H, AXIS_TITLE_ROOM, palette, uiFont, useStyleVersion } from '../lib/canvas';
 import { plural } from '../lib/text';
 import { useDefaultGraphPeriod } from '../dashboard/widgetEnv';
-import { xTicks } from '../widgets/basic/TimeChart';
+import { xTicks } from '../widgets/basic/chartScale';
 import '../components/panelKit.css';
 
 export interface ResponseGraphProps {
