@@ -631,6 +631,26 @@ public class KineticAutoCompetitionDefaultsTest {
     }
 
     @Test
+    public void aFixedAllianceIsNamedWhileNobodyPicked() {
+        competition(false);
+        KineticCore core = KineticCore.get();
+        Kinetic.setAlliance(null);
+        core.setOpModeState("Fixed", "INIT");
+        init(null, null, "blue");
+        assertEquals("blue", KineticAuto.alliance());
+        Kinetic.alliance();
+        assertEquals("blue", KineticCore.get().topics().get(Kinetic.ALLIANCE_TOPIC).value());
+        assertEquals("blue", metaOf("fixed"));
+        assertEquals("apps before 1.9.32 would say that it uses blue, not blue", null, metaOf("inUse"));
+        core.setOpModeState("Fixed", "RUNNING");
+        Kinetic.alliance();
+        assertEquals("blue", metaOf("fixed"));
+        core.setOpModeState(null, "STOPPED");
+        Kinetic.alliance();
+        assertEquals(null, metaOf("fixed"));
+    }
+
+    @Test
     public void aMisspelledAllianceIsAWarning() { // STOP-6
         competition(false);
         init(null, "purple", null);

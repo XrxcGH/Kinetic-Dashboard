@@ -49,7 +49,7 @@ import { closeComponentsEditor } from './ComponentsPanel';
 import { activeComponents } from './componentsView';
 import type { Field3dScene } from './Field3dScene';
 import type { Field3dPanelContext } from './panels';
-import { numberProblem, parseDecimal } from '../../lib/num';
+import { numberProblem, parseDecimal, shownDeg } from '../../lib/num';
 import { refuseNumber, useTypedValue } from '../../components/NumberBox';
 import './measure.css';
 
@@ -184,7 +184,7 @@ function NumField({ label, unit, unitWord, value, onCommit, data }: { label: str
         inputMode="decimal"
         autoComplete="off"
         spellCheck={false}
-        value={draft ?? fmt(value)}
+        value={draft ?? fmt(unit === '°' ? shownDeg(value) : value)}
         aria-invalid={draft !== null && !Number.isFinite(parseDecimal(draft)) ? true : undefined}
         onChange={(e) => commitText(e.currentTarget.value)}
         onBlur={() => {

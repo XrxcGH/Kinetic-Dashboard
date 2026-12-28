@@ -126,7 +126,20 @@
   background: var(--panel-2);
 }
 .testday-opmode .chip {
+  display: block; /* a flex box cuts a long name without the ellipsis */
   max-width: 260px;
+}
+/* As wide as each gets, with its loader or its longest word, so that none moves another. */
+.testday-opmode .btn.primary {
+  min-width: 78px;
+}
+.testday-opmode .btn.go,
+.testday-opmode .btn.stop {
+  min-width: 88px;
+}
+.testday-opmode .badge {
+  min-width: 88px;
+  justify-content: center;
 }
 .testday-live {
   display: inline-flex;

@@ -35,7 +35,7 @@ import { LastValues } from '../components/LastValues';
 import { HeadButton, Icon, InlineState, PanelCard, Stat } from '../components/panelKit';
 import { useInterval } from '../lib/hooks';
 import { navigate, openDoc } from '../lib/nav';
-import { deg, fixed, fx, numArray, wrapDeg } from '../lib/num';
+import { deg, fixed, fx, numArray, shownDeg } from '../lib/num';
 import { readJSON, usePersistentConfig, usePersistentState, writeJSON } from '../lib/storage';
 import { useActiveSeason, useFieldDefaults, useSeasonTiming } from '../lib/season';
 import { plural } from '../lib/text';
@@ -114,7 +114,7 @@ function PoseCheck({ field }: { field: FieldConfig }) {
   useInterval(() => tick((n) => n + 1), 250);
   const start = main ? getStartPose(main) : undefined;
   const d = pose && start ? Math.hypot(pose[0] - start.x, pose[1] - start.y) : undefined;
-  const dh = pose && start ? wrapDeg(deg((pose[2] ?? 0) - start.h)) : undefined;
+  const dh = pose && start ? shownDeg(deg((pose[2] ?? 0) - start.h)) : undefined;
   const old = useOldSince(main ? [main] : []) != null;
   const verdict = d == null || old ? null : d <= 2 ? 'ok' : d <= 4 ? 'warn' : 'err';
   if (!main && !live) return <InlineState kind="offline" what="its pose" title="Waiting for the robot" hint="Connect to the robot, or replay a recording, to see its pose." />;
@@ -140,7 +140,7 @@ function PoseCheck({ field }: { field: FieldConfig }) {
           {fx(at?.[1])}
         </Stat>
         <Stat label="Heading" big>
-          {at ? `${fixed(wrapDeg(deg(at[2] ?? 0)), 1)}°` : '—'}
+          {at ? `${fixed(shownDeg(deg(at[2] ?? 0)), 1)}°` : '—'}
         </Stat>
       </div>
       <div className={`sp-strip ${old ? 'is-old' : ''}`} style={{ gap: '6px 12px' }} aria-live="polite">

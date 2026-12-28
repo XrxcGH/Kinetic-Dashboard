@@ -23,7 +23,7 @@ export function readPages() {
 }
 
 // min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN): the Dashboard, Drive Tuning,
-// Hardware, and Settings (see combos()).
+// Hardware, and Settings in detail, and every other page as it opens (see combos()).
 // xxl is a 4K monitor at 100 %: the full run and --matrix only, never --quick.
 export const SIZES = { min: [1000, 640], s: [1024, 640], m: [1366, 768], w: [1600, 900], l: [1920, 1080], xl: [2560, 1440], xxl: [3840, 2160] };
 /** --sizes: only the combos at these SIZES names (for example xxl, to re-check 4K alone); every size by default. */
@@ -98,6 +98,7 @@ export async function presetList() {
  *   colors       the theme colors ({ preset } or { preset: 'custom', primary, accent, linkAccent }); null: the default
  *   deep         tabs, view switches, menus, dialogs, and the page extras (the visit* functions)
  *   pages        only these page ids (the min size, the plain-browser, level-4, and theme sweep runs)
+ *   plain        each page as it opens, without the extras its visit functions add (3D Field: a few of its states)
  *   query        the URL query: ?titlebar=desktop by default, '' for the plain-browser run, plus titlebarLevel=4
  *   appSettings  app settings for this combo, on top of APP_SETTINGS
  *   textInput    deep combos: a "Text input" tab is added and visited (dark: textInputSendButton false)
@@ -131,6 +132,11 @@ export function combos(simOk, presets) {
   // The light one has custom unlinked colors, so every Settings tab, the Theme card's Custom section with both pickers
   // included, is checked at Kinetic's smallest window.
   const HARDWARE_MIN = (theme) => ({ deep: true, pages: ['hardware', 'settings'], tags: ['hardware-settings'], ...(theme === 'light' ? { colors: UNLINKED } : {}) });
+  // Every other page at the min size, as it opens.  Read from the page list, so a page added later is visited there, too.
+  const MIN_DETAILED = ['dashboard', 'drivetuning', 'hardware', 'settings'];
+  const minRest = (skip) => {
+    for (const theme of THEMES) c('min', theme, { plain: true, pages: readPages().map((p) => p.id).filter((id) => !skip.includes(id)), tags: ['other-pages'] });
+  };
   if (QUICK) {
     c('m', 'dark', deep('dark'));
     c('m', 'light', deep('light'));
@@ -142,6 +148,8 @@ export function combos(simOk, presets) {
     for (const theme of THEMES) c('m', theme, COMPETITION);
     for (const theme of THEMES) c('min', theme, { pages: ['drivetuning'], tags: ['drivetuning-only'] });
     for (const theme of THEMES) c('min', theme, HARDWARE_MIN(theme));
+    // The quick run stays short: the other pages (the Dashboard, too) only when --sizes names min.
+    if (ONLY_SIZES.includes('min')) minRest(MIN_DETAILED.filter((id) => id !== 'dashboard'));
     if (RUNNING && simOk) {
       c('m', 'dark', { run: 'teleop' });
       c('m', 'dark', { run: 'auto' });
@@ -155,6 +163,7 @@ export function combos(simOk, presets) {
     // Hardware at Kinetic's smallest window: the Hubs card, Hub LED codes, Loop time, the Device Tester, and Settings
     // with its Robot health card.
     for (const theme of THEMES) c('min', theme, HARDWARE_MIN(theme));
+    minRest(MIN_DETAILED);
     for (const size of ['s', 'm', 'l', 'xxl']) for (const theme of THEMES) c(size, theme, { scale: 1.25 });
     // Theme colors: a low-chroma preset, and a light custom primary (ink title text, the strip pushed dark).
     for (const theme of THEMES) c('m', theme, { colors: SLATE });
@@ -194,6 +203,21 @@ export const comboPages = (combo, pages) => (combo.pages ? pages.filter((p) => c
 /** --states, --colored, and --sizes: does this combo pass them (every combo when none is given). */
 export const wantState = (c) => (!ONLY_STATES.length || ONLY_STATES.includes(comboState(c))) && (!COLORED || !!c.colors) && (!ONLY_SIZES.length || ONLY_SIZES.includes(c.size));
 
+/**
+ * What was asked for and not checked: "<page> at <size>" for every page that has no screen at a size.  `sizes` and
+ * `pages` are those the command line names (empty: all).  Without --sizes a page needs one screen at any size, since the
+ * quick run visits only some pages at min.  --states and --colored choose combos that visit only some pages, so with
+ * them and no --pages only the pages of the chosen combos count.
+ */
+export function notChecked({ list, results, allPages, sizes = [], pages = [], filtered = false }) {
+  const sizeOf = new Map(list.map((c) => [c.id, c.size]));
+  const seen = new Set(results.flatMap((r) => [`${r.page}|${sizeOf.get(r.comboId)}`, `${r.page}|`]));
+  const planned = new Set(list.flatMap((c) => comboPages(c, allPages).map((p) => p.id)));
+  const want = pages.length ? pages : allPages.map((p) => p.id).filter((id) => !filtered || planned.has(id));
+  if (!want.length) return ['any page'];
+  return want.flatMap((id) => (sizes.length ? sizes : ['']).filter((s) => !seen.has(`${id}|${s}`)).map((s) => (s ? `${id} at ${s} (${SIZES[s].join('x')})` : id)));
+}
+
 /** --list: the combos of the run, one JSON line each, with their state and pages (the simulator assumed reachable). */
 export async function listCombos() {
   let pages = readPages();
@@ -209,6 +233,7 @@ export async function listCombos() {
         size: [c.vw, c.vh],
         scale: c.scale,
         deep: c.deep,
+        plain: !!c.plain,
         pages: comboPages(c, pages).map((p) => p.id),
         appSettings: c.appSettings,
         colors: c.colors,

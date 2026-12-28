@@ -22,6 +22,7 @@ import {
   layoutWidgetCount,
   moveWidgetsToTab,
   pasteWidgets,
+  removedInOtherWindow,
   removeWidgetsAnimated,
   replaceLayout,
   resizeWidget,
@@ -57,7 +58,7 @@ import {
 } from '../dashboard/widgetFactory';
 import { carryRoles } from '../dashboard/roleBind';
 import { autoTabMode, waitsForStart } from '../dashboard/robotEvents';
-import { dashMenuContribution, saveStateText } from '../dashboard/dashMenus';
+import { dashMenuContribution, saveStateText, saveStateTip } from '../dashboard/dashMenus';
 import { NewDefaultsOffer, openDefaultsAsNewLayout } from '../dashboard/NewDefaultsDialog';
 import { ProjectLayoutOffer } from '../dashboard/ProjectLayoutOffer';
 import { FirstRunCard } from '../dashboard/FirstRunCard';
@@ -152,6 +153,7 @@ function DashTools(p: {
   saveFailed: boolean;
   notKept: boolean;
   changedElsewhere: boolean;
+  layoutName: string;
   autoSwitch: boolean;
   autoPaused: boolean;
   autoTitle: string;
@@ -222,7 +224,7 @@ function DashTools(p: {
       <span
         className={`dash-save${notSaved ? ' failed' : ''}`}
         aria-hidden
-        title={notSaved && p.changedElsewhere ? 'Another window changed this layout, so your changes here are not saved. Reload the page to get that version, or save yours under another name in Settings > Layouts.' : notSaved ? `Kinetic could not save your changes. ${p.notKept ? 'It tries again, but closing it before that works loses them.' : 'It keeps them on this laptop and tries again.'}` : p.dirty ? 'Saving your changes' : 'Every change is saved on this laptop'}
+        title={saveStateTip({ ...p, gone: p.changedElsewhere && removedInOtherWindow(p.layoutName) })}
       >
         {notSaved ? <DashIcon name="warning" size={13} /> : p.dirty ? <span className="spinner" /> : <DashIcon name="check" size={13} />}
         {!saveIconOnly && <span className="dash-save-text">{saveText}</span>}
@@ -610,6 +612,7 @@ export default function DashboardPage() {
                 saveFailed={saveFailed}
                 notKept={notKept}
                 changedElsewhere={changedElsewhere}
+                layoutName={layoutName}
                 autoSwitch={autoSwitch}
                 autoPaused={autoPaused}
                 autoTitle={autoTitle}

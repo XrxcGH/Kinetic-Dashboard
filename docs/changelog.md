@@ -2,6 +2,28 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.32
+
+The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
+
+- **OpMode control** card: each card keeps the OpMode you picked, on this laptop. The pick was lost when the Dashboard changed to another tab, which **Auto tabs** does by itself.
+- **Test Day**: **INIT**, **START**, and **STOP** in a step each keep one place and are off while they do nothing, and in the **Live robot** panel STOP stays where it is when the OpMode starts. START took the place of INIT, and STOP that of START, so a second click could start or stop the robot.
+- **Test Day**: in a narrow window, the steps no longer move when an OpMode is initialized, starts, or stops. The **Live robot** panel above them has one height, and scrolls when it holds more.
+- **Autos** (`KineticAuto`): when nobody picked an alliance and the OpMode is fixed to one, the **Auto/Alliance** chooser says so. It only said that nobody picked. This needs the new library.
+- **Recordings**, **Drive Tuning**, and the tuners: the numbers beside very small values in a plot differ from each other, for example 5e-5 and 1e-4. They all said 0.
+- **Settings**: when `settings.json` was damaged, the message also names **Beta updates** as a setting to check.
+- **Tag map**: the line about field poses reads right for one tag.
+- **Connection bar**: on a small laptop screen, **Red** and **Blue** keep their words longer while an OpMode runs, and the lock also shows beside the marks alone.
+- **Alliance**: a pick made while the robot is not connected shows a filled mark in the connection bar, also when you click the alliance that is already shown. The tooltip says when Kinetic sends it. Nothing changed on the screen before.
+- **Windows contrast themes**: the alliance that is set keeps its mark, and only the alliance that is shown has an outline.
+- **Autos**: when the auto you picked is not on the robot, the warning says **Picked auto missing**, and names it once. It said that no auto was picked.
+- **Autos** (`KineticAuto`): when your code misspells an alliance, a warning shows beside **START** and in **Auto choices**, and a message comes after START. It was only in the log and on the Driver Station.
+- **Dashboard**: when another browser window changed, renamed, or deleted your layout, the tooltip of **Not saved** says how to keep your changes: save them under another name in **Settings > Layouts**. It said to reload the page, which loses them.
+- **Pose readouts**: no field line, pose card, or measurement on a card shows -180.0°, -0.0°, or -0.0 in, and the **Measure** panel of **3D Field** never shows -180°.
+- **Graph** cards: the numbers beside very small values differ from each other, for example 5e-5 and 1e-4. They all said 0.000.
+- **Test Day**: **J** and **K** start at the next open step, so you can use the keyboard without a click first.
+- **Guides**: the [robot API](robot-api.md#match-alliance) says when the **Auto/Alliance** chooser can show another alliance than the connection bar.
+
 ## 1.9.31
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
@@ -40,7 +62,7 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Autos**: after START, the warning no longer says what START would do. The message about an auto that is fixed to one alliance no longer says **Running** in INIT.
 - **Cards**: an extremely large number shows as, for example, 1.80e+308, and no longer runs out of its card. Drawings stay inside their limits, too.
 - **Tag map** and **Accuracy test**: when Kinetic has no tag layout for your season, they no longer use the tags of an old season, and ask you to pick a layout. **3D Field** shows no old tags either when **Settings > Project > Field drawing** is **Plain tiles**.
-- **Updates**: when you turn off **Download updates automatically**, it also stays off after your settings file gets damaged.
+- **Updates**: when you change **Download updates automatically** or **Beta updates**, your choice also stays after your settings file gets damaged.
 
 ## 1.9.29
 
@@ -64,7 +86,7 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Keyboard**: selected buttons, connection presets, and theme tiles show the keyboard focus.
 - **Test Day**: results stay with their step when the checklist gets other step numbers. A pass could show on a different step. A step whose words changed is to do again, and keeps its notes.
 - **Tests on the robot**: a laptop that joins a long test late still gets the rest of its data.
-- **Updates**: while Kinetic cannot read your settings file, it does not download updates by itself. After a damaged file, your choices for downloads and beta versions count at once.
+- **Updates**: while Kinetic cannot read your settings file, it does not download updates by itself. After a damaged file, your choices for downloads and beta versions count at once, if you saved another setting in a later session. Since 1.9.30 they always do.
 - **Settings**: the message about a blocked settings file goes away once Kinetic can read it.
 - **Layouts**: when another window renamed or deleted your layout, Kinetic says how to keep your changes.
 

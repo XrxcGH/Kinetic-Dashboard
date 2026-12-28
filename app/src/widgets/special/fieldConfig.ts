@@ -12,7 +12,7 @@ import { DEFAULT_FIELD_PRESET, fieldPreset } from '../../field/presets/index.ts'
 import { asFieldFrame, centerFromTrackingOffset, footprintFromExtents, parseRoutePlan, readExtents, robotSizeFromMeta, robotSizeFromValue, type RobotExtents, type RobotFootprint } from '../../field/routePlan.ts';
 import { DEFAULT_ROBOT_SIZE_IN, type FieldAppDefaults, type FieldFrameSetting } from '../../lib/fieldDefaults.ts';
 import type { FieldProject, FieldProjectState } from '../../field/projectInfo.ts';
-import { fixed } from '../../lib/num.ts';
+import { fixed, shownDeg } from '../../lib/num.ts';
 
 export interface FieldMarker {
   x: number; // pedro inches
@@ -383,7 +383,7 @@ export function ghostAgeText(ageMs: number): string {
  */
 export function ghostReadoutText(label: string, cmp: { main: string; d: number; dh: number } | null, ageMs?: number): string {
   const age = ageMs != null && Number.isFinite(ageMs) ? ghostAgeText(ageMs) : '';
-  if (cmp) return `${label} vs. ${cmp.main}: ${fixed(cmp.d, 1)} in, ${fixed(cmp.dh, 1)}°${age ? `, ${age}` : ''}`;
+  if (cmp) return `${label} vs. ${cmp.main}: ${fixed(cmp.d, 1)} in, ${fixed(shownDeg(cmp.dh), 1)}°${age ? `, ${age}` : ''}`;
   return age ? `${label}, ${age}` : label;
 }
 

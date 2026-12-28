@@ -18,7 +18,7 @@ import { getTravel, poseSpeed, trackPose } from '../../robot/poseTrail';
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useElementSize } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
-import { clamp, deg, fixed, fx, num, numArray, wrapDeg } from '../../lib/num';
+import { clamp, deg, fixed, fx, num, numArray, shownDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
 import { Icon, InlineState, Stat } from '../../components/panelKit';
 import { askConfirm } from '../../components/Modal';
@@ -512,7 +512,7 @@ export function OdometryView({
   const dx = ref && x != null ? x - ref.x : undefined;
   const dy = ref && y != null ? y - ref.y : undefined;
   const moved = dx != null && dy != null ? Math.hypot(dx, dy) : undefined;
-  const dh = ref && h != null ? wrapDeg(deg(h - ref.h)) : undefined;
+  const dh = ref && h != null ? shownDeg(deg(h - ref.h)) : undefined;
   const traveled = ref ? travel - ref.travel : travel;
   const old = useOldSince([topic]) != null;
   const checking = !!ref && moved != null && config.expectedIn > 0 && !old;
@@ -546,7 +546,7 @@ export function OdometryView({
           {fx(y)}
         </Stat>
         <Stat label="Heading" big>
-          {h != null ? `${fixed(wrapDeg(deg(h)), 1)}°` : '—'}
+          {h != null ? `${fixed(shownDeg(deg(h)), 1)}°` : '—'}
         </Stat>
       </div>
       {!short && <div className={`sp-stats dense ${old ? 'is-old' : ''}`}>

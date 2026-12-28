@@ -12,7 +12,7 @@
 // Pure and node-importable: relative runtime imports with .ts, no DOM.
 import type { TopicInfo } from '../../shared/protocol.ts';
 import { asFieldFrame, frameHeadingToPedro, framePointToPedro, type FieldFrame } from './routePlan.ts';
-import { fixed } from '../lib/num.ts';
+import { fixed, shownDeg } from '../lib/num.ts';
 
 /** The three kinds of robot pose a field card can draw. */
 export type PoseKind = 'actual' | 'estimate' | 'measured';
@@ -81,7 +81,7 @@ export function samePose(a: PedroPose, b: PedroPose): boolean {
 
 /** "2.3 in, 1.5°" (a no-break space between each number and its unit). */
 export function estimateErrorShort(e: PoseError): string {
-  return `${fixed(e.d, 1)} in, ${fixed(e.dh, 1)}°`;
+  return `${fixed(e.d, 1)} in, ${fixed(shownDeg(e.dh), 1)}°`;
 }
 
 /** "Estimate vs. actual: 2.3 in, 1.5°", for the info box and the accessible name. */

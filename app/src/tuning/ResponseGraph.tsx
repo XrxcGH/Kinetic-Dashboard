@@ -18,7 +18,7 @@ import {
 } from '../robot/markPlot';
 import { useInterval, useNow } from '../lib/hooks';
 import { fixed, ticksFrom } from '../lib/num';
-import { axisSplits } from '../lib/plotAxis';
+import { axisSplits, axisValues } from '../lib/plotAxis';
 import { cssVar } from '../lib/theme';
 import { knownAt, plotTimes } from './stepResponse';
 import { suggestFeedforward, velocityError, type FeedforwardGains, type Suggestion, type VelocityError } from './ffOverlay';
@@ -111,6 +111,7 @@ export function ResponseGraph(p: ResponseGraphProps) {
     const axis = (scale: string, side?: number): uPlot.Axis => ({
       scale,
       splits: axisSplits,
+      values: axisValues,
       ...(side != null ? { side } : {}),
       stroke: text,
       font,

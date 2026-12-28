@@ -51,12 +51,13 @@ const LV_NO_LATENCY = 2; // "Kinetic Simulator (simulator) · 22 ms" -> "Kinetic
 const LV_SHORT_STATUS = 3; // -> "Connected"
 const LV_COMPACT_ADDR = 4; // the address field shrinks to fit the address
 const LV_ICON_STATUS = 5; // the status shows its icon only (the status bar below still says it in words)
-const LV_NO_IDLE_OP = 6; // the "No OpMode" badge leaves the bar (the details say it)
-const LV_TIGHT = 7; // the OpMode name may shorten (full name in its tooltip and in the details)
-const LV_NO_THEME = 8; // the light and dark switch leaves the bar (Settings > Appearance has it)
-const LV_NO_BATTERY = 9; // the battery leaves the bar (the details have it)
-const LV_NO_ADDR = 10; // connected: the address leaves the bar (the details have it)
-const LV_ICON_DISCONNECT = 11; // last resort: "Disconnect" shows its icon only; STOP and the alliance never give way
+const LV_ICON_ALLIANCE = 6; // Red and Blue show their marks only (their tooltips have the words)
+const LV_NO_IDLE_OP = 7; // the "No OpMode" badge leaves the bar (the details say it)
+const LV_TIGHT = 8; // the OpMode name may shorten (full name in its tooltip and in the details), and the alliance's lock gives it its room
+const LV_NO_THEME = 9; // the light and dark switch leaves the bar (Settings > Appearance has it)
+const LV_NO_BATTERY = 10; // the battery leaves the bar (the details have it)
+const LV_NO_ADDR = 11; // connected: the address leaves the bar (the details have it)
+const LV_ICON_DISCONNECT = 12; // last resort: "Disconnect" shows its icon only; STOP and the alliance never give way
 
 /**
  * Connection bar (48 px, --bar-h; under the title bar), in three groups: connection (address well with the link dot
@@ -266,7 +267,8 @@ export function ConnectionBar() {
       {noAnswer && lv < LV_NO_LATENCY && <span className="connbar-reach-checks">{checks}</span>}
     </span>
   );
-  const iconOnly = (hasRobot || !!lostOp) && lv >= LV_ICON_STATUS;
+  const robotGroup = hasRobot || !!lostOp;
+  const iconOnly = robotGroup && lv >= LV_ICON_STATUS;
   const showDetails = hasRobot && lv >= LV_DETAILS;
   const showBuild = !!build && lv < LV_DETAILS;
   const compactAddr = lv >= LV_COMPACT_ADDR;
@@ -496,7 +498,7 @@ export function ConnectionBar() {
       )}
       <div className="spacer" />
       <div className="connbar-group">
-        <AllianceChip iconOnly={iconOnly} />
+        <AllianceChip iconOnly={robotGroup && lv >= LV_ICON_ALLIANCE} showLock={!tight} />
         {recording && <RecIndicator startedAt={recStarted} />}
         {replay && (
           <span className="badge info pulse" title="The data on every page comes from a recording">
@@ -630,12 +632,12 @@ const ALLIANCES = ['red', 'blue'] as const;
 /**
  * The match-wide alliance: Red and Blue side by side (a circle for red, a square for blue, and the word), for the Field
  * cards, Practice, Shooter, and the robot.  A solid outline and a filled mark: somebody picked it and the robot has it.
- * A dashed outline and a hollow mark: it is only remembered here, or an OpMode's default, and a click picks it.  While
- * the connected robot runs an OpMode it is locked (it says why when pressed).  On the icon-only level of a narrow bar
+ * A dashed outline and a hollow mark: it is only remembered here, or an OpMode's default, and a click picks it.  A
+ * dashed outline and a filled mark: the pick waits for the robot.  While the connected robot runs an OpMode it is locked (it says why when pressed).  On the icon-only level of a narrow bar
  * the words move into the labels and the tooltips.
  */
-function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
-  const { alliance, set, isDefault, ask, unused } = useMatchAllianceStore();
+function AllianceChip({ iconOnly, showLock }: { iconOnly: boolean; showLock: boolean }) {
+  const { alliance, set, isDefault, ask, unused, waiting } = useMatchAllianceStore();
   const locked = useMatchAllianceLocked();
   const oldLibrary = useAllianceOldLibrary();
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
@@ -643,21 +645,25 @@ function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
     ? `in use, since this OpMode is fixed to it; the pick, ${unused}, stays for the next OpMode`
     : set
       ? 'set on the robot'
-      : isDefault
-        ? "the OpMode's default, nobody picked it"
-        : 'not set on the robot';
+      : waiting
+        ? 'your pick, not on the robot yet'
+        : isDefault
+          ? "the OpMode's default, nobody picked it"
+          : 'not set on the robot';
   const note = locked
     ? '\nLocked while the OpMode runs: stop it, or change the alliance in INIT.'
     : oldLibrary && !set
       ? "\nThe robot's Kinetic library is older, so a pick may reach it only in INIT. Check it here before START."
-      : '';
+      : waiting && !connected
+        ? '\nKinetic sends it when the robot is connected and stopped, or asks you when somebody picked there.'
+        : '';
   return (
-    <div className={`connbar-alliance${set ? ' set' : ''}${locked ? ' locked' : ''}${iconOnly ? ' icon-only' : ''}`} role="group" aria-label="Alliance">
+    <div className={`connbar-alliance${set ? ' set' : waiting ? ' waiting' : ''}${locked ? ' locked' : ''}${iconOnly ? ' icon-only' : ''}`} role="group" aria-label="Alliance">
       {ALLIANCES.map((a) => {
         const word = allianceWord(a);
         const shown = a === alliance;
         const what = shown ? `${word} alliance, ${state}` : a === ask ? `${word} alliance, your pick, not set on the robot` : `${word} alliance`;
-        const action = locked ? '' : shown && (set || !connected) ? '' : `\nClick to set ${a} everywhere${connected ? ' and on the robot' : ''}.`;
+        const action = locked ? '' : shown && (set || (waiting && !connected)) ? '' : `\nClick to set ${a} everywhere${connected ? ' and on the robot' : ''}.`;
         return (
           <button
             key={a}
@@ -674,7 +680,7 @@ function AllianceChip({ iconOnly }: { iconOnly: boolean }) {
           </button>
         );
       })}
-      {locked && !iconOnly && <Icon name="lock" size={12} />}
+      {locked && showLock && <Icon name="lock" size={12} />}
     </div>
   );
 }

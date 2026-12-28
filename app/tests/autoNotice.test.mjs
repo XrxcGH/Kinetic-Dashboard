@@ -7,6 +7,8 @@ import { setupDom } from './solo/dom.mjs';
 
 const STATUS = 'Kinetic/Auto/Status';
 const WARNINGS = 'Kinetic/Auto/Warnings';
+const PICKED = 'The picked auto “Left Side” is not on the robot. Pick an auto: without one, START runs nothing';
+const WORD = 'Options.alliance is “bleu”, which is not red or blue, so it is not used';
 const GONE = 'The default auto “Far 5” is not on the robot. Pick an auto: without one, START runs nothing';
 let D;
 let M;
@@ -85,7 +87,7 @@ test('an auto initialized elsewhere can be started in the runner and is named th
   await wait(80);
   assert.equal(picker().value, '');
   assert.equal(start().disabled, true);
-  await M.act(async () => state('STOPPED'));
+  await M.act(async () => (state('RUNNING', 'Drive'), state('STOPPED'))); // the next INIT replaces nothing (robot/initGuard.ts)
 });
 
 test('an auto that collision mode refuse keeps from starting says so in INIT, before its other warnings', async () => {
@@ -95,6 +97,42 @@ test('an auto that collision mode refuse keeps from starting says so in INIT, be
   await M.act(async () => (report('idle'), state('STOPPED')));
   await wait(80);
   assert.deepEqual(quiet(), []);
+});
+
+test('a picked auto that is gone is named once, not called "no pick", and START is named once (M-18)', async () => {
+  await M.act(async () => (state('INIT'), report('error', [PICKED])));
+  await wait(80);
+  for (const id of ['choices', 'runner']) {
+    const said = of(id).textContent;
+    assert.match(said, /Picked auto missing: START runs nothing\. The picked auto “Left Side” is not on the robot\. Pick an auto\./, id);
+    assert.doesNotMatch(said, /No auto picked|without one/, id);
+  }
+  assert.match(of('full').textContent, /Picked auto missing: START runs nothing/);
+  await M.act(async () => (report('idle'), state('STOPPED')));
+  await wait(80);
+});
+
+test('a misspelled alliance in the code shows beside START, and once more after START (M-23)', async () => {
+  const says = (id) => /Check the alliance|alliance in the code is misspelled/.test(of(id).innerHTML);
+  const all = ['full', 'compact', 'micro', 'choices', 'runner', 'head'];
+  await M.act(async () => (state('INIT'), report('idle'), report('ready', ['Something else', WORD])));
+  await wait(80);
+  for (const id of all) assert.ok(says(id), id);
+  assert.match(of('runner').textContent, /The alliance in the code is misspelled\. Options\.alliance is “bleu”.*The connection bar shows the alliance in use\./);
+  assert.deepEqual(quiet(), [], 'START works');
+  assert.equal(says('toasts'), false);
+  await M.act(async () => state('RUNNING'));
+  await wait(80);
+  assert.ok(says('toasts'));
+  // the next INIT has not reported yet, and a corrected one has no warning
+  await M.act(async () => (state('STOPPED'), state('INIT')));
+  await wait(80);
+  assert.deepEqual(all.filter(says), []);
+  await M.act(async () => report('ready'));
+  await wait(80);
+  assert.deepEqual(all.filter(says), []);
+  await M.act(async () => (report('idle'), state('STOPPED')));
+  await wait(80);
 });
 
 test('a normal auto says nothing, also with other warnings', async () => {

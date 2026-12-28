@@ -1,6 +1,7 @@
 // What KineticAuto reports when an autonomous will not drive (Kinetic/Auto/Status "error"): no auto is picked, the picked
 // one is not on the robot, or it has an error.  START then runs nothing, and every place with a START button says so.
-// START stays on: an OpMode can do other work, and the Driver Station decides.
+// START stays on: an OpMode can do other work, and the Driver Station decides.  The same places say when the code
+// misspells an alliance: the auto drives, but maybe for another one.
 import { AUTO_TOPICS, type OpModeInfo, type OpModeStateMsg, type TopicValue } from '@shared/protocol';
 import { create } from 'zustand';
 import { notify } from '../components/toast';
@@ -16,6 +17,8 @@ interface Facts {
   statusTs: number | undefined;
   initTs: number | null;
   warnings: TopicValue | undefined;
+  /** When the robot last sent the warnings (robot time). */
+  warningsTs: number | undefined;
 }
 
 export interface AutoNotice {
@@ -26,11 +29,15 @@ export interface AutoNotice {
   reason: string;
 }
 
-/** Why this autonomous runs nothing, or null.  A status from before its INIT belongs to an older run. */
+/** Why this autonomous runs nothing, or maybe for the wrong alliance, or null.  What came before its INIT is of an older run. */
 export function autoNotice(f: Facts): AutoNotice | null {
   if (!f.live || !f.state || isIdleState(f.state) || opModeKind(f.state, f.opModes) !== 'auto') return null;
-  if (f.status !== 'error' || (f.initTs != null && !(f.statusTs != null && f.statusTs >= f.initTs))) return null;
+  const old = (ts: number | undefined) => f.initTs != null && !(ts != null && ts >= f.initTs);
   const list = Array.isArray(f.warnings) ? f.warnings.filter((w): w is string => typeof w === 'string' && !!w) : [];
+  if (f.status !== 'error' || old(f.statusTs)) {
+    const word = old(f.warningsTs) ? undefined : list.find((w) => /^Options\.\w+ is .* not red or blue/.test(w));
+    return word ? { short: 'Check the alliance', title: 'The alliance in the code is misspelled', reason: `${word}. The connection bar shows the alliance in use.` } : null;
+  }
   const none = list.find((w) => /START runs nothing|no autos? /.test(w));
   const refused = list.find((w) => /does not start: its paths/.test(w));
   const running = f.state.state === 'RUNNING';
@@ -38,8 +45,8 @@ export function autoNotice(f: Facts): AutoNotice | null {
   const reason = none ?? refused ?? list[list.length - 1] ?? '';
   return {
     short: running ? 'Auto not running' : 'START runs nothing',
-    title: running ? 'The auto is not running' : none ? 'No auto picked: START runs nothing' : 'The auto has an error: START runs nothing',
-    reason: running ? reason.replace('Pick an auto: without one, START runs nothing', 'Pick an auto, then press INIT again.') : reason,
+    title: running ? 'The auto is not running' : none ? `${/^The picked auto /.test(none) ? 'Picked auto missing' : 'No auto picked'}: START runs nothing` : 'The auto has an error: START runs nothing',
+    reason: reason.replace('Pick an auto: without one, START runs nothing', running ? 'Pick an auto, then press INIT again.' : 'Pick an auto.'),
   };
 }
 
@@ -60,6 +67,7 @@ function noticeNow(s: ReturnType<typeof useRobot.getState>, initTs: number | nul
     statusTs: s.valueTs[AUTO_TOPICS.status],
     initTs,
     warnings: s.values[AUTO_TOPICS.warnings],
+    warningsTs: s.valueTs[AUTO_TOPICS.warnings],
   });
 }
 
@@ -80,7 +88,7 @@ useRobot.subscribe((s, prev) => {
   notify(n.reason || 'KineticAuto reports an error.', 'warn', { title: n.title });
 });
 
-/** React hook: why the autonomous in INIT or running runs nothing, or null. */
+/** React hook: the notice for the autonomous in INIT or running, or null. */
 export function useAutoNotice(): AutoNotice | null {
   const initTs = useInitTs((s) => s.ts);
   // One string, so a card draws again only when the notice changes, not with every value.

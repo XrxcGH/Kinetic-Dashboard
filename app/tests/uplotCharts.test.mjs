@@ -54,6 +54,8 @@ before(async () => {
     stdin: {
       contents: `export { RecordingPlot } from './src/pages/logs/RecordingPlot.tsx';
 export { ResponseGraph } from './src/tuning/ResponseGraph.tsx';
+export { ScatterFit } from './src/tuning/ScatterFit.tsx';
+export { LiveGraph } from './src/pages/drivetuning/LiveGraph.tsx';
 export { __mount } from 'react';`,
       resolveDir: APP,
       loader: 'ts',
@@ -176,4 +178,24 @@ test('Model check: the plot stops at missing data; other recording plots join sa
   assert.equal(plotOf(M.RecordingPlot, { ...gap, breakAtNulls: true }).series[1].spanGaps, false);
   assert.equal(plotOf(M.RecordingPlot, gap).series[1].spanGaps, true);
   assert.match(fs.readFileSync(path.join(APP, 'src/pages/logs/ModelCheck.tsx'), 'utf8'), /<RecordingPlot [^>]*breakAtNulls \/>/);
+});
+
+// ------------------------------------------------------------------------------------------------ very small values
+
+test('no two value labels of a plot read the same, however small the values are, and the usual ones stay as they were', () => {
+  const plots = {
+    recording: plotOf(M.RecordingPlot, { times, columns, names: ['A'] }).opts.axes[1],
+    tuner: plotOf(M.ResponseGraph, { setpointTopic: 'S', measTopic: 'M', windowSec: 5 }).opts.axes[1],
+    drive: plotOf(M.LiveGraph, { x: [0, 1], series: [{ label: 'A', data: [0, 1], axis: 'left', color: 0 }], leftLabel: 'A', label: 'A' }).opts.axes[1],
+    fit: plotOf(M.ScatterFit, { x: [0, 1], y: [0, 1], xLabel: 'X', yLabel: 'Y' }).opts.axes[1],
+  };
+  const uplotText = (_u, at) => at.map((v) => new Intl.NumberFormat('en-US').format(v)); // what uPlot writes without `values`
+  for (const [name, axis] of Object.entries(plots)) {
+    const labels = (lo, hi, step) => (axis.values ?? uplotText)(null, axis.splits(null, 1, lo, hi, step), 1, 50, step);
+    assert.deepEqual(labels(-1e-4, 1e-4, 5e-5), ['-1e-4', '-5e-5', '0', '5e-5', '1e-4'], name);
+    assert.deepEqual(labels(0, 7.5e-5, 2.5e-5), ['0', '2.5e-5', '5e-5', '7.5e-5'], name);
+    assert.deepEqual(labels(0.0095, 0.0105, 5e-4), ['0.0095', '0.01', '0.0105'], name);
+    assert.deepEqual(labels(5, 5.0002, 1e-4), ['5', '5.0001', '5.0002'], name);
+    for (const [lo, hi, step] of [[0, 10, 2.5], [-0.01, 0.01, 0.005], [-2000, 2000, 1000]]) assert.deepEqual(labels(lo, hi, step), uplotText(null, axis.splits(null, 1, lo, hi, step)), name);
+  }
 });

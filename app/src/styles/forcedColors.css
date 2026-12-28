@@ -41,7 +41,7 @@
       .tab.active,
       .seg button.active
     ):not(input, [role^='menuitem'])
-    :not([style*='background'], [style*='background'] *, .switch-track) {
+    :not([style*='background'], [style*='background'] *, .switch-track, .alliance-mark) {
     background-color: transparent !important;
     border-color: HighlightText !important;
     color: HighlightText !important;
@@ -123,6 +123,17 @@
   .alliance-mark {
     forced-color-adjust: none;
     background: ButtonText !important;
+    box-shadow: none !important;
+  }
+  .connbar-alliance > svg {
+    color: CanvasText !important;
+  }
+  :is([aria-pressed='true'], [aria-checked='true'], .seg button.active):not([role^='menuitem']) .alliance-mark {
+    background: HighlightText !important;
+  }
+  /* Transparent in the normal themes; painted, it would read as the solid outline of a set alliance. */
+  .connbar-alliance-btn:not(.shown, .ask) {
+    border-color: Canvas !important;
   }
   /* The chart beside a legend keeps its colors, so its lines and dots do too. */
   .sp-legend .swatch,

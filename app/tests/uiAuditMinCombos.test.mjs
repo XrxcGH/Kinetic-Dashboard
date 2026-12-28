@@ -5,7 +5,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { notChecked, readPages } from '../scripts/ui-audit/combos.mjs';
 
 const AUDIT = fileURLToPath(new URL('../scripts/ui-audit/audit.mjs', import.meta.url));
 
@@ -37,8 +39,8 @@ for (const [name, args] of [
     const pages = minCombos(list(...args)).map((c) => c.pages.join(','));
     assert.equal(pages.filter((p) => p === 'drivetuning').length, 2);
     if (name === 'full') assert.equal(pages.filter((p) => p === 'dashboard').length, 2);
-    // nothing at 1000x640 visits every page: the min size stays a targeted pass
-    for (const c of minCombos(list(...args))) assert.ok(c.pages.length <= 2, c.id);
+    // the other pages only as they open: the min size stays a short pass
+    for (const c of minCombos(list(...args))) assert.ok(c.plain || c.pages.length <= 2, c.id);
   });
 }
 
@@ -84,4 +86,32 @@ test('the theme sweep: every preset in both modes on the Dashboard, plus two cus
   for (const c of custom) assert.deepEqual(c.pages, ['dashboard', 'settings'], c.id);
   assert.ok(custom.some((c) => c.id.includes('custom-1a1a1a-00ffff')));
   assert.ok(custom.some((c) => c.id.includes('custom-f5e56b-f5e56b')));
+});
+
+test('every page has a connected visit at 1000x640 in both themes, with --sizes min also in the quick run', () => {
+  for (const args of [[], ['--sizes', 'min'], ['--quick', '--sizes', 'min']])
+    for (const theme of ['dark', 'light']) {
+      const seen = minCombos(list(...args)).filter((c) => c.theme === theme && c.state === 'connected').flatMap((c) => c.pages);
+      assert.deepEqual([...new Set(seen)].sort(), readPages().map((p) => p.id).sort(), `${args.join(' ')} ${theme}`);
+      assert.equal(seen.length, new Set(seen).size, 'each page once');
+    }
+  const f3 = list('--sizes', 'min', '--pages', 'field3d');
+  assert.deepEqual(f3.map((c) => [c.theme, c.plain, c.pages.join()]), [['dark', true, 'field3d'], ['light', true, 'field3d']]);
+});
+
+test('a run fails when a page that was asked for has no screen at a size that was asked for', () => {
+  const allPages = [{ id: 'autos' }, { id: 'field3d' }];
+  const list = [{ id: 'a', size: 'min', pages: ['autos'] }, { id: 'b', size: 'm', pages: null }];
+  const screens = (...s) => s.map(([comboId, page]) => ({ comboId, page }));
+  const every = screens(['a', 'autos'], ['b', 'autos'], ['b', 'field3d']);
+  assert.deepEqual(notChecked({ list, results: every, allPages, sizes: ['min', 'm'] }), ['field3d at min (1000x640)']);
+  assert.deepEqual(notChecked({ list, results: every, allPages, sizes: ['min'], pages: ['autos'] }), []);
+  assert.deepEqual(notChecked({ list, results: every, allPages }), [], 'no size named: one screen at any size');
+  assert.deepEqual(notChecked({ list, results: every.slice(0, 2), allPages }), ['field3d']);
+  assert.deepEqual(notChecked({ list, results: every, allPages, pages: ['feild3d'] }), ['feild3d'], 'a page that does not exist');
+  assert.deepEqual(notChecked({ list: [list[0]], results: every.slice(0, 1), allPages, filtered: true }), [], '--states picks combos with some pages');
+  assert.deepEqual(notChecked({ list: [], results: [], allPages, filtered: true }), ['any page']);
+  const src = fs.readFileSync(AUDIT, 'utf8');
+  assert.match(src, /return missed\.length \? 1 : 0;/);
+  assert.match(src, /process\.exit\(code \|\| 0\)/);
 });

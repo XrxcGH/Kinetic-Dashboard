@@ -200,10 +200,14 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
   const total = merged.tags.length + merged.clusters.reduce((n, c) => n + c.members.length, 0);
   const posedText =
     posed === 0
-      ? `None of the ${total} tags has a field pose. The export lists them without one.`
+      ? total === 1
+        ? 'The tag has no field pose. The export lists it without one.'
+        : `None of the ${total} tags has a field pose. The export lists them without one.`
       : posed === total
-        ? `All ${total} tags have a field pose.`
-        : `${posed} of ${total} tags have a field pose; the others are listed in the export without one.`;
+        ? total === 1
+          ? 'The tag has a field pose.'
+          : `All ${total} tags have a field pose.`
+        : `${posed} of ${total} tags ${posed === 1 ? 'has' : 'have'} a field pose; the ${total - posed === 1 ? 'other is' : 'others are'} listed in the export without one.`;
   const frameText = kinetic.frame.turned
     ? `Shown in the FTC field frame: the ${layout.name} poses are turned 180 degrees.`
     : 'Shown in the FTC field frame.';
