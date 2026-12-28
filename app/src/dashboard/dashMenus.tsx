@@ -177,6 +177,15 @@ export function buildDashMenus(c: DashMenuContext): (MenuDef & { id: MenuId })[]
 /** The save state in the tab strip, the File menu, and the screen reader line. */
 export const saveStateText = (dirty: boolean, failed: boolean) => (!dirty ? 'Saved' : failed ? 'Not saved' : 'Saving…');
 
+/** The tooltip of the save state.  `gone`: another window renamed or deleted the layout. */
+export function saveStateTip(s: { dirty: boolean; saveFailed: boolean; notKept: boolean; changedElsewhere: boolean; gone: boolean }): string {
+  if (!s.dirty) return 'Every change is saved on this laptop';
+  if (!s.saveFailed) return 'Saving your changes';
+  if (s.changedElsewhere)
+    return `Another window ${s.gone ? 'renamed or deleted' : 'changed'} this layout, so your changes here are not saved. To keep them, save them under another name in Settings > Layouts. Reloading the page ${s.gone ? 'loses them' : 'shows the other version and loses yours'}.`;
+  return `Kinetic could not save your changes. ${s.notKept ? 'It tries again, but closing it before that works loses them.' : 'It keeps them on this laptop and tries again.'}`;
+}
+
 /** The title line above the Dashboard's items in each menu: the layout and its save state in File, else "Dashboard". */
 export function dashMenuHeadings(layoutName: string, dirty: boolean, failed: boolean): Partial<Record<MenuId, string>> {
   return {
