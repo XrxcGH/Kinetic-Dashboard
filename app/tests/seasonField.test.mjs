@@ -37,6 +37,9 @@ before(async () => {
       `export { default as MeasurePanel } from './src/pages/field3d/MeasurePanel.tsx';`,
       `export { default as CameraCheckPanel } from './src/pages/field3d/CameraCheckPanel.tsx';`,
       `export { ProjectTab } from './src/pages/settings/ProjectTab.tsx';`,
+      `export { seasonTags } from './src/lib/season.ts';`,
+      `export { openTagMapEditor } from './src/pages/vision/TagMapEditor.tsx';`,
+      `export { openAccuracyTest } from './src/pages/vision/AccuracyTest.tsx';`,
     ],
     {
       beforeLoad: (win) => {
@@ -127,6 +130,70 @@ test('another season with plain tiles, an unknown field, or none: no BIOBUZZ tag
     assert.equal(scene.primitives.some((x) => x.kind === 'tag'), false, season);
     assert.doesNotMatch(JSON.stringify(scene.primitives), BIOBUZZ_WORDS, season);
   }
+});
+
+// -------------------------------------------------------------------------------- tags the team measured
+
+const KEY = 'kinetic.tagMap.teamTags';
+const mine = (id, x = 10) => ({ id, name: `Mine ${id}`, family: 'tag36h11', size: 3, x, y: 20, z: 6, yawDeg: 90, tiltDeg: 0 });
+const save = (lists) => D.win.localStorage.setItem(KEY, JSON.stringify(lists));
+const saved = () => JSON.parse(D.win.localStorage.getItem(KEY));
+const doc = () => D.win.document;
+const ids = () => M.seasonTags(M.activeSeason().pack, M.seasonFieldPreset(M.activeSeason().pack)).tags.map((t) => t.id);
+const button = (text) => [...doc().querySelectorAll('.modal button')].find((b) => b.textContent.trim() === text);
+const layoutPicks = () => [...doc().querySelectorAll('.modal select')].filter((s) => [...s.options].some((o) => o.value === 'decode'));
+const closeAll = () => M.act(async () => [...doc().querySelectorAll('.modal [aria-label="Close"]')].forEach((b) => b.click()));
+
+test('tags measured with 1.9.29 in a season without a layout show in Measure, Camera check, and the vision tools', async () => {
+  const wall = [[-60, 0, 0], [60, 0, 180], [0, -60, 90], [0, 60, -90]].map(([x, y, yawDeg], i) => ({ ...mine(41 + i), x, y, yawDeg }));
+  const lists = { decode: wall, biobuzz: [mine(30)] };
+  save(lists);
+  await use('plainseason');
+  const r = await look();
+  assert.match(r.measure, /Tag 4\dNearest tag/);
+  assert.doesNotMatch(r.measure, /Tag (30|20|24)/);
+  assert.ok(r.cameraTags > 0);
+  await M.act(async () => (M.openTagMapEditor(), M.openAccuracyTest()));
+  await wait();
+  assert.deepEqual(layoutPicks().map((s) => s.selectedOptions[0].textContent), ['My own tags', 'My own tags']);
+  assert.match(doc().body.textContent, /Tag 41: x -60/);
+  assert.ok([...doc().querySelectorAll('.modal option')].some((o) => o.textContent.trim() === 'Tag 41'), 'the accuracy test offers it');
+  await closeAll();
+  assert.deepEqual(saved(), lists, 'looking changes nothing');
+});
+
+test('a tag added in the Tag map is there again, and in 3D Field; tags saved under a layout can be taken over', async () => {
+  const before = { decode: [mine(41)], biobuzz: [mine(30), mine(41, 5)] };
+  save(before);
+  await use('plainseason');
+  await M.act(async () => M.openTagMapEditor());
+  await wait();
+  await M.act(async () => button('Add tag').click());
+  assert.match(doc().body.textContent, /1 more tag you measured is saved under BIOBUZZ/);
+  await M.act(async () => button('Use here, too').click());
+  assert.equal(button('Use here, too'), undefined);
+  await closeAll();
+  assert.deepEqual(ids(), [41, 42, 30]);
+  assert.deepEqual({ decode: saved().decode, biobuzz: saved().biobuzz }, before, 'the stored lists stay as they were');
+  await M.act(async () => M.openTagMapEditor());
+  await wait();
+  assert.equal(doc().querySelectorAll('.modal [aria-label^="Remove tag"]').length, 3);
+  for (let i = 0; i < 3; i++) await M.act(async () => doc().querySelector('.modal [aria-label^="Remove tag"]').click());
+  await closeAll();
+  assert.deepEqual(ids(), [], 'removed tags do not come back from the old list');
+  await use('newseason');
+  assert.deepEqual(ids(), [41], 'each season has its own list');
+});
+
+test('the BIOBUZZ season keeps its own list and layout, and never reads another one', async () => {
+  save({ decode: [mine(41)], biobuzz: [mine(30)], 'own:none': [mine(43)] });
+  for (const season of ['ftc-2026-biobuzz', 'none']) {
+    await use(season);
+    assert.ok(ids().includes(30) && !ids().includes(41) && !ids().includes(43), season);
+  }
+  save({ decode: [mine(41)] });
+  assert.ok(!ids().includes(41));
+  D.win.localStorage.removeItem(KEY);
 });
 
 test('a choice by the team always wins, and a card\'s own choice wins over both', async () => {

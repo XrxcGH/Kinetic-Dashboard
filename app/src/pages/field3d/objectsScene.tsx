@@ -17,9 +17,7 @@ import { fieldScene3d, type Tag3d } from '../../field/3d/fieldModel';
 import { usePoiStore } from '../../field/3d/poiStore';
 import { readableInk } from '../../field/fieldInk';
 import { Placer } from '../../field/placer';
-import { TEAM_TAGS_KEY, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
-import { activeSeason, seasonTagLayoutId, useActiveSeason, useFieldDefaults } from '../../lib/season';
-import { readJSON } from '../../lib/storage';
+import { activeSeason, seasonTags, useActiveSeason, useFieldDefaults } from '../../lib/season';
 import { getTrail, trackPose } from '../../robot/poseTrail';
 import { palette, uiFont, useStyleVersion } from '../../lib/canvas';
 import type { Field3dScene } from './Field3dScene';
@@ -278,13 +276,11 @@ function useExtraObjectContext(): ExtraObjectContext {
   const season = useActiveSeason();
   const pieceSettings = usePieceSettings((s) => s.byId);
   const presetId = defaults.preset;
-  const layoutId = seasonTagLayoutId(season.pack, presetId);
   const tags = useMemo(() => {
     const field = fieldScene3d(presetId, 'pedro');
-    const layout = tagLayout(layoutId);
-    const fromLayout = layout ? layoutCheckTags(withTeamTags(layout, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), layout.id)), field.size) : [];
+    const fromLayout = layoutCheckTags(seasonTags(season.pack, presetId), field.size);
     return mergeCheckTags(fromLayout, fieldCheckTags(field.primitives.filter((p): p is Tag3d => p.kind === 'tag')));
-  }, [presetId, layoutId]);
+  }, [presetId, season.pack]);
   const elements = useMemo(() => elementsOf(season.pack), [season.pack]);
   const cameras = useMemo(() => cameraPoints(pois), [pois]);
   return useMemo(

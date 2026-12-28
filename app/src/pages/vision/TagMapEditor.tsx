@@ -5,7 +5,8 @@
 // Frames: everything is shown and exported in Kinetic's FTC frame (the DECODE frame). CENTERSTAGE and INTO THE DEEP
 // layouts are turned 180 degrees first (field/tagLayouts.ts layoutInKineticFrame), and team tags are entered in it.
 //
-// Storage: team tags are an app setting (lib/storage.ts, TEAM_TAGS_KEY, one list per layout), not per project.
+// Storage: team tags are an app setting (lib/storage.ts, TEAM_TAGS_KEY, one list per layout, and one per season that
+// Kinetic has no layout for), not per project.
 //
 // .fmap (Limelight field map): read and write live in field/tagLayouts.ts, but no button shows until a check with
 // a real Limelight records the Limelight map frame (FMAP_FRAME_CONFIRMED; fmapActions() is empty while it is false).
@@ -29,11 +30,12 @@ import { Placer } from '../../field/placer';
 import {
   FMAP_FRAME_CONFIRMED,
   JAVA_TAG_LIBRARY_CLASS,
-  NO_TAG_LAYOUT,
+  OWN_TAGS,
   TAG_LAYOUT_IDS,
   TEAM_TAGS_KEY,
   fmapActions,
   fmapText,
+  isOwnTagList,
   javaTagLibrarySnippet,
   layoutInKineticFrame,
   layoutToFmap,
@@ -47,14 +49,14 @@ import {
   withTeamTags,
   type TagFieldPose,
   type TagLayout,
-  type TagLayoutId,
   type TeamTag,
 } from '../../field/tagLayouts';
 import { monoFont, palette, prepCanvas, useElementSize, useStyleVersion } from '../../lib/canvas';
 import { openTextFile, saveTextFile } from '../../lib/files';
-import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
+import { seasonTagList, useActiveSeason } from '../../lib/season';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { numberProblem, parseDecimal } from '../../lib/num';
+import { plural } from '../../lib/text';
 import { refuseNumber, useTypedValue } from '../../components/NumberBox';
 
 /** The Vision page's Tools entry, without `open` (tools.ts adds `open: openTagMapEditor`). */
@@ -96,7 +98,7 @@ function readStore(): TeamTagStore {
 }
 
 /** The field drawing that belongs to a layout (a preset naming it), or null for plain 12 ft tiles. */
-function presetForLayout(id: TagLayoutId): FieldPreset | null {
+function presetForLayout(id: string): FieldPreset | null {
   return FIELD_PRESETS.find((p) => p.tagLayout === id && p.size > 0) ?? null;
 }
 
@@ -109,25 +111,36 @@ const PROBLEMS_SHOWN = 8;
 function TagMapEditor({ onClose }: { onClose(): void }) {
   const season = useActiveSeason();
   // The season's layout until one is picked: an imported pack loads just after the first look at the season.
-  const [pickedLayout, setLayoutId] = useState<TagLayoutId | null>(null);
-  const layoutId = pickedLayout ?? seasonTagLayoutId(season.pack);
+  const [pickedLayout, setLayoutId] = useState<string | null>(null);
+  const seasonList = seasonTagList(season.pack);
+  const layoutId = pickedLayout ?? seasonList;
   const [store, setStore] = useState<TeamTagStore>(readStore);
   const [selected, setSelected] = useState<number | null>(null);
   const [newId, setNewId] = useState('');
   const uid = useId();
 
-  const layout = tagLayout(layoutId) ?? NO_TAG_LAYOUT;
-  const teamTags = useMemo(() => (layoutId ? readTeamTags(store, layoutId) : []), [store, layoutId]);
+  const layout = tagLayout(layoutId) ?? OWN_TAGS;
+  const teamTags = useMemo(() => readTeamTags(store, layoutId), [store, layoutId]);
+  const own = isOwnTagList(layoutId);
+  const empty = own && !teamTags.length;
+  // Tags the team saved under a layout while this season had no list of its own (up to 1.9.30).
+  const elsewhere = useMemo(
+    () =>
+      TAG_LAYOUT_IDS.flatMap((id) => {
+        const tags = own ? readTeamTags(store, id).filter((t) => !teamTags.some((x) => x.id === t.id)) : [];
+        return tags.length ? [{ id, tags }] : [];
+      }),
+    [own, store, teamTags],
+  );
   const merged = useMemo(() => withTeamTags(layout, teamTags), [layout, teamTags]);
   const problems = useMemo(() => teamTagProblems(layout, teamTags), [layout, teamTags]);
-  const snippet = useMemo(() => (!layoutId || problems.length ? '' : javaTagLibrarySnippet(merged)), [layoutId, problems, merged]);
+  const snippet = useMemo(() => (empty || problems.length ? '' : javaTagLibrarySnippet(merged)), [empty, problems, merged]);
   const sel = selected != null && selected < teamTags.length ? teamTags[selected] : null;
 
   const setTags = (next: TeamTag[]) => {
-    if (!layoutId) return;
     setStore((prev) => {
       const out = { ...prev, [layoutId]: next };
-      if (!next.length) delete out[layoutId];
+      if (!next.length && !own) delete out[layoutId];
       writeJSON(TEAM_TAGS_KEY, out);
       return out;
     });
@@ -156,7 +169,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
   const addTaken = !addBad && teamTags.some((t) => t.id === addNum);
 
   const addTag = () => {
-    if (!layoutId || addBad || addTaken) return;
+    if (addBad || addTaken) return;
     setTags([...teamTags, newTeamTag(layout, addNum)]);
     setSelected(teamTags.length);
     setNewId('');
@@ -202,7 +215,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
       width="min(1040px, calc((100vw - 32px) / var(--css-zoom, 1)))"
       actions={
         <>
-          {layoutId && fmapActions().length > 0 && <FmapButtons layout={merged} teamTags={teamTags} onImport={setTags} />}
+          {fmapActions().length > 0 && <FmapButtons layout={merged} teamTags={teamTags} onImport={setTags} />}
           <button type="button" className="btn" onClick={copyJava} disabled={!snippet}>
             <Icon name="copy" size={14} /> Copy Java
           </button>
@@ -220,7 +233,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
           <TagFieldView layout={merged} layoutId={layoutId} teamIds={teamTags.map((t) => t.id)} selectedId={sel?.id ?? null} />
           <TagLegend />
           <p className="hint" style={{ margin: 0 }}>
-            {layoutId ? `${frameText} ${posedText}` : 'This season’s field has no tag layout in Kinetic. Pick a layout to see its tags and add your own.'}
+            {empty ? 'This season’s field has no tag layout in Kinetic. Add the tags you measured, or pick a layout to see its tags.' : `${frameText} ${posedText}`}
           </p>
         </div>
 
@@ -232,18 +245,14 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
             <select
               id={`${uid}-layout`}
               className="select"
-              value={layoutId ?? ''}
+              value={layoutId}
               onChange={(e) => {
-                setLayoutId(e.target.value as TagLayoutId);
+                setLayoutId(e.target.value);
                 setSelected(null);
                 setNewId('');
               }}
             >
-              {!layoutId && (
-                <option value="" disabled>
-                  Choose…
-                </option>
-              )}
+              {isOwnTagList(seasonList) && <option value={seasonList}>{OWN_TAGS.name}</option>}
               {TAG_LAYOUT_IDS.map((id) => {
                 const l = tagLayout(id) as TagLayout;
                 return (
@@ -285,6 +294,16 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
                 ))}
               </ul>
             )}
+            {elsewhere.map(({ id, tags }) => (
+              <div key={id} className="row" style={{ gap: 8 }}>
+                <span className="hint" style={{ flex: '1 1 160px' }}>
+                  {plural(tags.length, 'more tag')} you measured {tags.length === 1 ? 'is' : 'are'} saved under {tagLayout(id)?.name}.
+                </span>
+                <button type="button" className="btn small" onClick={() => setTags([...teamTags, ...tags])}>
+                  <Icon name="plus" size={14} /> Use here, too
+                </button>
+              </div>
+            ))}
             <div className="row" style={{ alignItems: 'flex-end' }}>
               <div className="col" style={{ gap: 4 }}>
                 <label className="label" htmlFor={`${uid}-new`}>
@@ -305,7 +324,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
                   }}
                 />
               </div>
-              <button type="button" className="btn small" onClick={addTag} disabled={!layoutId || addBad || addTaken}>
+              <button type="button" className="btn small" onClick={addTag} disabled={addBad || addTaken}>
                 <Icon name="plus" size={14} /> Add tag
               </button>
             </div>
@@ -322,7 +341,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
           <div className="col" style={{ gap: 4 }}>
             {/* Only the one-line summary is live, so each keystroke does not read the whole list aloud. */}
             <div aria-live="polite">
-              {!layoutId ? null : problems.length === 0 ? (
+              {empty ? null : problems.length === 0 ? (
                 <p className="hint" style={{ margin: 0, color: 'var(--text-2)' }}>
                   <span className="text-go" aria-hidden>
                     ✓{' '}
@@ -336,7 +355,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
                 </p>
               )}
             </div>
-            {layoutId && problems.length > 0 && (
+            {problems.length > 0 && (
               <ul className="hint" style={{ margin: 0, paddingLeft: 18, color: 'var(--text-2)' }}>
                 {problems.slice(0, PROBLEMS_SHOWN).map((p, i) => (
                   <li key={i}>{p}</li>
@@ -347,7 +366,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
           </div>
 
           <p className="hint" style={{ margin: 0 }}>
-            Team tags are saved in Kinetic on this laptop, one list per layout, and not with the project. To use them in your
+            Team tags are saved in Kinetic on this laptop, one list per layout or season, and not with the project. To use them in your
             robot code, copy or save the Java: it builds an SDK AprilTagLibrary in inches for AprilTagProcessor.
           </p>
         </div>
@@ -457,11 +476,11 @@ function TagLegend() {
   );
 }
 
-function TagFieldView({ layout, layoutId, teamIds, selectedId }: { layout: TagLayout; layoutId: TagLayoutId | undefined; teamIds: number[]; selectedId: number | null }) {
+function TagFieldView({ layout, layoutId, teamIds, selectedId }: { layout: TagLayout; layoutId: string; teamIds: number[]; selectedId: number | null }) {
   const [boxRef, size] = useElementSize<HTMLDivElement>();
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const styleVersion = useStyleVersion();
-  const preset = layoutId ? presetForLayout(layoutId) : null;
+  const preset = presetForLayout(layoutId);
   const side = Math.floor(Math.min(size.width, 460));
   const teamKey = teamIds.join(',');
   const posedTags = useMemo(() => layout.tags.filter((t): t is typeof t & { pose: TagFieldPose } => !!t.pose), [layout]);

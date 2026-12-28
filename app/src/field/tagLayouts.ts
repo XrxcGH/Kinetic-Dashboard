@@ -106,8 +106,11 @@ const LAYOUTS: Record<TagLayoutId, TagLayout> = {
   sample: sample as unknown as TagLayout,
 };
 
-/** Stands in while no layout is picked: no tags. */
-export const NO_TAG_LAYOUT: TagLayout = { ...LAYOUTS.sample, id: '', name: 'No layout', tags: [], clusters: [] };
+/** For a season that Kinetic has no layout for: only the tags the team measured, in Kinetic's FTC frame. */
+export const OWN_TAGS: TagLayout = { ...LAYOUTS.decode, id: 'own', name: 'My own tags', season: 'any', tags: [], clusters: [] };
+/** The saved list (TEAM_TAGS_KEY) of the team's tags for such a season. */
+export const ownTagList = (seasonId: string) => `own:${seasonId}`;
+export const isOwnTagList = (id: string) => id.startsWith('own:');
 
 export function isTagLayoutId(id: unknown): id is TagLayoutId {
   return typeof id === 'string' && (TAG_LAYOUT_IDS as readonly string[]).includes(id);
@@ -330,7 +333,7 @@ export function quaternionFromFacing(yawDeg: number, tiltDeg: number): { qw: num
 // Tags a team measured on its own field: positions in inches and the facing in degrees, in Kinetic's FTC frame.
 // They are saved as an app setting (lib/storage.ts, one list per layout id), not per project.
 
-/** App setting (localStorage JSON): {layoutId: TeamTag[]}. */
+/** App setting (localStorage JSON): {layoutId or ownTagList: TeamTag[]}. */
 export const TEAM_TAGS_KEY = 'kinetic.tagMap.teamTags';
 /** Half the 12 ft field plus a little: a team tag farther than this from the center (inches) is off the field. */
 export const TEAM_TAG_LIMIT_IN = 72;
@@ -376,10 +379,13 @@ export function newTeamTag(layout: TagLayout, id: number): TeamTag {
   };
 }
 
-/** The saved team tags of one layout, keeping only well-formed entries (the stored JSON may be old or edited). */
-export function readTeamTags(stored: unknown, layoutId: string): TeamTag[] {
+/**
+ * The saved team tags of one list, keeping only well-formed entries (the stored JSON may be old or edited).  A season's
+ * own list that is not there yet gives the tags of `before`: up to 1.9.29 they were saved under DECODE.
+ */
+export function readTeamTags(stored: unknown, listId: string, before = 'decode'): TeamTag[] {
   if (!isObj(stored)) return [];
-  const list = stored[layoutId];
+  const list = stored[isOwnTagList(listId) && !(listId in stored) ? before : listId];
   if (!Array.isArray(list)) return [];
   const out: TeamTag[] = [];
   for (const t of list) {
