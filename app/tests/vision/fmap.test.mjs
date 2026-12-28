@@ -27,8 +27,8 @@ test('the .fmap part is held: the flag is false and the editor gets no actions',
 
 test('the editor reaches .fmap only through fmapActions() and the flag-gated component', () => {
   const src = readFileSync(new URL('../../src/pages/vision/TagMapEditor.tsx', import.meta.url), 'utf8');
-  // The one place the buttons are rendered is gated on fmapActions().length (and on a layout being picked).
-  assert.match(src, /\{layoutId && fmapActions\(\)\.length > 0 && <FmapButtons /);
+  // The one place the buttons are rendered is gated on fmapActions().length.
+  assert.match(src, /\{fmapActions\(\)\.length > 0 && <FmapButtons /);
   assert.equal(src.match(/<FmapButtons /g)?.length, 1, 'FmapButtons is rendered once');
   // The component itself also returns nothing while the flag is false.
   assert.match(src, /function FmapButtons\([^)]*\)[^{]*\{\s*if \(!FMAP_FRAME_CONFIRMED\) return null;/);

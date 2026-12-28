@@ -24,7 +24,10 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
   const value = useThrottledTopic(name);
   const [busy, setBusy] = useState(false);
   const options = (info?.meta?.options as string[] | undefined) ?? [];
-  const cur = typeof value === 'string' ? value : '';
+  // While the note names the robot's alliance, the buttons show that one: a default does not reach this topic at once.
+  const allianceNote = useRobot((s) => (name === AUTO_TOPICS.alliance ? allianceChoiceNote(robotAlliance(s.topics, s.values)) : null));
+  const robotValue = useRobot((s) => (allianceNote ? robotAlliance(s.topics, s.values).value : null));
+  const cur = options.find((o) => robotValue && parseAlliance(o) === robotValue) ?? (typeof value === 'string' ? value : '');
   // The robot takes no alliance while an OpMode runs, so a click would show one that it does not use.
   const running = useMatchAllianceLocked();
   const locked = running && name === AUTO_TOPICS.alliance && options.some((o) => parseAlliance(o));
@@ -45,7 +48,6 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
   const useSeg = options.length > 0 && options.length <= 4 && options.join('').length <= 36;
   const readOnly = !!info && !info.writable;
   // A chosen topic that this robot does not publish (its full topic list arrived without it).
-  const allianceNote = useRobot((s) => (name === AUTO_TOPICS.alliance ? allianceChoiceNote(robotAlliance(s.topics, s.values)) : null));
   const note = locked ? `${allianceNote ? `${allianceNote} ` : ''}Locked while the OpMode runs.` : allianceNote;
   const noteId = useId();
   const missing = useRobot((s) => !info && s.topicsListed && s.values[name] === undefined && s.source === 'live');

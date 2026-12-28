@@ -25,6 +25,7 @@ import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
 import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
+import { confirmInit, initSwapText, useInitSwap } from '../robot/initGuard';
 import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { useCompetitionOffKind } from './notConnected';
@@ -228,12 +229,11 @@ export function OpModeRunner({
   const groups = useMemo(() => opModeGroups(list), [list]);
   const active = state && state.name && state.name !== '$Stop$Robot$' && state.state !== 'STOPPED' ? state : null;
   const running = active?.state === 'RUNNING';
-  // An OpMode initialized elsewhere (the Dashboard, the Driver Station) is the one to START here, too.
-  const activeHere = active && list.some((o) => o.name === active.name) ? active.name : '';
-  useEffect(() => {
-    if (activeHere) setSelected(activeHere);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeHere]);
+  // An OpMode initialized elsewhere (the Dashboard, the Driver Station) is the one to START here, too.  It never changes
+  // `selected`, the person's own choice.
+  const inInit = active?.state === 'INIT' && list.some((o) => o.name === active.name) ? active.name ?? '' : '';
+  const swap = useInitSwap();
+  const startReady = !!inInit && !swap;
   const elapsed = useStateElapsed(!!active);
   // The countdown (and the automatic STOP at 0) only applies to an OpMode of this runner's flavor:
   // a TeleOp that is already running must never be stopped by the Autonomous page.
@@ -495,7 +495,8 @@ export function OpModeRunner({
   const activeInfo = active ? opModes.find((o) => o.name === active.name) : undefined;
   const transitionId = useId();
   const selTransition = autoTransitionOf(selInfo);
-  const initSel = active?.state === 'INIT' && active.name === sel;
+  // Kept and shown while the robot does not have it, for example after a restart with other code.
+  const missing = !!selected && !sel;
   const titles = opModeButtonTitles({
     connected,
     notResponding: quiet,
@@ -503,7 +504,9 @@ export function OpModeRunner({
     controlOn,
     state: active?.state ?? 'STOPPED',
     selected: sel || null,
-    inInit: initSel ? sel : null,
+    inInit: inInit || null,
+    missing: missing && opModes.length ? selected : null,
+    unconfirmed: swap && inInit,
   });
 
   const timeTone = remaining == null ? 'muted' : remaining <= 5 ? 'text-stop' : remaining <= 10 ? 'text-warn' : 'text-go';
@@ -513,7 +516,7 @@ export function OpModeRunner({
       {title && <h3 className="sp-section-title">{title}</h3>}
       <div className="sp-runner-now" style={{ flexWrap: 'wrap' }}>
         <div className="col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
-          <span className="label">Now</span>
+          <span className="label">{active && active.name !== selected ? 'Now · not picked here' : 'Now'}</span>
           <span className="sp-runner-name sp-ellipsis" title={active?.name ?? unknownOp ?? ''}>
             {active ? active.name : (unknownOp ?? 'No OpMode')}
           </span>
@@ -524,7 +527,6 @@ export function OpModeRunner({
               <span className="badge off">{unknownOp ? (connected ? '? No report yet' : '? Not connected') : '■ Stopped'}</span>
             )}
           </span>
-          {active && active.name !== sel && <AutoTransitionLine info={activeInfo} />}
         </div>
         {countdownSec != null && (
           <div className="col" style={{ alignItems: 'flex-end', gap: 2, flex: 'none' }} role="timer" aria-label="Autonomous time left">
@@ -537,15 +539,16 @@ export function OpModeRunner({
         <span className="sp-step-num">Step 1 · Choose</span>
         <select
           className="select"
-          value={sel}
+          value={selected}
           onChange={(e) => setSelected(e.target.value)}
           aria-label="OpMode to run"
           aria-describedby={selTransition ? transitionId : undefined}
           disabled={!list.length}
-          title={sel || (connected ? 'Choose an OpMode' : 'Connect to the robot to choose an OpMode')}
+          title={selected || (connected ? 'Choose an OpMode' : 'Connect to the robot to choose an OpMode')}
           style={{ width: '100%', minWidth: 0, textOverflow: 'ellipsis' }}
         >
           <option value="">{list.length || !connected ? 'Choose an OpMode…' : 'No OpModes of this kind'}</option>
+          {missing && <option value={selected}>{opModes.length ? `${selected} (not on the robot)` : selected}</option>}
           {groups.map((g) => (
             <optgroup key={g.group || '_'} label={g.label}>
               {g.items.map((o) => (
@@ -560,19 +563,33 @@ export function OpModeRunner({
       </label>
       <div className="sp-runner-step">
         {/* The warning's own line is under the buttons, where it moves none of them; this one is always in view with them. */}
-        {notice ? <span className="sp-step-num sp-runner-notice">▲ {notice.short}</span> : <span className="sp-step-num">Step 2 · INIT, then START</span>}
+        {swap && inInit ? <span className="sp-step-num sp-runner-notice">▲ Changed elsewhere: confirm below</span> : notice ? <span className="sp-step-num sp-runner-notice">▲ {notice.short}</span> : <span className="sp-step-num">Step 2 · INIT, then START</span>}
         <div className="sp-steps" role="group" aria-label="OpMode controls">
           <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || quiet || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
             <Icon name="power" size={18} /> INIT
           </button>
-          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!initSel || quiet || !!busy} onClick={() => act('start', sel)} title={titles.start}>
-            <Icon name="play" size={18} /> START
+          <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!startReady || quiet || !!busy} onClick={() => act('start', inInit)} title={titles.start}>
+            <Icon name="play" size={18} />
+            <span className="sp-start-label">
+              START{' '}
+              {inInit && <small className="sp-ellipsis">{inInit}</small>}
+            </span>
           </button>
           <button className={`btn stop op-stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !busy} onClick={() => act('stop')} title="Stop the OpMode now">
             <Icon name="stop" size={18} /> STOP
           </button>
         </div>
       </div>
+      {swap && inInit && (
+        <Callout kind="warn" role="status">
+          <p style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}>{initSwapText(swap)}</p>
+          <button key={inInit} type="button" className="btn small" style={{ maxWidth: '100%' }} onClick={() => confirmInit(inInit)}>
+            <span className="sp-ellipsis">Use {inInit}</span>
+          </button>
+        </Callout>
+      )}
+      {/* Under the buttons, so it moves none of them. */}
+      {active && active.name !== sel && <AutoTransitionLine info={activeInfo} />}
       <AutoNoticeCallout />
       {/* Its own row of the runner (14 px under the buttons, like every other row), at the left edge, hint in words. */}
       {!connected && <InlineState kind="offline" what="its OpModes" title="Waiting for the robot" hint="Connect to the robot to run OpModes. The Driver Station app stays the emergency stop." />}
@@ -601,10 +618,10 @@ export function OpModeRunner({
                 <button
                   type="button"
                   className="btn go op-keep"
-                  disabled={!initSel || !connected || quiet || !!busy || !!timed || !practiced}
+                  disabled={!startReady || !connected || quiet || !!busy || !!timed || !practiced}
                   onKeyDown={(e) => (lastKey.current = e.key)}
-                  onClick={(e) => startTimed(sel, e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
-                  title={!practiced ? 'Practice stopping once first' : initSel && connected && !quiet ? `Start ${sel} after a ${TIMED_START_S} second countdown` : titles.start}
+                  onClick={(e) => startTimed(inInit, e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
+                  title={!practiced ? 'Practice stopping once first' : startReady && connected && !quiet ? `Start ${inInit} after a ${TIMED_START_S} second countdown` : titles.start}
                 >
                   <Icon name="play" size={16} /> Start in {TIMED_START_S} s
                 </button>

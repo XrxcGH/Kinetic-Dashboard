@@ -19,10 +19,8 @@ import { cameraPoiNow } from '../../field/3d/components';
 import { fieldScene3d, type Tag3d } from '../../field/3d/fieldModel';
 import { poseTopicsOf, readPose, topicFrame } from '../../field/3d/poseObjects';
 import { usePoiStore } from '../../field/3d/poiStore';
-import { TEAM_TAGS_KEY, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
 import { canvasAuditOn } from '../../lib/canvasAudit';
-import { seasonTagLayoutId, useActiveSeason, useFieldDefaults } from '../../lib/season';
-import { readJSON } from '../../lib/storage';
+import { seasonTags, useActiveSeason, useFieldDefaults } from '../../lib/season';
 import { listText } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
@@ -119,16 +117,14 @@ export default function CameraCheckPanel({ ctx }: { ctx: Field3dPanelContext }) 
   const presetId = defaults.preset;
   const fallbackFrame = defaults.frame === 'ftc' ? 'ftc' : 'pedro';
   const scene = useMemo(() => fieldScene3d(presetId, 'pedro'), [presetId]);
-  const layoutId = seasonTagLayoutId(season.pack, presetId);
   // the team's measured tags are read again every two seconds, so a tag added in the Tag map shows up here
   const teamTick = Math.floor(tick / 8);
   const tags: CheckTag[] = useMemo(() => {
     void teamTick;
-    const layout = tagLayout(layoutId);
-    const fromLayout = layout ? layoutCheckTags(withTeamTags(layout, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), layout.id)), scene.size) : [];
+    const fromLayout = layoutCheckTags(seasonTags(season.pack, presetId), scene.size);
     const fromField = fieldCheckTags(scene.primitives.filter((p): p is Tag3d => p.kind === 'tag'));
     return mergeCheckTags(fromLayout, fromField);
-  }, [layoutId, scene, teamTick]);
+  }, [season.pack, presetId, scene, teamTick]);
 
   useEffect(() => {
     if (audit) return;

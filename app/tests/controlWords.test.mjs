@@ -112,7 +112,7 @@ test('C12: a chooser has no round mark beside it (the control shows what the rob
   const tsx = read('src/widgets/special/ChooserWidgets.tsx');
   assert.doesNotMatch(tsx, /sp-confirm|The robot uses|Nothing chosen yet/);
   // The value shown is the robot's own, and a send still reads out.
-  assert.match(tsx, /const cur = typeof value === 'string' \? value : '';/);
+  assert.match(tsx, /const cur = .*robotValue\) \?\? \(typeof value === 'string' \? value : ''\);/);
   assert.match(tsx, /<span className="sr-only" role="status">\n\s+\{busy \? 'Sending to the robot' : ''\}/);
   assert.doesNotMatch(read('src/widgets/special/chooser.css'), /sp-confirm/);
 });

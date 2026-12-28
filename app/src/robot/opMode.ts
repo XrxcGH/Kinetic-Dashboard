@@ -42,6 +42,10 @@ export interface OpModeButtonInput {
   selected: string | null;
   /** The OpMode START would start: the one in INIT (null: none, or INIT is for another one than this card's). */
   inInit: string | null;
+  /** The chosen OpMode that the robot does not have now. */
+  missing?: string | null;
+  /** The OpMode in INIT that the person has to confirm first (robot/initGuard.ts). */
+  unconfirmed?: string | null;
   /** INIT is off while an OpMode is in INIT (the dashboard card). */
   initOnce?: boolean;
 }
@@ -60,10 +64,10 @@ export function opModeButtonTitles(i: OpModeButtonInput): { init: string; start:
         ? 'Already running: press STOP first'
         : null;
   if (off) return { init: off, start: off };
-  const choose = 'Choose an OpMode first';
+  const choose = i.missing ? `${i.missing} is not on the robot` : 'Choose an OpMode first';
   return {
     init: i.initOnce && i.state === 'INIT' ? 'Already initialized: press START or STOP' : i.selected ? `Initialize ${i.selected}` : choose,
-    start: i.state === 'INIT' && i.inInit ? `Start ${i.inInit}` : i.selected ? 'Press INIT first' : choose,
+    start: i.unconfirmed ? `Confirm ${i.unconfirmed} first` : i.state === 'INIT' && i.inInit ? `Start ${i.inInit}` : i.selected ? 'Press INIT first' : choose,
   };
 }
 

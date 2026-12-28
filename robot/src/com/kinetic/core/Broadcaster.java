@@ -28,7 +28,7 @@ final class Broadcaster {
         final WsClient target; // null = all synced clients
         final String json;
         final boolean droppable;
-        final int sync; // 0 = message, 1 = initial sync, 2 = re-sync
+        final int sync; // 0 = message, 1 = initial sync
         final long logSeq; // the line's number in logRing; 0 = not a log line kept in the ring
 
         Out(WsClient target, String json, boolean droppable, int sync) {
@@ -150,7 +150,7 @@ final class Broadcaster {
         Out o;
         while ((o = outbox.poll()) != null) {
             if (o.sync != 0) {
-                doSync(o.target, o.sync == 1);
+                doSync(o.target, true);
             } else if (o.target != null) {
                 o.target.send(o.json, o.droppable);
             } else {
@@ -159,6 +159,9 @@ final class Broadcaster {
                     if (c.synced && (o.logSeq == 0 || o.logSeq > c.logFloor)) c.send(o.json, o.droppable);
                 }
             }
+        }
+        for (WsClient c : core.connections.clients) {
+            if (c.synced && c.syncAsked.getAndSet(false)) doSync(c, false);
         }
         // 2. topic declarations
         List<Topic> ann = core.store.drainAnnouncements();
@@ -216,6 +219,6 @@ final class Broadcaster {
             }
             for (String l : logs) c.send(l, true);
         }
-        c.synced = true;
+        c.firstSyncDone();
     }
 }

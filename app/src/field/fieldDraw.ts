@@ -115,6 +115,7 @@ export function drawField(ctx: CanvasRenderingContext2D, v: View, tiles: number,
     c(tx + dx * (off + 2), ty + dy * (off + 2));
     c(tx - dx * 3 - nx * off, ty - dy * 3 - ny * off);
     cands.length = n;
+    if (n) pl.axisLetters.push({ x: cands[0][0], y: cands[0][1], w: b.w, h: b.h });
     pl.label({
       // before the field's own text and beside the arrow's tip, never farther off, where it would name nothing
       prio: 46,

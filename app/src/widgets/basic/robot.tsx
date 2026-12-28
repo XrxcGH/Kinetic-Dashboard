@@ -10,6 +10,7 @@ import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
 import { listText, plural } from '../../lib/text';
+import { confirmInit, initSwapText, useInitSwap } from '../../robot/initGuard';
 import { isIdleOpMode, matchTimerTotal, OFF_NOT_RESPONDING, opModeButtonTitles } from '../../robot/opMode';
 import { OPMODE } from '../../robot/contact';
 import { useLastOpMode } from '../../robot/lastOpMode';
@@ -386,9 +387,10 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const active = !isIdleOpMode(state?.name) && state?.state !== 'STOPPED' ? state : null;
   // The rule of Esc: also while the state is unknown or an INIT or START is on its way.
   const canStop = useEscStops() || !!active;
-  useEffect(() => {
-    if (active?.name) setChoice(active.name);
-  }, [active?.name]);
+  const swap = useInitSwap();
+  // The OpMode in INIT or running takes the place of the (locked) choice, and never changes it.
+  const shown = active?.name || choice;
+  const missing = !active && !!choice && opModes.length > 0 && !opModes.some((o) => o.name === choice);
   // TeleOp, then Autonomous; inside each, the pickers' shared group and name order (lib/opModeOrder).
   const groups = useMemo(
     () =>
@@ -423,9 +425,11 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     competition,
     controlOn,
     state: active?.state ?? 'STOPPED',
-    selected: choice || null,
+    selected: missing ? null : choice || null,
     inInit: active?.name ?? null,
     initOnce: true,
+    missing: missing ? choice : null,
+    unconfirmed: swap?.to,
   });
   const hint = !connected
     ? 'Connect to the robot to run OpModes.'
@@ -436,11 +440,15 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
         ? autoNoticeText(notice)
         : `${active!.name} is running. STOP ends it.`
       : isInit
-        ? notice
+        ? swap
+          ? initSwapText(swap)
+        : notice
           ? autoNoticeText(notice)
           : `${active!.name} is initialized. Press START when the robot is clear.`
         : groups.length === 0
           ? 'The robot has not listed any OpModes yet.'
+          : missing
+            ? `${choice} is not on the robot now.`
           : choice
             ? 'Press INIT to get the robot ready.'
             : 'Choose an OpMode, then press INIT.';
@@ -450,11 +458,12 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   // Run mode: while the layout is locked the connected step hint and the step numbers are left out (the state badge
   // and the buttons say it; the hint stays the tooltip), so the buttons get the room.  Offline keeps its line.
   const stepHint = editing || !connected;
-  const showHint = stepHint || !!notice;
-  const shownHint = notice && connected && !quiet ? `${notice.title}.` : hint;
+  const showHint = stepHint || !!notice || !!swap;
+  const shownHint = !connected || quiet ? hint : swap ? 'Changed elsewhere. Confirm it above to START.' : notice ? `${notice.title}.` : hint;
   const hintLines = wrapLineCount(shownHint, connected ? width - 2 : width - 34, connected ? 12 : 13, connected ? 400 : 600);
   const hintH = Math.max(connected ? 18 : 24, hintLines * 18);
-  const hintRoom = showHint ? 8 + hintH : 0;
+  // A warning can come at any time in INIT: its line is kept free, so START and STOP stay as they are.
+  const hintRoom = 8 + (showHint ? hintH : 18);
   const micro = height < 52;
   // Full: the list (36), the buttons (28 or more), and the hint, 8 px apart.
   const compact = height < 104 || height - 36 - 8 - hintRoom < 28;
@@ -480,7 +489,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
   const wordBadgeW = measureEm(stateWord, 'ui', 600) * 12 + 42;
   const plainBadgeW = measureEm(stateWord, 'ui', 600) * 12 + 26;
   const room = width - stepW;
-  const need = selNeed(choice || longPlaceholder);
+  const need = selNeed(shown || longPlaceholder);
   const badge = room - need - 8 >= wordBadgeW ? 'word' : room - need - 8 >= plainBadgeW ? 'plain' : 'hidden';
   const microInitW = measureEm('INIT', 'ui', 700, 0.03) * 12 + 18;
   const rowH = clamp(height, 22, 28);
@@ -492,16 +501,16 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     <select
       className={`select ${compact ? 'small' : ''}`}
       style={micro ? { height: clamp(height, 22, 28) } : undefined}
-      value={choice}
+      value={shown}
       onChange={(e) => setChoice(e.target.value)}
       disabled={!connected || !!active}
       aria-label="OpMode"
-      title={active ? 'Stop the OpMode to choose another one' : choice || (connected ? 'Choose an OpMode' : 'Connect to the robot to choose an OpMode')}
+      title={active ? `${active.name}${active.name === choice ? '' : ' (not picked here)'}. Stop it to choose another one` : choice || (connected ? 'Choose an OpMode' : 'Connect to the robot to choose an OpMode')}
     >
       <option value="" disabled>
         {placeholder}
       </option>
-      {choice && !opModes.some((o) => o.name === choice) && <option value={choice}>{choice}</option>}
+      {shown && !opModes.some((o) => o.name === shown) && <option value={shown}>{missing ? `${choice} (not on the robot)` : shown}</option>}
       {groups.map((g) => (
         <optgroup key={g.key} label={g.label}>
           {g.items.map((o) => (
@@ -513,12 +522,25 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
       ))}
     </select>
   );
+  // In the place of the list or the name, away from START: another OpMode took the place of the one initialized here.
+  const confirmBtn = swap && (
+    <button
+      key={swap.to}
+      type="button"
+      className="btn small bw-opmode-confirm"
+      style={{ height: micro ? clamp(height, 22, 28) : compact ? undefined : 36 }}
+      onClick={() => confirmInit(swap.to)}
+      title={initSwapText(swap)}
+    >
+      <span className="truncate">Use {swap.to}? It replaced {swap.from}</span>
+    </button>
+  );
   // Disabled buttons keep their identity (op-keep: outlined in their own color, the label still readable).
   const initBtn = (
     <button
       type="button"
       className={`btn primary bw-op op-keep ${busy === 'init' ? 'busy' : ''}`}
-      disabled={!connected || quiet || !choice || !!active}
+      disabled={!connected || quiet || !choice || missing || !!active}
       onClick={() => run('init')}
       title={titles.init}
     >
@@ -530,7 +552,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     <button
       type="button"
       className={`btn go bw-op op-keep ${busy === 'start' ? 'busy' : ''}`}
-      disabled={!isInit || quiet}
+      disabled={!isInit || quiet || !!swap}
       onClick={() => run('start')}
       title={titles.start}
     >
@@ -591,12 +613,15 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     return (
       <div className="bw-opmode micro narrow" title={hint}>
         <div className="bw-opmode-top" style={{ height: rowH }}>
-          <span className="bw-opmode-active" role="status" aria-label={`OpMode ${active.name}, ${word}`} title={`${active.name} (${word})`}>
-            <span className={`bw-opmode-active-mark ${isRunning ? 'running' : 'init'}`} aria-hidden>
-              {isRunning ? '●' : '◐'}
+          {confirmBtn ?? (
+            <span className="bw-opmode-active" role="status" aria-label={`OpMode ${active.name}, ${word}`} title={`${active.name} (${word})`}>
+              <span className={`bw-opmode-active-mark ${isRunning ? 'running' : 'init'}`} aria-hidden>
+                {isRunning ? '●' : '◐'}
+              </span>
+              <span className="truncate">{active.name}</span>
+              {notice && <span className="truncate bw-opmode-notice">{notice.short}</span>}
             </span>
-            <span className={notice ? 'truncate bw-opmode-notice' : 'truncate'}>{notice ? notice.short : active.name}</span>
-          </span>
+          )}
           {isInit && startBtn}
           {squareStop ? square : stopBtn}
         </div>
@@ -604,10 +629,18 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
     );
   }
   return (
-    <div className={`bw-opmode ${compact ? 'compact' : ''} ${width < 264 ? 'narrow' : ''} ${width < 200 ? 'tight' : ''}`} title={compact || !stepHint || notice ? hint : undefined}>
+    <div className={`bw-opmode ${compact ? 'compact' : ''} ${width < 264 ? 'narrow' : ''} ${width < 200 ? 'tight' : ''}`} title={compact || !stepHint || notice || swap ? hint : undefined}>
       <div className="bw-opmode-top">
         {step(1)}
-        {notice && compact ? <span className="bw-opmode-active bw-opmode-notice"><span className="truncate">{notice.short}</span></span> : select}
+        {confirmBtn ??
+          (notice && compact ? (
+            <span className="bw-opmode-active">
+              <span className="truncate">{active?.name}</span>
+              <span className="truncate bw-opmode-notice">{notice.short}</span>
+            </span>
+          ) : (
+            select
+          ))}
         <span
           className={`badge ${isRunning ? 'ok' : isInit ? 'warn' : 'off'} bw-opmode-state ${badge === 'hidden' ? 'sr-only' : ''}`}
           role="status"
@@ -628,7 +661,7 @@ function OpModeControl({ width, height, editing }: WidgetProps<Record<string, ne
       {!compact &&
         showHint &&
         (connected ? (
-          <span className={`hint bw-opmode-hint${notice ? ' warn' : ''}`}>{shownHint}</span>
+          <span className={`hint bw-opmode-hint${notice || swap ? ' warn' : ''}`}>{shownHint}</span>
         ) : (
           <WidgetState kind="offline" compact title={hint} hint="The Driver Station app stays the emergency stop." />
         ))}

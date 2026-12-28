@@ -92,20 +92,20 @@ test('an imported pack that loads after a vision tool opened still picks its tag
   assert.equal(pickers().length, 0);
 });
 
-test('a season with no tag layout opens the vision tools with none picked, never with an old season\'s tags', async () => {
+test('a season with no tag layout opens the vision tools on the team\'s own tags, never with an old season\'s', async () => {
   const before = M.useSeason.getState().imported;
   const entry = before.find((e) => e.id === pack.id);
   await M.act(async () => M.useSeason.setState({ imported: [{ ...entry, pack: { ...entry.pack, tagLayout: undefined, fieldPreset: undefined } }] }));
   await M.act(async () => (M.openTagMapEditor(), M.openAccuracyTest()));
   await wait();
   const pickers = () => [...doc().querySelectorAll('select')].filter((s) => [...s.options].some((o) => o.value === 'decode'));
-  assert.deepEqual(pickers().map((s) => s.value), ['', '']);
+  assert.deepEqual(pickers().map((s) => s.value), [`own:${pack.id}`, `own:${pack.id}`]);
   assert.equal((doc().body.textContent.match(/field has no tag layout in Kinetic/g) ?? []).length, 2);
   await M.act(async () => {
     pickers()[0].value = 'biobuzz';
     pickers()[0].dispatchEvent(new D.win.Event('change', { bubbles: true }));
   });
-  assert.deepEqual(pickers().map((s) => s.value), ['biobuzz', '']);
+  assert.deepEqual(pickers().map((s) => s.value), ['biobuzz', `own:${pack.id}`]);
   await M.act(async () => [...doc().querySelectorAll('.modal [aria-label="Close"]')].forEach((b) => b.click()));
   await M.act(async () => M.useSeason.setState({ imported: before }));
 });
@@ -162,6 +162,12 @@ test('the alliance chooser says when nobody picked, and when the OpMode does not
   assert.match(p.host.textContent, /Nobody picked\. Red is the default\./);
   assert.ok(red().classList.contains('unused'), 'not drawn like a pick');
   const announce = async (meta) => (await M.act(async () => sock.deliver({ t: 'announce', topics: [match(meta)] })), wait());
+  // The default of the next OpMode does not reach the chooser's own topic: the outline still agrees with the words.
+  await M.act(async () => sock.deliver({ t: 'values', ts: 1100, v: { 'Match/Alliance': 'blue' } }));
+  await wait();
+  assert.match(p.host.textContent, /Nobody picked\. Blue is the default\./);
+  assert.deepEqual([...p.host.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent), ['Blue']);
+  await M.act(async () => sock.deliver({ t: 'values', ts: 1200, v: { 'Match/Alliance': 'red' } }));
   await announce({ pick: 'a-1' });
   assert.doesNotMatch(p.host.textContent, /default|fixed/);
   assert.equal(red().className, 'active');

@@ -111,6 +111,20 @@ function overlaps(a: BoxRect, b: BoxRect): boolean {
   return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
 }
 
+/** The box moved toward the middle of a w x h canvas, the shorter way, until it is 4 px off each of `letters`. */
+export function clearOf(r: BoxRect, letters: readonly BoxRect[], w: number, h: number): BoxRect {
+  const out = { ...r };
+  // twice: off one letter, it can come to lie on the other
+  for (const a of [...letters, ...letters]) {
+    if (!overlaps(out, { x: a.x - 4, y: a.y - 4, w: a.w + 8, h: a.h + 8 })) continue;
+    const dx = r.x + r.w / 2 < w / 2 ? a.x + a.w + 4 - out.x : a.x - 4 - out.w - out.x;
+    const dy = r.y + r.h / 2 < h / 2 ? a.y + a.h + 4 - out.y : a.y - 4 - out.h - out.y;
+    if (Math.abs(dx) <= Math.abs(dy)) out.x += dx;
+    else out.y += dy;
+  }
+  return out;
+}
+
 /**
  * The legend box: one row per kind on the field (and the pose sources), in one or two columns.  Tries the given
  * corners in order and draws at the first where it fits inside the canvas without covering `avoid` boxes.  Draws
@@ -166,8 +180,9 @@ export function drawLegend(
   let box: BoxRect | null = null;
   let bestCost = Infinity;
   let bestCorner = -1;
-  corners.forEach(([x, y], i) => {
-    const r = { x, y, w: bw, h: bh };
+  corners.forEach(([cornerX, cornerY], i) => {
+    const r = clearOf({ x: cornerX, y: cornerY, w: bw, h: bh }, opts.placer?.axisLetters ?? [], w, h);
+    const { x, y } = r;
     if (x < 4 || x + bw > w - 4 || y < 4 || y + bh > h - 4) return;
     if (avoid.some((a) => a && overlaps(r, a))) return;
     // off the field whenever it fits there: on it the legend hides zones and pieces

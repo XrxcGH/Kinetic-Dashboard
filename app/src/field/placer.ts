@@ -190,6 +190,8 @@ export class Placer {
   readonly deferred: boolean;
   /** On while a layer registers things that move (robots, their trails, the preview robot) and their labels. */
   moving = false;
+  /** Where drawField's axis letters go, beside their arrow tips (placed at the flush): the legend keeps off them. */
+  readonly axisLetters: BoxRect[] = [];
   /** The candidate each keyed label took in the last frame, and in this one. */
   private last = new Map<string, number>();
   private next = new Map<string, number>();
@@ -243,6 +245,7 @@ export class Placer {
     this.next.clear();
     this.last = kept;
     this.moving = false;
+    this.axisLetters.length = 0;
     this.w = w;
     this.h = h;
     this.cols = Math.max(1, Math.ceil(w / CELL));

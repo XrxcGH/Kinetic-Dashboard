@@ -224,7 +224,7 @@ export function initUpdater() {
     lastInfo = info;
   });
   controller.setWhatsNew(detectWhatsNew(current));
-  // A damaged or blocked settings.json has the person's choices only after this start.
+  // A damaged, missing, or blocked settings.json has the person's choices only after this start.
   onSettingsBack(() => {
     const on = autoDownloadOn();
     controller?.setOptions(on, settingBool('updateBeta', false));

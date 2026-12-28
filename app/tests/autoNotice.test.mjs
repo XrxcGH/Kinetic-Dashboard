@@ -75,16 +75,17 @@ test('the runner says it beside its buttons, and its page beside Auto choices', 
   assert.equal(of('head').textContent, '');
 });
 
-test('an auto initialized elsewhere is the one that the runner starts; a TeleOp changes nothing', async () => {
+test('an auto initialized elsewhere can be started in the runner and is named there; a TeleOp cannot', async () => {
   const picker = () => of('runner').querySelector('select');
   const start = () => [...of('runner').querySelectorAll('button')].find((b) => /^\s*START/.test(b.textContent));
-  await M.act(async () => state('INIT', 'Second Auto'));
+  await M.act(async () => (state('RUNNING'), state('STOPPED'), state('INIT', 'Second Auto')));
   await wait(80);
-  assert.equal(picker().value, 'Second Auto');
+  assert.equal(picker().value, '', 'the pick stays the person\'s: tests/opModePick.test.mjs');
   assert.equal(start().disabled, false);
+  assert.match(start().textContent, /Second Auto/);
   await M.act(async () => (state('STOPPED'), state('INIT', 'Drive')));
   await wait(80);
-  assert.equal(picker().value, 'Second Auto');
+  assert.equal(picker().value, '');
   assert.equal(start().disabled, true);
   await M.act(async () => state('STOPPED'));
 });

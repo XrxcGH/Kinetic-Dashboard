@@ -37,11 +37,9 @@ import { readableInk } from '../../field/fieldInk';
 import { Placer } from '../../field/placer';
 import { keepOutApplies, useFieldProject, type FieldKeepOut, type FieldProject } from '../../field/projectInfo';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame } from '../../field/routePlan';
-import { TEAM_TAGS_KEY, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
 import { palette, uiFont, useStyleVersion } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
-import { seasonTagLayoutId, useActiveSeason, useFieldDefaults } from '../../lib/season';
-import { readJSON } from '../../lib/storage';
+import { seasonTags, useActiveSeason, useFieldDefaults } from '../../lib/season';
 import { opModeKind } from '../../robot/opMode';
 import { useMatchAlliance } from '../../robot/alliance';
 import { useRobot } from '../../robot/store';
@@ -221,16 +219,14 @@ export default function MeasurePanel({ ctx }: { ctx: Field3dPanelContext }) {
   const S = scene.size;
   const alliance = useMatchAlliance();
   const aims = useMemo(() => aimTargets(field3dPreset(presetId), alliance), [presetId, alliance]);
-  const layoutId = seasonTagLayoutId(season.pack, presetId);
   // the team's measured tags are read again every two seconds, so a tag added in the Tag map shows up here
   const teamTick = Math.floor(tick / 8);
   const tags: CheckTag[] = useMemo(() => {
     void teamTick;
-    const layout = tagLayout(layoutId);
-    const fromLayout = layout ? layoutCheckTags(withTeamTags(layout, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), layout.id)), S) : [];
+    const fromLayout = layoutCheckTags(seasonTags(season.pack, presetId), S);
     const fromField = fieldCheckTags(scene.primitives.filter((p): p is Tag3d => p.kind === 'tag'));
     return mergeCheckTags(fromLayout, fromField);
-  }, [layoutId, scene, S, teamTick]);
+  }, [season.pack, presetId, scene, S, teamTick]);
   // the areas that apply follow the alliance and the OpMode, so they are read on every tick (kept while equal)
   const koRef = useRef<FieldKeepOut[]>([]);
   const keepOuts = useMemo(() => {
