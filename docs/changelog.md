@@ -24,6 +24,12 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Test Day**: after **Reload**, the selected step and an open note stay with their step when its number changes.
 - **Dashboard**: a message that opens while an OpMode is in INIT or running no longer pushes the cards and the field away. It takes one line in the status bar, and **Show all** opens it in full.
 - **Field**: with another season's rules active and no **Field drawing** chosen, every field, 3D Field with its Measure and Camera check panels, and a new Auto Builder project show that season's field, or plain tiles when Kinetic has no drawing for it. They showed the BIOBUZZ field and its tags.
+- **Tag map**: in a season that Kinetic has no tag layout for, the tags your team measured are there again in **Tag map**, **Accuracy test**, and **3D Field**, also those saved with 1.9.29 or older. 1.9.30 saved them, but did not find them again. Tags that you saved under another layout in 1.9.30 can be copied with one click.
+- **Autos & Field**: **INIT**, **START**, and **STOP** stay in place while an auto starts and runs. Their card is now the first one beside the field; **STOP** slid down by up to 117 pixels, because the cards above it grew. On **OpMode Control**, they no longer move at START either.
+- **Alliance**: while nobody picked, the **Auto/Alliance** chooser outlines the alliance that its text names. It could outline Red and say that Blue is the default.
+- **3D Field**: a very large distance in the **Measure** table shows as, for example, 1.41e+15 in, and the table stays in its card.
+- **Field**: the legend no longer covers the letters **x** and **y** of the field's axes.
+- **Updates**: **Download updates automatically** also stays off when your settings file is missing. After a missing or damaged settings file, nothing downloads before Kinetic has your choice back.
 
 ## 1.9.30
 
