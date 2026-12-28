@@ -8,21 +8,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { marksToCsv, parseRecording, recordingEvents, summarize } from '../src/pages/logs/recording.ts';
 import {
-  MARK_KINDS,
-  MARK_KIND_LABELS,
-  clearReplayMarks,
-  createMarkSource,
-  getReplayMarks,
-  isMarkKind,
-  layoutMarkLabels,
-  liveMarks,
-  phaseBands,
-  phaseMark,
-  registerMarkSource,
-  setReplayMarks,
-  subscribeLiveMarks,
-  toMark,
+  MARK_KINDS, MARK_KIND_LABELS, createMarkSource, isMarkKind, liveMarks, phaseBands, phaseMark, registerMarkSource,
+  subscribeLiveMarks, toMark,
 } from '../src/robot/events.ts';
+import { clearReplayMarks, getReplayMarks, setReplayMarks } from '../src/robot/replayMarks.ts';
+import { layoutMarkLabels } from '../src/robot/markPlot.ts';
 
 const line = (o) => JSON.stringify(o);
 const hello = (lt) => line({ lt, m: { t: 'hello', protocol: 1, server: 'kinetic-robot/test', ts: 0, robot: { name: 'Marks fixture', sim: true }, build: null, cameras: [], features: {} } });

@@ -7,7 +7,7 @@
 // `hold` draws topics the robot sends only when they change: level until the next value (holdLine.ts).
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
-import { marksPlugin, type MarkPlotData } from '../../robot/events';
+import { marksPlugin, type MarkPlotData } from '../../robot/markPlot';
 import { axisSplits } from '../../lib/plotAxis';
 import { cssVar, seriesColor } from '../../lib/theme';
 import { useStyleVersion } from '../../lib/canvas';

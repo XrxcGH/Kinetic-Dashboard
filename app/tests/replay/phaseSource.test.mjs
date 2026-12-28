@@ -135,6 +135,5 @@ test('wiring: every replay sets its phase marks; the bar draws them, jumps, and 
   assert.match(bar, /aria-label="Jump to a match phase"/);
   assert.match(bar, /PHASE_KEY_PAGES: ReadonlySet<string> = new Set\(\['field3d'\]\)/, 'A, T, and E act on the 3D Field page only');
   assert.match(bar, /\/\^\(INPUT\|TEXTAREA\|SELECT\)\$\//, 'not while typing');
-  const events = read('src/robot/events.ts');
-  assert.match(events, /replayPhaseMarks = null;\n  replayChanged\(\);/, 'clearReplayMarks clears the phase marks too');
+  assert.match(read('src/robot/replayMarks.ts'), /replayPhaseMarks = null;\n  replayChanged\(\);/, 'clearReplayMarks clears the phase marks too');
 });
