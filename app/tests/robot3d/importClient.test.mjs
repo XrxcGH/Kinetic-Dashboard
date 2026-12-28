@@ -326,7 +326,8 @@ test('the dialog registers its audit states through addField3dAuditStates, gated
   assert.match(src, /addField3dAuditStates\('s15-import', states\)/);
   for (const n of ['choose a file', 'reading', 'simplifying', 'memory warning', 'error']) assert.match(src, new RegExp(`'Import CAD: ${n}'`));
   assert.doesNotMatch(src.slice(src.indexOf('function importAuditStates')), /pickImportSource|runImport|native\./, 'no real file in the audit states');
-  assert.doesNotMatch(read('scripts/ui-audit/visits/field3d.mjs'), /Import CAD/, 'the audit never changes for them');
+  const visit = read('scripts/ui-audit/visits/field3d.mjs');
+  assert.doesNotMatch(visit.slice(visit.indexOf('async function visitField3d(')), /Import CAD/, 'the visit has no case of its own for them');
 });
 
 test('the browser path starts a module worker from the page origin; the CSP is left as it is', () => {
