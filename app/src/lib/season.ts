@@ -386,7 +386,7 @@ export function seasonTagLayoutId(pack: SeasonPack | null, drawing = seasonField
 export function useFieldDefaults(): FieldAppDefaults & { preset: string } {
   const [app] = useFieldAppDefaults();
   const { pack } = useActiveSeason();
-  return { ...app, preset: app.preset ?? seasonFieldPreset(pack) };
+  return useMemo(() => ({ ...app, preset: app.preset ?? seasonFieldPreset(pack) }), [app, pack]);
 }
 
 /** React hook: the one timing source. "None" gives NO_SEASON_TIMING. */
