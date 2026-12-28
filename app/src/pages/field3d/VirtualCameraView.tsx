@@ -32,11 +32,9 @@ import { createFieldRenderer } from '../../field/3d/renderer';
 import { useScene } from '../../field/3d/useScene';
 import { applyVirtualCamera, fieldOutlineEdges, overlayMarks, virtualCameraMatrices, VIRTUAL_FAR_M, VIRTUAL_NEAR_M, type FieldEdge, type OverlayMarks } from '../../field/3d/virtualCamera';
 import { requestFieldProject, useFieldProject, type FieldProject } from '../../field/projectInfo';
-import { TEAM_TAGS_KEY, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
 import { monoFont, palette, useStyleVersion } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
-import { seasonTagLayoutId, useActiveSeason, useFieldDefaults } from '../../lib/season';
-import { readJSON } from '../../lib/storage';
+import { seasonTags, useActiveSeason, useFieldDefaults } from '../../lib/season';
 import { robotHttpUrl } from '../../robot/robotUrls';
 import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { cameraCandidates, useRobotCameras } from '../../widgets/special/robotCameras';
@@ -277,20 +275,18 @@ export default function VirtualCameraView({ ctx }: { ctx: Field3dPanelContext })
   const presetId = defaults.preset;
   const model = useMemo(() => fieldScene3d(presetId, 'pedro'), [presetId]);
   const edges = useMemo(() => fieldOutlineEdges(model.primitives), [model]);
-  const layoutId = seasonTagLayoutId(season.pack, presetId);
   // the Camera check's tags: the layout with the team's measured tags, then the 3D field's (read again every 2 s; the
   // same list is kept while nothing changed, so the view draws no extra frame)
   const lastTags = useRef<{ key: string; tags: CheckTag[] }>({ key: '', tags: [] });
   const tags: CheckTag[] = useMemo(() => {
     void teamTick;
-    const layout = tagLayout(layoutId);
-    const fromLayout = layout ? layoutCheckTags(withTeamTags(layout, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), layout.id)), model.size) : [];
+    const fromLayout = layoutCheckTags(seasonTags(season.pack, presetId), model.size);
     const fromField = fieldCheckTags(model.primitives.filter((p): p is Tag3d => p.kind === 'tag'));
     const next = mergeCheckTags(fromLayout, fromField);
     const key = JSON.stringify(next);
     if (key !== lastTags.current.key) lastTags.current = { key, tags: next };
     return lastTags.current.tags;
-  }, [layoutId, model, teamTick]);
+  }, [season.pack, presetId, model, teamTick]);
   useEffect(() => {
     if (audit) return;
     const t = window.setInterval(() => setTeamTick((n) => n + 1), 2000);

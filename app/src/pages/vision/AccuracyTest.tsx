@@ -3,7 +3,7 @@
 // estimate, suggests std devs for KineticPoseEstimator.visionStdDevs, and exports the table as CSV.  The math is
 // tuning/visionAccuracy.ts (pure).
 //
-// Layout: the active season pack's tagLayout, else its field preset's (lib/season.ts seasonTagLayoutId), shown in
+// Layout: the active season pack's tagLayout, else its field preset's (lib/season.ts seasonTagList), shown in
 // Kinetic's FTC frame with the team-measured tags from the tag map, as TagMapEditor.tsx does.  The vision pose is turned
 // into the FTC frame from its topic's frame (the Field widget's frame setting when the topic names none).
 //
@@ -26,9 +26,9 @@ import { Callout } from '../../components/pageKit';
 import { Icon } from '../../components/icons';
 import { notify, notifyError } from '../../components/toast';
 import { resolveRoleTopic } from '@shared/protocol';
-import { NO_TAG_LAYOUT, TAG_LAYOUT_IDS, TEAM_TAGS_KEY, readTeamTags, tagFacing, tagLayout, withTeamTags, type TagLayout, type TagLayoutId } from '../../field/tagLayouts';
+import { OWN_TAGS, TAG_LAYOUT_IDS, TEAM_TAGS_KEY, readTeamTags, tagFacing, tagLayout, withTeamTags, type TagLayout, type TagLayoutId } from '../../field/tagLayouts';
 import { fileStamp, saveTextFile } from '../../lib/files';
-import { seasonTagLayoutId, useActiveSeason, useFieldDefaults } from '../../lib/season';
+import { seasonTagList, useActiveSeason, useFieldDefaults } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
 import { plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
@@ -157,13 +157,12 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   const frameSetting = field.frame;
 
   // The season's layout until one is picked: an imported pack loads just after the first look at the season.
-  const [pickedLayout, setLayoutId] = useState<TagLayoutId | null>(null);
-  const layoutId = pickedLayout ?? seasonTagLayoutId(season.pack);
+  const [pickedLayout, setLayoutId] = useState<string | null>(null);
+  const seasonList = seasonTagList(season.pack);
+  const layoutId = pickedLayout ?? seasonList;
   const layout = useMemo(() => {
-    if (!layoutId) return NO_TAG_LAYOUT;
-    const base = tagLayout(layoutId) as TagLayout;
     // withTeamTags returns the layout in Kinetic's FTC frame (it applies layoutInKineticFrame first).
-    return withTeamTags(base, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, {}), layoutId));
+    return withTeamTags(tagLayout(layoutId) ?? OWN_TAGS, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, {}), layoutId));
   }, [layoutId]);
   const tags: TagSpot[] = useMemo(
     () => layout.tags.flatMap((t) => (t.pose ? [{ id: t.id, x: t.pose.x, y: t.pose.y, yawDeg: tagFacing(t.pose).yawDeg }] : [])),
@@ -526,12 +525,8 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
             <label className="label" htmlFor={`${uid}-layout`}>
               Layout
             </label>
-            <select id={`${uid}-layout`} className="select" value={layoutId ?? ''} disabled={recording} onChange={(e) => setLayoutId(e.target.value as TagLayoutId)}>
-              {!layoutId && (
-                <option value="" disabled>
-                  Choose…
-                </option>
-              )}
+            <select id={`${uid}-layout`} className="select" value={layoutId} disabled={recording} onChange={(e) => setLayoutId(e.target.value)}>
+              {!tagLayout(seasonList) && <option value={seasonList}>{OWN_TAGS.name}</option>}
               {TAG_LAYOUT_IDS.map((id) => {
                 const l = tagLayout(id) as TagLayout;
                 return (
@@ -676,9 +671,9 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
         {!tag ? (
           <p className="hint vp-acc-note">
             <span aria-hidden>✕ </span>
-            {layoutId
+            {tagLayout(layoutId)
               ? `${layout.name} has no tag with a field pose. Pick another layout, or add the tags you measured in the tag map.`
-              : 'This season’s field has no tag layout in Kinetic. Pick a layout whose tags match your field.'}
+              : 'This season’s field has no tag layout in Kinetic. Add the tags you measured in the tag map, or pick a layout whose tags match your field.'}
           </p>
         ) : (
           <>

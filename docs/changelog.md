@@ -6,6 +6,9 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
 
+- **INIT and START**: when somebody initializes another OpMode on another laptop or with the Driver Station, your own pick stays. In 1.9.30, **Autos & Field** took over the other auto without a message, and your **INIT** and **START** ran that one. **OpMode Control** and the **OpMode control** card have the same fix.
+- **INIT and START**: when another OpMode takes the place of the one you initialized, **START** stays off until you confirm the new one. This holds on **Autos & Field**, **OpMode Control**, the Dashboard, and **Test Day**. **START** names the OpMode that it starts.
+- **INIT and START**: a pick that is not on the robot at the moment, for example after a restart with other code, stays and says so.
 - **Alliance**: while an OpMode runs, the **Auto/Alliance** chooser is locked and says why, like the buttons in the connection bar. It took a pick and showed it, but the robot never used it. With an older app, the robot sets the chooser back at once.
 - **Alliance**: of two picks close together, in the connection bar and on the chooser, the later one always counts. A click that reaches the robot after START no longer shows as set for a moment, and Kinetic says that it is not used.
 - **Alliance**: a pick made while the robot is off is sent when the robot starts and nobody picked there, with a message. Kinetic asked first, unless you had just started it.
@@ -22,6 +25,12 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Test Day**: after **Reload**, the selected step and an open note stay with their step when its number changes.
 - **Dashboard**: a message that opens while an OpMode is in INIT or running no longer pushes the cards and the field away. It takes one line in the status bar, and **Show all** opens it in full.
 - **Field**: with another season's rules active and no **Field drawing** chosen, every field, 3D Field with its Measure and Camera check panels, and a new Auto Builder project show that season's field, or plain tiles when Kinetic has no drawing for it. They showed the BIOBUZZ field and its tags.
+- **Tag map**: in a season that Kinetic has no tag layout for, the tags your team measured are there again in **Tag map**, **Accuracy test**, and **3D Field**, also those saved with 1.9.29 or older. 1.9.30 saved them, but did not find them again. Tags that you saved under another layout in 1.9.30 can be copied with one click.
+- **Autos & Field**: **INIT**, **START**, and **STOP** stay in place while an auto starts and runs. Their card is now the first one beside the field; **STOP** slid down by up to 117 pixels, because the cards above it grew. On **OpMode Control**, they no longer move at START either.
+- **Alliance**: while nobody picked, the **Auto/Alliance** chooser outlines the alliance that its text names. It could outline Red and say that Blue is the default.
+- **3D Field**: a very large distance in the **Measure** table shows as, for example, 1.41e+15 in, and the table stays in its card.
+- **Field**: the legend no longer covers the letters **x** and **y** of the field's axes.
+- **Updates**: **Download updates automatically** also stays off when your settings file is missing. After a missing or damaged settings file, nothing downloads before Kinetic has your choice back.
 
 ## 1.9.30
 

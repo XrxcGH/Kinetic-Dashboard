@@ -56,7 +56,7 @@ export function loadAppSettings(): Promise<void> {
       try {
         const copy = readLocal();
         let v = (await native.app.getSettings()) ?? {};
-        if (Object.keys(copy).some((k) => !(k in v))) v = (await native.app.restoreSettings(copy)) ?? v;
+        v = (await native.app.restoreSettings(copy)) ?? v; // always: a damaged or missing file waits for this answer
         useSettingsStore.setState({ values: { ...copy, ...v, ...(pending ?? {}) }, loaded: true });
         writeLocal();
         return;

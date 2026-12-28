@@ -30,7 +30,7 @@ let settingsCache: Record<string, unknown> | null = null;
 let waiting: Record<string, unknown> = {};
 /** The name a damaged file was kept under, until the page has said so. */
 let damagedCopy: string | null = null;
-/** The file was damaged at this start: the page may give back what it still has (restoreSettings), once. */
+/** The file was damaged or missing at this start: the page may give back what it still has (restoreSettings), once. */
 let damaged = false;
 /** What the page still had while the file could not be read, in case it turns out to be damaged. */
 let pageCopy: Record<string, unknown> | null = null;
@@ -79,7 +79,9 @@ function readSettings(): Record<string, unknown> | null {
   try {
     text = fs.readFileSync(file, 'utf8');
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? {} : null;
+    if ((e as NodeJS.ErrnoException).code !== 'ENOENT') return null;
+    damaged = true;
+    return {};
   }
   try {
     const v = JSON.parse(text.replace(/^\uFEFF/, ''));
@@ -135,14 +137,14 @@ export function getSettings(): Record<string, unknown> {
   return settingsCache;
 }
 
-/** The file could not be read so far, so what the person chose is not known. */
+/** The file could not be read so far, or the page has not given back what it lost: what the person chose is not known. */
 export function settingsBlocked(): boolean {
   getSettings();
-  return !settingsCache;
+  return !settingsCache || damaged;
 }
 
 /**
- * After a damaged file: the page's own copy fills in the settings the file lost, so the page and main have the same ones
+ * After a damaged or missing file: the page's own copy fills in the settings the file lost, so the page and main have the same ones
  * again.  A setting that is in the file is never changed.  Without a damaged file this only answers the settings.
  */
 export function restoreSettings(copy: unknown): Record<string, unknown> {
@@ -152,7 +154,10 @@ export function restoreSettings(copy: unknown): Record<string, unknown> {
   if (!damaged || !settingsCache) return now;
   damaged = false;
   const back = Object.entries(checkSettingTypes(copy as Record<string, unknown>).values).filter(([k, v]) => v != null && !OWN_KEYS.has(k) && !(k in now));
-  if (!back.length) return now;
+  if (!back.length) {
+    onBack();
+    return now;
+  }
   wrongKeys = wrongKeys.filter((k) => !back.some(([b]) => b === k));
   void setSettings(Object.fromEntries(back)).catch(() => undefined); // counts at once, and a failed save is said on its own
   onBack();

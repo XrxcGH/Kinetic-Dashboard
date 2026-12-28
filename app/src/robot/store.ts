@@ -955,6 +955,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     valueTs: {},
     opModes: [],
     opModeState: null,
+    opModeSent: null,
     telemetry: null,
     logs: [],
     tunables: [],
@@ -1128,6 +1129,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
     opMode(action, name, run) {
       const silent = get().notResponding;
+      if (!run) set({ opModeSent: { action, name: name ?? null } });
       const sentTs = action === 'stop' || clockOffset == null ? undefined : robotNowMs();
       const answer = get().request({ t: 'opmode', action, name, run, sentTs }, 10000);
       unansweredStart = action === 'stop' ? null : { answer, action, name };

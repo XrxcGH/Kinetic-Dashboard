@@ -302,7 +302,7 @@
   }
 }
 
-/* ---- Autos & Field page: the "Planned route" card beside the field (wide), or under it (narrow).  The page grid and
+/* ---- Autos & Field page: the "Planned route" card among the cards beside the field (wide), or under it (narrow).  The page grid and
    its areas are the .sp-autos rules in components/styles/pages.css. */
 .rs-autos > .sp-autos-field {
   grid-area: field;
@@ -334,9 +334,6 @@
     flex-wrap: wrap;
   }
 }
-.rs-autos > .rs-autos-route {
-  grid-area: route;
-}
 .rs-autos > .sp-autos-side {
   grid-area: side;
 }
@@ -347,13 +344,13 @@
     margin-right: -16px;
   }
 }
-.rs-autos > .rs-autos-route .rs-list {
+.rs-autos .rs-autos-route .rs-list {
   max-height: min(32vh, 340px);
 }
 /* Beside the field the card shares its column with the other cards: notes show on the current step only (the rest
    stay in the row's tooltip and for screen readers), so more steps fit. */
 @media (min-width: 1241px) and (max-width: 1799px) {
-  .rs-autos > .rs-autos-route .rs-step:not(.is-current) .rs-note {
+  .rs-autos .rs-autos-route .rs-step:not(.is-current) .rs-note {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -363,14 +360,22 @@
     white-space: nowrap;
   }
 }
-/* very wide windows: a column of its own, as tall as the field, so the list needs no cap */
+/* very wide windows with a route: the empty 'route' column of the page grid, as tall as the field (430 px for the side
+   column and the 18 px gap to its right), so the list needs no cap */
 @media (min-width: 1800px) {
-  .rs-autos > .rs-autos-route .rs-list {
+  .rs-autos.has-route .rs-autos-route {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 448px;
+    width: 380px;
+  }
+  .rs-autos.has-route .rs-autos-route .rs-list {
     max-height: none;
   }
 }
 @media (max-width: 1240px) {
-  .rs-autos > .rs-autos-route .rs-list {
+  .rs-autos .rs-autos-route .rs-list {
     max-height: min(60vh, 560px);
   }
 }

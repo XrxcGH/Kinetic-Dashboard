@@ -300,12 +300,12 @@ Positions are in Kinetic's FTC frame, in inches from the field center. A camera 
 
 **Tag map** shows a season's AprilTag layout on the field and lets you add the tags your team measured on its own field. It works with the robot off.
 
-- Choose the **Layout**. Poses are shown in Kinetic's FTC frame; a layout written in another frame is turned for you, and the dialog says so.
+- Choose the **Layout**. When Kinetic has no layout for your season, it is **My own tags**: only the tags you add here. Poses are shown in Kinetic's FTC frame; a layout written in another frame is turned for you, and the dialog says so.
 - **Team-measured tags** lists your tags: **Add tag** with an id, then edit its **Name**, **Size (in)** (the black square's edge), **X**, **Y**, and **Z** (inches from the field center, Z up from the tiles), **Facing (°)** (the way the tag looks, counterclockwise from +X), and **Tilt (°)** (0 is vertical, 90 lies flat facing up). A team tag replaces the layout's tag with the same id.
 - The dialog checks the layout and your tags, and lists what to fix before you export.
 - **Copy Java** and **Save Java file** give a builder for the SDK's `AprilTagLibrary`, in inches, to give to `AprilTagProcessor.Builder.setTagLibrary(...)`. Nothing is uploaded.
 
-Your tags are saved in this app on this computer, one list per layout; they do not travel with the project yet.
+Your tags are saved in this app on this computer, one list per layout, and one per season without a layout; they do not travel with the project yet. **3D Field** and **Accuracy test** use the same list. When you saved tags under another layout, the dialog says so, and **Use here, too** copies them into the list you see.
 
 ## Color tuner
 

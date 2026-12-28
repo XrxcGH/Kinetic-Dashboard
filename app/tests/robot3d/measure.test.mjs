@@ -218,6 +218,8 @@ test('chosenRow: undefined is the first row, null is none, an id is that row (or
 test('words: tenths, the side of a bearing and an elevation in words, no negative zero', () => {
   assert.equal(inchesText(44.362), '44.4 in');
   assert.equal(inchesText(0.04), '0.0 in');
+  assert.equal(inchesText(1.4142135623730952e22), '1.41e+22 in');
+  assert.equal(inchesText(1414213562373015.8), '1.41e+15 in');
   assert.equal(bearingText(12.34), '12.3° left');
   assert.equal(bearingText(-4), '4.0° right');
   assert.equal(bearingText(-0.04), '0.0°');

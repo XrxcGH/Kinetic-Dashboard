@@ -246,7 +246,7 @@ export default function AutosPage() {
   const sheet = useFieldSheetExport(field);
   const [odo, setOdo] = usePersistentConfig<OdometryConfig>('kinetic.autos.odometry', ODOMETRY_DEFAULTS);
   const telemetryOpMode = useRobot((s) => s.telemetry?.opMode);
-  // Wide windows give the Planned route a column of its own only when there is a route to show (autos.css).
+  // Very wide windows give the Planned route a column of its own only when there is a route to show (routeSteps.css).
   const hasRoute = useTopicNamesOfKind('route').length > 0;
   // The shot map layer: the shot session's rated shots where the robot stood (read only while the map is on).
   const [shotMap, setShotMap] = usePersistentState<boolean>(SHOT_MAP_KEY, false);
@@ -291,29 +291,30 @@ export default function AutosPage() {
         >
           <ShotMapField on={shotMap} field={field} setField={setField} pack={pack} />
         </PanelCard>
-        {/* Beside the field on wide windows, under it on narrow ones (grid: .sp-autos in components/styles/pages.css). */}
-        <PanelCard
-          icon="list"
-          title="Planned route"
-          className="rs-autos-route"
-          actions={
-            <HeadButton
-              icon="pencil"
-              label="Auto Builder"
-              showLabel
-              title="Open the Auto Builder to draw and change autos, then send them to the robot with no redeploy"
-              onClick={() => navigate('autobuilder')}
-            />
-          }
-        >
-          <RouteSteps />
-        </PanelCard>
+        {/* Beside the field on wide windows, under it on narrow ones (grid: .sp-autos in components/styles/pages.css).
+            INIT, START, and STOP come first: the cards after them grow and shrink while an OpMode runs. */}
         <div className="sp-autos-side">
+          <PanelCard icon="play" title="Autonomous">
+            <OpModeRunner flavor="AUTONOMOUS" countdownSec={autoS > 0 ? autoS : undefined} storageKey="kinetic.autos.opmode" />
+          </PanelCard>
           <PanelCard icon="filter" title="Auto choices" actions={<AutoNoticeBadge />}>
             <ChooserGroup topics={null} compact />
           </PanelCard>
-          <PanelCard icon="play" title="Autonomous">
-            <OpModeRunner flavor="AUTONOMOUS" countdownSec={autoS > 0 ? autoS : undefined} storageKey="kinetic.autos.opmode" />
+          <PanelCard
+            icon="list"
+            title="Planned route"
+            className="rs-autos-route"
+            actions={
+              <HeadButton
+                icon="pencil"
+                label="Auto Builder"
+                showLabel
+                title="Open the Auto Builder to draw and change autos, then send them to the robot with no redeploy"
+                onClick={() => navigate('autobuilder')}
+              />
+            }
+          >
+            <RouteSteps />
           </PanelCard>
           <PanelCard icon="robot" title="Robot pose">
             <PoseCheck field={field} />
