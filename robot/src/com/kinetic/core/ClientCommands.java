@@ -44,7 +44,7 @@ final class ClientCommands {
                 core.broadcaster.sendTo(c, Json.write(Json.obj("t", "pong", "id", id == null ? 0 : id,
                         "ts", KineticCore.round3(KineticCore.now()))));
             } else if ("sync".equals(t)) {
-                core.broadcaster.outbox.add(new Broadcaster.Out(c, null, false, 2));
+                c.syncAsked.set(true);
                 reply(c, req, null, null);
             } else if ("set".equals(t)) {
                 handleSet(m);

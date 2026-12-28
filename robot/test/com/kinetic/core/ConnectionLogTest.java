@@ -109,6 +109,19 @@ public class ConnectionLogTest {
         assertEquals("info Dashboard: 1 short connection (under 2 s) in the last minute", dashboardLines().get(1));
     }
 
+    @Test
+    public void manySyncRequestsAreAnsweredOncePerCycle() throws Exception {
+        WsClient c = connect(1);
+        for (int i = 0; i < 1000; i++) core.commands.onClientMessage(c, "{\"t\":\"sync\"}");
+        invoke("tick", new Class<?>[0]);
+        assertEquals(1, queued(c, "\"t\":\"hello\""));
+        invoke("tick", new Class<?>[0]);
+        assertEquals("nothing new was asked", 1, queued(c, "\"t\":\"hello\""));
+        core.commands.onClientMessage(c, "{\"t\":\"sync\"}");
+        invoke("tick", new Class<?>[0]);
+        assertEquals(2, queued(c, "\"t\":\"hello\""));
+    }
+
     private static String repeat(char ch, int n) {
         char[] a = new char[n];
         java.util.Arrays.fill(a, ch);

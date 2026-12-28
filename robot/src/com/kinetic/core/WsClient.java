@@ -38,6 +38,8 @@ public final class WsClient {
     /** This client's commands that wait for a file to be written (ClientCommands). */
     final AtomicInteger waitingCommands = new AtomicInteger();
     private final AtomicBoolean closed = new AtomicBoolean();
+    /** This client asked for the whole state again: the broadcaster sends it once per cycle, however often it asks. */
+    final AtomicBoolean syncAsked = new AtomicBoolean();
     volatile boolean synced; // set by the broadcaster once the initial state was queued
     final long connectedMs = KineticCore.monoMs();
     int connLog; // 0 = not logged yet, 1 = "Dashboard connected" logged, 2 = closed (guarded by connLogLock)
