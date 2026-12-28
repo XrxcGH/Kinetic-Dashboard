@@ -34,6 +34,10 @@ import com.kinetic.auto.KineticFrames;
  * loop's correction only), so it does not count the correction twice. If the robot starts or stops sharply in that same
  * loop, the jump can be missed: that one correction then counts twice until the next frames remove it.
  *
+ * <p>Write back the whole pose as above, or add {@link #correctionX()} and {@link #correctionY()} to your own pose. Do
+ * not write back only x() and y() while you keep your own heading: when that heading is off, your localizer drives in
+ * another direction than the fused pose, and the pose gets worse.
+ *
  * <p>Publishing ({@link #send()}): "Field/&lt;name&gt;" (role {@link KineticRoles#FUSED_POSE}, with {@code meta.frame}),
  * "&lt;name&gt;/decision" (role {@link KineticRoles#VISION_DECISION}: {@link #reasonName(int)} of the latest frame),
  * "&lt;name&gt;/correction" [dx, dy, dHeading] (the would-be correction of this loop, in both modes), and
@@ -193,7 +197,7 @@ public final class KineticPoseEstimator {
     private double jumpX, jumpY, jumpH; // the newest JUMP frame, and the fused pose at its capture
     private double jumpFx, jumpFy, jumpFh;
     private double runFx, runFy, runFh; // the fused pose at the capture of the run's first JUMP frame
-    private boolean runMoved;
+    private boolean runMoved, runStray; // runStray: the run left out its one frame that did not agree
     private int confirmed; // frames accepted since the last recovery or reset, up to recoverFrames
     private int[] tagIds;
     private int tagCount;
@@ -384,7 +388,8 @@ public final class KineticPoseEstimator {
      * own motion between them, the next agreeing frame is accepted, so a robot that was bumped recovers (default 3; 0 =
      * never). It takes three times as many when the robot moved or turned during those frames and vision had confirmed
      * its pose ({@code recoverFrames} frames accepted since the last reset or recovery): a camera that is wrong a few
-     * frames in a row must not move the pose of a robot that drives. Example: {@code est.maxJumpIn(12, 3);}
+     * frames in a row must not move the pose of a robot that drives. That longer run leaves out one frame that does not
+     * agree; a second one starts the count again. Example: {@code est.maxJumpIn(12, 3);}
      */
     public KineticPoseEstimator maxJumpIn(double in, int recoverFrames) {
         if (nonNegative(in)) maxJumpIn = in;
@@ -618,7 +623,8 @@ public final class KineticPoseEstimator {
     /**
      * How far vision moved x this loop, in inches; 0 in SHADOW. Example (APPLY):
      * {@code follower.setPose(new Pose(p.getX() + est.correctionX(), p.getY() + est.correctionY(),
-     * p.getHeading() + est.correctionHeading()));}
+     * p.getHeading() + est.correctionHeading()));} To keep your own heading, add only correctionX() and correctionY(); do
+     * not write back x() and y() with your own heading.
      */
     public double correctionX() {
         return mode == APPLY ? cx : 0;
@@ -828,13 +834,19 @@ public final class KineticPoseEstimator {
                 agrees = !jumps(vx - (jumpX + mx * c - my * sn), vy - (jumpY + mx * sn + my * c),
                         vh - (jumpH + fh - jumpFh), maxTurn);
             }
+            // one wrong frame does not end the long run of a moving robot; a second one does, also right after it
+            if (!agrees && jumpRun > 1 && !runStray && confirmed >= recoverFrames && (runMoved || moved(fx, fy, fh))) {
+                runStray = true;
+                return JUMP;
+            }
             if (!agrees) {
+                runStray = false;
                 runFx = fx;
                 runFy = fy;
                 runFh = fh;
                 runMoved = false;
             }
-            runMoved |= Math.hypot(fx - runFx, fy - runFy) > STILL_IN || Math.abs(wrap(fh - runFh)) > STILL_RAD;
+            runMoved |= moved(fx, fy, fh);
             int need = runMoved && confirmed >= recoverFrames ? MOVING_RECOVERY * recoverFrames : recoverFrames;
             if (!(agrees && recoverFrames > 0 && jumpRun >= need)) {
                 jumpRun = agrees ? jumpRun + 1 : 1;
@@ -887,6 +899,11 @@ public final class KineticPoseEstimator {
         sinOh = Math.sin(turn);
         ox = toX - (x * cosOh - y * sinOh);
         oy = toY - (x * sinOh + y * cosOh);
+    }
+
+    /** True when the fused pose left the place where the JUMP run started. */
+    private boolean moved(double fx, double fy, double fh) {
+        return Math.hypot(fx - runFx, fy - runFy) > STILL_IN || Math.abs(wrap(fh - runFh)) > STILL_RAD;
     }
 
     /** True when a difference is over maxJumpIn or maxTurn (radians); a limit of 0 is off. */

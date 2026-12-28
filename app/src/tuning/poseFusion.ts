@@ -324,6 +324,8 @@ export class PoseFusion {
   private runFy = 0;
   private runFh = 0;
   private runMoved = false;
+  /** The run left out its one frame that did not agree. */
+  private runStray = false;
   /** Frames accepted since the last recovery or reset, up to recoverFrames. */
   private confirmed = 0;
   private tagIds: readonly number[] | null = null;
@@ -634,13 +636,20 @@ export class PoseFusion {
           vh - (this.jumpH + fh - this.jumpFh),
         );
       }
+      const moved = () => Math.hypot(fx - this.runFx, fy - this.runFy) > STILL_IN || Math.abs(wrap(fh - this.runFh)) > STILL_RAD;
+      // one wrong frame does not end the long run of a moving robot; a second one does, also right after it
+      if (!agrees && this.jumpRun > 1 && !this.runStray && this.confirmed >= c.recoverFrames && (this.runMoved || moved())) {
+        this.runStray = true;
+        return JUMP;
+      }
       if (!agrees) {
+        this.runStray = false;
         this.runFx = fx;
         this.runFy = fy;
         this.runFh = fh;
         this.runMoved = false;
       }
-      if (Math.hypot(fx - this.runFx, fy - this.runFy) > STILL_IN || Math.abs(wrap(fh - this.runFh)) > STILL_RAD) this.runMoved = true;
+      if (moved()) this.runMoved = true;
       const need = this.runMoved && this.confirmed >= c.recoverFrames ? MOVING_RECOVERY * c.recoverFrames : c.recoverFrames;
       if (!(agrees && c.recoverFrames > 0 && this.jumpRun >= need)) {
         this.jumpRun = agrees ? this.jumpRun + 1 : 1;
