@@ -7,10 +7,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { defaultProject } from '../../src/autobuilder/model.ts';
 import {
-  canonicalNamedCommand, defaultProject, isRobotEnvelope, normalizeProject, parseProjectText, patchNamedPieces, patchNamedScores,
-  robotEnvelope, serializeProject,
-} from '../../src/autobuilder/model.ts';
+  canonicalNamedCommand, patchNamedPieces, patchNamedScores, serializeProject,
+} from '../../src/autobuilder/modelSerialize.ts';
+import {
+  isRobotEnvelope, normalizeProject, parseProjectText, robotEnvelope,
+} from '../../src/autobuilder/modelParse.ts';
 import { patchRobot } from '../../src/autobuilder/panels/logic.ts';
 import { DIR } from './helpers.mjs';
 

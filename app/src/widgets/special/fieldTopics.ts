@@ -5,7 +5,7 @@ import { frameHeadingToPedro, fromFrame, type Frame } from '../../field/fieldVie
 import { poseKindLabel, type PedroPose, type PoseKind } from '../../field/poseStyle';
 import { fusedDecisionTopic, poseTags, progressTopicName, resolveTagsTopic, tagsFromValue } from '../../field/routePlan';
 import { useFieldProject } from '../../field/projectInfo';
-import { useFieldAppDefaults } from '../../lib/appSettings';
+import { useFieldDefaults } from '../../lib/season';
 import { deg, fx, numArray, wrapDeg } from '../../lib/num';
 import { pick, useRankedPoseTopics, useTopicNames, useTopicNamesOfKind } from '../../robot/discover';
 import { VISION_POSE_ROLES } from '../../robot/roles';
@@ -48,7 +48,7 @@ export interface LiveTopics extends FieldTopics {
 
 /** The card's config with the app's defaults and the Auto Builder project's robot filled in. */
 export function useResolvedFieldConfig(raw: FieldConfig): ResolvedFieldConfig {
-  const [appDefaults] = useFieldAppDefaults();
+  const appDefaults = useFieldDefaults();
   const fp = useFieldProject();
   const appExtents = useAppRobotExtents();
   return resolveFieldConfig(raw, appDefaults, projectFootprint(fp.project), appExtents);

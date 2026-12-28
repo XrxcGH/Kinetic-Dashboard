@@ -7,7 +7,9 @@ import type { Rotation } from '../field/fieldView';
 import { renamePathRefs } from './commandTree';
 import type { DocOriginKind, LoadError, RobotSyncState } from './ioCore';
 import { closeGesture, emptyHistory, record, redo as historyRedo, undo as historyUndo, type History } from './history';
-import { defaultProject, isSampledPath, newAuto, newPath, parseRelPath, serializeAuto, serializeDoc, serializePath, serializeProject, type FileKind } from './model';
+import { defaultProject, newAuto, newPath, parseRelPath, type FileKind } from './model';
+import { isSampledPath } from './modelParse';
+import { serializeAuto, serializeDoc, serializePath, serializeProject } from './modelSerialize';
 
 export type { FileKind } from './model';
 

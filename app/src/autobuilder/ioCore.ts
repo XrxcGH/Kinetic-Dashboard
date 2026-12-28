@@ -4,7 +4,9 @@
 // from @shared, runtime imports with the .ts extension.  The side effects (IPC, HTTP, dialogs) live in files/.
 import type { AutoFrame, KAuto, KCommandNode, KPath, KProject, RobotAutoFile, RobotAutoList } from '@shared/protocol';
 import { AUTO_PROJECT_FILE, autoFileHash } from '../../shared/protocol.ts';
-import { defaultProject, parseAutoText, parseDocText, parsePathText, parseProjectText, parseRelPath, relPathFor, sameButCapitals, serializeDoc, serializeProject } from './model.ts';
+import { defaultProject, parseRelPath, relPathFor, sameButCapitals } from './model.ts';
+import { parseAutoText, parseDocText, parsePathText, parseProjectText } from './modelParse.ts';
+import { serializeDoc, serializeProject } from './modelSerialize.ts';
 import { keepOutsForProject } from './presets.ts';
 import { baseName } from '../lib/paths.ts';
 import type { FileKind } from './model';

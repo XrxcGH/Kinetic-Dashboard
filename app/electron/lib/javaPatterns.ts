@@ -11,7 +11,7 @@
 // with their own planner.  Pure (no fs, no Electron): electron/ipc/source.ts reads and writes the files, and node tests
 // import this module, so runtime imports carry the .ts suffix and shared types are type-only.
 import type { ArgStep, TargetEdit, TargetEditResult, TargetShape, ValueSite } from '../../shared/ipc';
-import { detectEol, tokenize } from './javaSource.ts';
+import { detectEol, tokenize } from './javaTokens.ts';
 import { kotlinFileBase, kotlinJvmName, tokenizeKotlin } from './kotlinSource.ts';
 import type { BuilderShape, CallArgsShape, CallSite, GetterSetShape } from './javaPatternShapes.ts';
 import type { Ctx } from './javaPatternTokens.ts';

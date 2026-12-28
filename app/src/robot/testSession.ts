@@ -15,7 +15,9 @@ import type { RobotStore } from './storeTypes';
 import { isReplaying, onTestMessage, robotRequestsBlocked, useRobot } from './store';
 import { OFF_NOT_RESPONDING } from './opMode';
 import { addMark } from './recorder';
-import { gainMark, gainNameOf, isGainChange, testMarksBetween, tuningMarkSource, type Mark, type MarkData, type TestNameOf } from './events';
+import { tuningMarkSource, type Mark, type MarkData } from './events';
+import { gainMark, gainNameOf, isGainChange } from './gainMarks';
+import { testMarksBetween, type TestNameOf } from './testMarks';
 import { TEST_LABELS } from '../tuning/drive/order';
 import { soloRunLevel } from '../tuning/soloRun';
 import {

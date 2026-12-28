@@ -4,7 +4,7 @@
 //   Analyze step   the same step stats the tuner widgets compute live (tuning/stepResponse.ts stepCycles), one row per
 //                  setpoint step: 10-90% rise, dead time, overshoot, peak time, settling to 5% and 2%, and ITAE; a row's
 //                  time button plots that step with its marks (the step, 90%, settled) and the recording's gain and test
-//                  marks, all drawn by the one marker renderer (robot/events.ts, through RecordingPlot).
+//                  marks, all drawn by the one marker renderer (robot/markPlot.ts, through RecordingPlot).
 //   Compare runs   2 to 4 runs overlaid, aligned at their step (the response as % of the step, so steps of any size line
 //                  up) or at START (each OpMode run from its start, in the mechanism's units), with a compare table
 //                  whose best value per row is marked in words, never by color alone.
@@ -15,7 +15,7 @@ import { extractSeries, type ParsedRecording } from './recording';
 import { RecordingPlot } from './RecordingPlot';
 import { holdRules } from './holdLine';
 import { Icon } from '../../components/icons';
-import { MARK_KIND_COLORS, MARK_KIND_PRIORITY, type MarkPlotData, type PlotMark } from '../../robot/events';
+import { MARK_KIND_COLORS, MARK_KIND_PRIORITY, type MarkPlotData, type PlotMark } from '../../robot/markPlot';
 import type { Series } from '../../robot/history';
 import { findSteps, stepMetrics, type StepMetrics } from '../../tuning/stepResponse';
 import { velocityError } from '../../tuning/ffOverlay';

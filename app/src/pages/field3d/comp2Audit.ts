@@ -5,7 +5,7 @@
 // demo robot's components for this page visit and a Test value, nothing saved. A no-op outside the audit.
 import { setViewCone, getViewCone } from '../../field/3d/poiObjects';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
-import { activeComponents, useComponentsView } from './ComponentsPanel';
+import { activeComponents, useComponentsView } from './componentsView';
 
 /** The audit state names, in order. */
 export const COMP2_AUDIT_STATES = ['View cone: on', 'Components: at a limit'] as const;

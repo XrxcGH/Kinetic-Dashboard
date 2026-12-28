@@ -5,7 +5,8 @@
 // Run: npm test (node --test; the .ts modules run with type stripping).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultProject, normalizePath } from '../../../src/autobuilder/model.ts';
+import { defaultProject } from '../../../src/autobuilder/model.ts';
+import { normalizePath } from '../../../src/autobuilder/modelParse.ts';
 import { bezierPoint, generateTrajectory, pointAtT, samplePath } from '../../../src/autobuilder/math/trajectory.ts';
 import {
   CORNER_TOL_DEG, angleBetweenDeg, closestOnCubic, cornerIndices, fitCurve, fitSegment, refitPath, sampleTangents, waypointsOf,

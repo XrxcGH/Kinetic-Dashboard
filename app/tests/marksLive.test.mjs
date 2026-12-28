@@ -15,19 +15,10 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import {
-  ROBOT_LIVE_MARK_SOURCE,
-  TUNING_MARK_SOURCE,
-  addRobotLogMarks,
-  createMarkSource,
-  gainChangeText,
-  gainMark,
-  gainNameOf,
-  isGainChange,
-  robotLogMark,
-  testMark,
-  testMarksBetween,
-  testWords,
+  ROBOT_LIVE_MARK_SOURCE, TUNING_MARK_SOURCE, addRobotLogMarks, createMarkSource, robotLogMark,
 } from '../src/robot/events.ts';
+import { gainChangeText, gainMark, gainNameOf, isGainChange } from '../src/robot/gainMarks.ts';
+import { testMark, testMarksBetween, testWords } from '../src/robot/testMarks.ts';
 import { parseRecording } from '../src/pages/logs/recording.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

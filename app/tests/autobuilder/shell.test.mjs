@@ -8,7 +8,8 @@ import {
   lineDiff, matchesQuery, parseImported, parseLoaded,
 } from '../../src/autobuilder/ioCore.ts';
 import { EXAMPLE_AUTO_NAMES, EXAMPLE_PATH_NAMES, examplePathsAndAutos } from '../../src/autobuilder/examples.ts';
-import { defaultProject, newAuto, newPath, serializeAuto, serializePath, serializeProject } from '../../src/autobuilder/model.ts';
+import { defaultProject, newAuto, newPath } from '../../src/autobuilder/model.ts';
+import { serializeAuto, serializePath, serializeProject } from '../../src/autobuilder/modelSerialize.ts';
 import { tryGenerateTrajectory } from '../../src/autobuilder/math/trajectory.ts';
 import { checkTrajectory } from '../../src/autobuilder/math/collision.ts';
 import { flipPath } from '../../src/autobuilder/math/frames.ts';

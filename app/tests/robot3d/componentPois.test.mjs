@@ -444,8 +444,9 @@ test('wiring: the toolbar switch, the panel words, the camera check, the values 
   assert.match(bar, /useProjectDir\(\)/);
   assert.match(bar, /addComp2AuditStates\(\)/);
   const panel = read('src/pages/field3d/ComponentsPanel.tsx');
-  assert.match(panel, /atMin: 'At its lowest value'/);
-  assert.match(panel, /atMax: 'At its highest value'/);
+  const words = read('src/pages/field3d/componentsText.ts');
+  assert.match(words, /atMin: 'At its lowest value'/);
+  assert.match(words, /atMax: 'At its highest value'/);
   assert.match(panel, /data-cmp-limit=\{now\.atLimit\}/);
   assert.match(panel, /^setRobotValuesReader\(\(\) => useRobot\.getState\(\)\);$/m);
   const check = read('src/pages/field3d/CameraCheckPanel.tsx');

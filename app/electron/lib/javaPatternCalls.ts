@@ -1,8 +1,11 @@
 // The builderCall and getterSet shapes of the writer patterns (javaPatterns.ts).
 import type { TargetEdit, TargetEditResult } from '../../shared/ipc';
 import { plural } from '../../shared/plural.ts';
-import { findClassChain, formatDouble, javaString, matchBracket } from './javaSource.ts';
-import type { Body, Tok } from './javaSource.ts';
+import { findClassChain } from './javaSource.ts';
+import { formatDouble, javaString } from './javaLiterals.ts';
+import { matchBracket } from './javaTokens.ts';
+import type { Body } from './javaSource.ts';
+import type { Tok } from './javaTokens.ts';
 import { kotlinString } from './kotlinSource.ts';
 import { type BuilderShape, type GetterSetShape, IDENT } from './javaPatternShapes.ts';
 import {

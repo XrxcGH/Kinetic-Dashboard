@@ -318,12 +318,12 @@ test('the page: one panels.ts line last, one call in Field3dView.tsx, its audit 
   assert.equal(entries.at(-1), "  { id: 'advantageScope', title: 'AdvantageScope', icon: 'folder', component: AdvantageScopePanel },");
   const view = read('src/pages/field3d/Field3dView.tsx');
   assert.equal((view.match(/^ {2}useObjectsInScene\(scene, viewRef\);$/gm) || []).length, 1, 'one call');
-  assert.match(view, /^import \{ useObjectsInScene \} from '\.\/ObjectsPanel';$/m);
+  assert.match(view, /^import \{ useObjectsInScene \} from '\.\/objectsScene';$/m);
   // the widget builds the same scene without the list
   for (const f of ['src/widgets/special/Field3dWidget.tsx', 'src/pages/field3d/Field3dScene.ts']) assert.doesNotMatch(read(f), /ObjectsPanel|useObjectsInScene|objectObjects/, f);
   // layers.ts stays as pinned: the list draws outside the registry
   assert.doesNotMatch(read('src/field/3d/layers.ts'), /'objects'/);
-  const panel = read('src/pages/field3d/ObjectsPanel.tsx');
+  const panel = ['ObjectsPanel.tsx', 'objectsScene.tsx', 'objectsAudit.ts'].map((f) => read(`src/pages/field3d/${f}`)).join('\n');
   assert.match(panel, /if \(!started \|\| !canvasAuditOn\(\)\) return;/);
   assert.match(panel, /addField3dAuditStates\('s26-objects', states\)/);
   for (const n of ['empty list', 'robot, ghost, and trajectory', 'help open', 'Clear all confirmation']) assert.ok(panel.includes(`'Objects: ${n}'`), n);

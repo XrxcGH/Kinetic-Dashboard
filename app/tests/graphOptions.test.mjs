@@ -67,6 +67,8 @@ async function bundle(graphsImports, out) {
         setup(b) {
           b.onResolve({ filter: /^base:/ }, (a) => ({ path: a.path.slice(5), namespace: 'base' }));
           b.onResolve({ filter: /^\.\/TimeChart$/ }, (a) => (a.namespace === 'base' ? { path: 'TimeChart.tsx', namespace: 'base' } : undefined));
+          // The base chart takes layoutMarkLabels from robot/events, which now has it in markPlot.
+          b.onResolve({ filter: /robot\/events$/ }, (a) => (a.namespace === 'base' ? { path: path.join(APP, 'src/robot/markPlot.ts') } : undefined));
           b.onLoad({ filter: /.*/, namespace: 'base' }, (a) => ({ contents: gitShow(a.path), loader: 'tsx', resolveDir: BASIC }));
         },
       },

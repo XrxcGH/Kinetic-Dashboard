@@ -1,8 +1,8 @@
 // Finds code that runs a motor with the hub's own velocity control.  A Kinetic flywheel or roller class runs the motor in
 // RUN_WITHOUT_ENCODER with volts gains, so a robot whose code already uses the hub's velocity loop on that motor would have
 // two controllers fighting: the Mechanisms Save step warns about each call found here.  Pure: the renderer reads the files.
-import { lineOf, matchBracket, tokenize } from './javaSource.ts';
-import type { Tok } from './javaSource.ts';
+import { lineOf, matchBracket, tokenize } from './javaTokens.ts';
+import type { Tok } from './javaTokens.ts';
 import { matchBracketBack, splitArgs } from './javaPatternTokens.ts';
 
 /** The calls that mean the hub's velocity control runs the motor. */

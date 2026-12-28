@@ -28,8 +28,7 @@ import { notify, notifyError } from '../../components/toast';
 import { resolveRoleTopic } from '@shared/protocol';
 import { NO_TAG_LAYOUT, TAG_LAYOUT_IDS, TEAM_TAGS_KEY, readTeamTags, tagFacing, tagLayout, withTeamTags, type TagLayout, type TagLayoutId } from '../../field/tagLayouts';
 import { fileStamp, saveTextFile } from '../../lib/files';
-import { useFieldAppDefaults } from '../../lib/appSettings';
-import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
+import { seasonTagLayoutId, useActiveSeason, useFieldDefaults } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
 import { plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
@@ -152,7 +151,7 @@ interface Recording {
 function AccuracyTest({ onClose }: { onClose(): void }) {
   const uid = useId();
   const season = useActiveSeason();
-  const [appDefaults] = useFieldAppDefaults();
+  const appDefaults = useFieldDefaults();
   const field = useMemo(() => resolveFieldConfig({}, appDefaults), [appDefaults]);
   const S = fieldSizeOf(field);
   const frameSetting = field.frame;

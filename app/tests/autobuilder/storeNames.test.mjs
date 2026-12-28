@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { defaultProject, isValidName, isSampledPath, newPath } from '../../src/autobuilder/model.ts';
+import { defaultProject, isValidName, newPath } from '../../src/autobuilder/model.ts';
+import { isSampledPath } from '../../src/autobuilder/modelParse.ts';
 import { refitPath } from '../../src/autobuilder/interop/refit.ts';
 
 const APP = join(dirname(fileURLToPath(import.meta.url)), '..', '..');

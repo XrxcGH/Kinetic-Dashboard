@@ -4,7 +4,9 @@ import type { KAuto, KCommandNode, KPath, KProject, RobotAutoFile } from '@share
 import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
 import { listText } from '../lib/text.ts';
 import { autoPathNames } from './ioCore.ts';
-import { ALLIANCE_FLIP_LABELS, canonicalAuto, canonicalPath, canonicalProject, defaultProject, parseAutoText, parsePathText, parseProjectText, parseRelPath, relPathFor, round3, sameButCapitals } from './model.ts';
+import { ALLIANCE_FLIP_LABELS, defaultProject, parseRelPath, relPathFor, round3, sameButCapitals } from './model.ts';
+import { canonicalAuto, canonicalPath, canonicalProject } from './modelSerialize.ts';
+import { parseAutoText, parsePathText, parseProjectText } from './modelParse.ts';
 
 export interface SendFile {
   rel: string;

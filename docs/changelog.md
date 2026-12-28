@@ -19,6 +19,8 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Recordings**: one impossible reading (1e30 or more) no longer flattens the plot. It is left out, and a line above the plot says so.
 - **Test Day**: after you edit a checklist, no step shows a result that nobody gave it, and an older **Passed** no longer replaces a newer **Failed**. When it is not clear which step a result belongs to, the step is to do again, says why, and keeps its notes. That includes all results from 1.9.28 and older, and results from 1.9.29 and 1.9.30 for steps with the same words.
 - **Test Day**: after **Reload**, the selected step and an open note stay with their step when its number changes.
+- **Dashboard**: a message that opens while an OpMode is in INIT or running no longer pushes the cards and the field away. It takes one line in the status bar, and **Show all** opens it in full.
+- **Field**: with another season's rules active and no **Field drawing** chosen, every field, 3D Field with its Measure and Camera check panels, and a new Auto Builder project show that season's field, or plain tiles when Kinetic has no drawing for it. They showed the BIOBUZZ field and its tags.
 
 ## 1.9.30
 

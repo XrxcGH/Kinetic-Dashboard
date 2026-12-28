@@ -381,8 +381,10 @@ test('axes: at a pose (the pose layers\' matrix) or a 3D pose, x red, y green, z
 
 // ------------------------------------------------------------------------------------------------ wiring and rules
 
+const PANEL_FILES = ['ObjectsPanel.tsx', 'ObjectEditor.tsx', 'objectsScene.tsx', 'objectsAudit.ts', 'objectsText.ts'].map((f) => `src/pages/field3d/${f}`);
+
 test('the page wiring: the panel loads the drawers, passes the context, has the piece fields, and its 8 S27 audit states', () => {
-  const panel = read('src/pages/field3d/ObjectsPanel.tsx');
+  const panel = PANEL_FILES.map(read).join('\n');
   assert.match(panel, /from '\.\.\/\.\.\/field\/3d\/extraObjects';/);
   assert.match(panel, /const input: ExtraSceneInput = \{[^}]*extra \};/);
   assert.match(panel, /addField3dAuditStates\('s27-objects', states\)/);
@@ -405,5 +407,5 @@ test('generic and node-loadable: no season, team, or game names in code; no WebG
     assert.doesNotMatch(src, /TextGeometry|CanvasTexture|Sprite\b/, f);
     assert.doesNotMatch(src, /\b(document|window)\./, f);
   }
-  assert.doesNotMatch(read('src/pages/field3d/ObjectsPanel.tsx'), new RegExp(`\\b(${banned.slice(0, 3).join('|')})\\b`, 'i'));
+  assert.doesNotMatch(PANEL_FILES.map(read).join('\n'), new RegExp(`\\b(${banned.slice(0, 3).join('|')})\\b`, 'i'));
 });

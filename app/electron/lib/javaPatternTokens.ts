@@ -1,7 +1,8 @@
 // Token helpers of the writer patterns (javaPatterns.ts): positions in the text, names, calls and their arguments, and
 // literals.  Token ranges a..b include both ends.
-import { formatDouble, formatFloat, javaString, matchBracket, parseJavaNumber, tokenize } from './javaSource.ts';
-import type { Tok } from './javaSource.ts';
+import { formatDouble, formatFloat, javaString, parseJavaNumber } from './javaLiterals.ts';
+import { matchBracket, tokenize } from './javaTokens.ts';
+import type { Tok } from './javaTokens.ts';
 import type { Value } from './javaPatternShapes.ts';
 
 /** The file being edited. */

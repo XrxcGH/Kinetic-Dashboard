@@ -5,7 +5,8 @@
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalAuto, parseAutoText, parseCommand, parseProjectText } from '../../src/autobuilder/model.ts';
+import { canonicalAuto } from '../../src/autobuilder/modelSerialize.ts';
+import { parseAutoText, parseCommand, parseProjectText } from '../../src/autobuilder/modelParse.ts';
 import { buildTimeline, linkedGoal, poseAtTime, routePlanFor, validateCommandTree, validateMarkers } from '../../src/autobuilder/math/timeline.ts';
 import { flipPose } from '../../src/autobuilder/math/frames.ts';
 import { wrapDeg } from '../../src/autobuilder/math/trajectory.ts';

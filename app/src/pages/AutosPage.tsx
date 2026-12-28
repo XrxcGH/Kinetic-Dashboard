@@ -30,7 +30,6 @@ import { OpModeRunner } from '../components/OpModeRunner';
 import { RouteSteps } from './autos/RouteSteps';
 import { useTopicNamesOfKind } from '../robot/discover';
 import { mainPoseTopic } from '../robot/poseRank';
-import { useFieldAppDefaults } from '../lib/appSettings';
 import { clearStartPoses, clearTrails, getStartPose, markStartPose } from '../robot/poseTrail';
 import { LastValues } from '../components/LastValues';
 import { HeadButton, Icon, InlineState, PanelCard, Stat } from '../components/panelKit';
@@ -38,7 +37,7 @@ import { useInterval } from '../lib/hooks';
 import { navigate, openDoc } from '../lib/nav';
 import { deg, fixed, fx, numArray, wrapDeg } from '../lib/num';
 import { readJSON, usePersistentConfig, usePersistentState, writeJSON } from '../lib/storage';
-import { useActiveSeason, useSeasonTiming } from '../lib/season';
+import { useActiveSeason, useFieldDefaults, useSeasonTiming } from '../lib/season';
 import { plural } from '../lib/text';
 import { shotMapLayer, shotMapSummary, useSessionShots } from './shooter/ShotAnalytics';
 import type { SeasonPack } from '@shared/season';
@@ -107,7 +106,7 @@ function ShotMapKey({ placed, noPose, offField }: { placed: number; noPose: numb
 function PoseCheck({ field }: { field: FieldConfig }) {
   const topics = useRobot((s) => s.topics);
   const main = mainPoseTopic(topics);
-  const [app] = useFieldAppDefaults();
+  const app = useFieldDefaults();
   const live = useRobotLive();
   const opModeSeen = useOpModeSeen();
   const pose = numArray(useRobot((s) => (main ? s.values[main] : undefined)));

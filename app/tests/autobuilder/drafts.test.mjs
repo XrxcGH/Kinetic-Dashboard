@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { draftKeeperAction, projectUnsaved } from '../../src/autobuilder/ioCore.ts';
 import { HISTORY_LIMIT, emptyHistory, record, undo } from '../../src/autobuilder/history.ts';
-import { defaultProject, serializeProject } from '../../src/autobuilder/model.ts';
+import { defaultProject } from '../../src/autobuilder/model.ts';
+import { serializeProject } from '../../src/autobuilder/modelSerialize.ts';
 
 test('draft keeper: unsaved work is written, replacing any offered draft', () => {
   assert.equal(draftKeeperAction(true, false), 'write');

@@ -3,7 +3,8 @@ import { autoFileHash, type KAuto, type KPath, type RobotAutoList } from '@share
 import { notify } from '../../components/toast';
 import { useRobot } from '../../robot/store';
 import { compareWithRobot } from '../ioCore';
-import { parseDocText, parseProjectText, serializeDoc, serializeProject } from '../model';
+import { parseDocText, parseProjectText } from '../modelParse';
+import { serializeDoc, serializeProject } from '../modelSerialize';
 import { fileKey, nameTakenBy, parseFileKey, type DocEntry, type FileKey, type FileKind, type HistoryKey, type RobotSync } from '../store';
 import { errText, st, withBusy } from './steps';
 import { relOf, textOf } from './fileText';

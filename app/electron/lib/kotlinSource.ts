@@ -9,8 +9,11 @@
 // imports carry the .ts suffix, so Node runs this file directly in tests/writeCodeKotlin.test.mjs.
 import type { SourceEdit, TunableChange } from '../../shared/ipc';
 import { plural } from '../../shared/plural.ts';
-import { classifyType, formatScalar, isLiteral, javaString, lineOf, matchBracket, splitClassName } from './javaSource.ts';
-import type { Body, Tok } from './javaSource.ts';
+import { splitClassName } from './javaSource.ts';
+import { classifyType, formatScalar, isLiteral, javaString } from './javaLiterals.ts';
+import { lineOf, matchBracket } from './javaTokens.ts';
+import type { Body } from './javaSource.ts';
+import type { Tok } from './javaTokens.ts';
 
 // ------------------------------------------------------------------------------------------------
 // Tokenizer (same Tok shape as javaSource.ts, so matchBracket and the pattern helpers work on it)

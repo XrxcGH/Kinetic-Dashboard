@@ -143,6 +143,105 @@
   color: var(--text);
 }
 
+/* While an OpMode is in INIT or running (components/toast.tsx `oneLine`): the lane keeps 0 px, so no card and no field
+   moves, and one message lies on one line over the right part of the status bar.  The bar keeps clear of it with its end
+   padding, so it shortens its own texts (useFitLevel) and a fault chip stays in view. */
+.main {
+  --toast-line: min(960px, 100% - 300px);
+}
+.toast-lane.one-line {
+  grid-template-rows: 0fr;
+}
+.toast-lane.one-line.open ~ .statusbar {
+  padding-right: calc(var(--toast-line) + var(--space-3));
+}
+.one-line .toast-lane-clip {
+  position: absolute;
+  /* under the status bar's top line */
+  top: 1px;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  width: var(--toast-line);
+  height: calc(var(--status-h) - 1px);
+}
+.one-line .toast-stack {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0;
+}
+.one-line .toast {
+  align-items: center;
+  gap: var(--space-2);
+  height: calc(var(--status-h) - 1px);
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  box-shadow: none;
+  font-size: 12px;
+}
+.one-line .toast :is(.toast-icon, .toast-close) {
+  align-self: center;
+  margin: 0;
+}
+.one-line .toast .toast-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+}
+.one-line .toast .toast-body {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0;
+  white-space: nowrap;
+}
+.one-line .toast :is(.toast-title, .toast-text) {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The title gives way last. */
+.one-line .toast .toast-title {
+  flex-shrink: 0;
+  max-width: 50%;
+}
+.one-line .toast .toast-action {
+  flex: none;
+  margin: 0;
+}
+.toast-more {
+  flex: none;
+  pointer-events: auto;
+}
+.one-line :is(.toast-more, .toast-action .btn) {
+  min-height: 24px;
+}
+/* Inside the button: the line has no room for the ring around it. */
+.one-line :is(.toast-more, .toast-close, .toast-action .btn):focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+/* All messages open during an OpMode: "Show less" stands left of them. */
+.toast-lane:not(.one-line) .toast-lane-clip:has(> .toast-more) {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+.toast-lane:not(.one-line) .toast-more {
+  margin: 0 0 var(--space-2) var(--space-2);
+}
+.toast-lane:not(.one-line) .toast-more + .toast-stack {
+  /* two messages at their full width */
+  flex: 0 1 1100px;
+  min-width: 0;
+}
+
 /* Keyboard focus on controls that carry their own shadow when active (the global ring would lose to it). */
 .tab:focus-visible,
 .seg button:focus-visible,

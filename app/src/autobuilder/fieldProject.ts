@@ -7,7 +7,7 @@ import type { KMechanism, KProject } from '@shared/protocol';
 import type { FieldKeepOut, FieldMechanism, FieldProject, FieldProjectSource } from '../field/projectInfo.ts';
 import { shapeToPedro } from './math/collision.ts';
 import { DEFAULT_ENVELOPE_BOX, envelopeCheck, type EnvelopeBox } from '../practice/legality.ts';
-import { robotEnvelope } from './model.ts';
+import { robotEnvelope } from './modelParse.ts';
 
 /**
  * The project's robot and no-go areas for the Field widget.  Off areas are kept with enabled false.  `box` is the
