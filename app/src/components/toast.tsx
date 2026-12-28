@@ -363,8 +363,8 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
               </span>
               <div className="toast-body">
                 <span className="sr-only">{TOAST_WORD[t.kind]}: </span>
-                {t.title && <div className="toast-title">{t.title}</div>}
-                <span className="toast-text">{t.text}</span>
+                {t.title && <div className="toast-title" title={line ? t.title : undefined} data-audit-allow-truncate={line ? '' : undefined}>{t.title}</div>}
+                <span className="toast-text" title={line ? t.text : undefined} data-audit-allow-truncate={line ? '' : undefined}>{t.text}</span>
                 {t.action && (
                   <div className="toast-action">
                     <button
