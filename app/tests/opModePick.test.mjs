@@ -41,7 +41,7 @@ const wait = (ms) => M.act(() => new Promise((r) => setTimeout(r, ms)));
 const say = (st, name) => M.act(async () => sock.deliver({ t: 'opmodeState', name: st === 'STOPPED' ? '$Stop$Robot$' : name, state: st, ts: ++ts }));
 const sent = () => sock.of('opmode').map((m) => `${m.action}:${m.name ?? ''}`);
 const h = (...a) => M.createElement(...a);
-const card = (width, height) => h(M.opModeControl.component, { config: {}, setConfig() {}, width, height, editing: false, id: 'c' });
+const card = (width, height, id = 'c') => h(M.opModeControl.component, { config: {}, setConfig() {}, width, height, editing: false, id });
 const PLACES = {
   runner: () => h(M.OpModeRunner, { flavor: 'AUTONOMOUS', countdownSec: 30, storageKey: 'kinetic.autos.opmode' }),
   driver: () => h(M.DriverPage),
@@ -104,10 +104,29 @@ for (const place of ['runner', 'driver', 'full', 'compact', 'micro']) {
     if (place !== 'driver') assert.equal(picker().value, 'Auto Blue');
     await click(btn('INIT'));
     assert.deepEqual(sent(), ['init:Auto Blue']);
-    const key = place === 'runner' ? 'kinetic.autos.opmode' : place === 'driver' ? 'kinetic.driver.selected' : null;
-    if (key) assert.match(D.win.localStorage.getItem(key), /Auto Blue/);
+    const key = place === 'runner' ? 'kinetic.autos.opmode' : place === 'driver' ? 'kinetic.driver.selected' : 'kinetic.opmode.selected.c';
+    assert.match(D.win.localStorage.getItem(key), /Auto Blue/);
   });
 }
+
+test('a Dashboard card keeps its own pick while another tab shows, also when an OpMode is initialized elsewhere meanwhile', async () => {
+  await open('full');
+  await pick('Auto Blue');
+  await page.unmount();
+  await say('INIT', 'Auto Red');
+  await open('full');
+  assert.equal(picker().selectedOptions[0].textContent, 'Auto Red', 'it is named while it is there');
+  await say('STOPPED');
+  assert.equal(picker().value, 'Auto Blue');
+  await page.unmount();
+  page = await D.mount(card(400, 200, 'other'));
+  await wait(20);
+  assert.equal(picker().value, '', 'another card has its own');
+  await page.unmount();
+  await open('micro');
+  await click(btn('INIT'));
+  assert.deepEqual(sent(), ['init:Auto Blue']);
+});
 
 for (const place of Object.keys(PLACES)) {
   test(`${place}: when another INIT replaces mine, START 150 ms later starts nothing, STOP works, and a confirmation turns START on`, async () => {
@@ -283,5 +302,28 @@ test('Autos & Field: no card stands over the one with START and STOP in its colu
     const grid = [...areas.matchAll(/'([^']*)'/g)].map((m) => m[1].split(' '));
     const col = grid[0].indexOf('side');
     assert.ok(col >= 0 || grid.every((r) => r.length === 1 && ['field', 'side'].includes(r[0])), areas);
+  }
+});
+
+test('Test Day: the buttons before STOP stay from INIT to the end of the run, so a second click on START is never a STOP', async () => {
+  page = await D.mount(h('div', null, h('div', { id: 'step' }, h(M.OpModeButtons, { op: LIST[0] })), h(M.LivePanel)));
+  await wait(20);
+  await initBlue('live');
+  for (const at of ['#step', '.td-side-actions']) {
+    const row = () => [...page.host.querySelectorAll(`${at} button`)];
+    const words = () => row().map((b) => b.textContent.trim());
+    await say('INIT', 'Auto Blue');
+    const before = words();
+    assert.deepEqual([before[0], before.at(-1)], ['START', 'STOP'], at);
+    await say('RUNNING', 'Auto Blue');
+    assert.deepEqual(words(), before, at);
+    assert.equal(row().slice(0, -1).every((b) => b.disabled), true, at);
+    assert.equal(row()[0].title, 'Auto Blue is running');
+    assert.equal(row().at(-1).disabled, false);
+    sock.sent.length = 0;
+    await click(row()[0]);
+    assert.deepEqual(sent(), [], at);
+    await say('STOPPED');
+    await initBlue('live');
   }
 });

@@ -44,6 +44,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   // The command waiting for its answer.  STOP stays on while an INIT or START waits (a busy button takes no clicks).
   const [busy, setBusy] = useState<'' | 'init' | 'start' | 'stop'>('');
   const active = state?.name === op.name && state.state !== 'STOPPED';
+  const running = active && state?.state === 'RUNNING';
   const swap = useInitSwap(); // the Live robot panel beside the steps has its confirmation
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
@@ -66,12 +67,13 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
           INIT
         </button>
       )}
-      {active && state?.state === 'INIT' && (
-        <button className={`btn small go ${busy ? 'busy' : ''}`} disabled={quiet || !!swap} onClick={() => run('start')} title={quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} in the Live robot panel first` : undefined}>
+      {/* START keeps its place while the OpMode runs: STOP never moves under a second click on it. */}
+      {active && (
+        <button className={`btn small go op-keep ${busy && !running ? 'busy' : ''}`} disabled={running || quiet || !!swap} onClick={() => run('start')} title={running ? `${op.name} is running` : quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} in the Live robot panel first` : undefined}>
           {!busy && <Icon name="play" size={12} />} START
         </button>
       )}
-      {active && state?.state === 'INIT' && <StartIn5 op={op} small off={!!swap} />}
+      {active && <StartIn5 op={op} small off={running || !!swap} />}
       {active && (
         <button className={`btn small stop op-stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => run('stop')}>
           {busy !== 'stop' && <Icon name="stop" size={12} />} STOP
@@ -109,6 +111,7 @@ export function LivePanel() {
   const oldTel = useOldSince([TELEMETRY]) != null;
   const battery = useBatteryStatus();
   const active = state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state : null;
+  const running = active?.state === 'RUNNING';
   const activeInfo = useRobot((s) => (active ? s.opModes.find((o) => o.name === active.name) : undefined));
   const unknownOp = useUnknownOpMode();
   const swap = useInitSwap();
@@ -166,12 +169,13 @@ export function LivePanel() {
               )}
             </div>
             <div className="td-side-actions">
-              {active?.state === 'INIT' && (
-                <button className={`btn go ${busy ? 'busy' : ''}`} disabled={quiet || !!swap} onClick={() => act('start')} title={quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} first` : `Start ${active.name}`}>
+              {/* START keeps its place while the OpMode runs: STOP never moves under a second click on it. */}
+              {active && (
+                <button className={`btn go op-keep ${busy && !running ? 'busy' : ''}`} disabled={running || quiet || !!swap} onClick={() => act('start')} title={running ? `${active.name} is running` : quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} first` : `Start ${active.name}`}>
                   {!busy && <Icon name="play" size={14} />} START
                 </button>
               )}
-              {active?.state === 'INIT' && activeInfo && <StartIn5 op={activeInfo} off={!!swap} />}
+              {active && activeInfo && <StartIn5 op={activeInfo} off={running || !!swap} />}
               {active && (
                 <button className={`btn stop op-stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')}>
                   {busy !== 'stop' && <Icon name="stop" size={14} />} STOP

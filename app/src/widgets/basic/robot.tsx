@@ -9,6 +9,7 @@ import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
+import { usePersistentState } from '../../lib/storage';
 import { listText, plural } from '../../lib/text';
 import { confirmInit, initSwapText, useInitSwap } from '../../robot/initGuard';
 import { isIdleOpMode, matchTimerTotal, OFF_NOT_RESPONDING, opModeButtonTitles } from '../../robot/opMode';
@@ -374,14 +375,15 @@ function wrapLineCount(text: string, room: number, size: number, weight: number)
 }
 
 /** Three steps, top to bottom and left to right: choose the OpMode, INIT it, then START (STOP ends it at any time). */
-function OpModeControl({ width, height, editing }: WidgetProps<Record<string, never>>) {
+function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string, never>>) {
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const competition = !!useCompetitionOffKind();
   const quiet = useNotResponding();
-  const [choice, setChoice] = useState('');
+  // Kept on this laptop: the card is gone while another tab shows, and Auto tabs change the tab at INIT.
+  const [choice, setChoice] = usePersistentState<string>(`kinetic.opmode.selected.${id}`, '');
   const [busy, setBusy] = useState<string | null>(null);
   useFontsVersion();
   const active = !isIdleOpMode(state?.name) && state?.state !== 'STOPPED' ? state : null;

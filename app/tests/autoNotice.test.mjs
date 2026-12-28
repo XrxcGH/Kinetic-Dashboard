@@ -87,7 +87,7 @@ test('an auto initialized elsewhere can be started in the runner and is named th
   await wait(80);
   assert.equal(picker().value, '');
   assert.equal(start().disabled, true);
-  await M.act(async () => state('STOPPED'));
+  await M.act(async () => (state('RUNNING', 'Drive'), state('STOPPED'))); // the next INIT replaces nothing (robot/initGuard.ts)
 });
 
 test('an auto that collision mode refuse keeps from starting says so in INIT, before its other warnings', async () => {

@@ -240,7 +240,7 @@ test("slot help hints are one short line each (the empty states and the What's m
 
 test('the OpMode card leaves out its step hint and numbers while locked; offline keeps its line', () => {
   const robot = read('src/widgets/basic/robot.tsx');
-  assert.match(robot, /function OpModeControl\(\{ width, height, editing \}/);
+  assert.match(robot, /function OpModeControl\(\{ id, width, height, editing \}/);
   assert.match(robot, /const stepHint = editing \|\| !connected;/);
   assert.match(robot, /const numbered = !compact && stepHint && width >= 330;/);
   assert.match(robot, /const showHint = stepHint \|\| !!notice \|\| !!swap;/, 'an auto that runs nothing is said on a locked card, too');
