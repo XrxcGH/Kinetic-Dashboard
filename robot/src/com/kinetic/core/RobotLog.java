@@ -54,7 +54,7 @@ final class RobotLog {
     static String shorten(String text, int max) {
         if (text.length() <= max) return text;
         int end = Character.isHighSurrogate(text.charAt(max - 1)) ? max - 1 : max;
-        return text.substring(0, end) + "... (" + (text.length() - end) + " more characters)";
+        return text.substring(0, end) + "\u2026 (" + (text.length() - end) + " more characters)";
     }
 
     static String normalizeLevel(String level) {
