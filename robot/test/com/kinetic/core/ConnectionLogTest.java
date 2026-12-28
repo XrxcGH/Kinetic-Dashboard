@@ -146,7 +146,7 @@ public class ConnectionLogTest {
     public void aCutTextKeepsWholeCharacters() {
         String fits = repeat('a', RobotLog.MAX_TEXT);
         assertEquals(fits, RobotLog.shorten(fits, RobotLog.MAX_TEXT));
-        assertEquals("aaa... (4 more characters)", RobotLog.shorten("aaa\uD83D\uDE00bc", 4));
+        assertEquals("aaa\u2026 (4 more characters)", RobotLog.shorten("aaa\uD83D\uDE00bc", 4));
     }
 
     /** The robot's own state may be larger than the queue limit: a new client gets it all and stays connected. */
