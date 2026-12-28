@@ -299,7 +299,8 @@ for (const host of Object.keys(HOSTS)) {
     await answer(sock);
     await stopsOut(sock, before + 1);
     const after = stops(sock)[before].at - answeredAt;
-    assert.ok(after >= M.auto.AUTO_STOP_RESEND_MS, `sent once more, about 2 s after the answer (after ${Math.round(after)} ms)`);
+    // Node's timers may fire a few ms early by performance.now()
+    assert.ok(after >= M.auto.AUTO_STOP_RESEND_MS - 20, `sent once more, about 2 s after the answer (after ${Math.round(after)} ms)`);
     await answer(sock);
     const n = await stopped(sock);
     await inAct(() => wait(6000));
