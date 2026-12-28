@@ -43,12 +43,13 @@ import {
 } from '../../mechanisms/mechanismStore';
 import { MechanismViewPanel } from '../../widgets/special/MechanismViewWidget';
 import { useAutoBuilder } from '../../autobuilder/store';
-import { robotEnvelope } from '../../autobuilder/model';
+import { robotEnvelope } from '../../autobuilder/modelParse';
 import { envelopeBoxFor, envelopeCheck, type EnvelopeReach, type EnvelopeResult } from '../../practice/legality';
 import { useActiveSeason } from '../../lib/season';
 import { navigate } from '../../lib/nav';
 import { Issues } from './DevicesStep';
 import { MarkLater, NumberField, TestCard, cardKey, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
+
 // Automatic marks and gamepad A during the sweep.
 import { useRef } from 'react';
 import { useNav } from '../../lib/nav';

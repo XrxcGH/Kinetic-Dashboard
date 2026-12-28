@@ -9,7 +9,7 @@ import type { KAuto, KPath } from '@shared/protocol';
 import { notify } from '../../components/toast';
 import { useAutoTimeline } from '../derived';
 import { refitPath } from '../interop/refit';
-import { isSampledPath, pathSource } from '../model';
+import { isSampledPath, pathSource } from '../modelParse';
 import { LIST_KEY } from '../pathEdit';
 import { fileKey, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
 import { CommandTree } from './CommandTree';

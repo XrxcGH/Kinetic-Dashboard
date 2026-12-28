@@ -9,7 +9,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { newPath, defaultProject, serializePath } from '../../src/autobuilder/model.ts';
+import { newPath, defaultProject } from '../../src/autobuilder/model.ts';
+import { serializePath } from '../../src/autobuilder/modelSerialize.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 let tmp;

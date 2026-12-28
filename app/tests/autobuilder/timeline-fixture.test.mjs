@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseAutoText, parsePathText, parseProjectText } from '../../src/autobuilder/model.ts';
+import { parseAutoText, parsePathText, parseProjectText } from '../../src/autobuilder/modelParse.ts';
 import { flipPath, flipsFor } from '../../src/autobuilder/math/frames.ts';
 import { generateTrajectory } from '../../src/autobuilder/math/trajectory.ts';
 import { buildTimeline, pathNamesOf, routePlanFor } from '../../src/autobuilder/math/timeline.ts';

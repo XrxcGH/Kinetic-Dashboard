@@ -10,9 +10,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { defaultProject, defaultRobot, isValidName } from '../../../src/autobuilder/model.ts';
 import {
-  defaultProject, defaultRobot, isSampledPath, isValidName, normalizeAuto, normalizePath, normalizeProject, parsePathText, pathSource, serializePath,
-} from '../../../src/autobuilder/model.ts';
+  isSampledPath, normalizeAuto, normalizePath, normalizeProject, parsePathText, pathSource,
+} from '../../../src/autobuilder/modelParse.ts';
+import { serializePath } from '../../../src/autobuilder/modelSerialize.ts';
 import { IMPORT_ACCEPT, importToolsLabel, needsFieldOptions, planPathPlannerImport } from '../../../src/autobuilder/interop/index.ts';
 import { flipPath, fromPedro, rotationFromPedro } from '../../../src/autobuilder/math/frames.ts';
 import { generateTrajectory, pointAtT, samplePath, wrapDeg } from '../../../src/autobuilder/math/trajectory.ts';

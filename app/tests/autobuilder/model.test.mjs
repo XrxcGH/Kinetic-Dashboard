@@ -4,9 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoFileHash, isValidAutoPath } from '../../shared/protocol.ts';
 import {
-  defaultProject, newAuto, newPath, normalizePath, parseAutoText, parsePathText, parseProjectText, parseRelPath, physicalLimits,
-  relPathFor, sanitizeName, serializeAuto, serializePath, serializeProject,
+  defaultProject, newAuto, newPath, parseRelPath, physicalLimits, relPathFor, sanitizeName,
 } from '../../src/autobuilder/model.ts';
+import { normalizePath, parseAutoText, parsePathText, parseProjectText } from '../../src/autobuilder/modelParse.ts';
+import { serializeAuto, serializePath, serializeProject } from '../../src/autobuilder/modelSerialize.ts';
 import { flipPoint, flipRotation, fromPedro, rotationFromPedro, rotationToPedro, toPedro } from '../../src/autobuilder/math/frames.ts';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame } from '../../src/field/routePlan.ts';
 import { emptyHistory, record, redo, undo } from '../../src/autobuilder/history.ts';

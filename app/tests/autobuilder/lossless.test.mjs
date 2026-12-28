@@ -6,7 +6,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { canonicalProject, defaultProject, normalizeProject, parseProjectText, serializeProject } from '../../src/autobuilder/model.ts';
+import { defaultProject } from '../../src/autobuilder/model.ts';
+import { canonicalProject, serializeProject } from '../../src/autobuilder/modelSerialize.ts';
+import { normalizeProject, parseProjectText } from '../../src/autobuilder/modelParse.ts';
 import { changeProjectFrame, patchRobot } from '../../src/autobuilder/panels/logic.ts';
 import { DIR } from './helpers.mjs';
 

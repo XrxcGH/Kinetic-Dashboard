@@ -3,7 +3,8 @@
 // store.savedHashes holds the hash of the bytes actually stored, and robot sync compares those hashes.
 import { AUTO_PROJECT_FILE } from '@shared/protocol';
 import { projectUnsaved } from '../ioCore';
-import { relPathFor, serializeDoc, serializeProject } from '../model';
+import { relPathFor } from '../model';
+import { serializeDoc, serializeProject } from '../modelSerialize';
 import { parseFileKey, type AutoBuilderState, type DocEntry, type HistoryKey } from '../store';
 import { st } from './steps';
 

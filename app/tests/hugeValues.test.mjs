@@ -80,7 +80,8 @@ before(async () => {
       `export { reflowIntoCols } from './src/dashboard/layoutGeometry.ts';`,
       `export { samplePath } from './src/autobuilder/math/trajectory.ts';`,
       `export { collisionTimes } from './src/autobuilder/math/collision.ts';`,
-      `export { normalizeProject, defaultProject } from './src/autobuilder/model.ts';`,
+      `export { defaultProject } from './src/autobuilder/model.ts';
+export { normalizeProject } from './src/autobuilder/modelParse.ts';`,
       `export { poseSpeed } from './src/robot/poseTrail.ts';`,
       `export { LiveGraph } from './src/pages/drivetuning/LiveGraph.tsx';`,
       `export { default as MegaTagCard } from './src/pages/vision/MegaTagCard.tsx';`,

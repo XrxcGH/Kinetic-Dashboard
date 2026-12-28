@@ -4,7 +4,8 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoFileHash } from '../../shared/protocol.ts';
-import { defaultProject, newAuto, newPath, serializeAuto, serializePath, serializeProject } from '../../src/autobuilder/model.ts';
+import { defaultProject, newAuto, newPath } from '../../src/autobuilder/model.ts';
+import { serializeAuto, serializePath, serializeProject } from '../../src/autobuilder/modelSerialize.ts';
 import { io, ui, useAutoBuilder, useRobot } from './ioHarness.mjs';
 
 const PROJECT = 'kinetic.project.json';

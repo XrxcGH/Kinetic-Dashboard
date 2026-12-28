@@ -42,7 +42,7 @@ import { timeAtT } from './trajectory.ts';
 import { formatSeconds } from '../panels/logic.ts';
 import { plural } from '../../lib/text.ts';
 import { envelopeBoxFor, envelopeCheck } from '../../practice/legality.ts';
-import { robotEnvelope } from '../model.ts';
+import { robotEnvelope } from '../modelParse.ts';
 
 /** Shots a make rate needs before the estimate uses it (fewer: an assumed 100%). */
 export const MIN_RATE_SHOTS = 10;

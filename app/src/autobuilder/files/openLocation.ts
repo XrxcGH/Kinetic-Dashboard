@@ -5,7 +5,7 @@ import { notify } from '../../components/toast';
 import { getAppSetting } from '../../lib/appSettings';
 import { isElectron, native } from '../../lib/ipc';
 import { freshProject, parseLoaded, type LoadedText } from '../ioCore';
-import { serializeProject } from '../model';
+import { serializeProject } from '../modelSerialize';
 import { fileKey, type StorageLocation } from '../store';
 import { errText, st, withBusy } from './steps';
 import { hasUnsavedWork } from './fileText';
