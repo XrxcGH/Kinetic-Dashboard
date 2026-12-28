@@ -18,7 +18,7 @@ before(async () => {
     `export { opModeControl } from './src/widgets/basic/robot.tsx';`,
     `export { OpModeRunner } from './src/components/OpModeRunner.tsx';`,
     `export { default as DriverPage } from './src/pages/DriverPage.tsx';`,
-    `export { LivePanel } from './src/pages/testday/LivePanel.tsx';`,
+    `export { LivePanel, OpModeButtons } from './src/pages/testday/LivePanel.tsx';`,
   ], { beforeLoad: (win) => (globalThis.MutationObserver = win.MutationObserver) });
   M = D.M;
 });
@@ -168,6 +168,23 @@ test('also after a stop of mine elsewhere, minutes before; not after my own STOP
   } finally {
     performance.now = now;
   }
+});
+
+test("Test Day: a step's own START waits for the confirmation in the Live panel, too", async () => {
+  page = await D.mount(h('div', null, h('div', { id: 'step' }, h(M.OpModeButtons, { op: LIST[1] })), h(M.LivePanel)));
+  await wait(20);
+  const step = (word) => [...page.host.querySelectorAll('#step button')].find((b) => b.textContent.trim().startsWith(word));
+  await initBlue('live');
+  await say('STOPPED');
+  await say('INIT', 'Auto Red');
+  for (const b of [step('START'), step('Start in')]) assert.equal(b.disabled, true);
+  await click(step('START'));
+  assert.deepEqual(sent(), []);
+  assert.match(step('START').title, /Confirm Auto Red/);
+  assert.equal(step('STOP').disabled, false);
+  await click(use('Auto Red'));
+  await click(step('START'));
+  assert.deepEqual(sent(), ['start:Auto Red']);
 });
 
 test('my own INIT of another OpMode needs no confirmation', async () => {

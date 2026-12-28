@@ -44,6 +44,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   // The command waiting for its answer.  STOP stays on while an INIT or START waits (a busy button takes no clicks).
   const [busy, setBusy] = useState<'' | 'init' | 'start' | 'stop'>('');
   const active = state?.name === op.name && state.state !== 'STOPPED';
+  const swap = useInitSwap(); // the Live robot panel beside the steps has its confirmation
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
@@ -66,11 +67,11 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
         </button>
       )}
       {active && state?.state === 'INIT' && (
-        <button className={`btn small go ${busy ? 'busy' : ''}`} disabled={quiet} onClick={() => run('start')} title={quiet ? OFF_NOT_RESPONDING : undefined}>
+        <button className={`btn small go ${busy ? 'busy' : ''}`} disabled={quiet || !!swap} onClick={() => run('start')} title={quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} in the Live robot panel first` : undefined}>
           {!busy && <Icon name="play" size={12} />} START
         </button>
       )}
-      {active && state?.state === 'INIT' && <StartIn5 op={op} small />}
+      {active && state?.state === 'INIT' && <StartIn5 op={op} small off={!!swap} />}
       {active && (
         <button className={`btn small stop op-stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => run('stop')}>
           {busy !== 'stop' && <Icon name="stop" size={12} />} STOP
