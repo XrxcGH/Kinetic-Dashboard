@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.31
+
+- **Dashboard**: a message that opens while an OpMode is in INIT or running no longer pushes the cards and the field away. It takes one line in the status bar, and **Show all** opens it in full.
+
 ## 1.9.30
 
 - **Alliance**: the **Auto/Alliance** chooser says when nobody picked an alliance, and when the OpMode is fixed to one and does not use your pick. It showed both like a normal pick. You can still pick there.

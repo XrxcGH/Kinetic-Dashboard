@@ -1,7 +1,7 @@
 // toast-covers, toast-lane-tall: toasts over content, and a toast lane taller than the page area it leaves.
 //
 // Toasts and tips have a lane of their own above the status bar (components/toast.tsx); the page area gets shorter
-// while one shows.  A toast (or a toast container with something drawn in it) whose box meets a card (.wf), a
+// while one shows (while an OpMode is on, one toast lies in the status bar instead).  A toast (or a toast container with something drawn in it) whose box meets a card (.wf), a
 // panel (.panel), a canvas (the field, a graph), or a dialog (the lane is layered above the backdrop, so a dialog
 // must keep clear of it: --toast-clear in theme.css) hides what is under it, however it got there.  One finding per
 // toast and covered element; a canvas inside a covered card or dialog is not repeated.

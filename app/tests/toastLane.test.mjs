@@ -22,6 +22,8 @@ before(async () => {
   };
   const b = await bundle('toast-lane', [
     "export { notify, dismissToast, ToastHost } from './src/components/toast.tsx';",
+    "export { useRobot } from './src/robot/store.ts';",
+    "export { useOpModeOn } from './src/robot/selectors.ts';",
     "export { createElement } from 'react';",
     "export { createRoot } from 'react-dom/client';",
     "export { flushSync } from 'react-dom';",
@@ -53,7 +55,7 @@ afterEach(() => {
 const say = (fn) => M.flushSync(fn);
 const notify = (...a) => say(() => ids.push(M.notify(...a)));
 const pass = (ms) => say(() => mock.timers.tick(ms));
-const texts = () => [...document.querySelectorAll('.toast:not(.leaving) .toast-body')].map((e) => e.lastChild.nodeType === 3 ? e.lastChild.data : e.childNodes[e.childNodes.length - 2].data);
+const texts = () => [...document.querySelectorAll('.toast:not(.leaving) .toast-text')].map((e) => e.textContent);
 const press = (sel) => say(() => document.querySelector(sel).click());
 const action = { label: 'Fix it', onClick() {} };
 
@@ -91,6 +93,73 @@ test('a tall window shows four, and older Undo messages do not come back', () =>
   press('.toast .toast-close');
   pass(300);
   assert.deepEqual(texts(), ['Deleted 4', 'Deleted 5', 'Deleted 6']);
+});
+
+const oneLine = (on) => say(() => root.render(M.createElement(M.ToastHost, { oneLine: on })));
+const more = () => document.querySelector('.toast-more');
+
+test('while an OpMode is on, one message shows on one line, and the others wait with their time stopped', () => {
+  oneLine(true);
+  notify('Cards added', 'ok', { timeoutMs: 8000 });
+  assert.ok(document.querySelector('.toast-lane.open.one-line'));
+  assert.equal(more(), null, 'nothing more to show');
+  notify('Autonomous started', 'info');
+  assert.deepEqual(texts(), ['Autonomous started']);
+  assert.equal(more().textContent, 'Show all (2)');
+  pass(5300);
+  assert.deepEqual(texts(), ['Cards added'], 'it comes back');
+  pass(7000);
+  assert.deepEqual(texts(), ['Cards added'], 'with the time that it had left');
+  pass(1500);
+  assert.deepEqual(texts(), []);
+});
+
+test('on one line, an error goes before a newer message', () => {
+  oneLine(true);
+  notify('INIT was refused', 'err');
+  notify('Shooter at speed', 'info');
+  assert.deepEqual(texts(), ['INIT was refused']);
+});
+
+test('Show all opens every message until Show less, and the end of the OpMode goes back to the usual lane', () => {
+  oneLine(true);
+  notify('Cards added', 'ok');
+  notify('Autonomous started', 'info');
+  assert.equal(more().getAttribute('aria-expanded'), 'false');
+  say(() => more().click());
+  assert.deepEqual(texts(), ['Cards added', 'Autonomous started']);
+  assert.equal(document.querySelector('.toast-lane').classList.contains('one-line'), false);
+  assert.equal(more().getAttribute('aria-expanded'), 'true');
+  pass(60_000);
+  assert.equal(texts().length, 2, 'open messages stay to be read');
+  say(() => more().click());
+  assert.deepEqual(texts(), ['Autonomous started']);
+  oneLine(false);
+  assert.equal(more(), null);
+  assert.deepEqual(texts(), ['Cards added', 'Autonomous started']);
+  pass(6000);
+  assert.deepEqual(texts(), []);
+});
+
+test('an OpMode counts as on through a lost link, until the robot reports it again or the user disconnects', () => {
+  const seen = [];
+  const Probe = () => (seen.push(M.useOpModeOn()), null);
+  const set = (patch) => say(() => M.useRobot.setState(patch));
+  const state = (s) => ({ t: 'opmodeState', ts: 1, name: 'Auto', state: s });
+  say(() => root.render(M.createElement(Probe)));
+  assert.equal(seen.at(-1), false);
+  set({ opModeState: state('INIT') });
+  assert.equal(seen.at(-1), true);
+  set({ opModeState: null, status: 'reconnecting' });
+  assert.equal(seen.at(-1), true, 'it may still run');
+  set({ opModeState: state('STOPPED'), status: 'connected' });
+  assert.equal(seen.at(-1), false);
+  set({ opModeState: state('RUNNING') });
+  set({ opModeState: null, status: 'disconnected', autoReconnect: false });
+  assert.equal(seen.at(-1), false, 'after Disconnect');
+  set({ opModeState: state('RUNNING'), source: 'replay' });
+  assert.equal(seen.at(-1), false, 'a recording');
+  set({ opModeState: null, source: 'live', autoReconnect: true });
 });
 
 test('a repeated warning that stays is one message, and its button does the newest thing', () => {
