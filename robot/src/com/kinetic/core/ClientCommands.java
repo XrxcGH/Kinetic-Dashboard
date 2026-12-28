@@ -217,6 +217,7 @@ final class ClientCommands {
         }
         synchronized (t) {
             t.lastSetByDashboardSeq++;
+            t.lastSetByDashboardNanos = System.nanoTime();
             core.store.setValue(t, conv, KineticCore.now());
         }
     }

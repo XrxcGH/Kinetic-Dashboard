@@ -6,7 +6,8 @@ import { AUTO_TOPICS } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot, useTopicInfo } from '../../robot/store';
 import { useRobotLive } from '../../robot/selectors';
-import { allianceChoiceNote, robotAlliance } from '../../robot/allianceRule';
+import { sayAllianceLocked, useMatchAllianceLocked } from '../../robot/alliance';
+import { allianceChoiceNote, parseAlliance, robotAlliance } from '../../robot/allianceRule';
 import { useThrottledTopic } from '../../dashboard/widgetEnv';
 import { notifyError } from '../../components/toast';
 import { pick, useTopicNamesOfKind } from '../../robot/discover';
@@ -24,8 +25,12 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
   const [busy, setBusy] = useState(false);
   const options = (info?.meta?.options as string[] | undefined) ?? [];
   const cur = typeof value === 'string' ? value : '';
+  // The robot takes no alliance while an OpMode runs, so a click would show one that it does not use.
+  const running = useMatchAllianceLocked();
+  const locked = running && name === AUTO_TOPICS.alliance && options.some((o) => parseAlliance(o));
   const set = async (v: string) => {
     if (busy) return;
+    if (locked) return sayAllianceLocked();
     setBusy(true);
     try {
       const r = await useRobot.getState().setTopic(name, v);
@@ -40,7 +45,8 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
   const useSeg = options.length > 0 && options.length <= 4 && options.join('').length <= 36;
   const readOnly = !!info && !info.writable;
   // A chosen topic that this robot does not publish (its full topic list arrived without it).
-  const note = useRobot((s) => (name === AUTO_TOPICS.alliance ? allianceChoiceNote(robotAlliance(s.topics, s.values)) : null));
+  const allianceNote = useRobot((s) => (name === AUTO_TOPICS.alliance ? allianceChoiceNote(robotAlliance(s.topics, s.values)) : null));
+  const note = locked ? `${allianceNote ? `${allianceNote} ` : ''}Locked while the OpMode runs.` : allianceNote;
   const noteId = useId();
   const missing = useRobot((s) => !info && s.topicsListed && s.values[name] === undefined && s.source === 'live');
   if (missing)
@@ -71,9 +77,10 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
               <button
                 type="button"
                 key={o}
-                className={o !== cur ? '' : note ? 'active unused' : 'active'}
+                className={o !== cur ? '' : allianceNote ? 'active unused' : 'active'}
                 aria-pressed={o === cur}
-                aria-disabled={busy || undefined}
+                aria-disabled={busy || locked || undefined}
+                title={locked ? 'Locked while the OpMode runs: stop it, or change the alliance in INIT.' : undefined}
                 disabled={!info?.writable}
                 onClick={() => set(o)}
               >
@@ -83,7 +90,7 @@ export function ChooserControl({ name, label }: { name: string; label?: string }
             ))}
           </div>
         ) : (
-          <select className="select" value={cur} disabled={busy || !info?.writable} onChange={(e) => set(e.target.value)} aria-label={title} aria-describedby={note ? noteId : undefined} style={{ flex: 1, minWidth: 0, width: '100%' }}>
+          <select className="select" value={cur} disabled={busy || locked || !info?.writable} onChange={(e) => set(e.target.value)} aria-label={title} aria-describedby={note ? noteId : undefined} style={{ flex: 1, minWidth: 0, width: '100%' }}>
             {!options.includes(cur) && <option value={cur}>{cur || '(none)'}</option>}
             {options.map((o) => (
               <option key={o} value={o}>

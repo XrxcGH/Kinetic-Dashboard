@@ -572,6 +572,18 @@ public class KineticAutoCompetitionDefaultsTest {
         }
     }
 
+    @Test
+    public void aForgottenAllianceIsNotUsedFromTheChooser() { // low 5
+        competition(false);
+        String other = KineticAuto.project().defaultAlliance.equals("red") ? "blue" : "red";
+        init(null, other, null);
+        pickAlliance("Auto/Alliance", other.equals("red") ? "Red" : "Blue");
+        Kinetic.setAlliance(null);
+        init(null, null, null);
+        runsFor(KineticAuto.project().defaultAlliance);
+        assertEquals(other.equals("red") ? "Blue" : "Red", KineticCore.get().topics().get("Auto/Alliance").value());
+    }
+
     /** No robot code reads the alliance meanwhile: the topic must change by itself. */
     private static void waitFor(String what, String topic, String value) {
         for (int i = 0; i < 100 && !value.equals(KineticCore.get().topics().get(topic).value()); i++) {

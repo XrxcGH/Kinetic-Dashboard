@@ -4,9 +4,11 @@
 //  1. The newest pick by a person wins, wherever it was made: the chip, the Auto/Alliance chooser, a gamepad picker, or
 //     another dashboard.  An OpMode's default never beats a pick, and a pick ends when the robot app restarts.
 //  2. The app sends only what a person picked.  An alliance it only remembers is shown as "not set on the robot".
-//  3. A pick made while not connected is sent by itself only when the robot still has the pick the app last saw, and
-//     never in INIT or a run.  Otherwise the robot's stays, and the app shows both and asks for one click.
-//  4. Nothing changes the robot's alliance while an OpMode runs, and the app says so whenever it changes it by itself.
+//  3. A pick made while not connected is sent by itself only when nobody picked on the robot meanwhile (it still has the
+//     pick the app last saw, or none after a restart), and never in INIT or a run.  Otherwise the robot's stays, and the
+//     app shows both and asks for one click.
+//  4. No dashboard changes the robot's alliance while an OpMode runs: the chip and the chooser refuse the click and say
+//     why.  The app says so whenever it changes the alliance by itself.
 //  5. An auto fixed to one alliance runs for it.  The app shows that one, and the pick stays for the next OpMode.
 //
 // The robot's alliance is `Match/Alliance` (role matchAlliance).  A library from 1.9.29 has it from the start of the
@@ -139,6 +141,6 @@ export function allianceSyncStep(robot: RobotAlliance, state: OpModeStateMsg['st
   // Asked once, only a click settles it, or a newer pick on the robot.
   if (pending.asked !== undefined) return now && now !== pending.asked ? { kind: 'follow', drop: true } : { kind: 'ask' };
   if (!robot.writable) return { kind: 'wait' };
-  if (now !== pending.base || (pending.offline && state === 'INIT')) return { kind: 'ask' };
+  if ((now && now !== pending.base) || (pending.offline && state === 'INIT')) return { kind: 'ask' };
   return { kind: 'write', topic: robot.topic, value: pending.alliance };
 }

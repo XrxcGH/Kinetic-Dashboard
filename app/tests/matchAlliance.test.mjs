@@ -107,9 +107,11 @@ test('sync: without a waiting pick the app only follows; a waiting pick is sent,
   assert.deepEqual(allianceSyncStep(robot('blue', ''), 'STOPPED', red), write);
   assert.deepEqual(allianceSyncStep(robot('red', ''), 'STOPPED', red), write);
   assert.deepEqual(allianceSyncStep(robot('blue', 'a-1'), 'STOPPED', { ...red, base: 'a-1:blue' }), write);
-  // Another pick, or a restart.
+  // The robot restarted and nobody picked there: also sent, as from an app that was started since.
+  assert.deepEqual(allianceSyncStep(robot(null, ''), 'STOPPED', { ...red, base: 'a-1:blue' }), write);
+  assert.deepEqual(allianceSyncStep(robot(null, ''), 'INIT', { ...red, base: 'a-1:blue' }), { kind: 'ask' });
+  // Another pick.
   assert.deepEqual(allianceSyncStep(robot('blue', 'a-2'), 'STOPPED', { ...red, base: 'a-1:blue' }), { kind: 'ask' });
-  assert.deepEqual(allianceSyncStep(robot(null, ''), 'STOPPED', { ...red, base: 'a-1:blue' }), { kind: 'ask' });
   // INIT: only a pick made on this connection.  A run: never.
   assert.deepEqual(allianceSyncStep(robot('blue', ''), 'INIT', red), { kind: 'ask' });
   assert.deepEqual(allianceSyncStep(robot('blue', ''), 'INIT', { ...red, offline: false }), write);

@@ -4,6 +4,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.31
 
+The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
+
+- **Alliance**: while an OpMode runs, the **Auto/Alliance** chooser is locked and says why, like the buttons in the connection bar. It took a pick and showed it, but the robot never used it. With an older app, the robot sets the chooser back at once.
+- **Alliance**: of two picks close together, in the connection bar and on the chooser, the later one always counts. A click that reaches the robot after START no longer shows as set for a moment, and Kinetic says that it is not used.
+- **Alliance**: a pick made while the robot is off is sent when the robot starts and nobody picked there, with a message. Kinetic asked first, unless you had just started it.
+- **Autos** (`KineticAuto`): after `Kinetic.setAlliance(null)`, an auto without a default uses the project's alliance. It used the forgotten one from the chooser.
 - **Test Day**: after you edit a checklist, no step shows a result that nobody gave it, and an older **Passed** no longer replaces a newer **Failed**. When it is not clear which step a result belongs to, the step is to do again, says why, and keeps its notes. That includes all results from 1.9.28 and older, and results from 1.9.29 and 1.9.30 for steps with the same words.
 - **Test Day**: after **Reload**, the selected step and an open note stay with their step when its number changes.
 

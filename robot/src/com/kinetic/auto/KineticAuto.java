@@ -584,10 +584,9 @@ public final class KineticAuto {
             KineticProject p = project();
             String match = Kinetic.alliance(normAlliance(options.defaultAlliance));
             if (!options.allianceChooser || "none".equals(p.allianceFlip)) return match != null ? match : p.defaultAlliance;
-            String n = normAlliance(Kinetic.chooser(T_ALLIANCE, ALLIANCE_OPTIONS,
-                    allianceOption(match != null ? match : p.defaultAlliance)));
-            match = MatchState.showOnChooser();
-            return match != null ? match : n != null ? n : p.defaultAlliance;
+            Kinetic.chooser(T_ALLIANCE, ALLIANCE_OPTIONS, allianceOption(match != null ? match : p.defaultAlliance));
+            match = MatchState.showOnChooser(p.defaultAlliance);
+            return match != null ? match : p.defaultAlliance;
         } catch (Throwable t) {
             fail("alliance", t);
             return "red";
