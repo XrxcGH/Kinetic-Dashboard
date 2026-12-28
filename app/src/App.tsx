@@ -18,6 +18,7 @@ import { CollapseIcon, NavIcon } from './shell/NavIcons';
 import { useUiScale } from './lib/uiScale';
 import { AppearanceSync } from './lib/appearance';
 import { useRobot } from './robot/store';
+import { useOpModeOn } from './robot/selectors';
 import { loadCompetitionSetting } from './robot/competition';
 import { resumeSimulator } from './robot/simulator';
 import { watchFirstRun } from './dashboard/firstRunDone';
@@ -26,7 +27,7 @@ import { finishLeftRecording } from './robot/recorder';
 import { guardRecordings } from './robot/recordingGuard';
 import { navigate, useNav } from './lib/nav';
 import { isElectron, native } from './lib/ipc';
-import { watchSettingsSave } from './lib/settingsSave';
+import { saySettingsProblem, watchSettingsSave } from './lib/settingsSave';
 import { loadAppSettings } from './lib/appSettings';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
@@ -65,6 +66,7 @@ export default function App() {
 function Shell() {
   const pageId = useNav((s) => s.page);
   useUiScale((s) => s.scale);
+  const opModeOn = useOpModeOn();
   const narrow = useNarrowWindow();
   // The user's choice (View > Collapse the side menu and the nav-foot toggle share it; remembered on this computer).
   const { collapsed: collapsedPref, toggle: toggleCollapsedPref } = useNavCollapse();
@@ -79,10 +81,7 @@ function Shell() {
     void offerDrafts();
     if (isElectron)
       // after the settings: a damaged file got back what this window still had
-      loadAppSettings().then(() => native.app.settingsProblem()).then(
-        (problem) => problem && notify(problem, 'warn', { title: 'Settings', timeoutMs: 0, once: true }),
-        () => undefined,
-      );
+      void loadAppSettings().then(saySettingsProblem);
     watchSettingsSave();
     // Connect on start-up (auto-reconnects until the user presses Disconnect), once the competition mode setting is
     // known: while it is on, connect() makes no robot connection.
@@ -225,8 +224,9 @@ function Shell() {
             </main>
           </div>
           {/* The toast lane: closed when empty; while a toast shows it opens and the page area above gets shorter, so a
-              toast never covers a card or the field.  It sits above the replay bar, which therefore never moves. */}
-          <ToastHost />
+              toast never covers a card or the field.  It sits above the replay bar, which therefore never moves.  While
+              an OpMode is on, it is one line in the status bar instead, and the page area keeps its height. */}
+          <ToastHost oneLine={opModeOn} />
           <CrashGuard>
             <ReplayBar />
           </CrashGuard>

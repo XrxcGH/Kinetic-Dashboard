@@ -17,7 +17,7 @@ import { REFIT_TOLERANCE_IN } from '../interop/choreo';
 import type { ChoreoImportMode, ExportChoice, ImportFieldChoice, ImportFileOutcome, ImportKind, ImportSource } from '../interop/index';
 import { importToolsLabel, needsFieldOptions } from '../interop/index';
 import { IN_PER_M, PP_CORNER_TURN_DEG, type PPOriginCorner } from '../interop/pathplanner';
-import { isSampledPath } from '../model';
+import { isSampledPath } from '../modelParse';
 import { allPaths, useAutoBuilder } from '../store';
 import { Msg, NumberField, Segmented, SwitchRow } from './controls';
 import './panels.css';

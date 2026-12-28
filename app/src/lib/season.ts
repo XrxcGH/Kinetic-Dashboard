@@ -20,10 +20,10 @@ import type { SeasonError, SeasonPack, SeasonTiming, TimingCue } from '@shared/s
 import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
 import { NO_SEASON_TIMING, endgameCue, seasonTiming, validateSeason } from '../../shared/season.ts';
 import biobuzz2026 from '@shared/seasons/ftc-2026-biobuzz.season.json';
-import { fieldPreset, presetZoneIds } from '../field/presets/index.ts';
-import { isTagLayoutId, type TagLayoutId } from '../field/tagLayouts.ts';
+import { fieldPreset, presetZoneIds, seasonFieldPreset } from '../field/presets/index.ts';
+import { OWN_TAGS, TEAM_TAGS_KEY, isTagLayoutId, ownTagList, readTeamTags, tagLayout, withTeamTags, type TagLayout, type TagLayoutId } from '../field/tagLayouts.ts';
 import { isElectron, native } from './ipc';
-import { loadAppSettings, peekAppSetting, setAppSetting, useAppSetting, useProjectDir } from './appSettings';
+import { loadAppSettings, peekAppSetting, setAppSetting, useAppSetting, useFieldAppDefaults, useProjectDir, type FieldAppDefaults } from './appSettings';
 import { readJSON, writeJSON } from './storage';
 
 // ------------------------------------------------------------------------------------------------ keys and constants
@@ -373,10 +373,34 @@ export function useActiveSeason(): ActiveSeason {
  * The AprilTag layout of a season: the pack's own, else its field's (no pack: the current field's).  `drawing` names
  * the field drawing in use instead of the pack's.  Undefined when Kinetic has none for it.
  */
-export function seasonTagLayoutId(pack: SeasonPack | null, drawing = pack ? (pack.fieldPreset ?? 'plain') : undefined): TagLayoutId | undefined {
+export function seasonTagLayoutId(pack: SeasonPack | null, drawing = seasonFieldPreset(pack)): TagLayoutId | undefined {
   if (isTagLayoutId(pack?.tagLayout)) return pack.tagLayout;
   const id = fieldPreset(drawing)?.tagLayout;
   return isTagLayoutId(id) ? id : undefined;
+}
+
+/** The list a season's measured tags are saved in: its layout's, or one of its own when Kinetic has no layout for it. */
+export function seasonTagList(pack: SeasonPack | null): string {
+  return seasonTagLayoutId(pack) ?? ownTagList(pack?.id ?? SEASON_NONE);
+}
+
+/**
+ * The tags of a season on the field drawing in use: the layout's, if it has one, and always the ones the team measured.
+ * Every reader of measured tags uses it.  It reads the saved tags anew each time.
+ */
+export function seasonTags(pack: SeasonPack | null, drawing?: string): TagLayout {
+  const id = seasonTagLayoutId(pack, drawing);
+  return withTeamTags(tagLayout(id) ?? OWN_TAGS, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), seasonTagList(pack), id));
+}
+
+/**
+ * React hook: the app's field defaults with the drawing filled in: the team's choice, else the active season's.  Every
+ * 2D and 3D field reads it, so they show the same field.
+ */
+export function useFieldDefaults(): FieldAppDefaults & { preset: string } {
+  const [app] = useFieldAppDefaults();
+  const { pack } = useActiveSeason();
+  return useMemo(() => ({ ...app, preset: app.preset ?? seasonFieldPreset(pack) }), [app, pack]);
 }
 
 /** React hook: the one timing source. "None" gives NO_SEASON_TIMING. */

@@ -1,6 +1,7 @@
 // What to write over a value expression (javaPatterns.ts): the new text, or why the code is left as it is.
 import type { TargetShape } from '../../shared/ipc';
-import { classifyType, formatScalar, isLiteral, tokenize } from './javaSource.ts';
+import { classifyType, formatScalar, isLiteral } from './javaLiterals.ts';
+import { tokenize } from './javaTokens.ts';
 import { formatKotlinScalar, hasKotlinTemplate, kotlinString } from './kotlinSource.ts';
 import { IDENT, type Value } from './javaPatternShapes.ts';
 import {

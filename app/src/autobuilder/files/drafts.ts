@@ -3,7 +3,8 @@
 import type { KAuto, KPath } from '@shared/protocol';
 import { notify } from '../../components/toast';
 import { draftKeeperAction } from '../ioCore';
-import { parseDocText, parseProjectText, serializeDoc, serializeProject } from '../model';
+import { parseDocText, parseProjectText } from '../modelParse';
+import { serializeDoc, serializeProject } from '../modelSerialize';
 import { fileKey, nameTakenBy, uniqueName, useAutoBuilder, type DocEntry, type FileKind, type StorageLocation } from '../store';
 import { st } from './steps';
 import { hasUnsavedWork } from './fileText';

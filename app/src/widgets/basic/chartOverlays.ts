@@ -1,6 +1,6 @@
 // A time chart's overlays: guides (dashed horizontal lines) and time marks (vertical ticks and shaded spans), with their
-// labels.  A label that has no room is left out, never drawn over another (robot/events.ts layoutMarkLabels).
-import { MARK_BOX_H, MARK_FONT_PX, MARK_PAD_X, layoutMarkLabels } from '../../robot/events';
+// labels.  A label that has no room is left out, never drawn over another (robot/markPlot.ts layoutMarkLabels).
+import { MARK_BOX_H, MARK_FONT_PX, MARK_PAD_X, layoutMarkLabels } from '../../robot/markPlot';
 import { resolveVar, type Palette } from './chartPalette';
 import type { ChartGuide, ChartXMark } from './TimeChart';
 

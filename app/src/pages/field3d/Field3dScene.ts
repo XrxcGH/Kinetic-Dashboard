@@ -38,7 +38,6 @@ import { SceneBinding, type Field3dCtx, type SceneSettings, type SceneStatus } f
 import type { FieldFrame } from '../../field/3d/sceneFrame';
 import { readableInk } from '../../field/fieldInk';
 import { Placer } from '../../field/placer';
-import { DEFAULT_FIELD_PRESET } from '../../field/presets';
 import type { FieldProject } from '../../field/projectInfo';
 import { routeColors } from '../../field/routeColors';
 import { prefersReducedMotion } from '../../lib/a11y';
@@ -888,6 +887,6 @@ function writeLabels(root: HTMLElement, placed: readonly PlacedLabel[]) {
   }
 }
 
-export function fieldChoice(preset: string | undefined, frame: string | undefined): FieldChoice {
-  return { presetId: preset ?? DEFAULT_FIELD_PRESET, frame: frame === 'ftc' ? 'ftc' : 'pedro' };
+export function fieldChoice(preset: string, frame: string | undefined): FieldChoice {
+  return { presetId: preset, frame: frame === 'ftc' ? 'ftc' : 'pedro' };
 }

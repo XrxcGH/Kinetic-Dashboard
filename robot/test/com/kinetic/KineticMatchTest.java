@@ -206,6 +206,62 @@ public class KineticMatchTest {
     }
 
     @Test
+    public void aPickOnTheChooserWhileAnOpModeRunsGoesBackAtOnce() { // M-DRIVE-0
+        String[] options = {"Red", "Blue"};
+        for (boolean picked : new boolean[]{false, true}) {
+            Kinetic.setAlliance(null);
+            KineticCore.get().setOpModeState("TeleOp", "INIT");
+            Kinetic.chooser("Auto/Alliance", options, "Red");
+            MatchState.ALLIANCE_HOOK.run();
+            if (picked) dashboardSet("Auto/Alliance", "Red");
+            MatchState.ALLIANCE_HOOK.run();
+            KineticCore.get().setOpModeState("TeleOp", "RUNNING");
+            for (int i = 0; i < 2; i++) {
+                dashboardSet("Auto/Alliance", "Blue");
+                MatchState.ALLIANCE_HOOK.run();
+                assertEquals("the card shows what the robot uses", "Red", value("Auto/Alliance"));
+                assertEquals("red", Kinetic.alliance());
+            }
+            KineticCore.get().setOpModeState(null, "STOPPED");
+            MatchState.ALLIANCE_HOOK.run();
+            assertEquals("red", Kinetic.alliance("red"));
+            assertEquals("Red", value("Auto/Alliance"));
+        }
+    }
+
+    @Test
+    public void theChooserFollowsRobotCodeThatSetsTheAllianceDuringARun() {
+        Kinetic.chooser("Auto/Alliance", new String[]{"Red", "Blue"}, "Red");
+        MatchState.ALLIANCE_HOOK.run();
+        KineticCore.get().setOpModeState("TeleOp", "RUNNING");
+        MatchState.ALLIANCE_HOOK.run();
+        assertEquals("Red", value("Auto/Alliance"));
+        Kinetic.setAlliance("blue");
+        MatchState.ALLIANCE_HOOK.run();
+        assertEquals("Blue", value("Auto/Alliance"));
+        dashboardSet("Auto/Alliance", "Red");
+        MatchState.ALLIANCE_HOOK.run();
+        assertEquals("Blue", value("Auto/Alliance"));
+        assertEquals("blue", Kinetic.alliance());
+    }
+
+    @Test
+    public void ofTwoPicksCloseTogetherTheLaterOneCountsOnEitherControl() { // low 1
+        Kinetic.chooser("Auto/Alliance", new String[]{"Red", "Blue"}, "Red");
+        MatchState.ALLIANCE_HOOK.run();
+        dashboardSet("Auto/Alliance", "Blue");
+        dashboardSet(Kinetic.ALLIANCE_TOPIC, "Red");
+        MatchState.ALLIANCE_HOOK.run();
+        assertEquals("the bar was later", "red", value(Kinetic.ALLIANCE_TOPIC));
+        assertEquals("Red", value("Auto/Alliance"));
+        dashboardSet(Kinetic.ALLIANCE_TOPIC, "Red");
+        dashboardSet("Auto/Alliance", "Blue");
+        MatchState.ALLIANCE_HOOK.run();
+        assertEquals("the card was later", "blue", value(Kinetic.ALLIANCE_TOPIC));
+        assertEquals("Blue", value("Auto/Alliance"));
+    }
+
+    @Test
     public void inCompetitionModeOnlyRobotCodeSetsItAndNothingIsPublished() {
         Kinetic.competitionMode(true);
         assertNull(Kinetic.alliance());

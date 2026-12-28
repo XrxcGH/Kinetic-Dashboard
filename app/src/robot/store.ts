@@ -21,9 +21,9 @@ import { clearHistory, endValues, getSeries, pushSample, shiftSeries, toNumber }
 import { createLinkStats, LINK_LATENCY_KEY, type LinkTime } from './linkStats';
 import { notify } from '../components/toast';
 import { COMPETITION_HOSTS_KEY, readJSON, writeJSON } from '../lib/storage';
-import { COMPETITION_LOCAL_ERROR, COMPETITION_ROBOT_DEFAULT, competitionOffHint, forgetHost, isLocalHost, isRememberedHost } from './competitionStatus';
+import { COMPETITION_LOCAL_ERROR, COMPETITION_ROBOT_DEFAULT, forgetHost, isRememberedHost } from './competitionStatus';
 import { HELLO_WAIT_MS, isKineticHello, portCandidates, rememberedPort, rememberPort, ROBOT_PORTS_KEY } from './portProbe';
-import { autoNeedsStatus, chooseLink, RC_CONSOLE_PORT, robotUrlVia, usbForwardPorts, wifiFailureHint, type RobotLink } from './link';
+import { autoNeedsStatus, chooseLink, robotUrlVia, usbForwardPorts, type RobotLink } from './link';
 import { usbBridge, usbLinkAvailable } from './usbBridge';
 import { isSdkPortal, userDevices } from './deviceLinks';
 import type { ConnStatus } from './connStatus';
@@ -34,7 +34,7 @@ import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
 import { refusedWhileSilent } from './silentGate';
 import { checkServerMsg } from './messageCheck';
 import type { ReplayEntry, RobotStore } from './storeTypes';
-import { noLibraryText, unreachableText } from './connectionText';
+import { createConnectFailure } from './connectFailure';
 import { CONNECTION_KEY, loadSaved, rememberCompetitionHost, savedCompetitionLocal } from './savedConnection';
 
 export type { ConnStatus } from './connStatus';
@@ -494,78 +494,9 @@ export const useRobot = create<RobotStore>((set, get) => {
     }
   }
 
-  // ---- Why did the connection fail?  "Not reachable" vs. "the robot app runs, but without the Kinetic library".
-  // The Robot Controller app answers on 8080 a few seconds before the Kinetic server is up (app restart, deploy), so
-  // "no library" needs the RC console up and Kinetic down for a while: 20 s, or 60 s for an address that connected
-  // before in this session (a robot that had the library is most likely restarting).
-  let probeHost = '';
-  let probeAt = 0;
-  let probing = false;
-  let rcUpSince: number | null = null;
-  const connectedHosts = new Set<string>();
+  const failure = createConnectFailure(set, get);
   /** The address the link record (linkStats) belongs to. */
   let linkHost: string | null = null;
-  function explainFailure(h: string, ports: number[]) {
-    // A robot that announced competition mode keeps its server off on purpose: say so, and do not probe it.
-    if (isRememberedHost(readJSON<unknown>(COMPETITION_HOSTS_KEY, []), h)) {
-      set({ lastError: competitionOffHint(h), noLibrary: false });
-      return;
-    }
-    const s = get();
-    const link = s.link;
-    const known = s.noLibrary && probeHost === h;
-    set({ lastError: known ? noLibraryText(h, ports) : unreachableText(h, ports, link, netHintFor(h, link)) });
-    // On Wi-Fi in the desktop app: which laptop adapter is on the robot network (or that none is), for the message.
-    if (!known && link?.kind !== 'usb') refreshNetHint(h, ports);
-    // The simulator and other local servers are not Robot Controllers (and port 8080 may be anything there).
-    if (isLocalHost(h) || probing || robotRequestsBlocked(s) || (probeHost === h && Date.now() - probeAt < 10_000)) return;
-    if (probeHost !== h) rcUpSince = null;
-    probing = true;
-    probeHost = h;
-    probeAt = Date.now();
-    void fetch(robotUrlVia(link, h, RC_CONSOLE_PORT, '/'), { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(2500) })
-      .then(
-        () => true, // an opaque response still means something answered
-        () => false,
-      )
-      .then((up) => {
-        probing = false;
-        const now = get();
-        if (now.status === 'connected' || now.host !== h || now.source === 'replay' || robotRequestsBlocked(now)) return;
-        if (!up) rcUpSince = null;
-        else rcUpSince ??= Date.now();
-        const settle = connectedHosts.has(h) ? 60_000 : 20_000;
-        const noLib = up && rcUpSince != null && Date.now() - rcUpSince >= settle;
-        const l = get().link;
-        set({ noLibrary: noLib, lastError: noLib ? noLibraryText(h, ports) : unreachableText(h, ports, l, netHintFor(h, l)) });
-      });
-  }
-
-  // ---- The robot network (two networks at once): the laptop adapters, read at most every 5 s while Wi-Fi fails.
-  let netAdapters: { at: number; host: string; hint: string | null } | null = null;
-  let netReading = false;
-  function netHintFor(h: string, link: RobotLink | null): string | null {
-    if (link?.kind === 'usb' || !netAdapters || netAdapters.host !== h) return null;
-    return netAdapters.hint;
-  }
-  function refreshNetHint(h: string, ports: number[]) {
-    if (!usbLinkAvailable() || isLocalHost(h) || netReading || (netAdapters?.host === h && Date.now() - netAdapters.at < 5000)) return;
-    netReading = true;
-    void usbBridge
-      .adapters()
-      .then((list) => {
-        const hint = wifiFailureHint(list, h);
-        const changed = netAdapters?.host !== h || netAdapters.hint !== hint;
-        netAdapters = { at: Date.now(), host: h, hint };
-        const now = get();
-        if (!changed || now.status === 'connected' || now.host !== h || now.noLibrary || now.link?.kind === 'usb') return;
-        if (now.lastError && now.lastError.startsWith('Cannot reach')) set({ lastError: unreachableText(h, ports, now.link, hint) });
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        netReading = false;
-      });
-  }
 
   // ---- The route (Settings > Network > Connect over).  Each connect() bumps linkGen; an answer for an older one is dropped.
   let linkGen = 0;
@@ -742,9 +673,8 @@ export const useRobot = create<RobotStore>((set, get) => {
 
   /** The socket opened on a Kinetic server: connected. */
   function markConnected(h: string) {
-    connectedHosts.add(h);
+    failure.connected(h);
     gamepadsHeldOff = false;
-    rcUpSince = null;
     // Kinetic answers again: the robot left competition mode.
     const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
     if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
@@ -906,7 +836,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     sock.onerror = () => {
       if (ws !== sock) return;
       // Only a connection that never opened says anything about reachability, and only the last port's.
-      if (!opened && last) explainFailure(h, ports);
+      if (!opened && last) failure.explain(h, ports);
     };
     sock.onclose = () => {
       if (ws !== sock) return;
@@ -1025,6 +955,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     valueTs: {},
     opModes: [],
     opModeState: null,
+    opModeSent: null,
     telemetry: null,
     logs: [],
     tunables: [],
@@ -1198,6 +1129,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     },
     opMode(action, name, run) {
       const silent = get().notResponding;
+      if (!run) set({ opModeSent: { action, name: name ?? null } });
       const sentTs = action === 'stop' || clockOffset == null ? undefined : robotNowMs();
       const answer = get().request({ t: 'opmode', action, name, run, sentTs }, 10000);
       unansweredStart = action === 'stop' ? null : { answer, action, name };

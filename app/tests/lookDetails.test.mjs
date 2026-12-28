@@ -45,7 +45,7 @@ test('one name for going back to the defaults, and for ending a connection attem
     assert.match(src, /Reset to defaults/, f);
     assert.doesNotMatch(src, /Revert to|Reset to the|Reset to 12|Reset to 50/, f);
   }
-  assert.match(read('shell/ConnectionBar.tsx'), /\{connected \? 'Disconnect' : 'Stop trying'\}/);
+  assert.match(read('shell/ConnectionBar.tsx'), /connected \? 'Disconnect' : 'Stop trying'\}/);
   assert.match(read('shell/titlebar/appMenus.ts'), /'connected' \? 'Disconnect' : 'Stop trying'/);
 });
 

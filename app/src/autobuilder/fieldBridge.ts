@@ -19,7 +19,7 @@ import { useRobot } from '../robot/store';
 import { invalidateFieldProject, setFieldProject, setFieldProjectLoader, useFieldProject } from '../field/projectInfo';
 import { projectRootInfo, useShell } from './files/storageLocation';
 import { robotConnected, robotRead } from './files/robotFiles';
-import { parseProjectText } from './model';
+import { parseProjectText } from './modelParse';
 import { useAutoBuilder } from './store';
 import { projectToField } from './fieldProject';
 

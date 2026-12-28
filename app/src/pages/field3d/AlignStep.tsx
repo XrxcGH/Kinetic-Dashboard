@@ -36,9 +36,11 @@ import { cssVar } from '../../lib/theme';
 import { useFieldProject } from '../../field/projectInfo';
 import { loadRobotModel, modelToRobotMatrix, robotBoxDims, type RobotMesh } from '../../field/3d/robotMesh';
 import {
-  alignTwin, decodeModelGeometry, displaySidecar, glbTooBig, modelSaveAvailable, MODEL_GLB_NAME, MODEL_SIDECAR_NAME, MODEL_WARN_BYTES,
-  otherModelIn, savedModelInfo, setModelStoreIo, sizeText, useModelStore, type AlignChoices, type ModelGeometry, type ModelStoreIo, type SaveTarget,
+  decodeModelGeometry, displaySidecar, glbTooBig, modelSaveAvailable, MODEL_GLB_NAME, MODEL_SIDECAR_NAME,
+  MODEL_WARN_BYTES, otherModelIn, savedModelInfo, setModelStoreIo, sizeText, useModelStore, type AlignChoices,
+  type ModelGeometry, type ModelStoreIo, type SaveTarget,
 } from '../../field/3d/modelStore';
+import { alignTwin } from '../../field/3d/alignTwin';
 import { usePoiStore } from '../../field/3d/poiStore';
 import { INCHES_PER } from '../../../shared/robot3dFrames';
 import { robot3dToJson, type LengthUnits, type Robot3d, type UpAxis } from '../../../shared/robot3d';

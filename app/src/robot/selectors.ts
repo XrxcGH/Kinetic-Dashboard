@@ -1,6 +1,7 @@
 // Small reads of the robot store and the robot's messages, shared by the bars, the pages, and the widgets: whether
 // data is flowing, which OpMode to show, the code build label, battery levels, competition mode, and the robot
 // addresses.
+import { useEffect, useRef } from 'react';
 import { DEFAULT_PORT, type BuildInfo, type OpModeStateMsg } from '@shared/protocol';
 import { contact, useRobot } from './store';
 import { isIdleOpMode, isIdleState } from './opMode';
@@ -120,6 +121,22 @@ export function useBatteryAtRest(): boolean {
 /** true while an OpMode is in INIT or running (the battery is under load). */
 export function useOpRunning(): boolean {
   return useRobot((s) => activeOpModeName(s.opModeState) != null);
+}
+
+/**
+ * true while an OpMode of the live robot is in INIT or running.  A link lost during it keeps this true until the robot
+ * reports its OpMode again, because the OpMode may still run.
+ */
+export function useOpModeOn(): boolean {
+  const running = useOpRunning();
+  const live = useRobot((s) => s.source === 'live');
+  const lost = useRobot((s) => s.opModeState == null && s.autoReconnect);
+  const before = useRef(false);
+  const on = live && (running || (lost && before.current));
+  useEffect(() => {
+    before.current = on;
+  }, [on]);
+  return on;
 }
 
 /** The robot's battery: volts, and what its badge shows; undefined while none is published. */

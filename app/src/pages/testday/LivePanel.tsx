@@ -10,10 +10,12 @@ import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/re
 import { TELEMETRY } from '../../robot/contact';
 import { BATTERY_TEXT, useBatteryStatus, useOldSince } from '../../robot/selectors';
 import { useUnknownOpMode } from '../../robot/lastOpMode';
+import { confirmInit, initSwapText, useInitSwap } from '../../robot/initGuard';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
 import { Icon } from '../../components/icons';
 import { AutoNoticeCallout } from '../../components/AutoNoticeCallout';
+import { Callout } from '../../components/pageKit';
 import { StartIn5, StartIn5Note, TimedAutoHost } from './AutoCountdown';
 
 /** Telemetry items whose caption (or line start) matches one of the phrases. */
@@ -42,6 +44,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   // The command waiting for its answer.  STOP stays on while an INIT or START waits (a busy button takes no clicks).
   const [busy, setBusy] = useState<'' | 'init' | 'start' | 'stop'>('');
   const active = state?.name === op.name && state.state !== 'STOPPED';
+  const swap = useInitSwap(); // the Live robot panel beside the steps has its confirmation
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
@@ -64,11 +67,11 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
         </button>
       )}
       {active && state?.state === 'INIT' && (
-        <button className={`btn small go ${busy ? 'busy' : ''}`} disabled={quiet} onClick={() => run('start')} title={quiet ? OFF_NOT_RESPONDING : undefined}>
+        <button className={`btn small go ${busy ? 'busy' : ''}`} disabled={quiet || !!swap} onClick={() => run('start')} title={quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} in the Live robot panel first` : undefined}>
           {!busy && <Icon name="play" size={12} />} START
         </button>
       )}
-      {active && state?.state === 'INIT' && <StartIn5 op={op} small />}
+      {active && state?.state === 'INIT' && <StartIn5 op={op} small off={!!swap} />}
       {active && (
         <button className={`btn small stop op-stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => run('stop')}>
           {busy !== 'stop' && <Icon name="stop" size={12} />} STOP
@@ -108,6 +111,7 @@ export function LivePanel() {
   const active = state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state : null;
   const activeInfo = useRobot((s) => (active ? s.opModes.find((o) => o.name === active.name) : undefined));
   const unknownOp = useUnknownOpMode();
+  const swap = useInitSwap();
   const [busy, setBusy] = useState<'' | 'start' | 'stop'>('');
   const act = async (action: 'start' | 'stop') => {
     setBusy(action);
@@ -163,11 +167,11 @@ export function LivePanel() {
             </div>
             <div className="td-side-actions">
               {active?.state === 'INIT' && (
-                <button className={`btn go ${busy ? 'busy' : ''}`} disabled={quiet} onClick={() => act('start')} title={quiet ? OFF_NOT_RESPONDING : undefined}>
+                <button className={`btn go ${busy ? 'busy' : ''}`} disabled={quiet || !!swap} onClick={() => act('start')} title={quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} first` : `Start ${active.name}`}>
                   {!busy && <Icon name="play" size={14} />} START
                 </button>
               )}
-              {active?.state === 'INIT' && activeInfo && <StartIn5 op={activeInfo} />}
+              {active?.state === 'INIT' && activeInfo && <StartIn5 op={activeInfo} off={!!swap} />}
               {active && (
                 <button className={`btn stop op-stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')}>
                   {busy !== 'stop' && <Icon name="stop" size={14} />} STOP
@@ -179,6 +183,14 @@ export function LivePanel() {
                 </button>
               )}
             </div>
+            {swap && (
+              <Callout kind="warn" role="status">
+                <p style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}>{initSwapText(swap)}</p>
+                <button key={swap.to} type="button" className="btn small" style={{ maxWidth: '100%' }} onClick={() => confirmInit(swap.to)}>
+                  <span className="truncate">Use {swap.to}</span>
+                </button>
+              </Callout>
+            )}
             <AutoNoticeCallout />
             {active?.state === 'INIT' && activeInfo && <StartIn5Note flavor={activeInfo.flavor} />}
           </>

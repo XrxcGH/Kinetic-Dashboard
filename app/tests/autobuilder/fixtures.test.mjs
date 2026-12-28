@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parsePathText, parseProjectText } from '../../src/autobuilder/model.ts';
+import { parsePathText, parseProjectText } from '../../src/autobuilder/modelParse.ts';
 import { flipPath } from '../../src/autobuilder/math/frames.ts';
 import { generateTrajectory, sampleAt, samplePath, timeAtT, tryGenerateTrajectory } from '../../src/autobuilder/math/trajectory.ts';
 import { checkTrajectory, collisionStretches, segSegDist } from '../../src/autobuilder/math/collision.ts';

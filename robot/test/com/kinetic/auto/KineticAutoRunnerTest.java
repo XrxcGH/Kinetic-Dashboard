@@ -479,12 +479,13 @@ public class KineticAutoRunnerTest {
         KineticAuto.setAlliance(null);
         assertEquals("blue", Kinetic.alliance());
         assertEquals("blue", KineticAuto.alliance());
-        // forgotten by robot code: the chooser still shows the alliance in use (blue), so it stays until someone picks
+        // forgotten by robot code: the project's own again, and the chooser shows it
         Kinetic.setAlliance(null);
-        assertEquals("blue", KineticAuto.alliance());
-        com.kinetic.core.CoreTestAccess.set(KineticCore.get(), KineticAuto.T_ALLIANCE, "Red");
         assertEquals("red", KineticAuto.alliance());
-        assertEquals("red", Kinetic.alliance());
+        assertEquals("Red", KineticCore.get().topics().get(KineticAuto.T_ALLIANCE).value());
+        com.kinetic.core.CoreTestAccess.set(KineticCore.get(), KineticAuto.T_ALLIANCE, "Blue");
+        assertEquals("blue", KineticAuto.alliance());
+        assertEquals("blue", Kinetic.alliance());
     }
 
     @Test

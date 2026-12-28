@@ -80,13 +80,14 @@ before(async () => {
       `export { reflowIntoCols } from './src/dashboard/layoutGeometry.ts';`,
       `export { samplePath } from './src/autobuilder/math/trajectory.ts';`,
       `export { collisionTimes } from './src/autobuilder/math/collision.ts';`,
-      `export { normalizeProject, defaultProject } from './src/autobuilder/model.ts';`,
+      `export { defaultProject } from './src/autobuilder/model.ts';
+export { normalizeProject } from './src/autobuilder/modelParse.ts';`,
       `export { poseSpeed } from './src/robot/poseTrail.ts';`,
       `export { LiveGraph } from './src/pages/drivetuning/LiveGraph.tsx';`,
       `export { default as MegaTagCard } from './src/pages/vision/MegaTagCard.tsx';`,
       `export { markerReadout, toDrawn } from './src/components/cameraOverlay.tsx';`,
       `export { heldReadout } from './src/practice/robotEvents.ts';`,
-      `export { RecordingPlot } from './src/pages/logs/RecordingPlot.tsx';`,
+      `export { RecordingPlot, withoutTooLarge } from './src/pages/logs/RecordingPlot.tsx';`,
     ],
     {
       beforeLoad: (w) => {
@@ -133,6 +134,17 @@ const draw = (n = 3) => {
     for (const [id, fn] of run) if (frames.delete(id)) fn(clock);
   }
 };
+
+test('one number that no sensor measures does not flatten a recording plot, and the plot says so', async () => {
+  const col = [12, 14, Number.MAX_VALUE, 13];
+  assert.deepEqual(M.withoutTooLarge([col, [1, null, 2, 3]]), { drawn: [[12, 14, null, 13], [1, null, 2, 3]], left: 1 });
+  const alone = [[1.7e12, 1.8e12], [Number.MAX_VALUE, null]];
+  assert.equal(M.withoutTooLarge([alone[1]]).drawn[0] === alone[1], true, 'alone it is drawn');
+  assert.equal(M.withoutTooLarge([alone[0]]).left, 0, 'a timestamp is no such number');
+  const p = await D.mount(M.createElement(M.RecordingPlot, { times: [0, 1, 2, 3], columns: [col], names: ['Range'] }));
+  assert.match(p.host.textContent, /Not drawn: 1 value of 1e\+30 or more/);
+  await p.unmount();
+});
 
 test('the helpers for ticks, steps, and wraps end for every number', () => {
   none('ticksFrom', PAIRS, ([a, b]) => VALUES.forEach((s) => assert.ok(M.num.ticksFrom(a, b, s).length <= M.num.TICKS_MAX)));

@@ -23,7 +23,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { ReplayInfo } from '../robot/storeTypes';
 import { useRobot } from '../robot/store';
-import { clearReplayMarks, layoutMarkLabels, phaseAt, phaseBands, useReplayPhaseMarks, type PhaseBand } from '../robot/events';
+import { phaseAt, phaseBands, type PhaseBand } from '../robot/events';
+import { clearReplayMarks, useReplayPhaseMarks } from '../robot/replayMarks';
+import { layoutMarkLabels } from '../robot/markPlot';
 import { JUMP_PHASES, nextJump, phaseJumps, phaseKeyOf, type JumpPhase } from '../field/3d/phaseSource';
 import { getSeasonTiming } from '../lib/season';
 import { useNav } from '../lib/nav';

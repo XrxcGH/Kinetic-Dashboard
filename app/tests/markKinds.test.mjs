@@ -102,5 +102,5 @@ test('the consumers import the one definition', () => {
   assert.match(viewer, /import \{[^}]*\bMARK_KIND_LABELS\b[^}]*\} from '\.\.\/\.\.\/robot\/events'/);
   assert.match(viewer, /const MARK_KIND_ICONS: Record<MarkKind, IconName> = \{/);
   const chart = ALL.find(([f]) => f === 'widgets/basic/chartOverlays.ts')[1];
-  assert.match(chart, /import \{[^}]*\blayoutMarkLabels\b[^}]*\} from '\.\.\/\.\.\/robot\/events'/);
+  assert.match(chart, /import \{[^}]*\blayoutMarkLabels\b[^}]*\} from '\.\.\/\.\.\/robot\/markPlot'/);
 });

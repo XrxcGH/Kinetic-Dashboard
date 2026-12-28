@@ -10,12 +10,16 @@
 // a dialog keeps clear of it instead: while toasts show, the host sets --toast-clear on <html> (the CSS px from the
 // lane's top to the bottom of the window), and .modal-backdrop keeps its dialog above that line (theme.css).
 //
+// While an OpMode is in INIT or running (the `oneLine` prop), a message must not move what the drivers look at.  The lane
+// then takes no height: it shows one message, on one line, in the right part of the status bar, which makes room for it.
+// The others wait with their time stopped.  "Show all" opens the usual lane, so only a click moves the page then.
+//
 // Timing (WCAG 2.2.1): the countdown pauses while the pointer is over a toast or the keyboard focus is inside it,
 // and resumes with the time that was left.  A toast with a button goes away by itself too, after a longer time, except an
 // error, a warning, Undo, and a toast that asks to stay (NotifyOptions.keep): nobody has to race a timer to get work
 // back.  Escape closes the toast that has the focus, and the focus then goes back to where it was before it entered the
 // toast.
-import { useEffect, useRef, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { create } from 'zustand';
 import { restoreFocus } from '../lib/focus';
 import { cssZoomFactor } from '../lib/uiScale';
@@ -93,12 +97,14 @@ interface Timer {
   handle?: number;
   hovered: boolean;
   focused: boolean;
+  /** It waits for the one line, or all are open to be read. */
+  held: boolean;
 }
 const timers = new Map<number, Timer>();
 
 function startTimer(id: number) {
   const t = timers.get(id);
-  if (!t || t.handle != null || t.hovered || t.focused) return;
+  if (!t || t.handle != null || t.hovered || t.focused || t.held) return;
   t.started = performance.now();
   t.handle = window.setTimeout(() => {
     t.handle = undefined;
@@ -136,6 +142,12 @@ function shownToasts(toasts: Toast[]): Toast[] {
   const errorsFirst = [...rest.filter((t) => t.kind === 'err'), ...rest.filter((t) => t.kind !== 'err')];
   const shown = new Set([newest, ...errorsFirst.slice(0, maxToasts() - 1)]);
   return toasts.filter((t) => t.leaving || shown.has(t));
+}
+
+/** The toast on the one line: the one with the focus, else the newest error, else the newest. */
+function lineToast(toasts: Toast[], focusedId: number | null): Toast | undefined {
+  const up = toasts.filter((t) => !t.leaving).reverse();
+  return up.find((t) => t.id === focusedId) ?? up.find((t) => t.kind === 'err') ?? up[0];
 }
 
 export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptions = {}): number {
@@ -176,7 +188,7 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
     return { toasts: [...kept, toast] };
   });
   if (timeout > 0) {
-    timers.set(id, { remaining: timeout, started: 0, hovered: false, focused: false });
+    timers.set(id, { remaining: timeout, started: 0, hovered: false, focused: false, held: false });
     startTimer(id);
   }
   closeOn(id, opts.closeWhen);
@@ -210,14 +222,25 @@ export function notifyError(prefix: string, e: unknown) {
 const TOAST_ICON: Record<ToastKind, string> = { info: 'i', ok: '✓', warn: '!', err: '✕' };
 const TOAST_WORD: Record<ToastKind, string> = { info: 'Note', ok: 'Done', warn: 'Warning', err: 'Error' };
 
-export function ToastHost() {
-  const toasts = shownToasts(useToasts((s) => s.toasts));
+export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
+  const all = useToasts((s) => s.toasts);
+  /** "Show all" was pressed: the usual lane, until "Show less", the last message, or the end of the OpMode. */
+  const [expanded, setExpanded] = useState(false);
+  const [moreFocused, setMoreFocused] = useState(false);
+  const [focusedId, setFocusedId] = useState<number | null>(null);
+  /** The one line cuts its message off. */
+  const [cut, setCut] = useState(false);
+  const line = oneLine && !expanded;
+  const lineId = line ? lineToast(all, focusedId)?.id : undefined;
+  const toasts = line ? all.filter((t) => t.id === lineId) : shownToasts(all);
+  const count = all.filter((t) => !t.leaving).length;
+  const showMore = oneLine && count > 0 && (expanded || cut || count > 1);
   // Where the focus was before it entered the toast stack, to give it back when a focused toast closes.
   const cameFrom = useRef<HTMLElement | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
 
-  /** Pauses a toast's timer while it is hovered or focused (`key`), and resumes it when that ends. */
-  const setPaused = (id: number, key: 'hovered' | 'focused', on: boolean) => {
+  /** Pauses a toast's timer while it is hovered, focused, or held (`key`), and resumes it when that ends. */
+  const setPaused = (id: number, key: 'hovered' | 'focused' | 'held', on: boolean) => {
     const t = timers.get(id);
     if (!t) return;
     t[key] = on;
@@ -245,6 +268,28 @@ export function ToastHost() {
   // shrinks).  The live region stays mounted (empty) so screen readers announce the first toast too.
   const open = toasts.some((t) => !t.leaving);
 
+  useEffect(() => {
+    if (!oneLine || count === 0) setExpanded(false);
+  }, [oneLine, count]);
+  useEffect(() => {
+    if (!showMore) setMoreFocused(false); // a button that goes away sends no blur
+  }, [showMore]);
+  useEffect(() => {
+    for (const t of all) setPaused(t.id, 'held', oneLine && (expanded || (showMore && moreFocused) || t.id !== lineId));
+  }, [all, oneLine, expanded, showMore, moreFocused, lineId]);
+  useLayoutEffect(() => {
+    const stack = stackRef.current;
+    if (!line || !stack) {
+      setCut(false);
+      return;
+    }
+    const measure = () => setCut([...stack.querySelectorAll('.toast-title, .toast-text')].some((el) => el.scrollWidth > el.clientWidth + 1));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(stack);
+    return () => ro.disconnect();
+  }, [line, lineId]);
+
   // While the lane is open, tell dialogs how much of the window's bottom it takes (where it ends up, not where it is
   // while it opens): from the top of its stack to the bottom of the window, in CSS px.
   const laneRef = useRef<HTMLDivElement>(null);
@@ -257,7 +302,9 @@ export function ToastHost() {
       return;
     }
     const update = () => {
-      const below = Math.max(0, window.innerHeight / cssZoomFactor() - lane.getBoundingClientRect().bottom / cssZoomFactor());
+      // On the one line the stack lies over the status bar, under the lane's own box.
+      const bottom = (line ? stack : lane).getBoundingClientRect().bottom;
+      const below = Math.max(0, (window.innerHeight - bottom) / cssZoomFactor());
       root.style.setProperty('--toast-clear', `${Math.ceil(below + stack.offsetHeight)}px`);
     };
     update();
@@ -270,11 +317,24 @@ export function ToastHost() {
       window.removeEventListener('resize', update);
       root.style.removeProperty('--toast-clear');
     };
-  }, [open]);
+  }, [open, line]);
 
   return (
-    <div ref={laneRef} className={`toast-lane ${open ? 'open' : ''}`}>
+    <div ref={laneRef} className={`toast-lane ${open ? 'open' : ''} ${line ? 'one-line' : ''}`}>
       <div className="toast-lane-clip">
+        {showMore && (
+          <button
+            type="button"
+            className="btn small toast-more"
+            aria-expanded={expanded}
+            title={expanded ? 'Back to one line, so the page has its full height' : 'Show every message in full. The page gets shorter while they are open.'}
+            onClick={() => setExpanded(!expanded)}
+            onFocus={() => setMoreFocused(true)}
+            onBlur={() => setMoreFocused(false)}
+          >
+            {expanded ? 'Show less' : count > 1 ? `Show all (${count})` : 'Show all'}
+          </button>
+        )}
         <div ref={stackRef} className="toast-stack" role="status" aria-live="polite" onFocus={onStackFocus}>
           {toasts.map((t) => (
             <div
@@ -282,9 +342,14 @@ export function ToastHost() {
               className={`toast ${t.kind === 'info' ? '' : t.kind} ${t.leaving ? 'leaving' : ''}`}
               onMouseEnter={() => setPaused(t.id, 'hovered', true)}
               onMouseLeave={() => setPaused(t.id, 'hovered', false)}
-              onFocus={() => setPaused(t.id, 'focused', true)}
+              onFocus={() => {
+                setPaused(t.id, 'focused', true);
+                setFocusedId(t.id);
+              }}
               onBlur={(e: ReactFocusEvent<HTMLDivElement>) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPaused(t.id, 'focused', false);
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                setPaused(t.id, 'focused', false);
+                setFocusedId((id) => (id === t.id ? null : id));
               }}
               onKeyDown={(e: ReactKeyboardEvent<HTMLDivElement>) => {
                 if (e.key !== 'Escape') return;
@@ -298,8 +363,8 @@ export function ToastHost() {
               </span>
               <div className="toast-body">
                 <span className="sr-only">{TOAST_WORD[t.kind]}: </span>
-                {t.title && <div className="toast-title">{t.title}</div>}
-                {t.text}
+                {t.title && <div className="toast-title" title={line ? t.title : undefined} data-audit-allow-truncate={line ? '' : undefined}>{t.title}</div>}
+                <span className="toast-text" title={line ? t.text : undefined} data-audit-allow-truncate={line ? '' : undefined}>{t.text}</span>
                 {t.action && (
                   <div className="toast-action">
                     <button

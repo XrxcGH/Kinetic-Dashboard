@@ -2,18 +2,9 @@
 // Run: npm test   (node --test; Node 22.18+ / 23.6+ runs the .ts module directly with type stripping)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  applyTunablesToSource,
-  fieldDocsInSource,
-  formatDouble,
-  formatFloat,
-  formatInteger,
-  javaString,
-  parseJavaNumber,
-  tokenize,
-  findClassChain,
-  listFields,
-} from '../electron/lib/javaSource.ts';
+import { applyTunablesToSource, fieldDocsInSource, findClassChain, listFields } from '../electron/lib/javaSource.ts';
+import { formatDouble, formatFloat, formatInteger, javaString, parseJavaNumber } from '../electron/lib/javaLiterals.ts';
+import { tokenize } from '../electron/lib/javaTokens.ts';
 
 const PKG = 'org.firstinspires.ftc.teamcode';
 const C = (inner) => `${PKG}.RobotConstants${inner ? '$' + inner : ''}`;

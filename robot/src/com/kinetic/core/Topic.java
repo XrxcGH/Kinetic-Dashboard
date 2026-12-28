@@ -25,6 +25,7 @@ public final class Topic implements Json.JsonWritable {
     double[] sampleV = new double[4];
     int sampleCount;
     long lastSetByDashboardSeq; // incremented on every dashboard "set"
+    long lastSetByDashboardNanos; // System.nanoTime() of the last one
     long writes; // every value write (TopicStore.setValue and setDouble), an unchanged value included
 
     Topic(String name, String type, String kind, boolean writable, Map<String, Object> meta) {
@@ -61,6 +62,11 @@ public final class Topic implements Json.JsonWritable {
      */
     public synchronized long dashboardSetCount() {
         return lastSetByDashboardSeq;
+    }
+
+    /** System.nanoTime() when a dashboard last set this topic (0 = never), to tell which of two topics was set later. */
+    public synchronized long dashboardSetNanos() {
+        return lastSetByDashboardNanos;
     }
 
     /**

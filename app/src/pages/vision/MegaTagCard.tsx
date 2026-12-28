@@ -11,7 +11,7 @@ import { useOldSince } from '../../robot/selectors';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { pushSample } from '../../robot/history';
 import { useThrottledRobot } from '../../dashboard/widgetEnv';
-import { useFieldAppDefaults } from '../../lib/appSettings';
+import { useFieldDefaults } from '../../lib/season';
 import { useBoxSize } from '../../components/diag/useBoxSize';
 import { InlineState, PanelCard } from '../../components/panelKit';
 import { Callout } from '../../components/pageKit';
@@ -278,7 +278,7 @@ function readingKey(r: MegaTagReading): string {
 export default function MegaTagCard() {
   const topics = useRobot((s) => s.topics);
   const found = useMemo(() => megaTagTopics(topics), [topics]);
-  const [appDefaults] = useFieldAppDefaults();
+  const appDefaults = useFieldDefaults();
   const field = useMemo(() => resolveFieldConfig({}, appDefaults), [appDefaults]);
   const S = fieldSizeOf(field);
   const tiles = tilesOf(field);

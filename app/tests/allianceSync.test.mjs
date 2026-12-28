@@ -13,6 +13,7 @@ before(async () => {
   D = await setupDom('alliancesync', [
     `export { matchAlliance, setMatchAlliance, startMatchAlliance, useMatchAllianceStore } from './src/robot/alliance.ts';`,
     `export { ToastHost } from './src/components/toast.tsx';`,
+    `export { ChooserGroup } from './src/widgets/special/ChooserWidgets.tsx';`,
   ]);
   M = D.M;
   M.startMatchAlliance();
@@ -130,7 +131,7 @@ test('a pick made offline is sent when nobody changed the robot, with a message'
 
 for (const [what, pick, v] of [
   ['somebody picked on the robot meanwhile, even the same color again', 'a-2', 'blue'],
-  ['the robot app restarted', '', ''],
+  ['the robot app restarted and somebody picked there', 'b-1', 'blue'],
 ])
   test(`a pick made offline is not sent when ${what}: both show, and one click decides (STOP-0)`, async () => {
     const sock = await connect(topic(false, 'a-1'), 'blue');
@@ -149,6 +150,17 @@ for (const [what, pick, v] of [
     assert.doesNotMatch(text(), /Which alliance\?/);
   });
 
+test('a pick made while the robot is off is sent when the robot starts with no pick (low 3)', async () => {
+  const sock = await connect(topic(false, 'a-1'), 'blue');
+  await drop(sock);
+  await M.act(() => M.setMatchAlliance('red'));
+  const again = await connect(topic(true, ''), '');
+  await wait(20);
+  assert.deepEqual(writes(again), ['Red']);
+  assert.equal(shown().set, true);
+  assert.match(text(), /Kinetic sent your pick to the robot, so it uses red now/);
+});
+
 test('a pick made offline is never sent in INIT or a run without a click', async () => {
   const sock = await connect(topic(false, 'a-1'), 'blue');
   await drop(sock);
@@ -163,7 +175,71 @@ test('a pick made offline is never sent in INIT or a run without a click', async
   assert.deepEqual(writes(again), [], 'asked once, only a click settles it');
   await M.act(() => M.setMatchAlliance('blue')); // keeps the robot's
   assert.equal(shown().ask, null);
-  assert.deepEqual(writes(again), []);
+  assert.equal(M.matchAlliance(), 'blue');
+});
+
+test('a click always reaches the robot: a pick on the chooser may still be on its way (low 1)', async () => {
+  const sock = await connect(topic(false, 'a-1'), 'red');
+  await M.act(() => M.setMatchAlliance('red'));
+  assert.deepEqual(writes(sock), ['Red']);
+});
+
+test('a click that reaches the robot after START never shows as set, and the app says so (low 2)', async () => {
+  for (const startFirst of [true, false]) {
+    const sock = D.connect();
+    const send = sock.send;
+    sock.send = (t) => {
+      send(t);
+      const m = sock.sent.at(-1);
+      if (m.t !== 'set') return;
+      queueMicrotask(() => {
+        if (startFirst) state(sock, 'RUNNING');
+        sock.deliver({ t: 'result', re: m.req, ok: true });
+        if (!startFirst) setTimeout(() => state(sock, 'RUNNING'), 30);
+        values(sock, 'red'); // refused: the topic goes back
+      });
+    };
+    state(sock, 'INIT');
+    sock.deliver({ t: 'topics', topics: [topic(false, 'a-1')] });
+    values(sock, 'red');
+    await wait(80);
+    await M.act(() => M.setMatchAlliance('blue'));
+    await wait(120);
+    assert.deepEqual(writes(sock), ['Blue']);
+    assert.equal(M.matchAlliance(), 'red', `START first: ${startFirst}`);
+    assert.equal(shown().set, true);
+    await wait(1700);
+    assert.match(text(), /already runs with red, so your pick, blue, is not used/);
+    M.useRobot.getState().disconnect();
+    await wait(20);
+  }
+});
+
+test('the Auto/Alliance chooser refuses a click while an OpMode runs and says why; other choosers do not (M-DRIVE-0)', async () => {
+  const sock = await connect(topic(false, 'a-1'), 'red');
+  const chooser = (name, options) => ({ name, type: 'string', kind: 'chooser', writable: true, meta: { options } });
+  sock.deliver({ t: 'announce', topics: [chooser('Auto/Alliance', ['Red', 'Blue']), chooser('Auto/Side', ['Near', 'Far'])] });
+  sock.deliver({ t: 'values', ts: ++ts, v: { 'Auto/Alliance': 'Red', 'Auto/Side': 'Near' } });
+  const card = await D.mount(M.createElement(M.ChooserGroup, { topics: ['Auto/Alliance', 'Auto/Side'] }));
+  const press = async (word) => {
+    await M.act(async () => [...card.host.querySelectorAll('button')].find((b) => b.textContent === word).click());
+    await wait(60);
+  };
+  const sets = () => sock.of('set').map((m) => `${m.name}=${m.value}`);
+  assert.doesNotMatch(card.host.textContent, /Locked/);
+  state(sock, 'RUNNING');
+  await wait(120);
+  assert.match(card.host.textContent, /Locked while the OpMode runs\./);
+  await press('Blue');
+  await press('Far');
+  assert.deepEqual(sets(), ['Auto/Side=Far']);
+  assert.match(text(), /The alliance is locked while the OpMode runs/);
+  state(sock, 'STOPPED');
+  await wait(120);
+  assert.doesNotMatch(card.host.textContent, /Locked/);
+  await press('Blue');
+  assert.deepEqual(sets(), ['Auto/Side=Far', 'Auto/Alliance=Blue']);
+  await card.unmount();
 });
 
 test('a pick on an older library without the topic waits, says so, and reaches the OpMode in INIT (STOP-2, STOP-7)', async () => {

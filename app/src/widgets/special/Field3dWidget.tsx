@@ -28,7 +28,7 @@ import { VIEW_PRESETS, isViewKind, viewPreset, type ViewKind } from '../../field
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
 import PoseLegend from '../../field/poseLegend';
 import { actualEstimateLegend, estimateErrorShort, posePairError } from '../../field/poseStyle';
-import { useFieldAppDefaults } from '../../lib/appSettings';
+import { useFieldDefaults } from '../../lib/season';
 import { useStyleVersion } from '../../lib/canvas';
 import type { Field3dScene } from '../../pages/field3d/Field3dScene';
 import { Icon, type IconName } from '../../components/icons';
@@ -298,7 +298,7 @@ function Field3dWidget({ config: raw, setConfig }: WidgetProps<Field3dWidgetConf
   const [status, setStatus] = useState<SceneStatus | null>(null);
   const [layers, setLayers] = useState<LayerRow[]>([]);
   const [menu, setMenu] = useState(false);
-  const [defaults] = useFieldAppDefaults();
+  const defaults = useFieldDefaults();
   const project = useFieldProject((s) => s.project);
   const styleVersion = useStyleVersion();
   const latest = useRef({ defaults, project, config });

@@ -21,7 +21,8 @@ import type { KAuto, KCommandNode, KKeepOut, KPath, KProject } from '@shared/pro
 import type { CatalogMotor } from '../../../shared/motorCatalog.ts';
 import { baseName } from '../../lib/paths.ts';
 import { listText } from '../../lib/text.ts';
-import { isSampledPath, pathSource, type FileKind } from '../model.ts';
+import { type FileKind } from '../model.ts';
+import { isSampledPath, pathSource } from '../modelParse.ts';
 import { MECANUM_WARNING, importChor, importTraj } from './choreo.ts';
 import { importAuto, importNavgrid, importPath, importSettings, type PPFieldOptions, type PPOriginCorner } from './pathplanner.ts';
 import { exportNavgrid, exportPath, exportSettings } from './pathplannerExport.ts';

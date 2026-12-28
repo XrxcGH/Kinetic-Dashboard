@@ -151,6 +151,30 @@ test('a damaged file that cannot be renamed is not written over', async () => {
   assert.equal(real.readFileSync(file(), 'utf8'), '{"a":');
 });
 
+test('a file that is damaged and locked at the start gets the page\'s settings back, and is reported, once it is free', async () => {
+  for (const readable of [true, false]) {
+    restart();
+    for (const f of fs.readdirSync(dir)) fs.rmSync(path.join(dir, f));
+    fs.writeFileSync(file(), '{"a":');
+    if (!readable) lock();
+    fs.renameSync = () => {
+      throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+    };
+    const back = [];
+    S.onSettingsBack(() => back.push(S.getSettings().competitionMode));
+    assert.deepEqual(S.getSettings(), {});
+    S.restoreSettings({ competitionMode: true, projectDir: 'C:/robot', theme: 'dark', uiScale: 1.2 });
+    assert.equal(S.settingsProblem(), null, 'the save problem says it meanwhile');
+    await assert.rejects(S.setSettings({ theme: 'light', uiScale: undefined }), /could not be read/);
+    reset();
+    await S.flushSettings();
+    await S.flushSettings();
+    assert.deepEqual(saved(), { theme: 'light', competitionMode: true, projectDir: 'C:/robot' });
+    assert.equal(back.at(-1), true);
+    assert.match(S.settingsProblem(), /was damaged.*settings\.damaged-/);
+  }
+});
+
 // ---------------------------------------------------------------- a file that cannot be written
 
 const refuse = () => {

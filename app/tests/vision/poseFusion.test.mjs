@@ -286,6 +286,31 @@ test('a run of wrong frames does not move a moving robot, as in the library (aRu
   assert.deepEqual(run(0, 0, 10, 4, 0, 30), [JUMP, JUMP, JUMP, ACCEPTED], 'a robot that stands still, as before');
 });
 
+test('one wrong frame does not restart the recovery of a moving robot, as in the library (oneWrongFrameDoesNotRestart...)', () => {
+  const recoveredAt = (inPerSec, hz, ...stray) => {
+    const est = new PoseFusion({ frame: 'pedro', visionFrame: 'pedro' });
+    est.reset(20, 60, 0);
+    for (let n = 1; n <= 50; n++) {
+      const x = 20 + (inPerSec * n) / hz;
+      const t = 1e9 + Math.trunc((n / hz) * 1e9);
+      est.addOdometry(x, 60, 0, t);
+      const bump = n - 10;
+      const off = stray.includes(bump) ? -40 - bump * 15 : bump > 0 ? 30 : 0;
+      if (est.addVision(x + off, 60, 0, t, 2, 40, 1) === ACCEPTED && bump > 0) return bump;
+    }
+    return -1;
+  };
+  for (const hz of [5, 10, 20]) {
+    assert.equal(recoveredAt(40, hz), 10);
+    for (let k = 3; k <= 10; k++) assert.equal(recoveredAt(40, hz, k), 11, `wrong frame ${k}`);
+    assert.equal(recoveredAt(40, hz, 8, 9), 19, 'two in a row');
+    assert.equal(recoveredAt(40, hz, 4, 8), 18, 'a second one later in the run');
+    assert.equal(recoveredAt(40, hz, 4, 8, 12), 19, 'the new run leaves out one, too');
+  }
+  assert.equal(recoveredAt(0, 10), 4);
+  assert.equal(recoveredAt(0, 10, 3), 7, 'a robot that stands still, as before');
+});
+
 test('SHADOW drives where the fused heading points: a wrong start heading does not bend the way after it was fixed', () => {
   const est = new PoseFusion({ visionFrame: 'pedro' });
   est.reset(30, 30, Math.PI / 2);

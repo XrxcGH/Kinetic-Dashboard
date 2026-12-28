@@ -6,9 +6,10 @@ import type { WidgetSettingsProps } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
 import { pick, useRankedPoseTopics, useRoleGroups, useTopicNamesOfKind } from '../../robot/discover';
 import type { Rotation } from '../../field/fieldView';
-import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
+import { FIELD_PRESETS, fieldPreset } from '../../field/presets';
 import { NumberInput, Row, Seg, TopicInput, TopicListInput } from '../../components/pickers';
-import { useAppSetting, useFieldAppDefaults } from '../../lib/appSettings';
+import { useAppSetting } from '../../lib/appSettings';
+import { useFieldDefaults } from '../../lib/season';
 import { plural } from '../../lib/text';
 import { useFieldProject } from '../../field/projectInfo';
 import {
@@ -79,7 +80,7 @@ function ghostHint(mode: CompareMode, topic: string | undefined): string {
  * always shows its tools) the Tools row is left out.
  */
 export function FieldSettings({ config: raw, setConfig, card = false }: WidgetSettingsProps<FieldConfig> & { card?: boolean }) {
-  const [app] = useFieldAppDefaults();
+  const app = useFieldDefaults();
   const config = { ...FIELD_DEFAULTS, ...raw };
   // One switch per overlay layer, the same as the Overlays tool's menu (so a card without tools loses none of them).
   const layerGroups = useRoleGroups(OVERLAY_LAYER_ROLES);
@@ -99,7 +100,7 @@ export function FieldSettings({ config: raw, setConfig, card = false }: WidgetSe
   const ghostMode: CompareMode = topicChosen ? 'topic' : storedMode;
   const autoSize = useAutoRobotSize(resolved.appRobot, config.poseTopics, config.routeTopics, resolved.projectRobot, ghostTopic);
   const customSize = !!(config.robotW && config.robotL);
-  const appPresetName = FIELD_PRESETS.find((p) => p.id === (app.preset ?? DEFAULT_FIELD_PRESET))?.name ?? 'Plain tiles';
+  const appPresetName = FIELD_PRESETS.find((p) => p.id === app.preset)?.name ?? 'Plain tiles';
   const appFrameName = { auto: 'Automatic', pedro: 'Pedro', ftc: 'FTC field frame' }[app.frame ?? 'auto'];
   const overridden = config.frame !== undefined || config.preset !== undefined || customSize;
   // A dashboard card follows the match-wide alliance unless pinned to a fixed view (the Autos page has its own views).

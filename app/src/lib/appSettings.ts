@@ -6,7 +6,7 @@
 // themeColors (lib/themeModel.ts ThemeColorsSetting; the old accentColor is only read, never rewritten) and themePaint
 // (the first-paint colors main reads at launch, written by lib/themeColors.ts).  autoStopAuto: the app-wide Autonomous
 // auto-stop (robot/autoStop.ts; on unless false).
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { create } from 'zustand';
 import { isElectron, native } from './ipc';
 import type { FieldAppDefaults } from './fieldDefaults';
@@ -56,7 +56,7 @@ export function loadAppSettings(): Promise<void> {
       try {
         const copy = readLocal();
         let v = (await native.app.getSettings()) ?? {};
-        if (Object.keys(copy).some((k) => !(k in v))) v = (await native.app.restoreSettings(copy)) ?? v;
+        v = (await native.app.restoreSettings(copy)) ?? v; // always: a damaged or missing file waits for this answer
         useSettingsStore.setState({ values: { ...copy, ...v, ...(pending ?? {}) }, loaded: true });
         writeLocal();
         return;
@@ -184,7 +184,7 @@ export function useFieldAppDefaults(): [FieldAppDefaults, (patch: Partial<FieldA
   useEffect(() => {
     void loadAppSettings();
   }, []);
-  const value = normalizeFieldDefaults(raw);
+  const value = useMemo(() => normalizeFieldDefaults(raw), [raw]);
   const set = (patch: Partial<FieldAppDefaults>) => {
     const cur = normalizeFieldDefaults(useSettingsStore.getState().values[FIELD_DEFAULTS_KEY]);
     void setAppSetting(FIELD_DEFAULTS_KEY, normalizeFieldDefaults({ ...cur, ...patch }));

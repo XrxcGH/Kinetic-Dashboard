@@ -84,7 +84,7 @@ export function useTimedAutoState(flavor: string | null | undefined): ReturnType
 }
 
 /** "Start in 5 s" beside START for an Autonomous in INIT (nothing for a TeleOp, with "Require holding", or in competition). */
-export function StartIn5({ op, small }: { op: Pick<OpModeInfo, 'name' | 'flavor'>; small?: boolean }) {
+export function StartIn5({ op, small, off }: { op: Pick<OpModeInfo, 'name' | 'flavor'>; small?: boolean; off?: boolean }) {
   const st = useTimedAutoState(op.flavor);
   const run = useAutoRun((s) => s.run);
   const request = useAutoRun((s) => s.request);
@@ -95,7 +95,7 @@ export function StartIn5({ op, small }: { op: Pick<OpModeInfo, 'name' | 'flavor'
     <button
       type="button"
       className={`btn go op-keep${small ? ' small' : ''}`}
-      disabled={st !== 'ready' || quiet || !!run || !request}
+      disabled={off || st !== 'ready' || quiet || !!run || !request}
       onKeyDown={(e) => (lastKey.current = e.key)}
       onClick={(e) => request?.(op.name, e.detail === 0 && lastKey.current === 'Enter' ? 'Enter' : null)}
       title={quiet ? OFF_NOT_RESPONDING : st === 'practice' ? 'Practice stopping once first, in the Live robot panel' : `Start ${op.name} after a ${TIMED_START_S} second countdown`}

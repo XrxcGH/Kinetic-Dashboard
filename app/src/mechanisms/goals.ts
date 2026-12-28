@@ -1,5 +1,5 @@
 // Mechanism goals in autos.  A named command can carry a
-// `mechanismGoal` (namedCommands.<name>.mechanismGoal, read by autobuilder/model.ts parseMechanismGoal): the mechanism
+// `mechanismGoal` (namedCommands.<name>.mechanismGoal, read by autobuilder/modelParse.ts parseMechanismGoal): the mechanism
 // (a robot.mechanisms[] name), its goal (a preset by name, or a position or velocity value), and whether the auto waits
 // there.  This module:
 //

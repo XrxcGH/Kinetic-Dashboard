@@ -5,7 +5,8 @@
 import { beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { autoFileHash } from '../../shared/protocol.ts';
-import { defaultProject, newAuto, newPath, serializeAuto, serializePath, serializeProject } from '../../src/autobuilder/model.ts';
+import { defaultProject, newAuto, newPath } from '../../src/autobuilder/model.ts';
+import { serializeAuto, serializePath, serializeProject } from '../../src/autobuilder/modelSerialize.ts';
 
 /** Files in memory.  With `caseless`, writing over a file keeps the spelling it had, as Android does. */
 class Disk {

@@ -37,6 +37,7 @@ globalThis.localStorage = {
 };
 
 const M = await import('../../src/field/3d/modelStore.ts');
+const Twin = await import('../../src/field/3d/alignTwin.ts');
 const P = await import('../../src/field/3d/poiStore.ts');
 const ms = () => M.useModelStore.getState();
 const ps = () => P.usePoiStore.getState();
@@ -135,7 +136,7 @@ const KEY = 'a'.repeat(64);
 // ------------------------------------------------------------------------------------------------ the twin and constants
 
 test('the align math twin gives align.ts\'s results (guessUnits, alignModel, sizeCheck, forward from a face, axes)', () => {
-  const T = M.alignTwin;
+  const T = Twin.alignTwin;
   const boxes = [
     { min: [0, 0, 0], max: [457, 457, 300] },
     { min: [-9, -9, 0], max: [9, 9, 12] },
@@ -177,7 +178,7 @@ test('the align math twin gives align.ts\'s results (guessUnits, alignModel, siz
       for (const bumper of [0, 2, null, -1]) assert.equal(T.sizeCheck(b, frame, bumper), A.sizeCheck(b, frame, bumper), JSON.stringify({ l, w, frame, bumper }));
     }
   }
-  assert.equal(M.UNIT_GUESS_SURE_FACTOR, A.UNIT_GUESS_SURE_FACTOR);
+  assert.equal(Twin.UNIT_GUESS_SURE_FACTOR, A.UNIT_GUESS_SURE_FACTOR);
 });
 
 test('constants match their sources: meters per unit, the 5 MB warning, the project folder, and the preview files', () => {
@@ -500,7 +501,7 @@ test('the panel: one panels.ts line last, its audit states gated with a made-up 
   assert.match(src, /import '\.\/align\.css';/);
   assert.doesNotMatch(read('scripts/ui-audit/visits/field3d.mjs'), /Align and save/, 'the audit never changes for them');
   // the renderer never loads align.ts or the GLB writer at run time (their WebAssembly; type imports only)
-  for (const f of ['src/pages/field3d/AlignStep.tsx', 'src/pages/field3d/PartsPanel.tsx', 'src/field/3d/modelStore.ts', 'src/field/3d/poiStore.ts']) {
+  for (const f of ['src/pages/field3d/AlignStep.tsx', 'src/pages/field3d/PartsPanel.tsx', 'src/field/3d/modelStore.ts', 'src/field/3d/alignTwin.ts', 'src/field/3d/poiStore.ts']) {
     assert.doesNotMatch(read(f), /^import (?!type )[^;]*from '[^']*shared\/cad\/(align|glbWrite)(\.ts)?';$/m, f);
   }
 });

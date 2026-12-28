@@ -5,17 +5,35 @@
 // `marks` draws the recording's marks and events (ticks with labels) and its match phase bands through the one marker
 // renderer, `marksPlugin` in robot/events.ts.  New marks (a legend toggle, another selected event) only redraw the plot.
 // `hold` draws topics the robot sends only when they change: level until the next value (holdLine.ts).
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
-import { marksPlugin, type MarkPlotData } from '../../robot/events';
+import { marksPlugin, type MarkPlotData } from '../../robot/markPlot';
 import { axisSplits } from '../../lib/plotAxis';
 import { cssVar, seriesColor } from '../../lib/theme';
 import { useStyleVersion } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
+import { plural } from '../../lib/text';
 import { heldAt, traceHeld, type HoldRule } from './holdLine';
 
 /** An x range that covers the data (to within a millisecond) is no zoom. */
 const FULL_EPS_S = 0.001;
+
+/** No real reading is this large: some sensors send such a number when they see nothing. */
+const TOO_LARGE = 1e30;
+
+/** The columns without the numbers that would flatten every other value of the plot, and how many those are. */
+export function withoutTooLarge(columns: (number | null)[][]): { drawn: (number | null)[][]; left: number } {
+  let left = 0;
+  let others = false;
+  for (const c of columns)
+    for (const v of c) {
+      if (v == null) continue;
+      if (Math.abs(v) >= TOO_LARGE) left++;
+      else others = true;
+    }
+  if (!left || !others) return { drawn: columns, left: 0 };
+  return { drawn: columns.map((c) => c.map((v) => (v != null && Math.abs(v) >= TOO_LARGE ? null : v))), left };
+}
 
 /** uPlot's path of a held line.  A pixel column with many corners draws only its lowest, highest, and last one. */
 function heldPath(rule: HoldRule): uPlot.Series.PathBuilder {
@@ -85,6 +103,7 @@ export function RecordingPlot({
   marksRef.current = marks;
   // Bumps after the theme, team color, or corner radius is applied to <html>, so the rebuilt plot reads the new colors.
   const styleVersion = useStyleVersion();
+  const { drawn, left } = useMemo(() => withoutTooLarge(columns), [columns]);
   const legend = (labels && labels.length === names.length ? labels : names).join('\u0000');
 
   useEffect(() => {
@@ -137,7 +156,7 @@ export function RecordingPlot({
           range: (u, min, max) => {
             // a level line that comes in from before the window counts too, or it would run outside the plot
             const held = (hold ?? []).flatMap((r, i) => {
-              const v = r && u.series[i + 1].show !== false ? heldAt(times, columns[i], from, r) : null;
+              const v = r && u.series[i + 1].show !== false ? heldAt(times, drawn[i], from, r) : null;
               return v === null ? [] : [v];
             });
             const all = min == null ? held : [min, max, ...held];
@@ -172,7 +191,7 @@ export function RecordingPlot({
         ],
       },
     };
-    const u = new uPlot(opts, [times, ...columns] as unknown as uPlot.AlignedData, el);
+    const u = new uPlot(opts, [times, ...drawn] as unknown as uPlot.AlignedData, el);
     plotRef.current = u;
     const fit = () => {
       const legendEl = u.root.querySelector('.u-legend') as HTMLElement | null;
@@ -188,7 +207,7 @@ export function RecordingPlot({
       if (plotRef.current === u) plotRef.current = null;
       u.destroy();
     };
-  }, [times, columns, names, legend, hold, styleVersion]);
+  }, [times, drawn, names, legend, hold, styleVersion]);
 
   useEffect(() => {
     plotRef.current?.redraw(false);
@@ -204,5 +223,14 @@ export function RecordingPlot({
 
   if (!names.length) return <div className="nodata">Pick one or more numeric topics on the left to plot them.</div>;
   if (!times.length) return <div className="nodata">The selected topics have no numeric samples in this recording.</div>;
-  return <div ref={hostRef} className="rec-plot" />;
+  return (
+    <>
+      {left > 0 && (
+        <p className="hint" role="note" style={{ margin: '0 0 4px' }}>
+          Not drawn: {plural(left, 'value')} of 1e+30 or more. Some sensors send such a number when they see nothing.
+        </p>
+      )}
+      <div ref={hostRef} className="rec-plot" />
+    </>
+  );
 }

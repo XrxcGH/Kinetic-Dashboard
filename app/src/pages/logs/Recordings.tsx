@@ -21,7 +21,7 @@ import { useNow } from '../../lib/hooks';
 import { setRecordVideo, stopRecording, useRecordToggle, useRecorder } from '../../robot/recorder';
 import { isSidecarIndexName, sidecarAtCap, VIDEO_CAP_MB } from '../../robot/videoSidecar';
 import { Switch } from '../../components/Switch';
-import { clearReplayMarks, setReplayMarks, setReplayPhaseMarks } from '../../robot/events';
+import { clearReplayMarks, setReplayMarks, setReplayPhaseMarks } from '../../robot/replayMarks';
 import { recordingPhaseMarks } from '../../field/3d/phaseSource';
 import { getSeasonTiming } from '../../lib/season';
 import { isWpilogBytes, isWpilogName, parseRecording, wpilogToRecording, type ParsedRecording } from './recording';

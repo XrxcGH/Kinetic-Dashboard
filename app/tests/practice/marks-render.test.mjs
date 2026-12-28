@@ -9,24 +9,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseRecording, recordingEvents } from '../../src/pages/logs/recording.ts';
+import { MARK_KINDS, phaseAt, phaseBands, phaseMark, robotSecondsOf } from '../../src/robot/events.ts';
 import {
-  MARK_KINDS,
-  MARK_KIND_COLORS,
-  MARK_KIND_PRIORITY,
-  MARK_LABEL_MAX,
-  PHASE_BAND_COLOR,
-  marksPlugin,
-  marksToPlotBands,
-  marksToPlotMarks,
-  marksToXMarks,
-  phaseAt,
-  phaseBands,
-  phaseMark,
-  planMarkDrawing,
-  robotSecondsOf,
-  shortLabel,
-  startsPhaseBand,
-} from '../../src/robot/events.ts';
+  MARK_KIND_COLORS, MARK_KIND_PRIORITY, MARK_LABEL_MAX, PHASE_BAND_COLOR, marksPlugin, marksToPlotBands,
+  marksToPlotMarks, marksToXMarks, planMarkDrawing, shortLabel, startsPhaseBand,
+} from '../../src/robot/markPlot.ts';
 
 const src = (rel) => readFileSync(new URL(`../../src/${rel}`, import.meta.url), 'utf8');
 

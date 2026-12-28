@@ -12,17 +12,10 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Reac
 import uPlot from 'uplot';
 import { getSeries, latestTime } from '../robot/history';
 import { robotNowMs, useRobot } from '../robot/store';
+import { MARK_KINDS, MARK_KIND_LABELS, useLiveMarks, type TimedMark } from '../robot/events';
 import {
-  MARK_KINDS,
-  MARK_KIND_COLORS,
-  MARK_KIND_LABELS,
-  marksPlugin,
-  marksToPlotBands,
-  marksToPlotMarks,
-  useLiveMarks,
-  type MarkPlotData,
-  type TimedMark,
-} from '../robot/events';
+  MARK_KIND_COLORS, marksPlugin, marksToPlotBands, marksToPlotMarks, type MarkPlotData,
+} from '../robot/markPlot';
 import { useInterval, useNow } from '../lib/hooks';
 import { fixed, ticksFrom } from '../lib/num';
 import { axisSplits } from '../lib/plotAxis';

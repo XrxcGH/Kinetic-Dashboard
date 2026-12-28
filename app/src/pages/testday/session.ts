@@ -11,6 +11,8 @@ export interface Capture {
 
 export interface ItemResult {
   step?: string; // the text of the step this belongs to; step numbers can change (missing in sessions before 1.9.29)
+  section?: string; // the headings above that step (missing in sessions before 1.9.31)
+  again?: true; // it was done before the checklist changed, and is to do again
   status: ItemStatus;
   notes: string;
   blanks: string[];
@@ -28,6 +30,41 @@ export interface Session {
 
 const KEY = 'kinetic.testday.session.';
 
+/** The headings above each step, by step id, without the title and without numbers that only count ("2.1 Drive"). */
+function stepSections(list: Checklist): Map<string, string> {
+  const out = new Map<string, string>();
+  const path: { level: number; text: string }[] = [];
+  let title = false;
+  for (const block of list.blocks) {
+    if (block.kind === 'heading') {
+      while (path.length && path[path.length - 1].level >= block.level) path.pop();
+      if (block.level === 1 && !title) title = true;
+      else path.push(block);
+    } else if (block.kind === 'item') {
+      const words = path.map(({ text }) => {
+        const n = /^(\d+(?:\.\d+)*)([.)]?)\s+(?=\S)/.exec(text);
+        return n && (n[2] || block.num?.startsWith(`${n[1]}.`)) ? text.slice(n[0].length) : text;
+      });
+      out.set(block.id, words.join(' / '));
+    }
+  }
+  return out;
+}
+
+/** A key per step id that stays the same when the numbers change: its section, its text, and which of equal ones it is. */
+export function stepKeys(list: Checklist): Map<string, string> {
+  const sections = stepSections(list);
+  const seen = new Map<string, number>();
+  return new Map(
+    list.items.map((item) => {
+      const key = JSON.stringify([sections.get(item.id), item.text]);
+      const n = (seen.get(key) ?? 0) + 1;
+      seen.set(key, n);
+      return [item.id, `${key}${n}`];
+    }),
+  );
+}
+
 export function emptyResult(item: ChecklistItem): ItemResult {
   return { step: item.text, status: 'todo', notes: '', blanks: new Array(item.blanks).fill(''), captures: [] };
 }
@@ -39,7 +76,7 @@ export function loadSession(file: string, list: Checklist): Session {
   } catch {
     s = null;
   }
-  if (!s || typeof s !== 'object' || !s.results) {
+  if (!s || typeof s !== 'object' || !s.results || typeof s.results !== 'object') {
     s = { file, title: list.title, startedAt: new Date().toISOString(), results: {} };
   }
   s.results = resultsByStep(s.results, list);
@@ -50,34 +87,66 @@ export function loadSession(file: string, list: Checklist): Session {
   return s;
 }
 
+/** A saved result with every field it needs, or null when it is damaged. */
+function readResult(r: unknown): ItemResult | null {
+  if (!r || typeof r !== 'object') return null;
+  const x = r as ItemResult;
+  return {
+    ...x,
+    status: x.status === 'pass' || x.status === 'fail' || x.status === 'skip' ? x.status : 'todo',
+    notes: typeof x.notes === 'string' ? x.notes : '',
+    blanks: Array.isArray(x.blanks) ? x.blanks : [],
+    captures: Array.isArray(x.captures) ? x.captures : [],
+  };
+}
+
 /**
- * The saved results under the step ids the checklist has now.  A result follows its step's text when the file was
- * renumbered.  A step whose text changed is to do again, and keeps its notes, blanks, and captures.
+ * The saved results under the step ids the checklist has now.  A result follows its step's section and text when the
+ * file was renumbered.  When it is not clear which step it belongs to (the text changed, equal steps came or went, or it
+ * has no text), the step is to do again, and keeps the notes, blanks, and captures.
  */
 function resultsByStep(saved: Record<string, ItemResult>, list: Checklist): Record<string, ItemResult> {
-  const out = { ...saved };
-  const left = new Map(Object.entries(saved));
-  const open: ChecklistItem[] = [];
-  const take = (item: ChecklistItem, id: string, r: ItemResult) => {
-    left.delete(id);
-    out[item.id] = { ...r, step: item.text };
+  const sections = stepSections(list);
+  const out: Record<string, ItemResult> = {};
+  const left = new Map<string, ItemResult>();
+  for (const [id, v] of Object.entries(saved)) {
+    const r = readResult(v);
+    if (r) left.set(id, r);
+  }
+  const all = [...left];
+  const put = (item: ChecklistItem, r: ItemResult) => (out[item.id] = { ...r, step: item.text, section: sections.get(item.id) });
+  const redo = (item: ChecklistItem, r: ItemResult) => {
+    const { again, doneAt: _, ...rest } = r;
+    put(item, again || r.status !== 'todo' ? { ...rest, status: 'todo', again: true } : { ...rest, status: 'todo' });
   };
+  const open: ChecklistItem[] = [];
   for (const item of list.items) {
-    const r = saved[item.id];
-    if (r && (r.step === undefined || r.step === item.text)) take(item, item.id, r);
+    const section = sections.get(item.id);
+    const found = all.filter(([, r]) => r.step === item.text && (r.section === undefined || r.section === section));
+    const anywhere = found.some(([, r]) => r.section === undefined);
+    const equal = list.items.filter((i) => i.text === item.text && (anywhere || sections.get(i.id) === section));
+    const same = !anywhere && found.length === equal.length && equal.every((i) => found.some(([id]) => id === i.id));
+    const own = same ? found.find(([id]) => id === item.id) : found.length === 1 && equal.length === 1 ? found[0] : undefined;
+    if (own) put(item, own[1]);
+    else if (found.length) redo(item, found[equal.indexOf(item)]?.[1] ?? { ...emptyResult(item), again: found.some(([, r]) => r.again || r.status !== 'todo') ? true : undefined });
     else open.push(item);
+    for (const [id] of found) left.delete(id);
   }
-  const edited = open.filter((item) => {
-    const moved = [...left].find(([, r]) => r.step === item.text);
-    if (moved) take(item, moved[0], moved[1]);
-    return !moved;
-  });
-  for (const item of edited) {
+  for (const item of open) {
     const r = left.get(item.id);
-    if (r) take(item, item.id, { ...r, status: 'todo', doneAt: undefined });
-    else out[item.id] = emptyResult(item);
+    left.delete(item.id);
+    if (!r) put(item, emptyResult(item));
+    else if (r.step === undefined && r.status === 'todo') put(item, r);
+    else redo(item, r);
   }
-  return out;
+  // A step that is not in the file now keeps its result for when it comes back.
+  for (const [id, r] of left) {
+    let key = id;
+    while (out[key]) key += '~';
+    out[key] = r;
+  }
+  // In the order of the list, which tells equal steps apart the next time.
+  return { ...Object.fromEntries(list.items.map((i) => [i.id, out[i.id]])), ...out };
 }
 
 export function saveSession(s: Session) {
@@ -147,7 +216,7 @@ export function acceptSuggestion(
     const s = JSON.parse(localStorage.getItem(KEY + file) || 'null') as Session | null;
     const r = s?.results?.[itemId];
     if (!s || !r) return false;
-    s.results = { ...s.results, [itemId]: { ...r, status, doneAt: at } };
+    s.results = { ...s.results, [itemId]: { ...r, status, doneAt: at, again: undefined } };
     localStorage.setItem(KEY + file, JSON.stringify(s));
     return true;
   } catch {
@@ -210,6 +279,7 @@ export function reportMarkdown(s: Session, list: Checklist): string {
       used += f.used;
       if (/_{3,}|\*\*/.test(line) || f.used > 0) out.push(`  ${f.text}`);
     }
+    if (r.again) out.push('  *The checklist changed after this step was done, so it is to do again.*');
     if (r.doneAt) out.push(`  *Checked ${new Date(r.doneAt).toLocaleTimeString()}.*`);
     if (r.notes.trim()) out.push(`  Notes: ${r.notes.trim().replace(/\n/g, ' ')}`);
     for (const c of r.captures) {

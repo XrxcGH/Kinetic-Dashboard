@@ -7,6 +7,8 @@ import java.util.Locale;
 /** The Kinetic log: each line goes to the app, to the ring that a new client's sync replays, and to the platform's log. */
 final class RobotLog {
     private static final int LOG_RING_SIZE = 200;
+    /** The longest line kept, in characters: a new client gets the whole ring at once. */
+    static final int MAX_TEXT = 8000;
 
     private final KineticCore core;
     final ArrayDeque<String> logRing = new ArrayDeque<String>();
@@ -21,8 +23,8 @@ final class RobotLog {
     void log(String level, String src, String msg) {
         try {
             String lv = normalizeLevel(level);
-            String s = src == null || src.isEmpty() ? "robot" : src;
-            String m = msg == null ? "" : msg;
+            String s = src == null || src.isEmpty() ? "robot" : shorten(src, MAX_TEXT);
+            String m = msg == null ? "" : shorten(msg, MAX_TEXT);
             if (core.competition.off) {
                 // competition mode: only the robot's own log file (no in-memory ring, nothing queued for the app)
                 LogSink offSink = logSink;
@@ -46,6 +48,13 @@ final class RobotLog {
         } catch (Throwable ignored) {
             // never throw into robot code
         }
+    }
+
+    /** The text, cut after max characters with a note of how many are missing. */
+    static String shorten(String text, int max) {
+        if (text.length() <= max) return text;
+        int end = Character.isHighSurrogate(text.charAt(max - 1)) ? max - 1 : max;
+        return text.substring(0, end) + "\u2026 (" + (text.length() - end) + " more characters)";
     }
 
     static String normalizeLevel(String level) {

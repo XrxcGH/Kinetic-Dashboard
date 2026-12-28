@@ -46,20 +46,20 @@ export function compareLibrary(bundled: string | null, project: string | null, h
   return { bundled, project, robot, message, projectOutdated, projectMixed };
 }
 
-/** The bundled and project library versions, read again when `refresh` changes; null until read, or when unreadable. */
-export function useLibraryVersions(projectDir: string, refresh: unknown): LibraryVersions | null {
-  const [v, setV] = useState<LibraryVersions | null>(null);
+/** The bundled and this project's library versions, read again when `refresh` changes; undefined until read, null when unreadable. */
+export function useLibraryVersions(projectDir: string, refresh: unknown): LibraryVersions | null | undefined {
+  const [read, setRead] = useState<{ dir: string; v: LibraryVersions | null }>();
   useEffect(() => {
     let alive = true;
     native.update
       .libraryVersions(projectDir || undefined)
-      .then((r) => alive && setV(r))
-      .catch(() => alive && setV(null));
+      .then((v) => alive && setRead({ dir: projectDir, v }))
+      .catch(() => alive && setRead({ dir: projectDir, v: null }));
     return () => {
       alive = false;
     };
   }, [projectDir, refresh]);
-  return v;
+  return read?.dir === projectDir ? read.v : undefined;
 }
 
 /** The "Update Kinetic in this project" action: asks first, then runs the same install as Code & Deploy. */

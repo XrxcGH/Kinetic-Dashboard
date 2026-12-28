@@ -73,7 +73,7 @@ after(() => {
 test('after a damaged settings file, automatic downloads stay off and beta updates stay on', async () => {
   start('{"updateAutoDownload":fal');
   const now = () => (({ autoDownload, allowPrerelease }) => ({ autoDownload, allowPrerelease }))(U.updateHandlers['update.status']());
-  assert.deepEqual(now(), { autoDownload: true, allowPrerelease: false });
+  assert.deepEqual(now(), { autoDownload: false, allowPrerelease: false }, 'nothing downloads before the page has answered');
   U.restoreSettings({ updateAutoDownload: false, updateBeta: true });
   assert.equal(U.getSettings().updateAutoDownload, false);
   assert.deepEqual(now(), { autoDownload: false, allowPrerelease: true });
@@ -106,7 +106,21 @@ test('a choice made while settings.json is blocked counts at once', async () => 
   await U.flushSettings();
 });
 
+test('a damaged or missing file: an update found before the page answers downloads only when the choice allows it', async () => {
+  for (const text of ['{"updateAutoDownload":fal', null])
+    for (const [copy, downloads] of [[{ updateAutoDownload: false }, 0], [{ updateAutoDownload: true }, 1], [{ theme: 'dark' }, 1], [{}, 1]]) {
+      start(text);
+      U.autoUpdater.emit('update-available', { version: '1.0.1' });
+      assert.equal(status().state.kind, 'available');
+      U.restoreSettings(copy);
+      assert.equal(status().autoDownload, !!downloads, `${text} ${JSON.stringify(copy)}`);
+      assert.equal(U.autoUpdater.downloads, downloads);
+      await U.flushSettings();
+    }
+});
+
 test('a new install without a settings file downloads automatically', () => {
   start(null);
+  U.restoreSettings({});
   assert.equal(status().autoDownload, true);
 });

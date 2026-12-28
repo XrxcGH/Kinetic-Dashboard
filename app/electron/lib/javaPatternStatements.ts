@@ -1,6 +1,6 @@
 // The piecewiseLocal and setDirection shapes of the writer patterns (javaPatterns.ts).
 import type { ArgStep, TargetEdit, TargetEditResult, TargetShape } from '../../shared/ipc';
-import { lineOf, matchBracket } from './javaSource.ts';
+import { lineOf, matchBracket } from './javaTokens.ts';
 import type { Body } from './javaSource.ts';
 import {
   type Ctx,

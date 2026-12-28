@@ -81,6 +81,7 @@ export function useAllianceOldLibrary(): boolean {
 
 let writing = 0; // writes on their way
 let echoUntil = 0;
+let sent: Alliance | null = null; // what the app wrote last, until the robot's answer to it is in
 let pending: PendingPick | null = null; // a person's pick the robot does not have
 let seen = ''; // the robot's pick (robotPick) the app last saw
 let told = ''; // the last message about a pick that is not used, so each is said once
@@ -119,6 +120,11 @@ async function writeRobot(topic: string, a: Alliance): Promise<void> {
   }
 }
 
+/** Why a click on the alliance did nothing. */
+export function sayAllianceLocked(): void {
+  notify('Stop the OpMode first, or change the alliance in INIT.', 'warn', { title: 'The alliance is locked while the OpMode runs' });
+}
+
 /**
  * A person picks the match-wide alliance (the chip, the Practice page), also the one already shown.  While connected it
  * is sent to the robot first and changes only once the robot takes it; while an OpMode runs it is refused.  Returns
@@ -127,23 +133,23 @@ async function writeRobot(topic: string, a: Alliance): Promise<void> {
 export async function setMatchAlliance(a: Alliance): Promise<boolean> {
   const st = useRobot.getState();
   if (matchAllianceLocked(st)) {
-    notify('Stop the OpMode first, or change the alliance in INIT.', 'warn', { title: 'The alliance is locked while the OpMode runs' });
+    sayAllianceLocked();
     return false;
   }
   const live = liveNow(st);
   const robot = robotAlliance(st.topics, st.values);
   if (live && robot.topic && robot.writable) {
-    if (!robotPick(robot) || robot.value !== a) {
-      try {
-        await writeRobot(robot.topic, a);
-      } catch (e) {
-        notifyError(`Could not set the ${a} alliance on the robot`, e);
-        return false;
-      }
+    // Always sent, also when the robot seems to have it: a pick on the chooser may still be on its way.
+    try {
+      await writeRobot(robot.topic, a);
+    } catch (e) {
+      notifyError(`Could not set the ${a} alliance on the robot`, e);
+      return false;
     }
     settle();
+    sent = a;
     const { unused } = useMatchAllianceStore.getState();
-    if (unused) syncStep(); // a fixed auto keeps its own
+    if (unused || matchAllianceLocked()) syncStep(); // a fixed auto keeps its own, and START may have been first
     else show({ alliance: a, ...UNSET, set: true });
     return true;
   }
@@ -206,7 +212,10 @@ function syncStep(): void {
     return;
   }
   const now = performance.now();
-  if (writing > 0 || now < echoUntil || !st.opModeState) return;
+  const running = st.opModeState?.state === 'RUNNING';
+  // In a run the robot takes no pick, so what it reports counts at once.
+  const early = now < echoUntil;
+  if (writing > 0 || (early && !running) || !st.opModeState) return;
   const robot = robotAlliance(st.topics, st.values);
   // The robot's value has not arrived on this connection, or a default's is still on its way.
   if (heard !== robot.topic || (robot.isDefault && !robot.value && robot.pick === undefined)) return;
@@ -219,6 +228,8 @@ function syncStep(): void {
       () => {
         if (pending !== p) return;
         settle();
+        sent = s.value;
+        if (matchAllianceLocked()) return syncStep(); // START was first
         show({ alliance: s.value, ...UNSET, set: true });
         notify(`Kinetic sent your pick to the robot, so it uses ${s.value} now.`, 'info', { title: `Alliance: ${allianceWord(s.value)}` });
       },
@@ -235,13 +246,16 @@ function syncStep(): void {
   }
   if (s.kind === 'follow' && s.drop) settle();
   if (st.opModeState.state === 'STOPPED' && !robot.inUse) told = ''; // the next run is told again
-  const missed = s.kind === 'wait' && !!p && !!robot.value && robot.value !== p.alliance && st.opModeState.state === 'RUNNING';
+  const late = early ? null : sent; // a click that reached the robot after START
+  if (!early) sent = null;
+  const mine = s.kind === 'wait' && p ? p.alliance : late;
+  const missed = !!mine && !!robot.value && robot.value !== mine && running;
   if (missed) {
-    const key = `${p.alliance}|${robot.value}|${st.opModeState.name}`;
-    if (told !== key) notify(`The OpMode already runs with ${robot.value}, so your pick, ${p.alliance}, is not used in it.`, 'warn', { title: `Running for ${robot.value}, not ${p.alliance}` });
+    const key = `${mine}|${robot.value}|${st.opModeState.name}`;
+    if (told !== key) notify(`The OpMode already runs with ${robot.value}, so your pick, ${mine}, is not used in it.`, 'warn', { title: `Running for ${robot.value}, not ${mine}` });
     told = key;
   }
-  follow(null, !missed);
+  follow(null, !missed && !early);
 }
 
 /** Starts the match-wide alliance once: loads the saved choice and keeps it in step with the robot. */

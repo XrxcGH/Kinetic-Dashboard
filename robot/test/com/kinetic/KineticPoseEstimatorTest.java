@@ -631,6 +631,36 @@ public class KineticPoseEstimatorTest {
         assertArrayEquals(new int[]{j, j, j, ok}, Arrays.copyOfRange(still, 10, 14));
     }
 
+    /** The number of the frame after a 30 in bump that is accepted, on a robot at inPerSec; the frames in stray are wrong. */
+    private static int recoveredAt(double inPerSec, double hz, Integer... stray) {
+        KineticPoseEstimator est = new KineticPoseEstimator("S").frame("pedro").visionFrame("pedro");
+        est.reset(20, 60, 0);
+        for (int n = 1; n <= 50; n++) {
+            double x = 20 + inPerSec * n / hz;
+            long t = 1000000000L + (long) (n / hz * 1e9);
+            est.addOdometry(x, 60, 0, t);
+            int bump = n - 10;
+            boolean wrong = Arrays.asList(stray).contains(bump);
+            int d = est.addVision(x + (wrong ? -40 - bump * 15 : bump > 0 ? 30 : 0), 60, 0, t, 2, 40, 1);
+            if (bump > 0 && d == KineticPoseEstimator.ACCEPTED) return bump;
+        }
+        return -1;
+    }
+
+    @Test
+    public void oneWrongFrameDoesNotRestartTheRecoveryOfAMovingRobot() {
+        for (double hz : new double[]{5, 10, 20}) {
+            assertEquals(10, recoveredAt(40, hz));
+            for (int k = 3; k <= 10; k++) assertEquals("wrong frame " + k, 11, recoveredAt(40, hz, k));
+            assertEquals("two in a row", 19, recoveredAt(40, hz, 8, 9));
+            assertEquals("a second one later in the run", 18, recoveredAt(40, hz, 4, 8));
+            assertEquals("the new run leaves out one, too", 19, recoveredAt(40, hz, 4, 8, 12));
+        }
+        // a robot that stands still needs recoverFrames in a row, as before
+        assertEquals(4, recoveredAt(0, 10));
+        assertEquals(7, recoveredAt(0, 10, 3));
+    }
+
     /** The fused path of a robot that starts with its heading off and drives a square corner, as {x, y, heading}. */
     private static double[][] wrongStart(double offDeg, boolean apply) {
         KineticPoseEstimator est = new KineticPoseEstimator("S").frame("pedro").visionFrame("pedro")

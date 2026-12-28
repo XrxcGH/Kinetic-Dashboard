@@ -13,13 +13,13 @@ import { createFieldRenderer, type RendererFailure } from '../../field/3d/render
 import { useScene, type SceneStatus } from '../../field/3d/useScene';
 import { parseSavedViews, savedViewsToJson, type SavedView } from '../../field/3d/views';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
-import { useFieldAppDefaults } from '../../lib/appSettings';
+import { useFieldDefaults } from '../../lib/season';
 import { useStyleVersion } from '../../lib/canvas';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { addField3dAuditStates, setField3dSampler } from './auditStates';
 import { FIELD3D_PANELS, type Field3dPanelContext, type RobotModelInput, type RobotModelKind, type RobotModelState } from './panels';
-import { useObjectsInScene } from './ObjectsPanel';
-import { useComponentsInScene } from './ComponentsPanel';
+import { useObjectsInScene } from './objectsScene';
+import { useComponentsInScene } from './componentsScene';
 import { useMeasureInScene } from './MeasurePanel';
 import ViewToolbar from './ViewToolbar';
 import PoseSourceControl from './PoseSourceControl';
@@ -44,7 +44,7 @@ export default function Field3dView() {
   const [robot, setRobot] = useState<RobotModelState>({ kind: 'box', name: '', loading: false, fallback: '' });
   const [layers, setLayers] = useState<LayerRow[]>([]);
   const [saved, setSaved] = useState<SavedView[]>(() => parseSavedViews(readJSON<unknown>(VIEWS_KEY, null)).views);
-  const [defaults] = useFieldAppDefaults();
+  const defaults = useFieldDefaults();
   const project = useFieldProject((s) => s.project);
   const styleVersion = useStyleVersion();
   const field = useMemo(() => fieldChoice(defaults.preset, defaults.frame), [defaults.preset, defaults.frame]);
@@ -90,7 +90,7 @@ export default function Field3dView() {
     scene?.recolor();
   }, [scene, styleVersion]);
   useScene(scene?.binding ?? null, scene?.invalidate ?? null);
-  // the Objects list (ObjectsPanel.tsx) drawn in this page's scene only, outside the layer registry, updated with the live or replayed values, and freed with the view
+  // the Objects list (objectsScene.tsx) drawn in this page's scene only, outside the layer registry, updated with the live or replayed values, and freed with the view
   useObjectsInScene(scene, viewRef);
   // The robot model's components move with their robot values in this page's scene
   useComponentsInScene(scene);

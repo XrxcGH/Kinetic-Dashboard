@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { AUTO_PROJECT_FILE } from '@shared/protocol';
 import { isElectron, native } from '../lib/ipc';
 import { useProjectDir } from '../lib/appSettings';
-import { normalizeProject } from '../autobuilder/model';
+import { normalizeProject } from '../autobuilder/modelParse';
 
 export async function loadProjectCommands(projectDir: string): Promise<string[]> {
   if (!isElectron || !projectDir) return [];

@@ -32,7 +32,7 @@ const hook = [
 ].join('\n');
 register('data:text/javascript,' + encodeURIComponent(hook));
 const { PURIFY_URI, isSafeUrl, localFileUrl, renderMarkdown, resolvePath, folderOf, setDomWindow } = await import('../../src/pages/docs/markdown.ts');
-const { packageForPath } = await import('../../src/pages/editor/lang/javaComplete.ts');
+const { packageForPath } = await import('../../src/pages/editor/lang/javaImports.ts');
 
 const MAC = true;
 const WIN = false;

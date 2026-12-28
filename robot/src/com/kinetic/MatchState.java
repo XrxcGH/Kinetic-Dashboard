@@ -21,7 +21,7 @@ import java.util.Random;
  *       dashboard, or robot code ({@link Kinetic#setAlliance}, a gamepad picker). Every pick is taken at once, by the
  *       broadcaster's hook, and shown on both controls.</li>
  *   <li>While nobody picked, the OpMode's own default is used. A default never beats a pick.</li>
- *   <li>A dashboard cannot pick while an OpMode runs.</li>
+ *   <li>A dashboard cannot pick while an OpMode runs: the control it was made on goes back, and the log says so.</li>
  *   <li>An auto fixed to one alliance (Options.alliance) runs for it. The pick stays for the next OpMode, and the topic's
  *       meta says which alliance is in use ("inUse").</li>
  *   <li>A pick ends when the robot app restarts. Each has an id (meta "pick"), so the app can tell whether somebody
@@ -47,10 +47,12 @@ public final class MatchState {
     private static volatile String matchAlliance; // "red", "blue", or null
     private static volatile boolean alliancePicked; // by a person or by setAlliance: no OpMode's default replaces it
     private static int picks; // the picks since the robot app started
+    private static long pickedAt; // System.nanoTime() of the last pick
     private static long allianceSetsSeen = -1; // the dashboard set count of the alliance topic last handled
     private static Topic chooser; // the alliance chooser last seen, its dashboard set count, and what it showed
     private static long chooserSets;
     private static String chooserShown;
+    private static int chooserPicks; // picks when the chooser was last read
     private static String fixed; // the alliance the current OpMode's auto is fixed to, or null
     private static long fixedRun; // the OpMode transition count when it was set
     private static boolean fixedInInit;
@@ -138,15 +140,17 @@ public final class MatchState {
     }
 
     /** A new pick. Caller holds MATCH_LOCK. */
-    private static void pick(String a) {
+    private static void pick(String a, long at) {
         matchAlliance = a;
+        pickedAt = at;
         alliancePicked = true;
         picks++;
     }
 
     /**
      * Takes a pick made on the "Auto/Alliance" chooser (by a person, or written by robot code), and shows the match-wide
-     * pick on it; with {@code all}, a default, too. Not while an OpMode runs. Caller holds MATCH_LOCK.
+     * pick on it; with {@code all}, a default, too. While an OpMode runs, a pick on it is refused: it goes back at once,
+     * so it always shows what the robot uses. Caller holds MATCH_LOCK.
      */
     private static void syncChooser(boolean all) {
         Topic c = Kinetic.store().get(CHOOSER_TOPIC);
@@ -159,33 +163,63 @@ public final class MatchState {
             long sets = c.dashboardSetCount();
             boolean first = c != chooser;
             boolean person = first ? sets > 0 : sets != chooserSets;
-            boolean code = !first && n != null && !n.equals(chooserShown) && !n.equals(matchAlliance);
+            boolean code = !first && !person && n != null && !n.equals(chooserShown) && !n.equals(matchAlliance);
+            boolean running = opModeRunning();
+            if (running && first && person) return; // picked before it was read here: it counts once the OpMode ends
+            String shown = chooserShown;
+            boolean codePicked = picks != chooserPicks; // Kinetic.setAlliance: the only pick while an OpMode runs
             chooser = c;
             chooserSets = sets;
             chooserShown = n;
-            if (opModeRunning()) return;
-            if (n != null) {
-                if (person || code) pick(n);
-                else if (first && matchAlliance == null) useDefault(n); // what the chooser starts on
-            }
-            String a = matchAlliance;
-            if (a == null || a.equals(n) || !alliancePicked && !all) return;
-            Object options = c.meta() == null ? null : c.meta().get("options");
-            if (!(options instanceof String[])) return;
-            for (String o : (String[]) options) {
-                if (!a.equals(normAlliance(o))) continue;
-                Kinetic.store().setValue(c, o, KineticCore.now());
-                chooserShown = a;
+            chooserPicks = picks;
+            if (running && (first || !codePicked)) {
+                if (n == null || shown == null || n.equals(shown) || !person && !code) return;
+                refused();
+                showChoice(c, shown);
                 return;
             }
+            if (n != null && !running) {
+                // of two picks since the last call, the later one counts, whichever control it was made on
+                if (code || person && (!alliancePicked || c.dashboardSetNanos() - pickedAt >= 0)) {
+                    pick(n, person ? c.dashboardSetNanos() : System.nanoTime());
+                    chooserPicks = picks;
+                } else if (first && matchAlliance == null) {
+                    useDefault(n); // what the chooser starts on
+                }
+            }
+            String a = matchAlliance;
+            if (a != null && !a.equals(n) && (alliancePicked || all)) showChoice(c, a);
         }
+    }
+
+    /** Shows an alliance on the chooser, with its own option. Caller holds MATCH_LOCK and the topic's lock. */
+    private static void showChoice(Topic c, String a) {
+        Object options = c.meta() == null ? null : c.meta().get("options");
+        if (!(options instanceof String[])) return;
+        for (String o : (String[]) options) {
+            if (!a.equals(normAlliance(o))) continue;
+            Kinetic.store().setValue(c, o, KineticCore.now());
+            chooserShown = a;
+            return;
+        }
+    }
+
+    /** Says once per run that a pick on a dashboard is not used. */
+    private static void refused() {
+        Kinetic.logOnce("alliance-running-" + opModeTransitions(), "warn", "The alliance cannot change while an OpMode"
+                + " runs; stop it or change it in INIT");
     }
 
     /** For KineticAuto: its "Auto/Alliance" chooser shows the match-wide alliance, a default included. Returns it. */
     public static String showOnChooser() {
+        return showOnChooser(null);
+    }
+
+    /** The same with the alliance to use while none is known (the project's), so the chooser never shows a forgotten one. */
+    public static String showOnChooser(String none) {
         if (Kinetic.off()) return matchAlliance;
         synchronized (MATCH_LOCK) {
-            alliance();
+            if (alliance() == null) useDefault(normAlliance(none));
             syncChooser(true);
             return alliance();
         }
@@ -251,17 +285,16 @@ public final class MatchState {
         long sets = t.dashboardSetCount();
         if (sets == allianceSetsSeen) return;
         allianceSetsSeen = sets;
-        if (sets == 0) return;
+        if (sets == 0 || alliancePicked && t.dashboardSetNanos() - pickedAt < 0) return; // a later pick came first
         String asked = normAlliance(t.value());
         if (opModeRunning()) {
-            Kinetic.logOnce("alliance-running", "warn", "The alliance cannot change while an OpMode"
-                    + " runs; stop it or change it in INIT");
+            refused();
         } else if (asked != null) {
             // An app before 1.9.29 also fills an empty topic with the alliance it remembers, in lower case: no pick.
             // "Red" and "Blue" are always a person's.
             boolean filled = matchAlliance == null && asked.equals(t.value());
             if (filled) matchAlliance = asked;
-            else pick(asked);
+            else pick(asked, t.dashboardSetNanos());
         }
     }
 
@@ -273,7 +306,7 @@ public final class MatchState {
                 matchAlliance = null;
                 alliancePicked = false;
             } else if (!alliancePicked || !n.equals(matchAlliance)) { // code may call this in every loop
-                pick(n);
+                pick(n, System.nanoTime());
             }
             if (Kinetic.off()) return;
             try {

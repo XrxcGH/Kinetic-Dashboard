@@ -75,6 +75,8 @@ async function bundleChart(entrySource, out) {
             loader: 'js',
           }));
           b.onResolve({ filter: /^base-chart$/ }, () => ({ path: 'base-chart', namespace: 'base' }));
+          // The base chart takes layoutMarkLabels from robot/events, which now has it in markPlot.
+          b.onResolve({ filter: /robot\/events$/ }, (a) => (a.namespace === 'base' ? { path: path.join(APP, 'src/robot/markPlot.ts') } : undefined));
           b.onLoad({ filter: /.*/, namespace: 'base' }, () => ({
             contents: patchBase(execFileSync('git', ['show', `${BASE_COMMIT}:app/${CHART}`], { cwd: APP, encoding: 'utf8' })),
             loader: 'tsx',

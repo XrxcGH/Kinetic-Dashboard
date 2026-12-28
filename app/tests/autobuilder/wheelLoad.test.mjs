@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { defaultProject, newPath, parsePathText, parseProjectText } from '../../src/autobuilder/model.ts';
+import { defaultProject, newPath } from '../../src/autobuilder/model.ts';
+import { parsePathText, parseProjectText } from '../../src/autobuilder/modelParse.ts';
 import { wheelOverload, wheelOverloadText } from '../../src/autobuilder/math/wheelLoad.ts';
 import { generateTrajectory } from '../../src/autobuilder/math/trajectory.ts';
 

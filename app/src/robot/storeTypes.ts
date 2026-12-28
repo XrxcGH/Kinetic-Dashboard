@@ -90,6 +90,8 @@ export interface RobotStore {
 
   opModes: OpModeInfo[];
   opModeState: OpModeStateMsg | null;
+  /** The last INIT, START, or STOP a person sent from this window (robot/initGuard.ts). */
+  opModeSent: { action: 'init' | 'start' | 'stop'; name: string | null } | null;
   telemetry: TelemetryMsg | null;
   logs: LogMsg[];
   tunables: TunableGroup[];

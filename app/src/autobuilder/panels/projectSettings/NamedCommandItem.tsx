@@ -2,7 +2,7 @@
 import { useId } from 'react';
 import type { KNamedCommandInfo } from '@shared/protocol';
 import type { SeasonPack } from '@shared/season';
-import { patchNamedPieces, patchNamedScores } from '../../model';
+import { patchNamedPieces, patchNamedScores } from '../../modelSerialize';
 import { NumberField, SelectField, TextField, newGesture } from '../controls';
 
 type PiecesInMode = 'none' | 'count' | 'fill';

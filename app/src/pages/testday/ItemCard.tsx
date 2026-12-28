@@ -169,7 +169,8 @@ export const ItemCard = memo(function ItemCard({
       (o) => o.name.length >= 3 && (lower.includes(o.name.toLowerCase()) || (o.name.length >= 6 && heading.includes(o.name.toLowerCase()))),
     );
   }, [opModes, phrases, context]);
-  const [showNotes, setShowNotes] = useState(!!result.notes);
+  const [notesOpen, setNotesOpen] = useState<boolean | null>(null); // null until the person opens, closes, or types
+  const showNotes = notesOpen ?? !!result.notes;
   const status = result.status;
   const labelId = useId();
   let blankIndex = 0;
@@ -249,6 +250,15 @@ export const ItemCard = memo(function ItemCard({
         </div>
       </div>
 
+      {result.again && (
+        <div className="testday-body">
+          <div className="testday-line ifnot">
+            <Icon name="alert" size={15} />
+            <span className="td-line-text">The checklist changed after this step was done. Do it again. The notes and captures here may be from before the change.</span>
+          </div>
+        </div>
+      )}
+
       {suggestion && (
         <SuggestionChip item={item} suggestion={suggestion} status={status} offerRead={offerRead} reading={reading} onAccept={onAccept} onReadNow={onReadNow} />
       )}
@@ -294,7 +304,7 @@ export const ItemCard = memo(function ItemCard({
           <button className="btn small" onClick={() => onCapture(item.id, phrases)} title="Save the robot's current values in this step">
             <Icon name="camera" size={14} /> Capture values
           </button>
-          <button className="btn small ghost" onClick={() => setShowNotes(!showNotes)} aria-expanded={showNotes}>
+          <button className="btn small ghost" onClick={() => setNotesOpen(!showNotes)} aria-expanded={showNotes}>
             <Icon name="pencil" size={14} /> {showNotes ? 'Hide notes' : result.notes ? 'Notes' : 'Add a note'}
           </button>
         </div>
@@ -306,7 +316,10 @@ export const ItemCard = memo(function ItemCard({
           placeholder="What you saw, the numbers you measured, what you changed…"
           value={result.notes}
           onClick={(e) => e.stopPropagation()}
-          onChange={(e) => onUpdate(item.id, { notes: e.target.value })}
+          onChange={(e) => {
+            setNotesOpen(true);
+            onUpdate(item.id, { notes: e.target.value });
+          }}
           aria-label={`Notes for step ${item.num ?? ''}`}
         />
       )}

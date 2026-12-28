@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { defaultProject, motorWheelSpeedIn, newAuto, newPath, serializeAuto, serializePath, serializeProject } from '../../src/autobuilder/model.ts';
+import { defaultProject, motorWheelSpeedIn, newAuto, newPath } from '../../src/autobuilder/model.ts';
+import { serializeAuto, serializePath, serializeProject } from '../../src/autobuilder/modelSerialize.ts';
 import { reviewSend, sameMeaning, sendStoppedText } from '../../src/autobuilder/sendCheck.ts';
 
 const PROJECT = 'kinetic.project.json';

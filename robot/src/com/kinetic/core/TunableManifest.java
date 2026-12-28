@@ -15,11 +15,13 @@ final class TunableManifest {
     private final LinkedHashMap<String, TunableRegistry.Group> groups;
     private final LinkedHashMap<String, Tunables.Entry> entries;
     private final Map<String, Object> saved;
+    private final SavedTunables store;
 
     TunableManifest(TunableRegistry registry, SavedTunables store) {
         groups = registry.groups;
         entries = registry.entries;
         saved = store.saved;
+        this.store = store;
     }
 
     /** See {@link Tunables#savedActiveCount}. */
@@ -84,6 +86,7 @@ final class TunableManifest {
         Map<String, Object> m = Json.obj("id", e.id, "group", e.group, "name", e.name, "className", e.className,
                 "type", e.type, "value", new Json.Raw(curJson), "defaultValue", new Json.Raw(e.defaultJson),
                 "saved", saved.containsKey(e.id), "modified", !curJson.equals(e.defaultJson), "source", e.source);
+        if (store.waitsLocked(e)) m.put("waits", true); // the value above is not the saved one yet
         if (e.enumValues != null) m.put("enumValues", e.enumValues);
         int fixed = TunableTypes.fixedLength(e.field.getType());
         if (fixed == 0) fixed = finalArrayLength(e); // a final 1-D array keeps its length

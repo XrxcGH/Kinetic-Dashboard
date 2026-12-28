@@ -6,9 +6,9 @@ import { EditorState } from '@codemirror/state';
 import { CompletionContext } from '@codemirror/autocomplete';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { java } from '@codemirror/lang-java';
-import {
-  JAVA_SNIPPET_LABELS, importEdits, javaCompletionSource, packageForPath, resolveReceiverType,
-} from '../../src/pages/editor/lang/javaComplete.ts';
+import { JAVA_SNIPPET_LABELS, javaCompletionSource } from '../../src/pages/editor/lang/javaComplete.ts';
+import { importEdits, packageForPath } from '../../src/pages/editor/lang/javaImports.ts';
+import { resolveReceiverType } from '../../src/pages/editor/lang/javaResolve.ts';
 import { buildProjectIndex } from '../../src/pages/editor/lang/projectIndex.ts';
 
 const PATH = 'C:/team/TeamCode/src/main/java/org/firstinspires/ftc/teamcode/Main.java';

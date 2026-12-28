@@ -6,7 +6,7 @@
 import { useEffect, useId, useMemo, useRef } from 'react';
 import type { KEnvelopeExtension, KRobotConfig, KRobotEnvelope } from '@shared/protocol';
 import { useActiveSeason } from '../../../lib/season';
-import { robotEnvelope } from '../../model';
+import { robotEnvelope } from '../../modelParse';
 import { envelopeBoxFor, envelopeCheck } from '../../../practice/legality';
 import { useNav } from '../../../lib/nav';
 import { useAutoBuilder } from '../../store';

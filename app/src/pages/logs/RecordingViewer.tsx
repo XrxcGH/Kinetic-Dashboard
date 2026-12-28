@@ -28,19 +28,11 @@ import { saveTextFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
 import { notify, notifyError } from '../../components/toast';
 import { Icon, type IconName } from '../../components/icons';
+import { MARK_KINDS, MARK_KIND_LABELS, isMarkKind, type MarkKind } from '../../robot/events';
 import {
-  MARK_KINDS,
-  MARK_KIND_COLORS,
-  MARK_KIND_LABELS,
-  MARK_KIND_PRIORITY,
-  PHASE_BAND_COLOR,
-  isMarkKind,
-  marksToPlotBands,
-  startsPhaseBand,
-  type MarkKind,
-  type MarkPlotData,
+  MARK_KIND_COLORS, MARK_KIND_PRIORITY, PHASE_BAND_COLOR, marksToPlotBands, startsPhaseBand, type MarkPlotData,
   type PlotMark,
-} from '../../robot/events';
+} from '../../robot/markPlot';
 import { SearchInput } from '../../components/pageKit';
 import { navigate } from '../../lib/nav';
 import { robotWallAt } from './robotLogParse';

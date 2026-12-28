@@ -45,6 +45,17 @@
   gap: 6px;
   min-width: 0;
 }
+/* START and, while an OpMode is in INIT, the name of the one it starts (the button keeps its height). */
+.sp-start-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+.sp-start-label > small {
+  font-size: 11px;
+  font-weight: 600;
+}
 /* One step of the runner: its label, then the control 6 px under it (the runner's 14 px separates the steps). */
 .sp-runner-step {
   display: flex;
