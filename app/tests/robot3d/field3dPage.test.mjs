@@ -144,7 +144,7 @@ test('the UI audit: SwiftShader for WebGL and one visitField3d, called for the f
   const launch = browser.slice(browser.indexOf('async function launch()'), browser.indexOf('async function openCombo('));
   assert.match(launch, /'--enable-unsafe-swiftshader'/);
   assert.match(launch, /'--use-angle=swiftshader'/);
-  assert.equal((src.match(/async function visitField3d\(page, combo, p\)/g) || []).length, 1);
+  assert.equal((src.match(/async function visitField3d\(page, combo, p, only = null\)/g) || []).length, 1);
   assert.match(read('scripts/ui-audit/visit-page.mjs'), /\n {2}if \(p\.id === 'field3d'\) await visitField3d\(page, combo, p\);\n/);
   const fn = src.slice(src.indexOf('async function visitField3d('));
   const body = fn.slice(0, fn.indexOf('\n}\n'));

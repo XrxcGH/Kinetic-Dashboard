@@ -12,11 +12,11 @@
 // See scripts/ui-audit/README.md.  Writes <out>/<run-id>/report.md, report.json, and shots/.
 import path from 'node:path';
 import { BASE, COLORED, EXTRA_APP_SETTINGS, JOBS, LIST, ONLY_PAGES, ONLY_STATES, SELF_TEST_LOCK, SIM, SWEEP } from './options.mjs';
-import { errors, log, OUT, runNotes } from './run.mjs';
+import { errors, log, OUT, results, runNotes } from './run.mjs';
 import { pool, sleep } from './util.mjs';
 import { activeName, simOp, simState, stopDemoGamepad } from './sim.mjs';
 import { selfTestLock } from './opmode-lock.mjs';
-import { APP_SETTINGS, comboPages, combos, COMPETITION_PAGES, DESKTOP_QUERY, listCombos, ONLY_SIZES, presetList, readPages, SIZES, wantState } from './combos.mjs';
+import { APP_SETTINGS, comboPages, combos, COMPETITION_PAGES, DESKTOP_QUERY, listCombos, notChecked, ONLY_SIZES, presetList, readPages, SIZES, wantState } from './combos.mjs';
 import { launch } from './browser.mjs';
 import { aggregate, writeReport } from './report.mjs';
 import { auditCombo } from './visit-page.mjs';
@@ -117,11 +117,15 @@ async function main() {
     await cleanup();
   }
   notes.push(...runNotes);
+  const missed = notChecked({ list, results, allPages: pages, sizes: ONLY_SIZES, pages: ONLY_PAGES, filtered: ONLY_STATES.length > 0 || COLORED });
+  for (const m of missed) errors.push({ combo: '-', where: m, message: 'No screen was checked, so this run says nothing about it' });
   const groups = aggregate();
   writeReport({ combos: list.map((c) => ({ id: c.id, label: c.label, deep: c.deep, pages: c.pages, query: c.query, appSettings: c.appSettings })), simOk, exe, running, notes }, groups, pages);
   const bySev = [3, 2, 1].map((s) => groups.filter((g) => g.sev === s).length);
   log(`${groups.length} unique findings (high ${bySev[0]}, medium ${bySev[1]}, low ${bySev[2]}), ${errors.length} errors`);
   log(`report: ${path.join(OUT, 'report.md')}`);
+  if (missed.length) console.error(`[ui-audit] failed: no screen was checked for ${missed.join(', ')}.`);
+  return missed.length ? 1 : 0;
 }
 
 // Puppeteer looks up a file picker's input on its own; when the page has already removed that input, the lookup rejects
@@ -133,7 +137,7 @@ process.on('unhandledRejection', (e) => {
   errors.push({ combo: '-', where: 'file picker', message: 'The file input was gone before Puppeteer could read it' });
 });
 
-main().then(() => process.exit(0), (e) => {
+main().then((code) => process.exit(code || 0), (e) => {
   console.error('[ui-audit] failed:', e);
   process.exit(1);
 });
