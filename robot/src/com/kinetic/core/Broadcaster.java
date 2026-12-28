@@ -216,6 +216,6 @@ final class Broadcaster {
             }
             for (String l : logs) c.send(l, true);
         }
-        c.synced = true;
+        c.firstSyncDone();
     }
 }

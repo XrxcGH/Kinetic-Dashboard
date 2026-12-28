@@ -111,9 +111,9 @@ final class ClientCommands {
     }
 
     private void fail(WsClient c, String t, Object req, Throwable e) {
-        String err = e.getMessage() != null ? e.getMessage() : e.toString();
+        String err = RobotLog.shorten(e.getMessage() != null ? e.getMessage() : e.toString(), 2000);
         if (req != null) reply(c, req, err, null);
-        else core.logInternal("warn", "Command '" + t + "' failed: " + err);
+        else core.logInternal("warn", "Command '" + RobotLog.shorten(String.valueOf(t), 100) + "' failed: " + err);
     }
 
     /** Counts one more command of the client that waits for a file; throws when there are too many. */

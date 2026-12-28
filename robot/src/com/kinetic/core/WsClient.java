@@ -34,6 +34,7 @@ public final class WsClient {
     private final KineticCore core;
     private final LinkedBlockingQueue<Object> queue = new LinkedBlockingQueue<Object>();
     private final AtomicLong queuedBytes = new AtomicLong();
+    private volatile long firstSyncBytes; // what the first sync left to read: the robot's own data never disconnects a client
     /** This client's commands that wait for a file to be written (ClientCommands). */
     final AtomicInteger waitingCommands = new AtomicInteger();
     private final AtomicBoolean closed = new AtomicBoolean();
@@ -88,9 +89,16 @@ public final class WsClient {
         queue.add(frame);
     }
 
+    /** The broadcaster queued the whole initial state. */
+    void firstSyncDone() {
+        if (synced) return;
+        firstSyncBytes = queuedBytes.get();
+        synced = true;
+    }
+
     /** Disconnects a client that leaves too much unread. */
     private boolean notReading(int size) {
-        if (size <= HARD_QUEUE_LIMIT && queuedBytes.get() <= HARD_QUEUE_BYTES) return false;
+        if (size <= HARD_QUEUE_LIMIT && (!synced || queuedBytes.get() <= HARD_QUEUE_BYTES + firstSyncBytes)) return false;
         core.logInternal("warn", "Dashboard " + remote + " is not reading; disconnecting it");
         close();
         return true;
