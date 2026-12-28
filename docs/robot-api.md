@@ -844,11 +844,11 @@ If your code sends no wheel values and the cards read the hardware monitor, the 
 | A pick on an "Auto/Alliance" chooser (from `KineticAuto`, or your own with the options Red and Blue) | While no OpMode runs, at once. During a run the card refuses the click and says why. A pick that still arrives, for example from an older app, goes back to the alliance in use, and the robot log says so. |
 | An OpMode's own default, while nobody picked: `Kinetic.alliance("blue")`, or `defaultAlliance` or `alliance` in `KineticAuto.Options` | At every call, competition mode included |
 
-**While an OpMode runs, no dashboard can change the alliance.** Stop the OpMode, or change it in the next INIT. A pick made during a run is not kept for later, so the bar and the chooser always show what the robot uses. Only your code can change it in a run, and then both show the new one.
+**While an OpMode runs, no dashboard can change the alliance.** Stop the OpMode, or change it in the next INIT. A pick made during a run is not kept for later, so the robot does not use it. Only your code can change it in a run, and then both show the new one.
 
 **Who wins:**
 
-1. The newest pick by a person wins, wherever it was made: the alliance chip, the "Auto/Alliance" chooser, a gamepad picker in your code, or another dashboard. Of two picks close together, the later click counts. The chip and the chooser always show the same alliance.
+1. The newest pick by a person wins, wherever it was made: the alliance chip, the "Auto/Alliance" chooser, a gamepad picker in your code, or another dashboard. Of two picks close together, the later click counts. The chip and the chooser then show the same alliance.
 2. An OpMode's default counts only while nobody picked. It never beats a pick.
 3. A pick ends when the robot app restarts. The dashboard then shows the alliance it remembers with a dashed outline, and does not send it: click it to set it.
 4. A pick made while the dashboard is not connected, or the robot is off, is sent when it connects, with a message, but only while no OpMode is in INIT or runs, and only when nobody picked on the robot meanwhile. Otherwise the robot keeps its alliance, and the dashboard shows both and asks you to choose with one click.
@@ -866,7 +866,7 @@ The other rules need Kinetic 1.9.29 or later on both sides. A robot with an olde
 
 The first four rows are picks: a pick wins over the default of every OpMode until the robot app restarts, or until your code calls `Kinetic.setAlliance(null)` (`KineticAuto` then uses the project's alliance when the OpMode has no default, and the chooser shows it). An OpMode's default replaces only the default of the OpMode before it, so a blue auto runs as blue after a red one, and a TeleOp that calls `Kinetic.alliance()` keeps the alliance of the auto before it. The alliance chip shows the alliance in use. `Kinetic.setAlliance` in your code is a pick, too: when an OpMode only states its own alliance, use `Kinetic.alliance("blue")`.
 
-`KineticAuto` uses its own `setAlliance` first, then `Options.alliance`, then a pick, then `Options.defaultAlliance`, then the match-wide alliance of the last OpMode, then the project's drawn alliance. The "Auto/Alliance" chooser shows the match-wide alliance, so the two never disagree. In competition mode the dashboard is off, so only your code sets it.
+`KineticAuto` uses its own `setAlliance` first, then `Options.alliance`, then a pick, then `Options.defaultAlliance`, then the match-wide alliance of the last OpMode, then the project's drawn alliance. The "Auto/Alliance" chooser shows every pick. A default from `Kinetic.alliance("red")` in a TeleOp, and `Kinetic.setAlliance(null)`, change only the chip: until the next INIT of a `KineticAuto` OpMode, the chooser can still show the alliance from before. The chip is right. While a default is in use, the chooser says that nobody picked. In competition mode the dashboard is off, so only your code sets it.
 
 ## Drive mode
 
