@@ -94,7 +94,7 @@
 }
 .ms-table th,
 .ms-table td {
-  padding: 5px 3px;
+  padding: 5px 2px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
@@ -112,10 +112,11 @@
 .ms-table tbody th {
   font-weight: 400;
 }
+/* room for a word such as "Nearest", which the table would else break in the middle */
 .ms-names {
   display: flex;
   flex-direction: column;
-  min-width: 0;
+  min-width: 47px;
 }
 .ms-name {
   color: var(--text);
