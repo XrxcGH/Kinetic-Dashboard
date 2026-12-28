@@ -22,8 +22,8 @@
 
 /* The match-wide alliance (shell/ConnectionBar.tsx AllianceChip): Red and Blue side by side, each with its mark (a circle
    and a square) and its word.  Set on the robot: a solid outline in the alliance color and a filled mark.  Only
-   remembered, or a default: a dashed outline and a hollow mark, so the difference is never only a color.  Every state
-   has the same width, so a pick never moves the bar. */
+   remembered, or a default: a dashed outline and a hollow mark, so the difference is never only a color.  A pick that
+   waits for the robot: a dashed outline and a filled mark.  Each has the same width, so a pick never moves the bar. */
 .connbar-alliance {
   flex: none;
   display: inline-flex;
@@ -82,7 +82,7 @@
   border-style: solid;
   background: color-mix(in srgb, var(--ally) 16%, transparent);
 }
-.connbar-alliance:not(.set) .connbar-alliance-btn.shown .alliance-mark,
+.connbar-alliance:not(.set, .waiting) .connbar-alliance-btn.shown .alliance-mark,
 .connbar-alliance-btn.ask .alliance-mark {
   background: transparent;
   box-shadow: inset 0 0 0 2px var(--ally);

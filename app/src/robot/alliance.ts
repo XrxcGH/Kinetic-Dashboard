@@ -34,13 +34,15 @@ interface MatchAllianceStore {
   isDefault: boolean;
   /** The pick that waits for the person's answer, since the robot's is another one. */
   ask: Alliance | null;
+  /** `alliance` is a person's pick that the robot does not have yet. */
+  waiting: boolean;
   /** The pick a fixed auto does not use (then `alliance` is the one in use), or null. */
   unused: Alliance | null;
 }
 
 const UNSET = { set: false, isDefault: false, ask: null, unused: null };
 
-export const useMatchAllianceStore = create<MatchAllianceStore>(() => ({ alliance: 'red', ...UNSET }));
+export const useMatchAllianceStore = create<MatchAllianceStore>(() => ({ alliance: 'red', ...UNSET, waiting: false }));
 
 /** The match-wide alliance (red until the user picks one). */
 export function useMatchAlliance(): Alliance {
@@ -90,7 +92,8 @@ let askToast: number | null = null;
 let heard: string | undefined;
 
 /** Shows what is known now.  `remember`: the alliance is also the one of the next session. */
-function show(next: MatchAllianceStore, remember = true): void {
+function show(now: Omit<MatchAllianceStore, 'waiting'>, remember = true): void {
+  const next: MatchAllianceStore = { ...now, waiting: !now.set && !now.ask && pending?.alliance === now.alliance };
   const old = useMatchAllianceStore.getState();
   if ((Object.keys(next) as (keyof MatchAllianceStore)[]).every((k) => next[k] === old[k])) return;
   useMatchAllianceStore.setState(next);

@@ -19,11 +19,17 @@ function levels(src) {
 test('the idle OpMode badge gives way one level before the tight level; the theme switch, the battery, and the address go last', () => {
   const src = read('shell/ConnectionBar.tsx');
   const lv = levels(src);
-  assert.deepEqual(lv, { LV_DETAILS: 1, LV_NO_LATENCY: 2, LV_SHORT_STATUS: 3, LV_COMPACT_ADDR: 4, LV_ICON_STATUS: 5, LV_NO_IDLE_OP: 6, LV_TIGHT: 7, LV_NO_THEME: 8, LV_NO_BATTERY: 9, LV_NO_ADDR: 10, LV_ICON_DISCONNECT: 11 });
+  assert.deepEqual(lv, { LV_DETAILS: 1, LV_NO_LATENCY: 2, LV_SHORT_STATUS: 3, LV_COMPACT_ADDR: 4, LV_ICON_STATUS: 5, LV_ICON_ALLIANCE: 6, LV_NO_IDLE_OP: 7, LV_TIGHT: 8, LV_NO_THEME: 9, LV_NO_BATTERY: 10, LV_NO_ADDR: 11, LV_ICON_DISCONNECT: 12 });
   assert.match(src, /useFitLevel\(barRef, LV_ICON_DISCONNECT, fitKey, detailsOpen\)/, 'the fit runs up to the last level');
   assert.match(src, /const showOp = !!opName \|\| lv < LV_NO_IDLE_OP;/, 'only the badge without a name leaves the bar');
   assert.match(src, /\{showOp && \(\s*<span\s+className=\{`badge \$\{opStateInfo/, 'the badge renders only while showOp');
   assert.match(src, /<span>\{opModeState \? 'No OpMode' : 'OpMode unknown'\}<\/span>/);
+});
+
+test('Red and Blue keep their words one level longer than the status, and the lock shows until the OpMode name shortens', () => {
+  const src = read('shell/ConnectionBar.tsx');
+  assert.match(src, /<AllianceChip iconOnly=\{robotGroup && lv >= LV_ICON_ALLIANCE\} showLock=\{!tight\} \/>/);
+  assert.match(src, /\{locked && showLock && <Icon name="lock" size=\{12\} \/>\}/);
 });
 
 test('the details popover still names the OpMode when the badge is gone', () => {

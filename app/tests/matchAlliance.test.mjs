@@ -159,7 +159,7 @@ test('a rotate or mirror from the card pins the view it turns to, starting from 
 
 test('the connection bar has the alliance chip: color, a shape per alliance, and the word; locked while an OpMode runs', () => {
   const bar = read('src/shell/ConnectionBar.tsx');
-  assert.match(bar, /<AllianceChip iconOnly=\{iconOnly\} \/>/);
+  assert.match(bar, /<AllianceChip iconOnly=/);
   assert.match(bar, /startMatchAlliance\(\);\n\s*linkPracticeAlliance\(\);/);
   assert.match(bar, /aria-disabled=\{locked \|\| undefined\}/);
   assert.match(bar, /onClick=\{\(\) => void setMatchAlliance\(a\)\}/);
@@ -168,6 +168,13 @@ test('the connection bar has the alliance chip: color, a shape per alliance, and
   const css = read('src/shell/shell.css');
   assert.match(css, /\.connbar-alliance-btn\.shown,[^}]*border: 2px dashed/);
   assert.match(css, /\.connbar-alliance\.set \.connbar-alliance-btn\.shown \{[^}]*border-style: solid;/);
+});
+
+test('Windows contrast themes: the set alliance keeps its mark, and the other one has no outline (M-14)', () => {
+  const css = read('src/styles/forcedColors.css');
+  assert.match(css, /:not\(\[style\*='background'\], \[style\*='background'\] \*, \.switch-track, \.alliance-mark\)/);
+  assert.match(css, /\[aria-pressed='true'\][^{]*\.alliance-mark \{\s*background: HighlightText !important;/);
+  assert.match(css, /\.connbar-alliance-btn:not\(\.shown, \.ask\) \{\s*border-color: Canvas !important;/);
 });
 
 test('every Red and Blue choice uses the one alliance mark: a circle for red and a square for blue', () => {
