@@ -2,8 +2,11 @@
 // through constructor and factory arguments.
 import type { ArgStep, TargetEditResult, ValueSite } from '../../shared/ipc';
 import { plural } from '../../shared/plural.ts';
-import { findClassChain, listFields, matchBracket, parseJavaNumber } from './javaSource.ts';
-import type { Body, FieldDecl, Tok } from './javaSource.ts';
+import { findClassChain, listFields } from './javaSource.ts';
+import { matchBracket } from './javaTokens.ts';
+import { parseJavaNumber } from './javaLiterals.ts';
+import type { Body, FieldDecl } from './javaSource.ts';
+import type { Tok } from './javaTokens.ts';
 import { constValMessage, findKotlinChain, findStaticProp, instancePropMessage, listKotlinProps } from './kotlinSource.ts';
 import type { KotlinBody, KotlinProp } from './kotlinSource.ts';
 import type { CallMatch, CallSite } from './javaPatternShapes.ts';

@@ -1,7 +1,8 @@
 // The planned text changes of one target edit, and its result with the before text and the `// Kinetic:` line
 // (javaPatterns.ts).
 import type { TargetEdit, TargetEditResult } from '../../shared/ipc';
-import { formatDouble, javaString, lineOf } from './javaSource.ts';
+import { formatDouble, javaString } from './javaLiterals.ts';
+import { lineOf } from './javaTokens.ts';
 import { kotlinString } from './kotlinSource.ts';
 import { type BuilderShape, IDENT, type Value } from './javaPatternShapes.ts';
 import { type Ctx, indentAt, lineEnd, lineStart, rangeText, sameValue, squash } from './javaPatternTokens.ts';
