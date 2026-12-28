@@ -24,6 +24,7 @@
 // Node-importable: pure modules only, relative runtime imports with .ts, no DOM.
 import { POI_TYPE_LABEL, type Poi } from '../../../shared/robot3d.ts';
 import { poiToField, radToDeg, wrapDeg } from '../../../shared/robot3dFrames.ts';
+import { fixed } from '../../lib/num.ts';
 import type { FieldKeepOut } from '../projectInfo.ts';
 import { FRAME_HELPERS, type CheckPose, type CheckTag } from './cameraCheck.ts';
 import type { Field3dPreset } from './fieldModel.ts';
@@ -311,9 +312,9 @@ function tenth(v: number): number {
   return Math.sign(v) * (Math.round(Math.abs(v) * 10) / 10) + 0;
 }
 
-/** "44.4 in". */
+/** "44.4 in"; from 1e9 on "1.41e+15 in", so the table stays in its card. */
 export function inchesText(v: number): string {
-  return `${tenth(v).toFixed(1)} in`;
+  return `${fixed(Math.abs(v) < 1e9 ? tenth(v) : v, 1)} in`;
 }
 
 /** "12.3° left", "4.0° right", or "0.0°" (the side in words, never a sign alone). */
