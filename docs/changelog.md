@@ -7,7 +7,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
 
 - **OpMode control** card: each card keeps the OpMode you picked, on this laptop. The pick was lost when the Dashboard changed to another tab, which **Auto tabs** does by itself.
-- **Test Day**: in the **Live robot** panel, **STOP** stays in one place from INIT until the OpMode ends, and in the steps it stays beside **START**. When the OpMode started, STOP took the place of START, so a double-click on START could stop the robot.
+- **Test Day**: **INIT**, **START**, and **STOP** in a step each keep one place and are off while they do nothing, and in the **Live robot** panel STOP stays where it is when the OpMode starts. START took the place of INIT, and STOP that of START, so a second click could start or stop the robot.
+- **Test Day**: in a narrow window, the steps no longer move when an OpMode is initialized, starts, or stops. The **Live robot** panel above them has one height, and scrolls when it holds more.
 - **Autos** (`KineticAuto`): when nobody picked an alliance and the OpMode is fixed to one, the **Auto/Alliance** chooser says so. It only said that nobody picked. This needs the new library.
 - **Recordings**, **Drive Tuning**, and the tuners: the numbers beside very small values in a plot differ from each other, for example 5e-5 and 1e-4. They all said 0.
 - **Settings**: when `settings.json` was damaged, the message also names **Beta updates** as a setting to check.
