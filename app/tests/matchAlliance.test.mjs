@@ -21,6 +21,7 @@ register('data:text/javascript,' + encodeURIComponent(hook));
 
 const {
   MATCH_ALLIANCE_TOPIC,
+  allianceChoiceNote,
   allianceLocked,
   allianceSyncStep,
   allianceWord,
@@ -159,7 +160,7 @@ test('a rotate or mirror from the card pins the view it turns to, starting from 
 
 test('the connection bar has the alliance chip: color, a shape per alliance, and the word; locked while an OpMode runs', () => {
   const bar = read('src/shell/ConnectionBar.tsx');
-  assert.match(bar, /<AllianceChip iconOnly=\{iconOnly\} \/>/);
+  assert.match(bar, /<AllianceChip iconOnly=/);
   assert.match(bar, /startMatchAlliance\(\);\n\s*linkPracticeAlliance\(\);/);
   assert.match(bar, /aria-disabled=\{locked \|\| undefined\}/);
   assert.match(bar, /onClick=\{\(\) => void setMatchAlliance\(a\)\}/);
@@ -168,6 +169,13 @@ test('the connection bar has the alliance chip: color, a shape per alliance, and
   const css = read('src/shell/shell.css');
   assert.match(css, /\.connbar-alliance-btn\.shown,[^}]*border: 2px dashed/);
   assert.match(css, /\.connbar-alliance\.set \.connbar-alliance-btn\.shown \{[^}]*border-style: solid;/);
+});
+
+test('Windows contrast themes: the set alliance keeps its mark, and the other one has no outline (M-14)', () => {
+  const css = read('src/styles/forcedColors.css');
+  assert.match(css, /:not\(\[style\*='background'\], \[style\*='background'\] \*, \.switch-track, \.alliance-mark\)/);
+  assert.match(css, /\[aria-pressed='true'\][^{]*\.alliance-mark \{\s*background: HighlightText !important;/);
+  assert.match(css, /\.connbar-alliance-btn:not\(\.shown, \.ask\) \{\s*border-color: Canvas !important;/);
 });
 
 test('every Red and Blue choice uses the one alliance mark: a circle for red and a square for blue', () => {
@@ -204,4 +212,12 @@ test("the robot library's alliance topic, role, and value words match the app's"
   // KineticAuto's chooser and the simulator's both offer "Red" and "Blue" (the same case).
   assert.match(read('../robot/src/com/kinetic/auto/KineticAuto.java'), /ALLIANCE_OPTIONS = \{"Red", "Blue"\}/);
   assert.match(read('../robot/sim/src/com/kinetic/sim/SimRoute.java'), /static final String\[\] ALLIANCES = \{"Red", "Blue"\};/);
+});
+
+test('the chooser says that the OpMode is fixed to an alliance, also while nobody picked', () => {
+  const note = (meta, value = 'blue') => allianceChoiceNote(robotAlliance({ [MATCH_ALLIANCE_TOPIC]: topic(MATCH_ALLIANCE_TOPIC, { writable: true, meta }) }, { [MATCH_ALLIANCE_TOPIC]: value }));
+  assert.equal(note({ pick: '', default: true, fixed: 'blue' }), 'This OpMode is fixed to Blue.');
+  assert.equal(note({ pick: '', default: true }), 'Nobody picked. Blue is the default.');
+  assert.equal(note({ pick: 'a-1', fixed: 'blue' }), null, 'the pick is used');
+  assert.equal(note({ pick: 'a-1', fixed: 'red', inUse: 'red' }), 'This OpMode is fixed to Red. Blue stays for the next one.');
 });

@@ -29,7 +29,7 @@ import { visitWpilog } from './visits/wpilog.mjs';
 import { visitVision, visitVisionCards } from './visits/vision.mjs';
 import { visitCameraOverlays } from './visits/camera-overlays.mjs';
 import { visitTestDaySuggestions } from './visits/test-day.mjs';
-import { visitField3d } from './visits/field3d.mjs';
+import { FIELD3D_PLAIN, visitField3d } from './visits/field3d.mjs';
 
 export async function auditCombo(browser, combo, allPages) {
   const pages = comboPages(combo, allPages);
@@ -111,6 +111,10 @@ async function visitPage(page, combo, p, holder) {
     await page.goto(combo.url, { waitUntil: 'load' }).catch(() => {});
     await page.evaluate(CHECKS).catch(() => {});
     await ensureConnection(page, combo).catch(() => {});
+    return;
+  }
+  if (combo.plain) {
+    if (p.id === 'field3d') await visitField3d(page, combo, p, FIELD3D_PLAIN);
     return;
   }
   if (p.id === 'autobuilder') await visitAutoBuilder(page, combo, p);

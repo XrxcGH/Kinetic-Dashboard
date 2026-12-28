@@ -46,9 +46,11 @@ export function stepText(text: string, dir: 1 | -1, { step = 1, min = -Infinity,
   return Number.isFinite(from) ? String(roundSig(clamp(from + dir * step, min, max))) : null;
 }
 
-/** Fixed-digit text for a number.  From `limit` on as "1.80e+308": in full it would have hundreds of digits. */
+/** Fixed-digit text for a number, never "-0.0".  From `limit` on as "1.80e+308": in full it would have hundreds of digits. */
 export function fixed(v: number, digits: number, limit = 1e9): string {
-  return Math.abs(v) >= limit ? v.toExponential(2) : v.toFixed(digits);
+  if (Math.abs(v) >= limit) return v.toExponential(2);
+  const s = v.toFixed(digits);
+  return /^-[0.]+$/.test(s) ? s.slice(1) : s;
 }
 
 /** A number as text; one past the whole numbers a double holds exactly (counts, timestamps) as "1.80e+308". */
@@ -78,6 +80,10 @@ export function wrapDeg(d: number): number {
   if (a > 180) a -= 360;
   if (a <= -180) a += 360;
   return a;
+}
+/** The same for a readout: rounded as shown before the wrap, so -179.98 is 180.0 and never -180.0. */
+export function shownDeg(d: number, digits = 1): number {
+  return wrapDeg(Number((d % 360).toFixed(digits)));
 }
 
 /** The most ticks, grid lines, or labels one axis gets. */

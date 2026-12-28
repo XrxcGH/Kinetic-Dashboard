@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import uPlot from 'uplot';
 import { fitLine, fitThroughOrigin, updateExclusion, type LineFit, type SelectBox } from './characterize/fit';
-import { axisSplits } from '../lib/plotAxis';
+import { axisSplits, axisValues } from '../lib/plotAxis';
 import { cssVar } from '../lib/theme';
 import { plural } from '../lib/text';
 import { palette, useElementSize, useStyleVersion } from '../lib/canvas';
@@ -256,11 +256,12 @@ export function ScatterFit(p: ScatterFitProps) {
     // The x ticks sit at least the widest label plus two em apart, so neighbors never touch.
     const xSpace: Exclude<uPlot.Axis.Space, number> = (u, _axisIdx, min, max, dim) => {
       const step = tickIncrement(max - min, dim, 50);
-      return xTickSpace(textWidth(u, endTickLabels(min, max, step)), FONT_PX);
+      return xTickSpace(textWidth(u, [...endTickLabels(min, max, step), ...axisValues(u, axisSplits(u, 0, min, max, step), 0, 0, step)]), FONT_PX);
     };
     const axis = (scale: string, label: string): uPlot.Axis => ({
       scale,
       splits: axisSplits,
+      values: axisValues,
       label,
       labelFont: font,
       labelSize: 18,

@@ -2,7 +2,7 @@
 import { frameHeadingToPedro, fromFrame, pedroHeadingToFrame, toFrame } from '../../field/fieldView';
 import { estimateErrorShort, estimateErrorText, POSE_KIND_WORD, posePairError } from '../../field/poseStyle';
 import { parseRoutePlan, planSummary, progressTopicName } from '../../field/routePlan';
-import { deg, fixed, fx, num, numArray, wrapDeg } from '../../lib/num';
+import { deg, fixed, fx, num, numArray, shownDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
 import { oldSince } from '../../robot/selectors';
 import { useRobot } from '../../robot/store';
@@ -44,7 +44,7 @@ export function readField(c: ResolvedFieldConfig, topics: LiveTopics, frame: Fra
     const tf = topicFrameOf(st.topics[name], c.frame);
     const [x, y] = toFrame(disp, S, ...fromFrame(tf, S, p[0], p[1]));
     const hd = pedroHeadingToFrame(disp, frameHeadingToPedro(tf, p[2] ?? 0));
-    const heading = wrapDeg(deg(hd));
+    const heading = shownDeg(deg(hd));
     const row = `${kindLabel(name, topics, st)}: x ${fx(x)}, y ${fx(y)} in, heading ${fx(heading)}°`;
     rows.push(row);
     if (name === mainName) {

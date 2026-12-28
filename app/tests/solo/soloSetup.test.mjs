@@ -284,8 +284,8 @@ test('"Start in 5 s" sends nothing before 0, stops on every input and at the per
   assert.match(host, /if \(!stopInFlight\.current\?\.pressed\) void sendAppStop\(\);\s*oweStop\(t\.name, t\.ts \?\? null, true\);/, 'unmount sends STOP (once: stopTimedRuns.test.mjs)');
   assert.doesNotMatch(read('src/components/OpModeRunner.tsx'), /AutoCountdown/, 'the runner is not edited');
   const panel = read('src/pages/testday/LivePanel.tsx');
-  assert.match(panel, /\{active && state\?\.state === 'INIT' && <StartIn5 op=\{op\} small off=\{!!swap\} \/>\}/);
-  assert.match(panel, /\{active\?\.state === 'INIT' && activeInfo && <StartIn5 op=\{activeInfo\} off=\{!!swap\} \/>\}/);
+  assert.match(panel, /<StartIn5 op=\{op\} small off=\{!inInit \|\| !!swap\} \/>/);
+  assert.match(panel, /\{active && activeInfo && <StartIn5 op=\{activeInfo\} off=\{running \|\| !!swap\} \/>\}/);
   assert.equal((panel.match(/<TimedAutoHost \/>/g) ?? []).length, 1);
   // plain START is still one instant click on both
   assert.match(panel, /onClick=\{\(\) => run\('start'\)\}/);

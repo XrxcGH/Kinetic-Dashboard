@@ -38,7 +38,7 @@ let pageCopy: Record<string, unknown> | null = null;
 let wrongKeys: string[] = [];
 /** A setting in words: some by their names in the app, the others from their key. */
 const settingWords = (key: string) =>
-  ({ competitionMode: 'Competition mode', updateAutoDownload: 'Download updates automatically', projectDir: 'robot project folder', recentHosts: 'recent robot addresses' })[key] ??
+  ({ competitionMode: 'Competition mode', updateAutoDownload: 'Download updates automatically', updateBeta: 'Beta updates', projectDir: 'robot project folder', recentHosts: 'recent robot addresses' })[key] ??
   key.replace(/^diag\./, '').replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 /** What main keeps for itself.  The page's copy of these is from an earlier start, so it is never put back. */
 const OWN_KEYS = new Set(['lastRunVersion', 'windowBounds', 'updateDownloaded', 'updateLastChecked']);
@@ -269,7 +269,7 @@ export function settingsProblem(): string | null {
   damagedCopy = null;
   const which = wrongKeys.length
     ? `These settings had a value that Kinetic cannot use and are back to their defaults: ${wrongKeys.map(settingWords).join(', ')}. Check them in Settings.`
-    : 'Some settings may be back to their defaults. Check them in Settings, above all Competition mode and Download updates automatically.';
+    : 'Some settings may be back to their defaults. Check them in Settings, above all Competition mode, Download updates automatically, and Beta updates.';
   return `The settings file was damaged. ${which} The damaged file is kept as ${kept} in the app data folder: Settings > Developer opens it.`;
 }
 

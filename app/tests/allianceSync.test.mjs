@@ -93,6 +93,15 @@ test('a click on the color already shown picks it (STOP-4)', async () => {
   assert.equal(shown().set, true);
 });
 
+test('disconnected, a click on the color already shown waits for the robot, and shows it (M-19)', async () => {
+  assert.deepEqual([M.matchAlliance(), shown().waiting], ['red', false], 'only remembered');
+  await M.act(() => M.setMatchAlliance('red'));
+  assert.deepEqual([shown().set, shown().waiting], [false, true]);
+  const sock = await connect(topic(false, ''), '');
+  assert.deepEqual(writes(sock), ['Red']);
+  assert.deepEqual([shown().set, shown().waiting], [true, false]);
+});
+
 test("an OpMode's default is followed, not written over, and shows as a default", async () => {
   const sock = await connect(topic(true, ''), '', 'INIT');
   values(sock, 'blue');

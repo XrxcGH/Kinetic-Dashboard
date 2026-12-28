@@ -95,20 +95,29 @@ export function wholeRange(lo: number, hi: number, h: number): [number, number] 
   return [lo, hi];
 }
 
+/** The text of the y labels of a scale `step` apart whose largest value is `max`: no two labels read the same. */
+function yLabelText(step: number, max: number): (v: number) => string {
+  const digits = (n: number) => Math.floor(Math.log10(n) + 1e-9);
+  // Tiny values, as the legend writes them: "5e-5", "-1.5e-4".
+  if (max < 0.001) return (v) => (v === 0 ? '0' : v.toExponential(clamp(digits(Math.abs(v)) - digits(step), 0, 20)).replace(/\.0+e/, 'e'));
+  const decimals = step < 1 ? Math.ceil(-Math.log10(step) - 1e-9) : 0;
+  return (v) => formatNumber(v, decimals);
+}
+
 /**
  * The y labels of a scale from lo to hi on a plot `h` px tall from `top`, and the width of the widest (CSS px).  `ends`:
  * the labels at the ends show too, moved inside.
  */
 export function yScaleLabels(ctx: CanvasRenderingContext2D, lo: number, hi: number, top: number, h: number, ends = false): { step: number; labels: { y: number; text: string }[]; width: number } {
   const step = yStepOf(lo, hi, h);
-  const decimals = step < 1 ? Math.min(3, Math.ceil(-Math.log10(step))) : 0;
+  const textOf = yLabelText(step, Math.max(Math.abs(lo), Math.abs(hi)));
   const labels: { y: number; text: string }[] = [];
   let width = 0;
   for (const v of ticksFrom(Math.ceil(lo / step) * step, hi + (ends ? step / 1e6 : 0), step)) {
     let y = top + (1 - (v - lo) / (hi - lo)) * h;
     if (ends) y = Math.min(top + h - 5, Math.max(top + 5, y));
     if (y < top + 5 || y > top + h - 5) continue;
-    const text = formatNumber(Math.abs(v) < step / 1e6 ? 0 : v, decimals);
+    const text = textOf(Math.abs(v) < step / 1e6 ? 0 : v);
     labels.push({ y, text });
     width = Math.max(width, ctx.measureText(text).width);
   }

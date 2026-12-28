@@ -291,10 +291,19 @@ export default function TestDayPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (!selected || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      const idx = items.findIndex((i) => i.id === selected);
       const k = e.key.toLowerCase();
+      if (!selected) {
+        // J and K start at the next open step; the arrow keys scroll the page until a step is selected.
+        const first = nextTodo ?? items[0]?.id;
+        if ((k !== 'j' && k !== 'k') || !first) return;
+        setSelected(first);
+        document.getElementById(`td-${first}`)?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
+        e.preventDefault();
+        return;
+      }
+      const idx = items.findIndex((i) => i.id === selected);
       if (k === 'p') setStatus(selected, 'pass');
       else if (k === 'f') setStatus(selected, 'fail');
       else if (k === 's') setStatus(selected, 'skip');
@@ -316,7 +325,7 @@ export default function TestDayPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, items, setStatus, update]);
+  }, [selected, items, nextTodo, setStatus, update]);
 
   const capture = useCallback(
     (id: string, phrases: string[]) => {

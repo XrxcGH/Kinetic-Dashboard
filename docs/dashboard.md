@@ -188,7 +188,7 @@ The **Cards** tab is the card gallery: search, categories (Values, Graphs, Input
 
 ## Layouts
 
-Kinetic saves the layout on this laptop by itself as you change it. The right end of the tab strip (and the heading of the **File** menu) shows **Saving…** and then **Saved**. **Not saved** means that Kinetic could not write the file, for example because the disk is full. It tries again by itself and on your next change, and it keeps your changes for the next start. In two cases it cannot keep them, and a warning says so: in a browser whose storage is full, export the layout in **Settings > Layouts** before you close the page; and when the layout's file could not be read as Kinetic started, save the layout under another name there.
+Kinetic saves the layout on this laptop by itself as you change it. The right end of the tab strip (and the heading of the **File** menu) shows **Saving…** and then **Saved**. **Not saved** means that Kinetic could not write the file, for example because the disk is full. It tries again by itself and on your next change, and it keeps your changes for the next start. In three cases it cannot keep them, and a warning says so: when another browser window changed, renamed, or deleted the layout, save yours under another name in **Settings > Layouts** before you reload or close the page; in a browser whose storage is full, export the layout in **Settings > Layouts** before you close the page; and when the layout's file could not be read as Kinetic started, save the layout under another name there.
 
 | Action | Where |
 |---|---|

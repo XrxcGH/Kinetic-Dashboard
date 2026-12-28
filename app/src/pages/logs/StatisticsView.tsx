@@ -11,7 +11,7 @@ import { extractSeries, summarize, type ParsedRecording, type TopicStat } from '
 import { gapText } from './ModelCheck';
 import { SearchInput } from '../../components/pageKit';
 import { Seg } from '../../components/pickers';
-import { axisSplits } from '../../lib/plotAxis';
+import { axisSplits, axisValues } from '../../lib/plotAxis';
 import { cssVar, seriesColor } from '../../lib/theme';
 import { useStyleVersion } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
@@ -304,7 +304,7 @@ function ErrorHistogram({ hist, label, units }: { hist: Histogram; label: string
           paths: uPlot.paths.bars!({ size: [hist.width > 0 ? 0.92 : 0.2, Infinity], align: 0 }),
         },
       ],
-      axes: [{ ...axis(label), space: 60 }, axis('Samples')], // 60 px a number: "-1,200" and a gap
+      axes: [{ ...axis(label), space: 60, values: axisValues }, axis('Samples')], // 60 px a number: "-1,200" and a gap
     };
     const plot = new uPlot(opts, [centers, hist.counts] as unknown as uPlot.AlignedData, el);
     const ro = new ResizeObserver(() => plot.setSize({ width: Math.max(200, el.clientWidth), height: Math.max(120, el.clientHeight) }));
