@@ -48,9 +48,3 @@ test('steps with the same words keep their own results', () => {
   const s = loadSession(FILE, list('**1** Press STOP', '**2** Press STOP'));
   assert.deepEqual([s.results['i-1'].status, s.results['i-2'].status], ['todo', 'pass']);
 });
-
-test('a session from an older Kinetic keeps its results', () => {
-  store.clear();
-  store.set('kinetic.testday.session.' + FILE, JSON.stringify({ file: FILE, title: 'Test day', startedAt: '2026-12-27T09:00:00.000Z', results: { 'i-1': { status: 'pass', notes: '', blanks: [], captures: [] } } }));
-  assert.equal(loadSession(FILE, list('**1** Battery')).results['i-1'].status, 'pass');
-});

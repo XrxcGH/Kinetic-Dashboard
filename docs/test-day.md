@@ -139,4 +139,6 @@ Commit the report with your code so the whole team sees what was tested.
 
 ## Start over
 
+**When you edit the checklist**, click **Reload**. A result follows its step when only the numbers change. A step is to do again, with a note that says so, when Kinetic cannot be sure which step the result belongs to: its words or its section heading changed, or the section now has more or fewer steps with the same words. Its notes and captures stay. Results from Kinetic 1.9.28 or older are all to do again, since they do not say which step they belong to.
+
 **New session** clears every result of this checklist after asking. Export the report first if you need it.

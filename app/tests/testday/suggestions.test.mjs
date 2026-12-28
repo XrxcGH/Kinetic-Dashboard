@@ -18,7 +18,7 @@ const { keepSameSuggestions } = suggest;
 const { checkInputFrom, suggestFor, suggestionsFor, acceptStatus, acceptAllIds, chipText, checkLineText, unknownIdsText, acceptLabel, stepName, wantsHubReading, VERDICT_RANK } = suggest;
 const { evaluateCheck } = await import('../../src/pages/testday/autoChecks.ts');
 const { parseChecklist } = await import('../../src/pages/testday/parse.ts');
-const { acceptSuggestion, appendCapture, loadSession, reportMarkdown, suggestionCaptureText, SUGGESTION_CAPTURE_TITLE } = await import('../../src/pages/testday/session.ts');
+const { acceptSuggestion, appendCapture, loadSession, reportMarkdown, saveSession, suggestionCaptureText, SUGGESTION_CAPTURE_TITLE } = await import('../../src/pages/testday/session.ts');
 
 // ------------------------------------------------------------------------------------------------ fixtures
 
@@ -253,6 +253,7 @@ test('acceptSuggestion sets the status and adds the evidence as a "Kinetic sugge
   const file = 'C:/robot/docs/PRE_MATCH.md';
   const s = suggestFor(list.items[0].checks, checkInputFrom(snap()));
   const at = '2026-01-02T10:00:00.000Z';
+  saveSession(loadSession(file, list)); // the page saves the open session first
   assert.equal(acceptSuggestion(file, 'i-1.1', s.status, s.evidence, at, list.title), true);
   const session = loadSession(file, list);
   const r = session.results['i-1.1'];

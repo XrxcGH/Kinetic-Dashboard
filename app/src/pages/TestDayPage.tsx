@@ -2,10 +2,10 @@
 // Each "- [ ]" box gets Pass / Fail / Skip, notes, fill-in blanks, one-click OpMode buttons for the OpModes it names,
 // live telemetry for the captions it quotes, and a Capture button that stores the robot's values as evidence.
 // Results survive restarts (localStorage) and export as a markdown report into the project's docs/test-results folder.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  acceptSuggestion, appendCapture, clearSession, emptyResult, loadSession, reportMarkdown, saveSession, suggestionCaptureText, type ItemResult, type ItemStatus,
+  acceptSuggestion, appendCapture, clearSession, emptyResult, loadSession, reportMarkdown, saveSession, stepKeys, suggestionCaptureText, type ItemResult, type ItemStatus,
   type Session,
 } from './testday/session';
 import { acceptAllIds, keepSameSuggestions, suggestionsFor, wantsHubReading, type Suggestion } from './testday/suggest';
@@ -197,11 +197,18 @@ export default function TestDayPage() {
     }
   };
 
-  useEffect(() => {
-    if (!list) return;
+  // Before the page is painted: the old results never show beside the steps of the new file.
+  const keys = useMemo(() => (list ? stepKeys(list) : null), [list]);
+  const lastKeys = useRef(keys);
+  useLayoutEffect(() => {
+    if (!list || !keys) return;
     const key = file || list.title;
     setSession(loadSession(key, list));
-  }, [list, file]);
+    // The selected step stays selected under its new number, so that P, F, and S never mark another one.
+    const old = lastKeys.current;
+    lastKeys.current = keys;
+    if (old && old !== keys) setSelected((id) => (id && list.items.find((it) => keys.get(it.id) === old.get(id))?.id) || null);
+  }, [list, file, keys]);
 
   useEffect(() => {
     if (session) saveSession(session);
@@ -243,6 +250,7 @@ export default function TestDayPage() {
       const next = { ...prev, ...patch };
       if (patch.status && patch.status !== 'todo') next.doneAt = new Date().toISOString();
       if (patch.status === 'todo') delete next.doneAt;
+      if (patch.status) delete next.again;
       return { ...s, results: { ...s.results, [id]: next } };
     });
   }, []);
@@ -385,7 +393,7 @@ export default function TestDayPage() {
           const results = { ...cur.results };
           for (const k of kept) {
             const r = results[k.id];
-            if (r) results[k.id] = { ...r, status: k.status, doneAt: at, captures: [...r.captures.filter((c) => c.at !== at || c.text !== k.text), { at, text: k.text }] };
+            if (r) results[k.id] = { ...r, status: k.status, doneAt: at, again: undefined, captures: [...r.captures.filter((c) => c.at !== at || c.text !== k.text), { at, text: k.text }] };
           }
           return { ...cur, results };
         });
@@ -855,7 +863,7 @@ export default function TestDayPage() {
               void sectionOf;
               return (
                 <ItemCard
-                  key={block.id}
+                  key={keys?.get(block.id) ?? block.id}
                   item={block}
                   result={session.results[block.id] ?? emptyResult(block)}
                   selected={selected === block.id}

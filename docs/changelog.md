@@ -2,6 +2,11 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.31
+
+- **Test Day**: after you edit a checklist, no step shows a result that nobody gave it, and an older **Passed** no longer replaces a newer **Failed**. When it is not clear which step a result belongs to, the step is to do again, says why, and keeps its notes. That includes all results from 1.9.28 and older, and results from 1.9.29 and 1.9.30 for steps with the same words.
+- **Test Day**: after **Reload**, the selected step and an open note stay with their step when its number changes.
+
 ## 1.9.30
 
 - **Alliance**: the **Auto/Alliance** chooser says when nobody picked an alliance, and when the OpMode is fixed to one and does not use your pick. It showed both like a normal pick. You can still pick there.
