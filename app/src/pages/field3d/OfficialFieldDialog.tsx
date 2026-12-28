@@ -31,11 +31,9 @@ import {
   reloadLocalFieldComponents, setLocalFieldInfo, setLocalFieldOmit, setOfficialFieldInfo, setOfficialFieldOn, useOfficialField,
   type LocalFieldInfo, type OfficialFieldPresetState,
 } from '../../field/3d/officialFieldMesh';
-import { DEFAULT_FIELD_PRESET } from '../../field/presets';
-import { useFieldAppDefaults } from '../../lib/appSettings';
 import { formatBytes } from '../../lib/format';
 import { ipcErrorText, isElectron, native, onNative, openExternal } from '../../lib/ipc';
-import { activeSeason, useActiveSeason, useSeason } from '../../lib/season';
+import { activeSeason, useActiveSeason, useFieldDefaults, useSeason } from '../../lib/season';
 import { useRobot } from '../../robot/store';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
 import type { Field3dPanelContext } from './panels';
@@ -306,8 +304,7 @@ export function officialStatusLine(available: boolean, st: OfficialFieldPresetSt
 }
 
 function usePresetId(): string {
-  const [defaults] = useFieldAppDefaults();
-  return defaults.preset ?? DEFAULT_FIELD_PRESET;
+  return useFieldDefaults().preset;
 }
 
 function usePresetState(presetId: string): OfficialFieldPresetState {

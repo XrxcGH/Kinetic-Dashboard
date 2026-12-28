@@ -31,13 +31,11 @@ import { usePoiStore } from '../../field/3d/poiStore';
 import { createFieldRenderer } from '../../field/3d/renderer';
 import { useScene } from '../../field/3d/useScene';
 import { applyVirtualCamera, fieldOutlineEdges, overlayMarks, virtualCameraMatrices, VIRTUAL_FAR_M, VIRTUAL_NEAR_M, type FieldEdge, type OverlayMarks } from '../../field/3d/virtualCamera';
-import { DEFAULT_FIELD_PRESET } from '../../field/presets';
 import { requestFieldProject, useFieldProject, type FieldProject } from '../../field/projectInfo';
 import { TEAM_TAGS_KEY, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
-import { useFieldAppDefaults } from '../../lib/appSettings';
 import { monoFont, palette, useStyleVersion } from '../../lib/canvas';
 import { canvasAuditOn } from '../../lib/canvasAudit';
-import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
+import { seasonTagLayoutId, useActiveSeason, useFieldDefaults } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
 import { robotHttpUrl } from '../../robot/robotUrls';
 import { robotRequestsBlocked, useRobot } from '../../robot/store';
@@ -264,7 +262,7 @@ export default function VirtualCameraView({ ctx }: { ctx: Field3dPanelContext })
   const id = useId();
   const livePois = usePoiStore((s) => s.pois);
   const poiModel = usePoiStore((s) => s.modelKey);
-  const [defaults] = useFieldAppDefaults();
+  const defaults = useFieldDefaults();
   const project = useFieldProject((s) => s.project);
   const season = useActiveSeason();
   const styleVersion = useStyleVersion();
@@ -276,7 +274,7 @@ export default function VirtualCameraView({ ctx }: { ctx: Field3dPanelContext })
   const [teamTick, setTeamTick] = useState(0);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  const presetId = defaults.preset ?? DEFAULT_FIELD_PRESET;
+  const presetId = defaults.preset;
   const model = useMemo(() => fieldScene3d(presetId, 'pedro'), [presetId]);
   const edges = useMemo(() => fieldOutlineEdges(model.primitives), [model]);
   const layoutId = seasonTagLayoutId(season.pack, presetId);

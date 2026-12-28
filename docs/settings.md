@@ -191,7 +191,7 @@ The folder with your FTC robot code (the one that contains `TeamCode`). **Tunabl
 
 | Setting | What it does |
 |---|---|
-| **Field drawing** | **BIOBUZZ 2026-27** (a built-in drawing measured from the official field CAD; dimensions only, the CAD is not distributed) or **Plain tiles** for another season or a practice field. |
+| **Field drawing** | **BIOBUZZ 2026-27** (a built-in drawing measured from the official field CAD; dimensions only, the CAD is not distributed) or **Plain tiles**. Until you choose one, it is the field of the active [season rules](#season-rules), and Plain tiles for a season that Kinetic has no drawing for. |
 | **Field frame** | How to read poses when the robot code names no frame: **Automatic** (Pedro), **Pedro**, or **FTC field frame** (Road Runner, SparkFun OTOS, SDK AprilTag poses). Code that calls `Kinetic.setFieldFrame` always wins. See [Field frames](robot-api.md#field-frames). |
 | **Robot size** | **Automatic** uses the size the robot code publishes (`Kinetic.setRobotSize`, or a route's robot size), else the Auto Builder project's robot (with bumpers), else 18 × 18 in. **Custom** sets a width and length in inches for robots whose code does not publish one and that have no Auto Builder project. |
 

@@ -13,7 +13,7 @@ import { createFieldRenderer, type RendererFailure } from '../../field/3d/render
 import { useScene, type SceneStatus } from '../../field/3d/useScene';
 import { parseSavedViews, savedViewsToJson, type SavedView } from '../../field/3d/views';
 import { requestFieldProject, useFieldProject } from '../../field/projectInfo';
-import { useFieldAppDefaults } from '../../lib/appSettings';
+import { useFieldDefaults } from '../../lib/season';
 import { useStyleVersion } from '../../lib/canvas';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { addField3dAuditStates, setField3dSampler } from './auditStates';
@@ -44,7 +44,7 @@ export default function Field3dView() {
   const [robot, setRobot] = useState<RobotModelState>({ kind: 'box', name: '', loading: false, fallback: '' });
   const [layers, setLayers] = useState<LayerRow[]>([]);
   const [saved, setSaved] = useState<SavedView[]>(() => parseSavedViews(readJSON<unknown>(VIEWS_KEY, null)).views);
-  const [defaults] = useFieldAppDefaults();
+  const defaults = useFieldDefaults();
   const project = useFieldProject((s) => s.project);
   const styleVersion = useStyleVersion();
   const field = useMemo(() => fieldChoice(defaults.preset, defaults.frame), [defaults.preset, defaults.frame]);

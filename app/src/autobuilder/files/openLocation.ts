@@ -2,8 +2,10 @@
 import { AUTO_PROJECT_FILE, type KProject } from '@shared/protocol';
 import { askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
+import { seasonFieldPreset } from '../../field/presets';
 import { getAppSetting } from '../../lib/appSettings';
 import { isElectron, native } from '../../lib/ipc';
+import { activeSeason, loadImportedSeasons } from '../../lib/season';
 import { freshProject, parseLoaded, type LoadedText } from '../ioCore';
 import { serializeProject } from '../modelSerialize';
 import { fileKey, type StorageLocation } from '../store';
@@ -14,7 +16,7 @@ import { backendFor, projectRootInfo, rememberLocation } from './storageLocation
 import { offerDrafts } from './drafts';
 import { markAllRobotSame, refreshRobot } from './robotSync';
 
-/** A new project following the app's field defaults (Settings > Project > Field and robot). */
+/** A new project following the app's field defaults (Settings > Project > Field and robot) and the active season's field. */
 async function newProjectFromAppDefaults(): Promise<KProject> {
   const d = ((await getAppSetting<Record<string, unknown>>('fieldDefaults').catch(() => undefined)) ?? {}) as {
     preset?: unknown;
@@ -22,8 +24,9 @@ async function newProjectFromAppDefaults(): Promise<KProject> {
     robotW?: unknown;
     robotL?: unknown;
   };
+  await loadImportedSeasons();
   return freshProject({
-    preset: typeof d.preset === 'string' && d.preset ? d.preset : undefined,
+    preset: typeof d.preset === 'string' && d.preset ? d.preset : seasonFieldPreset(activeSeason().pack),
     frame: d.frame === 'ftc' || d.frame === 'pedro' ? d.frame : undefined,
     robotW: typeof d.robotW === 'number' ? d.robotW : undefined,
     robotL: typeof d.robotL === 'number' ? d.robotL : undefined,

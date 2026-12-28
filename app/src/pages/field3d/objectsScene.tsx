@@ -17,10 +17,8 @@ import { fieldScene3d, type Tag3d } from '../../field/3d/fieldModel';
 import { usePoiStore } from '../../field/3d/poiStore';
 import { readableInk } from '../../field/fieldInk';
 import { Placer } from '../../field/placer';
-import { DEFAULT_FIELD_PRESET } from '../../field/presets';
 import { TEAM_TAGS_KEY, readTeamTags, tagLayout, withTeamTags } from '../../field/tagLayouts';
-import { useFieldAppDefaults } from '../../lib/appSettings';
-import { activeSeason, seasonTagLayoutId, useActiveSeason } from '../../lib/season';
+import { activeSeason, seasonTagLayoutId, useActiveSeason, useFieldDefaults } from '../../lib/season';
 import { readJSON } from '../../lib/storage';
 import { getTrail, trackPose } from '../../robot/poseTrail';
 import { palette, uiFont, useStyleVersion } from '../../lib/canvas';
@@ -276,10 +274,10 @@ function trailOf(topic: string) {
  */
 function useExtraObjectContext(): ExtraObjectContext {
   const pois = usePoiStore((s) => s.pois);
-  const [defaults] = useFieldAppDefaults();
+  const defaults = useFieldDefaults();
   const season = useActiveSeason();
   const pieceSettings = usePieceSettings((s) => s.byId);
-  const presetId = defaults.preset ?? DEFAULT_FIELD_PRESET;
+  const presetId = defaults.preset;
   const layoutId = seasonTagLayoutId(season.pack, presetId);
   const tags = useMemo(() => {
     const field = fieldScene3d(presetId, 'pedro');

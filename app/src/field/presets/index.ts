@@ -41,6 +41,15 @@ export const FIELD_PRESETS: FieldPreset[] = [BIOBUZZ, { id: 'plain', name: 'Plai
 /** The current season's field, used by new field widgets. */
 export const DEFAULT_FIELD_PRESET = BIOBUZZ_2026.id;
 
+/**
+ * The field drawing of a season, where the team has not chosen one: the pack's own, plain tiles when the pack names no
+ * field or one Kinetic does not have, and the current season's field with no pack.
+ */
+export function seasonFieldPreset(pack: { fieldPreset?: string } | null): string {
+  if (!pack) return DEFAULT_FIELD_PRESET;
+  return fieldPreset(pack.fieldPreset ?? 'plain')?.id ?? 'plain';
+}
+
 /** The preset for an id; undefined (old layouts) means the current season field; 'plain' means none. */
 export function fieldPreset(id: string | undefined): FieldPreset | undefined {
   const want = id ?? DEFAULT_FIELD_PRESET;

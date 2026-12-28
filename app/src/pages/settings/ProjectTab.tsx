@@ -10,7 +10,7 @@ import { askConfirm } from '../../components/Modal';
 import { NumberBox } from '../../components/NumberBox';
 import { Callout } from '../../components/pageKit';
 import { chooseProjectDir, DEFAULT_ROBOT_SIZE_IN, useAppSetting, useFieldAppDefaults, useProjectDir, type FieldFrameSetting } from '../../lib/appSettings';
-import { DEFAULT_FIELD_PRESET, FIELD_PRESETS, fieldPreset } from '../../field/presets';
+import { FIELD_PRESETS, fieldPreset, seasonFieldPreset } from '../../field/presets';
 import { rovingKeyDown, rovingTabIndex } from '../../lib/a11y';
 import { openTextFile, saveTextFile } from '../../lib/files';
 import { parseDecimal } from '../../lib/num';
@@ -184,6 +184,7 @@ function ExtentInputs({ ext, onChange }: { ext: RobotExtents; onChange(e: RobotE
 
 function FieldDefaultsCard() {
   const [fd, setFd] = useFieldAppDefaults();
+  const seasonPreset = seasonFieldPreset(useActiveSeason().pack);
   const [rawExt, setRawExt] = useAppSetting<unknown>(ROBOT_EXTENTS_SETTING, null);
   const frame = fd.frame ?? 'auto';
   const sizeMode = fd.robotW && fd.robotL ? 'custom' : 'auto';
@@ -218,10 +219,10 @@ function FieldDefaultsCard() {
       <div className="settings-rows">
         <Row
           label="Field drawing"
-          hint="BIOBUZZ 2026-27 is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed). Choose Plain tiles for another season or a practice field."
+          hint="The season's field until you choose another one. BIOBUZZ 2026-27 is a built-in drawing measured from the official field CAD (dimensions only; the CAD is not distributed). A season that Kinetic has no drawing for gets Plain tiles, which also suits a practice field."
           htmlFor="set-field-preset"
         >
-          <select id="set-field-preset" className="select" style={{ maxWidth: '100%' }} value={fd.preset ?? DEFAULT_FIELD_PRESET} onChange={(e) => setFd({ preset: e.target.value === DEFAULT_FIELD_PRESET ? undefined : e.target.value })}>
+          <select id="set-field-preset" className="select" style={{ maxWidth: '100%' }} value={fd.preset ?? seasonPreset} onChange={(e) => setFd({ preset: e.target.value === seasonPreset ? undefined : e.target.value })}>
             {FIELD_PRESETS.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.id === 'plain' ? 'Plain tiles (12 ft, 6 × 6)' : p.name}
@@ -420,7 +421,7 @@ function SeasonCard() {
       : '';
   const broken = imported.filter((e) => !e.pack);
   const calc = pack ? scoreCalculatorUrl(pack) : null;
-  const comparePreset = project?.fieldPreset ?? fd.preset ?? DEFAULT_FIELD_PRESET;
+  const comparePreset = project?.fieldPreset ?? fd.preset ?? seasonFieldPreset(pack);
   // Edit a copy starts from the active pack, else the automatic one ("None" is active); an imported pack is edited.
   const editSource = activeEntry ?? autoEntry ?? null;
   const presetMismatch = !!pack?.fieldPreset && pack.fieldPreset !== comparePreset;

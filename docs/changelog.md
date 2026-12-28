@@ -5,6 +5,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 ## 1.9.31
 
 - **Dashboard**: a message that opens while an OpMode is in INIT or running no longer pushes the cards and the field away. It takes one line in the status bar, and **Show all** opens it in full.
+- **Field**: with another season's rules active and no **Field drawing** chosen, every field, 3D Field with its Measure and Camera check panels, and a new Auto Builder project show that season's field, or plain tiles when Kinetic has no drawing for it. They showed the BIOBUZZ field and its tags.
 
 ## 1.9.30
 
