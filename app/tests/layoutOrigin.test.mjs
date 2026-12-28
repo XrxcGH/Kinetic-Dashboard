@@ -147,7 +147,7 @@ test('Fit to window: cards that measure or hit-test themselves divide the scale 
   assert.equal((field.match(/const z = screenZoom\(/g) ?? []).length, 3, 'drawFrame, fitCanvas, and fieldPoint');
   assert.match(field, /attributeFilter: \['data-fit-scale'\]/);
   // the Mechanism view's drag maps screen px to its drawing's CSS px
-  assert.match(read('src/widgets/special/MechanismViewWidget.tsx'), /const value = dragValue\(drag, \(e\.clientX - rect\.left\) \/ k, \(e\.clientY - rect\.top\) \/ k\);/);
+  assert.match(read('src/widgets/special/MechanismCell.tsx'), /const value = dragValue\(drag, \(e\.clientX - rect\.left\) \/ k, \(e\.clientY - rect\.top\) \/ k\);/);
 });
 
 test('Fit to window: canvases keep a backing pixel for every screen pixel at any scale, and redraw when it changes', () => {
