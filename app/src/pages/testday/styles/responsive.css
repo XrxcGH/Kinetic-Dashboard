@@ -24,19 +24,33 @@
   .testday-side {
     order: 1;
     align-self: stretch;
+    /* One height in every state, so the steps under it (with INIT, START, and STOP) never move.  More scrolls inside. */
+    flex: none;
+    height: 336px;
     max-height: none;
     margin-bottom: var(--space-4, 16px);
   }
+  .td-side-body {
+    overflow-y: auto;
+  }
+  .td-side-body > * {
+    flex-shrink: 0;
+  }
+  .td-tel {
+    flex: 1 0 auto;
+  }
   .testday-telemetry {
-    flex: none;
-    min-height: 64px;
-    max-height: 148px;
+    flex: 1 0 64px;
+    min-height: 0;
   }
   .testday-telemetry .nodata {
     min-height: 40px;
   }
 }
 @container testday (max-width: 700px) {
+  .testday-side {
+    height: 440px;
+  }
   .testday-item {
     --td-indent: 0px;
   }

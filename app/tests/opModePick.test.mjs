@@ -305,12 +305,12 @@ test('Autos & Field: no card stands over the one with START and STOP in its colu
   }
 });
 
-test('Test Day: the buttons before STOP stay from INIT to the end of the run, so a second click on START is never a STOP', async () => {
+test('Test Day: every button stays in its place, so a second click on INIT is never a START, nor one on START a STOP', async () => {
   page = await D.mount(h('div', null, h('div', { id: 'step' }, h(M.OpModeButtons, { op: LIST[0] })), h(M.LivePanel)));
   await wait(20);
   await initBlue('live');
   for (const at of ['#step', '.td-side-actions']) {
-    const row = () => [...page.host.querySelectorAll(`${at} button`)];
+    const row = () => [...page.host.querySelectorAll(`${at} button`)].filter((b) => b.textContent.trim() !== 'INIT');
     const words = () => row().map((b) => b.textContent.trim());
     await say('INIT', 'Auto Blue');
     const before = words();
@@ -326,4 +326,29 @@ test('Test Day: the buttons before STOP stay from INIT to the end of the run, so
     await say('STOPPED');
     await initBlue('live');
   }
+});
+
+test('Test Day: a step shows the same buttons in every state, and a second click on INIT does nothing, however late the answer is', async () => {
+  page = await D.mount(h('div', { id: 'step' }, h(M.OpModeButtons, { op: LIST[0] })));
+  await wait(20);
+  const row = () => [...page.host.querySelectorAll('button')];
+  const words = () => row().map((b) => b.textContent.trim());
+  const on = () => row().filter((b) => !b.disabled).map((b) => b.textContent.trim());
+  const idle = words();
+  const init = row()[0];
+  assert.deepEqual([idle[0], idle[1], idle.at(-1)], ['INIT', 'START', 'STOP']);
+  assert.deepEqual(on(), ['INIT']);
+  await click(init);
+  assert.deepEqual(words(), idle);
+  await say('INIT', 'Auto Blue');
+  assert.deepEqual(words(), idle);
+  assert.equal(row()[0], init, 'the same button in the same place');
+  await wait(300);
+  await click(init);
+  assert.deepEqual(sent(), ['init:Auto Blue']);
+  assert.ok(on().includes('START') && on().includes('STOP') && !on().includes('INIT'));
+  await say('RUNNING', 'Auto Blue');
+  assert.deepEqual([words(), on()], [idle, ['STOP']]);
+  await say('STOPPED');
+  assert.deepEqual([words(), on()], [idle, ['INIT']]);
 });
