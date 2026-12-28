@@ -204,10 +204,11 @@ test('every START names the OpMode the page shows, so the robot refuses it for a
     await inAct(() => {
       sock = D.connect();
       sock.deliver({ t: 'opmodes', list: [op] });
+      sock.deliver({ t: 'opmodeState', name: 'Drive', state: 'RUNNING', ts: 900 }); // the Device Tester of the tests above is done
       sock.deliver({ t: 'opmodeState', name: 'Drive', state: 'INIT', ts: 1000 });
     });
     const page = await D.mount(card());
-    await inAct(() => [...page.host.querySelectorAll('button')].find((b) => /^\W*START\s*$/.test(b.textContent)).click());
+    await inAct(() => [...page.host.querySelectorAll('button')].find((b) => /^\W*START( Drive)?\s*$/.test(b.textContent)).click());
     assert.deepEqual(ops(), ['start Drive']);
     await page.unmount();
     await inAct(() => M.useRobot.getState().disconnect());

@@ -19,6 +19,7 @@ import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
 import { OPMODE, TELEMETRY } from '../robot/contact';
 import { activeOpModeName, useOldSince } from '../robot/selectors';
+import { confirmInit, initSwapText, useInitSwap } from '../robot/initGuard';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
 import { autoNoticeText, useAutoNotice } from '../robot/autoNotice';
 import { NOT_RESPONDING, useNotResponding } from '../robot/reach';
@@ -117,10 +118,10 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const active = activeOpModeName(opState);
   const state = opState?.state ?? 'STOPPED';
 
-  // Follow the robot: when an OpMode is INIT / RUNNING (maybe started from the Driver Station), select it.
-  useEffect(() => {
-    if (active) setSelected(active);
-  }, [active, setSelected]);
+  // An OpMode in INIT or running that was initialized elsewhere (the Driver Station, another laptop) is shown and can be
+  // started here; it never changes `selected`, the person's own choice.
+  const swap = useInitSwap();
+  const foreign = !!active && active !== selected;
 
   const pushRecent = (name: string) => {
     setRecent((r) => {
@@ -132,7 +133,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
 
   const selectedInfo = opModes.find((o) => o.name === selected);
   const canInit = connected && !quiet && controlOn !== false && !!selectedInfo && state !== 'RUNNING';
-  const canStart = connected && !quiet && controlOn !== false && state === 'INIT';
+  const canStart = connected && !quiet && controlOn !== false && state === 'INIT' && !swap;
   const titles = opModeButtonTitles({
     connected,
     notResponding: quiet,
@@ -141,6 +142,8 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
     state,
     selected: selectedInfo?.name ?? null,
     inInit: active,
+    missing: selected && !selectedInfo && opModes.length ? selected : null,
+    unconfirmed: swap?.to,
   });
 
   const notice = useAutoNotice();
@@ -156,14 +159,18 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
       ? `${OFF_NOT_RESPONDING}, so INIT and START are off until it answers.`
     : controlOn === false
       ? "This robot's Kinetic server cannot control OpModes (feature turned off)."
+      : swap
+        ? initSwapText(swap)
       : notice
         ? autoNoticeText(notice)
       : state === 'RUNNING'
-        ? 'Stop the running OpMode before you INIT another one.'
+        ? `${foreign ? `${active} was not picked here. ` : ''}Stop the running OpMode before you INIT another one.`
+      : state === 'INIT' && foreign
+        ? `${active} was not picked here. START runs it.`
         : !selected
           ? 'Choose an OpMode, then press INIT.'
           : !selectedInfo
-            ? `"${selected}" is not on this robot.`
+            ? `"${selected}" is not on the robot now.`
             : state === 'INIT'
               ? 'Initialized. Press START when ready.'
               : 'Ready. Press INIT to initialize it.';
@@ -226,7 +233,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
       state: state === 'RUNNING' ? 'done' : state === 'INIT' ? 'current' : 'todo',
     },
   ];
-  const whyTone = !connected || quiet || controlOn === false ? 'off' : notice || state === 'INIT' ? 'warn' : state === 'RUNNING' ? 'run' : '';
+  const whyTone = !connected || quiet || controlOn === false ? 'off' : notice || swap || state === 'INIT' ? 'warn' : state === 'RUNNING' ? 'run' : '';
 
   return (
     <>
@@ -288,7 +295,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
             >
               <span className="ds-btn-icon">{busy === 'init' ? <span className="spinner lg" /> : <Icon d={IC.power} size={26} />}</span>
               <span className="ds-btn-label">INIT</span>
-              <span className="ds-btn-sub">{state === 'INIT' && active ? active : selected ?? 'No OpMode chosen'}</span>
+              <span className="ds-btn-sub">{selected ?? 'No OpMode chosen'}</span>
             </button>
             <button
               className={`btn ds-btn ds-btn-start go ${busy === 'start' ? 'ds-pending' : ''} ${canStart ? 'ds-ready' : ''}`}
@@ -299,7 +306,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
             >
               <span className="ds-btn-icon">{busy === 'start' ? <span className="spinner lg" /> : <Icon d={IC.play} size={26} solid />}</span>
               <span className="ds-btn-label">START</span>
-              <span className="ds-btn-sub">{state === 'INIT' ? 'Ready' : state === 'RUNNING' ? (quiet ? WAS_RUNNING : 'Running') : 'After INIT'}</span>
+              <span className="ds-btn-sub">{state === 'INIT' ? active : state === 'RUNNING' ? (quiet ? WAS_RUNNING : 'Running') : 'After INIT'}</span>
             </button>
             <button
               key={stopPing}
@@ -321,6 +328,11 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
           <div className={`ds-why ${whyTone}`} role="status" aria-live="polite">
             {why}
           </div>
+          {swap && (
+            <button key={swap.to} type="button" className="btn small" style={{ alignSelf: 'flex-start', maxWidth: '100%' }} onClick={() => confirmInit(swap.to)}>
+              <span className="truncate">Use {swap.to}</span>
+            </button>
+          )}
         </section>
 
         <TelemetryPanel />
