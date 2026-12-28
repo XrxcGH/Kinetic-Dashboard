@@ -21,6 +21,7 @@ register('data:text/javascript,' + encodeURIComponent(hook));
 
 const {
   MATCH_ALLIANCE_TOPIC,
+  allianceChoiceNote,
   allianceLocked,
   allianceSyncStep,
   allianceWord,
@@ -211,4 +212,12 @@ test("the robot library's alliance topic, role, and value words match the app's"
   // KineticAuto's chooser and the simulator's both offer "Red" and "Blue" (the same case).
   assert.match(read('../robot/src/com/kinetic/auto/KineticAuto.java'), /ALLIANCE_OPTIONS = \{"Red", "Blue"\}/);
   assert.match(read('../robot/sim/src/com/kinetic/sim/SimRoute.java'), /static final String\[\] ALLIANCES = \{"Red", "Blue"\};/);
+});
+
+test('the chooser says that the OpMode is fixed to an alliance, also while nobody picked', () => {
+  const note = (meta, value = 'blue') => allianceChoiceNote(robotAlliance({ [MATCH_ALLIANCE_TOPIC]: topic(MATCH_ALLIANCE_TOPIC, { writable: true, meta }) }, { [MATCH_ALLIANCE_TOPIC]: value }));
+  assert.equal(note({ pick: '', default: true, fixed: 'blue' }), 'This OpMode is fixed to Blue.');
+  assert.equal(note({ pick: '', default: true }), 'Nobody picked. Blue is the default.');
+  assert.equal(note({ pick: 'a-1', fixed: 'blue' }), null, 'the pick is used');
+  assert.equal(note({ pick: 'a-1', fixed: 'red', inUse: 'red' }), 'This OpMode is fixed to Red. Blue stays for the next one.');
 });

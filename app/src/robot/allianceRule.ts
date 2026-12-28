@@ -64,6 +64,8 @@ export interface RobotAlliance {
   pick?: string;
   /** The alliance the OpMode in INIT or running is fixed to, when it is not the picked one (meta `inUse`). */
   inUse?: Alliance;
+  /** The alliance the OpMode in INIT or running is fixed to, also when it is the picked one or nobody picked (meta `fixed`, from 1.9.32). */
+  fixed?: Alliance;
 }
 
 /** What the robot reports now. */
@@ -79,6 +81,8 @@ export function robotAlliance(
   if (typeof meta?.pick === 'string') r.pick = meta.pick;
   const inUse = parseAlliance(meta?.inUse);
   if (inUse) r.inUse = inUse;
+  const fixed = parseAlliance(meta?.fixed);
+  if (fixed) r.fixed = fixed;
   return r;
 }
 
@@ -87,7 +91,8 @@ export function allianceChoiceNote(robot: RobotAlliance): string | null {
   if (!robot.value) return null;
   const value = allianceWord(robot.value);
   const unpicked = robot.isDefault || robot.pick === '';
-  if (robot.inUse) return `This OpMode is fixed to ${allianceWord(robot.inUse)}.${unpicked ? '' : ` ${value} stays for the next one.`}`;
+  const fixed = robot.inUse ?? (unpicked ? robot.fixed : undefined);
+  if (fixed) return `This OpMode is fixed to ${allianceWord(fixed)}.${unpicked ? '' : ` ${value} stays for the next one.`}`;
   return unpicked ? `Nobody picked. ${value} is the default.` : null;
 }
 

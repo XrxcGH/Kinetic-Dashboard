@@ -23,7 +23,7 @@ import java.util.Random;
  *   <li>While nobody picked, the OpMode's own default is used. A default never beats a pick.</li>
  *   <li>A dashboard cannot pick while an OpMode runs: the control it was made on goes back, and the log says so.</li>
  *   <li>An auto fixed to one alliance (Options.alliance) runs for it. The pick stays for the next OpMode, and the topic's
- *       meta says which alliance is in use ("inUse").</li>
+ *       meta says which alliance is in use ("inUse"), and that it is fixed ("fixed", also while nobody picked).</li>
  *   <li>A pick ends when the robot app restarts. Each has an id (meta "pick"), so the app can tell whether somebody
  *       picked while it was not connected.</li>
  * </ol>
@@ -57,7 +57,7 @@ public final class MatchState {
     private static long fixedRun; // the OpMode transition count when it was set
     private static boolean fixedInInit;
     private static Map<String, Object> allianceMeta; // the topic's meta, and what it was made from
-    private static String metaPick, metaInUse;
+    private static String metaPick, metaInUse, metaFixed;
     private static int metaPicks;
     private static volatile DriveMode chosenMode; // null until the dashboard, setDriveMode, or toggleDriveMode picks one
     private static volatile DriveMode lastMode; // the mode driveMode last returned (null = never called)
@@ -111,20 +111,23 @@ public final class MatchState {
     }
 
     /**
-     * The match topic. Its meta says whether the alliance is only a default, which pick it is, and the alliance in use
-     * when that is another one. Caller holds MATCH_LOCK.
+     * The match topic. Its meta says whether the alliance is only a default, which pick it is, the alliance in use when
+     * that is another one, and the one the auto is fixed to. Apps before 1.9.32 take "inUse" for another alliance than
+     * the topic's, so the fixed one has its own key. Caller holds MATCH_LOCK.
      */
     private static Topic allianceTopic() {
         String use = inUse();
-        if (allianceMeta == null || metaPick.isEmpty() == alliancePicked || use != metaInUse
+        if (allianceMeta == null || metaPick.isEmpty() == alliancePicked || use != metaInUse || fixed != metaFixed
                 || alliancePicked && metaPicks != picks) {
             metaPick = pickId();
             metaPicks = picks;
             metaInUse = use;
+            metaFixed = fixed;
             Map<String, Object> m = Json.obj(KineticRoles.META_ROLE, KineticRoles.MATCH_ALLIANCE,
                     KineticRoles.META_LABEL, "Alliance", "pick", metaPick);
             if (!alliancePicked) m.put("default", Boolean.TRUE);
             if (use != null) m.put("inUse", use);
+            if (fixed != null) m.put("fixed", fixed);
             allianceMeta = Collections.unmodifiableMap(m);
         }
         Topic t = Kinetic.store().get(Kinetic.ALLIANCE_TOPIC);

@@ -134,6 +134,7 @@ A topic's `meta` (in `topics`, `announce`, and `/api/topics`) can carry these ke
 | `default` | On a `matchAlliance` topic: `true` while nobody picked the alliance (an OpMode's default, or none). |
 | `pick` | On a `matchAlliance` topic, from library 1.9.29: which pick it is, a text that changes with every pick and every restart of the robot app; empty while nobody picked. Then a dashboard writes `Red` or `Blue` for a person's pick. |
 | `inUse` | On a `matchAlliance` topic: `red` or `blue`, the alliance of the OpMode in INIT or running, when it is fixed to another one than the pick. |
+| `fixed` | On a `matchAlliance` topic, from library 1.9.32: `red` or `blue`, the alliance that the OpMode in INIT or running is fixed to, also when it is the pick or nobody picked. |
 | `alliance` | On a `scoreCount` topic: `red` or `blue`, the alliance the count is for (absent: the team's own). |
 
 **Roles** (`TOPIC_ROLES` in `protocol.ts`, `KineticRoles` in the library):
