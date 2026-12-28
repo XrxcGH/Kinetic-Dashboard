@@ -109,6 +109,49 @@ public class ConnectionLogTest {
         assertEquals("info Dashboard: 1 short connection (under 2 s) in the last minute", dashboardLines().get(1));
     }
 
+    private static String repeat(char ch, int n) {
+        char[] a = new char[n];
+        java.util.Arrays.fill(a, ch);
+        return new String(a);
+    }
+
+    /** One client that sends huge unknown commands must not lock the others out: a new client gets the whole ring. */
+    @Test
+    public void aHugeUnknownCommandLeavesAShortLogLine() {
+        WsClient bad = connect(1);
+        String name = repeat('x', 4 * 1024 * 1024);
+        core.commands.onClientMessage(bad, "{\"t\":\"" + name + "\"}");
+        String line;
+        synchronized (core.robotLog.logRing) {
+            line = core.robotLog.logRing.peekLast();
+        }
+        assertTrue("length " + line.length(), line.length() < 2500);
+        assertTrue(line, line.contains("Unknown command 'xxx") && line.contains("more characters)"));
+    }
+
+    @Test
+    public void aCutTextKeepsWholeCharacters() {
+        String fits = repeat('a', RobotLog.MAX_TEXT);
+        assertEquals(fits, RobotLog.shorten(fits, RobotLog.MAX_TEXT));
+        assertEquals("aaa... (4 more characters)", RobotLog.shorten("aaa\uD83D\uDE00bc", 4));
+    }
+
+    /** The robot's own state may be larger than the queue limit: a new client gets it all and stays connected. */
+    @Test
+    public void aLargeInitialStateDoesNotDisconnectANewClient() throws Exception {
+        WsClient c = GamepadTestSupport.fakeClient(core, 1);
+        core.connections.clients.add(c);
+        String big = repeat('y', 8 * 1024 * 1024);
+        for (int i = 0; i < 5; i++) c.send(big, false);
+        c.firstSyncDone();
+        c.send("{\"t\":\"after\"}", false);
+        assertTrue("still connected", !c.isClosed());
+        assertEquals(1, queued(c, "after"));
+        // it still has to read: with the limit unread on top of that, it is disconnected
+        for (int i = 0; i < 6 && !c.isClosed(); i++) c.send(big, false);
+        assertTrue("disconnected", c.isClosed());
+    }
+
     /** The Driver Station can set the hub's wall clock while a dashboard is connected: its times must not use it. */
     @Test
     public void connectionTimesUseTheSteadyClock() {
