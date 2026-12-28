@@ -6,7 +6,7 @@ import { poseKindLabel, type PedroPose, type PoseKind } from '../../field/poseSt
 import { fusedDecisionTopic, poseTags, progressTopicName, resolveTagsTopic, tagsFromValue } from '../../field/routePlan';
 import { useFieldProject } from '../../field/projectInfo';
 import { useFieldDefaults } from '../../lib/season';
-import { deg, fx, numArray, wrapDeg } from '../../lib/num';
+import { deg, fx, numArray, shownDeg } from '../../lib/num';
 import { pick, useRankedPoseTopics, useTopicNames, useTopicNamesOfKind } from '../../robot/discover';
 import { VISION_POSE_ROLES } from '../../robot/roles';
 import { useRobot } from '../../robot/store';
@@ -146,7 +146,7 @@ export function poseErrorText(group: string, e: readonly number[], t: TopicInfo 
   const frame = t?.meta?.relative === 'field' ? 'field frame' : 'robot frame';
   const who = group ? `${group} pose error` : 'Pose error';
   const along = `${fx(Math.hypot(e[0], e[1]))} ${u} (x ${fx(e[0])} ${u}, y ${fx(e[1])} ${u}, ${frame})`;
-  return head == null ? `${who}: ${along}` : `${who}: ${along}, heading ${fx(wrapDeg(head))}°`;
+  return head == null ? `${who}: ${along}` : `${who}: ${along}, heading ${fx(shownDeg(head))}°`;
 }
 
 /** The same error in a few words for the status line: "Pedro pose error 1.2 in". */

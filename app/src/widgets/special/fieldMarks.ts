@@ -11,7 +11,7 @@ import { drawLegend, type LegendKind } from '../../field/routeLegend';
 import type { RouteHit } from '../../field/routeDraw';
 import type { PoseSource } from '../../field/routePlan';
 import { resolveColorWith } from '../../lib/canvas';
-import { deg, fixed, numArray, wrapDeg } from '../../lib/num';
+import { deg, fixed, numArray, shownDeg } from '../../lib/num';
 import { tilesOf, topicFrameOf } from './fieldConfig';
 import type { Corner, FieldFrame, Shown } from './fieldFrame';
 import { topicGroupOf } from './fieldTopics';
@@ -171,7 +171,7 @@ export function drawMeasure(f: FieldFrame, mainShown: Shown | null) {
     // pedro displacement, shown in the readout frame
     const [dx, dy] = pedroVectorToFrame(disp, m.x - c.reference.x, m.y - c.reference.y);
     info.push({
-      text: `From reference: ${fixed(Math.hypot(dx, dy), 1)} in (dx ${fixed(dx, 1)}, dy ${fixed(dy, 1)}), ${fixed(wrapDeg(deg(m.h - c.reference.h)), 1)}°`,
+      text: `From reference: ${fixed(Math.hypot(dx, dy), 1)} in (dx ${fixed(dx, 1)}, dy ${fixed(dy, 1)}), ${fixed(shownDeg(deg(m.h - c.reference.h)), 1)}°`,
       color: P.alt,
     });
   }

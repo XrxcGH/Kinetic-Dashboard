@@ -3,7 +3,7 @@
 // odometry pose exists.  Pure (relative .ts imports only), so node --test loads it; fieldRobots.ts draws what it returns.
 import type { TopicInfo } from '@shared/protocol';
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, resolveFusedPoseTopics, type FieldFrame } from '../../field/routePlan.ts';
-import { deg, fx, numArray, wrapDeg } from '../../lib/num.ts';
+import { deg, fx, numArray, shownDeg } from '../../lib/num.ts';
 
 /** A pose in the pedro (drawing) frame: inches, heading in radians. */
 export interface FusedPose {
@@ -107,7 +107,7 @@ export function fusedReadoutRow(
   if (!pose) return null;
   const [x, y] = pedroPointToFrame(disp, S, pose.x, pose.y);
   const hd = pedroHeadingToFrame(disp, pose.h);
-  let row = `${label}: x ${fx(x)}, y ${fx(y)} in, heading ${fx(wrapDeg(deg(hd)))}°`;
+  let row = `${label}: x ${fx(x)}, y ${fx(y)} in, heading ${fx(shownDeg(deg(hd)))}°`;
   if (main) row += `, ${fx(Math.hypot(pose.x - main.pose.x, pose.y - main.pose.y))} in from ${main.label}`;
   return row;
 }

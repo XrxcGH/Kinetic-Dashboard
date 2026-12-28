@@ -141,15 +141,8 @@ test('a target pose draws as a dashed outline with a cross, never as a robot', (
   assert.match(WIDGET, /if \(fieldDataChanged\(s, p, cfgRef\.current, listsRef\.current\)\) markDirty\(\);/);
 });
 
-const fx = (v, digits = 1) => (v == null || !Number.isFinite(v) ? '—' : v.toFixed(digits));
-const deg = (r) => (r * 180) / Math.PI;
-const wrapDeg = (d) => {
-  let a = d % 360;
-  if (a > 180) a -= 360;
-  if (a <= -180) a += 360;
-  return a;
-};
-const poseErrorText = load(WIDGET, 'poseErrorText', { fx, deg, wrapDeg });
+const { fx, deg, shownDeg } = await import('../src/lib/num.ts');
+const poseErrorText = load(WIDGET, 'poseErrorText', { fx, deg, shownDeg });
 const topicGroupOf = load(WIDGET, 'topicGroupOf');
 
 test('pose error readout: distance and parts in the topic units, heading in degrees, robot frame by default', () => {
