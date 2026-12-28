@@ -106,20 +106,18 @@
 .sp-autos {
   display: grid;
   gap: 18px;
-  /* the field on the left; the "Planned route" card (routeSteps.css) above the other cards on the right */
+  /* the field on the left; the other cards on the right */
   grid-template-columns: minmax(0, 1fr) minmax(330px, 430px);
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas:
-    'field route'
-    'field side';
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'field side';
   flex: 1;
   min-height: 560px;
 }
-/* very wide windows: the route card gets a column of its own, as tall as the field */
+/* very wide windows: a route gets a column of its own, as tall as the field (its card: pages/autos/routeSteps.css) */
 @media (min-width: 1800px) {
-  .sp-autos {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 380px) minmax(330px, 430px);
-    grid-template-rows: minmax(0, 1fr);
+  .sp-autos.has-route {
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) 380px 430px;
     grid-template-areas: 'field route side';
   }
 }
@@ -145,7 +143,6 @@
     grid-template-rows: none;
     grid-template-areas:
       'field'
-      'route'
       'side';
     min-height: 0;
     flex: none;

@@ -4,6 +4,7 @@
 // Run: npm test
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { HELLO, setupDom } from './solo/dom.mjs';
 
 let D;
@@ -230,3 +231,40 @@ for (const place of ['runner', 'full']) {
     assert.equal(btn('INIT').disabled, false);
   });
 }
+
+// ------------------------------------------------------------------------------------------------ the buttons stay in place
+
+test('START, STOP, and INIT stay in place on the Dashboard card and OpMode Control from INIT on', async () => {
+  await open('full');
+  const height = () => page.host.querySelector('.bw-opmode-steps').style.height;
+  await initBlue('full');
+  const h0 = height();
+  await say('INIT', 'Auto Red');
+  assert.equal(height(), h0, 'the warning takes a line that was free');
+  await say('RUNNING', 'Auto Red');
+  assert.equal(height(), h0);
+  await say('STOPPED');
+  await page.unmount();
+
+  await open('driver');
+  const rows = () => [...page.host.querySelector('.ds-status').children].map((e) => e.className);
+  const r0 = rows();
+  assert.ok(r0.includes('ds-auto-bar'), 'the bar of the AUTO time has its place before INIT');
+  await say('INIT', 'Auto Blue');
+  assert.deepEqual(rows(), r0);
+  await say('RUNNING', 'Auto Blue');
+  assert.deepEqual(rows(), r0);
+  await say('STOPPED');
+  assert.deepEqual(rows(), r0);
+});
+
+test('Autos & Field: no card stands over the one with START and STOP in its column', () => {
+  const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const side = read('pages/AutosPage.tsx').split('<div className="sp-autos-side">')[1];
+  assert.match(side, /^\s*<PanelCard icon="play" title="Autonomous">/);
+  for (const [, areas] of read('components/styles/pages.css').matchAll(/\.sp-autos[^{]*\{[^}]*grid-template-areas:([^;]*);/g)) {
+    const grid = [...areas.matchAll(/'([^']*)'/g)].map((m) => m[1].split(' '));
+    const col = grid[0].indexOf('side');
+    assert.ok(col >= 0 || grid.every((r) => r.length === 1 && ['field', 'side'].includes(r[0])), areas);
+  }
+});

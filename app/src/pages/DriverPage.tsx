@@ -322,8 +322,8 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
               </span>
             </button>
           </div>
-          {/* "then TeleOp: <name>" for the picked Autonomous (RunStatus shows the running one's) */}
-          {selected !== active && <AutoTransitionLine info={selectedInfo} />}
+          {/* "then TeleOp: <name>" for the Autonomous in INIT or running, else for the picked one; under the buttons, so they stay */}
+          <AutoTransitionLine info={connected && active ? opModes.find((o) => o.name === active) : selectedInfo} />
 
           <div className={`ds-why ${whyTone}`} role="status" aria-live="polite">
             {why}
@@ -422,7 +422,6 @@ const RunStatus = memo(function RunStatus({
               {connected ? active ?? unknownOp ?? 'None running' : competition ? 'Competition mode is on' : unknownOp}
             </span>
           </div>
-          {connected && active && <AutoTransitionLine info={opModes.find((o) => o.name === active)} />}
         </div>
         <div className="ds-status-right">
           <div className="label">{clockLabel}</div>
@@ -431,6 +430,8 @@ const RunStatus = memo(function RunStatus({
           </div>
         </div>
       </div>
+      {/* until an Autonomous runs it only keeps its place, so INIT, START, and STOP under it never move */}
+      {autoStop && autoS > 0 && !countdown && <div className="ds-auto-bar" style={{ visibility: 'hidden' }} />}
       {countdown && (
         <div className="ds-auto-bar" title={`Autonomous period (${secondsLabel(autoS)})`} role="progressbar" aria-label="Autonomous time left" aria-valuemin={0} aria-valuemax={autoS} aria-valuenow={Math.round(remaining / 1000)}>
           <div className={`ds-auto-fill ${low ? 'low' : ''}`} style={{ transform: `scaleX(${autoMs > 0 ? remaining / autoMs : 0})` }} />
