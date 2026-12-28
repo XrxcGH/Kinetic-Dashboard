@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
 import { marksPlugin, type MarkPlotData } from '../../robot/markPlot';
-import { axisSplits } from '../../lib/plotAxis';
+import { axisSplits, axisValues } from '../../lib/plotAxis';
 import { cssVar, seriesColor } from '../../lib/theme';
 import { useStyleVersion } from '../../lib/canvas';
 import { formatNumber } from '../../lib/format';
@@ -131,7 +131,7 @@ export function RecordingPlot({
       label,
       labelFont: '12px ' + (cssVar('--font-ui') || 'sans-serif'),
       font: tickFont,
-      ...(fit ? { size: valueAxisSize } : {}),
+      ...(fit ? { size: valueAxisSize, values: axisValues } : {}),
     });
     const first = times.length ? times[0] : 0;
     const lastSample = times.length ? times[times.length - 1] : 0;

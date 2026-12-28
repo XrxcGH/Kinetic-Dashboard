@@ -4,7 +4,7 @@
 // dotted), so no series is told apart by color alone.
 import { useEffect, useMemo, useRef } from 'react';
 import uPlot from 'uplot';
-import { axisSplits } from '../../lib/plotAxis';
+import { axisSplits, axisValues } from '../../lib/plotAxis';
 import { cssVar, seriesColor } from '../../lib/theme';
 import { palette, useElementSize, useStyleVersion } from '../../lib/canvas';
 
@@ -32,6 +32,14 @@ export function LiveGraph({ x, series, leftLabel, rightLabel, label, height = 20
     if (!el) return;
     const P = palette();
     const font = `11px ${cssVar('--font-mono') || 'monospace'}`;
+    // 52 px, and more where a label needs it ("-0.0005"): the tick (5), the gap (4), and a little air beside it.
+    const valueSize = (u: uPlot, labels: string[] | null): number => {
+      u.ctx.save();
+      u.ctx.font = font;
+      const widest = Math.max(0, ...(labels ?? []).map((t) => u.ctx.measureText(t).width));
+      u.ctx.restore();
+      return Math.max(52, Math.ceil(widest) + 13);
+    };
     const axis = (scale: string, text: string, side?: number): uPlot.Axis => ({
       scale,
       splits: axisSplits,
@@ -43,9 +51,9 @@ export function LiveGraph({ x, series, leftLabel, rightLabel, label, height = 20
       grid: { show: scale === 'x' || scale === 'v', stroke: P.border, width: 1 },
       ticks: { stroke: P.border, width: 1, size: 5 },
       gap: 4,
-      size: scale === 'x' ? 36 : scale === 'b' ? 58 : 52,
+      size: scale === 'x' ? 36 : scale === 'b' ? 58 : valueSize,
       // Volts read in tenths (the battery scale spans at least 1 V, so its ticks never repeat).
-      ...(scale === 'b' ? { values: (_u: uPlot, ticks: number[]) => ticks.map((v) => v.toFixed(1)) } : {}),
+      ...(scale === 'b' ? { values: (_u: uPlot, ticks: number[]) => ticks.map((v) => v.toFixed(1)) } : scale === 'x' ? {} : { values: axisValues }),
       ...(side !== undefined ? { side } : {}),
     });
     const opts: uPlot.Options = {

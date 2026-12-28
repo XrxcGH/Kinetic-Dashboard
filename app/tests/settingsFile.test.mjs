@@ -270,7 +270,7 @@ test('after a damaged file the page gives back what it still has, once, and the 
   assert.deepEqual(S.getSettings(), {});
   await S.setSettings({ theme: 'dark' });
   assert.deepEqual(S.restoreSettings({ ...page, theme: 'light' }), { theme: 'dark', competitionMode: true, projectDir: 'C:/robot' });
-  assert.match(S.settingsProblem(), /may be back to their defaults\. Check them in Settings, above all Competition mode/);
+  assert.match(S.settingsProblem(), /may be back to their defaults\. Check them in Settings, above all Competition mode, Download updates automatically, and Beta updates\./);
   await S.flushSettings();
   assert.deepEqual(saved(), { theme: 'dark', competitionMode: true, projectDir: 'C:/robot' });
   await S.setSettings({ projectDir: undefined });
@@ -282,13 +282,13 @@ test('after a damaged file the page gives back what it still has, once, and the 
   // Values of a wrong type: named, unless the page had a good one.  The same file makes one copy, however often it is read.
   const copies = () => fs.readdirSync(dir).filter((f) => f.startsWith('settings.damaged-')).length;
   for (const f of fs.readdirSync(dir)) if (f.startsWith('settings.damaged-')) fs.rmSync(path.join(dir, f));
-  fs.writeFileSync(file(), '{"competitionMode":"yes","projectDir":5,"uiScale":"big"}');
+  fs.writeFileSync(file(), '{"competitionMode":"yes","projectDir":5,"uiScale":"big","updateBeta":"on"}');
   for (let i = 0; i < 3; i++) {
     restart();
     S.getSettings();
     if (i === 2) S.restoreSettings({ projectDir: 'C:/robot' });
     assert.equal(copies(), 1);
   }
-  assert.match(S.settingsProblem(), /are back to their defaults: Competition mode, ui scale\. Check them in Settings\. The damaged file is kept as settings\.damaged-/);
+  assert.match(S.settingsProblem(), /are back to their defaults: Competition mode, ui scale, Beta updates\. Check them in Settings\. The damaged file is kept as settings\.damaged-/);
   await S.flushSettings();
 });

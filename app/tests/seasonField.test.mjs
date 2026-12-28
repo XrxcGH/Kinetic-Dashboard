@@ -30,6 +30,7 @@ before(async () => {
       `export { useFieldDefaults, useSeason, activeSeason, seasonTagLayoutId } from './src/lib/season.ts';`,
       `export { seasonFieldPreset } from './src/field/presets/index.ts';`,
       `export { fieldScene3d, field3dPreset } from './src/field/3d/fieldModel.ts';`,
+      `export { useMeasureView } from './src/field/3d/measureObjects.ts';`,
       `export { usePoiStore } from './src/field/3d/poiStore.ts';`,
       `export { useDisplayFrame } from './src/widgets/special/useDisplayFrame.ts';`,
       `export { useResolvedFieldConfig } from './src/widgets/special/fieldTopics.ts';`,
@@ -218,4 +219,35 @@ test('one helper for all fields: only Settings and the shot log read the setting
   walk(path.join(APP, 'src'));
   // ShotSession.tsx reads the frame and the robot size only; the two pure modules have no season to ask.
   assert.deepEqual(found.sort(), ['field/presets/index.ts', 'lib/appSettings.ts', 'lib/season.ts', 'pages/settings/ProjectTab.tsx', 'pages/shooter/ShotSession.tsx', 'widgets/special/fieldConfig.ts']);
+});
+
+test('Tag map: the line about field poses fits one tag and more', async () => {
+  const line = async (tags) => {
+    save({ decode: tags });
+    await use('plainseason');
+    await M.act(async () => M.openTagMapEditor());
+    await wait();
+    const text = doc().body.textContent;
+    await closeAll();
+    return text;
+  };
+  const one = await line([mine(41)]);
+  assert.match(one, /The tag has a field pose\./);
+  assert.doesNotMatch(one, /All 1 tags/);
+  assert.match(await line([mine(41), mine(42)]), /All 2 tags have a field pose\./);
+});
+
+test('Measure: a heading typed by hand near 180° never reads -180', async () => {
+  const read = async (deg) => {
+    await M.act(async () => M.useMeasureView.setState({ mode: 'manual', manual: { x: 72, y: 72, heading: (deg * Math.PI) / 180 } }));
+    const p = await D.mount(M.createElement(M.MeasurePanel, { ctx: { layers: [], setLayer() {}, robot: { kind: 'box', name: '', loading: false, fallback: '' }, setRobotModel: async () => {}, camera: null } }));
+    await wait(50);
+    const v = p.host.querySelector('[data-ms-num="heading"]').value;
+    await p.unmount();
+    return v;
+  };
+  const all = [];
+  for (const d of [-179.98, 179.98, -89.98, 89.98, -90.02, 90.02, -0.02, 0.02]) all.push(await read(d));
+  assert.ok(all.includes('180'), all.join(', '));
+  assert.equal(all.includes('-180'), false, all.join(', '));
 });
