@@ -8,6 +8,7 @@ The robot library has changed in this version, too: open **Settings > About** an
 
 - **OpMode control** card: each card keeps the OpMode you picked, on this laptop. The pick was lost when the Dashboard changed to another tab, which **Auto tabs** does by itself.
 - **Test Day**: **INIT**, **START**, and **STOP** in a step each keep one place and are off while they do nothing, and in the **Live robot** panel STOP stays where it is when the OpMode starts. START took the place of INIT, and STOP that of START, so a second click could start or stop the robot.
+- **Test Day**: the first click on **INIT**, **START**, or **STOP** in a step always counts. It was lost when a step above without these buttons was selected, because the steps moved up while the mouse button was down. **STOP** at the top and **Esc** always worked.
 - **Test Day**: in a narrow window, the steps no longer move when an OpMode is initialized, starts, or stops. The **Live robot** panel above them has one height, and scrolls when it holds more.
 - **Autos** (`KineticAuto`): when nobody picked an alliance and the OpMode is fixed to one, the **Auto/Alliance** chooser says so. It only said that nobody picked. This needs the new library.
 - **Recordings**, **Drive Tuning**, and the tuners: the numbers beside very small values in a plot differ from each other, for example 5e-5 and 1e-4. They all said 0.

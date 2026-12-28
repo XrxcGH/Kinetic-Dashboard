@@ -59,3 +59,28 @@ test('a Test Day step is a group named by its result, number, and text', async (
   assert.match(name, /^Passed: 2\.1Drive forward/);
   await ui.unmount();
 });
+
+test('a mouse press on a Test Day button does not select its step before the release; the click does, and so does Tab', async () => {
+  const item = { id: 's21', num: '2.1', text: 'Drive forward', body: [], callouts: [] };
+  const seen = [];
+  const ui = await D.mount(
+    M.createElement(M.ItemCard, {
+      item, result: { status: 'todo', blanks: [], notes: '', captures: [] }, selected: false, isNext: false, context: '', baseDir: '',
+      onSelect: (id) => seen.push(`select ${id}`), onStatus: (id, s) => seen.push(`${s} ${id}`), onUpdate() {}, onCapture() {},
+    }),
+  );
+  const button = ui.host.querySelector('.testday-status button');
+  const mouse = (type) => button.dispatchEvent(new D.win.MouseEvent(type, { bubbles: true, cancelable: true }));
+  await M.act(async () => {
+    mouse('mousedown');
+    button.focus();
+  });
+  assert.deepEqual(seen, [], 'the steps would move under the pointer');
+  await M.act(async () => new Promise((r) => setTimeout(r, 20)));
+  await M.act(async () => { mouse('mouseup'); mouse('click'); });
+  assert.deepEqual(seen, ['select s21', 'pass s21'], 'selected first, so the button has the last word');
+  await M.act(async () => button.blur());
+  await M.act(async () => button.focus());
+  assert.deepEqual(seen.slice(2), ['select s21'], 'the keyboard selects with the focus');
+  await ui.unmount();
+});

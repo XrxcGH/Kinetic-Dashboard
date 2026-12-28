@@ -173,6 +173,9 @@ export const ItemCard = memo(function ItemCard({
   const showNotes = notesOpen ?? !!result.notes;
   const status = result.status;
   const labelId = useId();
+  // Selecting a step closes the tools of the one before and moves this one up. A mouse press must not do that through the
+  // focus: the release would miss the button, and INIT, START, or STOP would do nothing. The finished click selects.
+  const pressing = useRef(false);
   let blankIndex = 0;
 
   const renderWithBlanks = (md: string) => {
@@ -205,12 +208,16 @@ export const ItemCard = memo(function ItemCard({
     <div
       id={`td-${item.id}`}
       className={`testday-item slide-up status-${status} ${selected ? 'selected' : ''} ${isNext ? 'next' : ''}`}
-      onClick={(e) => {
-        onSelect(item.id);
-        handleLink(e, baseDir);
+      onMouseDownCapture={() => {
+        pressing.current = true;
+        setTimeout(() => (pressing.current = false));
       }}
+      onClickCapture={() => onSelect(item.id)}
+      onClick={(e) => handleLink(e, baseDir)}
       tabIndex={0}
-      onFocus={() => onSelect(item.id)}
+      onFocus={() => {
+        if (!pressing.current) onSelect(item.id);
+      }}
       role="group"
       aria-labelledby={`${labelId}-status ${labelId}-text`}
     >
