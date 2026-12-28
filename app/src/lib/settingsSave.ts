@@ -17,12 +17,21 @@ function show(problem: string | null) {
   shown = next;
 }
 
+/** Says once that the settings file was damaged, also when main could only see that later (the file was locked, too). */
+export function saySettingsProblem(): void {
+  native.app.settingsProblem().then(
+    (problem) => problem && notify(problem, 'warn', { title: 'Settings', timeoutMs: 0, once: true }),
+    () => undefined,
+  );
+}
+
 export function watchSettingsSave(): () => void {
   if (!isElectron) return () => {};
   let heard = false;
   const stop = onNative('app.settingsSaveProblem', (problem) => {
     heard = true;
     show(problem);
+    if (!problem) saySettingsProblem();
   });
   // A save that failed before this page listened.
   native.app.settingsSaveProblem().then(

@@ -1,9 +1,10 @@
 /* The connection bar at the top of every page, and its "Robot details" popover. */
 
 /* ConnectionBar fits itself to the width by levels (useFitLevel): shorter status text, the build chip and other
-   details into the "Robot details" popover, a compact address field, the idle "No OpMode" badge, and only then a
-   shortened OpMode name (.connbar-tight).  Below the tight level nothing on the bar shrinks below its content, so the
-   fit can measure the overflow; no @media breakpoints here, since they cannot see the UI scale in a browser. */
+   details into the "Robot details" popover, a compact address field, the idle "No OpMode" badge, a shortened OpMode
+   name (.connbar-tight), and only then the theme switch, the battery, the address, and the word Disconnect.  Below the
+   tight level nothing on the bar shrinks below its content, so the fit can measure the overflow (from there on, by the
+   parts marked data-fit); no @media breakpoints here, since they cannot see the UI scale in a browser. */
 .connbar {
   height: var(--bar-h);
   flex: none;
@@ -154,7 +155,7 @@
 .connbar-more {
   flex: none;
 }
-/* Last level: the robot group may shrink, and the OpMode name inside the badge shortens (its tooltip and the
+/* Tight levels: the robot group may shrink, and the OpMode name inside the badge shortens (its tooltip and the
    details popover have the full name).  The padding keeps focus rings inside the clip box. */
 .connbar-tight .connbar-robot {
   flex: 0 1 auto;
@@ -168,6 +169,10 @@
   min-width: 0;
   /* the name shortens first (.truncate); past that the badge clips its own words, never painting over the battery */
   overflow: hidden;
+}
+/* A name that shortens keeps a few letters; when they do not fit, the next level comes (data-fit). */
+.connbar-tight .connbar-op-name {
+  min-width: 3ch;
 }
 .connbar-rec {
   flex: none;

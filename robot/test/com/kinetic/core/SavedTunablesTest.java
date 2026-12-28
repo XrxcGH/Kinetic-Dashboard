@@ -368,9 +368,11 @@ public class SavedTunablesTest {
         assertEquals("no jump", 0.5, TunNestedFixture.NULL_PARAMS.inPerTick, 0);
         t.save(null);
         assertEquals("Save All keeps the value that waits", 0.75, onDisk().get(LATE + "inPerTick"));
+        assertEquals("the app says so", true, t.fieldJson(LATE + "inPerTick").get("waits"));
         core.setOpModeState("Drive", "STOPPED");
         core.setOpModeState("Drive", "INIT");
         assertEquals("the next INIT applies it", 0.75, TunNestedFixture.NULL_PARAMS.inPerTick, 0);
+        assertNull(t.fieldJson(LATE + "inPerTick").get("waits"));
     }
 
     @Test

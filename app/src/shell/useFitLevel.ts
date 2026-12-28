@@ -25,9 +25,13 @@ export function overflowPx(el: HTMLElement): number {
   return over / z;
 }
 
-/** True when the bar's parts do not fit: wider than the bar, or reaching into its padding by more than half a pixel. */
+/**
+ * True when the bar's parts do not fit: wider than the bar, or reaching into its padding by more than half a pixel.  A
+ * part that may shrink and clips what is in it (marked data-fit) counts too when it cuts something off.
+ */
 export function overflows(el: HTMLElement): boolean {
-  return el.scrollWidth > el.clientWidth + 1 || overflowPx(el) > 0.5;
+  if (el.scrollWidth > el.clientWidth + 1 || overflowPx(el) > 0.5) return true;
+  return [...el.querySelectorAll<HTMLElement>('[data-fit]')].some((p) => p.scrollWidth > p.clientWidth + 1);
 }
 
 /**
@@ -43,7 +47,8 @@ export function overflows(el: HTMLElement): boolean {
  * It measures the bar itself (overflows(): scrollWidth, and its parts against its content box to the sub-pixel), so
  * it works for any team's robot and OpMode names, in any UI scale (page zoom in the desktop app, CSS zoom in a
  * browser), where a @media breakpoint would guess.
- * The bar's parts must not shrink below their content on levels under `max`, or the overflow would not show.
+ * The bar's parts must not shrink below their content on levels under `max`, or the overflow would not show, unless they
+ * are marked data-fit.
  */
 export function useFitLevel(ref: RefObject<HTMLElement | null>, max: number, contentKey: string, hold = false): number {
   const [level, setLevel] = useState(0);

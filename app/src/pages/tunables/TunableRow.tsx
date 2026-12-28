@@ -193,7 +193,12 @@ export const TunableRow = memo(function TunableRow({
               <Icon d={IC.pencil} size={12} /> Modified
             </span>
           )}
-          {field.saved && (
+          {field.saved && field.waits && (
+            <span className="badge warn tn-state" title="A value is saved on the robot, but this field does not have it yet. The robot applies it at the next INIT.">
+              <Icon d={IC.check} size={12} /> Saved, waits for INIT
+            </span>
+          )}
+          {field.saved && !field.waits && (
             <span className="badge ok tn-state" title="An override is saved on the robot and applied every time the robot starts.">
               <Icon d={IC.check} size={12} /> Saved
             </span>

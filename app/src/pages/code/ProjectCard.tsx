@@ -84,7 +84,8 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
   // `info` is a new object after every reload, so the version is read again after an install or an update.
   const versions = useLibraryVersions(dir, info);
   const lib = compareLibrary(versions?.bundled ?? null, versions?.project ?? null, null, versions?.differs);
-  const unknown = !!lib.bundled && !lib.project; // a copy without a version that can be read
+  const loading = versions === undefined;
+  const unknown = versions === null || (!!lib.bundled && !lib.project); // a copy without a version that can be read
   const choose = async () => {
     const d = await native.dialog.openFolder('Choose your FTC project folder (the one with TeamCode)', dir || undefined);
     if (d) ctx.setDir(d);
@@ -219,8 +220,8 @@ function OverviewTab({ ctx, goTo }: { ctx: Ctx; goTo(tab: ProjectTab): void }) {
             {info.hasKinetic ? (
               <>
                 <span className="pg-inline cd-branch-row">
-                  <span className={`badge ${lib.projectOutdated || unknown ? 'warn' : 'ok'}`}>
-                    {unknown ? '! Unknown version' : lib.projectMixed ? '! Files differ' : lib.projectOutdated ? '! Older version' : '✓ Installed'}
+                  <span className={`badge ${loading ? 'off' : lib.projectOutdated || unknown ? 'warn' : 'ok'}`}>
+                    {loading ? 'Reading the version…' : unknown ? '! Unknown version' : lib.projectMixed ? '! Files differ' : lib.projectOutdated ? '! Older version' : '✓ Installed'}
                     {info.hasKineticGradle ? '' : ` (${LIB_GRADLE} not applied)`}
                   </span>
                   {lib.project && <span className="mono">{lib.project}</span>}

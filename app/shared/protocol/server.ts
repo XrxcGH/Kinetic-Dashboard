@@ -154,6 +154,8 @@ export interface TunableField extends TunableFieldMeta {
   value: unknown; // current value (number | boolean | string | arrays)
   defaultValue: unknown; // value compiled into the APK (captured at server start, before saved overrides)
   saved: boolean; // an override for this field is saved on the robot (applied at every robot start)
+  /** The saved override is not in `value` yet: the robot applies it at the next INIT (library 1.9.31 or later). */
+  waits?: boolean;
   modified: boolean; // value != defaultValue
   enumValues?: string[];
   /** true = cannot be tuned live: a `static final` primitive/String is inlined by javac. */

@@ -10,6 +10,11 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Alliance**: of two picks close together, in the connection bar and on the chooser, the later one always counts. A click that reaches the robot after START no longer shows as set for a moment, and Kinetic says that it is not used.
 - **Alliance**: a pick made while the robot is off is sent when the robot starts and nobody picked there, with a message. Kinetic asked first, unless you had just started it.
 - **Autos** (`KineticAuto`): after `Kinetic.setAlliance(null)`, an auto without a default uses the project's alliance. It used the forgotten one from the chooser.
+- **Connection bar**: in a very narrow window, **STOP** stays whole and nothing lies on top of it. The theme switch, the battery, and the address give way first, and **Disconnect** becomes an icon. The **Robot details** button shows the battery and the address.
+- **Tunables**: a saved value that waits for the next INIT says so. It showed the value from the code with a green **Saved**.
+- **Code & Deploy**: a project shows **Reading the version** until Kinetic knows its library version. An old library could show a green **Installed** first.
+- **Settings**: when `settings.json` is damaged and locked by another program at the start, Kinetic uses the copy it has and says what is wrong until it is solved.
+- **Recordings**: one impossible reading (1e30 or more) no longer flattens the plot. It is left out, and a line above the plot says so.
 - **Test Day**: after you edit a checklist, no step shows a result that nobody gave it, and an older **Passed** no longer replaces a newer **Failed**. When it is not clear which step a result belongs to, the step is to do again, says why, and keeps its notes. That includes all results from 1.9.28 and older, and results from 1.9.29 and 1.9.30 for steps with the same words.
 - **Test Day**: after **Reload**, the selected step and an open note stay with their step when its number changes.
 

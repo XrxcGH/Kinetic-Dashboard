@@ -23,6 +23,7 @@ import { useTheme } from '../lib/theme';
 import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { AllianceMark } from '../components/AllianceMark';
 import { Icon } from '../components/icons';
+import { LINE_ICONS, LineIcon } from '../components/LineIcon';
 import { PopupMenu, type MenuEntry } from '../components/Menu';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { contact } from '../robot/store';
@@ -42,15 +43,20 @@ import { allianceWord } from '../robot/allianceRule';
 import '../robot/autoNotice'; // watches every run, whatever page is open
 import { linkPracticeAlliance } from '../practice/allianceLink';
 
-// Connection bar levels, in the order details give way.  The connection state, the OpMode state and name, and the
-// battery stay; the robot name, round-trip time, and code build move into the "Robot details" popover.
+// Connection bar levels, in the order details give way.  The connection state, STOP, the OpMode's state, and the
+// alliance stay at every width; the robot name, round-trip time, code build, battery, and address move into the "Robot
+// details" popover.
 const LV_DETAILS = 1; // the build chip moves into the details popover (and the details button appears)
 const LV_NO_LATENCY = 2; // "Kinetic Simulator (simulator) · 22 ms" -> "Kinetic Simulator (simulator)"
 const LV_SHORT_STATUS = 3; // -> "Connected"
 const LV_COMPACT_ADDR = 4; // the address field shrinks to fit the address
 const LV_ICON_STATUS = 5; // the status shows its icon only (the status bar below still says it in words)
 const LV_NO_IDLE_OP = 6; // the "No OpMode" badge leaves the bar (the details say it)
-const LV_TIGHT = 7; // last resort: the OpMode name may shorten (full name in its tooltip and in the details)
+const LV_TIGHT = 7; // the OpMode name may shorten (full name in its tooltip and in the details)
+const LV_NO_THEME = 8; // the light and dark switch leaves the bar (Settings > Appearance has it)
+const LV_NO_BATTERY = 9; // the battery leaves the bar (the details have it)
+const LV_NO_ADDR = 10; // connected: the address leaves the bar (the details have it)
+const LV_ICON_DISCONNECT = 11; // last resort: "Disconnect" shows its icon only; STOP and the alliance never give way
 
 /**
  * Connection bar (48 px, --bar-h; under the title bar), in three groups: connection (address well with the link dot
@@ -195,7 +201,7 @@ export function ConnectionBar() {
     !!usbLink,
   ].join('|');
   // While the details popover is open, the bar keeps its level (the button it hangs from must stay mounted).
-  const level = useFitLevel(barRef, LV_TIGHT, fitKey, detailsOpen);
+  const level = useFitLevel(barRef, LV_ICON_DISCONNECT, fitKey, detailsOpen);
   // The fit only applies while the robot group is on the bar; without it the bar is short.
   const lv = hasRobot || lostOp ? level : Math.min(level, LV_COMPACT_ADDR);
 
@@ -268,6 +274,9 @@ export function ConnectionBar() {
   // group may shrink and the bar can no longer measure what does not fit).
   const showOp = !!opName || lv < LV_NO_IDLE_OP;
   const tight = lv >= LV_TIGHT;
+  // To type another address, disconnect first: then the box is back.
+  const showAddr = !(connected && !replay && showDetails && lv >= LV_NO_ADDR);
+  const iconDisconnect = connected && hasRobot && lv >= LV_ICON_DISCONNECT;
 
   useEffect(() => {
     if (!showDetails) setDetailsOpen(false);
@@ -312,56 +321,58 @@ export function ConnectionBar() {
     // A <section>, not a <header>: the title bar is the page's one banner landmark.
     <section ref={barRef} className={`connbar${tight ? ' connbar-tight' : ''}`} aria-label="Robot connection">
       <div className="connbar-group">
-        <div className="connbar-addr" ref={addrRef}>
-          <span className={`dot ${dot}`} aria-hidden />
-          {usbLink && (
-            <span className="chip" style={{ flex: 'none' }} title={usbTip}>
-              USB<span className="sr-only">: {usbTip}</span>
-            </span>
-          )}
-          <input
-            ref={addrInputRef}
-            className="input mono"
-            value={addr}
-            onChange={(e) => {
-              entered.current = false;
-              setDraft(e.target.value);
-            }}
-            onClick={(e) => {
-              // Once the click is over: Chromium drops the selection of a selected text after the click event.
-              const el = e.currentTarget;
-              if (entered.current) setTimeout(() => el.select());
-              entered.current = false;
-            }}
-            onFocus={(e) => e.currentTarget.select()}
-            // Connected: there is no Connect button to press, so the box goes back to the address in use.
-            onBlur={() => connected && setDraft(null)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter') return;
-              connectTo(addr);
-              entered.current = true;
-              e.currentTarget.select();
-            }}
-            aria-label="Robot address"
-            title={`Robot address (Control Hub Wi-Fi: 192.168.43.1). Kinetic tries ${DEFAULT_PORT}, then ${FALLBACK_PORT}. Add :port only if your robot uses another one.`}
-            spellCheck={false}
-            // Compact: as wide as the address (the font is monospaced), at least "localhost" wide.
-            style={compactAddr ? { width: `${Math.min(Math.max(addr.length, 9), 21) + 1}ch` } : undefined}
-          />
-          <button
-            className="btn ghost icon small connbar-recent"
-            aria-label="Recent robot addresses"
-            aria-haspopup="menu"
-            aria-expanded={!!menuAt}
-            title="Recent and common robot addresses"
-            onClick={() => {
-              const r = addrRef.current?.getBoundingClientRect();
-              setMenuAt({ x: r?.left ?? 0, y: (r?.bottom ?? 40) + 6 });
-            }}
-          >
-            <Icon name="chevronDown" size={14} />
-          </button>
-        </div>
+        {showAddr && (
+          <div className="connbar-addr" ref={addrRef}>
+            <span className={`dot ${dot}`} aria-hidden />
+            {usbLink && (
+              <span className="chip" style={{ flex: 'none' }} title={usbTip}>
+                USB<span className="sr-only">: {usbTip}</span>
+              </span>
+            )}
+            <input
+              ref={addrInputRef}
+              className="input mono"
+              value={addr}
+              onChange={(e) => {
+                entered.current = false;
+                setDraft(e.target.value);
+              }}
+              onClick={(e) => {
+                // Once the click is over: Chromium drops the selection of a selected text after the click event.
+                const el = e.currentTarget;
+                if (entered.current) setTimeout(() => el.select());
+                entered.current = false;
+              }}
+              onFocus={(e) => e.currentTarget.select()}
+              // Connected: there is no Connect button to press, so the box goes back to the address in use.
+              onBlur={() => connected && setDraft(null)}
+              onKeyDown={(e) => {
+                if (e.key !== 'Enter') return;
+                connectTo(addr);
+                entered.current = true;
+                e.currentTarget.select();
+              }}
+              aria-label="Robot address"
+              title={`Robot address (Control Hub Wi-Fi: 192.168.43.1). Kinetic tries ${DEFAULT_PORT}, then ${FALLBACK_PORT}. Add :port only if your robot uses another one.`}
+              spellCheck={false}
+              // Compact: as wide as the address (the font is monospaced), at least "localhost" wide.
+              style={compactAddr ? { width: `${Math.min(Math.max(addr.length, 9), 21) + 1}ch` } : undefined}
+            />
+            <button
+              className="btn ghost icon small connbar-recent"
+              aria-label="Recent robot addresses"
+              aria-haspopup="menu"
+              aria-expanded={!!menuAt}
+              title="Recent and common robot addresses"
+              onClick={() => {
+                const r = addrRef.current?.getBoundingClientRect();
+                setMenuAt({ x: r?.left ?? 0, y: (r?.bottom ?? 40) + 6 });
+              }}
+            >
+              <Icon name="chevronDown" size={14} />
+            </button>
+          </div>
+        )}
         {status === 'disconnected' || replay ? (
           <button
             className="btn primary"
@@ -378,8 +389,13 @@ export function ConnectionBar() {
             Connect
           </button>
         ) : (
-          <button className="btn" onClick={() => useRobot.getState().disconnect()} title={connected ? 'Disconnect from the robot and stop reconnecting' : 'Stop trying to connect to the robot'}>
-            {connected ? 'Disconnect' : 'Stop trying'}
+          <button
+            className={`btn${iconDisconnect ? ' icon' : ''}`}
+            onClick={() => useRobot.getState().disconnect()}
+            aria-label={iconDisconnect ? 'Disconnect' : undefined}
+            title={connected ? 'Disconnect from the robot and stop reconnecting' : 'Stop trying to connect to the robot'}
+          >
+            {iconDisconnect ? <LineIcon className="" d={LINE_ICONS.plug} size={18} /> : connected ? 'Disconnect' : 'Stop trying'}
           </button>
         )}
       </div>
@@ -425,12 +441,14 @@ export function ConnectionBar() {
           <div className="sep" />
           <div
             className={`connbar-group connbar-robot${quiet ? ' old' : ''}`}
+            data-fit={tight ? '' : undefined}
             role={quiet ? 'group' : undefined}
             aria-label={quiet ? 'Last known, the robot is not responding' : undefined}
           >
             {showOp && (
               <span
                 className={`badge ${opStateInfo(opModeState?.state).tone} connbar-op`}
+                data-fit={tight ? '' : undefined}
                 title={opTip}
               >
                 {opName ? (
@@ -448,7 +466,7 @@ export function ConnectionBar() {
               </span>
             )}
             <StopButton className="connbar-stop" />
-            {typeof battery === 'number' && (
+            {typeof battery === 'number' && (lv < LV_NO_BATTERY || !showDetails) && (
               <span className={`badge ${batteryInfo?.tone} connbar-battery`} title={`Battery ${formatVolts(battery)} (${batteryWord})`}>
                 <span aria-hidden>{batteryInfo?.icon}</span> {formatVolts(battery)}
                 {/* The words give way once the bar is tight; the tooltip and the details keep them. */}
@@ -485,11 +503,13 @@ export function ConnectionBar() {
             <span aria-hidden>⟲</span> Replay
           </span>
         )}
-        <button className="btn ghost icon" onClick={toggle} aria-label={themeLabel} title={themeLabel}>
-          <span key={theme} className="connbar-theme-icon" aria-hidden>
-            {theme === 'dark' ? <MoonIcon /> : <SunIcon />}
-          </span>
-        </button>
+        {lv < LV_NO_THEME && (
+          <button className="btn ghost icon" onClick={toggle} aria-label={themeLabel} title={themeLabel}>
+            <span key={theme} className="connbar-theme-icon" aria-hidden>
+              {theme === 'dark' ? <MoonIcon /> : <SunIcon />}
+            </span>
+          </button>
+        )}
       </div>
       {menuAt && <PopupMenu x={menuAt.x} y={menuAt.y} items={recentItems} onClose={() => setMenuAt(null)} label="Robot addresses" minWidth={260} />}
       {detailsOpen && showDetails && detailsRef.current && (
