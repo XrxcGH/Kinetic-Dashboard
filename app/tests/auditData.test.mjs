@@ -10,7 +10,10 @@ const pack = { ...decodePack(), id: 'other-season', name: 'Other', tagLayout: 'd
 const calls = [];
 let settings = { theme: 'dark' };
 let packsReady;
+const updates = { supported: true, autoDownload: true, allowPrerelease: false, currentVersion: '1.0.0', lastChecked: null, state: { kind: 'idle' } };
 const answers = {
+  'update.status': async () => updates,
+  'update.setOptions': async () => updates,
   'app.getSettings': async () => settings,
   'app.restoreSettings': async (copy) => (settings = { ...copy, ...settings }),
   'seasons.list': async () => (await new Promise((r) => (packsReady = r)), [{ name: 'other-season' }]),
@@ -23,6 +26,7 @@ before(async () => {
     'auditdata',
     [
       `export { loadAppSettings, peekAppSetting } from './src/lib/appSettings.ts';`,
+      `export { UpdatesPanel } from './src/shell/update/UpdatesPanel.tsx';`,
       `export { openTagMapEditor } from './src/pages/vision/TagMapEditor.tsx';`,
       `export { openAccuracyTest } from './src/pages/vision/AccuracyTest.tsx';`,
       `export { default as DetectionsCard } from './src/pages/vision/DetectionsCard.tsx';`,
@@ -50,12 +54,26 @@ after(() => D?.cleanup());
 
 const wait = (ms = 60) => M.act(async () => new Promise((r) => setTimeout(r, ms)));
 const doc = () => D.win.document;
+const copy = () => JSON.parse(D.win.localStorage.getItem('kinetic.appSettings'));
 
 test('a settings file without what the page still has gets the page copy, and the file wins where both have a value', async () => {
   await M.act(async () => M.loadAppSettings());
   assert.deepEqual(calls.find(([c]) => c === 'app.restoreSettings')?.[1], { theme: 'light', 'season.active': 'other-season' });
   assert.equal(M.peekAppSetting('theme'), 'dark');
   assert.equal(M.peekAppSetting('season.active'), 'other-season');
+  assert.deepEqual(copy(), { theme: 'dark', 'season.active': 'other-season' }, 'the page copy follows the file at once');
+});
+
+test('turning off automatic downloads reaches the page copy, so a damaged settings file cannot turn them on again', async () => {
+  const p = await D.mount(M.createElement(M.UpdatesPanel));
+  await wait();
+  const sw = [...p.host.querySelectorAll('[role="switch"]')][0];
+  await M.act(async () => sw.click());
+  await wait();
+  assert.deepEqual(calls.find(([c]) => c === 'update.setOptions')?.[1], { autoDownload: false });
+  assert.equal(copy().updateAutoDownload, false);
+  assert.equal(calls.some(([c, patch]) => c === 'app.setSettings' && 'updateAutoDownload' in patch), false, 'the main process saved it already');
+  await p.unmount();
 });
 
 test('an imported pack that loads after a vision tool opened still picks its tag layout; a pick by hand stays', async () => {
@@ -72,6 +90,24 @@ test('an imported pack that loads after a vision tool opened still picks its tag
   assert.deepEqual(pickers().map((s) => s.value), ['decode', 'intothedeep']);
   await M.act(async () => [...doc().querySelectorAll('.modal [aria-label="Close"]')].forEach((b) => b.click()));
   assert.equal(pickers().length, 0);
+});
+
+test('a season with no tag layout opens the vision tools with none picked, never with an old season\'s tags', async () => {
+  const before = M.useSeason.getState().imported;
+  const entry = before.find((e) => e.id === pack.id);
+  await M.act(async () => M.useSeason.setState({ imported: [{ ...entry, pack: { ...entry.pack, tagLayout: undefined, fieldPreset: undefined } }] }));
+  await M.act(async () => (M.openTagMapEditor(), M.openAccuracyTest()));
+  await wait();
+  const pickers = () => [...doc().querySelectorAll('select')].filter((s) => [...s.options].some((o) => o.value === 'decode'));
+  assert.deepEqual(pickers().map((s) => s.value), ['', '']);
+  assert.equal((doc().body.textContent.match(/field has no tag layout in Kinetic/g) ?? []).length, 2);
+  await M.act(async () => {
+    pickers()[0].value = 'biobuzz';
+    pickers()[0].dispatchEvent(new D.win.Event('change', { bubbles: true }));
+  });
+  assert.deepEqual(pickers().map((s) => s.value), ['biobuzz', '']);
+  await M.act(async () => [...doc().querySelectorAll('.modal [aria-label="Close"]')].forEach((b) => b.click()));
+  await M.act(async () => M.useSeason.setState({ imported: before }));
 });
 
 test('Tag detections checks against the layout of the season in use, and says when it has none', async () => {
@@ -110,6 +146,30 @@ test('a chooser of Red and Blue has their marks, another one has none', async ()
   assert.deepEqual(await marks(M.createElement(M.ChooserControl, { name: 'Auto/Alliance' })), both);
   assert.deepEqual(await marks(M.createElement(M.splitChooser.component, { config: { topic: 'Auto/Alliance' }, width: 300, height: 60 })), both);
   assert.deepEqual(await marks(M.createElement(M.ChooserControl, { name: 'Auto/Color' })), [['Red', null], ['Green', null]]);
+});
+
+test('the alliance chooser says when nobody picked, and when the OpMode does not use the pick; a click still picks', async () => {
+  const sock = D.connect();
+  const match = (meta) => ({ name: 'Match/Alliance', type: 'string', writable: true, meta: { role: 'matchAlliance', ...meta } });
+  await M.act(async () => {
+    sock.deliver(HELLO);
+    sock.deliver({ t: 'topics', topics: [{ name: 'Auto/Alliance', type: 'string', kind: 'chooser', writable: true, meta: { options: ['Red', 'Blue'] } }, match({ pick: '', default: true })] });
+    sock.deliver({ t: 'values', ts: 1000, v: { 'Auto/Alliance': 'Red', 'Match/Alliance': 'red' } });
+  });
+  const p = await D.mount(M.createElement(M.ChooserControl, { name: 'Auto/Alliance' }));
+  await wait();
+  const red = () => [...p.host.querySelectorAll('button')].find((b) => b.textContent === 'Red');
+  assert.match(p.host.textContent, /Nobody picked\. Red is the default\./);
+  assert.ok(red().classList.contains('unused'), 'not drawn like a pick');
+  const announce = async (meta) => (await M.act(async () => sock.deliver({ t: 'announce', topics: [match(meta)] })), wait());
+  await announce({ pick: 'a-1' });
+  assert.doesNotMatch(p.host.textContent, /default|fixed/);
+  assert.equal(red().className, 'active');
+  await announce({ pick: 'a-1', inUse: 'blue' });
+  assert.match(p.host.textContent, /fixed to Blue\. Red stays for the next one\./);
+  assert.ok(red().classList.contains('unused'));
+  for (const b of p.host.querySelectorAll('button')) assert.equal(b.disabled, false);
+  await p.unmount();
 });
 
 test('the focus goes back to the card when the button that had it is hidden', () => {

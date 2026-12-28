@@ -341,8 +341,9 @@ final class TemplateRobot {
             KineticAuto.start();
             logStatus();
             String auto = KineticAuto.loadedAuto();
-            Kinetic.notify("info", "Autonomous started", name + ": " + (auto.isEmpty() ? "no auto" : auto) + ", "
-                    + sim.autoSecondsText() + " s");
+            if (!auto.isEmpty()) { // without an auto, KineticAuto says so itself
+                Kinetic.notify("info", "Autonomous started", name + ": " + auto + ", " + sim.autoSecondsText() + " s");
+            }
             Kinetic.selectTab("Auto");
         } else if (TELEOP.equals(name)) {
             Kinetic.resetHeading(); // as the template's TeleOp does without a pose from the auto

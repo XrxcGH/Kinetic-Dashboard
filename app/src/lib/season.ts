@@ -21,7 +21,7 @@ import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
 import { NO_SEASON_TIMING, endgameCue, seasonTiming, validateSeason } from '../../shared/season.ts';
 import biobuzz2026 from '@shared/seasons/ftc-2026-biobuzz.season.json';
 import { fieldPreset, presetZoneIds } from '../field/presets/index.ts';
-import { tagLayout } from '../field/tagLayouts.ts';
+import { isTagLayoutId, type TagLayoutId } from '../field/tagLayouts.ts';
 import { isElectron, native } from './ipc';
 import { loadAppSettings, peekAppSetting, setAppSetting, useAppSetting, useProjectDir } from './appSettings';
 import { readJSON, writeJSON } from './storage';
@@ -369,10 +369,14 @@ export function useActiveSeason(): ActiveSeason {
   );
 }
 
-/** The AprilTag layout of a season: the pack's own, else its field's (no pack: the current field's).  Undefined when Kinetic has none for it. */
-export function seasonTagLayoutId(pack: SeasonPack | null): string | undefined {
-  if (tagLayout(pack?.tagLayout)) return pack?.tagLayout;
-  return fieldPreset(pack ? (pack.fieldPreset ?? 'plain') : undefined)?.tagLayout;
+/**
+ * The AprilTag layout of a season: the pack's own, else its field's (no pack: the current field's).  `drawing` names
+ * the field drawing in use instead of the pack's.  Undefined when Kinetic has none for it.
+ */
+export function seasonTagLayoutId(pack: SeasonPack | null, drawing = pack ? (pack.fieldPreset ?? 'plain') : undefined): TagLayoutId | undefined {
+  if (isTagLayoutId(pack?.tagLayout)) return pack.tagLayout;
+  const id = fieldPreset(drawing)?.tagLayout;
+  return isTagLayoutId(id) ? id : undefined;
 }
 
 /** React hook: the one timing source. "None" gives NO_SEASON_TIMING. */

@@ -18,7 +18,7 @@ import { getTravel, poseSpeed, trackPose } from '../../robot/poseTrail';
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { useElementSize } from '../../lib/canvas';
 import { useInterval } from '../../lib/hooks';
-import { clamp, deg, fx, num, numArray, wrapDeg } from '../../lib/num';
+import { clamp, deg, fixed, fx, num, numArray, wrapDeg } from '../../lib/num';
 import { listText } from '../../lib/text';
 import { Icon, InlineState, Stat } from '../../components/panelKit';
 import { askConfirm } from '../../components/Modal';
@@ -334,7 +334,7 @@ export function MecanumView({
                 )}
                 {showValues && known && (
                   <text className={`sp-mec-value ${bad ? 'bad' : ''}`} x={left ? x - textDx : x + textDx} y={y + 6} textAnchor={left ? 'end' : 'start'}>
-                    {vals[w] == null ? '—' : vals[w]!.toFixed(digits)}
+                    {vals[w] == null ? '—' : fixed(vals[w]!, digits)}
                   </text>
                 )}
                 {bad && (
@@ -546,7 +546,7 @@ export function OdometryView({
           {fx(y)}
         </Stat>
         <Stat label="Heading" big>
-          {h != null ? `${wrapDeg(deg(h)).toFixed(1)}°` : '—'}
+          {h != null ? `${fixed(wrapDeg(deg(h)), 1)}°` : '—'}
         </Stat>
       </div>
       {!short && <div className={`sp-stats dense ${old ? 'is-old' : ''}`}>
@@ -562,7 +562,7 @@ export function OdometryView({
           {fx(dy)}
           {unit('in')}
         </Stat>
-        <Stat label="Turned">{dh != null ? `${dh.toFixed(1)}°` : '—'}</Stat>
+        <Stat label="Turned">{dh != null ? `${fixed(dh, 1)}°` : '—'}</Stat>
         <Stat label="Traveled" title="Path length (adds up every wiggle)">
           {fx(traveled)}
           {unit('in')}
@@ -584,7 +584,7 @@ export function OdometryView({
         <span className="hint">in</span>
         {checking && (
           <span className={`badge ${close ? 'ok' : 'warn'}`} aria-live="polite">
-            {close ? `✓ ${moved!.toFixed(1)} in, matches` : `▲ ${moved!.toFixed(1)} in (${moved! - config.expectedIn > 0 ? '+' : ''}${(moved! - config.expectedIn).toFixed(1)})`}
+            {close ? `✓ ${fixed(moved!, 1)} in, matches` : `▲ ${fixed(moved!, 1)} in (${moved! - config.expectedIn > 0 ? '+' : ''}${fixed(moved! - config.expectedIn, 1)})`}
           </span>
         )}
       </div>
@@ -737,7 +737,7 @@ function RobotSpeedWidget({ config, width, height, updatePeriodMs }: WidgetProps
   }
 
   const turnText =
-    omegaDegS === undefined ? '' : Math.abs(omegaDegS) < 1 ? 'not turning' : `turning ${Math.abs(omegaDegS).toFixed(0)}°/s ${omegaDegS > 0 ? 'left' : 'right'}`;
+    omegaDegS === undefined ? '' : Math.abs(omegaDegS) < 1 ? 'not turning' : `turning ${fixed(Math.abs(omegaDegS), 0)}°/s ${omegaDegS > 0 ? 'left' : 'right'}`;
   const turnLine = turnText.charAt(0).toUpperCase() + turnText.slice(1);
   const lineH = turnText ? 20 : 0;
   return (

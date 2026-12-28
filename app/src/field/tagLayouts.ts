@@ -106,6 +106,9 @@ const LAYOUTS: Record<TagLayoutId, TagLayout> = {
   sample: sample as unknown as TagLayout,
 };
 
+/** Stands in while no layout is picked: no tags. */
+export const NO_TAG_LAYOUT: TagLayout = { ...LAYOUTS.sample, id: '', name: 'No layout', tags: [], clusters: [] };
+
 export function isTagLayoutId(id: unknown): id is TagLayoutId {
   return typeof id === 'string' && (TAG_LAYOUT_IDS as readonly string[]).includes(id);
 }
@@ -451,16 +454,6 @@ export function teamTagProblems(layout: TagLayout, tags: readonly TeamTag[]): st
   }
   if (out.length) return out;
   return tagLayoutProblems(withTeamTags(layout, tags));
-}
-
-/**
- * The layout the editor opens on: the season pack's `tagLayout`, else its field preset's (field/presets), else the
- * newest season layout. Unknown ids are skipped.
- */
-export function defaultTagLayoutId(packTagLayout?: string | null, presetTagLayout?: string | null): TagLayoutId {
-  if (isTagLayoutId(packTagLayout)) return packTagLayout;
-  if (isTagLayoutId(presetTagLayout)) return presetTagLayout;
-  return 'decode';
 }
 
 // ------------------------------------------------------------------------------------------------ Java snippet

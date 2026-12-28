@@ -2,6 +2,16 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.30
+
+- **Alliance**: the **Auto/Alliance** chooser says when nobody picked an alliance, and when the OpMode is fixed to one and does not use your pick. It showed both like a normal pick. You can still pick there.
+- **Autos & Field**: the warning that START runs nothing also stands right above **INIT** and **START** and in the **Auto choices** card, so you see it where you press them.
+- **Autos & Field**: when an auto was initialized somewhere else, for example on the Dashboard, the page selects it, and its **START** works.
+- **Autos**: after START, the warning no longer says what START would do. The message about an auto that is fixed to one alliance no longer says **Running** in INIT.
+- **Cards**: an extremely large number shows as, for example, 1.80e+308, and no longer runs out of its card. Drawings stay inside their limits, too.
+- **Tag map** and **Accuracy test**: when Kinetic has no tag layout for your season, they no longer use the tags of an old season, and ask you to pick a layout. **3D Field** shows no old tags either when **Settings > Project > Field drawing** is **Plain tiles**.
+- **Updates**: when you turn off **Download updates automatically**, it also stays off after your settings file gets damaged.
+
 ## 1.9.29
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**. Update Kinetic on every laptop that connects to the robot.

@@ -16,6 +16,7 @@
 import type { TopicInfo, TopicValue } from '@shared/protocol';
 import type { SeasonPack } from '@shared/season';
 import { ROLE_FALLBACK_NAMES, roleMetaOf } from '../../shared/protocol.ts';
+import { fixed } from '../lib/num.ts';
 
 // ------------------------------------------------------------------------------------------------ discovery
 
@@ -229,7 +230,7 @@ export interface HeldReadout {
 }
 
 function countText(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1);
+  return fixed(n, Number.isInteger(n) ? 0 : 1);
 }
 
 /** The held-count line for a value and the pack's possession limit (either may be missing). */

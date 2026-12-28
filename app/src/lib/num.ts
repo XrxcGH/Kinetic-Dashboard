@@ -46,9 +46,24 @@ export function stepText(text: string, dir: 1 | -1, { step = 1, min = -Infinity,
   return Number.isFinite(from) ? String(roundSig(clamp(from + dir * step, min, max))) : null;
 }
 
+/** Fixed-digit text for a number.  From `limit` on as "1.80e+308": in full it would have hundreds of digits. */
+export function fixed(v: number, digits: number, limit = 1e9): string {
+  return Math.abs(v) >= limit ? v.toExponential(2) : v.toFixed(digits);
+}
+
+/** A number as text; one past the whole numbers a double holds exactly (counts, timestamps) as "1.80e+308". */
+export function plainText(v: number): string {
+  return Math.abs(v) > Number.MAX_SAFE_INTEGER ? fixed(v, 0) : String(v);
+}
+
+/** A drawing's coordinate kept within what an SVG shape can take, far outside any view; not a number counts as far away. */
+export function drawable(px: number, max = 1e5): number {
+  return px > -max ? Math.min(px, max) : -max;
+}
+
 /** Fixed-digit text for a number, '—' when missing. */
 export function fx(v: number | undefined | null, digits = 1): string {
-  return v == null || !Number.isFinite(v) ? '—' : v.toFixed(digits);
+  return v == null || !Number.isFinite(v) ? '—' : fixed(v, digits);
 }
 
 export function deg(rad: number): number {

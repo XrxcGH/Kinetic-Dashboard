@@ -13,7 +13,7 @@ import { CAMERA_DEFAULTS } from './cameraConfig';
 import { CameraView, SMALL_VIEW_FPS } from './CameraView';
 import { useOpModeSeen, useTopicState, WidgetState, type WidgetStateKind } from '../basic/common';
 import { NumberInput, Row } from '../../components/pickers';
-import { clamp, fx, num } from '../../lib/num';
+import { clamp, fixed, fx, num } from '../../lib/num';
 import { Stat } from '../../components/panelKit';
 import { useRobot } from '../../robot/store';
 import { groupOfPrefix, tagIdList } from '../../robot/roles';
@@ -55,8 +55,8 @@ function numbers(v: unknown): number[] | null {
 function stdDevsRowParts(v: unknown): string[] {
   const p = numbers(v);
   if (!p) return ['—'];
-  const parts = [`x ${Math.abs(p[0]).toFixed(1)}`, `y ${Math.abs(p[1]).toFixed(1)} in`];
-  if (p.length > 2) parts.push(`heading ${Math.abs((p[2] * 180) / Math.PI).toFixed(1)}°`);
+  const parts = [`x ${fixed(Math.abs(p[0]), 1)}`, `y ${fixed(Math.abs(p[1]), 1)} in`];
+  if (p.length > 2) parts.push(`heading ${fixed(Math.abs((p[2] * 180) / Math.PI), 1)}°`);
   return parts;
 }
 
@@ -224,12 +224,15 @@ export function LimelightReadout({
   const full = room >= 236;
   const showScale = room >= 150;
   const showTags = room >= 190;
-  // the big number grows with the spare height, as far as the width allows ("+12.3°" is six characters)
-  const widthCap = Math.floor((w - 56) / 3.75);
-  const txSize = big ? 56 : !showScale ? 26 : Math.round(clamp(Math.min(full ? room - 184 : room - 124, widthCap), 26, 56));
+  // the big number grows with the spare height, as far as the width allows ("+12.3°" is six characters; a longer one shrinks)
+  const txText = tx != null ? `${tx >= 0 ? '+' : '−'}${fixed(Math.abs(tx), 1)}°` : '—';
+  const txEm = Math.max(6, txText.length) * 0.625;
+  const txMin = txText.length > 6 ? 14 : 26;
+  const widthCap = Math.floor((w - 56) / txEm);
+  const txSize = big ? 56 : !showScale ? clamp(widthCap, txMin, 26) : Math.round(clamp(Math.min(full ? room - 184 : room - 124, widthCap), txMin, 56));
   const infoInline = !full && w >= 380;
   // The target area leaves first where the line is short (about 7.2 px a character); beside tx it has what tx leaves.
-  const infoW = infoInline ? w - txSize * 3.75 - 40 : w;
+  const infoW = infoInline ? w - txSize * txEm - 40 : w;
   const info = `ty ${unit(ty, 1, '°')}${infoW < 250 ? '' : ` · ta ${unit(ta, 2, '%')}`} · tag ${unit(range, 1, ' in')}`;
   // Latency next to fps, only where the second badge also fits beside both (never at the card's minimum size).
   const showLatency = latency != null && w >= 340;
@@ -296,7 +299,7 @@ export function LimelightReadout({
       <div className="sp-tx">
         <span className="label">tx</span>
         <span className={`num-big ${!valid ? 'muted' : aimed ? 'text-go' : 'text-warn'}`} style={{ fontSize: txSize }}>
-          {tx != null ? `${tx >= 0 ? '+' : '−'}${Math.abs(tx).toFixed(1)}°` : '—'}
+          {txText}
         </span>
         {infoInline && (
           <span className="mono muted sp-ellipsis" style={{ fontSize: 12, marginLeft: 'auto' }} title={`ty, target area (ta ${unit(ta, 2, '%')}), and the distance from the camera to the tag`}>
@@ -305,7 +308,7 @@ export function LimelightReadout({
         )}
       </div>
       <div className="sp-aim">
-        <div className="sp-aimbar" role="meter" aria-label="Horizontal aim error tx (degrees)" aria-valuemin={-barRange} aria-valuemax={barRange} aria-valuenow={tx ?? 0} aria-valuetext={tx != null ? `${tx.toFixed(1)} degrees${aimed ? ', aimed' : ''}` : noTarget ? 'No target' : 'No value'}>
+        <div className="sp-aimbar" role="meter" aria-label="Horizontal aim error tx (degrees)" aria-valuemin={-barRange} aria-valuemax={barRange} aria-valuenow={tx ?? 0} aria-valuetext={tx != null ? `${fixed(tx, 1)} degrees${aimed ? ', aimed' : ''}` : noTarget ? 'No target' : 'No value'}>
           <div className="band" style={{ left: `${50 - bandPct}%`, width: `${bandPct * 2}%` }} />
           <div className="center" />
           {markerPct != null && <div className={`marker ${!valid ? 'off' : aimed ? 'ok' : ''}`} style={{ left: `${markerPct}%` }} />}

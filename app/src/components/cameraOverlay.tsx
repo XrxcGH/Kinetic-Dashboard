@@ -40,6 +40,7 @@ import { findTopicByRole, type TopicInfo } from '@shared/protocol';
 import { intrinsicsFromFov, projectPoint, projectTagCorners, txTyToPixel, type CameraModel, type PixelPoint, type TagPose, type Vec3 } from '../field/cameraModel.ts';
 import { findTag, tagLayout, TAG_LAYOUT_IDS } from '../field/tagLayouts.ts';
 import { TARGET_SEEN_NAMES } from '../robot/roles.ts';
+import { drawable, fixed } from '../lib/num.ts';
 
 const DEG = Math.PI / 180;
 
@@ -68,7 +69,7 @@ export function fitImage(imageW: number, imageH: number, drawW: number, drawH: n
 
 /** An image pixel in drawn pixels. */
 export function toDrawn(fit: ImageFit, px: number, py: number): [number, number] {
-  return [fit.ox + px * fit.scale, fit.oy + py * fit.scale];
+  return [drawable(fit.ox + px * fit.scale), drawable(fit.oy + py * fit.scale)];
 }
 
 // ------------------------------------------------------------------------------------------------ detections
@@ -402,7 +403,7 @@ export function markerReadout(txDeg: number, tyDeg: number, hfovDeg: number, vfo
   const p = markerPoint(txDeg, tyDeg, hfovDeg, vfovDeg, drawW, drawH);
   if (!p) return null;
   const { px: x, py: y } = p;
-  const parts = [`tx ${txDeg.toFixed(1)}°`, `ty ${tyDeg.toFixed(1)}°`];
+  const parts = [`tx ${fixed(txDeg, 1)}°`, `ty ${fixed(tyDeg, 1)}°`];
   const textW = (s: string) => charW * [...s].length + 4; // + the 3.5 px halo stroke
   const pad = 4;
   const lines = textW(parts.join(' ')) <= drawW - 2 * pad ? [parts.join(' ')] : parts;
@@ -625,7 +626,8 @@ function listText(items: readonly string[]): string {
 
 /** The tx/ty marker's position in a picture, with the `linear` mapping (TargetMarker.tsx says why). */
 export function markerPoint(txDeg: number, tyDeg: number, hfovDeg: number, vfovDeg: number, drawW: number, drawH: number): PixelPoint | null {
-  return txTyToPixel(originCamera(hfovDeg, vfovDeg, drawW, drawH), txDeg, tyDeg, 'linear');
+  const p = txTyToPixel(originCamera(hfovDeg, vfovDeg, drawW, drawH), txDeg, tyDeg, 'linear');
+  return p && { ...p, px: drawable(p.px), py: drawable(p.py) };
 }
 
 // ------------------------------------------------------------------------------------------------ drawing

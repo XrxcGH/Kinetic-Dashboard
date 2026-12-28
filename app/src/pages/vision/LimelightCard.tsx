@@ -47,6 +47,7 @@ import {
 } from './pipelineGuard';
 import { convertPose, frameLabel, posePartsText, rawPoseText } from '../../widgets/special/limelightPose';
 import { useDisplayFrame } from '../../widgets/special/useDisplayFrame';
+import { fixed } from '../../lib/num';
 import './vision.css';
 
 /** How often the card reads the status and the results while it is on screen, milliseconds. */
@@ -104,7 +105,7 @@ const STATE_TITLE: Partial<Record<LimelightFailure, string>> = {
   network: 'The robot did not answer',
 };
 
-const fmt = (v: number | null | undefined, digits = 1, unit = '') => (v == null ? '–' : `${v.toFixed(digits)}${unit}`);
+const fmt = (v: number | null | undefined, digits = 1, unit = '') => (v == null ? '–' : `${fixed(v, digits)}${unit}`);
 
 /** A pipeline with no name of its own: no description, or the Limelight's default "Pipeline_Name". */
 const unnamedPipeline = (p: LimelightPipeline) => !p.desc.trim() || p.desc.trim() === 'Pipeline_Name';

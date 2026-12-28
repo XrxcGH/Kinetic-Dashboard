@@ -19,6 +19,7 @@ import { Icon } from '../../components/icons';
 import { isLimelightCamera, useRobotCameras } from '../../widgets/special/robotCameras';
 import { visionSourceGroups } from '../../widgets/special/visionTopics';
 import { detectionSources, exposureHints, usbHints, type HealthHint } from './streamStats';
+import { fixed } from '../../lib/num';
 import './vision.css';
 
 /** The element navigate('vision', { focus: 'health' }) scrolls to. */
@@ -134,7 +135,7 @@ export default function HealthCard() {
                   {age == null ? 'Not reported' : `${Math.round(age)} ms`}
                 </Stat>
                 <Stat label="Camera rate" title="Frames the camera's vision code processes each second">
-                  {fps == null ? 'Not reported' : `${fps.toFixed(fps < 10 ? 1 : 0)} fps`}
+                  {fps == null ? 'Not reported' : `${fixed(fps, fps < 10 ? 1 : 0)} fps`}
                 </Stat>
                 <Stat label="Dropped frames" title="No robot topic carries dropped frames yet">
                   Not reported

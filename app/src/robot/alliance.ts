@@ -168,7 +168,7 @@ function follow(ask: Alliance | null, say = true): void {
   if (robot.inUse && robot.value) {
     show({ alliance: robot.inUse, set: true, isDefault: false, ask, unused: robot.value }, false);
     const key = `${robot.inUse}|${robot.pick}`;
-    if (told !== key) notify(`This OpMode is fixed to ${robot.inUse}. Your pick, ${robot.value}, stays for the next OpMode.`, 'warn', { title: `Running for ${robot.inUse}, not ${robot.value}` });
+    if (told !== key) notify(`This OpMode is fixed to ${robot.inUse}. Your pick, ${robot.value}, stays for the next OpMode.`, 'warn', { title: `This OpMode uses ${robot.inUse}, not ${robot.value}` });
     told = key;
     return;
   }

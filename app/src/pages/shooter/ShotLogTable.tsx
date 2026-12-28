@@ -5,7 +5,7 @@ import type { ResultVocab, SeasonPack } from '@shared/season';
 import { scrollBehavior } from '../../lib/a11y';
 import { speedScale } from '../../tuning/speedUnits';
 import { NumberInput } from '../../components/pickers';
-import { fx } from '../../lib/num';
+import { fixed, fx } from '../../lib/num';
 import { Icon } from '../../components/panelKit';
 import type { SessionShot, ShotMatchLink, ShotResult } from './shotLog';
 import { achievementOffer, evaluateShot, matchText, pieceText, poseText, predictedText } from './shotStatus';
@@ -133,14 +133,14 @@ export function ShotLogTable({
                     title="Taped distance (in)"
                   />
                 </td>
-                <td className={`mono ${diff != null && Math.abs(diff) > 0.5 ? 'text-warn' : ''}`}>{diff != null ? (diff > 0 ? '+' : '') + diff.toFixed(1) : '—'}</td>
+                <td className={`mono ${diff != null && Math.abs(diff) > 0.5 ? 'text-warn' : ''}`}>{diff != null ? (diff > 0 ? '+' : '') + fixed(diff, 1) : '—'}</td>
                 <td className="mono" title={s.targetTps != null ? s.speedUnit : undefined}>
                   {fx(s.targetTps, speedScale(s.speedUnit ?? units).digits)}
                   {s.targetTps != null && s.speedUnit && s.speedUnit !== units ? ` ${s.speedUnit}` : ''}
                 </td>
-                <td className="mono ss-col-wide">{s.dipPct != null ? `${s.dipPct.toFixed(1)}%` : '—'}</td>
+                <td className="mono ss-col-wide">{s.dipPct != null ? `${fixed(s.dipPct, 1)}%` : '—'}</td>
                 <td className="mono ss-col-wide" style={{ whiteSpace: 'nowrap' }}>
-                  {s.batteryV != null ? `${s.batteryV.toFixed(1)} V` : '—'}
+                  {s.batteryV != null ? `${fixed(s.batteryV, 1)} V` : '—'}
                 </td>
                 <td
                   className="mono ss-col-wide"

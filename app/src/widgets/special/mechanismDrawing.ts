@@ -11,6 +11,10 @@ export function niceUp(x: number): number {
   return 10 * p;
 }
 
+/** The largest value a drawing works with: a larger one makes its math run to Infinity, which no shape can have. */
+const DRAW_MAX = 1e15;
+const bounded = (v: number) => clamp(v, -DRAW_MAX, DRAW_MAX);
+
 export interface Range {
   lo: number;
   hi: number;
@@ -20,8 +24,9 @@ export interface Range {
 export function growRange(prev: Range | null, values: readonly (number | null | undefined)[]): Range {
   let lo = prev?.lo ?? 0;
   let hi = prev?.hi ?? 1;
-  for (const v of values) {
-    if (v == null || !Number.isFinite(v)) continue;
+  for (const x of values) {
+    if (x == null || !Number.isFinite(x)) continue;
+    const v = bounded(x);
     if (v > hi) hi = niceUp(v * 1.1);
     if (v < lo) lo = -niceUp(-v * 1.1);
   }
@@ -101,7 +106,9 @@ export interface Box {
  * The drawing of a mechanism (not a tree) in a w x h pixel box: measured solid, target dashed (ghost), soft limits as
  * hatched end stops.  `auto` is the range used when the item has no soft limits (the widget grows it per item).
  */
-export function drawMechanism(r: ResolvedItem, value: number | null, target: number | null, box: Box, auto: Range): Drawing {
+export function drawMechanism(r: ResolvedItem, measured: number | null, wanted: number | null, box: Box, auto: Range): Drawing {
+  const value = measured == null ? null : bounded(measured);
+  const target = wanted == null ? null : bounded(wanted);
   const W = Math.max(1, box.w);
   const H = Math.max(1, box.h);
   const pad = 6;

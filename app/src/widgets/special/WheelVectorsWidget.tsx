@@ -23,7 +23,7 @@ import { useNamesWithPrefix } from '../../robot/discover';
 import { groupHwNames, HW_PREFIX, useHwMonitor } from '../../robot/hw';
 import { WidgetState } from '../basic/common';
 import { formatNumber } from '../../lib/format';
-import { num } from '../../lib/num';
+import { fixed, num } from '../../lib/num';
 import { declaredDriveType, extraDriveMotors, extraMotorsText } from './mecanumTopics';
 import {
   capital,
@@ -175,7 +175,7 @@ function ResultantTable({ commanded, measured, powerOnly }: { commanded: Resulta
     { label: 'Left', title: 'Positive = to the left', pick: (r) => r.vy },
     { label: 'Turn left', title: 'Positive = counterclockwise', pick: (r) => r.omega },
   ];
-  const cell = (r: Resultant, pick: (r: NonNullable<Resultant>) => number) => <td style={cellStyle}>{r ? pick(r).toFixed(2) : '—'}</td>;
+  const cell = (r: Resultant, pick: (r: NonNullable<Resultant>) => number) => <td style={cellStyle}>{r ? fixed(pick(r), 2) : '—'}</td>;
   return (
     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12, lineHeight: 1.35, color: 'var(--text, #f5f1fb)' }}>
       <caption className="sr-only">
@@ -294,7 +294,7 @@ export function WheelVectorsView({ width, height }: { width?: number; height?: n
       : 'full length = the fastest wheel seen (none moving yet)';
 
   const drive = DRIVE_NAME[kind];
-  const cmdWord = (w: WheelId) => (cmd[w] == null ? 'unknown' : cmd[w]!.toFixed(2));
+  const cmdWord = (w: WheelId) => (cmd[w] == null ? 'unknown' : fixed(cmd[w]!, 2));
   const label = !known
     ? 'Wheel vectors: no wheel data yet.'
     : powerOnly

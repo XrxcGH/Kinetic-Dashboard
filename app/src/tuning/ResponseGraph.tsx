@@ -24,7 +24,7 @@ import {
   type TimedMark,
 } from '../robot/events';
 import { useInterval, useNow } from '../lib/hooks';
-import { ticksFrom } from '../lib/num';
+import { fixed, ticksFrom } from '../lib/num';
 import { axisSplits } from '../lib/plotAxis';
 import { cssVar } from '../lib/theme';
 import { knownAt, plotTimes } from './stepResponse';
@@ -353,8 +353,8 @@ export function rmsText(e: VelocityError, windowSec: number, units?: string): st
   if (!e.n) return `No samples to compare in the last ${windowSec} s.`;
   const u = units ? ` ${units}` : '';
   const d = (x: number) => (Math.abs(x) >= 100 ? 0 : Math.abs(x) >= 10 ? 1 : 2);
-  const mean = Math.abs(e.mean) < e.rms * 0.05 ? 'no bias' : `${e.mean.toFixed(d(e.mean)).replace('-', '')}${u} ${e.mean > 0 ? 'fast' : 'slow'} on average`;
-  return `RMS error ${e.rms.toFixed(d(e.rms))}${u} over the last ${windowSec} s, ${mean}`;
+  const mean = Math.abs(e.mean) < e.rms * 0.05 ? 'no bias' : `${fixed(e.mean, d(e.mean)).replace('-', '')}${u} ${e.mean > 0 ? 'fast' : 'slow'} on average`;
+  return `RMS error ${fixed(e.rms, d(e.rms))}${u} over the last ${windowSec} s, ${mean}`;
 }
 
 const VERDICT_ICONS: Record<string, IconName> = { check: 'check', alert: 'alert', stopSign: 'stopSign', info: 'info' };

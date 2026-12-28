@@ -80,6 +80,15 @@ export function robotAlliance(
   return r;
 }
 
+/** What the "Auto/Alliance" chooser says about the option it shows; null while that option is a pick in use. */
+export function allianceChoiceNote(robot: RobotAlliance): string | null {
+  if (!robot.value) return null;
+  const value = allianceWord(robot.value);
+  const unpicked = robot.isDefault || robot.pick === '';
+  if (robot.inUse) return `This OpMode is fixed to ${allianceWord(robot.inUse)}.${unpicked ? '' : ` ${value} stays for the next one.`}`;
+  return unpicked ? `Nobody picked. ${value} is the default.` : null;
+}
+
 /** The robot's pick in one word, to see whether it is still the same one; "" while nobody picked. */
 export function robotPick(robot: RobotAlliance): string {
   return robot.value && !robot.isDefault ? `${robot.pick ?? ''}:${robot.value}` : '';

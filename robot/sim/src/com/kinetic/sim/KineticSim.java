@@ -654,8 +654,9 @@ public final class KineticSim {
         if (isKineticAuto(active)) {
             simAuto.start();
             String name = KineticAuto.loadedAuto();
-            Kinetic.notify("info", "Autonomous started", active + ": " + (name.isEmpty() ? "no auto" : name) + ", "
-                    + autoSecondsText() + " s");
+            if (!name.isEmpty()) { // without an auto, KineticAuto says so itself
+                Kinetic.notify("info", "Autonomous started", active + ": " + name + ", " + autoSecondsText() + " s");
+            }
             Kinetic.selectTab("Auto");
         } else if (isAuto(active)) {
             String r = SimRoute.route();

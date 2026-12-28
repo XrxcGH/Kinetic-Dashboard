@@ -25,6 +25,15 @@ function readLocal(): Record<string, unknown> {
   }
 }
 
+/** Keeps the page's copy current: a damaged settings file gets its values back from it. */
+function writeLocal() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(useSettingsStore.getState().values));
+  } catch {
+    /* ignore */
+  }
+}
+
 interface SettingsState {
   loaded: boolean;
   values: Record<string, unknown>;
@@ -49,6 +58,7 @@ export function loadAppSettings(): Promise<void> {
         let v = (await native.app.getSettings()) ?? {};
         if (Object.keys(copy).some((k) => !(k in v))) v = (await native.app.restoreSettings(copy)) ?? v;
         useSettingsStore.setState({ values: { ...copy, ...v, ...(pending ?? {}) }, loaded: true });
+        writeLocal();
         return;
       } catch {
         /* fall back */
@@ -83,11 +93,7 @@ export function flushAppSettings(): Promise<void> {
     done.forEach((w) => w());
     return Promise.resolve();
   }
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(useSettingsStore.getState().values));
-  } catch {
-    /* ignore */
-  }
+  writeLocal();
   let write: Promise<unknown> = Promise.resolve();
   if (isElectron) {
     try {
@@ -115,6 +121,12 @@ export function setAppSetting(key: string, value: unknown): Promise<void> {
   pending = { ...(pending ?? {}), [key]: value };
   if (!flushTimer) flushTimer = setTimeout(() => void flushAppSettings(), FLUSH_MS);
   return new Promise<void>((resolve) => waiters.push(resolve));
+}
+
+/** Takes over settings that the main process already wrote to the settings file (the update options). */
+export function noteSavedSettings(saved: Record<string, unknown>): void {
+  useSettingsStore.setState({ values: { ...useSettingsStore.getState().values, ...saved } });
+  writeLocal();
 }
 
 /** React hook: [value, setValue] for one app setting (loads on first use). */
