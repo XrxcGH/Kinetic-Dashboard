@@ -229,9 +229,8 @@ test('smooth live motion eases live values only; off and replay show each value 
   assert.equal(s.step(targets(null), 7016, true).get('Turret'), null);
   assert.equal(s.step(targets(45), 7032, true).get('Turret'), 45);
   // the page's setting is off by default and smoothing is never used in a replay
-  const panel = read('src/pages/field3d/ComponentsPanel.tsx');
-  assert.match(panel, /smooth: readJSON<unknown>\(SMOOTH_KEY, false\) === true/);
-  assert.match(panel, /view\.smooth && st\.source === 'live'/);
+  assert.match(read('src/pages/field3d/componentsView.ts'), /smooth: readJSON<unknown>\(SMOOTH_KEY, false\) === true/);
+  assert.match(read('src/pages/field3d/componentsScene.ts'), /view\.smooth && st\.source === 'live'/);
 });
 
 // ------------------------------------------------------------------------------------------------ the rig
@@ -367,7 +366,7 @@ test('the panel: one panels.ts line last, gated audit states, its own stylesheet
   assert.match(panel, /import '\.\/components\.css';/);
   // Test sits in the panel, outside the editor dialog, so the 3D view stays in plain sight; a later audit group can
   // close the editor
-  const editor = panel.slice(panel.indexOf('function ComponentEditor('), panel.indexOf('function TestTool('));
+  const editor = read('src/pages/field3d/ComponentEditor.tsx');
   assert.ok(editor.includes('<Modal'));
   assert.equal(editor.includes('data-cmp-test-range'), false, 'no Test slider in the dialog');
   assert.match(panel, /<TestTool list=\{list\}/);
@@ -375,7 +374,7 @@ test('the panel: one panels.ts line last, gated audit states, its own stylesheet
   // the panel owns a model only while the model store's model is the one shown (AlignStep.tsx `shown`)
   assert.match(panel, /name\.trim\(\) === modelName/);
   assert.doesNotMatch(read('src/pages/field3d/auditStates.ts'), /Components:/, 'auditStates.ts never changes for them');
-  for (const f of ['src/pages/field3d/ComponentsPanel.tsx', 'src/pages/field3d/PartsPanel.tsx', 'src/field/3d/components.ts']) {
+  for (const f of ['src/pages/field3d/ComponentsPanel.tsx', 'src/pages/field3d/ComponentEditor.tsx', 'src/pages/field3d/componentsView.ts', 'src/pages/field3d/componentsScene.ts', 'src/pages/field3d/PartsPanel.tsx', 'src/field/3d/components.ts']) {
     assert.doesNotMatch(read(f), /^import (?!type )[^;]*from '[^']*shared\/cad\/(align|glbWrite)(\.ts)?';$/m, f);
   }
   // components.ts stays pure: no DOM and no three.js at run time

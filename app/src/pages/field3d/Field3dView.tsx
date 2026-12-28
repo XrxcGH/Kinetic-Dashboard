@@ -18,8 +18,8 @@ import { useStyleVersion } from '../../lib/canvas';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { addField3dAuditStates, setField3dSampler } from './auditStates';
 import { FIELD3D_PANELS, type Field3dPanelContext, type RobotModelInput, type RobotModelKind, type RobotModelState } from './panels';
-import { useObjectsInScene } from './ObjectsPanel';
-import { useComponentsInScene } from './ComponentsPanel';
+import { useObjectsInScene } from './objectsScene';
+import { useComponentsInScene } from './componentsScene';
 import { useMeasureInScene } from './MeasurePanel';
 import ViewToolbar from './ViewToolbar';
 import PoseSourceControl from './PoseSourceControl';
@@ -90,7 +90,7 @@ export default function Field3dView() {
     scene?.recolor();
   }, [scene, styleVersion]);
   useScene(scene?.binding ?? null, scene?.invalidate ?? null);
-  // the Objects list (ObjectsPanel.tsx) drawn in this page's scene only, outside the layer registry, updated with the live or replayed values, and freed with the view
+  // the Objects list (objectsScene.tsx) drawn in this page's scene only, outside the layer registry, updated with the live or replayed values, and freed with the view
   useObjectsInScene(scene, viewRef);
   // The robot model's components move with their robot values in this page's scene
   useComponentsInScene(scene);

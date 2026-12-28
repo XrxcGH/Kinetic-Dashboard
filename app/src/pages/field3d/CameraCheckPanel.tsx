@@ -28,7 +28,7 @@ import { readJSON } from '../../lib/storage';
 import { listText } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
-import { activeComponents } from './ComponentsPanel';
+import { activeComponents } from './componentsView';
 import type { Field3dPanelContext } from './panels';
 import './cameraCheck.css';
 

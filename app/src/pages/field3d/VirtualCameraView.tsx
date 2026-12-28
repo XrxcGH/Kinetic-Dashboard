@@ -44,7 +44,7 @@ import { robotRequestsBlocked, useRobot } from '../../robot/store';
 import { cameraCandidates, useRobotCameras } from '../../widgets/special/robotCameras';
 import { Field3dWidgetLifecycle, field3dRendererOptions, type Field3dWidgetLifecycleState } from '../../widgets/special/Field3dWidget';
 import { addField3dAuditStates, type Field3dAuditState } from './auditStates';
-import { activeComponents } from './ComponentsPanel';
+import { activeComponents } from './componentsView';
 import { Field3dScene, fieldChoice } from './Field3dScene';
 import type { Field3dPanelContext } from './panels';
 import './virtualCamera.css';
