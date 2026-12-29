@@ -2,6 +2,7 @@
 import type { KPath } from '@shared/protocol';
 import type { Beside } from './beside.ts';
 import { collidesLonger, excess, measure, type Baseline, type Checker } from './check.ts';
+import type { Keep } from './commandRuns.ts';
 import { isStill, moveInFrame, moveOf, type PoseMove } from './moves.ts';
 import type { Move, PathPlan, Var } from './params.ts';
 import { evolve, type Rng } from './search.ts';
@@ -17,6 +18,9 @@ const BROKEN_SLOPE = 4;
 /** Of this many tries, one in ten must break no rule; the price of a broken one doubles until it is so. */
 const PRICE_TRIES = 60;
 const PRICE_MAX = 64;
+
+/** A result is offered from this gain on (s). */
+export const MIN_GAIN_S = 0.02;
 
 /** One path in the search. */
 export interface Item {
@@ -60,14 +64,16 @@ export class Block {
   private checker: Checker;
   private ctl: Control;
   private guards: Map<PoseMove, StartExcess>;
+  private keep: { runs: Keep; now(name: string): KPath | undefined } | null;
 
-  constructor(items: Item[], moving: PoseMove[], poses: Poses, checker: Checker, ctl: Control, guards: Map<PoseMove, StartExcess>) {
+  constructor(items: Item[], moving: PoseMove[], poses: Poses, checker: Checker, ctl: Control, guards: Map<PoseMove, StartExcess>, keep: Block['keep'] = null) {
     this.items = items;
     this.moving = moving;
     this.poses = poses;
     this.checker = checker;
     this.ctl = ctl;
     this.guards = guards;
+    this.keep = keep;
     this.best = items.reduce((s, i) => s + this.share(i, i.timeS), 0);
   }
 
@@ -120,6 +126,13 @@ export class Block {
       if (e > 0) broken += BROKEN_S + BROKEN_SLOPE * e;
       made.push({ item, x: Array.from({ length: n }, (_, i) => x[at + i]), path, m });
       at += n;
+    }
+    if (this.keep) {
+      const short = this.keep.runs.short(new Map(made.map((c) => [c.item.name, c.m.traj])), this.keep.now);
+      if (short > 0) {
+        if (!broken && sum < this.best - MIN_GAIN_S) this.keep.runs.hit = true;
+        broken += BROKEN_S + BROKEN_SLOPE * short;
+      }
     }
     if (!broken) this.sound++;
     if (++this.tries === PRICE_TRIES) {

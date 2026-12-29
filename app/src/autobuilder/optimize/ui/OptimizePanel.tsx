@@ -13,7 +13,7 @@ import { poseGroups } from '../poses';
 import { MAX_EXTRA_ROOM_IN, type OptimizeOptions, type OptimizeProgress, type OptimizeResult, type PoseGroup } from '../types';
 import { PoseList } from './PoseList';
 import { aimPoints, posesOf, shownGain } from './panelLogic';
-import { applyResult, backToSettings, closeOptimizer, finishSearch, headline, setOption, startSearch, useOptimizer } from './state';
+import { acceptLosses, applyResult, backToSettings, closeOptimizer, finishSearch, headline, setOption, startSearch, useOptimizer } from './state';
 import './optimize.css';
 
 const sec = (s: number) => `${s.toFixed(2)} s`;
@@ -52,13 +52,14 @@ export function OptimizePanel() {
     if (!first && at !== document.body && !ref.current?.contains(at)) return;
     if (phase === 'before' && first) start.current?.focus({ preventScroll: true });
     else ref.current?.focus({ preventScroll: true });
+    ref.current?.scrollIntoView({ block: 'nearest' }); // the page scrolls in a low window
     if (!first) for (const el of [ref.current, ref.current?.querySelector('.ab-opt-body')]) el?.scrollTo(0, 0);
   }, [phase]);
 
   if (!target) return null;
   const { kind, name } = parseFileKey(target);
   const said =
-    phase === 'running' ? 'Searching' : phase === 'result' && result ? `Faster route found: ${sec(headline(result, target).after)}, was ${sec(headline(result, target).before)}${result.notes.length ? `. ${toCheck(result.notes.length)}` : ''}` : phase === 'none' ? (result?.message ?? '') : '';
+    phase === 'running' ? 'Searching' : phase === 'result' && result ? `Faster route found: ${sec(headline(result, target).after)}, was ${sec(headline(result, target).before)}${result.lost?.length ? `. The auto loses something: ${result.lost.join(' ')}` : ''}${result.notes.length ? `. ${toCheck(result.notes.length)}` : ''}` : phase === 'none' ? (result?.message ?? '') : '';
   return (
     <div
       ref={ref}
@@ -270,6 +271,11 @@ export function Result({ result, target }: { result: OptimizeResult; target: Fil
   const paths = result.paths.filter((p) => kind !== 'path' || p.name !== name);
   const autos = result.autoTimes.filter((a) => kind !== 'auto' || a.name !== name);
   const own = kind === 'path' ? result.paths.find((p) => p.name === name) : undefined;
+  const lost = result.lost ?? [];
+  const accepted = useOptimizer((o) => o.accepted);
+  const blocked = lost.length > 0 && !accepted;
+  const [asked, setAsked] = useState(false);
+  const yes = useRef<HTMLInputElement>(null);
   return (
     <>
       <Body>
@@ -285,6 +291,21 @@ export function Result({ result, target }: { result: OptimizeResult; target: Fil
           </div>
           {own && own.what.length > 0 && <What items={own.what} />}
         </div>
+        {lost.length > 0 && (
+          <div className="ab-opt-block ab-opt-lost" role="group" aria-label="What the auto loses">
+            <h3 className="ab-sub">What the auto loses</h3>
+            {lost.map((n, i) => (
+              <Msg key={i} kind="error">
+                {n}
+              </Msg>
+            ))}
+            <p className="ab-opt-note">No faster route was found that keeps every command as it runs now.</p>
+            <label className="ab-opt-check">
+              <input ref={yes} type="checkbox" checked={accepted} onChange={(e) => acceptLosses(e.target.checked)} />
+              <span className="ab-opt-check-name">Use the route anyway</span>
+            </label>
+          </div>
+        )}
         <Notes notes={result.notes} />
         <div className="ab-opt-block">
           <Msg kind="info">The times are estimates. Drive the new route at low speed first, with room around the robot.</Msg>
@@ -315,13 +336,25 @@ export function Result({ result, target }: { result: OptimizeResult; target: Fil
         </div>
       </Body>
       <div className="ab-opt-foot">
+        {asked && blocked && <Msg kind="warn">Check “Use the route anyway” first.</Msg>}
         {result.notes.length > 0 && (
           <button type="button" className="btn ghost small ab-opt-tocheck" title="Show what to check" onClick={(e) => showNotes(e.currentTarget)}>
             <AbIcon name="warn" />
             {toCheck(result.notes.length)}
           </button>
         )}
-        <button type="button" className="btn primary" onClick={applyResult}>
+        <button
+          type="button"
+          className="btn primary"
+          aria-disabled={blocked || undefined}
+          onClick={() => {
+            if (!blocked) return applyResult();
+            setAsked(true);
+            yes.current?.focus({ preventScroll: true });
+            // the message takes room from the list first
+            requestAnimationFrame(() => yes.current?.closest('label')?.scrollIntoView({ block: 'center' }));
+          }}
+        >
           <AbIcon name="check" />
           Use this route
         </button>
