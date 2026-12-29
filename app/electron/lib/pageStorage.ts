@@ -55,9 +55,8 @@ export function pageStorage({ dir, ask, log }: PageStorageOptions) {
         const code = (e as NodeJS.ErrnoException).code;
         if (code === 'ENOENT') return { copy: null, damaged: false };
         log(`page storage: the copy could not be read (${code})`);
-        if (marked) return { copy: null, damaged: false };
-        if (ask()) continue;
-        keepOld = true;
+        if (!marked && ask()) continue;
+        keepOld = true; // it may be newer than the storage
         return { copy: null, damaged: false };
       }
       now = parse(text);

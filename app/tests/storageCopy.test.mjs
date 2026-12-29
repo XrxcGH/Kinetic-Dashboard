@@ -156,6 +156,24 @@ test('a copy that cannot be read asks only when the storage is empty too, and is
   assert.deepEqual(onDisk(), { 'kinetic.page': 'x' });
 });
 
+test('a copy that cannot be read is kept when the storage has data too, because the copy may be newer', async () => {
+  const disk = new FakeStorage(data);
+  await run(disk).end();
+  const memory = new FakeStorage(); // this session was only in memory
+  const b = run(memory);
+  memory.setItem('kinetic.testday.session.a', '{"done":5}');
+  await b.end();
+  fs.readFileSync = (p, ...a) => {
+    if (String(p) === file()) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+    return read(p, ...a);
+  };
+  await run(disk).end();
+  assert.equal(asked, 0);
+  const kept = fs.readdirSync(dir).filter((x) => x.startsWith('page-storage.before-'));
+  assert.equal(kept.length, 1);
+  assert.equal(JSON.parse(read(path.join(dir, kept[0]), 'utf8')).items['kinetic.testday.session.a'], '{"done":5}');
+});
+
 test('a damaged copy is kept under another name, and is said only when the storage is empty too', async () => {
   for (const [o, lost] of [[data, false], [{}, true]]) {
     for (const text of ['{"seq":3,"ite', '', '[]', '{"seq":3,"savedAt":1,"items":{"a":5}}']) {
