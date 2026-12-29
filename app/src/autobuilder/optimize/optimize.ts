@@ -34,7 +34,10 @@ const PRICE_MAX = 64;
 /** The budget in timed paths, and how far the clock may go over it on a slow computer. */
 const TRIES_PER_MS = 3;
 const CLOCK_FACTOR = 2;
-const MAX_STARTS = 8;
+/** Further starts of one path; four in a row without a gain end the search. */
+const MORE_STARTS = 12;
+const MAX_IDLE = 4;
+const TRIES_PER_VAR = 70;
 const POSE_ROUNDS = 3;
 
 export interface OptimizeHooks {
@@ -127,7 +130,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
   const ctl: Control = {
     evals: 0,
     seed: hooks.seed ?? 1,
-    starts: hooks.starts ?? MAX_STARTS,
+    starts: hooks.starts ?? MORE_STARTS,
     over: () => (late ||= clock() >= 1) || ctl.used() >= 1 || !!hooks.stop?.(),
     used: () => ctl.evals / maxEvals,
   };
@@ -334,22 +337,27 @@ function* searchPath(block: Block, item: Item, ctl: Control, until: number, prog
   const rng = seeded(ctl.seed);
   let idle = 0;
   let bestPlan = item.plan;
-  for (let s = 0; s < ctl.starts && (idle < 3 || ctl.starts > MAX_STARTS) && !ctl.over() && ctl.used() < until; s++) {
+  // both versions of the corners from the drawn, the straightened, and the most direct route; then the better one goes on
+  const first = [
+    ...item.plans.map((plan) => ({ plan, from: plan.vars.map((v) => v.start), sigma: 0.5 })),
+    ...item.plans.map((plan) => ({ plan, from: plan.straight, sigma: 1 })),
+    ...item.plans.filter((plan) => plan.direct !== plan.straight).map((plan) => ({ plan, from: plan.direct, sigma: 1 })),
+  ];
+  for (let s = 0; s < first.length + ctl.starts && (idle < MAX_IDLE || ctl.starts > MORE_STARTS) && !ctl.over() && ctl.used() < until; s++) {
     const was = block.best;
-    // both versions of the corners get a drawn and a straight start, then the better one goes on
-    const plan = s < 2 * item.plans.length ? item.plans[s % item.plans.length] : bestPlan;
+    const { plan, from, sigma } = first[s] ?? next(s - first.length);
     item.plan = plan;
-    const drawn = plan.vars.map((v) => v.start);
-    const round = Math.floor(s / item.plans.length);
-    const n = plan.vars.length;
-    const max = 200 + 150 * n;
-    if (round === 0) yield* block.evolve(drawn, 0.5, max, rng, until, progress);
-    else if (round === 1) yield* block.evolve(plan.straight, 1, max, rng, until, progress);
-    // then in turn: near the best, and from somewhere else
-    else if (s % 2 && item.x) yield* block.evolve(item.x, 0.3, max, rng, until, progress);
-    else yield* block.evolve(plan.straight.map((v, i) => (s % 4 ? v : drawn[i]) + gauss(rng) * 1.5 * plan.vars[i].step), 1, max, rng, until, progress);
+    yield* block.evolve(from, sigma, 200 + TRIES_PER_VAR * plan.vars.length, rng, until, progress);
     if (block.best < was) bestPlan = plan;
-    idle = s >= 2 * item.plans.length && was - block.best < 0.002 ? idle + 1 : 0;
+    idle = s >= first.length && was - block.best < 0.002 ? idle + 1 : 0;
+  }
+
+  /** In turn: near the best, and from somewhere else. */
+  function next(k: number): (typeof first)[number] {
+    const plan = bestPlan;
+    if (k % 2 === 0 && item.x) return { plan, from: item.x, sigma: 0.3 };
+    const from = k % 4 === 1 ? plan.direct : plan.straight;
+    return { plan, from: from.map((v, i) => v + gauss(rng) * 1.5 * plan.vars[i].step), sigma: 1 };
   }
   item.plan = bestPlan;
   if (item.x && !ctl.over()) yield* block.evolve(item.x, 0.1, 100 + 60 * item.plan.vars.length, rng, until, progress);
