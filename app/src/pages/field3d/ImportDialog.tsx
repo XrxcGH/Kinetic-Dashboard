@@ -12,10 +12,11 @@ import { Fragment, useEffect, useId, useReducer, useRef, useState, type ReactNod
 import { Icon, type IconName } from '../../components/icons';
 import { Modal } from '../../components/Modal';
 import { Seg } from '../../components/pickers';
+import { formatCount } from '../../lib/format';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { usePoiStore } from '../../field/3d/poiStore';
 import {
-  canImportStep, formatBytes, formatCount, IDLE_STATE, ImportFailure, IMPORT_ERROR_TEXT, importReducer, isActive, pickImportSource, QUALITY_ORDER,
+  canImportStep, formatBytes, IDLE_STATE, ImportFailure, IMPORT_ERROR_TEXT, importReducer, isActive, pickImportSource, QUALITY_ORDER,
   QUALITY_TEXT, runImport, STAGE_TEXT, stageMarks, timeText, type ImportAction, type ImportJob, type ImportSource, type ImportState,
 } from '../../field/3d/import/importClient';
 import type { CadQuality } from '../../../shared/ipc';

@@ -30,6 +30,7 @@ import { DEFAULT_ROBOT_SHAPE, ObjectList } from '../../field/3d/objectObjects';
 import { useObjectStore, type ObjectEntry } from '../../field/3d/objectStore';
 import { readPose } from '../../field/3d/poseObjects';
 import { actualEstimateLegend, estimateErrorShort, POSE_LEGEND_TEXT, posePairError, type PoseLegendItem } from '../../field/poseStyle';
+import { formatCount } from '../../lib/format';
 import { peekAppSetting, setAppSetting, useAppSetting, useProjectDir } from '../../lib/appSettings';
 import { useActiveSeason } from '../../lib/season';
 import { rankPoseTopics, setPoseSource3d, type PoseSource3d } from '../../robot/poseRank';
@@ -58,7 +59,7 @@ export const POSE_SOURCE_TEXT = {
   prefix: (p: string) => `Log prefix: ${p}`,
   title: 'Choose which pose the main robot follows',
   dismiss: 'Dismiss the note',
-  more: (n: number) => `And ${n.toLocaleString()} more.`,
+  more: (n: number) => `And ${formatCount(n)} more.`,
 } as const;
 
 const EMPTY_ISSUES: readonly BindIssue[] = [];

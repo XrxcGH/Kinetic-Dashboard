@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { formatCount } from '../../src/lib/format.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const APP = join(here, '..', '..');
@@ -242,7 +243,7 @@ test('a multi-file pick: the model is the first file in a model format, the rest
   assert.equal(P.modelNameOf('C:\\robots\\Intake v3.step'), 'Intake v3');
   assert.equal(P.formatDuration(65_000), '1 min 5 s');
   assert.equal(P.formatDuration(3_720_000), '1 h 2 min');
-  assert.equal(P.formatCount(149_872), '149,872');
+  assert.equal(formatCount(149_872), '149,872');
   assert.match(P.newJobId('import', 0, 0.5), /^import-0-[0-9a-z]+$/);
 });
 

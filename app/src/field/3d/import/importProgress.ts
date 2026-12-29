@@ -118,11 +118,6 @@ export function formatBytes(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
 }
 
-/** "150,000". */
-export function formatCount(n: number): string {
-  return Math.round(n).toLocaleString('en-US');
-}
-
 // ------------------------------------------------------------------------------------------------ quality
 
 export const QUALITY_ORDER: readonly CadQuality[] = ['low', 'medium', 'high', 'original'];

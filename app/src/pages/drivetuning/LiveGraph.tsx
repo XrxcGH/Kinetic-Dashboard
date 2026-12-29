@@ -53,7 +53,7 @@ export function LiveGraph({ x, series, leftLabel, rightLabel, label, height = 20
       gap: 4,
       size: scale === 'x' ? 36 : scale === 'b' ? 58 : valueSize,
       // Volts read in tenths (the battery scale spans at least 1 V, so its ticks never repeat).
-      ...(scale === 'b' ? { values: (_u: uPlot, ticks: number[]) => ticks.map((v) => v.toFixed(1)) } : scale === 'x' ? {} : { values: axisValues }),
+      ...(scale === 'b' ? { values: (_u: uPlot, ticks: number[]) => ticks.map((v) => v.toFixed(1)) } : { values: axisValues }),
       ...(side !== undefined ? { side } : {}),
     });
     const opts: uPlot.Options = {

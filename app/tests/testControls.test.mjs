@@ -475,9 +475,9 @@ test('ScatterFit axes: the y axis fits its widest label with room before the tit
   assert.equal(M.stepDecimals(0.25), 2);
   assert.equal(M.stepDecimals(500), 0);
   assert.equal(M.stepDecimals(0.0001), 3, 'at most uPlot’s three decimals');
-  // the widest end labels, rounded out to the step, in the locale's grouping
-  assert.deepEqual(M.endTickLabels(-9876, 21900, 1000, 'en-US'), ['-10,000', '22,000']);
-  assert.deepEqual(M.endTickLabels(0.1, 2.3, 0.25, 'en-US'), ['0.00', '2.50']);
+  // the widest end labels, rounded out to the step, with the app's one grouping
+  assert.deepEqual(M.endTickLabels(-9876, 21900, 1000), ['-10,000', '22,000']);
+  assert.deepEqual(M.endTickLabels(0.1, 2.3, 0.25), ['0.00', '2.50']);
   assert.deepEqual(M.endTickLabels(NaN, 1, 1), []);
   // x spacing: the widest label plus two em, never under uPlot's 50 px
   assert.equal(M.xTickSpace(46, 11), 68);

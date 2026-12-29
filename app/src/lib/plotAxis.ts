@@ -20,12 +20,13 @@ function decimalsOf(step: number): number {
 
 /**
  * An axis's `values` for every plot of measured values: uPlot's own text, but with as many decimals as the step needs.
- * uPlot stops at 3, so all the labels of very small values read "0".  Below 0.001 as the Graph card writes them: "5e-5".
+ * uPlot stops at 3, so all the labels of very small values read "0", and it writes them in the computer's language.  Below
+ * 0.001 as the Graph card writes them: "5e-5".
  */
 export function axisValues(_u: unknown, splits: (number | null)[], _axis: number, _space: number, incr: number): string[] {
   const decimals = incr > 0 ? decimalsOf(incr) : 0;
   const tiny = decimals > 3 && splits.every((v) => Math.abs(v ?? 0) < 0.001);
-  const f = new Intl.NumberFormat(typeof navigator === 'undefined' ? 'en-US' : navigator.language, { maximumFractionDigits: clamp(decimals, 3, 20) });
+  const f = new Intl.NumberFormat('en-US', { maximumFractionDigits: clamp(decimals, 3, 20) });
   return splits.map((v) => {
     if (v == null) return '';
     if (!tiny || v === 0) return f.format(v);
