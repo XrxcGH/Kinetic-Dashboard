@@ -113,11 +113,61 @@ function copiesOf(s: Session): SavedCopy[] | undefined {
  */
 interface Stamp {
   id: string;
+  /** The last saves.  Versions 1.9.37 and 1.9.38 know only these. */
   seen: string[];
+  /**
+   * The last save known of each window.  An id is "window.number", the number is a time, and a window knows its own
+   * earlier saves.  The save of a 1.9.37 or 1.9.38 window counts as a window of its own, with the time it was read.
+   */
+  last: Record<string, number>;
+  /** Windows left out of `last` made their last save by then: every save up to it is known. */
+  cut: number;
 }
 const MAX_SEEN = 40;
-type StoredSession = Session & { copies?: SavedCopy[]; stamp?: Stamp };
-const stampOf = (s: StoredSession | null): Stamp => ({ id: String(s?.stamp?.id ?? ''), seen: Array.isArray(s?.stamp?.seen) ? s.stamp.seen.map(String) : [] });
+const MAX_WINDOWS = 50;
+type StoredSession = Session & { copies?: SavedCopy[]; stamp?: Partial<Stamp> };
+
+/** This window: another one at each start of the page. */
+const WINDOW = Math.random().toString(36).slice(2, 10);
+let lastNumber = 0;
+const newId = () => `${WINDOW}.${(lastNumber = Math.max(lastNumber + 1, Date.now()))}`;
+const splitId = (id: string): [string, number] | null => {
+  const m = /^(.+)\.(\d+)$/.exec(id);
+  return m && [m[1], Number(m[2])];
+};
+
+function stampOf(s: StoredSession | null): Stamp {
+  const { id, seen, last, cut } = s?.stamp ?? {};
+  const out: Stamp = { id: String(id ?? ''), seen: Array.isArray(seen) ? seen.map(String) : [], last: {}, cut: typeof cut === 'number' ? cut : 0 };
+  if (last && typeof last === 'object') for (const [w, n] of Object.entries(last)) if (typeof n === 'number') out.last[w] = n;
+  // A 1.9.37 or 1.9.38 window writes no `last`.
+  for (const x of [...out.seen, out.id]) if (x) note(out, x);
+  return out;
+}
+/** The save `id` is known. */
+function note(stamp: Stamp, id: string) {
+  const [w, n] = splitId(id) ?? [id, stamp.last[id] ?? Date.now()];
+  stamp.last[w] = Math.max(stamp.last[w] ?? 0, n);
+}
+const knows = (stamp: Stamp, id: string, time = 0): boolean => {
+  const [w, n] = splitId(id) ?? [id, time];
+  return stamp.last[w] >= n || stamp.seen.includes(id) || stamp.id === id || (n > 0 && n <= stamp.cut);
+};
+/** What either one knows, with the id of `a`. */
+function both(a: Stamp, b: Stamp): Stamp {
+  const last = { ...a.last };
+  for (const [w, n] of Object.entries(b.last)) last[w] = Math.max(last[w] ?? 0, n);
+  return { id: a.id, seen: [...new Set([...b.seen, b.id, ...a.seen, a.id])].filter(Boolean), last, cut: Math.max(a.cut, b.cut) };
+}
+/** The stamp of a new save on top of what `from` knows. */
+function nextStamp(from: Stamp): Stamp {
+  const stamp: Stamp = { id: newId(), seen: [...new Set([...from.seen, from.id])].filter(Boolean).slice(-MAX_SEEN), last: { ...from.last }, cut: from.cut };
+  note(stamp, stamp.id);
+  const newest = Object.entries(stamp.last).sort((a, b) => b[1] - a[1]);
+  stamp.last = Object.fromEntries(newest.slice(0, MAX_WINDOWS));
+  stamp.cut = Math.max(stamp.cut, newest[MAX_WINDOWS]?.[1] ?? 0);
+  return stamp;
+}
 /** An id for a text that an older version wrote: every window that reads it gets the same one. */
 function idOf(raw: string): string {
   let h = 0;
@@ -195,8 +245,7 @@ function onList(s: StoredSession, list: Checklist): Session {
 /** Writes a session with a new stamp.  Throws when the storage is full. */
 function store(file: string, s: StoredSession): { raw: string; stamp: Stamp } {
   // A session as it was stored brings its own stamp.  The open one is of this window.
-  const from = s.stamp ? stampOf(s) : (synced.get(file)?.stamp ?? stampOf(null));
-  const stamp = { id: Math.random().toString(36).slice(2, 10), seen: [...new Set([...from.seen, from.id])].filter(Boolean).slice(-MAX_SEEN) };
+  const stamp = nextStamp(s.stamp ? stampOf(s) : (synced.get(file)?.stamp ?? stampOf(null)));
   const raw = JSON.stringify({ ...s, stamp });
   localStorage.setItem(KEY + file, raw);
   return { raw, stamp };
@@ -234,14 +283,22 @@ export function withOthers(s: Session, list: Checklist): Session {
     return s;
   }
   const theirs = loadSession(s.file, list, null);
-  const known = [...last.stamp.seen, last.stamp.id];
+  const mine = last.stamp;
   // An older version wrote it: it has the stamp that it once read, or none.
-  const older = !stamp.id || known.includes(stamp.id);
-  const seen = [...new Set([...known, ...stamp.seen, stamp.id])].filter(Boolean);
+  const older = !stamp.id || knows(mine, stamp.id);
+  // A 1.9.37 or 1.9.38 window wrote it, and its list is full of later saves: the last one of this window was in it.
+  const forgot = !older && !splitId(stamp.id) && stamp.seen.length >= MAX_SEEN && !stamp.seen.some((x) => mine.seen.includes(x));
   const now = synced.get(s.file);
-  if (now) now.stamp = { id: older ? idOf(raw) : stamp.id, seen };
-  const knewLast = !!last.stamp.id && [...stamp.seen, stamp.id].includes(last.stamp.id);
-  return knewLast ? mergeSessions(s, last.s, theirs) : keepBoth(s, last.s, theirs, last.at);
+  if (now) {
+    now.stamp = both(stamp, mine);
+    if (older) note(now.stamp, (now.stamp.id = idOf(raw)));
+    // It knew what was stored before it: so does what this window saves on top of it.
+    if (forgot) now.stamp.cut = Date.now();
+  }
+  const knewLast = !!mine.id && (forgot || knows(stamp, mine.id, mine.last[mine.id]));
+  // A new session was started after this one: only what is not saved here yet goes with it.
+  const isNew = Date.parse(theirs.startedAt) > Date.parse(s.startedAt);
+  return knewLast || isNew ? mergeSessions(s, last.s, theirs) : keepBoth(s, last.s, theirs, last.at);
 }
 
 /** The storage holds exactly this session, as this window last read or wrote it. */
@@ -267,6 +324,20 @@ function mergeLists<T>(mine: T[] = [], base: T[] = [], theirs: T[] = []): T[] {
   return [...kept, ...mine.filter((x) => !b.has(JSON.stringify(x)) && !t.has(JSON.stringify(x)))];
 }
 
+/** Both notes when both windows changed it.  What one of them only added goes to the other's, so common words stay once. */
+function mergeNotes(m: string, b: string, t: string): string {
+  if (m === b) return t;
+  if (t === b) return m;
+  /** The words that `x` has after those of the common note. */
+  const added = (x: string) => (b.trim() && x.startsWith(b) && /^\s/.test(x.slice(b.length)) ? x.slice(b.length).trim() : '');
+  // One added words, and the other one took some away or changed them.
+  if (added(m) && !t.startsWith(b)) return `${t}\n${added(m)}`.trim();
+  if (added(t) && !m.startsWith(b)) return `${m}\n${added(t)}`.trim();
+  if (m.includes(t)) return m;
+  if (t.includes(m)) return t;
+  return `${t}\n${added(m) || m}`;
+}
+
 /**
  * One step: what only one window changed stays.  Of two marks the newer one counts, and of two notes both stay.  Of two
  * values in one blank this window's counts, and the other one goes to `before`.
@@ -284,7 +355,7 @@ function mergeResult(mine: ItemResult, base: ItemResult, theirs: ItemResult): It
   return {
     ...rest,
     ...(before.length ? { before } : {}),
-    notes: m === b ? t : t === b || m.includes(t) ? m : t.includes(m) ? t : `${t}\n${m}`,
+    notes: mergeNotes(m, b, t),
     blanks: mine.blanks.map((v, i) => (v === base.blanks[i] ? theirs.blanks[i] ?? v : v)),
     captures: mergeLists(mine.captures, base.captures, theirs.captures),
   };
@@ -532,7 +603,9 @@ export function resetSession(file: string, list: Checklist): Session {
   }
   const own = synced.get(file)?.stamp ?? stampOf(null);
   const s = onList({ file, title: list.title, startedAt: new Date().toISOString(), results: {} }, list);
-  synced.set(file, { raw, s, at: Date.now(), stamp: { id: there.id || own.id, seen: [...own.seen, own.id, raw === null ? '' : idOf(raw), ...there.seen].filter(Boolean) } });
+  const stamp = there.id ? both(there, own) : { ...own };
+  if (raw !== null) note(stamp, idOf(raw));
+  synced.set(file, { raw, s, at: Date.now(), stamp });
   if (!saveSession(s)) {
     clearSession(file); // room for the empty one
     saveSession(s);

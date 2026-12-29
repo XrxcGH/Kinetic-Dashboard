@@ -339,9 +339,14 @@ export default function TestDayPage() {
       flushSync(() => setSession((s) => s && mergeSessions(s, session, now)));
     };
     window.addEventListener('storage', sync);
+    // Back from the Back history of the browser, or from a tab that it froze: no event told of what was saved meanwhile.
+    window.addEventListener('pageshow', sync);
+    document.addEventListener('resume', sync);
     return () => {
       clearTimeout(later);
       window.removeEventListener('storage', sync);
+      window.removeEventListener('pageshow', sync);
+      document.removeEventListener('resume', sync);
     };
   }, [session, list]);
 
