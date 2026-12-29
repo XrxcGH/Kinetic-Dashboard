@@ -119,4 +119,32 @@ public class MechanismMaxSpeedCapTest {
         Kinetic.tuning.maxPower(0.9);
         assertEquals(0.9, g.maxPower(), 1e-9);
     }
+
+    @Test
+    public void aDriveGuardAllowsFullPowerOnlyWhenAskedAndOnlyAwayFromHands() {
+        KineticTestGuard d = KineticTestGuard.drive(KineticTestGuard.Tier.STAND);
+        assertEquals(0.6, d.maxPower(), 1e-9);
+        assertTrue(d.arm());
+        assertTrue(d.mustStop(null, null, 1.0, 40));
+        assertEquals(KineticTestGuard.STOP_OVER_CAP, d.reason());
+
+        KineticTestGuard full = KineticTestGuard.drive(KineticTestGuard.Tier.STAND).allowFullDrivePower(true);
+        assertEquals(1.0, full.maxPower(), 1e-9);
+        assertTrue(full.arm());
+        assertFalse(full.mustStop(null, null, 1.0, 40));
+        assertEquals(1.0, full.clamp(1.5), 1e-9);
+        assertTrue(full.mustStop(null, null, 1.1, 40)); // still never above full power
+        assertEquals(KineticTestGuard.STOP_OVER_CAP, full.reason());
+        assertEquals(0.6, full.allowFullDrivePower(false).maxPower(), 1e-9);
+
+        assertEquals(1.0, KineticTestGuard.drive(KineticTestGuard.Tier.HOLD).allowFullDrivePower(true).maxPower(), 1e-9);
+        assertEquals(0.8, KineticTestGuard.drive(KineticTestGuard.Tier.HOLD).allowFullDrivePower(true).maxPower(0.8).maxPower(), 1e-9);
+        assertEquals(0.5, KineticTestGuard.drive(KineticTestGuard.Tier.WALK).allowFullDrivePower(true).maxPower(), 1e-9);
+        assertEquals(0.6, KineticTestGuard.drive(KineticTestGuard.Tier.WALK).allowFullDrivePower(true).maxPower(1).maxPower(), 1e-9);
+        assertEquals(0.0, KineticTestGuard.drive(KineticTestGuard.Tier.HAND).allowFullDrivePower(true).maxPower(), 1e-9);
+        KineticTestGuard m = KineticTestGuard.mechanism(KineticTestGuard.Tier.HOLD, 2000).allowFullDrivePower(true);
+        assertEquals(0.6, m.maxPower(), 1e-9); // a mechanism guard ignores it
+        Kinetic.tuning.maxPower(0.7);
+        assertEquals(0.7, full.allowFullDrivePower(true).maxPower(), 1e-9);
+    }
 }
