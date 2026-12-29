@@ -1,7 +1,7 @@
 // Live robot parts of Test Day: the side panel (status, active OpMode, telemetry screen), the OpMode buttons of a step,
 // and the telemetry values a step quotes.  An Autonomous in INIT also gets "Start in 5 s" beside START (AutoCountdown.tsx);
 // START itself stays instant.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
@@ -10,7 +10,7 @@ import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/re
 import { TELEMETRY } from '../../robot/contact';
 import { BATTERY_TEXT, useBatteryStatus, useOldSince } from '../../robot/selectors';
 import { useUnknownOpMode } from '../../robot/lastOpMode';
-import { confirmInit, initSwapText, useInitSwap } from '../../robot/initGuard';
+import { confirmInit, initSwapText, useConfirmInit, useInitSwap } from '../../robot/initGuard';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
 import { Icon } from '../../components/icons';
@@ -46,7 +46,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const active = state?.name === op.name && state.state !== 'STOPPED';
   const running = active && state?.state === 'RUNNING';
   const inInit = active && !running;
-  const swap = useInitSwap(); // the Live robot panel beside the steps has its confirmation
+  const swap = useInitSwap(); // LivePanel has its confirmation, in view beside or under the steps
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
@@ -67,7 +67,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
       <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!connected || quiet || active} onClick={() => run('init')} title={quiet ? OFF_NOT_RESPONDING : active ? `${op.name} is ${running ? 'running' : 'in INIT'}` : undefined}>
         INIT
       </button>
-      <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!inInit || quiet || !!swap} onClick={() => run('start')} title={running ? `${op.name} is running` : quiet ? OFF_NOT_RESPONDING : !active ? 'Press INIT first' : swap ? `Confirm ${swap.to} in the Live robot panel first` : undefined}>
+      <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!inInit || quiet || !!swap} onClick={() => run('start')} title={running ? `${op.name} is running` : quiet ? OFF_NOT_RESPONDING : !active ? 'Press INIT first' : swap ? `Confirm ${swap.to} first` : undefined}>
         {busy !== 'start' && <Icon name="play" size={12} />} START
       </button>
       <StartIn5 op={op} small off={!inInit || !!swap} />
@@ -96,6 +96,45 @@ export function LiveValues({ phrases }: { phrases: string[] }) {
   );
 }
 
+/** After a click on Use, the bar stays this long, so that a second click does not reach the step behind it. */
+const SWAP_BAR_LINGER_MS = 700;
+
+/** In a narrow window, where the panel can be out of view above the steps: the confirmation at the lower edge. */
+export function SwapBar() {
+  const swap = useInitSwap();
+  const [used, setUsed] = useState<{ name: string; keyboard: boolean } | null>(null);
+  useEffect(() => {
+    if (!used) return;
+    const h = setTimeout(() => {
+      setUsed(null);
+      // The focus went away with the button: it goes to START's group in the panel, which only the keyboard scrolls to.
+      const lost = !document.activeElement || document.activeElement === document.body;
+      if (lost) document.querySelector<HTMLElement>('.td-side-actions')?.focus({ preventScroll: !used.keyboard });
+    }, SWAP_BAR_LINGER_MS);
+    return () => clearTimeout(h);
+  }, [used]);
+  if (!swap && !used) return null;
+  return (
+    <div className="td-swap-bar" role="status">
+      <span title={swap ? initSwapText(swap) : undefined}>{swap ? initSwapText(swap) : `START now starts ${used!.name}.`}</span>
+      {swap && (
+        <button
+          key={swap.to}
+          type="button"
+          className="btn small"
+          title={`Use ${swap.to}`}
+          onClick={(e) => {
+            setUsed({ name: swap.to, keyboard: e.detail === 0 });
+            confirmInit(swap.to);
+          }}
+        >
+          <span className="truncate">Use {swap.to}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** Right side: robot status, the active OpMode with START / STOP, and the telemetry screen. */
 export function LivePanel() {
   const status = useRobot((s) => s.status);
@@ -110,6 +149,7 @@ export function LivePanel() {
   const activeInfo = useRobot((s) => (active ? s.opModes.find((o) => o.name === active.name) : undefined));
   const unknownOp = useUnknownOpMode();
   const swap = useInitSwap();
+  const { focusRef, confirm } = useConfirmInit<HTMLDivElement>();
   const [busy, setBusy] = useState<'' | 'start' | 'stop'>('');
   const act = async (action: 'start' | 'stop') => {
     setBusy(action);
@@ -163,11 +203,14 @@ export function LivePanel() {
                 </b>
               )}
             </div>
-            <div className="td-side-actions">
+            <div ref={focusRef} tabIndex={-1} className="td-side-actions" role="group" aria-label="OpMode controls">
               {/* START keeps its place while the OpMode runs: STOP never moves under a second click on it. */}
               {active && (
                 <button className={`btn go op-keep ${busy && !running ? 'busy' : ''}`} disabled={running || quiet || !!swap} onClick={() => act('start')} title={running ? `${active.name} is running` : quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} first` : `Start ${active.name}`}>
-                  {!busy && <Icon name="play" size={14} />} START
+                  {!busy && <Icon name="play" size={14} />}
+                  <span className="td-start-label">
+                    START <small className="truncate">{active.name}</small>
+                  </span>
                 </button>
               )}
               {active && activeInfo && <StartIn5 op={activeInfo} off={running || !!swap} />}
@@ -183,9 +226,9 @@ export function LivePanel() {
               )}
             </div>
             {swap && (
-              <Callout kind="warn" role="status">
+              <Callout kind="warn" role="status" className="td-side-swap">
                 <p style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}>{initSwapText(swap)}</p>
-                <button key={swap.to} type="button" className="btn small" style={{ maxWidth: '100%' }} onClick={() => confirmInit(swap.to)}>
+                <button key={swap.to} type="button" className="btn small" style={{ maxWidth: '100%' }} onClick={() => confirm(swap.to)}>
                   <span className="truncate">Use {swap.to}</span>
                 </button>
               </Callout>

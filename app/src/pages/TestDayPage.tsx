@@ -3,9 +3,10 @@
 // live telemetry for the captions it quotes, and a Capture button that stores the robot's values as evidence.
 // Results survive restarts (localStorage) and export as a markdown report into the project's docs/test-results folder.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  acceptSuggestion, appendCapture, clearSession, emptyResult, loadSession, moveSession, putOnStep, reportMarkdown, saveSession, stepKeys, suggestionCaptureText, type ItemResult,
+  acceptSuggestion, appendCapture, clearSession, emptyResult, loadSession, mergeSessions, moveSession, putOnStep, reportMarkdown, saveSession, stepKeys, suggestionCaptureText, withOthers, type ItemResult,
   type ItemStatus,
   type Session,
 } from './testday/session';
@@ -37,7 +38,7 @@ import { MechanismChecks, checksBlankIndexes, checksBlankPatches, newChecksRepor
 import { useMechCards } from './mechanisms/TestCard';
 import { GoneResults, goneName } from './testday/GoneResults';
 import { ItemCard } from './testday/ItemCard';
-import { LivePanel, matchTelemetry, telemetryText } from './testday/LivePanel';
+import { LivePanel, SwapBar, matchTelemetry, telemetryText } from './testday/LivePanel';
 import './testday/testday.css';
 
 const TD_FILTERS = ['all', 'todo', 'fail'] as const;
@@ -214,12 +215,33 @@ export default function TestDayPage() {
     if (old && old !== keys) setSelected((id) => (id && list.items.find((it) => keys.get(it.id) === old.get(id))?.id) || null);
   }, [list, file, keys]);
 
+  /** Saves the open session together with what another browser window saved; false when the storage could not be written. */
+  const saveOpen = (open: Session, steps: Checklist): boolean => {
+    const now = withOthers(open, steps);
+    if (now !== open) setSession((s) => s && mergeSessions(s, open, now));
+    return saveSession(now);
+  };
+  const adopted = useRef<Session | null>(null);
   useEffect(() => {
-    if (!session) return;
-    const full = !saveSession(session);
+    if (!session || !list || session === adopted.current) return;
+    const full = !saveOpen(session, list);
     if (full && !notSaved.current) notify('The results are kept in this session only: the browser storage is full. Export the report to save them.', 'warn');
     notSaved.current = full;
   }, [session]);
+
+  // Another browser window with this checklist saved something: it shows here, too.  It is not written again, so that two
+  // windows never answer each other.
+  useEffect(() => {
+    if (!session || !list) return;
+    const sync = () => {
+      const now = withOthers(session, list);
+      if (now === session) return;
+      if (!notSaved.current) adopted.current = now;
+      flushSync(() => setSession((s) => s && mergeSessions(s, session, now)));
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, [session, list]);
 
   // Battery at the start of the session (first reading).
   const battery = useBatteryVolts();
@@ -227,7 +249,7 @@ export default function TestDayPage() {
   const robotConnected = useRobot((s) => s.status === 'connected' && s.source === 'live' && s.opModes.length > 0);
   useEffect(() => {
     if (session && typeof battery === 'number' && oldAt == null && session.robot?.batteryStart == null) {
-      setSession({ ...session, robot: { ...session.robot, batteryStart: battery } });
+      setSession((s) => s && { ...s, robot: { ...s.robot, batteryStart: s.robot?.batteryStart ?? battery } });
     }
   }, [battery, oldAt, session]);
 
@@ -369,7 +391,7 @@ export default function TestDayPage() {
     (itemId: string, text: string): boolean => {
       if (!session || !list) return false;
       const key = session.file;
-      const saved = saveSession(session);
+      const saved = saveOpen(session, list);
       if (saved && appendCapture(key, itemId, text, new Date().toISOString(), list.title)) {
         setSession(loadSession(key, list)); // the card says where it went (its status line), so no toast
         return true;
@@ -398,7 +420,7 @@ export default function TestDayPage() {
       if (!session || !list) return 0;
       const key = session.file;
       const at = new Date().toISOString();
-      const saved = saveSession(session);
+      const saved = saveOpen(session, list);
       const kept: { id: string; status: 'pass' | 'fail'; text: string }[] = [];
       for (const { id, s } of picks) {
         if (!s.status) continue;
@@ -983,6 +1005,7 @@ export default function TestDayPage() {
           </div>
         </div>
         <LivePanel />
+        <SwapBar />
       </div>
     </div>
   );
