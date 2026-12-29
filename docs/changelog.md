@@ -29,6 +29,9 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Test Day** in two browser windows: when the storage was full in one window, its next save no longer erases what the other one saved in the meantime.
 - **Test Day**: **Delete** under **Results whose step is gone** works when another window saved while the question was open, and says so when the result is no longer there. Before, it did nothing.
 - **Detections** names **Tag map** when your season has no tag layout, also for tags you saved under another season.
+- **Saved data**: after **Start without it** at two or more starts in a row, the older data counts again as soon as it can be read, as after one. The robot address and a checklist stayed the new ones.
+- **Saved data**: while another program has Kinetic's copy open, the message says that it is still `page-storage.json` and which name it gets later. It named a file that was not there yet.
+- **Settings**: the message about a damaged settings file also names the UI scale and the mode when they are at their defaults.
 
 ## 1.9.36
 

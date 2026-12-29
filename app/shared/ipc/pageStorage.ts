@@ -13,7 +13,7 @@ export interface StoragePoint {
 /** What the page keeps in localStorage itself.  `sum`: of all entries (sumOf), so a change by an older Kinetic shows. */
 export interface StorageMark extends StoragePoint {
   sum: number;
-  /** The whole history is one run of Kinetic, which began empty because the copy could not be read. */
+  /** The history began empty because the copy could not be read, and no start since then could read it either. */
   without?: boolean;
 }
 
@@ -29,9 +29,11 @@ export interface PageStorageStart {
   back: number | null;
   /** The side that is kept under this name, since it may have something that is nowhere else. */
   kept: string | null;
+  /** It does not have that name yet: another program has it open. */
+  later: boolean;
   /**
    * Why: both had their own changes, and it is the copy; the copy was in use or damaged; or it is what the storage had
-   * from the one session without the copy.
+   * from the sessions without the copy.
    */
   keptWhy: 'differs' | 'unread' | 'session' | null;
   /** The storage was empty, but Kinetic was used before, and there is no copy that can be used. */

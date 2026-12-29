@@ -63,7 +63,7 @@ export function pageStorage({ dir, ask, usedBefore, log }: PageStorageOptions) {
   let now: Copy | null = null;
   /** The file may hold something that is nowhere else: it gets this name before the next write. */
   let renameTo: string | null = null;
-  /** This run began empty because the copy could not be read (StorageMark.without). */
+  /** StorageMark.without, for this run. */
   let without = false;
   let unsaved = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -114,7 +114,8 @@ export function pageStorage({ dir, ask, usedBefore, log }: PageStorageOptions) {
     let kept = 'why' in copy ? copy.name : null;
     let back = false;
     let session = false;
-    if ('why' in copy) without = empty && copy.why === 'unread';
+    const only = !!mark?.without && mark.sum === sumOf(here); // an older version's change ends that
+    if ('why' in copy) without = copy.why === 'unread' && (empty || only);
     if (!('why' in copy)) {
       const older = Object.keys(copy.items).filter((k) => copy.items[k] !== here[k]);
       let known = true;
@@ -126,8 +127,8 @@ export function pageStorage({ dir, ask, usedBefore, log }: PageStorageOptions) {
         else {
           back = older.some((k) => !(k in here));
           items = { ...copy.items, ...here };
-          // That session began with defaults, such as the robot address, so the copy wins.  An older version's change ends that.
-          session = !!mark?.without && mark.sum === sumOf(here);
+          // That session began with defaults, such as the robot address, so the copy wins.
+          session = only;
           if (older.some((k) => k in here)) {
             kept = freeName('before');
             try {
@@ -158,6 +159,7 @@ export function pageStorage({ dir, ask, usedBefore, log }: PageStorageOptions) {
       items: items === here ? null : items,
       back: back ? (copy as Copy).savedAt : null,
       kept,
+      later: kept !== null && kept === renameTo,
       keptWhy: kept ? ('why' in copy ? 'unread' : session ? 'session' : 'differs') : null,
       lost,
     };
