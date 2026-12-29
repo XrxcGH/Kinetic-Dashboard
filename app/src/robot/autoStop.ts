@@ -36,7 +36,7 @@
 import type { OpModeStateMsg } from '@shared/protocol';
 import { isEscPress, type EscKey } from '@shared/escKey';
 import { onRobotMessage, robotNowMs, useRobot } from './store';
-import { sendStop } from './stopOpMode';
+import { ANSWER_MS, sendStop } from './stopOpMode';
 import { otherRun } from './stopNotice';
 import { isIdleOpMode, isIdleState } from './opMode';
 import { activeOpModeName } from './selectors';
@@ -208,6 +208,8 @@ let lastTick = 0;
 let sentAt: number | null = null;
 let starts = 0;
 let unreported = 0;
+/** The INIT or START (its `starts`) that the robot had ANSWER_MS for: messages do not wait for it, but STOP stays on. */
+let overdue = 0;
 /** The opModeState.ts when that INIT or START was sent: the same state sent again (a new hello) is not its report. */
 let unreportedAt: number | undefined;
 let stopsSent = 0;
@@ -328,8 +330,8 @@ export function useEscStops(): boolean {
   return useRobot(escStopsNow);
 }
 
-/** Whether an INIT or START from here is on its way: the robot has neither refused nor reported it (hook). */
-export const useStartPending = (): boolean => useRobot(() => unreported > 0);
+/** Whether an INIT or START from here is on its way: the robot has neither refused nor reported it, for ANSWER_MS at most (hook). */
+export const useStartPending = (): boolean => useRobot(() => unreported > 0 && unreported !== overdue);
 
 /** Sends the STOP of an Esc press, and names its OpMode where no STOP button flashes.  Not "stopped": it may run on. */
 async function sendEscStop(): Promise<void> {
@@ -412,6 +414,11 @@ if (typeof baseOpMode === 'function') {
       unreported = id;
       unreportedAt = useRobot.getState().opModeState?.ts;
       tellHooks();
+      setTimeout(() => {
+        if (unreported !== id) return;
+        overdue = id;
+        tellHooks();
+      }, ANSWER_MS);
       // Refused: nothing started.  No answer in time: it may have started, so it stays unreported.
       answer.then(
         (r) => {

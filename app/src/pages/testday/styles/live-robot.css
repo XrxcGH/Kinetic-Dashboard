@@ -66,8 +66,10 @@
 .td-side-op {
   display: flex;
   align-items: center;
+  flex: none;
+  justify-content: space-between;
   gap: 8px;
-  height: 22px;
+  height: 28px;
   min-width: 0;
 }
 .td-side-op > .badge {
@@ -84,12 +86,6 @@
 }
 .td-side-actions > [data-testday-start-in] {
   grid-column: 1 / -1;
-}
-.td-side-actions .btn.td-choose {
-  height: auto;
-  padding: 0 8px;
-  line-height: 1.2;
-  white-space: normal;
 }
 .td-side-actions .btn {
   min-width: 0;

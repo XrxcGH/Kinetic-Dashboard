@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { pages, useNavPages } from './pages';
+import { useKeepScroll } from './shell/keepScroll';
 import { TitleBar } from './shell/titlebar/TitleBar';
 import { useTitleBar } from './shell/titlebar/titlebarStore';
 import { documentTitle } from './shell/titlebar/titleText';
@@ -77,6 +78,8 @@ function Shell() {
   const collapsed = narrow ? !narrowOpen : collapsedPref;
   const overlay = narrow && narrowOpen;
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  useKeepScroll(mainRef, pageId);
 
   useEffect(() => {
     void finishLeftRecording(); // first, before anything can start a recording
@@ -220,7 +223,7 @@ function Shell() {
           </CrashGuard>
           <div className="page-wrap">
             {/* tabIndex -1: the focus can be put here (never by Tab) when the control that had it goes away. */}
-            <main key={page.id} className={`page page-anim ${FILL_PAGES.has(page.id) ? 'fill' : ''}`} aria-label={page.label} tabIndex={-1}>
+            <main ref={mainRef} key={page.id} className={`page page-anim ${FILL_PAGES.has(page.id) ? 'fill' : ''}`} aria-label={page.label} tabIndex={-1}>
               <CrashGuard fallback={pageCrash}>
                 <Page />
               </CrashGuard>
@@ -228,7 +231,8 @@ function Shell() {
           </div>
           {/* The toast lane: closed when empty; while a toast shows it opens and the page area above gets shorter, so a
               toast never covers a card or the field.  It sits above the replay bar, which therefore never moves.  While
-              an OpMode is on, it is one line in the status bar instead, and the page area keeps its height. */}
+              an OpMode is on, and on a page with INIT, START, or STOP, it is one line in the status bar instead, and the
+              page area keeps its height. */}
           <ToastHost oneLine={opModeOn} />
           <CrashGuard>
             <ReplayBar />

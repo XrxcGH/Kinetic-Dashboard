@@ -37,7 +37,7 @@ test('at last a recording shows its dot only, with its name in the label, so STO
   assert.match(src, /<RecIndicator startedAt=\{recStarted\} dotOnly=\{lv >= LV_DOT_REC\} \/>/);
   assert.match(src, /const showRec = recording && !\(showDetails && lv >= LV_NO_REC\);/);
   assert.match(src, /recording && !showRec \? \[\{ k: 'Recording', v: 'On' \}\]/, 'the details say it when the dot is gone');
-  assert.match(src, /hasRobot && lv >= LV_NO_STATUS \? null/, 'the status bar repeats the connection');
+  assert.match(src, /robotGroup && lv >= LV_NO_STATUS \? null/, 'the status bar repeats the connection');
   assert.match(src, /aria-label=\{dotOnly \? 'Recording' : undefined\}/);
 });
 
@@ -52,7 +52,7 @@ test('on the tight level the OpMode badge clips inside itself instead of drawing
   assert.match(rule, /flex: 0 1 auto;/);
   assert.match(rule, /min-width: 0;/);
   assert.match(rule, /overflow: hidden;/);
-  assert.equal(read('shell/ConnectionBar.tsx').split("data-fit={tight ? '' : undefined}").length, 3, 'what the badge or its group would clip brings the next level, so STOP is never cut');
+  assert.equal(read('shell/ConnectionBar.tsx').split("data-fit={tight ? '' : undefined}").length, 5, 'what the badge or its group would clip brings the next level, so STOP is never cut');
   assert.match(read('shell/useFitLevel.ts'), /querySelectorAll<HTMLElement>\('\[data-fit\]'\)/);
   assert.match(/\.connbar-battery \{([^}]*)\}/.exec(css)?.[1] ?? '', /flex: none;/, 'the battery chip never shrinks');
 });

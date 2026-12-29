@@ -284,8 +284,8 @@ export function ConnectionBar() {
   const showRec = recording && !(showDetails && lv >= LV_NO_REC);
   const tight = lv >= LV_TIGHT;
   // To type another address, disconnect first: then the box is back.
-  const showAddr = !(connected && !replay && showDetails && lv >= LV_NO_ADDR);
-  const iconDisconnect = connected && hasRobot && lv >= LV_ICON_DISCONNECT;
+  const showAddr = !(((connected && !replay && showDetails) || lostOp) && lv >= LV_NO_ADDR);
+  const iconDisconnect = (connected || !!lostOp) && lv >= LV_ICON_DISCONNECT;
 
   useEffect(() => {
     if (!showDetails) setDetailsOpen(false);
@@ -310,6 +310,11 @@ export function ConnectionBar() {
   const statusTip = comp
     ? comp.long
     : [portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus, noAnswer ? `${checks} Kinetic keeps trying.` : quiet ? `Nothing arrives from the robot. ${checks}` : '', usbTip].filter(Boolean).join('\n');
+  const stopOff = (
+    <button type="button" className="btn stop small connbar-stop-off" disabled title={lostOp ? 'Not connected: use the Driver Station to stop the robot' : 'No OpMode is running'}>
+      <span aria-hidden>■</span> STOP
+    </button>
+  );
   const themeLabel = `Switch to the ${theme === 'dark' ? 'light' : 'dark'} mode`;
   const opWord = opModeState?.state ?? '';
   const opTip = opName ? `${opWord}: ${opName}` : opModeState ? 'No OpMode is running' : UNKNOWN_OPMODE_TIP;
@@ -330,6 +335,8 @@ export function ConnectionBar() {
   return (
     // A <section>, not a <header>: the title bar is the page's one banner landmark.
     <section ref={barRef} className={`connbar${tight ? ' connbar-tight' : ''}`} aria-label="Robot connection">
+      {/* First, and always there: whatever the bar says, STOP is in one place. */}
+      {((hasRobot && !replay) || lostOp) && <StopButton className="connbar-stop" off={stopOff} />}
       <div className="connbar-group">
         {showAddr && (
           <div className="connbar-addr" ref={addrRef}>
@@ -399,7 +406,7 @@ export function ConnectionBar() {
           <button
             className={`btn${iconDisconnect ? ' icon' : ''}`}
             onClick={() => useRobot.getState().disconnect()}
-            aria-label={iconDisconnect ? 'Disconnect' : undefined}
+            aria-label={iconDisconnect ? (connected ? 'Disconnect' : 'Stop trying') : undefined}
             title={connected ? 'Disconnect from the robot and stop reconnecting' : 'Stop trying to connect to the robot'}
           >
             {iconDisconnect ? <LineIcon className="" d={LINE_ICONS.plug} size={18} /> : connected ? 'Disconnect' : 'Stop trying'}
@@ -420,7 +427,7 @@ export function ConnectionBar() {
           </span>
           {statusText}
         </button>
-      ) : hasRobot && lv >= LV_NO_STATUS ? null : (
+      ) : robotGroup && lv >= LV_NO_STATUS ? null : (
         <span className={`connbar-status${iconOnly ? ' icon-only' : ''}`} title={statusTip}>
           <span className={`connbar-status-icon ${statusTone}`} aria-hidden>
             {statusIcon}
@@ -428,11 +435,11 @@ export function ConnectionBar() {
           {iconOnly ? <span className="sr-only">{statusText}</span> : reachShown || statusShown}
         </span>
       )}
-      {lostOp && (
+      {lostOp && lv < LV_NO_OP && (
         <>
           <div className="sep" />
-          <div className="connbar-group connbar-robot old">
-            <span className="badge connbar-op" title={`Unknown, last seen: ${lostOp.name} (${lostWord})\n${UNKNOWN_OPMODE_TIP}`}>
+          <div className="connbar-group connbar-robot old" data-fit={tight ? '' : undefined}>
+            <span className="badge connbar-op" data-fit={tight ? '' : undefined} title={`Unknown, last seen: ${lostOp.name} (${lostWord})\n${UNKNOWN_OPMODE_TIP}`}>
               <span aria-hidden>?</span>
               <span>Unknown, last seen: </span>
               <span className={`connbar-op-name${tight ? ' truncate' : ''}`} data-audit-allow-truncate={tight ? '' : undefined}>
@@ -452,8 +459,6 @@ export function ConnectionBar() {
             role={quiet ? 'group' : undefined}
             aria-label={quiet ? 'Last known, the robot is not responding' : undefined}
           >
-            {/* Before the OpMode, whose words change their width: STOP moves only with the bar's level. */}
-            <StopButton className="connbar-stop" />
             {showOp && (
               <span
                 className={`badge ${opStateInfo(opModeState?.state).tone} connbar-op`}

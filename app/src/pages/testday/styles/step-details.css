@@ -138,8 +138,7 @@
   min-width: 88px;
 }
 .testday-opmode .badge {
-  min-width: 88px;
-  max-width: min(260px, 100%);
+  width: 96px;
   justify-content: center;
 }
 .td-put {

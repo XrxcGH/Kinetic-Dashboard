@@ -34,7 +34,7 @@ const RUNNING = { t: 'opmodeState', name: 'Drive', state: 'RUNNING', ts: 1000 };
 const deliver = (...msgs) => M.act(async () => msgs.forEach((m) => sock.deliver(m)));
 const stops = () => sock.of('opmode').filter((m) => m.action === 'stop').length;
 const warnings = () => M.useRobot.getState().logs.filter((l) => l.src === 'kinetic' && /could not read/.test(l.msg));
-const stopButton = (host) => [...host.querySelectorAll('button')].find((b) => /STOP/.test(b.textContent));
+const stopButton = (host) => [...host.querySelectorAll('button')].find((b) => /STOP/.test(b.textContent) && !b.disabled);
 
 const BAD = [
   { t: 'opmodes' },

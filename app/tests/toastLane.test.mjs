@@ -19,6 +19,7 @@ before(async () => {
   globalThis.document = dom.window.document;
   globalThis.HTMLElement = dom.window.HTMLElement;
   globalThis.Element = dom.window.Element;
+  globalThis.MutationObserver = dom.window.MutationObserver;
   dom.window.ResizeObserver = globalThis.ResizeObserver = class {
     observe() {}
     disconnect() {}
@@ -289,42 +290,57 @@ test('Show all opens every message until Show less, and the end of the OpMode go
   assert.deepEqual(texts(), []);
 });
 
-test('an open lane keeps its height from the press on INIT until a second after the OpMode ended, so no button moves', () => {
-  const lane = () => document.querySelector('.toast-lane');
+test('on a page with INIT, START, or STOP, messages are always on the one line: they never move those buttons', () => {
   const page = document.body.appendChild(document.createElement('div'));
   page.className = 'page-wrap';
-  page.innerHTML = '<button class="btn op-keep">INIT</button><button class="btn">Save</button>';
-  const [init, other] = page.children;
-  const fire = (el, type) => say(() => el.dispatchEvent(new dom.window.Event(type, { bubbles: true })));
-  lane().getBoundingClientRect = () => ({ height: 87, top: 0, bottom: 87, left: 0, right: 0, width: 0 });
+  page.innerHTML = '<button class="btn op-keep">INIT</button>';
+  const line = () => document.querySelector('.toast-lane').classList.contains('one-line');
   try {
     notify('Low battery', 'warn', { timeoutMs: 0 });
-    fire(other, 'pointerdown');
-    assert.equal(lane().className, 'toast-lane open ', 'another button changes nothing');
-    fire(init, 'pointerdown');
-    assert.equal(lane().style.minHeight, '87px');
-    assert.equal(lane().classList.contains('one-line'), true);
-    fire(init, 'pointerup');
+    assert.equal(line(), true, 'no OpMode is on');
+    notify('Saved', 'info');
     oneLine(true);
-    press('.toast .toast-close');
-    pass(5000);
-    assert.equal(lane().style.minHeight, '87px', 'its message closed');
-    notify('STOP did not work', 'err', { timeoutMs: 0, stop: true });
-    assert.deepEqual(texts(), ['STOP did not work'], 'at once');
-    oneLine(false); // another INIT takes its place
-    pass(500);
-    oneLine(true);
-    pass(5000);
-    assert.equal(lane().style.minHeight, '87px');
     oneLine(false);
     pass(1100);
-    assert.equal(lane().style.minHeight, '');
-    assert.equal(lane().className, 'toast-lane open ');
+    assert.equal(line(), true, 'nor does the end of an OpMode open the lane');
+    assert.equal(document.querySelector('.toast-lane').style.minHeight, '');
+    stop();
+    assert.equal(title(), 'STOP failed');
   } finally {
     page.remove();
   }
 });
 
+test('under 290 px, the line leaves out the name of a message that says what to do', () => {
+  oneLine(true);
+  stop();
+  assert.equal(title(), 'STOP failed');
+  press('.toast .toast-close');
+  pass(300);
+  lineWidth = 240;
+  stop();
+  notify('Low battery', 'warn');
+  assert.equal(title(), undefined);
+  assert.equal(document.querySelector('.toast-words > *').textContent, 'Press STOP on the Driver Station now.');
+});
+
+test('a warning that comes and goes is read out again only after 30 s', (t) => {
+  const real = performance.now;
+  t.after(() => (performance.now = real));
+  let later = 0;
+  performance.now = () => real.call(performance) + later;
+  const say1 = () => notify('Hub 2 is not responding again', 'warn');
+  say1();
+  assert.equal(spoken('status').length, 1);
+  pass(10_100);
+  assert.equal(spoken('status').length, 0);
+  later = 5000;
+  say1();
+  assert.equal(spoken('status').length, 0, 'the same warning, 5 s later');
+  later = 31_000;
+  say1();
+  assert.equal(spoken('status').length, 1, 'it still goes on');
+});
 test('an OpMode counts as on through a lost link, until the robot reports it again or the user disconnects', () => {
   const seen = [];
   const Probe = () => (seen.push(M.useOpModeOn()), null);

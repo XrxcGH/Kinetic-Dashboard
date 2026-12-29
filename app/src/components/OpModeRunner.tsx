@@ -23,7 +23,7 @@ import { usePersistentState } from '../lib/storage';
 import { useAutoStopAuto } from '../lib/appSettings';
 import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop, useEscStops } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
-import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
+import { notifyOpModeFailed, pressOpMode, sendStop } from '../robot/stopOpMode';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
 import { initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../robot/initGuard';
 import { UseInit } from './UseInit';
@@ -91,7 +91,7 @@ export function useOpModeActions() {
   async function act(action: 'init' | 'start' | 'stop', name?: string, run?: OpModeRun) {
     if (!run) setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action, name, run);
+      const r = await pressOpMode(action, name, run);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
       return r.ok;
     } catch (e) {
@@ -680,6 +680,15 @@ export function OpModeRunner({
   );
 }
 
+/** The state of one OpMode in a row with its INIT, START, and STOP: always there and one width, so it moves none of them. */
+export function OpModeBadge({ on, running }: { on: boolean; running: boolean }) {
+  return (
+    <span className={`badge ${!on ? 'off' : running ? 'ok' : 'info'}`} style={{ width: 92, justifyContent: 'center', flex: 'none' }}>
+      {!on ? '■ Stopped' : running ? '▶ Running' : '◐ INIT'}
+    </span>
+  );
+}
+
 /** Compact INIT / START / STOP for one named OpMode (e.g. "Flywheel Tuner"), shown only if the robot has it. */
 export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const exists = useRobot((s) => s.opModes.some((o) => o.name === name));
@@ -708,7 +717,7 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
       <span className="sp-ellipsis" style={{ fontWeight: 600, maxWidth: 200 }} title={name}>
         {label ?? name}
       </span>
-      {mine ? <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span> : null}
+      <OpModeBadge on={mine} running={running} />
       <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
         <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={quiet || !!busy || running} onClick={() => act('init', name)} title={titles.init}>
           INIT

@@ -45,6 +45,17 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Dialogs** that replace your tabs, your project settings, or a season pack start on **Cancel**, too. The question about a season pack names the pack that you would lose.
 - **Dashboard**: a layout that you open from a file, from the project, or from the robot has its own OpMode picks on its **OpMode control** cards.
 - **Auto Builder**: number fields no longer show "-0.0 mm" in the tooltip of the unit.
+- **INIT**, **START**, and **STOP** stay in place in more cases, so that a quick press on **STOP** does not miss:
+  - Beside the steps of **Test Day**, the state is one short word. "INIT ends" and the OpMode's name made every step taller, and is now in the tooltip only.
+  - In the **Live robot** panel of **Test Day**, **START** and **STOP** are there with nothing running and without a link, too. **Choose…** is above them.
+  - On the tool pages and in the **OpModes** menu of **Shooter & Vision**, the state of an OpMode always has its room.
+  - A page that gets shorter while you look at its end no longer moves.
+- **STOP** in the connection bar is now the first button, and always there: gray while nothing runs. It moved by up to 109 px when an OpMode was initialized or started.
+- **Messages** on pages with **INIT**, **START**, or **STOP** always show on the line in the status bar, also while no OpMode is on. The row that they left free above the status bar could hide **STOP** in a small window. **Show all** opens the full messages.
+- **OpMode Control**: **STOP** is whole in view in small windows and at a UI scale of 150 % in a browser, without scrolling.
+- When the robot does not answer **INIT** or **START** for 3 s, Kinetic says so, and you can press it again. The button waited for 10 s. A **Start in 5 s** run whose **START** gets no answer sends **STOP** after 3 s, too.
+- **Messages** in a very narrow window: "Press STOP on the Driver Station" is whole.
+- **Screen readers**: a warning that comes and goes, for example from a loose hub cable, is read out at most every 30 s.
 
 ## 1.9.37
 
