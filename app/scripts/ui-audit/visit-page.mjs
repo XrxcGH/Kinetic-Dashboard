@@ -28,7 +28,7 @@ import { visitFusionReplay, visitModelCheck, visitRecordingEvents, visitRecordin
 import { visitWpilog } from './visits/wpilog.mjs';
 import { visitVision, visitVisionCards } from './visits/vision.mjs';
 import { visitCameraOverlays } from './visits/camera-overlays.mjs';
-import { visitTestDaySuggestions } from './visits/test-day.mjs';
+import { visitTestDayGone, visitTestDaySuggestions } from './visits/test-day.mjs';
 import { FIELD3D_PLAIN, visitField3d } from './visits/field3d.mjs';
 
 export async function auditCombo(browser, combo, allPages) {
@@ -175,4 +175,5 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'vision') await visitVisionCards(page, combo, p);
   if (combo.deep && (p.id === 'dashboard' || p.id === 'shooter')) await visitCameraOverlays(page, combo, p);
   if (p.id === 'testday') await visitTestDaySuggestions(page, combo, p);
+  if (p.id === 'testday') await visitTestDayGone(page, combo, p);
 }
