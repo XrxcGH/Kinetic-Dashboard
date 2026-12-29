@@ -437,12 +437,14 @@ Kinetic keeps layouts, Test Day results, measured tags, and other data in the st
 
 Other messages about saved data:
 
-- **Kinetic cannot read its saved data**: the copy is in use, too. Close the other program, then click **Try again**. If you click **Start without it**, Kinetic starts empty. It renames the copy to `page-storage.before-<date and time>.json` as soon as the other program lets go of it. If that did not happen before you closed Kinetic, the next start that can read the copy puts it back, also where you changed something in between, such as the results of a checklist. What you had changed is then in the `page-storage.before-...json` file that the message names.
+- **Kinetic cannot read its saved data**: the copy is in use, too. Close the other program, then click **Try again**. If you click **Start without it**, Kinetic starts empty. The next start that can read the copy puts it back, also where you changed something in between, such as the results of a checklist. What you had changed is then in the `page-storage.before-...json` file that the message names.
+- **Saved data restored**, and part of it was damaged: a storage file was changed or lost, for example when the laptop lost power. Kinetic uses its copy. What the damaged storage had is in the file that the message names. A change from the last second before can be missing.
+- **Saved data restored**, and the start before did not finish: some damage in the storage files ends Kinetic before its window can show anything. Start Kinetic again. It moves the files to a folder `Local Storage.damaged-<date and time>` in the app data folder, and uses its copy. Without a copy that it can use, it does so at the fourth start, and its saved data is then only in that folder.
 - **Copy of saved data not read**: Kinetic's storage was fine or empty, and only the copy was in use or damaged. Kinetic keeps the copy: the message says where, and which name it gets once the other program lets go of it. If nothing is missing, you do not need it.
 - **Two versions of saved data**: the storage and the copy each had their own changes, for example after you used an older version of Kinetic. Kinetic puts back what was missing. Where both had a value, such as the results of one checklist, the robot address, or the list of layouts, it uses the one from its storage. The other version is kept under the name in the message.
 - **Saved data is missing**: the storage was empty, and there is no copy that Kinetic can use, for example because the files were already lost when you updated from an older version. Kinetic cannot bring this data back.
 
-To get everything from a kept copy back: close Kinetic, move `page-storage.json` and the `Local Storage` folder out of the app data folder, rename the kept copy to `page-storage.json`, and start Kinetic. What you saved after that copy is then only in the files you moved.
+To get everything from a kept copy back: close Kinetic, move `page-storage.json`, `page-storage-2.json` if there is one, and the `Local Storage` folder out of the app data folder, rename the kept copy to `page-storage.json`, and start Kinetic. What you saved after that copy is then only in the files you moved.
 
 ## The title bar or window buttons look wrong
 

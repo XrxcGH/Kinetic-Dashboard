@@ -4,6 +4,11 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.38
 
+- **Saved data**: when a part of Kinetic's storage files is damaged, Kinetic puts everything back from its copy, keeps what the damaged storage had, and says so. The damaged data replaced the good copy after about a second, without a word.
+- **Saved data**: when damage in a storage file ends Kinetic before its window opens, the next start moves the storage files to a folder of their own and uses the copy. Kinetic did not start again before.
+- **Saved data**: what you change while another program holds both the storage and the copy is no longer lost when you close Kinetic. It goes to a second file, which the next start reads.
+- **Saved data**: after **Start without it**, the older data also comes back when the copy became free while Kinetic was still open. The next start showed the nearly empty new data, without a message.
+- **Auto Builder**: when the project folder is gone and you choose the top folder of a robot project, or a folder that has a `kinetic` folder farther down, Kinetic asks and offers the folder that holds its files. It wrote a second set of files at the top.
 - **Test Day**: when Kinetic's storage is full, closing the desktop app, **Restart now**, and **Restart and update** ask first. The last results are only in memory then, and they were lost without a word.
 - **Alliance in robot code**: the warning about a misspelled alliance, such as `rde`, now says what to write: "red" or "blue".
 - **OpMode Control**, **Practice Match**, and **Test Day**: the gaps in the run card, the match clock, and the start card are even in a small window. The switch of **PARK** stands on the same line as the counter beside it.
