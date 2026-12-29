@@ -527,15 +527,43 @@ telemetry.addLine(guard.reason());   // why it stopped or was refused
 | Call | Does |
 |---|---|
 | `drive(tier)`, `mechanism(tier, topEncoderSpeed)` | A guard for a drive (speeds in in/s) or a mechanism (encoder ticks/s, with the motor's top speed). The tier sets the default cap: `READ` and `HAND` 0, `WALK` 0.5, `STAND` and `HOLD` the output cap. |
-| `maxPower(p)`, `timeLimit(s)` | A lower cap for this run, and the time limit (10 s by default, at most 600). |
-| `allowFullDrivePower(true)` | For a drive test that needs full power, such as following a path at match speed: skips the 0.6 default cap. The robot then drives as fast as in a match, so keep the whole route clear. Only for `STAND` and `HOLD`. A cap you set with `Kinetic.tuning.maxPower` or on the guard still applies, and so does every other stop. |
+| `maxPower(p)`, `timeLimit(s)` | A lower cap for this run (it never raises the tier's cap), and the time limit (10 s by default, at most 600). |
+| `allowFullDrivePower(true)` | For a drive test that needs full power, such as following a path at match speed: skips the 0.6 default cap. The robot then drives as fast as in a match, so keep the whole route clear. Only for `STAND` and `HOLD`; with `STAND`, `arm()` refuses until `confirmed` has seen A before each run. The guard cannot see whether everybody stands back: that is your job. A cap you set with `Kinetic.tuning.maxPower` or on the guard still applies, and so does every other stop. |
 | `exemptKeys(keys)` | Buttons that do not stop the run (for example `KineticTestGuard.DPAD`). X, B, and BACK always stop it. |
 | `confirmed(g1, g2)` | True once a person presses A. A Kinetic virtual gamepad can stop a run but never confirm one. |
-| `arm()`, `disarm()`, `reason()` | Start the run, end it, and say why it stopped or was refused. `arm()` refuses in competition mode, for a mechanism guard without a top speed, and after a stop until A is pressed again. |
-| `mustStop(g1, g2, power, speed)` | True when the run must stop: X, B, or BACK on either gamepad, another new button press, a power above the cap, the time limit, competition mode, or a stall. A drive test that turns also passes its turn rate. |
+| `arm()`, `disarm()`, `reason()` | Start the run, end it, and say why it stopped or was refused. `arm()` refuses in competition mode, for a mechanism guard without a top speed, after a stop until A is pressed again, and for full drive power with `STAND` until A is pressed. |
+| `mustStop(g1, g2, power, speed)` | True when the run must stop: X, B, or BACK on either gamepad, another new button press, a power above the cap, the time limit, a lost Driver Station link, competition mode, or a stall. A drive test that turns also passes its turn rate. |
 | `clamp(power)` | The power within the cap (0 while not armed). |
 
 A stall is power of 0.3 or more for 0.75 s while a drive moves slower than 1 in/s, or a mechanism turns slower than 2% of its top encoder speed. `confirmed` and `mustStop` allocate nothing and never throw. Use one guard from the OpMode thread.
+
+**A lost Driver Station link.** When no heartbeat has come from the Driver Station for 0.5 s, `mustStop` returns true and the reason is "Stopped: the Driver Station link was lost." You need no extra call. Until then the robot drives on: at 65 in/s that is about 33 inches, plus the way it needs to stop. The guard only tells you to stop. It works only while your loop keeps running, calls `mustStop` every time, and sets the motors to 0 when it returns true. A loop that waits (a long `sleep`, or a call that waits for a camera) stops nothing.
+
+**Following a path with the guard.** The guard cannot limit a path follower, only stop it, because the follower drives the motors itself. `clamp` changes nothing there, so set a lower speed in the follower's own settings if you need one. This example is for Pedro Pathing 3. Hold A to drive:
+
+```java
+KineticTestGuard guard = KineticTestGuard.drive(KineticTestGuard.Tier.HOLD).allowFullDrivePower(true).timeLimit(15);
+while (opModeIsActive() && !guard.confirmed(gamepad1, gamepad2)) {
+    telemetry.addLine("Clear the whole route, then hold A");
+    telemetry.update();
+}
+if (guard.arm()) {
+    follower.follow(path);
+    while (opModeIsActive() && follower.following()) {
+        Velocity v = follower.velocity();            // com.pedropathing.math.Velocity: in/s and rad/s
+        // The follower's power is not known, so pass the highest one that the guard allows.
+        if (guard.mustStop(gamepad1, gamepad2, guard.maxPower(), Math.hypot(v.vx, v.vy), v.omega)) break;
+        follower.update();
+    }
+}
+follower.stop();
+follower.update();                                   // Pedro 3 sets the motors to 0 in this update
+guard.disarm();
+telemetry.addLine(guard.reason());
+telemetry.update();
+```
+
+With another follower, use its own call that ends the path, and check that the motors get 0 afterward.
 
 ## Vision
 
