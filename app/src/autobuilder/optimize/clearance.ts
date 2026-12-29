@@ -1,56 +1,82 @@
-// How much room a new route leaves beside an obstacle.  No rule: a faster route goes as close as the margin lets it, but
-// a real robot drifts, so the person should know.
-import type { AllianceColor, KPath, KProject } from '@shared/protocol';
+// How much room a new route leaves beside an obstacle.  No rule: a faster route goes as close as the margin and the extra
+// room let it, but a real robot drifts, so the person should know.
+import type { KPath, KProject } from '@shared/protocol';
 import { listText } from '../../lib/text.ts';
-import { activeKeepOuts, circlePolyDist, footprintPedro, polyPolyDist, shapeToPedro } from '../math/collision.ts';
-import { flipPath, flipsFor } from '../math/frames.ts';
 import { tryGenerateTrajectory } from '../math/trajectory.ts';
+import { contactsOf, makeChecker, type NearPoint } from './contacts.ts';
 
-/** A clearance under this is worth a note (in), when it was at least LESS_IN more. */
+/** How far around the margins to look (in). */
+const LOOK_IN = 48;
+/** Room under this is worth a note (in), when the drawn route had LESS_IN more there. */
 const TIGHT_IN = 1;
 const LESS_IN = 0.5;
+/** And so is room under this, when it was at least twice as much, and MUCH_LESS_IN more. */
+const NARROW_IN = 4;
+const MUCH_LESS_IN = 2;
+/** What a pose touches at the very start or end (in), such as the wall, is no news. */
+const AT_POSE_IN = 3;
 
-/** Smallest distance beyond the margin (in, 0 = touching), by obstacle name. */
-function clearances(path: KPath, project: KProject, alliance: AllianceColor): Map<string, number> {
-  const out = new Map<string, number>();
-  const traj = tryGenerateTrajectory(flipsFor(project, alliance) ? flipPath(path, project) : path, project).traj;
-  if (!traj) return out;
-  const S = project.fieldSizeIn;
-  const wm = project.wallMarginIn;
-  const obstacles = activeKeepOuts(project, alliance, true).map((k) => ({ k, ...shapeToPedro(k.shape, project.frame, S) }));
-  const near = (name: string, d: number) => out.set(name, Math.min(out.get(name) ?? Infinity, Math.max(0, d)));
-  for (const s of traj.states) {
-    const f = footprintPedro(project.robot, traj.frame, S, s.x, s.y, s.rotationDeg);
-    for (const p of f) near('the wall', Math.min(p.x - wm, S - wm - p.x, p.y - wm, S - wm - p.y));
-    for (const o of obstacles) near(`“${o.k.name}”`, (o.poly ? polyPolyDist(f, o.poly) : circlePolyDist(o.center!, o.r, f)) - o.k.marginIn);
+const roomAt = (p: NearPoint) => LOOK_IN - p.depthIn;
+
+/** The tightest place of the new route beside one obstacle that is worth a note (room in in, below 0 = touching). */
+function tightest(was: NearPoint[], now: NearPoint[], lengthIn: number): { now: number; was: number } | null {
+  let touches = false;
+  let least = 0;
+  let most: { now: number; was: number } | null = null;
+  for (const p of now) {
+    const room = roomAt(p);
+    least = Math.min(least, room);
+    touches ||= room < -0.05 && p.at > AT_POSE_IN && p.at < lengthIn - AT_POSE_IN;
+    if (room >= NARROW_IN || (most && room >= most.now)) continue;
+    let near = Infinity;
+    let drawn = LOOK_IN;
+    for (const q of was) {
+      const d = Math.hypot(p.x - q.x, p.y - q.y);
+      if (d < near) {
+        near = d;
+        drawn = roomAt(q);
+      }
+    }
+    if ((room < TIGHT_IN && drawn - room >= LESS_IN) || (room <= drawn / 2 && drawn - room >= MUCH_LESS_IN)) most = { now: Math.max(0, room), was: Math.max(0, drawn) };
   }
-  return out;
+  return touches ? { now: least, was: Math.min(0, ...was.map(roomAt)) } : most;
 }
 
 /** One sentence for each obstacle, whichever paths and alliances pass it, and at the end how to get more room. */
 export function clearanceNotes(paths: { name: string; was: KPath; now: KPath }[], project: KProject): string[] {
-  const other: AllianceColor = project.defaultAlliance === 'red' ? 'blue' : 'red';
+  const c = makeChecker(project, false, LOOK_IN);
+  const drawnSide = c.sides[0].alliance;
   const tight = new Map<string, { names: string[]; now: number; was: number; where: string }>();
-  for (const alliance of project.allianceFlip === 'none' ? [project.defaultAlliance] : [project.defaultAlliance, other]) {
-    for (const p of paths) {
-      const before = clearances(p.was, project, alliance);
-      for (const [what, now] of clearances(p.now, project, alliance)) {
-        const was = before.get(what) ?? Infinity;
-        if (!(now < TIGHT_IN && was - now >= LESS_IN)) continue;
-        const t = tight.get(what);
-        if (!t) {
-          tight.set(what, { names: [p.name], now, was, where: alliance === other ? `, on the ${other} alliance` : '' });
-          continue;
-        }
-        if (!t.names.includes(p.name)) t.names.push(p.name);
-        t.now = Math.min(t.now, now);
-        t.was = Math.min(t.was, was);
+  const called = new Map<string, string>(c.sides.flatMap((s) => s.obstacles.map((o) => [`${s.alliance}|${o.id}`, `“${o.name}”`] as const)));
+  for (const p of paths) {
+    const was = tryGenerateTrajectory(p.was, project).traj;
+    const now = tryGenerateTrajectory(p.now, project).traj;
+    if (!was || !now) continue;
+    const before = contactsOf(was, c).near;
+    // the drawn alliance first
+    const rows = [...contactsOf(now, c).near].sort(([a], [b]) => Number(!a.startsWith(drawnSide)) - Number(!b.startsWith(drawnSide)));
+    for (const [key, points] of rows) {
+      const found = tightest(before.get(key) ?? [], points, now.lengthIn);
+      if (!found) continue;
+      const what = called.get(key) ?? 'the wall';
+      const t = tight.get(what);
+      if (!t) {
+        const side = key.slice(0, key.indexOf('|'));
+        tight.set(what, { names: [p.name], ...found, where: side === drawnSide ? '' : `, on the ${side} alliance` });
+        continue;
       }
+      if (!t.names.includes(p.name)) t.names.push(p.name);
+      if (found.now < t.now) Object.assign(t, found);
     }
   }
-  const out = [...tight].map(
-    ([what, t]) => `${listText(t.names.map((n) => `“${n}”`))} now ${t.names.length > 1 ? 'pass' : 'passes'} ${what} with ${t.now.toFixed(1)} in to spare beyond the margin, before ${t.was.toFixed(1)} in${t.where}.`,
-  );
-  if (out.length) out[out.length - 1] += ' For more room, raise “Extra room beside obstacles”, or the margins in the project.';
+  let advice = false;
+  const out = [...tight].sort(([, a], [, b]) => Number(b.now < 0) - Number(a.now < 0)).map(([what, t]) => {
+    const many = t.names.length > 1;
+    const names = listText(t.names.map((n) => `“${n}”`));
+    if (t.now < 0) return `${names} still ${many ? 'touch' : 'touches'} ${what}: up to ${(-t.now).toFixed(1)} in deep with the margin, before ${(-t.was).toFixed(1)} in${t.where}.`;
+    advice = true;
+    return `${names} now ${many ? 'pass' : 'passes'} ${what} with ${t.now.toFixed(1)} in to spare beyond the margin, before ${t.was.toFixed(1)} in${t.where}.`;
+  });
+  if (advice) out[out.length - 1] += ' For more room, raise “Extra room beside obstacles”, or the margins in the project.';
   return out;
 }

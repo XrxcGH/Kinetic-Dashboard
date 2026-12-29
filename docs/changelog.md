@@ -5,6 +5,10 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 ## 1.9.37
 
 - **Limelight, safety**: send the robot heading for MegaTag 2 with the new `KineticAdapters.limelightHeading(limelight, yawDegrees)`, not with `limelight.updateRobotOrientation(...)` as our guides said. The SDK's call waits for the camera's answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long. The new call sends the newest heading from a background thread, so your loop never waits. **Change this line in your robot code.** The [vision guide](vision.md#megatag-1-and-megatag-2), the example, and the help texts in the app use the new call.
+- **Optimize** keeps the shape of a path while a named command runs beside it in a parallel, race, or deadline group, as the panel promised. It could move the route away from the game pieces while the intake ran, up to 4 in in our example auto. A command without a preview time holds the whole path, so some autos now gain less time. The result names these commands. See the [guide](auto-builder.md#optimize-a-path-or-an-auto).
+- **Optimize** finds faster routes for paths with many waypoints. From about 8 on, it mostly found nothing.
+- **Optimize** keeps the extra room beside obstacles at every place of the route. When your route was close to an obstacle at one place, the new one could be as close to it anywhere, for example at a corner. A route that crosses a no-go area no longer gets deeper into it.
+- **Optimize** says under **Check these** also when the new route has 4 in or less beside an obstacle and that is at most half of the room before, and when it still touches something.
 
 ## 1.9.36
 

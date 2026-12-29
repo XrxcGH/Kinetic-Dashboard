@@ -6,6 +6,7 @@ import { walkCommands } from '../commandTree.ts';
 import { isSampledPath } from '../modelParse.ts';
 import { convertPoint, convertRotation } from '../math/frames.ts';
 import { RAD2DEG, isHolonomic, shortestDeltaDeg, tryGenerateTrajectory, wrapDeg } from '../math/trajectory.ts';
+import { besidePaths } from './beside.ts';
 import { heldSegments, travelAngle } from './held.ts';
 import type { OptimizeOptions, OptimizeRequest, PoseGroup } from './types.ts';
 
@@ -120,6 +121,8 @@ export function poseGroupInfos(req: PoseRequest): PoseGroupInfo[] {
     if (!sets.has(r)) sets.set(r, []);
     sets.get(r)!.push(n);
   }
+  const heldStretches = req.options?.heldStretches ?? false;
+  const beside = heldStretches ? new Map() : besidePaths(project, paths, autos);
   const held = new Map<string, (string | null)[]>();
   const out: PoseGroupInfo[] = [];
   for (const set of sets.values()) {
@@ -132,7 +135,7 @@ export function poseGroupInfos(req: PoseRequest): PoseGroupInfo[] {
     for (const m of members) {
       const p = paths[m.path];
       const j = endIndex(p, m.end);
-      if (!held.has(m.path)) held.set(m.path, heldSegments(p, req.options?.heldStretches ?? false));
+      if (!held.has(m.path)) held.set(m.path, heldSegments(p, heldStretches, beside.get(m.path)));
       const h = held.get(m.path)!;
       const why = h[j - 1] ?? h[j] ?? null;
       if (isSampledPath(p)) fixedReason ??= `“${m.path}” is an imported path, which stays as it is`;
