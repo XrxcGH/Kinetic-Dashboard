@@ -118,3 +118,86 @@ export async function visitTestDaySuggestions(page, combo, p) {
     await reopen().catch(() => {});
   }
 }
+
+/**
+ * Test Day with results whose step is gone: a made-up checklist and a session in which two equal steps became one, one
+ * step has other words now, and one is gone.  Lays out the group at the end of the list, the steps that are to do
+ * again, and the question before a result is deleted.
+ */
+const TD_GONE_TITLE = 'Changed checklist (audit)';
+const TD_GONE_MD = `# ${TD_GONE_TITLE}\n\n## Mechanisms\n\n- [ ] **1.1** Mechanism ____ moves through its whole range without binding\n- [ ] **1.2** The claw holds a sample for 10 seconds\n\n## Wrap-up\n\n- [ ] **2.1** Charge the batteries\n`;
+const TD_GONE_SESSION = (() => {
+  const at = '2026-12-27T15:00:00.000Z';
+  const r = (section, step, status, notes, blanks = [], captures = []) => ({ section, step, status, notes, blanks, captures, ...(status === 'todo' ? {} : { doneAt: at }) });
+  const mech = 'Mechanism ____ moves through its whole range without binding';
+  return {
+    file: TD_GONE_TITLE,
+    title: TD_GONE_TITLE,
+    startedAt: at,
+    results: {
+      'i-1.1': r('Mechanisms', mech, 'pass', 'Smooth in both directions.', ['Lift']),
+      'i-1.2': r('Mechanisms', mech, 'fail', 'Binds near the top. The chain rubs on the left plate, so loosen it and add a spacer before the next match.', ['Arm'], [{ at, text: 'OpMode: none\nBattery: 12.61 V' }]),
+      'i-1.3': r('Mechanisms', 'The claw holds a sample for 5 seconds', 'pass', 'Held it well.'),
+      'i-2.1': r('Wrap-up', 'Pack the spare battery straps', 'skip', ''),
+    },
+  };
+})();
+
+export async function visitTestDayGone(page, combo, p) {
+  const other = readPages().find((x) => x.id === 'dashboard' && x.id !== p.id);
+  const reopen = async () => {
+    if (other) await goPage(page, other);
+    await goPage(page, p);
+  };
+  const keys = [`kinetic.testday.session.${TD_GONE_TITLE}`, `kinetic.testday.before1933.${TD_GONE_TITLE}`];
+  try {
+    await step(combo, p, 'Results whose step is gone', async () => {
+      await closeDialogs(page);
+      await page.evaluate(
+        (k, n, md, key, session) => {
+          localStorage.setItem(key, session);
+          sessionStorage.setItem(k, md);
+          sessionStorage.removeItem(n);
+        },
+        TD_UNSAVED,
+        TD_UNSAVED_NAME,
+        TD_GONE_MD,
+        keys[0],
+        JSON.stringify(TD_GONE_SESSION),
+      );
+      await reopen();
+      await page.waitForSelector('.td-gone', { timeout: 5000 });
+      const n = await page.$$eval('.td-gone', (all) => all.length);
+      if (n !== 3) throw new Error(`${n} results without a step, not 3`);
+      await dismissToasts(page);
+      await settle(page, 350);
+      await capture(page, combo, p, 'Results whose step is gone: steps to do again', { shotAlways: true });
+      await page.click('.td-gone-link');
+      await page.$$eval('.td-gone details', (all) => all.forEach((d) => (d.open = true)));
+      await settle(page, 600);
+      await capture(page, combo, p, 'Results whose step is gone', { shotAlways: true });
+    });
+    await step(combo, p, 'Results whose step is gone: delete', async () => {
+      await page.click('.td-gone .btn.ghost');
+      await page.waitForSelector('[aria-modal="true"]', { timeout: 3000 });
+      await settle(page, 300);
+      await capture(page, combo, p, 'Results whose step is gone: delete');
+    });
+  } finally {
+    await closeDialogs(page).catch(() => {});
+    await page
+      .evaluate(
+        (k, n, all) => {
+          sessionStorage.removeItem(k);
+          sessionStorage.removeItem(n);
+          for (const key of all) localStorage.removeItem(key);
+        },
+        TD_UNSAVED,
+        TD_UNSAVED_NAME,
+        keys,
+      )
+      .catch(() => {});
+    await dismissToasts(page);
+    await reopen().catch(() => {});
+  }
+}

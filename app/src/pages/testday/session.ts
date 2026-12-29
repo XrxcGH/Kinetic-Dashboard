@@ -1,6 +1,10 @@
 // One test session per checklist file: item results, notes, fill-in blanks, and captured robot values.
 // Saved in localStorage so a crash or restart never loses the morning's results; exported as a markdown report.
-import { BLANK, type Checklist, type ChecklistItem } from './parse';
+import { contentOf, isWritten, matchResults, stepNumber, stepSections } from './match';
+import { BLANK, countBlanks, type Checklist, type ChecklistItem } from './parse';
+import { plural } from '../../lib/text';
+
+export { emptyResult } from './match';
 
 export type ItemStatus = 'todo' | 'pass' | 'fail' | 'skip';
 
@@ -13,11 +17,30 @@ export interface ItemResult {
   step?: string; // the text of the step this belongs to; step numbers can change (missing in sessions before 1.9.29)
   section?: string; // the headings above that step (missing in sessions before 1.9.31)
   again?: true; // it was done before the checklist changed, and is to do again
+  mixed?: true; // with `again`: it is not clear which result belongs here, so none is shown
+  before?: EarlierResult[]; // what this step was before its words, heading, or blanks changed, the newest last
   status: ItemStatus;
   notes: string;
   blanks: string[];
   captures: Capture[];
   doneAt?: string;
+}
+
+/** What a step was before it changed.  `blanks` are the values that no longer fit it. */
+export interface EarlierResult {
+  step?: string;
+  section?: string;
+  status: ItemStatus;
+  doneAt?: string;
+  again?: true;
+  blanks?: string[];
+}
+
+/** A result whose step is not in the checklist now, or that may belong to more than one step. */
+export interface GoneResult extends ItemResult {
+  id: string; // the id its step had
+  copy?: [number, number]; // it was this one of so many equal steps; without it, the result never comes back by itself
+  near?: [string, string]; // the words of the steps above and below
 }
 
 export interface Session {
@@ -26,30 +49,13 @@ export interface Session {
   startedAt: string;
   robot?: { build?: string; batteryStart?: number; batteryEnd?: number };
   results: Record<string, ItemResult>;
+  /** Not in `results`: versions before 1.9.33 keep what they do not know, and could delete a result there. */
+  gone?: GoneResult[];
+  format?: 2; // since 1.9.33
 }
 
 const KEY = 'kinetic.testday.session.';
-
-/** The headings above each step, by step id, without the title and without numbers that only count ("2.1 Drive"). */
-function stepSections(list: Checklist): Map<string, string> {
-  const out = new Map<string, string>();
-  const path: { level: number; text: string }[] = [];
-  let title = false;
-  for (const block of list.blocks) {
-    if (block.kind === 'heading') {
-      while (path.length && path[path.length - 1].level >= block.level) path.pop();
-      if (block.level === 1 && !title) title = true;
-      else path.push(block);
-    } else if (block.kind === 'item') {
-      const words = path.map(({ text }) => {
-        const n = /^(\d+(?:\.\d+)*)([.)]?)\s+(?=\S)/.exec(text);
-        return n && (n[2] || block.num?.startsWith(`${n[1]}.`)) ? text.slice(n[0].length) : text;
-      });
-      out.set(block.id, words.join(' / '));
-    }
-  }
-  return out;
-}
+const OLDER_KEY = 'kinetic.testday.before1933.';
 
 /** A key per step id that stays the same when the numbers change: its section, its text, and which of equal ones it is. */
 export function stepKeys(list: Checklist): Map<string, string> {
@@ -65,34 +71,13 @@ export function stepKeys(list: Checklist): Map<string, string> {
   );
 }
 
-export function emptyResult(item: ChecklistItem): ItemResult {
-  return { step: item.text, status: 'todo', notes: '', blanks: new Array(item.blanks).fill(''), captures: [] };
-}
-
-export function loadSession(file: string, list: Checklist): Session {
-  let s: Session | null = null;
-  try {
-    s = JSON.parse(localStorage.getItem(KEY + file) || 'null');
-  } catch {
-    s = null;
-  }
-  if (!s || typeof s !== 'object' || !s.results || typeof s.results !== 'object') {
-    s = { file, title: list.title, startedAt: new Date().toISOString(), results: {} };
-  }
-  s.results = resultsByStep(s.results, list);
-  for (const item of list.items) {
-    const r = s.results[item.id];
-    if (r.blanks.length < item.blanks) r.blanks = [...r.blanks, ...new Array(item.blanks - r.blanks.length).fill('')];
-  }
-  return s;
-}
-
 /** A saved result with every field it needs, or null when it is damaged. */
 function readResult(r: unknown): ItemResult | null {
   if (!r || typeof r !== 'object') return null;
   const x = r as ItemResult;
   return {
     ...x,
+    before: Array.isArray(x.before) && x.before.length ? x.before : undefined,
     status: x.status === 'pass' || x.status === 'fail' || x.status === 'skip' ? x.status : 'todo',
     notes: typeof x.notes === 'string' ? x.notes : '',
     blanks: Array.isArray(x.blanks) ? x.blanks : [],
@@ -100,63 +85,126 @@ function readResult(r: unknown): ItemResult | null {
   };
 }
 
+/** The results of steps that share their words with another step, which versions before 1.9.33 could delete. */
+interface SavedCopy {
+  id: string;
+  of: number; // how many steps had these words
+  r: ItemResult;
+}
+const sameStep = (a: ItemResult, b: ItemResult) => a.step === b.step && a.section === b.section;
+function copiesOf(s: Session): SavedCopy[] | undefined {
+  const all = Object.entries(s.results);
+  const out = all.map(([id, r]) => ({ id, of: all.filter(([, x]) => sameStep(x, r)).length, r })).filter((c) => c.of > 1 && isWritten(c.r));
+  return out.length ? out : undefined;
+}
+
+/** Leaves room in the browser storage (about 5 million characters) for the results that are still to come. */
+const COPY_LIMIT = 4_000_000;
 /**
- * The saved results under the step ids the checklist has now.  A result follows its step's section and text when the
- * file was renumbered.  When it is not clear which step it belongs to (the text changed, equal steps came or went, or it
- * has no text), the step is to do again, and keeps the notes, blanks, and captures.
+ * Before a session from before 1.9.33 is converted for the first time, its stored text is kept once, as it is, so that
+ * a mistake in the matching can be repaired.  Without room for it the session is converted all the same: the matching
+ * drops nothing, and the copy must never take the room of new results.
  */
-function resultsByStep(saved: Record<string, ItemResult>, list: Checklist): Record<string, ItemResult> {
-  const sections = stepSections(list);
-  const out: Record<string, ItemResult> = {};
-  const left = new Map<string, ItemResult>();
-  for (const [id, v] of Object.entries(saved)) {
-    const r = readResult(v);
-    if (r) left.set(id, r);
-  }
-  const all = [...left];
-  const put = (item: ChecklistItem, r: ItemResult) => (out[item.id] = { ...r, step: item.text, section: sections.get(item.id) });
-  const redo = (item: ChecklistItem, r: ItemResult) => {
-    const { again, doneAt: _, ...rest } = r;
-    put(item, again || r.status !== 'todo' ? { ...rest, status: 'todo', again: true } : { ...rest, status: 'todo' });
-  };
-  const open: ChecklistItem[] = [];
-  for (const item of list.items) {
-    const section = sections.get(item.id);
-    const found = all.filter(([, r]) => r.step === item.text && (r.section === undefined || r.section === section));
-    const anywhere = found.some(([, r]) => r.section === undefined);
-    const equal = list.items.filter((i) => i.text === item.text && (anywhere || sections.get(i.id) === section));
-    const same = !anywhere && found.length === equal.length && equal.every((i) => found.some(([id]) => id === i.id));
-    const own = same ? found.find(([id]) => id === item.id) : found.length === 1 && equal.length === 1 ? found[0] : undefined;
-    if (own) put(item, own[1]);
-    else if (found.length) redo(item, found[equal.indexOf(item)]?.[1] ?? { ...emptyResult(item), again: found.some(([, r]) => r.again || r.status !== 'todo') ? true : undefined });
-    else open.push(item);
-    for (const [id] of found) left.delete(id);
-  }
-  for (const item of open) {
-    const r = left.get(item.id);
-    left.delete(item.id);
-    if (!r) put(item, emptyResult(item));
-    else if (r.step === undefined && r.status === 'todo') put(item, r);
-    else redo(item, r);
-  }
-  // A step that is not in the file now keeps its result for when it comes back.
-  for (const [id, r] of left) {
-    let key = id;
-    while (out[key]) key += '~';
-    out[key] = r;
-  }
-  // In the order of the list, which tells equal steps apart the next time.
-  return { ...Object.fromEntries(list.items.map((i) => [i.id, out[i.id]])), ...out };
-}
-
-export function saveSession(s: Session) {
+function keepOlderCopy(file: string, raw: string) {
   try {
-    localStorage.setItem(KEY + s.file, JSON.stringify(s));
+    if (localStorage.getItem(OLDER_KEY + file) !== null) return;
+    let used = 0;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i) ?? '';
+      used += key.length + (localStorage.getItem(key)?.length ?? 0);
+    }
+    if (used + raw.length <= COPY_LIMIT) localStorage.setItem(OLDER_KEY + file, raw);
   } catch {
-    /* storage full or blocked: the in-memory session still works */
+    /* storage full or blocked */
   }
 }
 
+/**
+ * The session of a checklist, with every result matched to the steps the list has now (match.ts).  `open` is the open
+ * session when the storage could not take it, so that a reload does not lose it.
+ */
+export function loadSession(file: string, list: Checklist, open?: Session): Session {
+  let s: (Session & { copies?: SavedCopy[] }) | null = open ?? null;
+  let raw: string | null = null;
+  if (!s) {
+    try {
+      raw = localStorage.getItem(KEY + file);
+      s = JSON.parse(raw || 'null');
+    } catch {
+      s = null;
+    }
+  }
+  if (!s || typeof s !== 'object' || !s.results || typeof s.results !== 'object') {
+    s = { file, title: list.title, startedAt: new Date().toISOString(), results: {} };
+  }
+  const { copies, gone: savedGone, ...rest } = s;
+  const saved = Object.entries(s.results).flatMap(([id, v]): [string, ItemResult][] => {
+    const r = readResult(v);
+    return r ? [[id, r]] : [];
+  });
+  if (raw && s.format === undefined && saved.some(([, r]) => isWritten(r))) keepOlderCopy(file, raw);
+  const kept = (Array.isArray(savedGone) ? savedGone : []).flatMap((g): GoneResult[] => {
+    const r = readResult(g);
+    return r ? [{ ...r, id: String(g.id) }] : [];
+  });
+  // An older version was used in between, and it deleted one of several equal steps' results.
+  for (const c of Array.isArray(copies) ? copies : []) {
+    const r = readResult(c?.r);
+    if (!r || saved.filter(([, x]) => sameStep(x, r)).length >= c.of) continue;
+    if (![...saved.map(([, x]) => x), ...kept].some((x) => contentOf(x) === contentOf(r))) kept.push({ ...r, id: String(c.id) });
+  }
+  const { results, gone } = matchResults(saved, kept, list);
+  return { ...rest, format: 2, results, ...(gone.length ? { gone } : {}) };
+}
+
+/** Returns false when the browser storage could not be written: the open session then still works. */
+export function saveSession(s: Session): boolean {
+  try {
+    localStorage.setItem(KEY + s.file, JSON.stringify({ ...s, copies: copiesOf(s) }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The session of an unsaved checklist (`from`, its title) for the file it is written to.  Results that are already
+ * stored for that file stay: where a step has two, the unsaved one goes to the results without a step.
+ */
+export function moveSession(from: string, to: string, list: Checklist): Session {
+  const s = loadSession(from, list);
+  if (localStorage.getItem(KEY + to) === null) return { ...s, file: to };
+  const own = loadSession(to, list);
+  const gone = [...(own.gone ?? []), ...(s.gone ?? [])];
+  for (const [id, r] of Object.entries(s.results)) {
+    if (!isWritten(r)) continue;
+    if (!isWritten(own.results[id])) own.results[id] = r;
+    else if (contentOf(own.results[id]) !== contentOf(r)) gone.push({ ...r, id });
+  }
+  return { ...own, file: to, ...(gone.length ? { gone } : {}) };
+}
+
+/** The person puts a result whose step is gone on a step.  Nothing on that step is replaced: the notes say what was. */
+export function putOnStep(now: ItemResult, g: GoneResult, item: ChecklistItem): ItemResult {
+  const { again: _a, mixed: _m, ...own } = now;
+  const fits = g.blanks.length === item.blanks && !own.blanks.some((b) => b?.trim());
+  const values = g.blanks.filter((b) => b?.trim());
+  const done = g.status !== 'todo' ? g : lastDone(g);
+  const first = own.status === 'todo' && g.status !== 'todo';
+  const lost = [
+    !first && done ? `Earlier result: ${resultText(done)}.` : '',
+    !fits && values.length ? `Filled in before: ${values.join(', ')}.` : '',
+  ].filter(Boolean);
+  const before = [...(own.before ?? []), ...(g.before ?? [])];
+  return {
+    ...own,
+    ...(first ? { status: g.status, doneAt: g.doneAt } : {}),
+    notes: [own.notes, g.notes, lost.join(' ')].filter((n) => n.trim()).join('\n'),
+    blanks: fits && values.length ? g.blanks : own.blanks,
+    captures: [...own.captures, ...g.captures],
+    ...(before.length ? { before } : {}),
+  };
+}
 /**
  * Adds a capture to one step of a saved session, without the checklist (the Practice Match
  * page attaches a match summary to the Test Day step that opened it).  `file` is the session key Test Day uses (the
@@ -188,6 +236,11 @@ export function appendCapture(file: string, itemId: string, text: string, at: st
   }
 }
 
+/** appendCapture for a list read from the file just now: the saved results first move to the steps this list has. */
+export function captureOnStep(file: string, list: Checklist, itemId: string, text: string): boolean {
+  return saveSession(loadSession(file, list)) && appendCapture(file, itemId, text, undefined, list.title);
+}
+
 /** The first line of the capture Accept saves. */
 export const SUGGESTION_CAPTURE_TITLE = 'Kinetic suggestion';
 
@@ -216,7 +269,7 @@ export function acceptSuggestion(
     const s = JSON.parse(localStorage.getItem(KEY + file) || 'null') as Session | null;
     const r = s?.results?.[itemId];
     if (!s || !r) return false;
-    s.results = { ...s.results, [itemId]: { ...r, status, doneAt: at, again: undefined } };
+    s.results = { ...s.results, [itemId]: { ...r, status, doneAt: at, again: undefined, mixed: undefined } };
     localStorage.setItem(KEY + file, JSON.stringify(s));
     return true;
   } catch {
@@ -244,6 +297,61 @@ export function fillBlanks(line: string, values: string[], start: number): { tex
   return { text, used: i };
 }
 
+/** The title of the results without a step, on the page and in the report. */
+export const GONE_TITLE = 'Results whose step is gone';
+/** For a result of 1.9.28 or older. */
+export const NO_WORDS = 'A step from an older version of Kinetic, which did not save its words';
+
+const RESULT_WORD: Record<ItemStatus, string> = { todo: 'Not done', pass: 'Passed', fail: 'Failed', skip: 'Skipped' };
+/** "Failed, Dec 27, 10:02 AM" */
+export function resultText(r: Pick<ItemResult, 'status' | 'doneAt'>): string {
+  const at = r.doneAt ? new Date(r.doneAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  return RESULT_WORD[r.status] + (at ? `, ${at}` : '');
+}
+
+/** The last result before the step changed, when it got none since. */
+const lastDone = (r: ItemResult) => (r.status === 'todo' && r.again ? [...(r.before ?? [])].reverse().find((b) => b.status !== 'todo') : undefined);
+
+/** What a result without a step had before its step changed. */
+export function goneText(g: GoneResult): string {
+  const done = lastDone(g);
+  const values = [...g.blanks.slice(countBlanks(g.step ?? '')), ...(g.before ?? []).flatMap((b) => b.blanks ?? [])].filter((b) => b?.trim());
+  return [done ? `Earlier result: ${resultText(done)}.` : '', values.length ? `Filled in: ${values.join(', ')}.` : ''].filter(Boolean).join(' ');
+}
+
+/** Why a step is to do again, and the values that no longer fit it.  Empty when there is nothing to say. */
+export function changeText(r: ItemResult): string {
+  const out: string[] = [];
+  const last = r.before?.[r.before.length - 1];
+  if (r.again && r.mixed) out.push(`The checklist changed, and it is not clear which earlier result belongs to this step. Do it again. Earlier results are under "${GONE_TITLE}" at the end.`);
+  else if (r.again && last) {
+    const wording = last.step !== r.step;
+    const heading = last.section !== r.section;
+    const done = lastDone(r);
+    const what = wording && heading ? 'The words and the heading of this step changed' : wording ? 'The words of this step changed' : heading ? 'The heading above this step changed' : 'The blanks of this step changed';
+    out.push(`${what}${done ? ` after its last result (${resultText(done)})` : ''}. Do it again.`);
+    if (wording && last.step) out.push(`It was: "${fillBlanks(last.step, last.blanks ?? r.blanks, 0).text.replace(/[*`]/g, '')}".`);
+    if (heading && last.section) out.push(`It was under "${last.section}".`);
+  } else if (r.again) out.push('The checklist changed after this step was done. Do it again.');
+  const values = (r.before ?? []).flatMap((b) => b.blanks ?? []).filter((b) => b?.trim());
+  if (values.length) out.push(`Filled in before: ${values.join(', ')}.`);
+  return out.join(' ');
+}
+
+/** The time, the notes, and the captures of a result, as lines of the report. */
+function pushDetails(out: string[], r: ItemResult, change: string) {
+  if (change) out.push(`  *${change}*`);
+  if (r.doneAt) out.push(`  *Checked ${new Date(r.doneAt).toLocaleTimeString()}.*`);
+  if (r.notes.trim()) out.push(`  Notes: ${r.notes.trim().replace(/\n/g, ' ')}`);
+  for (const c of r.captures) {
+    out.push(`  Captured at ${new Date(c.at).toLocaleTimeString()}:`);
+    out.push('');
+    out.push('  ```');
+    for (const l of c.text.split('\n')) out.push(`  ${l}`);
+    out.push('  ```');
+  }
+}
+
 /** A markdown report of the session: summary table, every item with its result, notes, blanks, and captures. */
 export function reportMarkdown(s: Session, list: Checklist): string {
   const counts = { pass: 0, fail: 0, skip: 0, todo: 0 };
@@ -261,6 +369,10 @@ export function reportMarkdown(s: Session, list: Checklist): string {
   out.push('|---:|---:|---:|---:|');
   out.push(`| ${counts.pass} | ${counts.fail} | ${counts.skip} | ${counts.todo} |`);
   out.push('');
+  if (s.gone?.length) {
+    out.push(`Not counted here: ${plural(s.gone.length, 'result')} whose step is gone (at the end).`);
+    out.push('');
+  }
   for (const block of list.blocks) {
     if (block.kind === 'heading') {
       out.push(`${'#'.repeat(Math.min(block.level + 1, 6))} ${block.text}`);
@@ -279,15 +391,16 @@ export function reportMarkdown(s: Session, list: Checklist): string {
       used += f.used;
       if (/_{3,}|\*\*/.test(line) || f.used > 0) out.push(`  ${f.text}`);
     }
-    if (r.again) out.push('  *The checklist changed after this step was done, so it is to do again.*');
-    if (r.doneAt) out.push(`  *Checked ${new Date(r.doneAt).toLocaleTimeString()}.*`);
-    if (r.notes.trim()) out.push(`  Notes: ${r.notes.trim().replace(/\n/g, ' ')}`);
-    for (const c of r.captures) {
-      out.push(`  Captured at ${new Date(c.at).toLocaleTimeString()}:`);
-      out.push('');
-      out.push('  ```');
-      for (const l of c.text.split('\n')) out.push(`  ${l}`);
-      out.push('  ```');
+    pushDetails(out, r, changeText(r));
+  }
+  if (s.gone?.length) {
+    out.push('');
+    out.push(`## ${GONE_TITLE}`);
+    out.push('');
+    for (const g of s.gone) {
+      const num = stepNumber(g.id);
+      out.push(`- ${STATUS_WORD[g.status]} ${num ? `**${num}** ` : ''}${g.step === undefined ? NO_WORDS : fillBlanks(g.step, g.blanks, 0).text}${g.section ? ` (${g.section})` : ''}`);
+      pushDetails(out, g, goneText(g));
     }
   }
   out.push('');

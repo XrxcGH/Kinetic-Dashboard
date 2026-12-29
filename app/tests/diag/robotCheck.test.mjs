@@ -452,14 +452,14 @@ test('the Hardware page mounts the card once, right after the Device Tester', ()
   assert.match(page, /<DeviceTester devices=\{devices\} \/>\n\s+<RobotCheckCard devices=\{devices\} \/>/);
 });
 
-test('the card watches only while allowed (R704), through watchTick, and saves through appendCapture', () => {
+test('the card watches only while allowed (R704), through watchTick, and saves through captureOnStep', () => {
   const card = read('pages/hardware/RobotCheckCard.tsx');
   assert.match(card, /const canSend = connected && live && !competitionOff;/);
   assert.match(card, /const allowed = active && canSend;/);
   assert.match(card, /const ok = allowed && s\.status === 'connected' && s\.source === 'live' && !robotRequestsBlocked\(s\);/);
   assert.match(card, /watchTick\(watchRef\.current, names, ok, performance\.now\(\)\)/);
   assert.match(card, /prop: 'watch'/);
-  assert.match(card, /appendCapture\(step\.key, step\.itemId, reportText\(report\)/);
+  assert.match(card, /captureOnStep\(step\.key, step\.list, step\.itemId, reportText\(report\)\)/);
   assert.doesNotMatch(card, /prop: '(?:power|position|velocity|signCheck|pairNudge)'/, 'drives no motor or servo');
 });
 

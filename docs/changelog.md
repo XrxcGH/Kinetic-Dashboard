@@ -4,6 +4,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.33
 
+- **Test Day**: a changed checklist never deletes a result, note, fill-in value, or capture. When two steps had the same words and one was edited or removed, versions 1.9.31 and 1.9.32 deleted the result and notes of one of them, also at the first start after an update. Notes that these versions already deleted cannot be brought back.
+- **Test Day**: a result that no longer fits a step is in **Results whose step is gone**, at the end of the page and of the report. Put it on a step, or delete it. See the [guide](test-day.md#start-over). When you restore the file, the result comes back by itself.
+- **Test Day**: when it is not clear which result a step had, the step is to do again and shows no notes that may be from another step.
+- **Test Day**: after you correct a heading or a word, or move a step to another heading, the step keeps its notes, is to do again, and says what changed. After a new heading, notes were hidden or on the wrong step.
+- **Robot check**: **Save to Test Day** adds the report to the right step, also when the checklist file changed and Test Day has not reloaded it yet.
+- **Test Day**: a message says when the app's storage is full and new results are only in the open session.
 - **Pose estimator**: the guide of 1.9.31 was wrong about **APPLY**. It said that you may add `correctionX()` and `correctionY()` to your own pose. When your heading is off, that pose drifts as if there were no camera. If your code does this, write back `x()`, `y()`, and `heading()` together instead, when `correctedThisLoop()` is true. The [vision guide](vision.md#fusing-vision-with-odometry) also says how to keep your own heading, and what to do when you keep raw odometry separate. The estimator itself has not changed.
 
 ## 1.9.32
