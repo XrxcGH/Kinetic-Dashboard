@@ -195,7 +195,8 @@ public class FakeLimelightApiTest {
         assertEquals(FakeLimelightApi.PIPELINES[2][0], p.get("desc"));
         assertEquals("pipe_color", p.get("pipeline_type"));
         assertEquals(0, num(json(direct("GET", "/pipeline-atindex", null)), "index"), 0); // the active one
-        assertEquals("400", direct("GET", "/pipeline-atindex?index=3", null)[0]);
+        assertEquals("Pipeline_Name", json(direct("GET", "/pipeline-atindex?index=9", null)).get("desc")); // not set up
+        assertEquals("400", direct("GET", "/pipeline-atindex?index=10", null)[0]);
         assertEquals("400", direct("GET", "/pipeline-atindex?index=x", null)[0]);
 
         Map<String, Object> sw = json(direct("POST", "/pipeline-switch?index=1", ""));

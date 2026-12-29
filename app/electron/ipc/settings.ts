@@ -42,7 +42,27 @@ let pageCopy: Record<string, unknown> | null = null;
 let wrongKeys: string[] = [];
 /** A setting in words: some by their names in the app, the others from their key. */
 const settingWords = (key: string) =>
-  ({ competitionMode: 'Competition mode', updateAutoDownload: 'Download updates automatically', updateBeta: 'Beta updates', projectDir: 'robot project folder', recentHosts: 'recent robot addresses' })[key] ??
+  ({
+    competitionMode: 'Competition mode',
+    updateAutoDownload: 'Download updates automatically',
+    updateBeta: 'Beta updates',
+    projectDir: 'robot project folder',
+    recentHosts: 'recent robot addresses',
+    theme: 'Mode',
+    uiScale: 'UI scale',
+    cornerRadius: 'Corners',
+    rememberWindow: 'Remember window position',
+    fitBesideDs: 'Fit beside the Driver Station',
+    showGrid: 'Show grid',
+    gridSize: 'Grid size',
+    fitToWindow: 'Fit to window',
+    layoutLocked: 'Lock layout',
+    defaultUpdatePeriodMs: 'Default card period',
+    defaultGraphPeriodMs: 'Default graph period',
+    'diag.autoHubSampling': 'Read hub health automatically',
+    'diag.motorWarnAmps': 'Motor current warning',
+    'diag.testerLimitAmps': 'Device Tester current limit',
+  })[key] ??
   key.replace(/^diag\./, '').replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 /** What main keeps for itself.  The page's copy of these is from an earlier start, so it is never put back. */
 const OWN_KEYS = new Set(['lastRunVersion', 'windowBounds', 'updateDownloaded', 'updateLastChecked', ASK_PAGE]);
@@ -103,6 +123,8 @@ function readSettings(): Record<string, unknown> | null {
     damaged = true;
     fs.renameSync(file, path.join(path.dirname(file), kept));
     damagedCopy = kept;
+    marked = true;
+    fs.writeFileSync(file, JSON.stringify({ [ASK_PAGE]: kept })); // at once: Kinetic may end before the first save
     return {};
   } catch {
     return null;
@@ -168,7 +190,6 @@ export function restoreSettings(copy: unknown): Record<string, unknown> {
     onBack();
     return now;
   }
-  wrongKeys = wrongKeys.filter((k) => !back.some(([b]) => b === k));
   void setSettings(Object.fromEntries(back)).catch(() => undefined); // counts at once, and a failed save is said on its own
   onBack();
   return getSettings();
@@ -278,10 +299,14 @@ export function settingsProblem(): string | null {
   if (!damagedCopy) return null;
   const kept = damagedCopy;
   damagedCopy = null;
-  const which = wrongKeys.length
-    ? `These settings had a value that Kinetic cannot use and are back to their defaults: ${wrongKeys.map(settingWords).join(', ')}. Check them in Settings.`
-    : 'Some settings may be back to their defaults. Check them in Settings, above all Competition mode, Download updates automatically, and Beta updates.';
-  return `The settings file was damaged. ${which} The damaged file is kept as ${kept} in the app data folder: Settings > Developer opens it.`;
+  // The page may have given a good value back, or saved one by itself.
+  const lost = wrongKeys.filter((k) => !(k in getSettings()));
+  const which = lost.length
+    ? ` These settings had a value that Kinetic cannot use and are back to their defaults: ${lost.map(settingWords).join(', ')}. Check them in Settings.`
+    : wrongKeys.length
+      ? ''
+      : ' Some settings may be back to their defaults. Check them in Settings, above all Competition mode, Download updates automatically, and Beta updates.';
+  return `The settings file was damaged.${which} The damaged file is kept as ${kept} in the app data folder: Settings > Developer opens it.`;
 }
 
 let internetCache: { at: number; ok: boolean } | null = null;

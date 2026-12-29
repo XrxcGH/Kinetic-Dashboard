@@ -5,6 +5,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 ## 1.9.37
 
 - **Limelight, safety**: send the robot heading for MegaTag 2 with the new `KineticAdapters.limelightHeading(limelight, yawDegrees)`, not with `limelight.updateRobotOrientation(...)` as our guides said. The SDK's call waits for the camera's answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long. The new call sends the newest heading from a background thread, so your loop never waits. **Change this line in your robot code.** The [vision guide](vision.md#megatag-1-and-megatag-2), the example, and the help texts in the app use the new call.
+- **Settings**: the message about a damaged settings file names only the settings that are at their defaults, by their names in Settings. It also named the mode and the UI scale after both were back. The message is no longer lost when Kinetic ends right after it finds the damaged file.
+- **Simulator**: the fake Limelight has ten pipelines, as a real one does: three demo pipelines and seven unnamed ones. It answered the **Vision** page with an error after the third.
 
 ## 1.9.36
 
