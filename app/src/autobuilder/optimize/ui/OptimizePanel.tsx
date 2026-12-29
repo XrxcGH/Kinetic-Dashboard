@@ -265,16 +265,7 @@ function Result({ result, target }: { result: OptimizeResult; target: FileKey })
             </ul>
           </div>
         )}
-        {result.notes.length > 0 && (
-          <div className="ab-opt-block">
-            <h3 className="ab-sub">Check these</h3>
-            {result.notes.map((n, i) => (
-              <Msg key={i} kind="warn">
-                {n}
-              </Msg>
-            ))}
-          </div>
-        )}
+        <Notes notes={result.notes} />
         <div className="ab-opt-block">
           <Msg kind="info">On the field, the {kind === 'auto' ? 'dotted' : 'dashed'} line is the old route. Play the preview to see the new one.</Msg>
         </div>
@@ -289,6 +280,20 @@ function Result({ result, target }: { result: OptimizeResult; target: FileKey })
         </button>
       </div>
     </>
+  );
+}
+
+function Notes({ notes }: { notes: string[] }) {
+  if (!notes.length) return null;
+  return (
+    <div className="ab-opt-block">
+      <h3 className="ab-sub">Check these</h3>
+      {notes.map((n, i) => (
+        <Msg key={i} kind="warn">
+          {n}
+        </Msg>
+      ))}
+    </div>
   );
 }
 
@@ -340,6 +345,7 @@ function None({ result }: { result: OptimizeResult }) {
             </>
           )}
         </div>
+        <Notes notes={result.notes} />
       </Body>
       <div className="ab-opt-foot">
         <button type="button" className="btn" onClick={() => backToSettings()}>
