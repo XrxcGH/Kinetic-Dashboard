@@ -39,7 +39,7 @@ function GoneCard({ g, list, session, onPut, onDelete }: { g: GoneResult; list: 
       </div>
       {(g.section || more || g.notes.trim()) && (
         <div className="testday-body">
-          {g.section && <div className="td-gone-where">It was under “{plain(g.section)}”.</div>}
+          {g.section && <div className="td-gone-where">{`It was under "${plain(g.section)}".`}</div>}
           {more && <div>{more}</div>}
           {g.notes.trim() && <div className="td-gone-notes">{g.notes.trim()}</div>}
         </div>
