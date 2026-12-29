@@ -16,6 +16,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Optimize** finds faster routes for paths with many waypoints. From about 8 on, it mostly found nothing.
 - **Optimize** keeps the extra room beside obstacles at every place of the route. When your route was close to an obstacle at one place, the new one could be as close to it anywhere, for example at a corner. A route that crosses a no-go area no longer gets deeper into it.
 - **Optimize** says under **Check these** also when the new route has 4 in or less beside an obstacle and that is at most half of the room before, and when it still touches something, how deep, and how much longer. The seconds saved are now the difference of the two times beside them.
+- **Messages, safety**: a message that STOP did not work stays on the line in the status bar, whatever else comes. A warning that came back every few seconds, for example from a loose hub cable, took its place. Other messages now take turns beside it, and the same message again is not a new one. In a narrow window, they wait behind it.
+- **Messages** that waited more than 10 s say how old they are. A note is no longer shown late, and a new alliance takes away the note about the old one.
+- **Messages** on the line use two small rows, so what to do is readable on a phone, too. It was cut to "Press STOP on t…".
+- **Hub warnings** name the hub first, as in "Expansion Hub 2 is not responding".
+- **Show all** leaves the large **STOP** on **OpMode Control** in view. After a click on **Show all** and **Show less**, messages close by themselves again.
+- **Not connected to the robot** closes as soon as the link is back.
 
 ## 1.9.36
 

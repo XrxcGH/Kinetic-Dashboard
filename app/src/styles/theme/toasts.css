@@ -201,26 +201,33 @@
   align-items: center;
   gap: var(--space-2);
   padding: 0;
-  white-space: nowrap;
 }
-.one-line .toast :is(.toast-title, .toast-do, .toast-text) {
-  flex: 0 1 auto;
+/* Two small rows; what does not fit is cut at the end. */
+.toast-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   min-width: 0;
-  margin: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 13px;
+  white-space: normal;
+  text-wrap: wrap;
 }
-/* What to do gives way last, the title before it, and the rest of the text first. */
 .one-line .toast .toast-title {
-  flex-shrink: 0;
-  max-width: 50%;
+  margin: 0 var(--space-1) 0 0;
 }
-.one-line .toast .toast-title:has(+ .toast-do) {
-  flex-shrink: 1e4;
-  max-width: none;
+.toast-age {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
-.one-line .toast .toast-do ~ .toast-text {
-  flex-shrink: 1e9;
+/* A STOP that did not work, and another message beside it. */
+.one-line .toast-stack:has(> .toast + .toast) {
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  gap: 0;
+}
+.one-line .toast-stack:has(> .toast + .toast) > .toast {
+  min-width: 0;
 }
 .one-line .toast .toast-action {
   flex: none;
@@ -251,8 +258,7 @@
   /* two messages at their full width */
   flex: 0 1 1100px;
   min-width: 0;
-  /* every message is here, so many scroll instead of taking the page */
-  max-height: 45vh;
+  /* every message is here, so many scroll (max-height: toast.tsx) instead of taking the page */
   overflow-y: auto;
 }
 

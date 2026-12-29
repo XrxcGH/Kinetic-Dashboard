@@ -147,7 +147,7 @@ While a fault is latched, the status bar at the bottom of the window shows a fau
 
 Clear a fault on the Hubs card. The list starts over when Kinetic connects to a robot at another address. Kinetic's faults are display only: on the robot, Kinetic's guard stops only Kinetic's own tests (the Device Tester and Drive Tuning). Kinetic never stops your OpModes.
 
-Each new hub warning from the SDK also shows once as a pop-up (**Hub warning**) with Kinetic's suggested fix and the SDK's words, and as a line in the Kinetic log. A warning that clears and comes back shows again.
+Each new hub warning from the SDK also shows once as a pop-up with the SDK's words and Kinetic's suggested fix, and as a line in the Kinetic log. A warning that clears and comes back shows again.
 
 While a recording runs, each new fault and each lost and restored laptop link is marked in it (see [Events](logs-replay.md#events)).
 
