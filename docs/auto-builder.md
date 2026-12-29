@@ -276,7 +276,7 @@ Use a **Pathfind to waypoint** step when the robot may not be exactly where a dr
 
 ## Optimize a path or an auto
 
-**Optimize** looks for a route that takes less time. Open a path or an auto, click **Optimize** (the stopwatch) in the toolbar, and click **Start**. In an auto, it works on every path the auto drives. The search takes about 5 s for each path, and at most 30 s. Your files stay as they are until you click **Use this route**.
+**Optimize** looks for a route that takes less time. Open a path or an auto, click **Optimize** (the stopwatch) in the toolbar, and click **Start**. In an auto, it works on every path the auto drives. The search takes a few seconds for each path, and longer on a slow computer. Your files stay as they are until you click **Use this route**.
 
 **What may change:**
 
@@ -299,13 +299,13 @@ Speed limits, zones, event markers, and wait times never change. A route that to
 
 Every path and auto that shares the pose changes with it, and the panel names them. When a pose cannot move, for example because its waypoint is locked, the panel says why.
 
-**The result** shows the old and the new time, each path and auto that changes, the poses that move, and things to check, such as a flywheel that gets less time to spin up. On the field, the old route is dashed (dotted in an auto), and a square marks where a moved waypoint was. Play the preview to see the new route.
+**The result** shows the old and the new time, each path and auto that changes, the poses that move, and things to check, such as a route that passes closer to an obstacle, or a flywheel that gets less time to spin up. On the field, the old route is dashed (dotted in an auto), and a square marks where a moved waypoint was. Play the preview to see the new route.
 
-- **Use this route** changes all the files as one step: **Undo** in any of them brings all of them back. If you edited one of them since, **Undo** changes only the open file and names the others. Nothing is saved or sent by itself.
+- **Use this route** changes all the files as one step: **Undo** in any of them brings all of them back. If you edited one of them since, **Undo** changes only the open file and names the others. Nothing is saved or sent by itself, and **Save** and **Send to robot** leave the new route out until you use it.
 - **Discard** goes back to the settings.
 - If a file changes during the search or while the result is open, the result is discarded.
 
-You cannot edit on the field while the panel is open. Close it with **Escape**; while an OpMode runs, **Escape** also stops the robot, as everywhere in Kinetic. If a later edit makes an optimized path slower, **Path settings** says by how much. Try a new route at a low speed first: it can pass closer to things than the old one.
+You cannot edit on the field while the panel is open. Close it with **Escape**; while an OpMode runs, **Escape** also stops the robot, as everywhere in Kinetic. If a later edit makes an optimized path slower, **Path settings** says by how much. The times are estimates of the planner. Drive a new route at low speed first, with room around the robot: it can pass closer to things than the old one.
 
 ## Preview and the AUTO limit
 
