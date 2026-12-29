@@ -8,7 +8,7 @@ import { setupDom } from './solo/dom.mjs';
 const STATUS = 'Kinetic/Auto/Status';
 const WARNINGS = 'Kinetic/Auto/Warnings';
 const PICKED = 'The picked auto “Left Side” is not on the robot. Pick an auto: without one, START runs nothing';
-const WORD = 'Options.alliance is “bleu”, which is not red or blue, so it is not used';
+const WORD = 'Options.alliance is “bleu”, which is not red or blue, so it is not used: write "red" or "blue"';
 const GONE = 'The default auto “Far 5” is not on the robot. Pick an auto: without one, START runs nothing';
 let D;
 let M;
@@ -118,7 +118,7 @@ test('a misspelled alliance in the code shows beside START, and once more after 
   await M.act(async () => (state('INIT'), report('idle'), report('ready', ['Something else', WORD])));
   await wait(80);
   for (const id of all) assert.ok(says(id), id);
-  assert.match(of('runner').textContent, /The alliance in the code is misspelled\. Options\.alliance is “bleu”.*The connection bar shows the alliance in use\./);
+  assert.match(of('runner').textContent, /The alliance in the code is misspelled\. Options\.alliance is “bleu”.*: write "red" or "blue"\. The connection bar shows the alliance in use\./);
   assert.deepEqual(quiet(), [], 'START works');
   assert.equal(says('toasts'), false);
   await M.act(async () => state('RUNNING'));

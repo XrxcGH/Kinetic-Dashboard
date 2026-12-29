@@ -657,6 +657,7 @@ public class KineticAutoCompetitionDefaultsTest {
         assertTrue(Arrays.toString(KineticAuto.warnings()), warned("Options.defaultAlliance is “purple”"));
         init(null, null, "rde");
         assertTrue(Arrays.toString(KineticAuto.warnings()), warned("Options.alliance is “rde”"));
+        assertTrue(warned("write \"red\" or \"blue\""));
         for (String ok : new String[]{null, "", " BLUE "}) {
             init(null, ok, null);
             assertEquals(false, warned("not red or blue"));

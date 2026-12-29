@@ -219,6 +219,9 @@
   .ds-autostop > .hint {
     display: none;
   }
+  .ds-auto-bar {
+    margin-block: -5px;
+  }
   .ds-pill {
     padding-block: 4px;
   }

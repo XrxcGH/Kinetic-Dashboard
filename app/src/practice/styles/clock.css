@@ -93,7 +93,7 @@
 .pm-bar-labels {
   position: relative;
   height: 16px;
-  margin-top: calc(4px - var(--space-3));
+  margin-top: calc(3px - var(--space-3));
   color: var(--text-2);
   font-size: 11px;
   line-height: 16px;
