@@ -1,6 +1,11 @@
 // What a new route changes, in words: the few words per path, and what the person should check (R13).
-import type { KPath, KProject } from '@shared/protocol';
+import type { KAuto, KPath, KProject } from '@shared/protocol';
+import { listText } from '../../lib/text.ts';
+import { walkCommands } from '../commandTree.ts';
 import { distanceAtT, isHolonomic, sampleAt, shortestDeltaDeg, timeAtT, type Trajectory } from '../math/trajectory.ts';
+import { movedPose } from './moves.ts';
+import type { Move } from './params.ts';
+import type { PoseGroupInfo } from './poses.ts';
 
 const MARKER_MOVE_IN = 2;
 const MARKER_LESS_S = 0.1;
@@ -38,6 +43,30 @@ export function whatChanged(was: KPath, now: KPath, project: KProject): string[]
     if (turn > 0.05) out.push(`${what} turned ${Math.round(turn * 10) / 10}°`);
   }
   return out;
+}
+
+/** The path an auto starts with, or null when it does not start by driving one. */
+function firstPath(auto: KAuto): string | null {
+  let first: string | null | undefined;
+  walkCommands(auto.command, (n) => {
+    if (first === undefined && (n.type === 'path' || n.type === 'pathfind')) first = n.type === 'path' ? n.path : null;
+  });
+  return first ?? null;
+}
+
+/** Where the robot must now stand before the match, for the autos whose start moved. */
+export function startNotes(groups: { group: PoseGroupInfo; move: Move }[], autos: Record<string, KAuto>, project: KProject): string[] {
+  const other = project.defaultAlliance === 'red' ? 'blue' : 'red';
+  const side = project.allianceFlip === 'none' ? '' : ` on the ${project.defaultAlliance} alliance, and at the matching place on the ${other} alliance`;
+  return groups.flatMap(({ group, move }) => {
+    const names = Object.keys(autos).filter((a) => group.startOf.includes(a) || group.members.some((m) => m.end === 'start' && m.path === firstPath(autos[a])));
+    if (!names.length) return [];
+    const p = movedPose(group.at, move);
+    const one = (v: number) => (Math.round(v * 10) / 10 || 0).toFixed(1);
+    return [
+      `${listText(names.map((n) => `“${n}”`))} now ${names.length > 1 ? 'start' : 'starts'} at (${one(p.x)}, ${one(p.y)}) facing ${one(p.rotationDeg)}°${side}. Put the robot there before the match. Old start marks on the field are wrong.`,
+    ];
+  });
 }
 
 /** The markers of a path that now happen elsewhere, with less time before the end, or with the robot facing another way. */

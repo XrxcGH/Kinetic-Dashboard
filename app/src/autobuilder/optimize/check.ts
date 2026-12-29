@@ -58,9 +58,11 @@ export interface Checker {
   project: KProject;
   sides: Side[];
   heldStretches: boolean;
+  /** Room to keep on top of the margins (in), where the drawn route has it. */
+  extraRoomIn: number;
 }
 
-export function makeChecker(project: KProject, heldStretches: boolean): Checker {
+export function makeChecker(project: KProject, heldStretches: boolean, extraRoomIn = 0): Checker {
   const S = project.fieldSizeIn;
   const flip = project.allianceFlip;
   const drawn = project.defaultAlliance;
@@ -76,7 +78,7 @@ export function makeChecker(project: KProject, heldStretches: boolean): Checker 
     });
     return { alliance, obstacles, mirror: i > 0 && (flip === 'mirrorX' || flip === 'mirrorY') };
   });
-  return { project, sides, heldStretches };
+  return { project, sides, heldStretches, extraRoomIn };
 }
 
 export interface Contact {
@@ -88,7 +90,7 @@ export interface Contact {
 export interface Measure {
   traj: Trajectory;
   timeS: number;
-  /** By "alliance|obstacle id". */
+  /** By "alliance|obstacle id", and with "|room" for the extra room around it (each wall on its own there). */
   contacts: Map<string, Contact>;
   /** Fastest wheel as a share of its top speed; 0 when the wheels keep up. */
   wheel: number;
@@ -123,7 +125,7 @@ export function measure(path: KPath, c: Checker): Measure | null {
 
 function contactsOf(traj: Trajectory, c: Checker): Map<string, Contact> {
   const out = new Map<string, Contact>();
-  const { project } = c;
+  const { project, extraRoomIn: extra } = c;
   const { robot, fieldSizeIn: S, wallMarginIn: wm } = project;
   const o = robot.trackingOffset;
   const reach = Math.hypot(robot.lengthIn / 2 + robot.bumperIn, robot.widthIn / 2 + robot.bumperIn) + Math.hypot(o.xIn, o.yIn);
@@ -141,16 +143,23 @@ function contactsOf(traj: Trajectory, c: Checker): Map<string, Contact> {
     const p = toPedro(traj.frame, S, x, y);
     let foot: KPoint[] | null = null;
     const feet = () => (foot ??= footprintCorners(side.mirror ? mirrored : robot, x, y, rot).map((q) => toPedro(traj.frame, S, q.x, q.y)));
-    if (p.x - reach < wm || p.x + reach > S - wm || p.y - reach < wm || p.y + reach > S - wm) {
-      let over = 0;
-      for (const q of feet()) over = Math.max(over, wm - q.x, q.x - (S - wm), wm - q.y, q.y - (S - wm));
-      if (over > 0) hit(`${side.alliance}|wall`, ds, dt, over);
+    const near = wm + extra;
+    if (p.x - reach < near || p.x + reach > S - near || p.y - reach < near || p.y + reach > S - near) {
+      const over = [-Infinity, -Infinity, -Infinity, -Infinity];
+      for (const q of feet()) [wm - q.x, q.x - (S - wm), wm - q.y, q.y - (S - wm)].forEach((d, i) => (over[i] = Math.max(over[i], d)));
+      const most = Math.max(...over);
+      if (most > 0) hit(`${side.alliance}|wall`, ds, dt, most);
+      if (extra) over.forEach((d, i) => d + extra > 0 && hit(`${side.alliance}|wall ${i}|room`, ds, 0, d + extra));
     }
     for (const ob of side.obstacles) {
-      if (Math.hypot(p.x - ob.center.x, p.y - ob.center.y) > reach + ob.radius + ob.marginIn) continue;
+      if (Math.hypot(p.x - ob.center.x, p.y - ob.center.y) > reach + ob.radius + ob.marginIn + extra) continue;
       const f = feet();
       const d = ob.poly ? polyPolyDist(f, ob.poly) : circlePolyDist(ob.center, ob.radius, f);
-      if (collidesAt(d, ob.marginIn)) hit(`${side.alliance}|${ob.id}`, ds, dt, d > 0 ? ob.marginIn - d : ob.marginIn + depth(f, ob));
+      const touches = collidesAt(d, ob.marginIn);
+      if (!touches && d >= ob.marginIn + extra) continue;
+      const deep = d > 0 ? ob.marginIn - d : ob.marginIn + depth(f, ob);
+      if (touches) hit(`${side.alliance}|${ob.id}`, ds, dt, deep);
+      if (extra) hit(`${side.alliance}|${ob.id}|room`, ds, 0, deep + extra);
     }
   };
   const st = traj.states;

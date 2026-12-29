@@ -11,7 +11,7 @@ import { optimize } from '../../src/autobuilder/optimize/optimize.ts';
 import { poseGroups } from '../../src/autobuilder/optimize/poses.ts';
 
 const project = { ...defaultProject(), linkedWaypoints: { Shoot: { x: 60, y: 60 } } };
-const ALL = { curves: true, waypoints: true, turnTiming: true, heldStretches: false };
+const ALL = { curves: true, waypoints: true, turnTiming: true, heldStretches: false, extraRoomIn: 0 };
 
 /** A path from a to b ([x, y, rotation, linked name]) with handles along the way. */
 function leg(name, a, b, over = {}) {
@@ -124,6 +124,13 @@ test('a pose moves with all its paths, its linked waypoint, and the other autos 
   const { pose } = checkMoved(r, TWO, 'Left', 6);
   assert.equal(pose.to.rotationDeg, 45);
   assert.deepEqual(r.autoTimes.map((t) => t.name), ['Left', 'Short']);
+  assert.ok(!r.notes.some((n) => n.includes('before the match')), 'no start moved');
+});
+
+test('an auto without a starting pose of its own still says where its first path now starts', () => {
+  const start = poseGroups(TWO).find((g) => g.label === 'Start of A');
+  const r = optimize(request(TWO, { kind: 'path', name: 'A' }, [allow(start.id, 5)]), { maxEvals: 1500 });
+  assert.ok(r.notes.some((n) => /^“Left” and “Short” now start at \(/.test(n)), r.notes.join('\n'));
 });
 
 test('the robot keeps aiming at a point, or turns no more than allowed (R8)', () => {
@@ -181,6 +188,10 @@ test('the starting pose and a pathfind step’s goal and heading move along (R8)
   const shoot = r.poses.find((p) => p.id === 'linked:Shoot').to;
   const at = r.poses.find((p) => p.id === start.id).to;
   assert.deepEqual([now.startingPose.x, now.startingPose.y], [at.x, at.y]);
+  assert.deepEqual(r.poses.map((p) => p.id), [start.id, 'linked:Shoot'], 'in driving order');
+  const said = r.notes.filter((n) => n.includes('Put the robot there before the match'));
+  assert.equal(said.length, 1);
+  assert.ok(said[0].startsWith(`“Left” now starts at (${at.x.toFixed(1)}, ${at.y.toFixed(1)}) facing 0.0° on the red alliance`), said[0]);
   const a = r.paths.find((c) => c.name === 'A').path;
   assert.deepEqual(a.waypoints[0].anchor, { x: at.x, y: at.y });
   assert.ok(Math.abs(now.command.children[2].rotationDeg - shoot.rotationDeg) < 0.002);

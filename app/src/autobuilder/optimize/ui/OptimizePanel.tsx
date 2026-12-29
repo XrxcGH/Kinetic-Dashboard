@@ -5,11 +5,11 @@ import type { KAuto, KPath } from '@shared/protocol';
 import { useActiveSeason } from '../../../lib/season';
 import { pathTrajectory, useAutoTimeline } from '../../derived';
 import { AbIcon } from '../../icons';
-import { Msg, Section } from '../../panels/controls';
+import { Msg, NumberField, Section } from '../../panels/controls';
 import { formatNumber } from '../../panels/logic';
 import { fileKey, parseFileKey, useAutoBuilder, type FileKey } from '../../store';
 import { poseGroups } from '../poses';
-import type { OptimizeOptions, OptimizeProgress, OptimizeResult, PoseGroup } from '../types';
+import { MAX_EXTRA_ROOM_IN, type OptimizeOptions, type OptimizeProgress, type OptimizeResult, type PoseGroup } from '../types';
 import { PoseList } from './PoseList';
 import { aimPoints, posesOf } from './panelLogic';
 import { applyResult, backToSettings, closeOptimizer, finishSearch, headline, setOption, startSearch, useOptimizer } from './state';
@@ -23,7 +23,7 @@ const Big = ({ s }: { s: number }) => (
   </span>
 );
 
-const OPTIONS: { key: keyof OptimizeOptions; label: string; hint: string }[] = [
+const OPTIONS: { key: Exclude<keyof OptimizeOptions, 'extraRoomIn'>; label: string; hint: string }[] = [
   { key: 'curves', label: 'Curves', hint: 'The handles that shape the path' },
   { key: 'waypoints', label: 'Middle waypoints', hint: 'Locked and linked ones stay' },
   { key: 'turnTiming', label: 'When the robot turns', hint: 'The angles stay the same' },
@@ -151,6 +151,18 @@ function Before({ target, groups, startRef }: { target: FileKey; groups: PoseGro
             hint="Off, each one keeps its exact shape. A constraint zone always does"
             checked={o.heldStretches}
             onChange={(v) => setOption('heldStretches', v)}
+          />
+          <NumberField
+            label="Extra room beside obstacles"
+            unit="in"
+            value={o.extraRoomIn}
+            min={0}
+            max={MAX_EXTRA_ROOM_IN}
+            step={0.5}
+            bigStep={2}
+            decimals={1}
+            hint="On top of the margins, unless your route is already closer"
+            onChange={(v) => setOption('extraRoomIn', v ?? 0)}
           />
         </fieldset>
         <div className="ab-opt-block">
@@ -346,7 +358,7 @@ function None({ result }: { result: OptimizeResult }) {
           ) : (
             <>
               <p className="ab-opt-state">{result.message || 'No faster route found.'}</p>
-              <p className="ab-opt-note">To give the search more room, unlock waypoints or let poses move.</p>
+              <p className="ab-opt-note">To let the search change more, unlock waypoints, let poses move, or lower the extra room beside obstacles.</p>
             </>
           )}
         </div>

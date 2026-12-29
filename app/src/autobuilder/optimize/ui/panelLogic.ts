@@ -7,6 +7,7 @@ import { pathNamesOf } from '../../commandTree';
 import { convertPoint } from '../../math/frames';
 import { isSampledPath } from '../../modelParse';
 import { zoneTargetPoint } from '../../useAutoEstimate';
+import { drivingRank } from '../poses';
 import type { PoseGroup } from '../types';
 
 type Target = { kind: 'path' | 'auto'; name: string };
@@ -14,8 +15,7 @@ type Target = { kind: 'path' | 'auto'; name: string };
 /** The poses that the target's paths start, end, or link at, in the order the robot meets them. */
 export function posesOf(groups: PoseGroup[], target: Target, auto: KAuto | undefined): PoseGroup[] {
   const order = target.kind === 'path' ? [target.name] : auto ? [...new Set(pathNamesOf(auto))] : [];
-  const rank = (g: PoseGroup) =>
-    Math.min(...g.members.map((m) => (order.includes(m.path) ? order.indexOf(m.path) + (m.end === 'start' ? 0 : m.end === 'end' ? 0.9 : 0.5) : Infinity)));
+  const rank = (g: PoseGroup) => drivingRank(g, order);
   return groups
     .filter((g) => Number.isFinite(rank(g)) || (target.kind === 'auto' && g.autos.includes(target.name)))
     .sort((a, b) => rank(a) - rank(b));

@@ -13,10 +13,10 @@ import { baseline, collidesLonger, excess, makeChecker, measure, type Baseline, 
 import { clearanceNotes } from './clearance.ts';
 import { applyMoves, isStill, moveInFrame, movedPose, moveOf, poseMove, type PoseMove } from './moves.ts';
 import { planPath, type Move, type PathPlan, type Var } from './params.ts';
-import { poseGroupInfos, type PoseGroupInfo } from './poses.ts';
-import { markerNotes, whatChanged } from './report.ts';
+import { drivingRank, poseGroupInfos, type PoseGroupInfo } from './poses.ts';
+import { markerNotes, startNotes, whatChanged } from './report.ts';
 import { evolve, gauss, seeded, type Rng } from './search.ts';
-import type { OptimizeProgress, OptimizeRequest, OptimizeResult } from './types.ts';
+import { EXTRA_ROOM_IN, MAX_EXTRA_ROOM_IN, type OptimizeProgress, type OptimizeRequest, type OptimizeResult } from './types.ts';
 
 /** A result is offered from this gain on (s). */
 export const MIN_GAIN_S = 0.02;
@@ -138,7 +138,8 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
   const auto = target.kind === 'auto' ? autos[target.name] : null;
   if (target.kind === 'auto' && !auto) return emptyResult('error', `“${target.name}” does not exist.`);
   const names = auto ? [...new Set(pathNamesOf(auto))] : [target.name];
-  const checker = makeChecker(project, options.heldStretches);
+  const room = Number.isFinite(options.extraRoomIn) ? Math.min(MAX_EXTRA_ROOM_IN, Math.max(0, options.extraRoomIn)) : EXTRA_ROOM_IN;
+  const checker = makeChecker(project, options.heldStretches, room);
   const notes: string[] = [];
   const items = new Map<string, Item>();
   const why: string[] = [];
@@ -160,7 +161,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
   const moves = movablePoses(req, items, checker, notes);
   const targets = [...items.values()].filter((i) => i.uses > 0);
   if (!moves.length && targets.every((i) => i.plan.vars.length === 0)) {
-    return { ...emptyResult('none', 'Nothing on this route may change: it is locked, held by a zone or a running command, or turned off above.'), notes };
+    return { ...emptyResult('none', 'Nothing on this route may change: it is locked, held by a zone or a running command, or not chosen under “What may change”.'), notes };
   }
 
   const total = () => targets.reduce((s, i) => s + i.uses * i.timeS, 0);
@@ -219,7 +220,7 @@ function movablePoses(req: OptimizeRequest, items: Map<string, Item>, checker: C
       notes.push(`“${group.label}” stayed in place. ${reason}.`);
       continue;
     }
-    const still = { curves: false, waypoints: false, turnTiming: false, heldStretches: req.options.heldStretches };
+    const still = { ...req.options, curves: false, waypoints: false, turnTiming: false };
     for (const { n, base } of others) {
       const plan = planPath(n, paths[n], project, still);
       items.set(n, { name: n, base: base!, uses: 0, plans: [plan], plan, x: null, path: paths[n], timeS: base!.m.timeS, poses: [] });
@@ -401,10 +402,12 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
   autoTimes.sort((a, b) => first(a.name) - first(b.name));
   changed.sort((a, b) => Number(b.uses > 0) - Number(a.uses > 0));
 
-  const notes = [...extra];
-  for (const i of changed) {
-    notes.push(...markerNotes(i.name, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!), ...clearanceNotes(i.name, i.base.path, i.path, project));
-  }
+  const order = target.kind === 'auto' ? pathNamesOf(autos[target.name]) : [target.name];
+  groups.sort((a, b) => drivingRank(a.group, order) - drivingRank(b.group, order));
+
+  const notes = [...extra, ...startNotes(groups, autos, project)];
+  for (const i of changed) notes.push(...markerNotes(i.name, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!));
+  notes.push(...clearanceNotes(changed.map((i) => ({ name: i.name, was: i.base.path, now: i.path })), project));
   return {
     status: 'faster',
     message: '',

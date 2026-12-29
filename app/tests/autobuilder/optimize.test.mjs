@@ -3,18 +3,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultProject, newPath, round3 } from '../../src/autobuilder/model.ts';
-import { activeKeepOuts, checkTrajectory } from '../../src/autobuilder/math/collision.ts';
+import { activeKeepOuts, checkTrajectory, footprintPedro, polyPolyDist, shapeToPedro } from '../../src/autobuilder/math/collision.ts';
 import { flipPath } from '../../src/autobuilder/math/frames.ts';
 import { lintJoins } from '../../src/autobuilder/math/joinLint.ts';
 import { generateTrajectory, pointAtT, shortestDeltaDeg } from '../../src/autobuilder/math/trajectory.ts';
 import { wheelOverload } from '../../src/autobuilder/math/wheelLoad.ts';
+import { clearanceNotes } from '../../src/autobuilder/optimize/clearance.ts';
 import { baseline, excess, makeChecker, measure } from '../../src/autobuilder/optimize/check.ts';
 import { startOptimize } from '../../src/autobuilder/optimize/client.ts';
 import { joinTurnDeg, travelAngle } from '../../src/autobuilder/optimize/held.ts';
 import { optimize, optimizeInSlices } from '../../src/autobuilder/optimize/optimize.ts';
 
 const project = defaultProject();
-const ALL = { curves: true, waypoints: true, turnTiming: true, heldStretches: false };
+const ALL = { curves: true, waypoints: true, turnTiming: true, heldStretches: false, extraRoomIn: 0 };
 const SLOW = { ...project.defaultConstraints, maxVelIn: 12 };
 
 /** pts: [x, y, prevX, prevY, nextX, nextY, extra]; a handle is given from the anchor. */
@@ -190,8 +191,62 @@ test('a route that now passes close to an area says so once for both alliances (
   faster(r, p, both);
   const said = r.notes.filter((n) => n.includes('“Box”'));
   assert.equal(said.length, 1, r.notes.join('\n'));
-  assert.match(said[0], /with 0\.\d in to spare beyond the margin, before \d+\.\d in\. A larger margin/);
+  assert.match(said[0], /with 0\.\d in to spare beyond the margin, before \d+\.\d in\. For more room, raise/);
   assert.ok(!said[0].includes('alliance'));
+});
+
+/** Least room beyond the margins: [beside the first area, beside the wall], with the drawn alliance. */
+function roomOf(path, p) {
+  const S = p.fieldSizeIn;
+  const area = p.keepOut[0];
+  const { poly } = shapeToPedro(area.shape, p.frame, S);
+  const out = [Infinity, Infinity];
+  for (const s of generateTrajectory(path, p).states) {
+    const f = footprintPedro(p.robot, 'pedro', S, s.x, s.y, s.rotationDeg);
+    out[0] = Math.min(out[0], polyPolyDist(f, poly) - area.marginIn);
+    for (const q of f) out[1] = Math.min(out[1], q.x - p.wallMarginIn, q.y - p.wallMarginIn, S - q.x - p.wallMarginIn, S - q.y - p.wallMarginIn);
+  }
+  return out;
+}
+const withRoom = (extraRoomIn) => ({ options: { ...ALL, extraRoomIn } });
+
+test('extra room is kept beside an area and the wall, or as much of it as the drawn route has (R9)', () => {
+  const p = draw([[20, 70, 0, 0, 0, 60], [120, 70, 0, 60, 0, 0]]);
+  const near = { ...project, keepOut: [box(70, 70, 20, 20)] };
+  const drawn = roomOf(p, near);
+  const none = run(p, near);
+  assert.ok(roomOf(faster(none, p, near), near)[0] < 0.5, 'without it, the route goes up to the margin');
+  for (const extra of [2, 6]) {
+    const r = run(p, near, 2500, withRoom(extra));
+    const now = roomOf(faster(r, p, near), near);
+    now.forEach((d, i) => assert.ok(d >= Math.min(extra, drawn[i]) - 0.03, `${extra} in, ${i}: ${drawn[i]} -> ${d}`));
+    assert.ok(r.paths[0].after >= none.paths[0].after - 0.005);
+    assert.deepEqual(r.notes, []);
+  }
+  // left out, as in an older request: 2 in
+  const { extraRoomIn: _, ...old } = ALL;
+  assert.deepEqual(run(p, near, 600, { options: old }), run(p, near, 600, withRoom(2)));
+});
+
+test('a drawn route closer than the extra room, or one that touches something, can still get faster (R9)', () => {
+  const p = draw([[20, 70, 0, 0, 0, 60], [120, 70, 0, 60, 0, 0]]);
+  const free = roomOf(p, { ...project, keepOut: [box(70, 70, 20, 20)] })[0];
+  // the area grows up to 1 in below the drawn route, and then into it
+  for (const left of [1, -1]) {
+    const tight = { ...project, keepOut: [box(70, 70 + (free - left) / 2, 20, 20 + free - left)] };
+    const was = roomOf(p, tight)[0];
+    const now = roomOf(faster(run(p, tight, 2500, withRoom(2)), p, tight), tight)[0];
+    assert.ok(now >= Math.min(2, was) - 0.03, `${left}: ${was} -> ${now}`);
+  }
+});
+
+test('paths that pass one obstacle share one note', () => {
+  const p = draw([[20, 70, 0, 0, 0, 60], [120, 70, 0, 60, 0, 0]]);
+  const near = { ...project, keepOut: [box(70, 70, 20, 20)] };
+  const q = run(p, near).paths[0].path;
+  const notes = clearanceNotes([{ name: 'There', was: p, now: q }, { name: 'Back', was: p, now: q }], near);
+  assert.equal(notes.length, 1, notes.join('\n'));
+  assert.match(notes[0], /^“There” and “Back” now pass “Box” with 0\.\d in .* For more room, raise “Extra room beside obstacles”, or the margins in the project\.$/);
 });
 
 test('the wheels are not asked for more than before (R9)', () => {

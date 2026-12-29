@@ -215,14 +215,30 @@ test('settings are kept for each location, and damaged ones fall back to the def
   const at = (root) => ({ kind: 'project', root });
   const s = memory.defaultSettings();
   s.options.curves = false;
+  s.options.extraRoomIn = 99;
   s.poses.p = { on: true, radiusIn: 99, heading: { kind: 'turn', maxDeg: 400 } };
   memory.saveSettings(at('/one'), s);
   const back = memory.loadMemory(at('/one')).settings;
   assert.equal(back.options.curves, false);
+  assert.equal(back.options.extraRoomIn, 12);
   assert.deepEqual(back.poses.p, { on: true, radiusIn: 24, heading: { kind: 'turn', maxDeg: 180 } });
   assert.deepEqual(memory.loadMemory(at('/two')).settings, memory.defaultSettings());
   localStorage.setItem('kinetic.ab.optimize./one', '{"settings":{"options":{"curves":3},"poses":[1]},"done":7}');
   assert.deepEqual(memory.loadMemory(at('/one')), { settings: memory.defaultSettings(), done: {} });
+  // saved before the extra room was there
+  localStorage.setItem('kinetic.ab.optimize./one', '{"settings":{"options":{"curves":false,"waypoints":true,"turnTiming":true,"heldStretches":true},"poses":{}},"done":{}}');
+  assert.deepEqual(memory.loadMemory(at('/one')).settings.options, { curves: false, waypoints: true, turnTiming: true, heldStretches: true, extraRoomIn: 2 });
+});
+
+test('the extra room is remembered and goes into the search', () => {
+  ui.openOptimizer('path:A');
+  ui.setOption('extraRoomIn', 3.5);
+  ui.closeOptimizer();
+  ui.openOptimizer('path:A');
+  assert.equal(O().settings.options.extraRoomIn, 3.5);
+  later();
+  ui.startSearch([]);
+  assert.equal(search.req.options.extraRoomIn, 3.5);
 });
 
 test('the path panel says how much slower a later edit made an optimized path, with the same limits only', () => {

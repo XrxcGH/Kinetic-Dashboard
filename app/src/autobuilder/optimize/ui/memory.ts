@@ -3,7 +3,7 @@
 import { autoFileHash, type KPath, type KProject } from '@shared/protocol';
 import { serializePath } from '../../modelSerialize';
 import type { StorageLocation } from '../../store';
-import type { HeadingRule, OptimizeOptions } from '../types';
+import { EXTRA_ROOM_IN, MAX_EXTRA_ROOM_IN, type HeadingRule, type OptimizeOptions } from '../types';
 
 export interface PoseChoice {
   on: boolean;
@@ -34,7 +34,7 @@ interface Memory {
 export const SLOWER_S = 0.05;
 export const MAX_RADIUS_IN = 24;
 
-export const defaultSettings = (): PanelSettings => ({ options: { curves: true, waypoints: true, turnTiming: true, heldStretches: false }, poses: {} });
+export const defaultSettings = (): PanelSettings => ({ options: { curves: true, waypoints: true, turnTiming: true, heldStretches: false, extraRoomIn: EXTRA_ROOM_IN }, poses: {} });
 export const defaultPose = (): PoseChoice => ({ on: false, radiusIn: 6, heading: { kind: 'keep' } });
 
 const keyFor = (loc: StorageLocation) => `kinetic.ab.optimize.${loc.kind === 'project' ? loc.root : loc.kind}`;
@@ -55,7 +55,8 @@ export function loadMemory(loc: StorageLocation): Memory {
     if (!isRec(v)) return out;
     const s = isRec(v.settings) ? v.settings : {};
     const o = isRec(s.options) ? s.options : {};
-    for (const k of Object.keys(out.settings.options) as (keyof OptimizeOptions)[]) if (typeof o[k] === 'boolean') out.settings.options[k] = o[k] as boolean;
+    for (const k of ['curves', 'waypoints', 'turnTiming', 'heldStretches'] as const) if (typeof o[k] === 'boolean') out.settings.options[k] = o[k];
+    out.settings.options.extraRoomIn = num(o.extraRoomIn, 0, MAX_EXTRA_ROOM_IN, EXTRA_ROOM_IN);
     for (const [id, p] of Object.entries(isRec(s.poses) ? s.poses : {}))
       if (isRec(p)) out.settings.poses[id] = { on: p.on === true, radiusIn: num(p.radiusIn, 0, MAX_RADIUS_IN, 6), heading: readHeading(p.heading) };
     for (const [name, d] of Object.entries(isRec(v.done) ? v.done : {}))
