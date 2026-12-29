@@ -1,5 +1,6 @@
 // The path optimizer's request and result, shared by the search (optimize.ts, in a worker) and the panel (ui/).
 import type { KAuto, KPath, KPose, KProject } from '@shared/protocol';
+import type { SeasonPack } from '@shared/season';
 
 /** What a moved pose does with the robot's heading.  The aim point is in the project frame. */
 export type HeadingRule = { kind: 'keep' } | { kind: 'aim'; x: number; y: number } | { kind: 'turn'; maxDeg: number };
@@ -45,6 +46,8 @@ export const MAX_EXTRA_ROOM_IN = 12;
 
 export interface OptimizeRequest {
   project: KProject;
+  /** The season whose rules the Issues list checks: a start that breaks none keeps to them. */
+  season?: SeasonPack | null;
   paths: Record<string, KPath>;
   autos: Record<string, KAuto>;
   target: { kind: 'path' | 'auto'; name: string };

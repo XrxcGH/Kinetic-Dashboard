@@ -4,6 +4,7 @@
 import { create } from 'zustand';
 import type { KAuto, KPath, KProject } from '@shared/protocol';
 import { notify } from '../../../components/toast';
+import { activeSeason } from '../../../lib/season';
 import { listText } from '../../../lib/text';
 import { pathNamesOf } from '../../commandTree';
 import { onBatchSplit, parseFileKey, useAutoBuilder, type AutoBuilderState, type DocEntry, type FileKey, type HistoryKey } from '../../store';
@@ -131,6 +132,7 @@ export function startSearch(groups: PoseGroup[]) {
   const { paths, autos } = docs(s);
   const req: OptimizeRequest = {
     project: s.project,
+    season: activeSeason().pack,
     paths,
     autos,
     target: parseFileKey(target),
