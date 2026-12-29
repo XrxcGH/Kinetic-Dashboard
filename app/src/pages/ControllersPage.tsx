@@ -325,7 +325,7 @@ export default function ControllersPage() {
             <span className="ctl-profile-name">{profile?.name ?? 'My robot'}</span>
             <Icon name="chevron" size={13} className="ctl-chevron" />
           </button>
-          {profileMenu.at && <PopupMenu x={profileMenu.at.x} y={profileMenu.at.y} items={profileItems} onClose={profileMenu.close} label="Profile" minWidth={280} />}
+          {profileMenu.at && <PopupMenu {...profileMenu.at} items={profileItems} onClose={profileMenu.close} label="Profile" minWidth={280} />}
           <ExportPngButton adapter={controllerSheetAdapter} />
         </div>
       </div>

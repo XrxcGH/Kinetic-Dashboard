@@ -364,8 +364,8 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
         </span>
       )}
 
-      {locMenu.at && <PopupMenu x={locMenu.at.x} y={locMenu.at.y} items={locItems} onClose={locMenu.close} label="Location" minWidth={280} />}
-      {viewMenu.at && <PopupMenu x={viewMenu.at.x} y={viewMenu.at.y} items={viewItems} onClose={viewMenu.close} label="View" minWidth={240} />}
+      {locMenu.at && <PopupMenu {...locMenu.at} items={locItems} onClose={locMenu.close} label="Location" minWidth={280} />}
+      {viewMenu.at && <PopupMenu {...viewMenu.at} items={viewItems} onClose={viewMenu.close} label="View" minWidth={240} />}
       <ExportPngDialog adapter={fileSheet} open={exportOne && !!entry} onClose={() => setExportOne(false)} />
       {exportAll && (
         <ExportAllDialog

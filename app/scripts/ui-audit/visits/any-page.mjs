@@ -128,7 +128,13 @@ export async function visitPopups(page, combo, p) {
       p.id === 'dashboard',
     )
     .catch(() => []);
-  const click = (i) => page.evaluate((n) => document.querySelector(`[data-audit-popup="${n}"]`)?.click(), i);
+  const click = (i) =>
+    page.evaluate((n) => {
+      document.querySelector('[data-audit-opener]')?.removeAttribute('data-audit-opener');
+      const b = document.querySelector(`[data-audit-popup="${n}"]`);
+      b?.setAttribute('data-audit-opener', String(b.getBoundingClientRect().top));
+      b?.click();
+    }, i);
   const popover = () => page.evaluate(() => !!document.querySelector('[data-audit-popup][aria-haspopup="dialog"][aria-expanded="true"]'));
   for (const [i, name] of names.slice(0, 10).entries()) {
     const state = `Popup: ${name || i + 1}`;

@@ -8,7 +8,7 @@ import { reachChecks, useUnreachable } from '../robot/reach';
 import { formatValue, leafName } from '../lib/format';
 import { readJSON, TOPIC_TREE_OPEN_KEY, writeJSON } from '../lib/storage';
 import { createFocusRequest, useInterval } from '../lib/hooks';
-import { PopupMenu, type MenuEntry } from '../components/Menu';
+import { menuBelow, PopupMenu, type MenuEntry, type MenuPlace } from '../components/Menu';
 import { notify } from '../components/toast';
 import { shortcutLabel } from '../lib/platform';
 import { plural } from '../lib/text';
@@ -80,7 +80,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
     }
   });
   const [focusIdx, setFocusIdx] = useState(0);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[] } | null>(null);
+  const [menu, setMenu] = useState<MenuPlace & { items: MenuEntry[] } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const activeTabWidgets = useLayout((s) => s.layout.tabs.find((t) => t.id === s.activeTabId)?.widgets);
@@ -186,12 +186,10 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
     });
   };
 
-  const openMenu = (row: Row, x: number, y: number) => {
+  const openMenu = (row: Row, at: MenuPlace) => {
     if (row.kind === 'folder') {
       const n = row.folder.count;
-      setMenu({
-        x,
-        y,
+      setMenu({ ...at,
         items: [
           { kind: 'title', label: row.folder.path },
           { label: 'Fill a new tab', icon: <DashIcon name="layout" />, desc: `One card per topic (${n})`, onSelect: () => populate(row.folder) },
@@ -202,9 +200,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
       });
     } else {
       const cands = fittingWidgets(topicInfoFor(row.name));
-      setMenu({
-        x,
-        y,
+      setMenu({ ...at,
         items: [
           { kind: 'title', label: `Add ${row.name} as` },
           ...cands.map((c, i) => ({
@@ -267,8 +263,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
     } else if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && row) {
       e.preventDefault();
       const el = listRef.current?.querySelector<HTMLElement>(`[data-row="${focusIdx}"]`);
-      const r = el?.getBoundingClientRect();
-      openMenu(row, r ? r.left + 20 : 100, r ? r.bottom : 100);
+      openMenu(row, el ? menuBelow(el, 0) : { x: 100, y: 100 });
     }
   };
 
@@ -281,7 +276,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
   const handlers = useRef({ addToTab, openMenu });
   handlers.current = { addToTab, openMenu };
   const onRowAdd = useCallback((name: string) => handlers.current.addToTab(name), []);
-  const onRowMenu = useCallback((name: string, x: number, y: number) => handlers.current.openMenu({ kind: 'topic', name, depth: 0 }, x, y), []);
+  const onRowMenu = useCallback((name: string, x: number, y: number) => handlers.current.openMenu({ kind: 'topic', name, depth: 0 }, { x, y }), []);
 
   return (
     <div className="tt">
@@ -348,7 +343,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
               onContextMenu={(e) => {
                 e.preventDefault();
                 setFocusIdx(i);
-                openMenu(row, e.clientX, e.clientY);
+                openMenu(row, { x: e.clientX, y: e.clientY });
               }}
               title={`${row.folder.path}\nRight-click to fill a tab with these topics.`}
             >
@@ -375,7 +370,7 @@ export function TopicTree({ focusKey = 0 }: { focusKey?: number }) {
           ),
         )}
       </div>
-      {menu && <PopupMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} label="Topic actions" minWidth={240} />}
+      {menu && <PopupMenu {...menu} items={menu.items} onClose={() => setMenu(null)} label="Topic actions" minWidth={240} />}
     </div>
   );
 }

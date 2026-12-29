@@ -18,6 +18,7 @@ const SEV = {
   'icon-misalign': 2,
   'chip-overlap': 3,
   'popover-cut': 3,
+  'popover-covers': 3,
   'align-inconsistent': 2,
   'canvas-label-hidden': 2,
   'padding-asym': 2,

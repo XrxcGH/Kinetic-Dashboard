@@ -156,7 +156,7 @@ export function KeepOutPanel({ wide, inlineEditor = true }: { wide?: boolean; in
         </div>
       )}
       </div>
-      {addMenu.at && <PopupMenu x={addMenu.at.x} y={addMenu.at.y} items={menuItems} onClose={addMenu.close} label="Add a no-go area" minWidth={240} returnFocus={() => addBtn.current} />}
+      {addMenu.at && <PopupMenu {...addMenu.at} items={menuItems} onClose={addMenu.close} label="Add a no-go area" minWidth={240} returnFocus={() => addBtn.current} />}
     </div>
   );
 }

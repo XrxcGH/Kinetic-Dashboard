@@ -1,6 +1,6 @@
 // Popup menu (context menus, dropdowns).  Keyboard: arrows move, Enter / Space activate, Escape closes,
 // typing a letter jumps to the next item starting with it.
-//   <PopupMenu x={...} y={...} items={[...]} onClose={...} />
+//   <PopupMenu {...menuBelow(button)} items={[...]} onClose={...} />   (at the pointer: x={...} y={...})
 //
 // x / y are viewport coordinates as events and getBoundingClientRect give them (clientX, r.left); the menu converts
 // them for the UI scale itself.  The DOM focus stays on the menu (or on the `header` input) and the item under the
@@ -37,9 +37,57 @@ export type MenuEntry =
   | { kind: 'sep' }
   | { kind: 'title'; label: ReactNode };
 
-export interface PopupMenuProps {
+type MenuRect = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
+
+/** Where a menu opens, in viewport px. */
+export interface MenuPlace {
   x: number;
   y: number;
+  /** The button that opens it: the menu stays clear of it.  Without one, it opens at the pointer. */
+  anchor?: MenuRect;
+}
+
+/** Under a button (above or beside it where there is no room). */
+export function menuBelow(el: Element, gap = 4): MenuPlace {
+  const { left, top, right, bottom } = el.getBoundingClientRect();
+  return { x: left, y: bottom + gap, anchor: { left, top, right, bottom } };
+}
+
+/** Distance from the window's edges, viewport px. */
+const EDGE = 6;
+/** Right after a menu opens, a click on an item is still meant for the button that opened it. */
+const FRESH_MS = 300;
+/** The same for the second click of a double click, which can be slow. */
+const DOUBLE_MS = 1000;
+
+/** The place of a menu of this size, in viewport px.  maxHeight: it scrolls. */
+export function placeMenu({ x, y, anchor, width, height, vw, vh }: MenuPlace & { width: number; height: number; vw: number; vh: number }) {
+  const left = Math.max(EDGE, Math.min(x, vw - width - EDGE));
+  // A button that is scrolled out of the window cannot be covered.
+  if (!anchor || anchor.bottom <= 0 || anchor.top >= vh) {
+    y = Math.min(y, vh - EDGE);
+    const below = vh - EDGE - y;
+    const up = height > below && y - height >= EDGE;
+    const max = !up && below >= vh / 2 ? below : vh - 2 * EDGE;
+    const h = Math.min(height, max);
+    return { left, top: up ? y - h : Math.max(EDGE, Math.min(y, vh - h - EDGE)), up, maxHeight: height > max ? max : undefined };
+  }
+  const below = vh - EDGE - y;
+  const gap = Math.max(0, y - anchor.bottom);
+  const above = anchor.top - gap - EDGE;
+  if (height <= below) return { left, top: y, up: false, maxHeight: undefined };
+  if (height <= above) return { left, top: anchor.top - gap - height, up: true, maxHeight: undefined };
+  // A menu near the top (the menu bar) keeps its place and scrolls.
+  if (below < vh / 2 && height <= vh - 2 * EDGE) {
+    const right = anchor.right + gap;
+    const side = right + width <= vw - EDGE ? right : anchor.left - gap - width;
+    if (side >= EDGE) return { left: side, top: Math.max(EDGE, Math.min(anchor.top, vh - EDGE - height)), up: false, maxHeight: undefined };
+  }
+  const up = above > below;
+  return { left, top: up ? EDGE : y, up, maxHeight: up ? above : below };
+}
+
+export interface PopupMenuProps extends MenuPlace {
   items: MenuEntry[];
   onClose(): void;
   /** Accessible name of the menu. */
@@ -64,7 +112,7 @@ function markMore(el: HTMLElement): void {
   el.toggleAttribute('data-more-below', el.scrollHeight - el.clientHeight - el.scrollTop > 6);
 }
 
-export function PopupMenu({ x, y, items, onClose, label, minWidth, header, footer, returnFocus }: PopupMenuProps) {
+export function PopupMenu({ x, y, anchor, items, onClose, label, minWidth, header, footer, returnFocus }: PopupMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const menuId = useId();
   // Read during the first render, before this menu takes the focus.
@@ -77,6 +125,7 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
     const z = cssZoomFactor();
     return { left: x / z, top: y / z, up: false, maxHeight: undefined as number | undefined };
   });
+  const [openedAt] = useState(() => performance.now());
   const [focus, setFocus] = useState(() => firstSelectable(items));
   // Keyboard mode: the focused item shows a 3:1 ring.  On when opened from the keyboard or an arrow key is used,
   // off again as soon as the pointer moves over the menu.
@@ -102,28 +151,18 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
     el.style.maxHeight = 'none';
     // offsetWidth / offsetHeight, not getBoundingClientRect: the pop-in animation scales the menu on this frame.
     const z = cssZoomFactor();
-    const r = { width: el.offsetWidth * z, height: el.offsetHeight * z };
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const below = vh - 6 - y;
-    const up = r.height > below && y - r.height >= 6;
-    // Too tall for the room below and above: a menu near the top (the menu bar) keeps its place and scrolls; one that is
-    // opened lower moves up.
-    const maxV = !up && below >= vh / 2 ? below : vh - 12;
-    const h = Math.min(r.height, maxV);
-    const leftV = Math.max(6, Math.min(x, vw - r.width - 6));
-    const topV = up ? y - h : Math.max(6, Math.min(y, vh - h - 6));
-    const next = { left: leftV / z, top: topV / z, up, maxHeight: r.height > maxV ? maxV / z : undefined };
+    const p = placeMenu({ x, y, anchor, width: el.offsetWidth * z, height: el.offsetHeight * z, vw: window.innerWidth, vh: window.innerHeight });
+    const next = { left: p.left / z, top: p.top / z, up: p.up, maxHeight: p.maxHeight != null ? p.maxHeight / z : undefined };
     // Write the result back at once: React skips style values that did not change, so the measuring reset above
     // must not be left behind when the position is the same as before.
     el.style.left = `${next.left}px`;
     el.style.top = `${next.top}px`;
     el.style.maxHeight = next.maxHeight != null ? `${next.maxHeight}px` : '';
     setPos(next);
-    el.classList.toggle('menu-up', up); // now, for the check
+    el.classList.toggle('menu-up', p.up); // now, for the check
     ownStop.check();
     markMore(el);
-  }, [x, y, items.length, scale, ownStop.needed, ownStop.check]);
+  }, [x, y, anchor, items.length, scale, ownStop.needed, ownStop.check]);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -196,7 +235,7 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
       setFocus(selectable[selectable.length - 1] ?? -1);
     } else if (e.key === 'Enter' || (e.key === ' ' && (e.target as HTMLElement).tagName !== 'INPUT')) {
       e.preventDefault();
-      if (focus >= 0) activate(focus);
+      if (focus >= 0 && !e.repeat) activate(focus); // not the held key that opened it
     } else if (e.key === 'Escape' || e.key === 'Tab') {
       e.preventDefault();
       e.stopPropagation();
@@ -263,7 +302,11 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
             className={`menu-item ${focus === idx ? 'focus' : ''} ${it.danger ? 'danger' : ''}`}
             disabled={it.disabled}
             onMouseEnter={() => setFocus(idx)}
-            onClick={() => activate(idx)}
+            onClick={(e) => {
+              // detail: 0 from code or the keyboard, 2 for the second click of a double click.
+              if (e.detail > 0 && performance.now() - openedAt < (e.detail > 1 ? DOUBLE_MS : FRESH_MS)) return;
+              activate(idx);
+            }}
             tabIndex={-1}
           >
             <span className="menu-icon" aria-hidden>
@@ -292,15 +335,14 @@ export function PopupMenu({ x, y, items, onClose, label, minWidth, header, foote
 
 /** Small hook for menus opened from a button or a right-click.  Coordinates are viewport px (PopupMenu converts). */
 export function useMenu() {
-  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const [at, setAt] = useState<MenuPlace | null>(null);
   return {
     at,
-    openAt(x: number, y: number) {
-      setAt({ x, y });
+    openAt(place: MenuPlace) {
+      setAt(place);
     },
     openBelow(el: HTMLElement) {
-      const r = el.getBoundingClientRect();
-      setAt({ x: r.left, y: r.bottom + 4 });
+      setAt(menuBelow(el));
     },
     close() {
       setAt(null);

@@ -15,7 +15,7 @@ import { numArray } from '../../lib/num';
 import { plural } from '../../lib/text';
 import { useUiScale } from '../../lib/uiScale';
 import { askConfirm, askText } from '../../components/Modal';
-import { PopupMenu, type MenuEntry } from '../../components/Menu';
+import { menuBelow, PopupMenu, type MenuEntry, type MenuPlace } from '../../components/Menu';
 import { Icon } from '../../components/panelKit';
 import { ExportPngDialog } from '../../components/export/ExportPngDialog';
 import { exportSave } from '../../components/export/exportActions';
@@ -141,11 +141,11 @@ export function FieldView({
   /** What the drawing keeps between frames. */
   const [frame] = useState(newFrameState);
   const lastTrailVersion = useRef(-1);
-  const [moreAt, setMoreAt] = useState<{ x: number; y: number } | null>(null);
+  const [moreAt, setMoreAt] = useState<MenuPlace | null>(null);
   const moreBtnRef = useRef<HTMLButtonElement | null>(null);
   const moreClosedAt = useRef(0);
   /** The "Overlays" menu (one toggle per overlay prefix): where it is open, its chip, and when it last closed. */
-  const [layersAt, setLayersAt] = useState<{ x: number; y: number } | null>(null);
+  const [layersAt, setLayersAt] = useState<MenuPlace | null>(null);
   const layersBtnRef = useRef<HTMLButtonElement | null>(null);
   const layersClosedAt = useRef(0);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -436,8 +436,8 @@ export function FieldView({
       // A click on the chip while its menu is open closes the menu (mousedown) and must not reopen it.
       if (performance.now() - layersClosedAt.current < 250) return;
       // from the "More tools" menu the chip is not on screen: open under the More tools button
-      const r = (layersBtnRef.current?.isConnected ? layersBtnRef.current : moreBtnRef.current)?.getBoundingClientRect();
-      if (r) setLayersAt({ x: r.left, y: r.bottom + 4 });
+      const el = layersBtnRef.current?.isConnected ? layersBtnRef.current : moreBtnRef.current;
+      if (el) setLayersAt(menuBelow(el));
     },
     exportPng: omitTools?.includes('export') ? undefined : exportPng,
   });
@@ -470,8 +470,7 @@ export function FieldView({
     onClick: () => {
       // A click on the button while its menu is open closes the menu (mousedown) and must not reopen it.
       if (performance.now() - moreClosedAt.current < 250) return;
-      const r = moreBtnRef.current?.getBoundingClientRect();
-      if (r) setMoreAt({ x: r.left, y: r.bottom + 4 });
+      if (moreBtnRef.current) setMoreAt(menuBelow(moreBtnRef.current));
     },
   };
   const chipSize = chipPx(fitScale);
@@ -544,10 +543,10 @@ export function FieldView({
         </div>
       </div>
       {moreAt && overflowItems.length > 0 && (
-        <PopupMenu x={moreAt.x} y={moreAt.y} items={overflowItems} onClose={closeMore} label={toolsInMenu ? 'Field tools' : 'More field tools'} minWidth={220} />
+        <PopupMenu {...moreAt} items={overflowItems} onClose={closeMore} label={toolsInMenu ? 'Field tools' : 'More field tools'} minWidth={220} />
       )}
       {layersAt && layerItems.length > 0 && (
-        <PopupMenu x={layersAt.x} y={layersAt.y} items={layerItems} onClose={closeLayers} label="Overlays" minWidth={220} />
+        <PopupMenu {...layersAt} items={layerItems} onClose={closeLayers} label="Overlays" minWidth={220} />
       )}
       <ExportPngDialog adapter={sheet.adapter} open={exportOpen} onClose={() => setExportOpen(false)} />
       <FieldFoot

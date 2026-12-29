@@ -5,7 +5,7 @@
 // at another menu button switches to it.  The title bar can open a menu by id (Alt+letter) with `openId`, and hears
 // every open and close through `onOpenChange`.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { PopupMenu, type MenuEntry } from '../components/Menu';
+import { menuBelow, PopupMenu, type MenuEntry, type MenuPlace } from '../components/Menu';
 
 export interface MenuDef {
   id: string;
@@ -50,7 +50,7 @@ export function MenuBar({
   inert = false,
   minWidth = 280,
 }: MenuBarProps) {
-  const [open, setOpen] = useState<{ id: string; x: number; y: number; items: MenuEntry[] } | null>(null);
+  const [open, setOpen] = useState<MenuPlace & { id: string; items: MenuEntry[] } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
   // A click on the button of the open menu first closes it (pointer down outside the popover); do not reopen it.
@@ -60,8 +60,7 @@ export function MenuBar({
     const def = menus.find((m) => m.id === id);
     const el = buttons.current[id];
     if (!def || !el) return;
-    const r = el.getBoundingClientRect();
-    setOpen({ id, x: r.left, y: r.bottom + 6, items: def.items() });
+    setOpen({ id, ...menuBelow(el, 6), items: def.items() });
   };
 
   const openRef = useRef(open);
@@ -184,8 +183,7 @@ export function MenuBar({
       {open && (
         <PopupMenu
           key={open.id}
-          x={open.x}
-          y={open.y}
+          {...open}
           items={open.items}
           label={menus.find((m) => m.id === open.id)?.label}
           minWidth={minWidth}

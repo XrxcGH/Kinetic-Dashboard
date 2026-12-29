@@ -734,7 +734,7 @@ function Workbench({ root }: { root: string }) {
       </footer>
 
       {quick && <QuickOpen root={root} onClose={() => setQuick(false)} />}
-      {tabMenu && <PopupMenu x={tabMenu.x} y={tabMenu.y} items={tabItems(tabMenu.path)} onClose={() => setTabMenu(null)} label={baseName(tabMenu.path)} />}
+      {tabMenu && <PopupMenu {...tabMenu} items={tabItems(tabMenu.path)} onClose={() => setTabMenu(null)} label={baseName(tabMenu.path)} />}
     </div>
   );
 }

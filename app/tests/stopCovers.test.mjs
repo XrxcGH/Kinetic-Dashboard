@@ -181,6 +181,7 @@ test('a double click on the STOP of a menu does not press the item that takes it
   const item = doc.querySelector('.menu-item');
   await realPress(item, 500, 310, 2);
   assert.equal(picked, 0);
+  await M.act(async () => new Promise((ok) => setTimeout(ok, 350))); // the menu ignores clicks right after it opens
   await realPress(item, 500, 200);
   assert.equal(picked, 1, 'elsewhere the menu works');
   await M.act(async () => r.sock.deliver({ t: 'opmodeState', name: 'Drive', state: 'INIT', ts: 3000 }));

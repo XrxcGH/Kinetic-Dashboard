@@ -322,6 +322,7 @@ afterwards (an OpMode that was already running is left alone).
 | `toast-lane-tall` | medium | The open toast lane is taller than the page area it leaves (measured at the lane's final height, so a lane still opening counts). The lane pushes the page up, so in a short window two wide toasts stacked on top of each other can hide most of the dashboard. Toasts share a row when there are two or more (`.toast-stack` in `theme.css`), and a short window keeps at most 2 (`maxToasts()` in `components/toast.tsx`) |
 | `chip-overlap` | high | Badges, chips, or buttons that run into each other |
 | `popover-cut` | high | An open menu or popover (not a dialog over the page) that the page area's edge, the side bar, or the window hides in part. Give it a place inside the page area |
+| `popover-covers` | high | An open menu or popover that lies over the button that opened it, so the second click of a double click runs one of its items. Open it with `<PopupMenu {...menuBelow(button)} />` |
 | `page-hscroll` | high | The window or the page area scrolls sideways (not a canvas of placed items; see `hscroll`) |
 | `viewport-overflow` | high | Something runs past the right edge of the window |
 | `card-overflow` / `clip-element` | medium | An element sticks out of its card or panel (or is cut by it) |
