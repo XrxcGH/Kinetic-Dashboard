@@ -121,6 +121,17 @@
   }
 }
 
+/* The smallest window at the largest UI scale: the page scrolls, or the toolbar and the timeline leave a strip. */
+.ab-page:has(.ab-optimizing) {
+  overflow-y: auto;
+}
+.ab-page:has(.ab-optimizing) > .ab-main {
+  min-height: 240px;
+}
+.ab-page:has(.ab-optimizing) > :not(.ab-main) {
+  flex: none;
+}
+
 .ab-opt-lead,
 .ab-opt-state,
 .ab-opt-note {
@@ -236,6 +247,10 @@
   min-width: 0;
   font-size: 12px;
   line-height: 1.4;
+}
+.ab-opt-lost > .ab-msg {
+  font-size: 12px;
+  line-height: 1.35;
 }
 /* Short, so that two notes show above the buttons in the smallest window. */
 .ab-opt-notes {

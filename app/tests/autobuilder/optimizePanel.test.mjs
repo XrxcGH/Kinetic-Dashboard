@@ -285,6 +285,36 @@ test('the result says before the buttons how many things to check', () => {
   assert.match(foot(html(['One.'])), /1 thing to check/);
   assert.doesNotMatch(html([]), /to check/);
 });
+test('a route that takes something from a command needs a yes of its own', async () => {
+  const lost = ['“intake” in “Main” does not run any more: its group ends before it starts.'];
+  const show = async () => {
+    ui.openOptimizer('auto:Main');
+    later();
+    ui.startSearch([]);
+    await answer({ ...faster(['A']), lost });
+    later();
+  };
+  await show();
+  const old = doc('path:A');
+  const html = mod.panel(O().result);
+  assert.ok(html.includes(lost[0]) && html.includes('Use the route anyway'), html);
+  assert.match(html, /<button[^>]*aria-disabled="true"[^>]*>(?:(?!<\/button>).)*Use this route/);
+  ui.applyResult();
+  assert.equal(doc('path:A'), old, 'nothing before the yes');
+  assert.equal(O().phase, 'result');
+  ui.acceptLosses(true);
+  ui.backToSettings();
+  later();
+  ui.startSearch([]);
+  await answer({ ...faster(['A']), lost });
+  later();
+  ui.applyResult();
+  assert.equal(doc('path:A'), old, 'the yes was for the other result');
+  ui.acceptLosses(true);
+  ui.applyResult();
+  assert.notEqual(doc('path:A'), old);
+});
+
 test('Cancel goes back to the settings, also when the search then answers "Canceled"', async () => {
   ui.openOptimizer('path:A');
   later();

@@ -49,7 +49,7 @@ test('a path keeps its shape while a command without a time can run beside it', 
   for (const [what, command] of Object.entries(beside)) {
     const r = optimize(request(command), { maxEvals: 300 });
     assert.equal(r.status, 'none', what);
-    assert.ok(r.notes.some((n) => /“Route” keeps its shape while .*“intake”.* beside it in “Auto”\. “intake” has no preview time/.test(n)), `${what}: ${r.notes}`);
+    assert.ok(r.notes.some((n) => /“Route” keeps its shape(?: while |, because ).*“intake”.* beside it in “Auto”\. “intake” has no preview time/.test(n)), `${what}: ${r.notes}`);
   }
   // before, after, or in another path's group: nothing runs beside it
   for (const command of [group('sequential', run('intake'), drive, run('intake')), group('parallel', drive, wait(1)), group('parallel', drive, group('sequential', wait(60), run('intake')))]) {
@@ -79,7 +79,7 @@ test('a command with a time holds only the part of the path that it can run besi
   const spin = optimize(request(group('parallel', drive, run('spinUp'))), { maxEvals: 1500 });
   assert.equal(spin.status, 'faster', spin.message);
   assert.equal(keptSegments(spin), 1);
-  assert.ok(spin.notes.some((n) => n === '“Route” keeps its shape while “spinUp” runs beside it in “Auto”.'), spin.notes.join('\n'));
+  assert.ok(spin.notes.some((n) => n === '“Route” keeps its shape up to waypoint 2 while “spinUp” runs beside it in “Auto”.'), spin.notes.join('\n'));
   // a later start holds up to a later end, also the way there: a faster one would move the place where the command runs
   const second = T.states[T.sampling.waypointSample[1]].timeS;
   const later = optimize(request(group('parallel', drive, group('sequential', wait(second), run('shoot')))), { maxEvals: 1500 });
