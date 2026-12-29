@@ -31,6 +31,13 @@ test('the samples in a chart legend keep the colors of the lines they stand for'
   for (const sel of ['.sp-legend .swatch', '.sp-dev-swatch', '.bw-swatch', '.rec-swatch']) assert.match(rulesFor(sel), /forced-color-adjust: none;/, sel);
 });
 
+test('the keyboard item of a menu, and what is selected by a shadow alone, has an outline, and separators show', () => {
+  for (const sel of ['.menu-item.focus', '.tt-list:focus-visible .tt-row.focus', '.poi-row.selected', '.wf.selected', '.testday-item.selected'])
+    assert.match(rulesFor(sel), /outline: 2px solid Highlight !important;/, sel);
+  assert.match(rulesFor('.srf-chip.on'), /border: 2px solid Highlight !important;/);
+  for (const sel of ['.menu-sep', '.connbar .sep']) assert.match(rulesFor(sel), /background: CanvasText !important;/, sel);
+});
+
 test('the record dot stays on its button', () => {
   assert.match(rulesFor('.rec-dot'), /forced-color-adjust: none;/);
   assert.match(rulesFor('.rec-dot'), /background: CanvasText !important;/);

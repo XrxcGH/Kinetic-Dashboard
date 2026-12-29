@@ -46,6 +46,20 @@ export function displayName(name: string): string {
   return baseName(name).replace(/\.(jsonl|wpilog)$/i, '');
 }
 
+/** How much of a name's end always shows: the time of a default name. */
+const END = 8;
+/** A name cut in the middle where there is no room, so names that begin alike can be told apart. */
+function CutName({ name }: { name: string }) {
+  const cut = name.length > 2 * END ? name.length - END : name.length;
+  return (
+    <span className="rec-cut">
+      <Icon name="file" size={15} />
+      <span className="rec-cut-start" data-audit-allow-truncate>{name.slice(0, cut)}</span>
+      {name.slice(cut)}
+    </span>
+  );
+}
+
 /** The file types "Open file…" accepts: Kinetic recordings and WPILOG files. */
 const OPEN_FILTERS = [
   { name: 'Recording or WPILOG', extensions: ['jsonl', 'json', 'txt', 'wpilog'] },
@@ -478,7 +492,7 @@ function RecordingsList({
           <table className="table">
             <thead>
               <tr>
-                <th>Name</th>
+                <th className="rec-name-head">Name</th>
                 <th>Date</th>
                 <th>Size</th>
                 <th>
@@ -490,14 +504,15 @@ function RecordingsList({
               {items.map((it) => (
                 <tr key={it.key}>
                   <td className="rec-name" title={it.file ?? it.name}>
-                    <Icon name="file" size={15} />
-                    {displayName(it.name)}
-                    {!it.file && (
-                      <span className="badge off" style={{ marginLeft: 8 }} title="Kept in memory for this session only">
-                        In memory
-                      </span>
-                    )}
-                    {it.file && videos.has(it.file) && <VideoBadge v={videos.get(it.file)!} />}
+                    <div className="rec-name-row">
+                      <CutName name={displayName(it.name)} />
+                      {!it.file && (
+                        <span className="badge off" title="Kept in memory for this session only">
+                          In memory
+                        </span>
+                      )}
+                      {it.file && videos.has(it.file) && <VideoBadge v={videos.get(it.file)!} />}
+                    </div>
                   </td>
                   <td className="muted">{new Date(it.modified).toLocaleString()}</td>
                   <td className="muted mono">{formatBytes(it.size)}</td>

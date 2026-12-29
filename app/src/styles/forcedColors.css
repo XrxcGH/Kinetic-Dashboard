@@ -13,6 +13,35 @@
     outline-offset: 2px !important;
   }
 
+  /* The keyboard's item in a menu or a tree, where the menu itself has the focus, and what is selected without an ARIA
+     state.  In the normal themes these are a shadow or a faint fill. */
+  .menu-item.focus,
+  .tt-list:focus-visible .tt-row.focus,
+  .poi-row.selected {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px !important;
+  }
+  .wf.selected,
+  .testday-item.selected {
+    outline: 2px solid Highlight !important;
+    outline-offset: 0 !important;
+  }
+  .srf-chip.on {
+    border: 2px solid Highlight !important;
+  }
+  /* The color choices, whose own radio button is hidden. */
+  :is(.obj-swatch-pick, .poi-swatch-pick) input:checked + span {
+    border: 3px double CanvasText !important;
+  }
+  .ab-canvas:has(.ab-canvas-surface:focus-visible)::after {
+    border: 2px solid Highlight;
+  }
+  .menu-sep,
+  .connbar .sep {
+    forced-color-adjust: none;
+    background: CanvasText !important;
+  }
+
   /* ---------------------------------------------------------------- selected, pressed, checked, current */
   /* Menu items keep their check mark, and native inputs are below.  forced-color-adjust: none, or the browser paints a
      plate in the window color behind the text and hides it on the Highlight fill; everything inside then takes the
