@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom';
 import { checklistText, parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  acceptSuggestion, appendCapture, anyUnstored, clearSession, emptyResult, isUnstored, loadSession, mergeSessions, moveSession, putOnStep, reportMarkdown, saveSession, stepKeys, suggestionCaptureText, withOthers, type ItemResult,
+  acceptSuggestion, appendCapture, anyUnstored, clearSession, emptyResult, freeKey, isStored, isUnstored, loadSession, mergeSessions, moveSession, putOnStep, reportMarkdown, savedSessions, saveSession, stepKeys, suggestionCaptureText, withOthers, withoutGone, type ItemResult,
   type ItemStatus,
   type GoneResult,
   type Session,
@@ -25,7 +25,7 @@ import { navigate } from '../lib/nav';
 import { plural } from '../lib/text';
 import { notify, notifyError } from '../components/toast';
 import { LastValues } from '../components/LastValues';
-import { askConfirm } from '../components/Modal';
+import { askChoice, askConfirm } from '../components/Modal';
 import { COMPETITION_SETTINGS_PLACE } from '../components/notConnected';
 import { browserDownload, fileStamp } from '../lib/files';
 import { Icon, type IconName } from '../components/icons';
@@ -47,12 +47,71 @@ const TD_FILTERS = ['all', 'todo', 'fail'] as const;
 
 const LAST_FILE_KEY = 'kinetic.testday.file';
 /**
- * A starter checklist opened without a file (no project folder, or the save dialog cancelled): its text, kept for this
- * app run so it is still open after a visit to Practice Match, Drive Tuning, or Mechanisms from the toolbar.
+ * A checklist without a path: a starter opened without a file (no project folder, or the save dialog cancelled), or a
+ * file opened in a browser.  Its text, kept for this app run (or this browser tab), so it is still open after a visit to
+ * Practice Match, Drive Tuning, or Mechanisms from the toolbar.
  */
 const UNSAVED_KEY = 'kinetic.testday.unsaved';
 /** The docs/ file name the unsaved starter is saved as once a project folder is chosen (TEST_DAY.md when missing). */
 const UNSAVED_NAME_KEY = 'kinetic.testday.unsavedName';
+/**
+ * The key of the session of the checklist in UNSAVED_KEY: its file name or title, with a number when another checklist
+ * has the same one.  Without it (before 1.9.37), the session is under the title.
+ */
+const SLOT_KEY = 'kinetic.testday.unsavedSlot';
+
+/** Keeps a checklist without a path open for this app run, or this browser tab. */
+function keepOpen(text: string, slot: string, name: string) {
+  try {
+    sessionStorage.setItem(UNSAVED_KEY, text);
+    sessionStorage.setItem(SLOT_KEY, slot);
+    sessionStorage.setItem(UNSAVED_NAME_KEY, name);
+  } catch {
+    // No room: nothing opens by itself later, rather than another checklist's text with these results.
+    forgetOpen();
+  }
+}
+function forgetOpen() {
+  for (const k of [UNSAVED_KEY, SLOT_KEY, UNSAVED_NAME_KEY]) sessionStorage.removeItem(k);
+}
+
+/**
+ * The key for the results of a checklist without a path.  Kinetic sees only its name, which the checklist of another
+ * robot can have, too: when results are stored for that name, the person says whether they belong to this one.  Null: Cancel.
+ */
+async function chooseSlot(name: string, title: string): Promise<string | null> {
+  // The same title first: that one is the more likely answer.
+  const saved = savedSessions(name).sort((a, b) => Number(b.title === title) - Number(a.title === title));
+  if (!saved.length) return freeKey(name);
+  // Short in a button, which does not wrap: the list above has all of it.
+  const label = (s: (typeof saved)[number], max = Infinity) => (s.title.length > max ? `${s.title.slice(0, max - 1).trimEnd()}…` : s.title) + (s.key === name ? '' : s.key.slice(name.length));
+  const apart = { id: '', label: 'Start a separate checklist' };
+  const go = saved.map((s) => ({ id: s.key, label: `Continue ${label(s, 24)}` }));
+  const pick = await askChoice({
+    title: 'Continue with saved results?',
+    message: (
+      <div className="col">
+        <span>
+          Results are saved for a checklist with the name "{name}". Kinetic cannot tell here whether it is this one or the checklist of another robot. Continue
+          only when it is the same checklist of the same robot.
+        </span>
+        <ul className="td-saved">
+          {saved.map((s) => (
+            <li key={s.key}>
+              <strong>{label(s)}</strong>: {s.results ? plural(s.results, 'step') + ' with results' : 'no results yet'}
+              {startedText(s.startedAt)}
+            </li>
+          ))}
+        </ul>
+        <span>A separate checklist begins without results, and Kinetic keeps the saved ones.</span>
+      </div>
+    ),
+    // The focus is on the first one, so that Enter never continues with a list of another title.
+    choices: saved[0].title === title ? [...go, apart] : [apart, ...go],
+  });
+  return pick === '' ? freeKey(name) : pick;
+}
+const startedText = (at: string) => (Number.isNaN(Date.parse(at)) ? '' : `, started ${new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`);
 
 // A browser asks before it closes or reloads the page while results are only in memory.
 if (!isElectron)
@@ -97,6 +156,7 @@ export default function TestDayPage() {
   const [projectDir] = useProjectDir();
   const [file, setFile] = useState<string>(() => (sessionStorage.getItem(UNSAVED_KEY) != null ? '' : localStorage.getItem(LAST_FILE_KEY) || ''));
   const [source, setSource] = useState<string | null>(() => sessionStorage.getItem(UNSAVED_KEY));
+  const [slot, setSlot] = useState(() => sessionStorage.getItem(SLOT_KEY) ?? '');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -124,10 +184,10 @@ export default function TestDayPage() {
       const text = checklistText(await native.fs.readText(path));
       setSource(text);
       setFile(path);
+      setSlot('');
       setLoadError(null);
       localStorage.setItem(LAST_FILE_KEY, path);
-      sessionStorage.removeItem(UNSAVED_KEY);
-      sessionStorage.removeItem(UNSAVED_NAME_KEY);
+      forgetOpen();
     } catch (e) {
       const gone = !(await native.fs.exists(path).catch(() => true));
       cannotOpen(path, gone ? 'is not there any more. Put it back, then open it again.' : `cannot be read. ${ipcErrorText(e).replace(/([^.])$/, '$1.')}`);
@@ -157,14 +217,15 @@ export default function TestDayPage() {
       if (!unsaved) return;
       const target = own ?? joinPath(projectDir, 'docs', AUTO_NAMES[0]);
       try {
-        // the results move with it: an unsaved checklist's session is stored under its title, a file's under its path
+        // the results move with it, from the key of the unsaved checklist to the path of the file
         const parsed = parseChecklist(unsaved);
-        const moved = moveSession(parsed.title, target, parsed);
+        const from = sessionStorage.getItem(SLOT_KEY) || parsed.title;
+        const moved = moveSession(from, target, parsed);
         await native.fs.writeText(target, unsaved);
         const stored = saveSession(moved);
         await load(target);
         // The next unsaved list with this title starts without these results.
-        if (stored && sessionStorage.getItem(UNSAVED_KEY) === null) clearSession(parsed.title);
+        if (stored && sessionStorage.getItem(UNSAVED_KEY) === null) clearSession(from);
         notify(`Saved the starter checklist as docs/${unsavedName}.`, 'ok', {
           action: { label: 'Edit the file', onClick: () => void native.shell.openPath(target) },
         });
@@ -194,6 +255,15 @@ export default function TestDayPage() {
     };
   }, [projectDir]);
 
+  /** Opens a checklist without a path. */
+  const openText = (text: string, own: string, name: string) => {
+    keepOpen(text, own, name);
+    setSource(text);
+    setFile('');
+    setSlot(own);
+    setLoadError(null);
+  };
+
   // A starter checklist (the test day one, the mechanism bring-up one with a section per set-up mechanism, or the
   // pre-match self-check with Kinetic's checks on its steps): written to its file in the project's docs folder (never
   // over an existing file), or, with no project folder, saved where the user picks (or opened unsaved when they cancel).
@@ -204,12 +274,11 @@ export default function TestDayPage() {
     const text =
       kind === 'mechanisms' ? mechanismBringUpChecklist(setUpMechanisms(), config) : kind === 'selfCheck' ? selfCheckChecklist() : starterChecklist(live ? st.opModes : [], config);
     const name = starterFile(kind);
-    const openUnsaved = () => {
-      setSource(text);
-      setFile('');
-      sessionStorage.setItem(UNSAVED_KEY, text);
-      sessionStorage.setItem(UNSAVED_NAME_KEY, name);
-      setLoadError(null);
+    const openUnsaved = async () => {
+      const { title } = parseChecklist(text);
+      const own = await chooseSlot(title, title);
+      if (own === null) return;
+      openText(text, own, name);
       notify(
         isElectron
           ? `Starter checklist opened. It is not saved as a file yet; choose a project folder to keep it in docs/${name}.`
@@ -248,14 +317,14 @@ export default function TestDayPage() {
   const notSaved = useRef(false);
   useLayoutEffect(() => {
     if (!list || !keys) return;
-    const key = file || list.title;
+    const key = file || slot || list.title;
     // What the storage could not take is only in the open session.
     setSession((s) => loadSession(key, list, s?.file === key && isUnstored(key) ? s : undefined));
     // The selected step stays selected under its new number, so that P, F, and S never mark another one.
     const old = lastKeys.current;
     lastKeys.current = keys;
     if (old && old !== keys) setSelected((id) => (id && list.items.find((it) => keys.get(it.id) === old.get(id))?.id) || null);
-  }, [list, file, keys]);
+  }, [list, file, slot, keys]);
 
   /** Saves the open session together with what another browser window saved; false when the storage could not be written. */
   const saveOpen = (open: Session, steps: Checklist): boolean => {
@@ -277,7 +346,7 @@ export default function TestDayPage() {
     const sync = () => {
       const now = withOthers(session, list);
       if (now === session) return;
-      if (!notSaved.current) adopted.current = now;
+      if (!notSaved.current && isStored(now)) adopted.current = now;
       flushSync(() => setSession((s) => s && mergeSessions(s, session, now)));
     };
     window.addEventListener('storage', sync);
@@ -307,8 +376,9 @@ export default function TestDayPage() {
       const f = input.files?.[0];
       if (!f) return;
       try {
-        setSource(checklistText(await f.text()));
-        setFile(f.name);
+        const text = checklistText(await f.text());
+        const own = await chooseSlot(f.name, parseChecklist(text).title);
+        if (own !== null) openText(text, own, f.name);
       } catch (e) {
         cannotOpen(f.name, `cannot be read. ${(e as Error).message}`);
       }
@@ -578,7 +648,7 @@ export default function TestDayPage() {
     const was = session.results[stepId];
     const now = putOnStep(was, g, item);
     setPut({ list, id: stepId, index, g, was, now });
-    setSession((s) => s && { ...s, results: { ...s.results, [stepId]: now }, gone: s.gone?.filter((x) => x !== g) });
+    setSession((s) => s && { ...s, results: { ...s.results, [stepId]: now }, gone: withoutGone(s.gone, g) });
     reveal(item);
     goTo(stepId, 'center');
   };
@@ -588,6 +658,8 @@ export default function TestDayPage() {
     setPut(null);
     requestAnimationFrame(showGone);
   };
+  const latest = useRef(session);
+  latest.current = session;
   const deleteGone = async (index: number) => {
     const g = session?.gone?.[index];
     if (!g) return;
@@ -598,7 +670,9 @@ export default function TestDayPage() {
       danger: true,
     });
     if (!ok) return;
-    setSession((s) => s && { ...s, gone: s.gone?.filter((x) => x !== g) });
+    // Another window can have saved while the question was open.
+    if (!latest.current?.gone?.some((x) => same(x, g))) return notify('This result changed or went away in another window, so nothing was deleted.', 'info');
+    setSession((s) => s && { ...s, gone: withoutGone(s.gone, g) });
     requestAnimationFrame(() => (document.getElementById('td-gone') ?? document.querySelector<HTMLElement>('.td-next-btn'))?.focus({ preventScroll: true }));
   };
 
@@ -649,7 +723,7 @@ export default function TestDayPage() {
       danger: true,
     });
     if (!ok) return;
-    const key = file || list.title;
+    const key = session?.file || list.title;
     clearSession(key);
     setSession(loadSession(key, list));
     setFilterPick((n) => n + 1);
@@ -830,8 +904,8 @@ export default function TestDayPage() {
               {list.title}
             </h1>
             <LastValues since={oldAt} />
-            <span className="page-sub truncate" title={file}>
-              {file ? file.split(/[\\/]/).slice(-2).join('/') : ''}
+            <span className="page-sub truncate" title={file || slot}>
+              {file ? file.split(/[\\/]/).slice(-2).join('/') : slot !== list.title ? slot : ''}
             </span>
             <div className="toolbar">
               <button className="btn" onClick={openFile} title="Open another checklist file">

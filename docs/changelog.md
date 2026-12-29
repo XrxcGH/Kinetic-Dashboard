@@ -22,6 +22,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Hub warnings** name the hub first, as in "Expansion Hub 2 is not responding".
 - **Show all** leaves the large **STOP** on **OpMode Control** in view. After a click on **Show all** and **Show less**, messages close by themselves again.
 - **Not connected to the robot** closes as soon as the link is back.
+- **Test Day** in a web browser no longer shows the results of one robot on the checklist of another robot whose file has the same name. A browser does not tell Kinetic the folder of a file, so Kinetic asks: **Continue** with the saved results, or **Start a separate checklist**. It asks the same for a starter checklist that is not saved as a file. Results from earlier versions are still there, under **Continue**. The desktop app knows the folder, so files there never shared results.
+- **Test Day** in a web browser: a checklist that you opened stays open when you visit another page or reload the tab, and **Robot check** can save to it.
+- **Test Day** in two browser windows: a tab that still runs an older version no longer erases results in the updated one. Its new marks count, and what it does not have stays. Reload every open Kinetic tab after an update.
+- **Test Day** in two browser windows: when the storage was full in one window, its next save no longer erases what the other one saved in the meantime.
+- **Test Day**: **Delete** under **Results whose step is gone** works when another window saved while the question was open, and says so when the result is no longer there. Before, it did nothing.
+- **Detections** names **Tag map** when your season has no tag layout, also for tags you saved under another season.
 
 ## 1.9.36
 
@@ -69,7 +75,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **OpMode Control** and **Test Day**: in a small window, the reason why **START** is off and the **Use** button are in view. **OpMode Control** shows them right above the buttons, **Test Day** at the lower edge of the window.
 - **OpMode Control**: **INIT**, **START**, and **STOP** keep one height with a long OpMode name and are in view in a very small window. The name takes one line on the buttons, and the line under them has the whole name. On the **OpMode control** card, a long name no longer makes the buttons lower while the layout is unlocked.
 - **Keyboard**: after **Use**, the focus goes to the group with **INIT**, **START**, and **STOP**. It was lost.
-- **Test Day**: a checklist that is open in two browser windows keeps the results of both, and each window shows what the other one saved. The last window to save erased the other one's results. When both filled in the same blank, the later window's value counts, and the step says what the other one had.
+- **Test Day**: a checklist that is open in two browser windows keeps the results of both, and each window shows what the other one saved. The last window to save erased the other one's results. Each window shows the value that the other one filled in, and the last one typed counts.
 - **Test Day**: a step that is to do again because its result is from an older version of Kinetic says so. It always said that the checklist changed. After a visit to version 1.9.30, a passed step no longer says **Do it again**.
 - **Messages** while an OpMode is on: a new warning or error always gets its turn on the line in the status bar. An older error could hide it completely. A message that STOP did not work comes back after each of them, and stays until it no longer applies.
 - **Messages** while an OpMode is on: the line starts with what to do, for example **Press STOP on the Driver Station now.** On a small laptop screen, that part was cut off.

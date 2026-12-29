@@ -201,3 +201,9 @@
   padding: 1px 5px;
   border-radius: var(--radius-xs, 6px);
 }
+
+/* The question which saved results belong to a checklist. */
+.td-saved {
+  margin: 0;
+  padding-left: var(--space-5);
+}

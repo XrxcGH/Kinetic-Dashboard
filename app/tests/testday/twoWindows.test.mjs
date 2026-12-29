@@ -10,6 +10,8 @@ before(async () => {
   D = await setupDom('testdaywindows', [
     `export { default as TestDayPage } from './src/pages/TestDayPage.tsx';`,
     `export * from './src/pages/testday/session.ts';`,
+    `export { ToastHost } from './src/components/toast.tsx';`,
+    `export { DialogHost } from './src/components/Modal.tsx';`,
     `export { parseChecklist } from './src/pages/testday/parse.ts';`,
   ], {
     beforeLoad: (win) => {
@@ -27,10 +29,12 @@ beforeEach(() => localStorage.clear());
 const KEY = 'kinetic.testday.session.Checks';
 const MD = '# Checks\n\n## One\n\n- [ ] **1.1** Charge\n- [ ] **1.2** Wheels ____\n- [ ] **1.3** Arm\n';
 const stored = () => JSON.parse(localStorage.getItem(KEY));
+const next = (stamp) => ({ id: Math.random().toString(36).slice(2), seen: [...stamp.seen, stamp.id] });
 /** The other window changes results; `tell`: this window hears of it. */
 const other = (change, tell = true) => {
   const s = stored();
   change(s);
+  s.stamp = next(s.stamp);
   const newValue = JSON.stringify(s);
   localStorage.setItem(KEY, newValue);
   return M.act(async () => void (tell && D.win.dispatchEvent(new D.win.StorageEvent('storage', { key: KEY, newValue }))));
@@ -109,7 +113,8 @@ test('a new session in the other window counts here, and a storage that is empty
     else localStorage.setItem(KEY, text);
     assert.equal(M.withOthers(mine, list()) === mine, true, String(text));
   }
-  localStorage.setItem(KEY, JSON.stringify({ file: 'Checks', title: 'Checks', startedAt: '2026-12-28T09:00:00.000Z', format: 2, results: {} }));
+  const { stamp } = JSON.parse(M.saveSession(s) && localStorage.getItem(KEY));
+  localStorage.setItem(KEY, JSON.stringify({ file: 'Checks', title: 'Checks', startedAt: '2026-12-28T09:00:00.000Z', format: 2, results: {}, stamp: next(stamp) }));
   const now = M.withOthers(mine, list());
   assert.deepEqual([now.results['i-1.1'].status, now.results['i-1.2'].notes, now.startedAt], ['todo', 'typed here', '2026-12-28T09:00:00.000Z']);
 });
@@ -121,4 +126,133 @@ test('the other window has another version of the checklist: its results come to
   }, false);
   const now = M.withOthers(set(s, 'i-1.1', { notes: 'here' }), list());
   assert.deepEqual([now.results['i-1.1'].notes, now.results['i-1.3'].status, now.gone.map((g) => g.notes)], ['here', 'fail', ['claw']]);
+});
+// ------------------------------------------------------------------ a tab that still has an older version
+/** It writes all of what it has, with the stamp it read (none, when it was open before the update). */
+const oldTab = (s) => {
+  const newValue = JSON.stringify(s);
+  localStorage.setItem(KEY, newValue);
+  return M.act(async () => void D.win.dispatchEvent(new D.win.StorageEvent('storage', { key: KEY, newValue })));
+};
+const wait = () => M.act(() => new Promise((r) => setTimeout(r, 60)));
+const statuses = () => ['1.1', '1.2', '1.3'].map((n) => stored().results[`i-${n}`].status).join(' ');
+const done = (status, at = Date.now(), more = {}) => ({ status, doneAt: new Date(at).toISOString(), ...more });
+
+test('a tab with an older version wipes nothing here, and its new marks count', async () => {
+  for (const stamped of [false, true]) {
+    localStorage.clear();
+    sessionStorage.setItem('kinetic.testday.unsaved', MD);
+    const p = await D.mount(M.createElement(M.TestDayPage));
+    await wait();
+    const old = stored();
+    if (!stamped) delete old.stamp;
+    const card = (n) => document.getElementById(`td-i-${n}`);
+    await M.act(async () => void [...card('1.1').querySelectorAll('button')].find((b) => b.textContent.trim() === 'Fail').click());
+    await wait();
+    Object.assign(old.results['i-1.2'], done('pass'));
+    await oldTab(old);
+    await wait();
+    assert.match(card('1.1').className, /status-fail/, `stamped: ${stamped}`);
+    assert.match(card('1.2').className, /status-pass/);
+    assert.equal(statuses(), 'fail pass todo', 'and the storage has both again');
+    // It never sees what this window wrote, and saves again.
+    Object.assign(old.results['i-1.3'], done('skip'));
+    await oldTab(old);
+    await wait();
+    assert.equal(statuses(), 'fail pass skip');
+    await p.unmount();
+  }
+  sessionStorage.removeItem('kinetic.testday.unsaved');
+});
+
+test('an old tab that knew the last results can also take one away; what it did not know stays', async () => {
+  let s = set(open(), 'i-1.1', done('pass', Date.now() - 60000));
+  M.saveSession(s);
+  const undone = stored();
+  undone.results['i-1.1'] = { ...undone.results['i-1.1'], status: 'todo', doneAt: undefined };
+  localStorage.setItem(KEY, JSON.stringify(undone));
+  s = M.withOthers(s, list());
+  assert.equal(s.results['i-1.1'].status, 'todo');
+  // Another old tab, open since the same moment, still has the Pass: it is no news, but it is not lost without a word.
+  undone.results['i-1.1'] = { ...undone.results['i-1.1'], ...done('pass', Date.now() - 60000) };
+  localStorage.setItem(KEY, JSON.stringify(undone));
+  s = M.withOthers(s, list());
+  assert.equal(s.results['i-1.1'].status, 'todo');
+  assert.match(s.results['i-1.1'].notes, /^Earlier result: Passed, .+\.$/);
+  const again = M.withOthers(s, list());
+  assert.equal(again.results['i-1.1'].notes, s.results['i-1.1'].notes);
+});
+
+test('an old tab: notes, values, captures, and results without a step of both stay, once', () => {
+  let s = open();
+  const old = stored();
+  delete old.stamp;
+  const cap = (text) => ({ at: '2026-12-27T10:00:00.000Z', text });
+  const lost = (notes) => ({ id: 'i-9', step: 'Winch', section: 'One', lines: '', status: 'fail', notes, blanks: [], captures: [], doneAt: '2026-12-27T10:00:00.000Z' });
+  s = { ...set(s, 'i-1.2', done('fail', Date.now(), { notes: 'left', blanks: ['9'], captures: [cap('a')] })), gone: [lost('mine')] };
+  M.saveSession(s);
+  Object.assign(old.results['i-1.2'], done('pass', Date.now() - 3600000, { notes: 'right', blanks: ['7'], captures: [cap('b')] }));
+  old.gone = [lost('mine'), lost('theirs')];
+  for (let i = 0; i < 3; i++) {
+    localStorage.setItem(KEY, JSON.stringify(old));
+    s = M.withOthers(s, list());
+    const r = s.results['i-1.2'];
+    assert.deepEqual([r.status, r.notes.split('\n').sort(), r.blanks, r.captures.map((c) => c.text).sort()], ['fail', ['left', 'right'], ['9'], ['a', 'b']]);
+    assert.equal(M.changeText(r), 'Filled in before: 7.');
+    assert.deepEqual(s.gone.map((g) => g.notes), ['mine', 'theirs']);
+    M.saveSession(s);
+  }
+});
+
+test('two windows that saved in the same moment keep both marks', () => {
+  let s = open();
+  const theirs = stored();
+  s = set(s, 'i-1.1', done('pass'));
+  M.saveSession(s);
+  Object.assign(theirs.results['i-1.2'], done('fail'));
+  localStorage.setItem(KEY, JSON.stringify({ ...theirs, stamp: next(theirs.stamp) }));
+  s = M.withOthers(s, list());
+  assert.deepEqual(['1.1', '1.2'].map((n) => s.results[`i-${n}`].status), ['pass', 'fail']);
+  assert.equal(M.isStored(s), false, 'the storage does not have both yet');
+});
+
+test('the storage was full here, and the other window saved: what it saved stays', async () => {
+  let s = open();
+  const proto = Object.getPrototypeOf(localStorage);
+  const { setItem } = proto;
+  proto.setItem = () => {
+    throw new Error('full');
+  };
+  s = set(s, 'i-1.1', done('pass'));
+  const ok = M.saveSession(s);
+  proto.setItem = setItem;
+  assert.equal(ok, false);
+  await other(fail('i-1.2'), false);
+  M.saveSession(M.withOthers(s, list()));
+  assert.equal(statuses(), 'pass fail todo');
+});
+
+// ------------------------------------------------------------------ a question that is open meanwhile
+test('Delete works when the other window saved while the question was open, and says so when the result is gone', async () => {
+  const lost = { id: 'i-9', step: 'Winch', section: 'One', lines: '', status: 'fail', notes: 'slips', blanks: [], captures: [], doneAt: '2026-12-27T10:00:00.000Z' };
+  for (const alsoGone of [false, true]) {
+    localStorage.clear();
+    sessionStorage.setItem('kinetic.testday.unsaved', MD);
+    M.saveSession({ ...M.loadSession('Checks', list()), gone: [lost] });
+    const p = await D.mount(M.createElement('div', null, M.createElement(M.TestDayPage), M.createElement(M.DialogHost), M.createElement(M.ToastHost)));
+    await wait();
+    await M.act(async () => void [...document.querySelectorAll('.td-gone button')].find((b) => /^Delete…$/.test(b.textContent.trim())).click());
+    await other((s) => {
+      fail('i-1.1')(s);
+      if (alsoGone) delete s.gone;
+    });
+    await M.act(async () => void [...document.querySelectorAll('[aria-modal="true"] button')].find((b) => b.textContent.trim() === 'Delete').click());
+    await wait();
+    assert.equal(document.querySelectorAll('.td-gone').length, 0);
+    assert.equal(stored().gone?.length ?? 0, 0);
+    assert.equal(statuses(), 'fail todo todo');
+    assert.equal(/so nothing was deleted/.test(document.body.textContent), alsoGone);
+    await p.unmount();
+  }
+  sessionStorage.removeItem('kinetic.testday.unsaved');
 });

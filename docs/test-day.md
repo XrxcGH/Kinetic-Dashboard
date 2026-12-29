@@ -1,6 +1,6 @@
 # Test Day
 
-The **Test Day** page turns a Markdown checklist (for example your project's `docs/TEST_DAY.md`) into an interactive checklist next to the live robot. Results are saved as you go, survive restarts, and export as a Markdown report. When the same checklist is open in two browser windows, each window shows and keeps what the other one saved.
+The **Test Day** page turns a Markdown checklist (for example your project's `docs/TEST_DAY.md`) into an interactive checklist next to the live robot. Results are saved as you go, survive restarts, and export as a Markdown report. When the same checklist is open in two browser windows, each window shows and keeps what the other one saved. After an update, reload every open Kinetic tab: one that still has an older version does not show what the others saved.
 
 ## Open a checklist
 
@@ -36,6 +36,16 @@ Any Markdown works:
 | Paragraphs and tables | Shown as they are. |
 
 A good place to set up and tune each mechanism before test day is the [Mechanisms guide](mechanisms.md): it checks every motor direction and encoder and finds starting gains in one practice session. On test day, a mechanism step then only needs a retune with the game piece loaded. For the checks themselves, see [Mechanism checks](#mechanism-checks) below.
+
+### Checklists with the same name
+
+In the desktop app, results belong to the file in its folder, so two robots with a `docs/TEST_DAY.md` each never share them. A web browser tells Kinetic only the name of a file, not its folder, and a checklist that is not saved as a file has only its title. When results are saved for that name, Kinetic therefore asks before it shows them:
+
+- **Continue**, with the title of the checklist, opens those results. Choose it only for the same checklist of the same robot. Results from before an update are there, too.
+- **Start a separate checklist** begins without results. The saved ones stay, and the new checklist gets a number, such as **TEST_DAY.md (2)**, beside its title.
+- **Cancel** opens nothing.
+
+The question also comes when you open an edited file again in the browser: choose **Continue** to keep its results. A different file name for each robot, such as `TEST_DAY_PRACTICE_BOT.md`, avoids most of these questions.
 
 ## Work through it
 
