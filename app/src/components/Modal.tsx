@@ -211,7 +211,7 @@ interface ChoiceReq {
   id: number;
   kind: 'choice';
   title: string;
-  message?: ReactNode;
+  message?: ReactNode | ((pick: (id: string) => void) => ReactNode);
   choices: Choice<string>[];
   danger?: boolean;
   resolve(v: string | null): void;
@@ -235,9 +235,10 @@ export function askConfirm(opts: { title: string; message?: ReactNode; okLabel?:
 /**
  * A question with several answers plus Cancel, e.g. Save all / Discard / Cancel.  Resolves to the chosen id, or null
  * for Cancel, Escape, or the close button, so dismissing never picks a destructive answer.  The focus starts on the
- * first answer that is not `danger`, or on Cancel when there is none, or when the dialog itself is `danger`.
+ * first answer that is not `danger`, or on Cancel when there is none, or when the dialog itself is `danger`.  A message
+ * with answers of its own is a function: it gets what picks one, and an autoFocus in it takes the focus.
  */
-export function askChoice<T extends string>(opts: { title: string; message?: ReactNode; choices: Choice<T>[]; danger?: boolean }): Promise<T | null> {
+export function askChoice<T extends string>(opts: { title: string; message?: ReactNode | ((pick: (id: string) => void) => ReactNode); choices: Choice<T>[]; danger?: boolean }): Promise<T | null> {
   return new Promise((resolve) =>
     push({ id: dialogId++, kind: 'choice', ...opts, choices: opts.choices, resolve: (v) => resolve(v as T | null) }),
   );
@@ -363,7 +364,9 @@ function ChoiceDialog({ req }: { req: ChoiceReq }) {
   const descId = useId();
   const safeIndex = req.choices.findIndex((c) => !c.danger);
   const onCancel = req.danger || safeIndex < 0;
-  useEffect(() => firstRef.current?.focus(), []);
+  useEffect(() => {
+    if (!document.getElementById(descId)?.contains(document.activeElement)) firstRef.current?.focus();
+  }, []);
   const done = (v: string | null) => {
     req.resolve(v);
     pop();
@@ -395,7 +398,7 @@ function ChoiceDialog({ req }: { req: ChoiceReq }) {
     >
       {req.message && (
         <div id={descId} style={{ color: 'var(--text-2)', overflowWrap: 'anywhere' }}>
-          {req.message}
+          {typeof req.message === 'function' ? req.message(done) : req.message}
         </div>
       )}
     </Modal>

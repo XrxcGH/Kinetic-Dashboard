@@ -42,7 +42,8 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 In the desktop app, results belong to the file in its folder, so two robots with a `docs/TEST_DAY.md` each never share them. A web browser tells Kinetic only the name of a file, not its folder, and a checklist that is not saved as a file has only its title. When results are saved for that name, Kinetic therefore asks before it shows them:
 
 - **Continue**, with the title of the checklist, opens those results. Choose it only for the same checklist of the same robot. Results from before an update are there, too.
-- **Start a separate checklist** begins without results. The saved ones stay, and the new checklist gets a number, such as **TEST_DAY.md (2)**, beside its title.
+- **Start a separate checklist** begins without results. The saved ones stay, and the new checklist gets a number, such as **TEST_DAY.md (2)**, beside its title. When the browser's storage is full, it gets a large random number, so that two robots never share one.
+- **Delete** removes a saved checklist that you no longer need. It asks first when there are results. A checklist that is open in another window is stored again from there.
 - **Cancel** opens nothing.
 
 The question also comes when you open an edited file again in the browser: choose **Continue** to keep its results. A different file name for each robot, such as `TEST_DAY_PRACTICE_BOT.md`, avoids most of these questions.
