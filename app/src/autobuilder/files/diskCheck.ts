@@ -8,9 +8,12 @@ import { native } from '../../lib/ipc';
 import { listText } from '../../lib/text';
 import { parseDocText, parseProjectText } from '../modelParse';
 import { serializeDoc, serializeProject } from '../modelSerialize';
-import { parseFileKey, type HistoryKey, type StorageLocation } from '../store';
+import { parseFileKey, type FileKey, type HistoryKey, type StorageLocation } from '../store';
 import { st, withBusy } from './steps';
 import { relOf, textOf } from './fileText';
+import { clearDrafts } from './drafts';
+import { writeKeys } from './saveFiles';
+import { backendFor, rememberLocation } from './storageLocation';
 
 interface Found {
   key: HistoryKey;
@@ -86,40 +89,84 @@ const seen = (found: Found[]) => found.map((f) => `${f.key} ${f.hash}`).join('\n
 let asking = false;
 
 /**
- * Before Kinetic writes `keys`: asks about each one that is not on disk as Kinetic last read or wrote it.  Returns the
- * keys to write, and whether others were loaded from disk instead; null = write nothing.
+ * Before Kinetic writes `keys`: asks about each one that is not on disk as Kinetic last read or wrote it, or where to go
+ * when the whole folder is gone.  Returns the keys to write, whether others were loaded from disk instead, and whether
+ * everything was just saved because the folder was gone; null = write nothing.
  */
-export async function askDisk(loc: StorageLocation, keys: HistoryKey[]): Promise<{ write: HistoryKey[]; loaded: boolean } | null> {
+export async function askDisk(loc: StorageLocation, keys: HistoryKey[]): Promise<{ write: HistoryKey[]; loaded: boolean; allSaved?: boolean } | null> {
   if (loc.kind !== 'project' || !keys.length) return { write: keys, loaded: false };
   if (asking) return null;
   asking = true;
   try {
-    let answered = '';
-    let write = keys;
-    let loads: Found[] = [];
-    for (;;) {
-      const found = await lookBusy(loc.root, keys);
-      if (!found) return null;
-      // Changed again while the question was open: the answer was about something else.
-      if (!found.length || seen(found) === answered) break;
-      answered = seen(found);
-      write = keys;
-      loads = [];
-      const gone = found.filter((f) => f.kind === 'deleted');
-      const other = found.filter((f) => f.kind !== 'deleted');
-      if (other.length) {
-        const pick = await askChanged(other);
-        if (!pick) return null;
-        if (pick === 'load') loads = other;
-      }
-      if (gone.length && !(await askGone(gone))) return null;
-      write = keys.filter((k) => !loads.some((f) => f.key === k));
+    if (Object.keys(st().savedHashes).length) {
+      const there = await withBusy('Checking the folder…', 'Could not check the folder, so nothing changed', () => native.autos.list(loc.root));
+      if (!there) return null;
+      if (!there.length) return await folderGone(loc.root);
     }
-    if (loads.length && !load(loads)) return null;
-    return { write, loaded: loads.length > 0 };
+    return await askChanges(loc.root, keys, false);
   } finally {
     asking = false;
   }
+}
+
+/** The files Kinetic opened are all gone: asks where to save every file, since the changed ones alone are no project. */
+async function folderGone(root: string): Promise<{ write: HistoryKey[]; loaded: boolean; allSaved: boolean } | null> {
+  const pick = await askChoice<'other' | 'here'>({
+    title: 'The project folder is gone',
+    message: `None of your files are in ${root} any more: the folder was moved, renamed, or deleted. Nothing is saved yet. Cancel and put it back, choose the folder where your files are now, or save all of them again, also the ones you did not change.`,
+    choices: [
+      { id: 'other', label: 'Choose a folder…' },
+      { id: 'here', label: 'Save all here again' },
+    ],
+  });
+  if (!pick) return null;
+  const to = pick === 'here' ? root : await native.autos.chooseFolder(root).catch(() => null);
+  if (!to) return null;
+  const loc: StorageLocation = { kind: 'project', root: to };
+  const all: HistoryKey[] = ['project', ...(Object.keys(st().files) as FileKey[])];
+  const r = await askChanges(to, all, true);
+  if (!r) return null;
+  const there = await withBusy('Checking the folder…', 'Could not check the folder, so nothing is saved', () => native.autos.list(to));
+  if (!there) return null;
+  const names = new Set(there.map((f) => f.path));
+  const dirty = (k: HistoryKey) => (k === 'project' ? st().projectEntry.dirty : st().files[k]?.dirty);
+  const write = r.write.filter((k) => dirty(k) || !names.has(relOf(k)));
+  st().setLocation(loc);
+  rememberLocation(loc);
+  for (const k of write) st().markUnsaved(k); // if the save stops partway, the rest still shows as unsaved
+  const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(loc)!, write));
+  if (n === null) return null;
+  clearDrafts();
+  notify(n ? `Saved ${n === 1 ? 'one file' : `${n} files`} in ${to}.` : `Your files are in ${to} now.`, 'ok');
+  return { write: [], loaded: r.loaded, allSaved: true };
+}
+
+/** `moved` = the folder is another one than before: a file that is not in it is written without a question. */
+async function askChanges(root: string, keys: HistoryKey[], moved: boolean): Promise<{ write: HistoryKey[]; loaded: boolean } | null> {
+  let answered = '';
+  let write = keys;
+  let loads: Found[] = [];
+  for (;;) {
+    const all = await lookBusy(root, keys);
+    if (!all) return null;
+    const found = moved ? all.filter((f) => f.kind !== 'deleted') : all;
+    // Changed again while the question was open: the answer was about something else.
+    if (!found.length || seen(found) === answered) break;
+    answered = seen(found);
+    write = keys;
+    loads = [];
+    const gone = found.filter((f) => f.kind === 'deleted');
+    const other = found.filter((f) => f.kind !== 'deleted');
+    if (other.length) {
+      const pick = await askChanged(other);
+      if (!pick) return null;
+      if (pick === 'load') loads = other;
+    }
+    if (gone.length && !(await askGone(gone))) return null;
+    write = keys.filter((k) => !loads.some((f) => f.key === k));
+  }
+  if (loads.length && !load(loads)) return null;
+  return { write, loaded: loads.length > 0 };
 }
 
 function askChanged(found: Found[]): Promise<'load' | 'mine' | null> {
