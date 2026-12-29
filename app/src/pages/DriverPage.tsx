@@ -311,7 +311,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
               <span className="ds-btn-icon">{busy === 'init' ? <span className="spinner lg" /> : <Icon d={IC.power} size={26} />}</span>
               <span className="ds-btn-label">INIT</span>
               <span className="ds-btn-sub truncate" title={selected ?? undefined}>
-                {selected ?? 'No OpMode chosen'}
+                {selected ?? 'None chosen'}
               </span>
             </button>
             <button

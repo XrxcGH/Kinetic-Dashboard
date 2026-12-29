@@ -9,6 +9,7 @@ import org.junit.rules.TemporaryFolder;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.net.BindException;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.util.ArrayList;
@@ -69,12 +70,21 @@ public class KineticCorePortTest {
         }
     }
 
-    /** Holds a free port (or the given one) like another program would; returns the port. */
-    private int hold(int port) throws IOException {
-        ServerSocket s = new ServerSocket();
-        s.bind(new InetSocketAddress(port));
-        held.add(s);
-        return s.getLocalPort();
+    /** Holds a free port (or the given one, waiting up to 5 s until it is free) like another program would; returns it. */
+    private int hold(int port) throws Exception {
+        long deadline = System.currentTimeMillis() + 5000;
+        while (true) {
+            ServerSocket s = new ServerSocket();
+            try {
+                s.bind(new InetSocketAddress(port));
+                held.add(s);
+                return s.getLocalPort();
+            } catch (BindException e) {
+                s.close();
+                if (System.currentTimeMillis() > deadline) throw e;
+                Thread.sleep(20);
+            }
+        }
     }
 
     private void release(int port) throws IOException {
