@@ -44,6 +44,13 @@ public class KineticTestRunnerSoloTest {
             return -1; // GamepadFeedback reads a GamepadState itself
         }
 
+        double linkAgeS = Double.NaN;
+
+        @Override
+        public double linkAgeS() {
+            return linkAgeS;
+        }
+
         @Override
         public boolean cue(Object pad, GamepadFeedback.Cue cue) {
             cues.add((pad == g1 ? "1:" : "2:") + cue.name());
@@ -398,6 +405,20 @@ public class KineticTestRunnerSoloTest {
         loops(40);
         assertFalse(runner.running());
         assertEquals(KineticTestGuard.STOP_STALL_DRIVE, lastMessage());
+    }
+
+    @Test
+    public void aLostDriverStationLinkStopsTheRun() throws Exception {
+        pads.linkAgeS = 0.1;
+        fam.next.power = 0.4;
+        fam.next.speed = 30;
+        start(Json.obj("run", run("walk")));
+        loops(20);
+        assertTrue(runner.running());
+        pads.linkAgeS = 0.6;
+        loops(1);
+        assertFalse(runner.running());
+        assertEquals(KineticTestGuard.STOP_LINK, lastMessage());
     }
 
     @Test
