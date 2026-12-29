@@ -24,7 +24,7 @@ import {
 } from '../../src/pages/drivetuning/setupModel.ts';
 import { STILL_MS, STILL_START, nextMark, padMarks, stillStep } from '../../src/pages/mechanisms/autoMark.ts';
 import { autoPeriodOver, periodOverText, timedAutoState } from '../../src/pages/testday/timedAutoStart.ts';
-import { headerActiveOpMode, menuAlign, quickRunNames } from '../../src/pages/shooter/quickRun.ts';
+import { headerActiveOpMode, menuLeft, quickRunNames } from '../../src/pages/shooter/quickRun.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => fs.readFileSync(path.join(APP, rel), 'utf8');
@@ -303,8 +303,9 @@ test('the Shooter OpModes menu keeps the active OpMode and its STOP in the heade
   assert.equal(headerActiveOpMode({ name: 'Camera Check', state: 'STOPPED' }, names), null);
   assert.equal(headerActiveOpMode({ name: 'Driver TeleOp', state: 'RUNNING' }, names), null);
   assert.equal(headerActiveOpMode(null, names), null);
-  assert.equal(menuAlign(1200, 440), 'right');
-  assert.equal(menuAlign(300, 440), 'left');
+  assert.equal(menuLeft(860, 440, { left: 224, right: 1366 }), 860);
+  assert.equal(menuLeft(62, 440, { left: 224, right: 1366 }), 240, 'clear of the side bar');
+  assert.equal(menuLeft(700, 440, { left: 224, right: 1000 }), 544, 'clear of the right edge');
 
   const menu = read('src/pages/shooter/OpModesMenu.tsx');
   const view = menu.slice(menu.indexOf('  return (\n    <>'));

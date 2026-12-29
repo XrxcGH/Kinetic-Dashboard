@@ -260,6 +260,7 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
       const pick = await askChoice<'load' | 'delete'>({
         title,
         message: `Another program, such as Git or another editor, changed it on disk while it was open here. ${message()}`,
+        danger: true,
         choices: [
           { id: 'load', label: 'Load from disk' },
           { id: 'delete', label: 'Delete', danger: true },

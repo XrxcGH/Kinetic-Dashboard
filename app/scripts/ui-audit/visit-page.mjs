@@ -6,7 +6,7 @@ import { opModeLock } from './opmode-lock.mjs';
 import { comboPages } from './combos.mjs';
 import { CHECKS, ensureConnection, openCombo } from './browser.mjs';
 import { capture, closeDialogs, dismissToasts, goPage, settle, step } from './screen.mjs';
-import { visitMenus, visitTabs, visitViewSwitches } from './visits/any-page.mjs';
+import { visitMenus, visitPopups, visitTabs, visitViewSwitches } from './visits/any-page.mjs';
 import { visitDashboard, visitSidePanel, visitTextInput, visitTunerOverlay, visitWheelVectors } from './visits/dashboard.mjs';
 import { visitCompetitionCard, visitWindowCard } from './visits/settings.mjs';
 import { visitAutoBuilder, visitAutoEstimate } from './visits/autobuilder.mjs';
@@ -150,6 +150,7 @@ async function visitPage(page, combo, p, holder) {
       await visitTabs(page, combo, p);
       await visitViewSwitches(page, combo, p);
     }
+    await visitPopups(page, combo, p);
     if (p.id === 'dashboard') await visitDashboard(page, combo, p);
     if (p.id === 'dashboard') await visitFieldExport(page, combo, p);
     if (p.id === 'autos') await visitAutosExport(page, combo, p);

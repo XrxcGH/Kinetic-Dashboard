@@ -70,6 +70,23 @@ const FEATURES: { icon: IconName; text: string }[] = [
   { icon: 'camera', text: 'Capture what the robot reported' },
 ];
 
+/** Whether the first line of a step shows: not above or below the list, nor under the progress card or the bar at the lower edge. */
+function stepInView(id: string): boolean {
+  const card = document.getElementById(`td-${id}`);
+  if (!card) return false;
+  const line = (card.querySelector('.testday-item-head') ?? card).getBoundingClientRect();
+  let top = document.querySelector('.testday-progress')?.getBoundingClientRect().bottom ?? 0;
+  let bottom = document.querySelector('.td-swap-bar')?.getBoundingClientRect().top || window.innerHeight;
+  for (let p = card.parentElement; p; p = p.parentElement) {
+    const s = getComputedStyle(p);
+    if (s.display === 'contents' || !/auto|scroll|hidden|clip/.test(s.overflowY)) continue; // contents: no box, in a narrow window
+    const r = p.getBoundingClientRect();
+    top = Math.max(top, r.top);
+    bottom = Math.min(bottom, r.bottom);
+  }
+  return line.top >= top - 2 && Math.min(line.bottom, line.top + 24) <= bottom + 2;
+}
+
 /** CSS custom properties for the progress bar (the stops of its three segments). */
 function barStops(pass: number, fail: number, skip: number, total: number): React.CSSProperties {
   const pct = (n: number) => `${(n / Math.max(total, 1)) * 100}%`;
@@ -403,7 +420,9 @@ export default function TestDayPage() {
         return;
       }
       if (e.repeat && 'pfsu'.includes(k)) return; // a key that is held down marks one step
-      if (k === 'p') setStatus(selected, 'pass');
+      // Scrolled away: a key first shows the step that it would mark, and the next press marks it.
+      if ('pfsu'.includes(k) && !stepInView(selected)) goTo(selected, 'start');
+      else if (k === 'p') setStatus(selected, 'pass');
       else if (k === 'f') setStatus(selected, 'fail');
       else if (k === 's') setStatus(selected, 'skip');
       else if (k === 'u') update(selected, { status: 'todo' });

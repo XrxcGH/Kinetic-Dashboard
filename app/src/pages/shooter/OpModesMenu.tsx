@@ -4,7 +4,7 @@
 // state, and STOP stay in the header outside the menu, so STOP is never inside a closed menu.
 // The menu is a small dialog under its button: focus moves into it and stays there (Tab wraps), Esc closes it and puts
 // focus back on the button, and a click outside closes it.
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useNotResponding } from '../../robot/reach';
@@ -12,10 +12,11 @@ import { useEscStops } from '../../robot/autoStop';
 import { useAskedInit } from '../../robot/initGuard';
 import { useOpModeActions } from '../../components/OpModeRunner';
 import { Icon } from '../../components/panelKit';
-import { headerActiveOpMode, menuAlign } from './quickRun';
+import { cssZoomFactor } from '../../lib/uiScale';
+import { headerActiveOpMode, menuLeft } from './quickRun';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
-/** The open menu's widest size, in px (it also never passes the window's edge). */
+/** The open menu's widest size, in px (it also stays inside the page area). */
 const MENU_WIDTH = 440;
 
 /** One OpMode in the menu: its name, its state while it is the robot's OpMode, and INIT, START, and STOP. */
@@ -67,7 +68,6 @@ function ActiveOpMode({ name }: { name: string }) {
 
 export function OpModesMenu({ names, onChoose }: { names: readonly string[]; onChoose(): void }) {
   const [open, setOpen] = useState(false);
-  const [align, setAlign] = useState<'right' | 'left'>('right');
   const btn = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const id = useId();
@@ -75,6 +75,30 @@ export function OpModesMenu({ names, onChoose }: { names: readonly string[]; onC
   const state = useRobot((s) => s.opModeState);
   const have = names.filter((n) => opModes.some((o) => o.name === n));
   const active = headerActiveOpMode(state, names);
+
+  // Under the button, right edges in line, but inside the page area.  It keeps its place in the window while it is open:
+  // INIT puts the active OpMode before the button, which moves the button.
+  const at = useRef<number | null>(null);
+  const place = useCallback(() => {
+    const el = pop.current;
+    const b = btn.current;
+    const area = b?.closest('main');
+    if (!el || !b || !area) return;
+    const z = cssZoomFactor();
+    el.style.maxWidth = `${Math.min(MENU_WIDTH, area.clientWidth - 32)}px`;
+    const width = el.offsetWidth * z;
+    const left = area.getBoundingClientRect().left;
+    at.current = menuLeft(at.current ?? b.getBoundingClientRect().right - width, width, { left, right: left + area.clientWidth * z });
+    el.style.left = `${(at.current - b.parentElement!.getBoundingClientRect().left) / z}px`;
+  }, []);
+  useLayoutEffect(() => {
+    if (!open) at.current = null;
+    place();
+  });
+  useEffect(() => {
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [place]);
 
   // Open: focus the first control inside; a press outside the menu (and its button) closes it.
   useEffect(() => {
@@ -129,10 +153,7 @@ export function OpModesMenu({ names, onChoose }: { names: readonly string[]; onC
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? id : undefined}
-          onClick={() => {
-            if (!open && btn.current) setAlign(menuAlign(btn.current.getBoundingClientRect().right, MENU_WIDTH));
-            setOpen((o) => !o);
-          }}
+          onClick={() => setOpen((o) => !o)}
           title="Run the shooter tuner and vision check OpModes"
           data-shooter-opmodes
         >
@@ -150,11 +171,9 @@ export function OpModesMenu({ names, onChoose }: { names: readonly string[]; onC
             style={{
               position: 'absolute',
               top: 'calc(100% + 6px)',
-              ...(align === 'right' ? { right: 0 } : { left: 0 }),
               zIndex: 40,
               width: 'max-content',
               minWidth: 260,
-              maxWidth: `min(${MENU_WIDTH}px, calc(100vw - 32px))`,
               padding: 'var(--space-3)',
               display: 'flex',
               flexDirection: 'column',

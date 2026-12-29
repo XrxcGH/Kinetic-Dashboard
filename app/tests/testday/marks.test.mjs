@@ -323,3 +323,32 @@ test('P-17: INIT says which OpMode it ends', async () => {
   await u.unmount();
   await M.act(async () => M.useRobot.getState().disconnect());
 });
+
+test('a key shows a selected step that was scrolled out of view, and only the next press marks it', async () => {
+  await page();
+  await click(card('1.2'));
+  const main = p.host.querySelector('.testday-main');
+  main.style.overflowY = 'auto';
+  main.getBoundingClientRect = () => ({ top: 100, bottom: 500, left: 0, right: 800 });
+  const at = (top) => (card('1.2').querySelector('.testday-item-head').getBoundingClientRect = () => ({ top, bottom: top + 40, left: 0, right: 800 }));
+  let scrolls = 0;
+  card('1.2').scrollIntoView = () => {
+    scrolls++;
+    at(150);
+  };
+  for (const [top, key, then] of [[-300, 'p', 'pass'], [900, 'u', 'todo'], [490, 'f', 'fail']]) {
+    await click(card('1.2'));
+    const before = status('1.2');
+    scrolls = 0;
+    at(top);
+    await press(key);
+    assert.deepEqual([status('1.2'), scrolls, selected()], [before, 1, 'td-i-1.2'], `${key}: only shown`);
+    await press(key);
+    assert.equal(status('1.2'), then, `${key}: marked`);
+  }
+  // A narrow window: the list has no box of its own, and the page scrolls.
+  main.style.display = 'contents';
+  main.getBoundingClientRect = () => ({ top: 0, bottom: 0, left: 0, right: 0 });
+  await press('u');
+  assert.equal(status('1.2'), 'todo', 'one press in a narrow window');
+});
