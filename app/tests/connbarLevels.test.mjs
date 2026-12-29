@@ -19,9 +19,9 @@ function levels(src) {
 test('the idle OpMode badge gives way one level before the tight level; the theme switch, the battery, and the address go last', () => {
   const src = read('shell/ConnectionBar.tsx');
   const lv = levels(src);
-  assert.deepEqual(lv, { LV_DETAILS: 1, LV_NO_LATENCY: 2, LV_SHORT_STATUS: 3, LV_COMPACT_ADDR: 4, LV_ICON_STATUS: 5, LV_ICON_ALLIANCE: 6, LV_NO_IDLE_OP: 7, LV_TIGHT: 8, LV_NO_THEME: 9, LV_NO_BATTERY: 10, LV_NO_ADDR: 11, LV_ICON_DISCONNECT: 12, LV_DOT_REC: 13 });
-  assert.match(src, /useFitLevel\(barRef, LV_DOT_REC, fitKey, detailsOpen \|\| stopHeld\)/, 'the fit runs up to the last level');
-  assert.match(src, /const showOp = !!opName \|\| lv < LV_NO_IDLE_OP;/, 'only the badge without a name leaves the bar');
+  assert.deepEqual(lv, { LV_DETAILS: 1, LV_NO_LATENCY: 2, LV_SHORT_STATUS: 3, LV_COMPACT_ADDR: 4, LV_ICON_STATUS: 5, LV_ICON_ALLIANCE: 6, LV_NO_IDLE_OP: 7, LV_TIGHT: 8, LV_NO_THEME: 9, LV_NO_BATTERY: 10, LV_NO_ADDR: 11, LV_ICON_DISCONNECT: 12, LV_DOT_REC: 13, LV_NO_STATUS: 14, LV_NO_OP: 15, LV_NO_REC: 16 });
+  assert.match(src, /useFitLevel\(barRef, LV_NO_REC, fitKey, detailsOpen \|\| stopHeld\)/, 'the fit runs up to the last level');
+  assert.match(src, /const showOp = lv < \(opName \? LV_NO_OP : LV_NO_IDLE_OP\);/, 'the badge without a name leaves the bar long before one with a name');
   assert.match(src, /\{showOp && \(\s*<span\s+className=\{`badge \$\{opStateInfo/, 'the badge renders only while showOp');
   assert.match(src, /<span>\{opModeState \? 'No OpMode' : 'OpMode unknown'\}<\/span>/);
 });
@@ -35,6 +35,9 @@ test('Red and Blue keep their words one level longer than the status, and the lo
 test('at last a recording shows its dot only, with its name in the label, so STOP is never cut', () => {
   const src = read('shell/ConnectionBar.tsx');
   assert.match(src, /<RecIndicator startedAt=\{recStarted\} dotOnly=\{lv >= LV_DOT_REC\} \/>/);
+  assert.match(src, /const showRec = recording && !\(showDetails && lv >= LV_NO_REC\);/);
+  assert.match(src, /recording && !showRec \? \[\{ k: 'Recording', v: 'On' \}\]/, 'the details say it when the dot is gone');
+  assert.match(src, /hasRobot && lv >= LV_NO_STATUS \? null/, 'the status bar repeats the connection');
   assert.match(src, /aria-label=\{dotOnly \? 'Recording' : undefined\}/);
 });
 

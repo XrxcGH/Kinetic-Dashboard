@@ -43,9 +43,9 @@ import { allianceWord } from '../robot/allianceRule';
 import '../robot/autoNotice'; // watches every run, whatever page is open
 import { linkPracticeAlliance } from '../practice/allianceLink';
 
-// Connection bar levels, in the order details give way.  The connection state, STOP, the OpMode's state, and the
-// alliance stay at every width; the robot name, round-trip time, code build, battery, and address move into the "Robot
-// details" popover.
+// Connection bar levels, in the order details give way.  STOP and the alliance stay at every width; the robot name,
+// round-trip time, code build, battery, and address move into the "Robot details" popover, and on a phone the connection
+// state, the OpMode's state, and the recording, too.
 const LV_DETAILS = 1; // the build chip moves into the details popover (and the details button appears)
 const LV_NO_LATENCY = 2; // "Kinetic Simulator (simulator) · 22 ms" -> "Kinetic Simulator (simulator)"
 const LV_SHORT_STATUS = 3; // -> "Connected"
@@ -58,7 +58,10 @@ const LV_NO_THEME = 9; // the light and dark switch leaves the bar (Settings > A
 const LV_NO_BATTERY = 10; // the battery leaves the bar (the details have it)
 const LV_NO_ADDR = 11; // connected: the address leaves the bar (the details have it)
 const LV_ICON_DISCONNECT = 12; // "Disconnect" shows its icon only
-const LV_DOT_REC = 13; // last resort: a recording shows its dot only; STOP and the alliance never give way
+const LV_DOT_REC = 13; // a recording shows its dot only
+const LV_NO_STATUS = 14; // the status icon leaves the bar (the status bar below says it)
+const LV_NO_OP = 15; // the OpMode's state leaves the bar (the details say it)
+const LV_NO_REC = 16; // last resort: the recording's dot leaves the bar (the details say it); STOP and the alliance never give way
 
 /**
  * Connection bar (48 px, --bar-h; under the title bar), in three groups: connection (address well with the link dot
@@ -205,7 +208,7 @@ export function ConnectionBar() {
   ].join('|');
   // While the details popover is open, the bar keeps its level (the button it hangs from must stay mounted), and so it
   // does during a press on STOP.
-  const level = useFitLevel(barRef, LV_DOT_REC, fitKey, detailsOpen || stopHeld);
+  const level = useFitLevel(barRef, LV_NO_REC, fitKey, detailsOpen || stopHeld);
   // The fit only applies while the robot group is on the bar; without it the bar is short.
   const lv = hasRobot || lostOp ? level : Math.min(level, LV_COMPACT_ADDR);
 
@@ -277,7 +280,8 @@ export function ConnectionBar() {
   const compactAddr = lv >= LV_COMPACT_ADDR;
   // With no OpMode the badge has no name to shorten, so it gives way whole, before the tight level (where the robot
   // group may shrink and the bar can no longer measure what does not fit).
-  const showOp = !!opName || lv < LV_NO_IDLE_OP;
+  const showOp = lv < (opName ? LV_NO_OP : LV_NO_IDLE_OP);
+  const showRec = recording && !(showDetails && lv >= LV_NO_REC);
   const tight = lv >= LV_TIGHT;
   // To type another address, disconnect first: then the box is back.
   const showAddr = !(connected && !replay && showDetails && lv >= LV_NO_ADDR);
@@ -317,6 +321,7 @@ export function ConnectionBar() {
         ...(portReason ? [{ k: 'Port', v: portReason.short }] : []),
         ...(connected && !replay ? [{ k: 'Round trip', v: latencyText }] : []),
         { k: 'OpMode', v: opName ? `${opWord}: ${opName}` : opModeState ? 'None running' : 'Unknown' },
+        ...(recording && !showRec ? [{ k: 'Recording', v: 'On' }] : []),
         ...(typeof battery === 'number' ? [{ k: 'Battery', v: `${formatVolts(battery)} (${batteryWord})` }] : []),
         ...(build ? [{ k: 'Code on the robot', v: `${build}${buildTime ? `, built ${formatWhen(buildTime)}` : ''}`, title: buildTime }] : []),
       ]
@@ -418,7 +423,7 @@ export function ConnectionBar() {
           </span>
           {statusText}
         </button>
-      ) : (
+      ) : hasRobot && lv >= LV_NO_STATUS ? null : (
         <span className={`connbar-status${iconOnly ? ' icon-only' : ''}`} title={statusTip}>
           <span className={`connbar-status-icon ${statusTone}`} aria-hidden>
             {statusIcon}
@@ -503,7 +508,7 @@ export function ConnectionBar() {
       <div className="spacer" />
       <div className="connbar-group">
         <AllianceChip iconOnly={robotGroup && lv >= LV_ICON_ALLIANCE} showLock={!tight} />
-        {recording && <RecIndicator startedAt={recStarted} dotOnly={lv >= LV_DOT_REC} />}
+        {showRec && <RecIndicator startedAt={recStarted} dotOnly={lv >= LV_DOT_REC} />}
         {replay && (
           <span className="badge info pulse" title="The data on every page comes from a recording">
             <span aria-hidden>⟲</span> Replay
