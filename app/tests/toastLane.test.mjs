@@ -18,6 +18,7 @@ before(async () => {
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.Element = dom.window.Element;
   dom.window.ResizeObserver = globalThis.ResizeObserver = class {
     observe() {}
     disconnect() {}
@@ -281,10 +282,47 @@ test('Show all opens every message until Show less, and the end of the OpMode go
   say(() => more().click());
   assert.deepEqual(texts(), ['Autonomous started']);
   oneLine(false);
+  pass(1000);
   assert.equal(more(), null);
   assert.deepEqual(texts(), ['Cards added', 'Autonomous started']);
   pass(6000);
   assert.deepEqual(texts(), []);
+});
+
+test('an open lane keeps its height from the press on INIT until a second after the OpMode ended, so no button moves', () => {
+  const lane = () => document.querySelector('.toast-lane');
+  const page = document.body.appendChild(document.createElement('div'));
+  page.className = 'page-wrap';
+  page.innerHTML = '<button class="btn op-keep">INIT</button><button class="btn">Save</button>';
+  const [init, other] = page.children;
+  const fire = (el, type) => say(() => el.dispatchEvent(new dom.window.Event(type, { bubbles: true })));
+  lane().getBoundingClientRect = () => ({ height: 87, top: 0, bottom: 87, left: 0, right: 0, width: 0 });
+  try {
+    notify('Low battery', 'warn', { timeoutMs: 0 });
+    fire(other, 'pointerdown');
+    assert.equal(lane().className, 'toast-lane open ', 'another button changes nothing');
+    fire(init, 'pointerdown');
+    assert.equal(lane().style.minHeight, '87px');
+    assert.equal(lane().classList.contains('one-line'), true);
+    fire(init, 'pointerup');
+    oneLine(true);
+    press('.toast .toast-close');
+    pass(5000);
+    assert.equal(lane().style.minHeight, '87px', 'its message closed');
+    notify('STOP did not work', 'err', { timeoutMs: 0, stop: true });
+    assert.deepEqual(texts(), ['STOP did not work'], 'at once');
+    oneLine(false); // another INIT takes its place
+    pass(500);
+    oneLine(true);
+    pass(5000);
+    assert.equal(lane().style.minHeight, '87px');
+    oneLine(false);
+    pass(1100);
+    assert.equal(lane().style.minHeight, '');
+    assert.equal(lane().className, 'toast-lane open ');
+  } finally {
+    page.remove();
+  }
 });
 
 test('an OpMode counts as on through a lost link, until the robot reports it again or the user disconnects', () => {
