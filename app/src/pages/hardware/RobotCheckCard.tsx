@@ -201,7 +201,7 @@ async function saveToTestDay(report: RobotCheckReport) {
       return;
     }
     if (!captureOnStep(step.key, step.list, step.itemId, reportText(report))) {
-      notify('The report could not be saved: the browser storage is full or blocked.', 'err');
+      notify("The report could not be saved: Kinetic's storage is full or blocked.", 'err');
       return;
     }
     notify(`Saved the Robot check to Test Day step ${step.step}.`, 'ok', { action: { label: 'Open Test Day', onClick: () => navigate('testday') } });

@@ -139,7 +139,12 @@
 }
 .testday-opmode .badge {
   min-width: 88px;
+  max-width: min(260px, 100%);
   justify-content: center;
+}
+.td-put {
+  align-items: center;
+  flex-wrap: wrap;
 }
 .testday-live {
   display: inline-flex;

@@ -4,20 +4,22 @@
 // Results survive restarts (localStorage) and export as a markdown report into the project's docs/test-results folder.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
+import { checklistText, parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  acceptSuggestion, appendCapture, clearSession, emptyResult, loadSession, mergeSessions, moveSession, putOnStep, reportMarkdown, saveSession, stepKeys, suggestionCaptureText, withOthers, type ItemResult,
+  acceptSuggestion, appendCapture, anyUnstored, clearSession, emptyResult, isUnstored, loadSession, mergeSessions, moveSession, putOnStep, reportMarkdown, saveSession, stepKeys, suggestionCaptureText, withOthers, type ItemResult,
   type ItemStatus,
+  type GoneResult,
   type Session,
 } from './testday/session';
 import { acceptAllIds, keepSameSuggestions, suggestionsFor, wantsHubReading, type Suggestion } from './testday/suggest';
 import { useCheckInput } from './testday/useCheckInput';
+import { useSteadyList } from './testday/useSteadyList';
 import { useRobot } from '../robot/store';
 import { ANY_VALUES, TELEMETRY } from '../robot/contact';
 import { batteryTopic, oldSince, useBatteryVolts, useOldSince } from '../robot/selectors';
 import { unknownOpModeText, useLastOpMode } from '../robot/lastOpMode';
 import { toNumber } from '../robot/history';
-import { isElectron, native } from '../lib/ipc';
+import { ipcErrorText, isElectron, native } from '../lib/ipc';
 import { useProjectDir, chooseProjectDir } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
 import { plural } from '../lib/text';
@@ -52,6 +54,15 @@ const UNSAVED_KEY = 'kinetic.testday.unsaved';
 /** The docs/ file name the unsaved starter is saved as once a project folder is chosen (TEST_DAY.md when missing). */
 const UNSAVED_NAME_KEY = 'kinetic.testday.unsavedName';
 
+// A browser asks before it closes or reloads the page while results are only in memory.
+if (!isElectron)
+  window.addEventListener('beforeunload', (e) => {
+    if (anyUnstored()) e.preventDefault();
+  });
+
+const fileName = (path: string) => path.split(/[\\/]/).slice(-2).join('/');
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 const FEATURES: { icon: IconName; text: string }[] = [
   { icon: 'check', text: 'Pass, Fail, and Skip on every step' },
   { icon: 'pencil', text: 'Notes and fill-in blanks' },
@@ -76,15 +87,24 @@ export default function TestDayPage() {
   const [query, setQuery] = useState('');
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [candidates, setCandidates] = useState<string[]>([]);
-  const listRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
 
   const list: Checklist | null = useMemo(() => (source ? parseChecklist(source) : null), [source]);
 
   // ------------------------------------------------------------------ loading
+  const isOpen = useRef(false);
+  isOpen.current = !!list;
+  const cannotOpen = useCallback((path: string, why: string) => {
+    const text = `${fileName(path)} ${why} Your results are kept.`;
+    setLoadError(text);
+    // The start screen shows it; an open list stays as it was.
+    if (isOpen.current) notify(text, 'err');
+  }, []);
   const load = useCallback(async (path: string) => {
     if (!path) return;
     try {
-      const text = await native.fs.readText(path);
+      const text = checklistText(await native.fs.readText(path));
       setSource(text);
       setFile(path);
       setLoadError(null);
@@ -92,7 +112,8 @@ export default function TestDayPage() {
       sessionStorage.removeItem(UNSAVED_KEY);
       sessionStorage.removeItem(UNSAVED_NAME_KEY);
     } catch (e) {
-      setLoadError(`Cannot read ${path}: ${(e as Error).message}`);
+      const gone = !(await native.fs.exists(path).catch(() => true));
+      cannotOpen(path, gone ? 'is not there any more. Put it back, then open it again.' : `cannot be read. ${ipcErrorText(e).replace(/([^.])$/, '$1.')}`);
     }
   }, []);
 
@@ -104,6 +125,7 @@ export default function TestDayPage() {
     if (!isElectron || (source && file)) return;
     (async () => {
       if (file && (await native.fs.exists(file).catch(() => false))) return load(file);
+      if (file) cannotOpen(file, 'is not there any more. Put it back, then open it again.');
       if (!projectDir) return;
       const unsaved = sessionStorage.getItem(UNSAVED_KEY);
       const unsavedName = sessionStorage.getItem(UNSAVED_NAME_KEY) || AUTO_NAMES[0];
@@ -122,8 +144,10 @@ export default function TestDayPage() {
         const parsed = parseChecklist(unsaved);
         const moved = moveSession(parsed.title, target, parsed);
         await native.fs.writeText(target, unsaved);
-        saveSession(moved);
+        const stored = saveSession(moved);
         await load(target);
+        // The next unsaved list with this title starts without these results.
+        if (stored && sessionStorage.getItem(UNSAVED_KEY) === null) clearSession(parsed.title);
         notify(`Saved the starter checklist as docs/${unsavedName}.`, 'ok', {
           action: { label: 'Edit the file', onClick: () => void native.shell.openPath(target) },
         });
@@ -203,12 +227,13 @@ export default function TestDayPage() {
   // Before the page is painted: the old results never show beside the steps of the new file.
   const keys = useMemo(() => (list ? stepKeys(list) : null), [list]);
   const lastKeys = useRef(keys);
+  const [full, setFull] = useState(false); // the storage could not take the open session
   const notSaved = useRef(false);
   useLayoutEffect(() => {
     if (!list || !keys) return;
     const key = file || list.title;
     // What the storage could not take is only in the open session.
-    setSession((s) => loadSession(key, list, s?.file === key && notSaved.current ? s : undefined));
+    setSession((s) => loadSession(key, list, s?.file === key && isUnstored(key) ? s : undefined));
     // The selected step stays selected under its new number, so that P, F, and S never mark another one.
     const old = lastKeys.current;
     lastKeys.current = keys;
@@ -224,9 +249,8 @@ export default function TestDayPage() {
   const adopted = useRef<Session | null>(null);
   useEffect(() => {
     if (!session || !list || session === adopted.current) return;
-    const full = !saveOpen(session, list);
-    if (full && !notSaved.current) notify('The results are kept in this session only: the browser storage is full. Export the report to save them.', 'warn');
-    notSaved.current = full;
+    notSaved.current = !saveOpen(session, list);
+    setFull(notSaved.current);
   }, [session]);
 
   // Another browser window with this checklist saved something: it shows here, too.  It is not written again, so that two
@@ -265,8 +289,12 @@ export default function TestDayPage() {
     input.onchange = async () => {
       const f = input.files?.[0];
       if (!f) return;
-      setSource(await f.text());
-      setFile(f.name);
+      try {
+        setSource(checklistText(await f.text()));
+        setFile(f.name);
+      } catch (e) {
+        cannotOpen(f.name, `cannot be read. ${(e as Error).message}`);
+      }
     };
     input.click();
   };
@@ -296,68 +324,97 @@ export default function TestDayPage() {
   const done = counts.pass + counts.fail + counts.skip;
   const nextTodo = useMemo(() => items.find((it) => (session?.results[it.id]?.status ?? 'todo') === 'todo')?.id ?? null, [items, session]);
 
+  // ------------------------------------------------------------------ the steps that show
+  // A step that shows under a filter stays until somebody chooses a filter again, also when a mark no longer fits it:
+  // nothing moves under the pointer.
+  const [filterPick, setFilterPick] = useState(0);
+  const chooseFilter = (f: 'all' | 'todo' | 'fail') => {
+    setFilter(f);
+    setFilterPick((n) => n + 1);
+  };
+  const kept = useRef<{ list: Checklist | null; of: string; ids: Set<string> }>({ list: null, of: '', ids: new Set() });
+  const of = `${filter} ${filterPick}`;
+  if (kept.current.list !== list || kept.current.of !== of) kept.current = { list, of, ids: new Set() };
+  if (session) for (const it of items) if (filter === 'all' || (session.results[it.id]?.status ?? 'todo') === filter) kept.current.ids.add(it.id);
+  const q = query.trim().toLowerCase();
+  const visible = (it: ChecklistItem) => kept.current.ids.has(it.id) && (!q || `${it.num ?? ''} ${it.text} ${it.body.join(' ')}`.toLowerCase().includes(q));
+  /** The steps that show, for the keys: they never select or mark one that does not. */
+  const steps = useRef<ChecklistItem[]>([]);
+  steps.current = items.filter((it) => visible(it) && !collapsed[it.section]);
+  /** Selects a step, and brings it into view with the focus: the focus and the selection never point at two steps. */
+  const goTo = useCallback((id: string, block: ScrollLogicalPosition = 'nearest') => {
+    setSelected(id);
+    requestAnimationFrame(() => {
+      const card = document.getElementById(`td-${id}`);
+      card?.scrollIntoView({ block, behavior: scrollBehavior() });
+      if (card && !card.contains(document.activeElement)) card.focus({ preventScroll: true });
+    });
+  }, []);
+  /** Makes a step show that a filter, the search, or a closed section hides. */
+  const reveal = (item: ChecklistItem) => {
+    if (steps.current.includes(item)) return;
+    chooseFilter('all');
+    setQuery('');
+    setCollapsed((c) => ({ ...c, [item.section]: false }));
+  };
+  // See ItemCard's `away`.
+  const away = useRef<EventTarget | null>(null);
+  useEffect(() => {
+    const onBlur = () => (away.current = document.activeElement);
+    window.addEventListener('blur', onBlur);
+    return () => window.removeEventListener('blur', onBlur);
+  }, []);
+  useSteadyList(mainRef, endRef, !!list && !!session);
+
   const setStatus = useCallback(
     (id: string, status: ItemStatus) => {
       update(id, { status });
       if (status === 'pass' || status === 'skip') {
         // Move the focus to the next open box, like ticking a paper list: the next one below, else the first one left
         // above, scrolled into view.
-        const idx = items.findIndex((i) => i.id === id);
+        const all = steps.current;
+        const idx = all.findIndex((i) => i.id === id);
         const open = (i: ChecklistItem) => i.id !== id && (session?.results[i.id]?.status ?? 'todo') === 'todo';
-        const next = items.slice(idx + 1).find(open) ?? items.slice(0, Math.max(idx, 0)).find(open);
-        if (next) {
-          setSelected(next.id);
-          requestAnimationFrame(() => document.getElementById(`td-${next.id}`)?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }));
-        }
+        goTo((all.slice(idx + 1).find(open) ?? all.slice(0, Math.max(idx, 0)).find(open))?.id ?? id);
       } else if (status === 'fail') {
         // A failed step stays selected, so its "This step failed. Follow this:" callout stays in view; "Next open step"
         // in the progress card moves on when the person is ready.
-        setSelected(id);
-        requestAnimationFrame(() => document.getElementById(`td-${id}`)?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() }));
+        goTo(id);
       }
     },
-    [items, session, update],
+    [session, update, goTo],
   );
 
   // Keyboard: P pass, F fail, S skip, U undo (back to not done), J / K next / previous, C capture.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       const k = e.key.toLowerCase();
-      if (!selected) {
+      const all = steps.current;
+      const idx = all.findIndex((i) => i.id === selected);
+      if (!selected || idx < 0) {
         // J and K start at the next open step; the arrow keys scroll the page until a step is selected.
-        const first = nextTodo ?? items[0]?.id;
+        const first = all.find((i) => (session?.results[i.id]?.status ?? 'todo') === 'todo') ?? all[0];
         if ((k !== 'j' && k !== 'k') || !first) return;
-        setSelected(first);
-        document.getElementById(`td-${first}`)?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
+        goTo(first.id);
         e.preventDefault();
         return;
       }
-      const idx = items.findIndex((i) => i.id === selected);
+      if (e.repeat && 'pfsu'.includes(k)) return; // a key that is held down marks one step
       if (k === 'p') setStatus(selected, 'pass');
       else if (k === 'f') setStatus(selected, 'fail');
       else if (k === 's') setStatus(selected, 'skip');
       else if (k === 'u') update(selected, { status: 'todo' });
-      else if (k === 'j' || k === 'arrowdown') {
-        const n = items[Math.min(idx + 1, items.length - 1)];
-        if (n) {
-          setSelected(n.id);
-          document.getElementById(`td-${n.id}`)?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
-        }
-      } else if (k === 'k' || k === 'arrowup') {
-        const n = items[Math.max(idx - 1, 0)];
-        if (n) {
-          setSelected(n.id);
-          document.getElementById(`td-${n.id}`)?.scrollIntoView({ block: 'nearest', behavior: scrollBehavior() });
-        }
-      } else return;
+      else if (k === 'j' || k === 'arrowdown') goTo(all[Math.min(idx + 1, all.length - 1)].id);
+      else if (k === 'k' || k === 'arrowup') goTo(all[Math.max(idx - 1, 0)].id);
+      else return;
       e.preventDefault();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [selected, items, nextTodo, setStatus, update]);
+  }, [selected, session, setStatus, update, goTo]);
 
   const capture = useCallback(
     (id: string, phrases: string[]) => {
@@ -401,7 +458,6 @@ export default function TestDayPage() {
         const r = s.results[itemId];
         return { ...s, results: { ...s.results, [itemId]: { ...r, captures: [...r.captures, { at: new Date().toISOString(), text }] } } };
       });
-      notify('The report is kept in this session only: the browser storage is full. Export the report to save it.', 'warn');
       return true;
     },
     [session, list],
@@ -438,7 +494,6 @@ export default function TestDayPage() {
           }
           return { ...cur, results };
         });
-        notify('The results are kept in this session only: the browser storage is full. Export the report to save them.', 'warn');
       }
       return picks.filter((p) => p.s.status).length;
     },
@@ -494,23 +549,25 @@ export default function TestDayPage() {
     group?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
     group?.focus({ preventScroll: true });
   };
+  // The last result that was put on a step.  Undo is there until that step changes, so it takes nothing else away.
+  const [put, setPut] = useState<{ list: Checklist; id: string; index: number; g: GoneResult; was: ItemResult; now: ItemResult } | null>(null);
+  const canUndoPut = !!put && put.list === list && same(session?.results[put.id], put.now);
   const putGone = (index: number, stepId: string) => {
     const item = items.find((it) => it.id === stepId);
-    if (!item) return;
-    setSession((s) => {
-      const g = s?.gone?.[index];
-      if (!s || !g) return s;
-      return { ...s, results: { ...s.results, [stepId]: putOnStep(s.results[stepId], g, item) }, gone: s.gone!.filter((_, i) => i !== index) };
-    });
-    setFilter('all');
-    setQuery('');
-    setCollapsed((c) => ({ ...c, [item.section]: false }));
-    setSelected(stepId);
-    requestAnimationFrame(() => {
-      const card = document.getElementById(`td-${stepId}`);
-      card?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
-      card?.focus({ preventScroll: true });
-    });
+    const g = session?.gone?.[index];
+    if (!item || !g || !list) return;
+    const was = session.results[stepId];
+    const now = putOnStep(was, g, item);
+    setPut({ list, id: stepId, index, g, was, now });
+    setSession((s) => s && { ...s, results: { ...s.results, [stepId]: now }, gone: s.gone?.filter((x) => x !== g) });
+    reveal(item);
+    goTo(stepId, 'center');
+  };
+  const undoPut = () => {
+    if (!put) return;
+    setSession((s) => s && { ...s, results: { ...s.results, [put.id]: put.was }, gone: [...(s.gone ?? []).slice(0, put.index), put.g, ...(s.gone ?? []).slice(put.index)] });
+    setPut(null);
+    requestAnimationFrame(showGone);
   };
   const deleteGone = async (index: number) => {
     const g = session?.gone?.[index];
@@ -576,6 +633,7 @@ export default function TestDayPage() {
     const key = file || list.title;
     clearSession(key);
     setSession(loadSession(key, list));
+    setFilterPick((n) => n + 1);
     setSelected(list.items[0]?.id ?? null);
   };
 
@@ -730,14 +788,6 @@ export default function TestDayPage() {
     );
   }
 
-  const q = query.trim().toLowerCase();
-  const visible = (it: ChecklistItem) => {
-    const st = session.results[it.id]?.status ?? 'todo';
-    if (filter === 'todo' && st !== 'todo') return false;
-    if (filter === 'fail' && st !== 'fail') return false;
-    if (q && !`${it.num ?? ''} ${it.text} ${it.body.join(' ')}`.toLowerCase().includes(q)) return false;
-    return true;
-  };
   const sectionItems = (sectionId: string) => items.filter((i) => i.section === sectionId);
   const headingText: Record<string, string> = {};
   for (const b of list.blocks) if (b.kind === 'heading') headingText[b.id] = b.text;
@@ -746,15 +796,16 @@ export default function TestDayPage() {
   const allDone = items.length > 0 && done === items.length;
   const anyVisible = items.some(visible);
   const goToNext = () => {
-    if (!nextTodo) return;
-    setSelected(nextTodo);
-    document.getElementById(`td-${nextTodo}`)?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
+    const item = items.find((it) => it.id === nextTodo);
+    if (!item) return;
+    reveal(item);
+    goTo(item.id, 'center');
   };
 
   return (
     <div className="testday-wrap">
       <div className="testday">
-        <div className="testday-main">
+        <div className="testday-main" ref={mainRef}>
           <div className="page-header">
             <h1 className="truncate" title={list.title}>
               {list.title}
@@ -855,12 +906,18 @@ export default function TestDayPage() {
               aria-valuenow={done}
               style={barStops(counts.pass, counts.fail, counts.skip, items.length)}
             />
+            {full && (
+              <div className="td-unstored" role="alert">
+                <Icon name="alert" size={16} />
+                <span>Kinetic's storage is full, so the last results are not saved. They stay only while Kinetic is open. Export the report to keep them.</span>
+              </div>
+            )}
           </div>
 
           <div className="testday-filters">
             <div className="seg" role="radiogroup" aria-label="Show" onKeyDown={(e) => rovingKeyDown(e, TD_FILTERS, filter, setFilter)}>
               {TD_FILTERS.map((f, i) => (
-                <button key={f} role="radio" aria-checked={filter === f} tabIndex={rovingTabIndex(TD_FILTERS, filter, i)} className={filter === f ? 'active' : ''} onClick={() => setFilter(f)}>
+                <button key={f} role="radio" aria-checked={filter === f} tabIndex={rovingTabIndex(TD_FILTERS, filter, i)} className={filter === f ? 'active' : ''} onClick={() => chooseFilter(f)}>
                   {f === 'all' ? `All (${items.length})` : f === 'todo' ? `Not done (${counts.todo})` : `Failed (${counts.fail})`}
                 </button>
               ))}
@@ -897,7 +954,7 @@ export default function TestDayPage() {
             style={{ marginBottom: 'var(--space-3, 12px)' }}
           />
 
-          <div className="testday-list" ref={listRef}>
+          <div className="testday-list">
             {list.blocks.map((block) => {
               if (block.kind === 'heading') {
                 const its = sectionItems(block.id);
@@ -964,6 +1021,8 @@ export default function TestDayPage() {
                   reading={checkState.reading}
                   onAccept={acceptOne}
                   onReadNow={checkState.readNow}
+                  away={away}
+                  onUndoPut={canUndoPut && put?.id === block.id ? undoPut : undefined}
                 />
               );
             })}
@@ -993,7 +1052,7 @@ export default function TestDayPage() {
                     className="btn small"
                     onClick={() => {
                       setQuery('');
-                      setFilter('all');
+                      chooseFilter('all');
                     }}
                   >
                     Show all steps
@@ -1003,6 +1062,7 @@ export default function TestDayPage() {
             )}
             <GoneResults list={list} session={session} onPut={putGone} onDelete={(i) => void deleteGone(i)} />
           </div>
+          <div ref={endRef} aria-hidden />
         </div>
         <LivePanel />
         <SwapBar />

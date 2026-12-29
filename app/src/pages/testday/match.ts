@@ -5,8 +5,8 @@
 //   3. Same words, once in both lists, under another heading: the step keeps its notes and is to do again.
 //   4. Reworded: a step between the same neighbors whose words are alike keeps its notes and is to do again.
 //   5. Everything else is not clear: the result goes to `gone` (shown at the end of the page), the step it may belong to
-//      is to do again without any of it.  The result comes back by itself only when it was the step that went, the step
-//      is there again, and nothing was marked for these words since.
+//      is to do again without any of it.  The result comes back by itself only when the steps with its words are as they
+//      were, after one of them went or a copy was added, and nothing was marked for these words since.
 // A fill-in value stays only with the words around its blank.  `again` always comes with `mixed` or `before`.
 // Nothing written is ever dropped here.
 import { countBlanks, type Checklist, type ChecklistItem } from './parse';
@@ -148,12 +148,12 @@ export function matchResults(saved: [string, ItemResult][], keptGone: GoneResult
   const gone = [...keptGone];
   const again = new Set<New>();
   const all = [...saved.map(([, r]) => r), ...keptGone];
-  /** Keeps a result that no step gets.  Without `copy`, it is not clear whose it is, and it never comes back by itself. */
-  const lose = (id: string, r: ItemResult, more: Pick<GoneResult, 'copy' | 'near'> = {}) => {
+  /** Keeps a result that no step gets.  Without `copy` or `amid`, it is not clear whose it is, and it never comes back by itself. */
+  const lose = (id: string, r: ItemResult, more: Pick<GoneResult, 'copy' | 'amid' | 'near'> = {}) => {
     if (!isWritten(r)) return;
     // 1.9.30 could copy a result to a second step: the same content of the same moment is one result.
     if (r.doneAt && gone.some((g) => g.step === r.step && contentOf(g) === contentOf(r))) return;
-    gone.push({ ...r, id, ...more, ...(more.copy ? { mark: lastMark(all, r.step) } : {}) });
+    gone.push({ ...r, id, ...more, ...(more.copy || more.amid ? { mark: lastMark(all, r.step) } : {}) });
   };
 
   const known: (Words & { id: string; r: ItemResult })[] = [];
@@ -248,10 +248,12 @@ export function matchResults(saved: [string, ItemResult][], keptGone: GoneResult
 
   // 5. The rest is not clear.
   for (const o of freeOld()) {
-    // It was the step that went only when there are fewer of them now.
+    // It was the step that went only when there are fewer of them now.  With more of them, a copy was added.
     const copies = olds.filter((x) => sameStep(x, o));
     const now = news.filter((n) => sameStep(o, n)).length;
-    lose(o.id, o.r, now >= copies.length ? {} : { copy: [copies.indexOf(o) + 1, copies.length], near: neighbors(olds, o.index) });
+    const place = [copies.indexOf(o) + 1, copies.length] as const;
+    const near = neighbors(olds, o.index);
+    lose(o.id, o.r, now < copies.length ? { copy: [...place], near } : now > copies.length ? { amid: [...place, olds.filter((x) => x.text === o.text).length], near } : {});
     if (isWritten(o.r) || o.r.again) for (const n of freeNew()) if (o.text === n.text || could(o, n)) again.add(n);
   }
 
@@ -272,12 +274,13 @@ export function matchResults(saved: [string, ItemResult][], keptGone: GoneResult
   const everything = [...all, ...gone];
   for (const g of [...gone].reverse()) {
     const same = news.filter((n) => sameStep({ text: g.step ?? '', section: g.section ?? n.section, lines: g.lines }, n));
-    const n = g.copy && same.length === g.copy[1] ? same[g.copy[0] - 1] : undefined;
+    const [which, of] = g.copy ?? g.amid ?? [];
+    const n = which && same.length === of ? same[which - 1] : undefined;
     const near = n && neighbors(news, n.index);
     // With the same words under another heading, too, a heading may have been given to other steps: the neighbors decide.
-    const alone = news.filter((x) => x.text === g.step).length === 1;
-    const back = n && !isWritten(results[n.id]) && (alone || (g.near?.[0] === near![0] && g.near?.[1] === near![1]));
-    const { copy: _c, near: _n, mark, ...own } = g;
+    const total = news.filter((x) => x.text === g.step).length;
+    const back = n && !isWritten(results[n.id]) && (!g.amid || total === g.amid[2]) && ((total === 1 && !g.amid) || (g.near?.[0] === near![0] && g.near?.[1] === near![1]));
+    const { copy: _c, amid: _a, near: _n, mark, ...own } = g;
     if (back && lastMark(everything, g.step) <= (mark ?? '')) {
       const { id: _, ...r } = own;
       results[n.id] = carry(r, n.item, n.section, true);

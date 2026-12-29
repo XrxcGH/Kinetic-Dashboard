@@ -13,7 +13,7 @@
   box-shadow: var(--shadow-1, none);
   cursor: default;
   outline: none;
-  scroll-margin: 124px 0 24px;
+  scroll-margin: calc(var(--td-top, 112px) + 12px) 0 24px;
   transition: border-color var(--dur, 180ms) var(--ease, ease-out), background-color var(--dur, 180ms) var(--ease, ease-out),
     box-shadow var(--dur, 180ms) var(--ease, ease-out);
 }

@@ -20,6 +20,19 @@ const RESULT_BUTTONS: { status: DoneStatus; label: string; key: string }[] = [
   { status: 'skip', label: 'Skip', key: 'S' },
 ];
 
+/** The last mouse click that marked a step.  A mark can move the list, so a second click at the same place soon after it
+ *  could mark another step, or take the mark back.  It does nothing. */
+const lastMark = { at: -Infinity, x: 0, y: 0 };
+const REPEAT_MS = 700;
+const REPEAT_PX = 8;
+function marked(e: React.MouseEvent) {
+  if (e.detail > 0) Object.assign(lastMark, { at: performance.now(), x: e.clientX, y: e.clientY });
+}
+function isRepeat(e: React.MouseEvent): boolean {
+  if (performance.now() - lastMark.at > REPEAT_MS || Math.hypot(e.clientX - lastMark.x, e.clientY - lastMark.y) > REPEAT_PX) return false;
+  return !(e.target as Element).closest('.op-stop'); // STOP always counts
+}
+
 interface ItemCardProps {
   item: ChecklistItem;
   result: ItemResult;
@@ -40,6 +53,10 @@ interface ItemCardProps {
   reading?: boolean;
   onAccept?(id: string, s: Suggestion): void;
   onReadNow?(): void;
+  /** The element that had the focus when the window lost it.  When the window comes back, the browser focuses it again. */
+  away?: { current: EventTarget | null };
+  /** Takes back a result that was just put on this step. */
+  onUndoPut?(): void;
 }
 
 /** The icon of each verdict (always next to its words, never color alone). */
@@ -108,7 +125,8 @@ function SuggestionChip({ item, suggestion: s, status, offerRead, reading, onAcc
               <button
                 type="button"
                 className={`btn small td-suggest-accept ${accept}`}
-                onClick={() => {
+                onClick={(e) => {
+                  marked(e);
                   keepFocus.current = true;
                   onAccept?.(item.id, s);
                 }}
@@ -182,6 +200,8 @@ export const ItemCard = memo(function ItemCard({
   reading = false,
   onAccept,
   onReadNow,
+  away,
+  onUndoPut,
 }: ItemCardProps) {
   const phrases = useMemo(() => quotedPhrases([item.text, ...item.body, ...item.callouts].join(' ')), [item]);
   const opModes = useRobot((s) => s.opModes);
@@ -236,15 +256,23 @@ export const ItemCard = memo(function ItemCard({
     <div
       id={`td-${item.id}`}
       className={`testday-item slide-up status-${status} ${selected ? 'selected' : ''} ${isNext ? 'next' : ''}`}
-      onMouseDownCapture={() => {
+      onMouseDownCapture={(e) => {
+        if (isRepeat(e)) e.preventDefault(); // the focus stays, too
         pressing.current = true;
         setTimeout(() => (pressing.current = false));
       }}
-      onClickCapture={() => onSelect(item.id)}
+      onClickCapture={(e) => {
+        if (e.detail > 0 && isRepeat(e)) {
+          e.preventDefault();
+          e.stopPropagation();
+        } else onSelect(item.id);
+      }}
       onClick={(e) => handleLink(e, baseDir)}
       tabIndex={0}
-      onFocus={() => {
-        if (!pressing.current) onSelect(item.id);
+      onFocus={(e) => {
+        const back = away?.current === e.target;
+        if (away) away.current = null;
+        if (!pressing.current && !back) onSelect(item.id);
       }}
       role="group"
       aria-labelledby={`${labelId}-status ${labelId}-text`}
@@ -273,6 +301,7 @@ export const ItemCard = memo(function ItemCard({
               className={`tick ${b.status} ${status === b.status ? 'on' : ''}`}
               onClick={(e) => {
                 e.stopPropagation();
+                marked(e);
                 onStatus(item.id, status === b.status ? 'todo' : b.status);
               }}
               title={status === b.status ? `${STATUS_LABEL[b.status]}. Press again to undo (U)` : `${b.label} (${b.key})`}
@@ -290,6 +319,18 @@ export const ItemCard = memo(function ItemCard({
           <div className="testday-line ifnot">
             <Icon name={result.again ? 'alert' : 'info'} size={15} />
             <span className="td-line-text">{change}</span>
+          </div>
+        </div>
+      )}
+
+      {onUndoPut && (
+        <div className="testday-body">
+          <div className="testday-line td-put" role="status">
+            <Icon name="info" size={15} />
+            <span className="td-line-text">You put an earlier result on this step.</span>
+            <button type="button" className="btn small" onClick={onUndoPut}>
+              Undo
+            </button>
           </div>
         </div>
       )}

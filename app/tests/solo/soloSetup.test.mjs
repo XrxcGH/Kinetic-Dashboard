@@ -252,8 +252,8 @@ test('the starters say you know how to stop the robot, and practice it once', ()
 test('after a pass the next open step is selected (wrapping to one above); a fail stays on its step', () => {
   const page = read('src/pages/TestDayPage.tsx');
   const fn = page.slice(page.indexOf('const setStatus = useCallback('), page.indexOf('// Keyboard: P pass'));
-  assert.match(fn, /const next = items\.slice\(idx \+ 1\)\.find\(open\) \?\? items\.slice\(0, Math\.max\(idx, 0\)\)\.find\(open\);/);
-  assert.match(fn, /\} else if \(status === 'fail'\) \{\s*\/\/[^\n]*\n[^\n]*\n\s*setSelected\(id\);/);
+  assert.match(fn, /goTo\(\(all\.slice\(idx \+ 1\)\.find\(open\) \?\? all\.slice\(0, Math\.max\(idx, 0\)\)\.find\(open\)\)\?\.id \?\? id\);/);
+  assert.match(fn, /\} else if \(status === 'fail'\) \{\s*\/\/[^\n]*\n[^\n]*\n\s*goTo\(id\);/);
 });
 
 test('"Start in 5 s" is offered only for an Autonomous with a season period, and never with Require holding the button', () => {

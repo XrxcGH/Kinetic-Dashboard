@@ -149,7 +149,7 @@ export async function visitTestDayGone(page, combo, p) {
     if (other) await goPage(page, other);
     await goPage(page, p);
   };
-  const keys = [`kinetic.testday.session.${TD_GONE_TITLE}`, `kinetic.testday.before1933.${TD_GONE_TITLE}`];
+  const keys = [`kinetic.testday.session.${TD_GONE_TITLE}`];
   try {
     await step(combo, p, 'Results whose step is gone', async () => {
       await closeDialogs(page);

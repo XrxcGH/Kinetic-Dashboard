@@ -42,7 +42,8 @@ export interface EarlierResult {
 /** A result whose step is not in the checklist now, or that may belong to more than one step. */
 export interface GoneResult extends ItemResult {
   id: string; // the id its step had
-  copy?: [number, number]; // it was this one of so many equal steps; without it, the result never comes back by itself
+  copy?: [number, number]; // it was this one of so many equal steps, and one of them went
+  amid?: [number, number, number]; // the same after a copy was added, and how many steps had these words in the whole list
   near?: [string, string]; // the words of the steps above and below
   mark?: string; // the time of the last mark for its words then: after a newer one it does not come back by itself
 }
@@ -59,6 +60,7 @@ export interface Session {
 }
 
 const KEY = 'kinetic.testday.session.';
+/** Versions 1.9.33 to 1.9.35 kept a copy of older results here, which nobody could open. */
 const OLDER_KEY = 'kinetic.testday.before1933.';
 
 /** A key per step id that stays the same when the numbers change: its section, its words, and which of equal ones it is. */
@@ -92,8 +94,6 @@ function readResult(r: unknown): ItemResult | null {
   };
 }
 
-const NOTHING: ItemResult = { status: 'todo', notes: '', blanks: [], captures: [] };
-
 /** The results of steps that share their words with another step, which versions before 1.9.33 could delete. */
 interface SavedCopy {
   id: string;
@@ -107,35 +107,19 @@ function copiesOf(s: Session): SavedCopy[] | undefined {
   return out.length ? out : undefined;
 }
 
-/** Leaves room in the browser storage (about 5 million characters) for the results that are still to come. */
-const COPY_LIMIT = 4_000_000;
-/**
- * Before a session from before 1.9.33 is converted for the first time, its stored text is kept once, as it is, so that
- * a mistake in the matching can be repaired.  Without room for it the session is converted all the same: the matching
- * drops nothing, and the copy must never take the room of new results.
- */
-function keepOlderCopy(file: string, raw: string) {
-  try {
-    if (localStorage.getItem(OLDER_KEY + file) !== null) return;
-    let used = 0;
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i) ?? '';
-      used += key.length + (localStorage.getItem(key)?.length ?? 0);
-    }
-    if (used + raw.length <= COPY_LIMIT) localStorage.setItem(OLDER_KEY + file, raw);
-  } catch {
-    /* storage full or blocked */
-  }
-}
-
 /** The stored text that this window last read or wrote, by file, and the session it stands for: another text is from another window. */
 const synced = new Map<string, { raw: string | null; s: Session }>();
 
+/** The sessions that the storage could not take, by file.  They stay while the app is open, on every page. */
+const unstored = new Map<string, Session>();
+export const isUnstored = (file: string): boolean => unstored.has(file);
+export const anyUnstored = (): boolean => unstored.size > 0;
+
 /**
- * The session of a checklist, with every result matched to the steps the list has now (match.ts).  `open` is the open
- * session when the storage could not take it, so that a reload does not lose it.
+ * The session of a checklist, with every result matched to the steps the list has now (match.ts).  `open` is the
+ * session that the storage could not take.
  */
-export function loadSession(file: string, list: Checklist, open?: Session): Session {
+export function loadSession(file: string, list: Checklist, open = unstored.get(file)): Session {
   let s: (Session & { copies?: SavedCopy[] }) | null = open ?? null;
   let raw: string | null = null;
   if (!s) {
@@ -149,7 +133,6 @@ export function loadSession(file: string, list: Checklist, open?: Session): Sess
   if (!s || typeof s !== 'object' || !s.results || typeof s.results !== 'object') {
     s = { file, title: list.title, startedAt: new Date().toISOString(), results: {} };
   }
-  if (raw && s.format === undefined && Object.values(s.results).some((v) => isWritten(readResult(v) ?? NOTHING))) keepOlderCopy(file, raw);
   const out = onList(s, list);
   const last = synced.get(file);
   if (!open) synced.set(file, { raw, s: out });
@@ -178,14 +161,16 @@ function onList(s: Session & { copies?: SavedCopy[] }, list: Checklist): Session
   return { ...rest, format: 2, results, ...(gone.length ? { gone } : {}) };
 }
 
-/** Returns false when the browser storage could not be written: the open session then still works. */
+/** Returns false when the storage could not be written: the session then stays while the app is open. */
 export function saveSession(s: Session): boolean {
   try {
     const raw = JSON.stringify({ ...s, copies: copiesOf(s) });
     localStorage.setItem(KEY + s.file, raw);
     synced.set(s.file, { raw, s });
+    unstored.delete(s.file);
     return true;
   } catch {
+    unstored.set(s.file, s);
     return false;
   }
 }
@@ -256,7 +241,7 @@ function mergeResult(mine: ItemResult, base: ItemResult, theirs: ItemResult): It
  */
 export function moveSession(from: string, to: string, list: Checklist): Session {
   const s = loadSession(from, list);
-  if (localStorage.getItem(KEY + to) === null) return { ...s, file: to };
+  if (localStorage.getItem(KEY + to) === null && !unstored.has(to)) return { ...s, file: to };
   const own = loadSession(to, list);
   const gone = [...(own.gone ?? []), ...(s.gone ?? [])];
   for (const [id, r] of Object.entries(s.results)) {
@@ -269,18 +254,24 @@ export function moveSession(from: string, to: string, list: Checklist): Session 
 
 /** The person puts a result whose step is gone on a step.  Nothing on that step is replaced: the notes say what was. */
 export function putOnStep(now: ItemResult, g: GoneResult, item: ChecklistItem): ItemResult {
-  const { again: _a, mixed: _m, ...own } = now;
+  // It stays to do again, and says why, when the result brings no Pass, Fail, or Skip.
+  const { again, mixed, ...own } = now;
+  const still = g.status === 'todo' ? { ...(again ? { again } : {}), ...(mixed ? { mixed } : {}) } : {};
   const fits = g.blanks.length === item.blanks && !own.blanks.some((b) => b?.trim());
   const values = g.blanks.filter((b) => b?.trim());
   const done = g.status !== 'todo' ? g : lastDone(g);
   const first = own.status === 'todo' && g.status !== 'todo';
+  const was = first ? lastDone(now) : undefined;
   const lost = [
+    was ? `Earlier result: ${resultText(was)}.` : '',
     !first && done ? `Earlier result: ${resultText(done)}.` : '',
     !fits && values.length ? `Filled in before: ${values.join(', ')}.` : '',
   ].filter(Boolean);
-  const before = [...(own.before ?? []), ...(g.before ?? [])];
+  // Last what this step was: it says why it is to do again.
+  const before = [...(g.before ?? []), ...(own.before ?? [])];
   return {
     ...own,
+    ...still,
     ...(first ? { status: g.status, doneAt: g.doneAt } : {}),
     notes: [own.notes, g.notes, lost.join(' ')].filter((n) => n.trim()).join('\n'),
     blanks: fits && values.length ? g.blanks : own.blanks,
@@ -297,7 +288,7 @@ export function putOnStep(now: ItemResult, g: GoneResult, item: ChecklistItem): 
 export function appendCapture(file: string, itemId: string, text: string, at: string = new Date().toISOString(), title = ''): boolean {
   let s: Session | null = null;
   try {
-    s = JSON.parse(localStorage.getItem(KEY + file) || 'null');
+    s = unstored.get(file) ?? JSON.parse(localStorage.getItem(KEY + file) || 'null');
   } catch {
     s = null;
   }
@@ -310,9 +301,10 @@ export function appendCapture(file: string, itemId: string, text: string, at: st
       ? { ...prev, captures: Array.isArray(prev.captures) ? prev.captures : [], blanks: Array.isArray(prev.blanks) ? prev.blanks : [] }
       : { status: 'todo', notes: '', blanks: [], captures: [] };
   r.captures = [...r.captures, { at, text }];
-  s.results = { ...s.results, [itemId]: r };
+  s = { ...s, results: { ...s.results, [itemId]: r } };
   try {
     localStorage.setItem(KEY + file, JSON.stringify(s));
+    unstored.delete(file);
     return true;
   } catch {
     return false;
@@ -361,8 +353,10 @@ export function acceptSuggestion(
 }
 
 export function clearSession(file: string) {
+  unstored.delete(file);
   try {
     localStorage.removeItem(KEY + file);
+    localStorage.removeItem(OLDER_KEY + file);
   } catch {
     /* ignore */
   }
@@ -411,8 +405,9 @@ export function changeText(r: ItemResult): string {
     const wording = last.step !== r.step;
     const heading = last.section !== r.section;
     const done = lastDone(r);
-    const what = wording && heading ? 'The words and the heading of this step changed' : wording ? 'The words of this step changed' : heading ? 'The heading above this step changed' : 'The blanks of this step changed';
-    out.push(`${what}${done ? ` after its last result (${resultText(done)})` : ''}. Do it again.`);
+    const what = wording && heading ? 'The words and the heading of this step changed' : wording ? 'The words of this step changed' : heading ? 'The heading above this step changed' : last.blanks?.length ? 'The blanks of this step changed' : last.lines !== undefined && last.lines !== r.lines ? 'The lines under this step changed' : null;
+    if (what) out.push(`${what}${done ? ` after its last result (${resultText(done)})` : ''}. Do it again.`);
+    else out.push(`A step with the same words was added, removed, or moved, so it is not certain that ${done ? `the last result (${resultText(done)})` : 'what is here'} belongs to this step. Do it again.`);
     if (wording && last.step) out.push(`It was: "${fillBlanks(last.step, last.blanks ?? r.blanks, 0).text.replace(/[*`]/g, '')}".`);
     if (heading && last.section) out.push(`It was under "${last.section}".`);
   } else if (r.again) out.push('The checklist changed after this step was done, or the result is from an older version of Kinetic. Do it again.');
