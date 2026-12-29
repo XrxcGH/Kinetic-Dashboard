@@ -1,13 +1,13 @@
 // New, renamed, and saved-as layouts, and the names they can have.
 import type { DashboardLayout } from './types';
 import { ipcErrorText } from '../lib/ipc';
-import { OPMODE_PICK_KEY, readLS, writeLS } from '../lib/storage';
+import { writeLS } from '../lib/storage';
 import { blankLayout, layoutNameProblem, newLayoutRecord } from './layoutRev';
 import { changedInOtherWindow, deleteLayout, listLayouts, readLayout, readLayoutAutoRecord, uid, writeLayout, writeLayoutAutoRecord } from './layoutPersistence';
 import { get, LS_CURRENT, set } from './layoutState';
 import { keepUnsaved, saveNow, scheduleSave, stopSaveTimer, switchLayout } from './layoutSaving';
 import { setLocked } from './layoutLock';
-import { withNewIds } from './layoutParts';
+import { copyPicks, withNewIds } from './layoutParts';
 
 /**
  * File > New layout…: stores a blank layout named `name` (one empty tab, FIRST_TAB_NAME) and opens it unlocked, set up
@@ -55,10 +55,7 @@ function ownCards() {
     activeTabId: ids.get(s.activeTabId) ?? s.activeTabId,
     selection: s.selection.map((id) => ids.get(id) ?? id),
   });
-  for (const [from, to] of ids) {
-    const pick = readLS(OPMODE_PICK_KEY + from);
-    if (pick != null) writeLS(OPMODE_PICK_KEY + to, pick);
-  }
+  copyPicks(ids);
 }
 
 /** Why a rename failed.  The messages about a file that is in use speak of reading or deleting it, not of a rename. */

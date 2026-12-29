@@ -226,6 +226,22 @@ test('a layout saved as a copy has cards of its own with the same OpMode pick, a
   assert.deepEqual(ids(), now, 'saved under its own name');
 });
 
+test('a layout from a file gets card ids and OpMode picks of its own, and Undo brings the old cards back', async (t) => {
+  const card = (id) => ({ id, type: 'opmode-control', title: '', x: 0, y: 0, w: 4, h: 3, config: {} });
+  const file = { version: 1, tabs: [{ id: 't0', name: 'First', widgets: [] }, { id: 't1', name: 'Old', widgets: [card('w1')] }] };
+  const pc = laptop({ Pit: file });
+  pc.ls.set('kinetic.opmode.selected.w1', '"Auto Blue"');
+  const k = await start(t, pc);
+  k.M.selectTab('t1');
+  k.M.replaceLayout(structuredClone(file));
+  const [, tab] = k.st().layout.tabs;
+  assert.notEqual(tab.widgets[0].id, 'w1');
+  assert.equal(k.st().activeTabId, tab.id, 'the open tab stays open');
+  assert.equal(pc.ls.get(`kinetic.opmode.selected.${tab.widgets[0].id}`), '"Auto Blue"');
+  k.M.undo();
+  assert.equal(k.st().layout.tabs[1].widgets[0].id, 'w1');
+});
+
 test('a layout that was never written to disk is still listed', async (t) => {
   const pc = laptop({ Pit: layout('Old') });
   const k = await start(t, pc);
