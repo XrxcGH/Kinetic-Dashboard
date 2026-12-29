@@ -1,6 +1,6 @@
 // Toast notifications.  notify('Saved', 'ok') from anywhere (no React needed); <ToastHost/> is mounted once in App.
-// At most 4 toasts are shown (2 in a short window); they slide in and out.  An error or a warning that stays and has no
-// room waits, and shows again when another one closes.
+// At most 4 toasts are shown (2 in a short window); they slide in and out.  An error or a warning that has no room waits
+// with its time stopped, and shows again when another one closes; no number of notes takes it away.
 //
 // Placement (one rule for the whole app): toasts never float over the page.  <ToastHost/> is a lane in the app's
 // column, between the page area and the replay and status bars.  It is closed (0 px) when no toast shows; while one
@@ -13,6 +13,12 @@
 // While an OpMode is in INIT or running (the `oneLine` prop), a message must not move what the drivers look at.  The lane
 // then takes no height: it shows one message, on one line, in the right part of the status bar, which makes room for it.
 // The others wait with their time stopped.  "Show all" opens the usual lane, so only a click moves the page then.
+// Which one is on the line (lineToast): a STOP that did not work (NotifyOptions.stop), then errors, then warnings, then
+// notes, the newest first.  But each warning and error has one turn there (TURN_MS) before the line goes back to an older
+// one, and between two such turns a STOP that did not work has its own again.
+//
+// Screen readers: two hidden live regions say every new message once (an error at once, the others in turn), whether it
+// is on the screen or waits.  The toasts themselves are no live region, so one that comes back is not read again.
 //
 // Timing (WCAG 2.2.1): the countdown pauses while the pointer is over a toast or the keyboard focus is inside it,
 // and resumes with the time that was left.  A toast with a button goes away by itself too, after a longer time, except an
@@ -44,13 +50,18 @@ export interface Toast {
   /** Stays until it is closed. */
   keep: boolean;
   page?: string;
+  stop?: boolean;
+  /** It had its turn on the one line. */
+  seen?: boolean;
 }
 
 interface ToastState {
   toasts: Toast[];
+  /** What the live regions say now. */
+  spoken: { id: number; urgent: boolean; text: string }[];
 }
 
-const useToasts = create<ToastState>(() => ({ toasts: [] }));
+const useToasts = create<ToastState>(() => ({ toasts: [], spoken: [] }));
 let nextId = 1;
 
 export interface NotifyOptions {
@@ -73,13 +84,23 @@ export interface NotifyOptions {
    * slides in again, so a second refusal is seen (and read out) as a new one.
    */
   once?: boolean;
+  /** The robot may still move although it should have stopped: on the one line it goes before all others. */
+  stop?: boolean;
 }
 
 const DEFAULT_MS = 5000;
 const ERROR_MS = 12000;
 const ACTION_MS = 15000;
+/** A turn on the one line: a little longer than a warning stays, so that one closes by itself. */
+const TURN_MS = 5500;
+/** How long a message stays in its live region, at most. */
+const SPOKEN_MS = 10000;
+/** Notes that are kept while an OpMode is on. */
+const LINE_NOTES = 8;
 
 const isProblem = (kind: ToastKind) => kind === 'err' || kind === 'warn';
+const rank = (t: Toast) => (t.stop ? 3 : t.kind === 'err' ? 2 : t.kind === 'warn' ? 1 : 0);
+const byRank = (a: Toast, b: Toast) => rank(b) - rank(a);
 
 /** ms before a toast disappears by itself; 0 = it stays until it is closed. */
 export function toastTimeout(kind: ToastKind, opts: Pick<NotifyOptions, 'action' | 'timeoutMs' | 'keep'>): number {
@@ -134,21 +155,38 @@ function maxToasts(): number {
   return window.innerHeight / cssZoomFactor() < 720 ? 2 : 4;
 }
 
-/** The toasts with room in the lane: the newest, then errors, then the newest of the rest. */
+/** The toasts with room in the lane: the newest, then errors, then warnings, then notes. */
 function shownToasts(toasts: Toast[]): Toast[] {
   const up = toasts.filter((t) => !t.leaving).reverse();
   const [newest, ...rest] = up;
   if (up.length <= maxToasts()) return toasts;
-  const errorsFirst = [...rest.filter((t) => t.kind === 'err'), ...rest.filter((t) => t.kind !== 'err')];
-  const shown = new Set([newest, ...errorsFirst.slice(0, maxToasts() - 1)]);
+  const shown = new Set([newest, ...rest.sort(byRank).slice(0, maxToasts() - 1)]);
   return toasts.filter((t) => t.leaving || shown.has(t));
 }
 
-/** The toast on the one line: the one with the focus, else the newest error, else the newest. */
+/** The toast on the one line: the one with the focus, else a problem that had no turn yet, else the first by rank. */
 function lineToast(toasts: Toast[], focusedId: number | null): Toast | undefined {
-  const up = toasts.filter((t) => !t.leaving).reverse();
-  return up.find((t) => t.id === focusedId) ?? up.find((t) => t.kind === 'err') ?? up[0];
+  const up = toasts.filter((t) => !t.leaving).reverse().sort(byRank);
+  return up.find((t) => t.id === focusedId) ?? up.find((t) => isProblem(t.kind) && !t.seen) ?? up[0];
 }
+
+/** After the turn of `id`, or its end, a STOP that did not work is due again (unless `id` is one itself). */
+function afterTurn(toasts: Toast[], id: number): Toast[] {
+  const again = !toasts.find((t) => t.id === id)?.stop;
+  return toasts.map((t) => (t.id === id ? { ...t, seen: true } : t.stop && again ? { ...t, seen: false } : t));
+}
+
+/** Verbs that begin a sentence about what to do.  Not those that can name a thing ("Update failed."). */
+const DO = /^(Add|Allow|Check|Choose|Click|Close|Connect|Disconnect|Enter|Exit|Free|Give|Install|Join|Keep|Make|Open|Pick|Plug|Press|Put|Reload|Remove|Rename|Restart|Save|See|Select|Set|Start|Stop|Switch|Try|Turn|Type|Unlock|Use|Wait) /;
+
+/** A message for the one line, which cuts off its end: the sentences that say what to do, then the rest. */
+export function doFirst(text: string): [string, string] {
+  const sentences = text.split(/(?<=[.!?])\s+/);
+  return [sentences.filter((s) => DO.test(s)).join(' '), sentences.filter((s) => !DO.test(s)).join(' ')];
+}
+
+/** An OpMode is on (the host's `oneLine`). */
+let lineOn = false;
 
 export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptions = {}): number {
   const timeout = toastTimeout(kind, opts);
@@ -162,7 +200,7 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
       t.remaining = timeout;
       startTimer(up.id);
     }
-    useToasts.setState((s) => ({ toasts: s.toasts.map((x) => (x.id === up.id ? { ...x, action: opts.action, onClose: opts.onClose } : x)) }));
+    useToasts.setState((s) => ({ toasts: s.toasts.map((x) => (x.id === up.id ? { ...x, action: opts.action, onClose: opts.onClose, seen: false } : x)) }));
     closeOn(up.id, opts.closeWhen);
     return up.id;
   }
@@ -172,21 +210,23 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
     opts.action || opts.closeWhen
       ? undefined
       : useToasts.getState().toasts.find((t) => !t.leaving && !t.action && t.kind === kind && t.title === opts.title && t.text === text && !timers.get(t.id)?.focused);
-  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, onClose: opts.onClose, keep: timeout <= 0, page: opts.page };
+  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, onClose: opts.onClose, keep: timeout <= 0, page: opts.page, stop: opts.stop };
   useToasts.setState((s) => {
-    // Over the cap, the oldest toast that would go away by itself goes first, then the oldest Undo or note.  An error or
-    // a warning that stays is never dropped (shownToasts).
-    const kept = s.toasts.filter((t) => !t.leaving && t !== older);
-    while (kept.length >= maxToasts()) {
-      const i = kept.findIndex((t) => !t.keep);
-      const drop = i >= 0 ? i : kept.findIndex((t) => !isProblem(t.kind));
-      if (drop < 0) break;
-      kept.splice(drop, 1);
+    // Over the cap, a new note takes the place of the oldest note that would go away by itself, else of the oldest Undo.
+    // An error or a warning is never dropped (shownToasts).
+    let kept = s.toasts.filter((t) => !t.leaving && t !== older);
+    const notes = isProblem(kind) ? [] : kept.filter((t) => !isProblem(t.kind));
+    while (notes.length >= (lineOn ? LINE_NOTES : maxToasts())) {
+      const [drop] = notes.splice(Math.max(0, notes.findIndex((t) => !t.keep)), 1);
+      kept = kept.filter((t) => t !== drop);
     }
     // Toasts pushed out by the cap lose their timers too.
     for (const t of s.toasts) if (!kept.includes(t)) dropTimer(t.id);
-    return { toasts: [...kept, toast] };
+    const words = [opts.title && (/[.!?]$/.test(opts.title) ? opts.title : `${opts.title}.`), text, opts.action && `Button: ${opts.action.label}`];
+    const say = { id, urgent: kind === 'err', text: `${TOAST_WORD[kind]}: ${words.filter(Boolean).join(' ')}` };
+    return { toasts: [...kept, toast], spoken: [...s.spoken.filter((x) => x.id !== older?.id), say] };
   });
+  window.setTimeout(() => useToasts.setState((s) => ({ spoken: s.spoken.filter((x) => x.id !== id) })), SPOKEN_MS);
   if (timeout > 0) {
     timers.set(id, { remaining: timeout, started: 0, hovered: false, focused: false, held: false });
     startTimer(id);
@@ -205,8 +245,8 @@ function closeOn(id: number, when: Promise<unknown> | undefined) {
 export function dismissToast(id: number) {
   dropTimer(id);
   // Slide out, then remove.
-  useToasts.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
-  window.setTimeout(() => useToasts.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })), 200);
+  useToasts.setState((s) => ({ toasts: afterTurn(s.toasts, id).map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
+  window.setTimeout(() => useToasts.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id), spoken: s.spoken.filter((x) => x.id !== id) })), 200);
 }
 
 /** Closes the toasts about `page` (the user left it). */
@@ -224,6 +264,7 @@ const TOAST_WORD: Record<ToastKind, string> = { info: 'Note', ok: 'Done', warn: 
 
 export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
   const all = useToasts((s) => s.toasts);
+  const spoken = useToasts((s) => s.spoken);
   /** "Show all" was pressed: the usual lane, until "Show less", the last message, or the end of the OpMode. */
   const [expanded, setExpanded] = useState(false);
   const [moreFocused, setMoreFocused] = useState(false);
@@ -232,7 +273,7 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
   const [cut, setCut] = useState(false);
   const line = oneLine && !expanded;
   const lineId = line ? lineToast(all, focusedId)?.id : undefined;
-  const toasts = line ? all.filter((t) => t.id === lineId) : shownToasts(all);
+  const toasts = line ? all.filter((t) => t.id === lineId) : oneLine ? [...all].sort(byRank) : shownToasts(all);
   const count = all.filter((t) => !t.leaving).length;
   const showMore = oneLine && count > 0 && (expanded || cut || count > 1);
   // Where the focus was before it entered the toast stack, to give it back when a focused toast closes.
@@ -264,8 +305,7 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
     if (!from || !stackRef.current?.contains(from)) cameFrom.current = from instanceof HTMLElement ? from : null;
   };
 
-  // The lane opens while any toast is showing and closes as the last one leaves (it slides out while the lane
-  // shrinks).  The live region stays mounted (empty) so screen readers announce the first toast too.
+  // The lane opens while any toast is showing and closes as the last one leaves (it slides out while the lane shrinks).
   const open = toasts.some((t) => !t.leaving);
 
   useEffect(() => {
@@ -275,15 +315,31 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
     if (!showMore) setMoreFocused(false); // a button that goes away sends no blur
   }, [showMore]);
   useEffect(() => {
-    for (const t of all) setPaused(t.id, 'held', oneLine && (expanded || (showMore && moreFocused) || t.id !== lineId));
+    lineOn = oneLine;
+    return () => {
+      lineOn = false;
+    };
+  }, [oneLine]);
+  useEffect(() => {
+    for (const t of all) {
+      const shown = toasts.includes(t);
+      const timer = timers.get(t.id);
+      if (timer && !shown) timer.hovered = false; // one that goes away under the pointer sends no mouseleave
+      setPaused(t.id, 'held', oneLine ? expanded || (showMore && moreFocused) || !shown : isProblem(t.kind) && !shown);
+    }
   }, [all, oneLine, expanded, showMore, moreFocused, lineId]);
+  useEffect(() => {
+    if (lineId == null) return;
+    const turn = window.setTimeout(() => useToasts.setState((s) => ({ toasts: afterTurn(s.toasts, lineId) })), TURN_MS);
+    return () => window.clearTimeout(turn);
+  }, [lineId]);
   useLayoutEffect(() => {
     const stack = stackRef.current;
     if (!line || !stack) {
       setCut(false);
       return;
     }
-    const measure = () => setCut([...stack.querySelectorAll('.toast-title, .toast-text')].some((el) => el.scrollWidth > el.clientWidth + 1));
+    const measure = () => setCut([...stack.querySelectorAll('.toast-title, .toast-do, .toast-text')].some((el) => el.scrollWidth > el.clientWidth + 1));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(stack);
@@ -321,6 +377,14 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
 
   return (
     <div ref={laneRef} className={`toast-lane ${open ? 'open' : ''} ${line ? 'one-line' : ''}`}>
+      {/* Always there, so the first message is announced too. */}
+      {(['status', 'alert'] as const).map((role) => (
+        <div key={role} className="sr-only" role={role} aria-atomic={false}>
+          {spoken.filter((x) => x.urgent === (role === 'alert')).map((x) => (
+            <p key={x.id}>{x.text}</p>
+          ))}
+        </div>
+      ))}
       <div className="toast-lane-clip">
         {showMore && (
           <button
@@ -335,7 +399,7 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
             {expanded ? 'Show less' : count > 1 ? `Show all (${count})` : 'Show all'}
           </button>
         )}
-        <div ref={stackRef} className="toast-stack" role="status" aria-live="polite" onFocus={onStackFocus}>
+        <div ref={stackRef} className="toast-stack" onFocus={onStackFocus}>
           {toasts.map((t) => (
             <div
               key={t.id}
@@ -364,7 +428,18 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
               <div className="toast-body">
                 <span className="sr-only">{TOAST_WORD[t.kind]}: </span>
                 {t.title && <div className="toast-title" title={line ? t.title : undefined} data-audit-allow-truncate={line ? '' : undefined}>{t.title}</div>}
-                <span className="toast-text" title={line ? t.text : undefined} data-audit-allow-truncate={line ? '' : undefined}>{t.text}</span>
+                {line ? (
+                  doFirst(t.text).map(
+                    (part, i) =>
+                      part && (
+                        <span key={i} className={i ? 'toast-text' : 'toast-do'} title={t.text} data-audit-allow-truncate="">
+                          {part}
+                        </span>
+                      ),
+                  )
+                ) : (
+                  <span className="toast-text">{t.text}</span>
+                )}
                 {t.action && (
                   <div className="toast-action">
                     <button

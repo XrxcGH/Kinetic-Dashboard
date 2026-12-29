@@ -4,6 +4,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.35
 
+- **Messages** while an OpMode is on: a new warning or error always gets its turn on the line in the status bar. An older error could hide it completely. A message that STOP did not work comes back after each of them, and stays until it no longer applies.
+- **Messages** while an OpMode is on: the line starts with what to do, for example **Press STOP on the Driver Station now.** On a small laptop screen, that part was cut off.
+- **Messages**: notes no longer push out a warning or an error, and **Show all** shows every message, also in a short window. It showed only two there.
+- **Messages**: a screen reader says each new message once, and an error right away. While an OpMode was on, it said nothing about a message that had to wait.
+- **Messages** in a phone browser: while an OpMode is on, the message uses the whole width of the status bar. Its text did not show at all.
+- **Connection bar** in a narrow browser window: **STOP** is always whole, also while Kinetic records and the robot and the OpMode have long names. The recording then shows only its dot.
 - **Tag map**: a season without a tag layout no longer uses the tags you measured for DECODE by itself. **Tag map** says under which season they are saved, and **Use here, too** copies them. If you measured tags for your season with 1.9.29 or older, click it once. Nothing is deleted.
 - **Tag map**: when your season gets a tag layout later, the tags you measured before stay under **My own tags**, and **Use here, too** copies them to the layout.
 - **Detections** and the **Camera** card know the tags your team measured, as **Tag map**, **Accuracy test**, and **3D Field** do.

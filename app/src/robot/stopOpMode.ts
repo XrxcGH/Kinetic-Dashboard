@@ -35,7 +35,7 @@ export function notifyOpModeFailed(action: 'init' | 'start' | 'stop', e: unknown
 export async function sendStop(run?: OpModeRun): Promise<boolean> {
   const st = useRobot.getState();
   if (st.status !== 'connected') {
-    notify('Not connected to the robot. Use the Driver Station to stop the robot.', 'err', { once: true });
+    notify('Not connected to the robot. Use the Driver Station to stop the robot.', 'err', { once: true, stop: true });
     return false;
   }
   try {

@@ -57,7 +57,8 @@ const LV_TIGHT = 8; // the OpMode name may shorten (full name in its tooltip and
 const LV_NO_THEME = 9; // the light and dark switch leaves the bar (Settings > Appearance has it)
 const LV_NO_BATTERY = 10; // the battery leaves the bar (the details have it)
 const LV_NO_ADDR = 11; // connected: the address leaves the bar (the details have it)
-const LV_ICON_DISCONNECT = 12; // last resort: "Disconnect" shows its icon only; STOP and the alliance never give way
+const LV_ICON_DISCONNECT = 12; // "Disconnect" shows its icon only
+const LV_DOT_REC = 13; // last resort: a recording shows its dot only; STOP and the alliance never give way
 
 /**
  * Connection bar (48 px, --bar-h; under the title bar), in three groups: connection (address well with the link dot
@@ -202,7 +203,7 @@ export function ConnectionBar() {
     !!usbLink,
   ].join('|');
   // While the details popover is open, the bar keeps its level (the button it hangs from must stay mounted).
-  const level = useFitLevel(barRef, LV_ICON_DISCONNECT, fitKey, detailsOpen);
+  const level = useFitLevel(barRef, LV_DOT_REC, fitKey, detailsOpen);
   // The fit only applies while the robot group is on the bar; without it the bar is short.
   const lv = hasRobot || lostOp ? level : Math.min(level, LV_COMPACT_ADDR);
 
@@ -499,7 +500,7 @@ export function ConnectionBar() {
       <div className="spacer" />
       <div className="connbar-group">
         <AllianceChip iconOnly={robotGroup && lv >= LV_ICON_ALLIANCE} showLock={!tight} />
-        {recording && <RecIndicator startedAt={recStarted} />}
+        {recording && <RecIndicator startedAt={recStarted} dotOnly={lv >= LV_DOT_REC} />}
         {replay && (
           <span className="badge info pulse" title="The data on every page comes from a recording">
             <span aria-hidden>⟲</span> Replay
@@ -684,13 +685,22 @@ function AllianceChip({ iconOnly, showLock }: { iconOnly: boolean; showLock: boo
     </div>
   );
 }
-function RecIndicator({ startedAt }: { startedAt: number | null }) {
+function RecIndicator({ startedAt, dotOnly }: { startedAt: number | null; dotOnly: boolean }) {
   useNow(1000); // re-render every second for the elapsed time
   return (
-    <button className="btn small connbar-rec" onClick={() => navigate('logs')} title="Recording every robot message. Open Logs & Recordings to stop.">
+    <button
+      className={`btn small connbar-rec${dotOnly ? ' icon' : ''}`}
+      onClick={() => navigate('logs')}
+      aria-label={dotOnly ? 'Recording' : undefined}
+      title="Recording every robot message. Open Logs & Recordings to stop."
+    >
       <span className="rec-dot pulse" aria-hidden />
-      <span>REC</span>
-      <span className="mono connbar-rec-time">{startedAt ? formatDuration(Date.now() - startedAt) : ''}</span>
+      {!dotOnly && (
+        <>
+          <span>REC</span>
+          <span className="mono connbar-rec-time">{startedAt ? formatDuration(Date.now() - startedAt) : ''}</span>
+        </>
+      )}
     </button>
   );
 }

@@ -415,7 +415,7 @@ test('the robot\'s "paused" message shows while the virtual gamepad is on, not a
   const sock = connect(opmode('Drive'));
   M.startRobotEvents();
   const page = await mount(M.createElement(M.ToastHost));
-  const seen = () => page.host.textContent.split('is paused after a gap').length - 1;
+  const seen = () => page.host.querySelector('.toast-stack').textContent.split('is paused after a gap').length - 1;
   const say = () => M.act(async () => sock.deliver({ t: 'log', ts: 1000, level: 'warn', src: 'notify', msg: 'Virtual gamepad 1 is paused after a gap in its messages. Let go.' }));
   await say();
   assert.equal(seen(), 0);
