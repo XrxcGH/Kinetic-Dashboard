@@ -64,7 +64,7 @@ public class DeviceTesterSimTest {
         ops = s.new SimOpModeControl();
         ops.init(KineticCore.DEVICE_TESTER_OPMODE);
         step(1);
-        ops.start();
+        ops.start(KineticCore.DEVICE_TESTER_OPMODE);
         step(20); // the lift and the arm settle on their lower stops
     }
 

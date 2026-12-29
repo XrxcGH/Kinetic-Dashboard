@@ -22,6 +22,7 @@ public final class GuardLinkCheck {
     public static final class FollowTest extends LinearOpMode {
         final KineticTestGuard guard;
         volatile boolean started, stopped;
+        volatile int asked;
         volatile long stoppedNs;
 
         FollowTest(KineticTestGuard.Tier tier) {
@@ -31,7 +32,10 @@ public final class GuardLinkCheck {
         @Override
         public void runOpMode() throws InterruptedException {
             waitForStart();
-            while (opModeIsActive() && !guard.confirmed(gamepad1, gamepad2)) Thread.sleep(5);
+            while (opModeIsActive() && !guard.confirmed(gamepad1, gamepad2)) {
+                asked++;
+                Thread.sleep(5);
+            }
             guard.arm();
             started = true;
             while (opModeIsActive() && !guard.mustStop(gamepad1, gamepad2, guard.maxPower(), 40)) Thread.sleep(10);
@@ -64,7 +68,9 @@ public final class GuardLinkCheck {
                 FollowTest op = new FollowTest(tier);
                 rig.run(op, "Follow test");
                 pad(rig, false);
-                Thread.sleep(150);
+                Thread.sleep(150); // a heartbeat arrives
+                int seen = op.asked; // the guard has to see A released first, however slowly the OpMode's thread starts
+                while (op.asked < seen + 10) Thread.sleep(5);
                 pad(rig, true); // the last gamepad packet: A goes down
                 Thread.sleep(i == 0 ? 2500 : 600);
                 check(op.started && !op.stopped, tier + ": a held A and heartbeats alone keep it going: " + op.guard.reason());

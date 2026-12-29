@@ -41,8 +41,9 @@ public class AutomaticStopTest {
             }
 
             @Override
-            public void start() {
+            public String start(String name) {
                 calls.add("start");
+                return null;
             }
 
             @Override
