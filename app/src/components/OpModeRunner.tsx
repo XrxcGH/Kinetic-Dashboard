@@ -21,11 +21,11 @@ import { notify } from './toast';
 import { useInterval } from '../lib/hooks';
 import { usePersistentState } from '../lib/storage';
 import { useAutoStopAuto } from '../lib/appSettings';
-import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop } from '../robot/autoStop';
+import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop, useEscStops } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
 import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
-import { initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../robot/initGuard';
+import { initSwapText, pickOpMode, useAskedInit, useConfirmInit, useInitSwap } from '../robot/initGuard';
 import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { useCompetitionOffKind } from './notConnected';
@@ -234,6 +234,7 @@ export function OpModeRunner({
   const inInit = active?.state === 'INIT' && list.some((o) => o.name === active.name) ? active.name ?? '' : '';
   const swap = useInitSwap();
   const { focusRef, confirm } = useConfirmInit<HTMLDivElement>();
+  const canStop = useEscStops();
   const startReady = !!inInit && !swap;
   const elapsed = useStateElapsed(!!active);
   // The countdown (and the automatic STOP at 0) only applies to an OpMode of this runner's flavor:
@@ -579,7 +580,7 @@ export function OpModeRunner({
               {inInit && <small className="sp-ellipsis">{inInit}</small>}
             </span>
           </button>
-          <button className={`btn stop op-stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !busy} onClick={() => act('stop')} title="Stop the OpMode now">
+          <button className={`btn stop op-stop sp-big-btn op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !busy && !canStop} onClick={() => act('stop')} title="Stop the OpMode now">
             <Icon name="stop" size={18} /> STOP
           </button>
         </div>
@@ -679,6 +680,9 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const competition = !!useCompetitionOffKind();
   const { busy, act } = useOpModeActions();
+  // STOP also takes back an INIT that the robot has not reported yet.
+  const canStop = useEscStops();
+  const asked = useAskedInit() === name;
   if (!exists) return null;
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
@@ -704,7 +708,7 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
         <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start', name)} title={titles.start}>
           <Icon name="play" size={13} /> START
         </button>
-        <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!mine && !busy} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!mine && !busy && !(canStop && asked)} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>

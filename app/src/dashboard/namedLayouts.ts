@@ -1,12 +1,13 @@
 // New, renamed, and saved-as layouts, and the names they can have.
 import type { DashboardLayout } from './types';
 import { ipcErrorText } from '../lib/ipc';
-import { writeLS } from '../lib/storage';
+import { OPMODE_PICK_KEY, readLS, writeLS } from '../lib/storage';
 import { blankLayout, layoutNameProblem, newLayoutRecord } from './layoutRev';
 import { changedInOtherWindow, deleteLayout, listLayouts, readLayout, readLayoutAutoRecord, uid, writeLayout, writeLayoutAutoRecord } from './layoutPersistence';
 import { get, LS_CURRENT, set } from './layoutState';
 import { keepUnsaved, saveNow, scheduleSave, stopSaveTimer, switchLayout } from './layoutSaving';
 import { setLocked } from './layoutLock';
+import { withNewIds } from './layoutParts';
 
 /**
  * File > New layout…: stores a blank layout named `name` (one empty tab, FIRST_TAB_NAME) and opens it unlocked, set up
@@ -38,7 +39,26 @@ export async function saveLayoutAs(name: string): Promise<void> {
   const over = name !== get().name;
   writeLS(LS_CURRENT, name);
   set({ name });
+  if (over) ownCards();
   await saveNow(false, over);
+}
+
+/** The copy gets card ids of its own, and with them its own OpMode picks, which start as they are in the original. */
+function ownCards() {
+  const s = get();
+  const ids = new Map<string, string>();
+  const own = (l: DashboardLayout) => withNewIds(l, ids);
+  set({
+    layout: own(s.layout),
+    undoStack: s.undoStack.map(own),
+    redoStack: s.redoStack.map(own),
+    activeTabId: ids.get(s.activeTabId) ?? s.activeTabId,
+    selection: s.selection.map((id) => ids.get(id) ?? id),
+  });
+  for (const [from, to] of ids) {
+    const pick = readLS(OPMODE_PICK_KEY + from);
+    if (pick != null) writeLS(OPMODE_PICK_KEY + to, pick);
+  }
 }
 
 /** Why a rename failed.  The messages about a file that is in use speak of reading or deleting it, not of a rename. */

@@ -1,9 +1,9 @@
 // The results whose step is gone, at the end of the Test Day list: what each one holds, and a way to put it on a step or
 // to delete it.  Nothing here changes without a click.
 import { useState } from 'react';
-import type { Checklist } from './parse';
+import type { Checklist, ChecklistItem } from './parse';
 import { emptyResult, GONE_TITLE, goneText, NO_WORDS, resultText, type GoneResult, type Session } from './session';
-import { isWritten, stepNumber } from './match';
+import { isWritten, linesOf, stepNumber, stepSections } from './match';
 import { BLANK } from './parse';
 import { Icon } from '../../components/icons';
 import { Captures, STATUS_ICON, STATUS_LABEL } from './ItemCard';
@@ -18,9 +18,12 @@ export function goneName(g: GoneResult): string {
 }
 
 function GoneCard({ g, list, session, onPut, onDelete }: { g: GoneResult; list: Checklist; session: Session; onPut(stepId: string): void; onDelete(): void }) {
-  // The only step with these words that has no result yet, or for a result without words the step with its number.
+  // Chosen before: the only step with these words, heading, and lines that has no result yet.  Never by its number, which
+  // another step may have now.
   const [pick, setPick] = useState('');
-  const same = list.items.filter((it) => (g.step === undefined ? it.id === g.id : it.text === g.step) && !isWritten(session.results[it.id] ?? emptyResult(it)));
+  const sections = stepSections(list);
+  const fits = (it: ChecklistItem) => it.text === g.step && (g.section ?? sections.get(it.id)) === sections.get(it.id) && (g.lines ?? linesOf(it)) === linesOf(it);
+  const same = list.items.filter((it) => fits(it) && !isWritten(session.results[it.id] ?? emptyResult(it)));
   const to = list.items.some((it) => it.id === pick) ? pick : same.length === 1 ? same[0].id : '';
   const num = stepNumber(g.id);
   const name = goneName(g);
@@ -37,8 +40,9 @@ function GoneCard({ g, list, session, onPut, onDelete }: { g: GoneResult; list: 
           <span className="td-done">{g.status === 'todo' ? STATUS_LABEL.todo : resultText(g)}</span>
         </div>
       </div>
-      {(g.section || more || g.notes.trim()) && (
+      {(g.section || more || g.notes.trim() || (g.step === undefined && num)) && (
         <div className="testday-body">
+          {g.step === undefined && num && <div className="td-gone-where">It had the number {num}, and the checklist may have changed since.</div>}
           {g.section && <div className="td-gone-where">{`It was under "${plain(g.section)}".`}</div>}
           {more && <div>{more}</div>}
           {g.notes.trim() && <div className="td-gone-notes">{g.notes.trim()}</div>}

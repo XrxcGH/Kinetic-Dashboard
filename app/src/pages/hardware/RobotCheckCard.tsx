@@ -201,7 +201,7 @@ async function saveToTestDay(report: RobotCheckReport) {
       return;
     }
     if (!captureOnStep(step.key, step.list, step.itemId, reportText(report))) {
-      notify('The report could not be saved: the browser storage is full or blocked.', 'err');
+      notify("The report could not be saved: Kinetic's storage is full or blocked.", 'err');
       return;
     }
     notify(`Saved the Robot check to Test Day step ${step.step}.`, 'ok', { action: { label: 'Open Test Day', onClick: () => navigate('testday') } });
@@ -385,7 +385,7 @@ function SensorCard({
   const text = useLiveText(sensor);
   const blocked = !watched && watchFull;
   return (
-    <div className={`sp-dev ${watched && reading ? 'active' : ''}`} data-rc-sensor={sensor.name}>
+    <div className={`sp-dev ${watched && reading && !refused ? 'active' : ''}`} data-rc-sensor={sensor.name}>
       <div className="sp-dev-head">
         <span className="sp-dev-name" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>
           {sensor.name}
@@ -402,8 +402,8 @@ function SensorCard({
       <div className="sp-dev-live">
         <span>
           Reading:{' '}
-          <span className="mono" data-rc-reading={watched && reading && text ? 'yes' : 'no'}>
-            {watched && reading ? (text ?? 'none yet') : 'not watched'}
+          <span className="mono" data-rc-reading={watched && reading && !refused && text ? 'yes' : 'no'}>
+            {!watched || !reading ? 'not watched' : refused ? 'none' : (text ?? 'none yet')}
           </span>
         </span>
       </div>
@@ -454,8 +454,9 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
       const { send, state: next } = watchTick(watchRef.current, names, ok, performance.now());
       watchRef.current = next;
       for (const m of send) {
-        if (m.value === 1 && (!before.includes(m.name) || m.name in refusedRef.current)) {
-          // a new watch, or a refused one: a checked request, so a refusal shows on the sensor's card until one is accepted
+        if (m.value === 1 && (!before.includes(m.name) || m.name in refusedRef.current || runRef.current?.sensor === m.name)) {
+          // a new watch, a refused one, or the one of the running test: a checked request, so a refusal shows on the
+          // sensor's card until one is accepted, and ends the test
           s.request({ t: 'hwSet', name: m.name, prop: 'watch', value: 1 }, 2000).then(
             (r) =>
               setRefused((p) => {
@@ -538,6 +539,11 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
     if (!allowed && runRef.current) finish(runRef.current, false);
   }, [allowed]);
 
+  // a refused watch brings no new readings: its test ends without a result, not with a wrong Fail
+  useEffect(() => {
+    if (runRef.current && runRef.current.sensor in refused) finish(runRef.current, false);
+  }, [refused]);
+
   const start = (id: RobotCheckTestId, sensor: string) => {
     const fields = ROBOT_CHECK_TESTS[id].fields;
     const { reading, ts } = readFields(sensor, fields, {});
@@ -618,7 +624,7 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
               >
                 {TESTS_FOR_KIND[s.kind].map((id) => {
                   const mine = run?.id === id && run.sensor === s.name;
-                  const reason = gate ?? (!isWatched ? 'Watch this sensor first' : run && !mine ? 'Another test is running' : null);
+                  const reason = gate ?? (!isWatched ? 'Watch this sensor first' : s.name in refused ? 'The robot refuses to read this sensor (see above)' : run && !mine ? 'Another test is running' : null);
                   return (
                     <TestBlock
                       key={id}

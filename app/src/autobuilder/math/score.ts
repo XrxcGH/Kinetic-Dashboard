@@ -644,6 +644,38 @@ function ruleId(pack: SeasonPack | null, kind: RuleCheck['kind'], fallback?: str
   return rulesWith(pack, kind)[0]?.rule.id ?? fallback ?? null;
 }
 
+/** One thing wrong with a start pose. */
+export interface StartFlaw {
+  kind: 'startHalf' | 'startWall' | 'startLoading';
+  message: string;
+  /** How far off it is (in). */
+  offIn: number;
+}
+
+/**
+ * The start pose rule for one alliance: own half, touching the wall, and not in the own loading zone.  The answer checks
+ * one pose (project frame, already flipped for the alliance); null when the season has no such rule.  The path optimizer
+ * asks for every start it tries, with a `tight` (in) that keeps it clear of the limits.
+ */
+export function startPoseCheck(pack: SeasonPack | null, project: KProject, alliance: AllianceColor): ((pose: { x: number; y: number; rotationDeg: number }, tight?: number) => StartFlaw[]) | null {
+  const rule = ruleId(pack, 'startPose');
+  if (!rule) return null;
+  const own = zoneFor(pack, 'half.own', alliance);
+  const wall = zoneFor(pack, 'perimeter', alliance);
+  const loading = zoneFor(pack, 'loading.own', alliance);
+  return (pose, tight = 0) => {
+    const F = footprintAt(project, pose);
+    const out: StartFlaw[] = [];
+    if (own && !insideOrOn(F, own.poly, LEAVE_EPS_IN - tight))
+      out.push({ kind: 'startHalf', message: `The start pose is not on your half (risk of ${rule})`, offIn: Math.max(...F.map((p) => (pointInPolygon(p, own.poly) ? 0 : boundaryDist(p, own.poly)))) });
+    const gap = wall ? edgeDist(F, wall.poly) : 0;
+    if (gap > LEAVE_EPS_IN - tight) out.push({ kind: 'startWall', message: `The start pose does not touch the field wall (risk of ${rule})`, offIn: gap - LEAVE_EPS_IN + tight });
+    if (loading && polyPolyDist(F, loading.poly) <= EDGE_EPS_IN + tight)
+      out.push({ kind: 'startLoading', message: `The start pose is in the ${loading.name} (risk of ${rule})`, offIn: Math.max(0, ...F.map((p) => (pointInPolygon(p, loading.poly) ? boundaryDist(p, loading.poly) : 0))) });
+    return out;
+  };
+}
+
 /**
  * The "Rules" rows of an auto: held count above the possession limit, a preload
  * other than the pack's, crossing into the opponent's half during AUTO, the start pose (own half, touching the wall,
@@ -729,7 +761,6 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
       for (const { alliance, timeline: tl } of input.timelines) {
         const sp = tl.startPose;
         if (!sp) continue;
-        const F = footprintAt(project, sp);
         const select: Selection | undefined = auto.startingPose
           ? { kind: 'startingPose' }
           : tl.drives.length
@@ -737,15 +768,8 @@ export function autoRuleRows(input: AutoRulesInput): RuleRow[] {
             : undefined;
         const focus: RuleRow['focus'] = select ? { timeS: 0, alliance: allianceOf(alliance), select } : { timeS: 0, alliance: allianceOf(alliance) };
         const where = `${allianceWord(alliance)} alliance · Start`;
-        const own = zoneFor(pack, 'half.own', alliance);
-        if (own && !insideOrOn(F, own.poly, LEAVE_EPS_IN))
-          rows.push({ id: `rules:startHalf:${alliance}`, kind: 'startPose', rule: poseRule, level: 'warning', message: `The start pose is not on your half (risk of ${poseRule})`, where, focus });
-        const wall = zoneFor(pack, 'perimeter', alliance);
-        if (wall && edgeDist(F, wall.poly) > LEAVE_EPS_IN)
-          rows.push({ id: `rules:startWall:${alliance}`, kind: 'startPose', rule: poseRule, level: 'warning', message: `The start pose does not touch the field wall (risk of ${poseRule})`, where, focus });
-        const loading = zoneFor(pack, 'loading.own', alliance);
-        if (loading && overlaps(F, loading.poly))
-          rows.push({ id: `rules:startLoading:${alliance}`, kind: 'startPose', rule: poseRule, level: 'warning', message: `The start pose is in the ${loading.name} (risk of ${poseRule})`, where, focus });
+        for (const f of startPoseCheck(pack, project, alliance)?.(sp) ?? [])
+          rows.push({ id: `rules:${f.kind}:${alliance}`, kind: 'startPose', rule: poseRule, level: 'warning', message: f.message, where, focus });
       }
     }
 

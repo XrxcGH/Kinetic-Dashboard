@@ -222,8 +222,8 @@ export function drawMeasure(f: FieldFrame, mainShown: Shown | null) {
       });
       info.push({
         text: small
-          ? `${fixed(d, 1)} in, ${fixed(ang, 0)}°`
-          : `Measure: ${fixed(d, 2)} in, angle ${fixed(ang, 1)}° (dx ${fixed(dx, 1)}, dy ${fixed(dy, 1)})`,
+          ? `${fixed(d, 1)} in, ${fixed(shownDeg(ang, 0), 0)}°`
+          : `Measure: ${fixed(d, 2)} in, angle ${fixed(shownDeg(ang), 1)}° (dx ${fixed(dx, 1)}, dy ${fixed(dy, 1)})`,
         color: accent,
         prio: 0,
       });

@@ -4,6 +4,7 @@
 // (AUTO_TOPICS.trajectory), published by the follower like every other path.
 // Pure (no React, no DOM, no store): test-importable.
 import type { TopicInfo } from '@shared/protocol';
+import { fixed } from '../lib/num.ts';
 import { asFieldFrame, frameHeadingToPedro, framePointToPedro, type FieldFrame } from './routePlan.ts';
 
 /** Topics of the running pathfind leg (robot: KineticAuto.T_PF_*).  They appear once a leg has run. */
@@ -71,7 +72,7 @@ export function readPathfindLive(st: RobotView, S: number): PathfindLive | null 
 /** What the goal is called: the waypoint name, else its coordinates as the robot sent them. */
 export function pathfindGoalName(live: PathfindLive): string {
   if (live.name) return live.name;
-  return live.raw ? `(${live.raw[0].toFixed(1)}, ${live.raw[1].toFixed(1)})` : 'the goal';
+  return live.raw ? `(${fixed(live.raw[0], 1)}, ${fixed(live.raw[1], 1)})` : 'the goal';
 }
 
 /** One sentence for the accessible name, the readout, and the info box: "Pathfinding to Launch spot". */

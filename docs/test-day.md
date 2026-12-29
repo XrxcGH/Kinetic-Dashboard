@@ -13,6 +13,7 @@ No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic
 
 - [ ] **1.1** Battery above 12.6 V. Battery: ____ V
 - [ ] **1.2** Wires, wheels, and mechanisms checked by hand.
+- [ ] **1.3** The robot is on blocks, and everyone knows how to stop it.
 
 ## 2. On the robot
 
@@ -39,10 +40,10 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 ## Work through it
 
 1. Click a step (or press **J** / **K** to move). The selected step has a purple outline; the next open step has a **next** badge.
-2. When a step names an OpMode in quotes or bold (for example **"Driver TeleOp"**), the step shows **INIT**, **START**, and **STOP** buttons for it. An Autonomous OpMode in INIT also gets [Start in 5 s](#start-in-5-s).
+2. When a step names an OpMode in quotes or bold (for example **"Driver TeleOp"**), the step shows **INIT**, **START**, and **STOP** buttons for it. While another OpMode is on, the step says which one **INIT** ends. An Autonomous OpMode in INIT also gets [Start in 5 s](#start-in-5-s).
 3. When a step quotes a telemetry caption (for example "IMU yaw / pitch / roll (deg)"), the selected step shows its **live value**.
 4. Click **Capture values** to save the matching telemetry (or the whole telemetry screen) inside the step, with the time.
-5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected and scrolled into view (the next one below, or else the first one left above). After a fail, the failed step stays selected so its fix-it note stays in view; **Next open step** moves on when you are ready.
+5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected and scrolled into view (the next one below, or else the first one left above). After a fail, the failed step stays selected so its fix-it note stays in view; **Next open step** moves on when you are ready. With the filter **Not done** or **Failed**, a step that you mark stays in the list until you click a filter again, and the keys work only on the steps that show. When you scrolled the selected step out of view, the first press of **P**, **F**, **S**, or **U** only brings it back, and the next press marks it.
 6. Click **Add a note** for anything worth writing down.
 
 The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.
@@ -147,12 +148,15 @@ Commit the report with your code so the whole team sees what was tested.
 | A few letters or words of a step, its heading, or the heading it is under | The step keeps its notes and captures and is to do again. It says what changed and what its last result was. |
 | The words around a fill-in blank, or the number of blanks | The step is to do again. Its blanks are empty, and it lists the values it had. |
 | It is not clear which step a result belongs to, for example when one of two steps with the same words and the same indented lines is gone | The step is to do again without the old notes. The results are in **Results whose step is gone**. |
+| Another step with the same words was added, removed, or moved, and one result is left for this step | The step keeps its notes and captures and is to do again. Check that they belong to it. |
 | The step is gone, has other words, or is under a heading with another number (**Match 30** instead of **Match 12**) | Its result is in **Results whose step is gone**. |
 
-**Results whose step is gone** is at the end of the page and of the report, and **without a step** at the top of the page takes you there. For each result, choose a step and click **Put on this step**, or click **Delete…**. Nothing that is on the step already is replaced. When you restore the file, a result comes back to its step by itself, unless a step with the same or similar words got a newer result in the meantime. Then the step is to do again, and both results stay in sight.
+**Results whose step is gone** is at the end of the page and of the report, and **without a step** at the top of the page takes you there. For each result, choose a step and click **Put on this step**, or click **Delete…**. Kinetic chooses a step for you only when its words, its heading, and its indented lines fit. Nothing that is on the step already is replaced, and the step has **Undo** until you change it. When you restore the file, also after you copied a step and removed the copy, a result comes back to its step by itself, unless a step with the same or similar words got a newer result in the meantime. Then the step is to do again, and both results stay in sight.
 
-Results from Kinetic 1.9.28 or older do not say which step they belong to, so they are all in that group. The same goes for results from 1.9.29 and 1.9.30 for steps with the same words, and for notes on steps that 1.9.31 or 1.9.32 marked to do again. Before Kinetic 1.9.33 changes older results for the first time, it keeps a copy of them in the app's storage, unless the storage is almost full.
+Results from Kinetic 1.9.28 or older do not say which step they belong to, so they are all in that group. The same goes for results from 1.9.29 and 1.9.30 for steps with the same words, and for notes on steps that 1.9.31 or 1.9.32 marked to do again. Results from 1.9.28 or older show only the number that their step had.
 
 When a checklist had steps with the same words and you edited it, Kinetic 1.9.29 to 1.9.32 could delete the result of one of them and show the result of the other in its place. Kinetic cannot see that afterwards, so check the steps with the same words after the update.
+
+When Kinetic's storage is full, a line at the top of the page says that the last results are not saved. They stay on every page while Kinetic is open. Export the report before you close it.
 
 **New session** clears every result of this checklist after asking. Export the report first if you need it.

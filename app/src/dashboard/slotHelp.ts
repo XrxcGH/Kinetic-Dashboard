@@ -265,7 +265,7 @@ export const CARD_HELP: Readonly<Record<CardHelpId, SlotHelpEntry>> = {
     hint: 'Send a camera pose with the Limelight adapter or KineticVision.',
     why: 'The MegaTag card draws where the camera puts the robot on the field and compares it with odometry.',
     snippet:
-      '// MegaTag 2 needs the robot heading every loop:\nlimelight.updateRobotOrientation(headingDeg);\nKineticAdapters.limelight(limelight, "Limelight", true);\n// or, from your own vision code:\nKinetic.vision("Limelight").robotPose(x, y, heading).send();',
+      '// MegaTag 2 needs the robot heading every loop. This call never waits for the camera:\nKineticAdapters.limelightHeading(limelight, headingDeg);\nKineticAdapters.limelight(limelight, "Limelight", true);\n// or, from your own vision code:\nKinetic.vision("Limelight").robotPose(x, y, heading).send();',
     imports: [KINETIC_IMPORT, 'import com.kinetic.adapt.KineticAdapters;'],
     note: 'The adapter sends the pose only while the camera sees AprilTags. Pass false instead of true for MegaTag 1, which needs no heading.',
     doc: { page: 'vision.md', anchor: 'megatag-1-and-megatag-2' },

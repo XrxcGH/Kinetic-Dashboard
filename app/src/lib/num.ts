@@ -53,6 +53,12 @@ export function fixed(v: number, digits: number, limit = 1e9): string {
   return /^-[0.]+$/.test(s) ? s.slice(1) : s;
 }
 
+/** Fixed-digit text with a real minus sign, and with "+" unless `plus` is false: "+840", "−840", or "0".  Rounded first, then the sign. */
+export function signed(v: number, digits = 0, plus = true): string {
+  const s = fixed(v, digits);
+  return s.startsWith('-') ? `−${s.slice(1)}` : plus && Number(s) > 0 ? `+${s}` : s;
+}
+
 /** A number as text; one past the whole numbers a double holds exactly (counts, timestamps) as "1.80e+308". */
 export function plainText(v: number): string {
   return Math.abs(v) > Number.MAX_SAFE_INTEGER ? fixed(v, 0) : String(v);

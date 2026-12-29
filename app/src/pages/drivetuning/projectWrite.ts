@@ -25,6 +25,12 @@ export async function writeProjectValues(folder: string | null, values: readonly
   }
   useAutoBuilder.getState().editProject((p) => setProjectValues(p, values));
   const saved = await saveAll();
-  if (!saved) throw new Error('The Auto Builder could not save kinetic.project.json.');
+  if (!saved) {
+    throw new Error(
+      hasUnsavedWork(useAutoBuilder.getState())
+        ? 'kinetic.project.json was not saved. The new values are unsaved changes in the Auto Builder: save them there, or discard them and write again.'
+        : 'Kinetic loaded kinetic.project.json from disk, so the new values are not in it. Check it, then write again.',
+    );
+  }
   return useAutoBuilder.getState().project as unknown as Record<string, unknown>;
 }

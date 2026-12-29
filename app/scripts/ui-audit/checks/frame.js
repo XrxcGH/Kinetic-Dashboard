@@ -56,6 +56,7 @@
     // @part collect.js
     // @part clipped-text.js
     // @part overflow.js
+    // @part popovers.js
     // @part text-overlap.js
     // @part toasts.js
     // @part chip-overlap.js

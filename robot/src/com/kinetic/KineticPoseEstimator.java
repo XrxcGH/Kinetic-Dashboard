@@ -31,15 +31,16 @@ import com.kinetic.auto.KineticFrames;
  *
  * <p>Road Runner works the same way with {@code localizer.setPose(...)}. Apply the correction in the loop it was made.
  * In APPLY the estimator notices that the next odometry pose jumped by the correction (to the fused pose, or by this
- * loop's correction only), so it does not count the correction twice. If the robot starts or stops sharply in that same
- * loop, the jump can be missed: that one correction then counts twice until the next frames remove it.
+ * loop's correction only), so it does not count the correction twice. A jump that is lost in odometry noise or a sharp
+ * start counts as applied when your code clearly applied the corrections before it. The first two can still be missed:
+ * such a correction then counts twice until the next frames remove it.
  *
  * <p>Write back the whole pose as above, and only when {@link #correctedThisLoop()} is true. Do not add
  * {@link #correctionX()} and {@link #correctionY()} to your own pose: they say how far vision moved the fused pose, not
- * how far your pose is from it, so your pose drifts when its heading is off. Do not write back only x() and y() with
- * your own heading either. To keep your own heading, for example from a gyro you trust, call
- * {@code odometryStdDevs(1, 1, 0)} before the first loop and still write back the whole pose: heading() is then your
- * own. When the odometry you give to addOdometry is never corrected, write nothing back, and use x(), y(), and
+ * how far your pose is from it, so your pose drifts, also when you add {@link #correctionHeading()} too. Do not write
+ * back only x() and y() with your own heading either. To keep your own heading, for example from a gyro you trust,
+ * call {@code odometryStdDevs(1, 1, 0)} before the first loop and still write back the whole pose: heading() is then
+ * your own. When the odometry you give to addOdometry is never corrected, write nothing back, and use x(), y(), and
  * heading() as the robot's pose in every loop.
  *
  * <p>Publishing ({@link #send()}): "Field/&lt;name&gt;" (role {@link KineticRoles#FUSED_POSE}, with {@code meta.frame}),
@@ -81,7 +82,9 @@ import com.kinetic.auto.KineticFrames;
  *   <li>APPLY only, in the next addOdometry: the new pose is compared with a linear (two poses) and a quadratic (three
  *       poses) prediction. When the jump from either prediction matches the whole offset, or this loop's correction,
  *       within 20% of its size (heading counted as 10 in per radian; corrections under 0.002 in are skipped), the
- *       buffer turns and moves by that amount and the offset shrinks by it. Replayed odometry that was never corrected gives the
+ *       buffer turns and moves by that amount and the offset shrinks by it. When neither that nor "no jump" fits within
+ *       20%, the nearer of the two counts, if clear matches lead clear misses by two or more (each counted to 3 at
+ *       most). Replayed odometry that was never corrected gives the
  *       same fused pose in SHADOW and APPLY.</li>
  * </ol>
  *
@@ -202,6 +205,8 @@ public final class KineticPoseEstimator {
     private double jumpFx, jumpFy, jumpFh;
     private double runFx, runFy, runFh; // the fused pose at the capture of the run's first JUMP frame
     private boolean runMoved, runStray; // runStray: the run left out its one frame that did not agree
+    /** Clear matches minus clear misses of applied corrections, from -3 to 3. */
+    private int applied;
     private int confirmed; // frames accepted since the last recovery or reset, up to recoverFrames
     private int[] tagIds;
     private int tagCount;
@@ -932,7 +937,8 @@ public final class KineticPoseEstimator {
     /**
      * APPLY: if the new odometry pose sits where the localizer would be after the team applied the last correction
      * (the whole offset, or only this loop's correction), the buffer moves by that amount and the offset shrinks by it,
-     * so the correction is not counted twice.
+     * so the correction is not counted twice. A jump that cannot be told from odometry noise counts as applied when the
+     * team clearly applied the corrections before it.
      */
     private void absorbApplied(double x, double y, double h, long t) {
         // two predictions of the pose now, times relative to the newest pose: linear from the last two poses (a), and
@@ -975,6 +981,16 @@ public final class KineticPoseEstimator {
                 h - b[2] - ch));
         boolean fullFits = full >= APPLIED_MIN_IN && eFull <= APPLIED_TOLERANCE * full;
         boolean loopFits = loop >= APPLIED_MIN_IN && eLoop <= APPLIED_TOLERANCE * loop;
+        double none = Math.min(poseDistance(x - a[0], y - a[1], h - a[2]), poseDistance(x - b[0], y - b[1], h - b[2]));
+        if (fullFits || loopFits) {
+            if (applied < 3) applied++;
+        } else if (loop >= APPLIED_MIN_IN && none <= APPLIED_TOLERANCE * loop) {
+            if (applied > -3) applied--; // no jump: the team did not apply this correction
+            return;
+        } else if (applied >= 2) { // lost in noise or a sharp start: a team that applies its corrections did so again
+            fullFits = eFull <= eLoop;
+            loopFits = !fullFits;
+        }
         double sh;
         if (fullFits && (!loopFits || eFull <= eLoop)) {
             c = cosOh;

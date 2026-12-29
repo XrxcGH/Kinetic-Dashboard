@@ -46,6 +46,9 @@ import com.kinetic.tuning.TuneLimits;
  *   <li>a gamepad object whose buttons cannot be read (for example a wrapper class: pass the OpMode's own
  *       {@code gamepad1} and {@code gamepad2}), and a gamepad that was connected when the run started and then
  *       disconnected;</li>
+ *   <li>a lost Driver Station link: no heartbeat for {@link #LINK_LOST_S} s (the last packet would keep A held, and X
+ *       could not arrive). It needs no call of its own, so it also stops a test whose motors a path follower drives, as
+ *       long as the loop goes on and stops the motors when {@link #mustStop} is true;</li>
  *   <li>a power that is not a number, or one above {@link #maxPower()};</li>
  *   <li>the time limit;</li>
  *   <li>a stall: power of at least {@link #STALL_POWER} for {@link #STALL_S} s while the speed stays under 1 in/s
@@ -142,6 +145,12 @@ public final class KineticTestGuard {
     /** The time limit without {@link #timeLimit(double)}, and the longest one allowed (s). */
     public static final double DEFAULT_TIME_LIMIT_S = 10, MAX_TIME_LIMIT_S = 600;
 
+    /**
+     * The Driver Station link counts as lost after this long without a heartbeat (s). The Driver Station sends one about
+     * every 0.1 s; the SDK itself ends the OpMode only after 2 s.
+     */
+    public static final double LINK_LOST_S = 0.5;
+
     // reasons (constants: never built per loop)
     public static final String STOP_KEY = "Stopped: X, B, or BACK was pressed.";
     public static final String STOP_NEW_KEY = "Stopped: a gamepad button was pressed.";
@@ -154,12 +163,15 @@ public final class KineticTestGuard {
     public static final String STOP_COMPETITION = "Stopped: competition mode is on.";
     public static final String STOP_UNREADABLE = "Stopped: the gamepad could not be read.";
     public static final String STOP_DISCONNECTED = "Stopped: a gamepad disconnected.";
+    public static final String STOP_LINK = "Stopped: the Driver Station link was lost.";
     public static final String STOP_GUARD_FAILED = "Stopped: the guard failed.";
     /** The reason {@link #confirmed} gives while a gamepad it was passed cannot be read. */
     public static final String REFUSED_UNREADABLE = "Not started: the gamepad could not be read.";
     public static final String REFUSED_COMPETITION = "Not started: competition mode is on.";
     public static final String REFUSED_TOP_SPEED = "Not started: the mechanism guard needs its top encoder speed.";
     public static final String REFUSED_CONFIRM = "Not started: press A to start again.";
+    /** Full drive power in {@link Tier#STAND}: a person has to press A before every run. */
+    public static final String REFUSED_FULL_POWER = "Not started: full power needs A pressed first.";
     public static final String NOT_ARMED = "Not started yet.";
     /** The reason after {@link #disarm()} ended a run that no rule stopped. */
     public static final String ENDED = "Ended.";
@@ -204,6 +216,10 @@ public final class KineticTestGuard {
     /** Set by a stop; {@link #arm()} refuses until {@link #confirmed} sees A again. */
     private boolean needConfirm;
     private boolean confirmFresh = true;
+    /** {@link #confirmed} saw A since the last {@link #arm()}, and whether it had when this run was armed. */
+    private boolean personConfirmed, runConfirmed;
+    /** The Driver Station link was seen since the last run ended: losing it now stops the run. */
+    private boolean linkSeen;
     private int confirmPrev1, confirmPrev2;
     private boolean unreadableLogged;
 
@@ -247,9 +263,9 @@ public final class KineticTestGuard {
     }
 
     /**
-     * The highest power this guard allows, 0 to 1: the sign is ignored (-0.5 is 0.5), above 1 is 1, and NaN is
-     * ignored. Without this call the cap is the tier's default. Never above the team's output cap
-     * ({@code Kinetic.tuning.maxPower}).
+     * A lower cap for this guard, 0 to 1: the sign is ignored (-0.5 is 0.5), above 1 is 1, and NaN is ignored. It never
+     * raises the tier's cap (0 for {@link Tier#READ} and {@link Tier#HAND}, 0.5 for {@link Tier#WALK}) or the team's
+     * output cap ({@code Kinetic.tuning.maxPower}).
      */
     public KineticTestGuard maxPower(double max) {
         if (!Double.isNaN(max)) ownMax = Math.min(1, Math.abs(max));
@@ -270,7 +286,9 @@ public final class KineticTestGuard {
     /**
      * Skips Kinetic's default output cap (0.6) for this drive guard, for a test that needs full power, such as following
      * a path at match speed. The robot then drives as fast as in a match: keep the whole route clear. It counts only for
-     * {@link Tier#STAND} and {@link Tier#HOLD}, never while hands may be near the robot. A cap your code sets with
+     * {@link Tier#STAND} and {@link Tier#HOLD}, never while hands may be near the robot, and in {@link Tier#STAND}
+     * {@link #arm()} refuses until {@link #confirmed} has seen A pressed, before every run. The guard cannot limit a path
+     * follower, which drives the motors itself: it can only tell you to stop it. A cap your code sets with
      * {@code Kinetic.tuning.maxPower} still applies, and so do this guard's {@link #maxPower(double)} and every other
      * stop. Off by default; a mechanism guard ignores it. Example:
      * {@code KineticTestGuard.drive(KineticTestGuard.Tier.HOLD).allowFullDrivePower(true)}
@@ -311,10 +329,11 @@ public final class KineticTestGuard {
         return exempt;
     }
 
-    /** The cap in effect: this guard's {@link #maxPower(double)} or its tier's default, and never above the team's. */
+    /** The cap in effect: the lowest of this guard's {@link #maxPower(double)}, its tier's cap, and the team's. */
     public double maxPower() {
-        double base = Double.isNaN(ownMax) ? tier.defaultMaxPower : ownMax;
-        boolean noDefault = mechanism ? exemptFromDefault : fullDrivePower && (tier == Tier.STAND || tier == Tier.HOLD);
+        double base = Double.isNaN(ownMax) ? tier.defaultMaxPower : Math.min(ownMax, tier.defaultMaxPower);
+        boolean noDefault = mechanism ? exemptFromDefault
+                : fullDrivePower && (tier == Tier.HOLD || tier == Tier.STAND && (!armed || runConfirmed));
         return Math.min(base, TuneLimits.teamMax(noDefault));
     }
 
@@ -327,8 +346,9 @@ public final class KineticTestGuard {
 
     /**
      * Starts a run: the time limit starts now. Returns false (and {@link #reason()} says why) in competition mode, for a
-     * mechanism guard without a top encoder speed, and after a stop until {@link #confirmed} has seen A pressed again.
-     * While the guard is armed it changes nothing and returns true (the time limit and the stall rule keep running).
+     * mechanism guard without a top encoder speed, after a stop until {@link #confirmed} has seen A pressed again, and
+     * for full drive power in {@link Tier#STAND} until it has seen A before this run. While the guard is armed it changes
+     * nothing and returns true (the time limit and the stall rule keep running).
      */
     public boolean arm() {
         try {
@@ -350,6 +370,13 @@ public final class KineticTestGuard {
                 reason = REFUSED_CONFIRM;
                 return false;
             }
+            if (fullDrivePower && !mechanism && tier == Tier.STAND && !personConfirmed) {
+                reason = REFUSED_FULL_POWER;
+                return false;
+            }
+            runConfirmed = personConfirmed;
+            personConfirmed = false;
+            linkAlive(); // a link that is there now, and is lost before the first loop, stops the run, too
             stalling = false;
             clearing = false;
             movedOnce = false;
@@ -374,6 +401,7 @@ public final class KineticTestGuard {
      */
     public void disarm() {
         armed = false;
+        linkSeen = false;
         confirmFresh = true;
         if (reason == null) reason = ENDED;
     }
@@ -436,7 +464,11 @@ public final class KineticTestGuard {
             confirmPrev1 = k1;
             confirmPrev2 = k2;
             boolean ok = press && ((k1 | k2) & STOP_KEYS) == 0;
-            if (ok) needConfirm = false;
+            if (ok) {
+                needConfirm = false;
+                personConfirmed = true;
+                linkSeen = true; // the press came over the link
+            }
             return ok;
         } catch (Throwable t) {
             return false;
@@ -481,6 +513,7 @@ public final class KineticTestGuard {
                     || ((connected & 2) != 0 && (b2 & GamepadFeedback.DISCONNECTED) != 0)) {
                 return trip(STOP_DISCONNECTED);
             }
+            if (!linkAlive()) return trip(STOP_LINK);
             if (Double.isNaN(power) || Double.isInfinite(power)) return trip(STOP_BAD_POWER);
             double p = Math.abs(power);
             if (p > maxPower() + 1e-9) return trip(STOP_OVER_CAP);
@@ -520,8 +553,19 @@ public final class KineticTestGuard {
 
     // ------------------------------------------------------------------------------------------------ internals
 
+    /**
+     * False when the Driver Station link is lost: no heartbeat for {@link #LINK_LOST_S} s, though the link was there before,
+     * or A must be held. True when the platform cannot tell, and for a run that never had a Driver Station.
+     */
+    private boolean linkAlive() {
+        double age = GamepadFeedback.linkAgeS();
+        if (age <= LINK_LOST_S) linkSeen = true;
+        return !(age > LINK_LOST_S && (linkSeen || tier == Tier.HOLD));
+    }
+
     private boolean trip(String why) {
         armed = false;
+        linkSeen = false;
         confirmFresh = true;
         needConfirm = true;
         reason = why;

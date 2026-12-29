@@ -326,6 +326,8 @@ export class PoseFusion {
   private runMoved = false;
   /** The run left out its one frame that did not agree. */
   private runStray = false;
+  /** Clear matches minus clear misses of applied corrections, from -3 to 3. */
+  private applied = 0;
   /** Frames accepted since the last recovery or reset, up to recoverFrames. */
   private confirmed = 0;
   private tagIds: readonly number[] | null = null;
@@ -763,8 +765,19 @@ export class PoseFusion {
       poseDistance(x - (a[0] * c - a[1] * sn + lx), y - (a[0] * sn + a[1] * c + ly), h - a[2] - ch),
       poseDistance(x - (b[0] * c - b[1] * sn + lx), y - (b[0] * sn + b[1] * c + ly), h - b[2] - ch),
     );
-    const fullFits = full >= APPLIED_MIN_IN && eFull <= APPLIED_TOLERANCE * full;
-    const loopFits = loop >= APPLIED_MIN_IN && eLoop <= APPLIED_TOLERANCE * loop;
+    let fullFits = full >= APPLIED_MIN_IN && eFull <= APPLIED_TOLERANCE * full;
+    let loopFits = loop >= APPLIED_MIN_IN && eLoop <= APPLIED_TOLERANCE * loop;
+    const none = Math.min(poseDistance(x - a[0], y - a[1], h - a[2]), poseDistance(x - b[0], y - b[1], h - b[2]));
+    if (fullFits || loopFits) {
+      if (this.applied < 3) this.applied++;
+    } else if (loop >= APPLIED_MIN_IN && none <= APPLIED_TOLERANCE * loop) {
+      if (this.applied > -3) this.applied--; // no jump: the team did not apply this correction
+      return;
+    } else if (this.applied >= 2) {
+      // lost in noise or a sharp start: a team that applies its corrections did so again
+      fullFits = eFull <= eLoop;
+      loopFits = !fullFits;
+    }
     let sh: number;
     if (fullFits && (!loopFits || eFull <= eLoop)) {
       c = this.cosOh;

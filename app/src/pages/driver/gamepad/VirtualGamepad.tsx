@@ -5,7 +5,7 @@
 import { memo, useId, useRef, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import type { GamepadState } from '@shared/protocol';
 import { round3, toCircle, type GamepadButton } from './state';
-import { clamp } from '../../../lib/num';
+import { clamp, fixed } from '../../../lib/num';
 
 export interface VirtualGamepadProps {
   state: GamepadState;
@@ -294,10 +294,10 @@ function VirtualGamepadImpl({ state, interactive, latched, drags, onButton, onSt
 
       {/* stick readouts (in the gap between the grips) */}
       <text x={150} y={227} className="vg-readout">
-        L {state.left_stick_x.toFixed(2)}, {state.left_stick_y.toFixed(2)}
+        L {fixed(state.left_stick_x, 2)}, {fixed(state.left_stick_y, 2)}
       </text>
       <text x={270} y={227} className="vg-readout">
-        R {state.right_stick_x.toFixed(2)}, {state.right_stick_y.toFixed(2)}
+        R {fixed(state.right_stick_x, 2)}, {fixed(state.right_stick_y, 2)}
       </text>
     </svg>
   );

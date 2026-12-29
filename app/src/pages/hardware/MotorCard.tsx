@@ -5,7 +5,7 @@ import catalogJson from '@shared/motorCatalog.json';
 import { parseMotorCatalog } from '@shared/motorCatalog';
 import { Seg } from '../../components/pickers';
 import { NumberBox, refuseNumber } from '../../components/NumberBox';
-import { numberProblem } from '../../lib/num';
+import { numberProblem, signed } from '../../lib/num';
 import { useRunSettings } from '../../tuning/runSettings';
 import { usePersistentState } from '../../lib/storage';
 import {
@@ -15,7 +15,6 @@ import {
   OTHER_MOTOR,
   parseCountsPerRev,
   rpmText,
-  signed,
   snapVelocity,
   VELOCITY_PRESETS,
   velocityStep,

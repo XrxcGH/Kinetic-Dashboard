@@ -24,6 +24,7 @@ import {
   takenLayoutNames,
   useLayout,
   validateLayout,
+  withNewIds,
   writeLayoutAutoRecord,
 } from '../../dashboard/layoutStore';
 import { LoadFromRobotModal, saveLayoutToRobot } from '../../dashboard/dialogs';
@@ -134,7 +135,8 @@ function LayoutsCard() {
     try {
       const f = await openTextFile([{ name: 'Layout JSON', extensions: ['json'] }]);
       if (!f) return;
-      const layout = validateLayout(parseLayoutJson(f.text));
+      // Its own ids: a layout exported here shares no OpMode pick with the original.
+      const layout = withNewIds(validateLayout(parseLayoutJson(f.text)));
       const base = baseName(f.name).replace(/\.json$/i, '');
       const typed = await askText({
         title: 'Add a layout from a file',

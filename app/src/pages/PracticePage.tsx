@@ -235,7 +235,7 @@ function attachToTestDay(link: TestDayLink | null, rec: PracticeMatch): string {
   if (!link) return '';
   const key = `${rec.id}@${link.file}#${link.itemId}`;
   if (attachedToTestDay.has(key)) return '';
-  if (!appendCapture(link.file, link.itemId, practiceSummaryText(rec))) return 'The summary could not be attached to Test Day (the browser storage is full or blocked).';
+  if (!appendCapture(link.file, link.itemId, practiceSummaryText(rec))) return "The summary could not be attached to Test Day (Kinetic's storage is full or blocked).";
   attachedToTestDay.add(key);
   return `Its summary is attached to Test Day step ${link.step}.`;
 }

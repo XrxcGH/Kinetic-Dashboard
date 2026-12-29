@@ -1,4 +1,6 @@
-// First: it checks whether Kinetic has ever run in this profile, before anything below saves a setting.
+// First: it puts back what a storage that could not be read has lost.
+import './lib/storageCopyStart';
+// Second: it checks whether Kinetic has ever run in this profile, before anything below saves a setting.
 import './lib/firstRun';
 import React, { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';

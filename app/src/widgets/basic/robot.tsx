@@ -9,7 +9,7 @@ import type { WidgetDefinition, WidgetProps } from '../../dashboard/types';
 import { robotNowMs, useRobot } from '../../robot/store';
 import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
-import { usePersistentState } from '../../lib/storage';
+import { OPMODE_PICK_KEY, usePersistentState } from '../../lib/storage';
 import { listText, plural } from '../../lib/text';
 import { initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../../robot/initGuard';
 import { isIdleOpMode, matchTimerTotal, OFF_NOT_RESPONDING, opModeButtonTitles } from '../../robot/opMode';
@@ -384,7 +384,7 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
   const competition = !!useCompetitionOffKind();
   const quiet = useNotResponding();
   // Kept on this laptop: the card is gone while another tab shows, and Auto tabs change the tab at INIT.
-  const [choice, setChoice] = usePersistentState<string>(`kinetic.opmode.selected.${id}`, '');
+  const [choice, setChoice] = usePersistentState<string>(`${OPMODE_PICK_KEY}${id}`, '');
   const [busy, setBusy] = useState<string | null>(null);
   useFontsVersion();
   const active = !isIdleOpMode(state?.name) && state?.state !== 'STOPPED' ? state : null;

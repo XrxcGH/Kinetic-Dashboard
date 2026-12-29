@@ -1,5 +1,5 @@
 // Finding, copying, and changing one tab or card of the layout.
-import type { DashboardTab, WidgetInstance } from './types';
+import type { DashboardLayout, DashboardTab, WidgetInstance } from './types';
 import { uid } from './layoutPersistence';
 import { get, set } from './layoutState';
 import { commit } from './layoutSaving';
@@ -16,6 +16,16 @@ export function cloneWidget(w: WidgetInstance): WidgetInstance {
 
 export function cloneTab(t: DashboardTab, name?: string): DashboardTab {
   return { ...t, id: uid('tab'), name: name ?? t.name, widgets: t.widgets.map(cloneWidget) };
+}
+
+/** The layout with new ids for its tabs and cards; `ids`: old to new, for more versions of the same layout. */
+export function withNewIds(l: DashboardLayout, ids = new Map<string, string>()): DashboardLayout {
+  const own = (id: string, prefix?: string) => {
+    if (!ids.has(id)) ids.set(id, uid(prefix));
+    return ids.get(id)!;
+  };
+  const card = (w: WidgetInstance): WidgetInstance => ({ ...w, id: own(w.id), ...(w.children ? { children: w.children.map(card) } : {}) });
+  return { ...l, tabs: l.tabs.map((t) => ({ ...t, id: own(t.id, 'tab'), widgets: t.widgets.map(card) })) };
 }
 
 /** The tab with this id in the current layout. */

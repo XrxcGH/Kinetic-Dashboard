@@ -162,9 +162,9 @@ void camera(String name, String upstreamMjpegUrl);
 void competitionMode(boolean on);
 ```
 
-Adapters for the libraries teams already use are in `com.kinetic.adapt.KineticAdapters` (reflection only, read only; call
+Adapters for the libraries teams already use are in `com.kinetic.adapt.KineticAdapters` (reflection only, and read only except `limelightHeading`; call
 them after your own `update()`): `pedro(follower[, poseName, pathName])`, `roadRunner(poseSource[, poseVelocity,
-poseName])`, `pinpoint(driver[, poseName])`, `otos(sensor[, poseName])`, `limelight(ll, name[, megaTag2])`,
+poseName])`, `pinpoint(driver[, poseName])`, `otos(sensor[, poseName])`, `limelight(ll, name[, megaTag2])`, `limelightHeading(ll, yawDeg)`,
 `aprilTags(processorOrDetections, name[, anglesInRadians[, visionPortal]])`, `ftcDashboardPacket(packet[, prefix])`, and
 `motor(name, motor[, current])`.
 
@@ -357,7 +357,8 @@ estimates for a demo robot, not measurements. The flags and two extra topics:
   line says how many were used. Without `--sim-camera` the simulator stops with a usage message.
 - `--no-fake-limelight`: the fake Limelight is on by default. It is a small REST server on the laptop that answers what
   Kinetic's Limelight proxy at `/limelight/api` allows (`status`, `results`, `hwreport`, `pipeline-atindex`,
-  `pipeline-switch`, and `capture-snapshot`) with three demo pipelines, so the app's Vision page Limelight card works with
+  `pipeline-switch`, and `capture-snapshot`) with three demo pipelines (the other seven slots have the
+  Limelight's default name), so the app's Vision page Limelight card works with
   no robot. A pipeline switch shows as `Limelight/pipeline` on the next loop. With the flag, the card reports that the robot
   has no Limelight proxy.
 - `Sim/odometryDrift` (a number in inches per minute, 0 to 60, default 0): makes the published odometry (`Field/Robot`) drift

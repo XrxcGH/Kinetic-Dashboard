@@ -164,6 +164,7 @@ test('a save over another model says what it replaces, and can keep the points t
     files.set(`${dir}/robot.glb`, new Uint8Array(5));
     files.set(`${dir}/robot3d.json`, JSON.stringify({ format: 'kinetic.robot3d/1', name: 'Old', pois: [poi('l', 'Left'), poi('r', 'Right')] }));
     await press('[data-al-save-btn]');
+    for (let i = 0; i < 50 && !dialog(); i++) await wait(); // a slow computer
     assert.match(dialog().textContent, /This model has none of its 2 points\. Keep them if it is the same robot\./);
     await button(answer);
     assert.deepEqual((JSON.parse(files.get(`${dir}/robot3d.json`)).pois ?? []).map((p) => p.name), names, answer);

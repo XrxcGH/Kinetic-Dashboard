@@ -82,3 +82,9 @@ test('the camera picture draws no target marker for valid false or 0', () => {
   const src = readFileSync(new URL('../src/widgets/special/useCameraOverlay.ts', import.meta.url), 'utf8');
   assert.match(src, /vals\[target\.valid\] !== false && vals\[target\.valid\] !== 0 \?/);
 });
+
+test('a tx that rounds to zero has no minus sign (P-20)', async () => {
+  const r = await readout({ tv: 1, ...ZEROS, tx: -0.04 });
+  assert.match(r.text, /\+0\.0°/);
+  assert.doesNotMatch(r.text, /−0\.0/);
+});

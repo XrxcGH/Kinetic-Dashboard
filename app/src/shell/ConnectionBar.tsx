@@ -32,7 +32,7 @@ import { useRecorder } from '../robot/recorder';
 import { formatDuration } from '../lib/format';
 import { formatWhen } from '../pages/code/logic';
 import { useNow } from '../lib/hooks';
-import { StopButton } from '../robot/StopButton';
+import { StopButton, useStopHeld } from '../robot/StopButton';
 import { cssZoomFactor } from '../lib/uiScale';
 import { Age } from '../components/Age';
 import { notify } from '../components/toast';
@@ -78,6 +78,7 @@ export function ConnectionBar() {
   const lastOp = useLastOpMode((s) => s.last);
   // The rule of Esc: also while the state is unknown or an INIT or START is on its way.
   const canStop = useEscStops();
+  const stopHeld = useStopHeld();
   const lastError = useRobot((s) => s.lastError);
   const noLibrary = useRobot((s) => s.noLibrary);
   const source = useRobot((s) => s.source);
@@ -202,8 +203,9 @@ export function ConnectionBar() {
     addr.length,
     !!usbLink,
   ].join('|');
-  // While the details popover is open, the bar keeps its level (the button it hangs from must stay mounted).
-  const level = useFitLevel(barRef, LV_DOT_REC, fitKey, detailsOpen);
+  // While the details popover is open, the bar keeps its level (the button it hangs from must stay mounted), and so it
+  // does during a press on STOP.
+  const level = useFitLevel(barRef, LV_DOT_REC, fitKey, detailsOpen || stopHeld);
   // The fit only applies while the robot group is on the bar; without it the bar is short.
   const lv = hasRobot || lostOp ? level : Math.min(level, LV_COMPACT_ADDR);
 
@@ -448,6 +450,8 @@ export function ConnectionBar() {
             role={quiet ? 'group' : undefined}
             aria-label={quiet ? 'Last known, the robot is not responding' : undefined}
           >
+            {/* Before the OpMode, whose words change their width: STOP moves only with the bar's level. */}
+            <StopButton className="connbar-stop" />
             {showOp && (
               <span
                 className={`badge ${opStateInfo(opModeState?.state).tone} connbar-op`}
@@ -468,7 +472,6 @@ export function ConnectionBar() {
                 )}
               </span>
             )}
-            <StopButton className="connbar-stop" />
             {typeof battery === 'number' && (lv < LV_NO_BATTERY || !showDetails) && (
               <span className={`badge ${batteryInfo?.tone} connbar-battery`} title={`Battery ${formatVolts(battery)} (${batteryWord})`}>
                 <span aria-hidden>{batteryInfo?.icon}</span> {formatVolts(battery)}

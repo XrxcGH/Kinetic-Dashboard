@@ -646,3 +646,10 @@ test('render Readouts: offline, looking, and the empty state when nothing resolv
   // A topic the user chose that the robot does not send: a muted dash, with the reason as a tooltip and for screen readers.
   assert.match(render(READOUTS(), { items: [{ label: 'Lift', topic: 'Lift/Pos', format: 'number' }] }, connected(), SIZE_4x4), /rdout-value tone-off[^>]*><span class="rdout-text" aria-hidden="true">–<\/span><span class="sr-only">(No Lift from the robot yet|Lift isn't sent yet)/);
 });
+
+test('a heading of half a turn reads 180, and a value that rounds to zero has no minus sign (P-20)', () => {
+  const row = { label: 'H', topic: 'Field/Robot', format: 'number', units: 'rad', precision: 1, fromPose: true };
+  assert.equal(M.readoutText(row, [0, 0, (-179.98 * Math.PI) / 180]).text, '180.0');
+  assert.equal(M.readoutText({ ...row, fromPose: false, units: 'V' }, -0.02).text, '0.0');
+  assert.equal(M.readoutText({ ...row, fromPose: false, units: 'in' }, -180).text, '−180.0', 'only a heading');
+});
