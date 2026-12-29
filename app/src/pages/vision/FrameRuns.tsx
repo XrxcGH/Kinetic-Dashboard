@@ -22,6 +22,7 @@ import { Modal } from '../../components/Modal';
 import { Icon } from '../../components/icons';
 import { EmptyState } from '../../components/pageKit';
 import { notify, notifyError } from '../../components/toast';
+import { formatCount } from '../../lib/format';
 import { browserDownloadBytes, fileStamp } from '../../lib/files';
 import { isElectron, native } from '../../lib/ipc';
 import { MAX_WEB_DOWNLOADS } from '../../lib/pngExport';
@@ -647,7 +648,7 @@ function FrameRuns({ onClose, seed }: { onClose(): void; seed: FrameRunsSeed | n
                 : !rec || !recCam
                   ? 'No recording has camera video yet. Turn on Record camera video in the recorder on the Logs page.'
                   : countOk
-                    ? `Spread evenly over ${recCam.frames.toLocaleString()} recorded ${recCam.frames === 1 ? 'frame' : 'frames'} of ${recCam.camera}. Nothing is added to the frame library.`
+                    ? `Spread evenly over ${formatCount(recCam.frames)} recorded ${recCam.frames === 1 ? 'frame' : 'frames'} of ${recCam.camera}. Nothing is added to the frame library.`
                     : `Enter a whole number from 1 to ${MAX_PULL}.`}
           </p>
         )}

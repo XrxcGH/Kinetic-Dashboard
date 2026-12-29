@@ -18,7 +18,7 @@ import { flushRobotValues, isReplaying, linkStats, onRobotMessage, robotNowMs, r
 import { ipcErrorText, isElectron, native, onNative } from '../lib/ipc';
 import { notify, notifyError } from '../components/toast';
 import { browserDownload, fileStamp, saveTextFile } from '../lib/files';
-import { formatBytes } from '../lib/format';
+import { formatBytes, formatCount } from '../lib/format';
 import { baseName } from '../lib/paths';
 import { isMarkKind, type Mark } from './events';
 import {
@@ -33,10 +33,10 @@ import {
 } from './videoSidecar';
 
 /** "1 message", "2,048 messages" (the count with thousands separators). */
-const messagesText = (n: number): string => `${n.toLocaleString()} ${n === 1 ? 'message' : 'messages'}`;
+const messagesText = (n: number): string => `${formatCount(n)} ${n === 1 ? 'message' : 'messages'}`;
 
 /** "1 line", "2,048 lines". */
-const linesText = (n: number): string => `${n.toLocaleString()} ${n === 1 ? 'line' : 'lines'}`;
+const linesText = (n: number): string => `${formatCount(n)} ${n === 1 ? 'line' : 'lines'}`;
 
 /** A recording kept in memory (browser, or when the desktop app could not write the file). */
 export interface MemoryRecording {
@@ -173,7 +173,7 @@ let videoLeftOut = false;
 function videoText(s: SidecarStatus | null): string {
   if (!s) return videoLeftOut ? ' It has no camera video.' : '';
   if (s.capped) return ` Camera video stopped at the ${VIDEO_CAP_MB} MB cap.`;
-  return ` Camera video: ${s.frames.toLocaleString()} ${s.frames === 1 ? 'frame' : 'frames'}.`;
+  return ` Camera video: ${formatCount(s.frames)} ${s.frames === 1 ? 'frame' : 'frames'}.`;
 }
 
 /** Adds one message to the buffer as a JSONL line and counts it. */
@@ -421,7 +421,7 @@ export async function stopRecording(): Promise<void> {
         ? `The first ${linesText(part.lines)} are in ${baseName(part.file)}. The rest (${linesText(lines)}) is in ${file ? baseName(file) : 'a second file'}.`
         : all
         ? `Saved ${formatBytes(r?.bytes ?? byteCount)} (${messagesText(msgCount)}).`
-        : `Only ${lines.toLocaleString()} of ${linesText(lineCount)} were written${file ? ` to ${baseName(file)}` : ''}.`;
+        : `Only ${formatCount(lines)} of ${linesText(lineCount)} were written${file ? ` to ${baseName(file)}` : ''}.`;
       notify(`${saved}${videoText(videoStatus)}`, all ? 'ok' : 'warn', {
         title: !all ? 'Recording incomplete' : part ? 'Recording saved in two parts' : 'Recording saved',
         action: file ? { label: 'Show in folder', onClick: () => void native.shell.showItemInFolder(file) } : undefined,

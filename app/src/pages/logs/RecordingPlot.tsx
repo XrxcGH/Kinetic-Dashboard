@@ -21,8 +21,8 @@ const FULL_EPS_S = 0.001;
 /** No real reading is this large: some sensors send such a number when they see nothing. */
 const TOO_LARGE = 1e30;
 
-/** The columns without the numbers that would flatten every other value of the plot, and how many those are. */
-export function withoutTooLarge(columns: (number | null)[][]): { drawn: (number | null)[][]; left: number } {
+/** The columns without the numbers that would flatten every other value of the plot, how many those are, and whether nothing else is there. */
+export function withoutTooLarge(columns: (number | null)[][]): { drawn: (number | null)[][]; left: number; none: boolean } {
   let left = 0;
   let others = false;
   for (const c of columns)
@@ -31,8 +31,8 @@ export function withoutTooLarge(columns: (number | null)[][]): { drawn: (number 
       if (Math.abs(v) >= TOO_LARGE) left++;
       else others = true;
     }
-  if (!left || !others) return { drawn: columns, left: 0 };
-  return { drawn: columns.map((c) => c.map((v) => (v != null && Math.abs(v) >= TOO_LARGE ? null : v))), left };
+  if (!left) return { drawn: columns, left, none: false };
+  return { drawn: columns.map((c) => c.map((v) => (v != null && Math.abs(v) >= TOO_LARGE ? null : v))), left, none: !others };
 }
 
 /** uPlot's path of a held line.  A pixel column with many corners draws only its lowest, highest, and last one. */
@@ -103,7 +103,7 @@ export function RecordingPlot({
   marksRef.current = marks;
   // Bumps after the theme, team color, or corner radius is applied to <html>, so the rebuilt plot reads the new colors.
   const styleVersion = useStyleVersion();
-  const { drawn, left } = useMemo(() => withoutTooLarge(columns), [columns]);
+  const { drawn, left, none } = useMemo(() => withoutTooLarge(columns), [columns]);
   const legend = (labels && labels.length === names.length ? labels : names).join('\u0000');
 
   useEffect(() => {
@@ -131,7 +131,8 @@ export function RecordingPlot({
       label,
       labelFont: '12px ' + (cssVar('--font-ui') || 'sans-serif'),
       font: tickFont,
-      ...(fit ? { size: valueAxisSize, values: axisValues } : {}),
+      values: axisValues,
+      ...(fit ? { size: valueAxisSize } : {}),
     });
     const first = times.length ? times[0] : 0;
     const lastSample = times.length ? times[times.length - 1] : 0;
@@ -223,11 +224,13 @@ export function RecordingPlot({
 
   if (!names.length) return <div className="nodata">Pick one or more numeric topics on the left to plot them.</div>;
   if (!times.length) return <div className="nodata">The selected topics have no numeric samples in this recording.</div>;
+  if (none)
+    return <div className="nodata">No data to plot: every value is beyond ±1e+30. Some sensors send such a number when they see nothing.</div>;
   return (
     <>
       {left > 0 && (
         <p className="hint" role="note" style={{ margin: '0 0 4px' }}>
-          Not drawn: {plural(left, 'value')} of 1e+30 or more. Some sensors send such a number when they see nothing.
+          Not drawn: {plural(left, 'value')} beyond ±1e+30. Some sensors send such a number when they see nothing.
         </p>
       )}
       <div ref={hostRef} className="rec-plot" />

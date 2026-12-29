@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LogLevel, LogMsg } from '@shared/protocol';
 import { isReplaying, robotNowMs, useRobot } from '../../robot/store';
 import { notify, notifyError } from '../../components/toast';
+import { formatCount } from '../../lib/format';
 import { saveTextFile, fileStamp } from '../../lib/files';
 import { Icon } from '../../components/icons';
 import { EmptyState, SearchInput } from '../../components/pageKit';
@@ -129,7 +130,7 @@ export function LiveLog() {
     const lines = filtered.map((m) => `${timeText(m)}\t${m.level.toUpperCase()}\t${m.src}\t${m.msg.replace(/\n/g, ' | ')}`);
     try {
       const path = await saveTextFile(`kinetic-log-${fileStamp()}.txt`, lines.join('\n') + '\n', [{ name: 'Text', extensions: ['txt', 'log'] }]);
-      if (path) notify(`Exported ${lines.length.toLocaleString()} ${lines.length === 1 ? 'message' : 'messages'}${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
+      if (path) notify(`Exported ${formatCount(lines.length)} ${lines.length === 1 ? 'message' : 'messages'}${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
     } catch (e) {
       notifyError('Could not export the log', e);
     }
@@ -151,7 +152,7 @@ export function LiveLog() {
                 <Icon name="check" size={10} />
               </span>
               {LEVEL_LABEL[l]}
-              <span className="lvl-n">{levelCounts[l].toLocaleString()}</span>
+              <span className="lvl-n">{formatCount(levelCounts[l])}</span>
             </button>
           ))}
         </div>
@@ -214,7 +215,7 @@ export function LiveLog() {
                 </button>
               }
             >
-              {logs.length.toLocaleString()} message{logs.length === 1 ? ' is' : 's are'} hidden by the level, source, or search filter.
+              {formatCount(logs.length)} message{logs.length === 1 ? ' is' : 's are'} hidden by the level, source, or search filter.
             </EmptyState>
           ))}
         {rows.map((m) => {
@@ -255,8 +256,8 @@ export function LiveLog() {
       {logs.length > 0 && (
         <div className="logs-status">
           <span className="logs-count" role="status">
-            Showing {filtered.length.toLocaleString()} of {logs.length.toLocaleString()} {logs.length === 1 ? 'message' : 'messages'}
-            {filtered.length > MAX_ROWS ? ` (the last ${MAX_ROWS.toLocaleString()} are listed)` : ''}
+            Showing {formatCount(filtered.length)} of {formatCount(logs.length)} {logs.length === 1 ? 'message' : 'messages'}
+            {filtered.length > MAX_ROWS ? ` (the last ${formatCount(MAX_ROWS)} are listed)` : ''}
           </span>
           {filtersChanged && (
             <button className="btn ghost small" onClick={resetFilters}>

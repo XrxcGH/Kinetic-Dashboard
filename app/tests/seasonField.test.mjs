@@ -38,7 +38,9 @@ before(async () => {
       `export { default as MeasurePanel } from './src/pages/field3d/MeasurePanel.tsx';`,
       `export { default as CameraCheckPanel } from './src/pages/field3d/CameraCheckPanel.tsx';`,
       `export { ProjectTab } from './src/pages/settings/ProjectTab.tsx';`,
-      `export { seasonTags } from './src/lib/season.ts';`,
+      `export { seasonTags, savedTags } from './src/lib/season.ts';`,
+      `export { tagSizeIn } from './src/components/cameraOverlay.tsx';`,
+      `export { CameraSettings } from './src/widgets/special/CameraSettings.tsx';`,
       `export { openTagMapEditor } from './src/pages/vision/TagMapEditor.tsx';`,
       `export { openAccuracyTest } from './src/pages/vision/AccuracyTest.tsx';`,
     ],
@@ -145,11 +147,21 @@ const button = (text) => [...doc().querySelectorAll('.modal button')].find((b) =
 const layoutPicks = () => [...doc().querySelectorAll('.modal select')].filter((s) => [...s.options].some((o) => o.value === 'decode'));
 const closeAll = () => M.act(async () => [...doc().querySelectorAll('.modal [aria-label="Close"]')].forEach((b) => b.click()));
 
-test('tags measured with 1.9.29 in a season without a layout show in Measure, Camera check, and the vision tools', async () => {
+test('tags measured for DECODE are offered in a season without a layout, by name, and show everywhere once they are taken over', async () => {
   const wall = [[-60, 0, 0], [60, 0, 180], [0, -60, 90], [0, 60, -90]].map(([x, y, yawDeg], i) => ({ ...mine(41 + i), x, y, yawDeg }));
   const lists = { decode: wall, biobuzz: [mine(30)] };
   save(lists);
   await use('plainseason');
+  assert.deepEqual(ids(), [], 'not taken over silently');
+  assert.doesNotMatch((await look()).measure, /Tag \d/);
+  await M.act(async () => M.openTagMapEditor());
+  await wait();
+  assert.match(doc().body.textContent, /4 tags you measured are saved under DECODE \(2025-2026\)\./);
+  assert.match(doc().body.textContent, /1 tag you measured is saved under BIOBUZZ \(2026-2027\)\./);
+  assert.deepEqual(saved(), lists, 'looking changes nothing');
+  await M.act(async () => button('Use here, too').click());
+  await closeAll();
+  assert.deepEqual({ decode: saved().decode, biobuzz: saved().biobuzz }, lists, 'the stored lists stay as they were');
   const r = await look();
   assert.match(r.measure, /Tag 4\dNearest tag/);
   assert.doesNotMatch(r.measure, /Tag (30|20|24)/);
@@ -160,30 +172,81 @@ test('tags measured with 1.9.29 in a season without a layout show in Measure, Ca
   assert.match(doc().body.textContent, /Tag 41: x -60/);
   assert.ok([...doc().querySelectorAll('.modal option')].some((o) => o.textContent.trim() === 'Tag 41'), 'the accuracy test offers it');
   await closeAll();
-  assert.deepEqual(saved(), lists, 'looking changes nothing');
+});
+
+test('when a season gets a layout later, its own tags stay reachable and stored', async () => {
+  const lists = { 'own:plainseason': [mine(41), mine(42)], decode: [mine(42, 5)] };
+  save(lists);
+  await use('plainseason');
+  const before = M.useSeason.getState().imported;
+  await M.act(async () => M.useSeason.setState({ imported: before.map((e) => (e.id === 'plainseason' ? { ...e, pack: { ...e.pack, tagLayout: 'decode' } } : e)) }));
+  await M.act(async () => M.openTagMapEditor());
+  await wait();
+  const pick = () => layoutPicks()[0];
+  assert.equal(pick().value, 'decode');
+  assert.match(doc().body.textContent, /1 more tag you measured is saved under My own tags\./);
+  await M.act(async () => button('Use here, too').click());
+  assert.deepEqual(saved().decode, [mine(42, 5), mine(41)], 'a tag that is there already is not replaced');
+  assert.deepEqual(saved()['own:plainseason'], lists['own:plainseason']);
+  assert.ok(ids().includes(41));
+  // The other position of tag 42 is still there to look at.
+  await M.act(async () => {
+    pick().value = 'own:plainseason';
+    pick().dispatchEvent(new D.win.Event('change', { bubbles: true }));
+  });
+  assert.match(doc().body.textContent, /Tag 42: x 10/);
+  await closeAll();
+  save({ decode: [mine(41)] });
+  await M.act(async () => M.openTagMapEditor());
+  await wait();
+  assert.equal([...pick().options].some((o) => o.value.startsWith('own:')), false, 'no empty list to pick');
+  await closeAll();
+  await M.act(async () => M.useSeason.setState({ imported: before }));
+});
+
+test('the Camera card reads tag sizes with the measured tags, and its settings name them', async () => {
+  save({ 'own:plainseason': [mine(35)], decode: [mine(20)] });
+  await use('plainseason');
+  const own = `own:plainseason`;
+  assert.equal(M.tagSizeIn(M.savedTags(own), 35), 3);
+  assert.equal(M.tagSizeIn(M.savedTags(own), 20), undefined);
+  assert.equal(M.tagSizeIn(M.savedTags('decode'), 20), 3);
+  const text = async () => {
+    const p = await D.mount(M.createElement(M.CameraSettings, { config: {}, setConfig() {} }));
+    const t = p.host.querySelector('[aria-label="Tag layout"]').options[0].textContent;
+    await p.unmount();
+    return t;
+  };
+  assert.equal(await text(), 'Automatic (My own tags)');
+  save({ decode: [mine(20)] });
+  assert.equal(await text(), 'Automatic');
+  const src = fs.readFileSync(path.join(APP, 'src/widgets/special/useCameraOverlay.ts'), 'utf8');
+  assert.match(src, /savedTags\(resolveTagLayoutId\(config\.tagLayout, seasonTagList\(/);
 });
 
 test('a tag added in the Tag map is there again, and in 3D Field; tags saved under a layout can be taken over', async () => {
-  const before = { decode: [mine(41)], biobuzz: [mine(30), mine(41, 5)] };
+  const before = { decode: [mine(1)], biobuzz: [mine(30), mine(1, 5)] };
   save(before);
   await use('plainseason');
   await M.act(async () => M.openTagMapEditor());
   await wait();
   await M.act(async () => button('Add tag').click());
+  assert.doesNotMatch(doc().body.textContent, /saved under DECODE/, 'tag 1 is in the list now');
   assert.match(doc().body.textContent, /1 more tag you measured is saved under BIOBUZZ/);
   await M.act(async () => button('Use here, too').click());
   assert.equal(button('Use here, too'), undefined);
   await closeAll();
-  assert.deepEqual(ids(), [41, 42, 30]);
+  assert.deepEqual(ids(), [1, 30]);
   assert.deepEqual({ decode: saved().decode, biobuzz: saved().biobuzz }, before, 'the stored lists stay as they were');
   await M.act(async () => M.openTagMapEditor());
   await wait();
-  assert.equal(doc().querySelectorAll('.modal [aria-label^="Remove tag"]').length, 3);
-  for (let i = 0; i < 3; i++) await M.act(async () => doc().querySelector('.modal [aria-label^="Remove tag"]').click());
+  assert.equal(doc().querySelectorAll('.modal [aria-label^="Remove tag"]').length, 2);
+  for (let i = 0; i < 2; i++) await M.act(async () => doc().querySelector('.modal [aria-label^="Remove tag"]').click());
   await closeAll();
   assert.deepEqual(ids(), [], 'removed tags do not come back from the old list');
   await use('newseason');
-  assert.deepEqual(ids(), [41], 'each season has its own list');
+  save({ ...saved(), 'own:newseason': [mine(43)] });
+  assert.deepEqual(ids(), [43], 'each season has its own list');
 });
 
 test('the BIOBUZZ season keeps its own list and layout, and never reads another one', async () => {
@@ -223,7 +286,7 @@ test('one helper for all fields: only Settings and the shot log read the setting
 
 test('Tag map: the line about field poses fits one tag and more', async () => {
   const line = async (tags) => {
-    save({ decode: tags });
+    save({ 'own:plainseason': tags });
     await use('plainseason');
     await M.act(async () => M.openTagMapEditor());
     await wait();

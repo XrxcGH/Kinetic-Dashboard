@@ -379,9 +379,17 @@ export function seasonTagLayoutId(pack: SeasonPack | null, drawing = seasonField
   return isTagLayoutId(id) ? id : undefined;
 }
 
+/** The season's own list of measured tags, used while Kinetic has no layout for it. */
+export const seasonOwnTagList = (pack: SeasonPack | null): string => ownTagList(pack?.id ?? SEASON_NONE);
+
 /** The list a season's measured tags are saved in: its layout's, or one of its own when Kinetic has no layout for it. */
 export function seasonTagList(pack: SeasonPack | null): string {
-  return seasonTagLayoutId(pack) ?? ownTagList(pack?.id ?? SEASON_NONE);
+  return seasonTagLayoutId(pack) ?? seasonOwnTagList(pack);
+}
+
+/** The tags of one list (a layout's id, or a season's own list), with the ones the team measured.  Read anew each time. */
+export function savedTags(listId: string | undefined): TagLayout {
+  return withTeamTags(tagLayout(listId) ?? OWN_TAGS, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), listId ?? ''));
 }
 
 /**
@@ -391,6 +399,12 @@ export function seasonTagList(pack: SeasonPack | null): string {
 export function seasonTags(pack: SeasonPack | null, drawing?: string): TagLayout {
   const id = seasonTagLayoutId(pack, drawing);
   return withTeamTags(tagLayout(id) ?? OWN_TAGS, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, null), seasonTagList(pack), id));
+}
+
+/** seasonTags, or undefined when the season has no layout and the team measured no tag. */
+export function seasonTagsIfAny(pack: SeasonPack | null): TagLayout | undefined {
+  const l = seasonTags(pack);
+  return l.id === OWN_TAGS.id && !l.tags.length ? undefined : l;
 }
 
 /**

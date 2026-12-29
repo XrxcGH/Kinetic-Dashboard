@@ -381,11 +381,11 @@ export function newTeamTag(layout: TagLayout, id: number): TeamTag {
 
 /**
  * The saved team tags of one list, keeping only well-formed entries (the stored JSON may be old or edited).  A season's
- * own list that is not there yet gives the tags of `before`: up to 1.9.29 they were saved under DECODE.
+ * own list that is not there yet gives the tags of `drawn`, the layout of the field drawing in use, if it has one.
  */
-export function readTeamTags(stored: unknown, listId: string, before = 'decode'): TeamTag[] {
+export function readTeamTags(stored: unknown, listId: string, drawn?: string): TeamTag[] {
   if (!isObj(stored)) return [];
-  const list = stored[isOwnTagList(listId) && !(listId in stored) ? before : listId];
+  const list = stored[drawn && isOwnTagList(listId) && !(listId in stored) ? drawn : listId];
   if (!Array.isArray(list)) return [];
   const out: TeamTag[] = [];
   for (const t of list) {

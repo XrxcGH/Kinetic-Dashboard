@@ -13,6 +13,7 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { HTTP_ENDPOINTS } from '@shared/protocol';
 import { robotHttpUrl, robotServerEndpoint } from '../../robot/robotUrls';
 import { robotRequestsBlocked, useRobot } from '../../robot/store';
+import { formatCount } from '../../lib/format';
 import { isElectron, native } from '../../lib/ipc';
 import { useNav } from '../../lib/nav';
 import { usePersistentState } from '../../lib/storage';
@@ -532,7 +533,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
             </button>
             <span className="logs-count" role="status">
               {hits.length
-                ? `${hit >= 0 ? `${(hit + 1).toLocaleString()} of ` : ''}${hits.length.toLocaleString()} ${hits.length === 1 ? 'match' : 'matches'}`
+                ? `${hit >= 0 ? `${formatCount(hit + 1)} of ` : ''}${formatCount(hits.length)} ${hits.length === 1 ? 'match' : 'matches'}`
                 : 'No matches'}
             </span>
           </div>
@@ -570,7 +571,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
                 <Icon name="check" size={10} />
               </span>
               {SEVERITY_LABEL[s]}
-              <span className="lvl-n">{counts[s].toLocaleString()}</span>
+              <span className="lvl-n">{formatCount(counts[s])}</span>
             </button>
           ))}
         </div>
@@ -697,7 +698,7 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
                 : 'The Control Hub has not written anything yet.'
               : q && visible.length
                 ? `No line contains “${q}”.`
-                : `${lines.length === 1 ? 'The only line is' : `${lines.length.toLocaleString()} lines are`} hidden by the level, run, or time filter.`}
+                : `${lines.length === 1 ? 'The only line is' : `${formatCount(lines.length)} lines are`} hidden by the level, run, or time filter.`}
           </EmptyState>
         )}
         {drawn.map((l) => (
@@ -719,12 +720,12 @@ export function RobotLog({ active = true, competition = false }: { active?: bool
       {fetchedAt != null && (
         <div className="logs-status">
           <span className="logs-count" role="status" title={new Date(fetchedAt).toLocaleString()}>
-            {`${lines.length.toLocaleString()} ${lines.length === 1 ? 'line' : 'lines'} (${holds}) · ${heldFile ? 'opened' : 'loaded'} at ${new Date(fetchedAt).toLocaleTimeString()}`}
-            {shownList.length !== lines.length ? ` · ${shownList.length.toLocaleString()} shown` : ''}
+            {`${formatCount(lines.length)} ${lines.length === 1 ? 'line' : 'lines'} (${holds}) · ${heldFile ? 'opened' : 'loaded'} at ${new Date(fetchedAt).toLocaleTimeString()}`}
+            {shownList.length !== lines.length ? ` · ${formatCount(shownList.length)} shown` : ''}
           </span>
           {shownList.length > MAX_DRAWN && (
             <span className="hint">
-              Lines {(ws + 1).toLocaleString()} to {we.toLocaleString()} of these are drawn. Search, pick a run, or set a time window to see the others.
+              Lines {formatCount(ws + 1)} to {formatCount(we)} of these are drawn. Search, pick a run, or set a time window to see the others.
             </span>
           )}
           {filtersChanged && (

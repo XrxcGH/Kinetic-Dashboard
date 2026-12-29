@@ -15,7 +15,7 @@ import { ipcErrorText, isElectron, native } from '../../lib/ipc';
 import { navigate, useNav } from '../../lib/nav';
 import { notify, notifyError } from '../../components/toast';
 import { openBinaryFile } from '../../lib/files';
-import { formatBytes, formatDuration } from '../../lib/format';
+import { formatBytes, formatCount, formatDuration } from '../../lib/format';
 import { baseName } from '../../lib/paths';
 import { useNow } from '../../lib/hooks';
 import { setRecordVideo, stopRecording, useRecordToggle, useRecorder } from '../../robot/recorder';
@@ -247,7 +247,7 @@ function RecorderPanel() {
           <div className="rec-live">
             <div className="rec-stat">
               <div className="label">Messages</div>
-              <span className="num-big">{rec.messages.toLocaleString()}</span>
+              <span className="num-big">{formatCount(rec.messages)}</span>
             </div>
             <div className="rec-stat">
               <div className="label">Size</div>
@@ -350,7 +350,7 @@ function VideoLive() {
     <div className="rec-note">
       <Icon name="video" size={14} />
       <span>
-        Camera video: {video.frames.toLocaleString()} {video.frames === 1 ? 'frame' : 'frames'} from {video.cameras.join(', ') || 'no camera'}
+        Camera video: {formatCount(video.frames)} {video.frames === 1 ? 'frame' : 'frames'} from {video.cameras.join(', ') || 'no camera'}
       </span>
     </div>
   );
@@ -383,7 +383,7 @@ async function listVideos(files: RecordingInfo[]): Promise<Map<string, VideoSumm
 /** The list's Video badge: the cameras and size, and whether the video stopped at the cap. */
 function VideoBadge({ v }: { v: VideoSummary }) {
   const capped = sidecarAtCap(v.bytes);
-  const title = `Camera video of ${v.cameras.join(', ')}: ${v.frames.toLocaleString()} ${v.frames === 1 ? 'frame' : 'frames'}, ${formatBytes(v.bytes)}${
+  const title = `Camera video of ${v.cameras.join(', ')}: ${formatCount(v.frames)} ${v.frames === 1 ? 'frame' : 'frames'}, ${formatBytes(v.bytes)}${
     capped ? `. It stopped at the ${VIDEO_CAP_MB} MB cap.` : ''
   }`;
   return (

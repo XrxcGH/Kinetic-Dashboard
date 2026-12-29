@@ -2,6 +2,15 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.35
+
+- **Tag map**: a season without a tag layout no longer uses the tags you measured for DECODE by itself. **Tag map** says under which season they are saved, and **Use here, too** copies them. If you measured tags for your season with 1.9.29 or older, click it once. Nothing is deleted.
+- **Tag map**: when your season gets a tag layout later, the tags you measured before stay under **My own tags**, and **Use here, too** copies them to the layout.
+- **Detections** and the **Camera** card know the tags your team measured, as **Tag map**, **Accuracy test**, and **3D Field** do.
+- **Settings**: when Kinetic closed in the first second after a damaged or missing settings file, the next start lost your settings and turned automatic downloads on again. It now gets them back.
+- **Recordings**: a topic that holds only the number a sensor sends when it sees nothing says that there is no data to plot. It drew a flat line without a scale.
+- Counts and plot labels use the same number format on every computer, such as 4,050. On some, the language of the computer changed the comma and the point.
+
 ## 1.9.34
 
 - **Auto Builder**: **Optimize** looks for a faster route for a path, or for every path of an auto. It shows the old and the new time and both routes on the field, and changes nothing until you click **Use this route**. It can change curves, middle waypoints, and when the robot turns, and also move the poses you allow, such as the place you shoot from. Speed limits, zones, and locked waypoints stay. It keeps 2 in more room beside obstacles than their margins ask for, where your route has it; you can change that. See [Optimize a path or an auto](auto-builder.md#optimize-a-path-or-an-auto).

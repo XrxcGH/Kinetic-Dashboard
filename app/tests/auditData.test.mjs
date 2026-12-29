@@ -124,6 +124,18 @@ test('Tag detections checks against the layout of the season in use, and says wh
   await M.act(async () => M.useSeason.setState((s) => ({ imported: s.imported.map((e) => ({ ...e, pack: { ...e.pack, tagLayout: undefined, fieldPreset: undefined } })) })));
   await wait();
   assert.match(p.host.textContent, /This season.s field has no tag layout in Kinetic/);
+  assert.match(p.host.textContent, /No layout/);
+  // A tag the team measured is known, as in the Tag map.
+  const key = 'kinetic.tagMap.teamTags';
+  const own = (id) => D.win.localStorage.setItem(key, JSON.stringify({ [`own:${pack.id}`]: [{ id, name: 'Mine', size: 3, x: 1, y: 2, z: 3, yawDeg: 0, tiltDeg: 0 }] }));
+  own(20);
+  await wait(700);
+  assert.match(p.host.textContent, /Has a field pose/);
+  assert.match(p.host.textContent, /Field poses from the tags your team measured/);
+  own(21);
+  await wait(700);
+  assert.match(p.host.textContent, /Tag has no field pose/);
+  D.win.localStorage.removeItem(key);
   await p.unmount();
 });
 

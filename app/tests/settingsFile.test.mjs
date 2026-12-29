@@ -69,7 +69,10 @@ after(() => {
 });
 
 const file = () => path.join(dir, 'settings.json');
-const saved = () => JSON.parse(real.readFileSync(file(), 'utf8'));
+const raw = () => JSON.parse(real.readFileSync(file(), 'utf8'));
+/** The mark that the page has not answered yet. */
+const MARK = 'askPageForSettings';
+const saved = () => (({ [MARK]: _, ...values }) => values)(raw());
 const lock = () => {
   fs.readFileSync = (f, ...a) => {
     if (String(f) === file()) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' });
@@ -261,6 +264,43 @@ test('settings of a wrong type fall back to their defaults, and the file is kept
   restart();
   assert.deepEqual(S.getSettings(), { competitionMode: true, later: { x: 1 }, a: 1 });
   assert.equal(S.settingsProblem(), null, 'not again at the next start');
+});
+
+test('Kinetic ends before the page has given the settings back: the next start still asks for them', async () => {
+  const page = { competitionMode: true, updateAutoDownload: false };
+  for (const text of [null, '{"competitionMode":true,"upd', '{"competitionMode":"yes","updateAutoDownload":"no"}']) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir);
+    if (text) fs.writeFileSync(file(), text);
+    for (let i = 0; i < 2; i++) {
+      restart();
+      await S.setSettings({ lastRunVersion: '1.0.0' }); // what each start saves by itself
+      assert.equal(S.settingsBlocked(), true, 'the choices are not known yet');
+      assert.deepEqual(S.getSettings(), { lastRunVersion: '1.0.0' });
+    }
+    restart();
+    assert.deepEqual(S.restoreSettings(page), { lastRunVersion: '1.0.0', ...page });
+    assert.equal(S.settingsBlocked(), false);
+    if (text) assert.match(S.settingsProblem(), /kept as settings\.damaged-/, 'said, since the first start could not');
+    else assert.equal(S.settingsProblem(), null);
+    await S.flushSettings();
+    assert.deepEqual(raw(), { lastRunVersion: '1.0.0', ...page });
+    restart();
+    await S.setSettings({ competitionMode: undefined });
+    assert.deepEqual(S.restoreSettings(page), { lastRunVersion: '1.0.0', updateAutoDownload: false }, 'only once');
+  }
+});
+
+test('a new install keeps no mark once the page has answered, and an older version that kept it in the page changes nothing', async () => {
+  await S.setSettings({ lastRunVersion: '1.0.0' });
+  assert.deepEqual(raw(), { lastRunVersion: '1.0.0', [MARK]: true });
+  S.restoreSettings({});
+  await S.flushSettings();
+  assert.deepEqual(raw(), { lastRunVersion: '1.0.0' });
+  fs.rmSync(file());
+  restart();
+  assert.deepEqual(S.restoreSettings({ [MARK]: true, theme: 'dark' }), { theme: 'dark' });
+  await S.flushSettings();
 });
 
 test('after a damaged file the page gives back what it still has, once, and the message names the settings that are lost', async () => {

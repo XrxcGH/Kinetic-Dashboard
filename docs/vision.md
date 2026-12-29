@@ -101,7 +101,7 @@ The **Detections** card shows the rows as your robot code sent them:
 
 - The array values are kept after the camera loses the target, so the table says **Not current** while the camera sees no target and after its data is a second old, like the Camera card's overlays.
 - A row with the tag id **Cluster** is a group of tags measured as one target (see [AprilTag frames](#apriltag-frames)).
-- **Tag has no field pose** marks a tag that the current season's tag layout does not place on the field. Such a tag cannot give a robot pose.
+- **Tag has no field pose** marks a tag that has no place on the field, in the current season's tag layout or among the tags your team measured. Such a tag cannot give a robot pose.
 - The axes depend on who sent the row (see [AprilTag frames](#apriltag-frames)), so check one tag by hand before you rely on x, y, and z.
 
 The Link and power card's **Open vision health** button opens the Health card.
@@ -316,12 +316,12 @@ Positions are in Kinetic's FTC frame, in inches from the field center. A camera 
 
 **Tag map** shows a season's AprilTag layout on the field and lets you add the tags your team measured on its own field. It works with the robot off.
 
-- Choose the **Layout**. When Kinetic has no layout for your season, it is **My own tags**: only the tags you add here. Poses are shown in Kinetic's FTC frame; a layout written in another frame is turned for you, and the dialog says so.
+- Choose the **Layout**. When Kinetic has no layout for your season, it is **My own tags**: only the tags you add here. They stay in the list when your season gets a layout later. Poses are shown in Kinetic's FTC frame; a layout written in another frame is turned for you, and the dialog says so.
 - **Team-measured tags** lists your tags: **Add tag** with an id, then edit its **Name**, **Size (in)** (the black square's edge), **X**, **Y**, and **Z** (inches from the field center, Z up from the tiles), **Facing (°)** (the way the tag looks, counterclockwise from +X), and **Tilt (°)** (0 is vertical, 90 lies flat facing up). A team tag replaces the layout's tag with the same id.
 - The dialog checks the layout and your tags, and lists what to fix before you export.
 - **Copy Java** and **Save Java file** give a builder for the SDK's `AprilTagLibrary`, in inches, to give to `AprilTagProcessor.Builder.setTagLibrary(...)`. Nothing is uploaded.
 
-Your tags are saved in this app on this computer, one list per layout, and one per season without a layout; they do not travel with the project yet. **3D Field** and **Accuracy test** use the same list. When you saved tags under another layout, the dialog says so, and **Use here, too** copies them into the list you see.
+Your tags are saved in this app on this computer, one list per layout, and one per season without a layout; they do not travel with the project yet. **3D Field**, **Accuracy test**, **Detections**, and the **Camera** card use the same list. When your season has no layout and you saved tags under one, such as last season's, the dialog names it, and **Use here, too** copies them into the list you see. It does the same for **My own tags** when your season got a layout later. The list they come from stays as it is.
 
 ## Color tuner
 

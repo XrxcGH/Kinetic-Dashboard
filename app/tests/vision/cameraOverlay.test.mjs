@@ -16,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { intrinsicsFromFov, projectTagCorners, txTyToPixel } from '../../src/field/cameraModel.ts';
+import { tagLayout } from '../../src/field/tagLayouts.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const D = Math.PI / 180;
@@ -480,11 +481,11 @@ test('tag sizes: from the chosen layout, the season field\'s by default; unknown
   assert.equal(M.resolveTagLayoutId('', 'biobuzz'), 'biobuzz');
   assert.equal(M.resolveTagLayoutId('', undefined), undefined);
   assert.equal(M.resolveTagLayoutId('decode', 'biobuzz'), 'decode');
-  assert.equal(M.tagSizeIn('decode', 20), 6.5);
-  assert.equal(M.tagSizeIn('decode', 21), 6.5); // no field pose, but a size
-  assert.equal(M.tagSizeIn('biobuzz', 34), 3.25); // a cluster member (the sim's demo tags)
-  assert.equal(M.tagSizeIn('decode', 34), undefined);
-  assert.equal(M.tagSizeIn('nope', 20), undefined);
+  assert.equal(M.tagSizeIn(tagLayout('decode'), 20), 6.5);
+  assert.equal(M.tagSizeIn(tagLayout('decode'), 21), 6.5); // no field pose, but a size
+  assert.equal(M.tagSizeIn(tagLayout('biobuzz'), 34), 3.25); // a cluster member (the sim's demo tags)
+  assert.equal(M.tagSizeIn(tagLayout('decode'), 34), undefined);
+  assert.equal(M.tagSizeIn(undefined, 20), undefined);
   assert.ok(M.tagLayoutChoices().some((l) => l.id === 'decode' && l.name === 'DECODE'));
 });
 

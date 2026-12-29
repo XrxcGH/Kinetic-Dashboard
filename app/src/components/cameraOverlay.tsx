@@ -38,7 +38,7 @@
 import type { ReactNode } from 'react';
 import { findTopicByRole, type TopicInfo } from '@shared/protocol';
 import { intrinsicsFromFov, projectPoint, projectTagCorners, txTyToPixel, type CameraModel, type PixelPoint, type TagPose, type Vec3 } from '../field/cameraModel.ts';
-import { findTag, tagLayout, TAG_LAYOUT_IDS } from '../field/tagLayouts.ts';
+import { findTag, tagLayout, TAG_LAYOUT_IDS, type TagLayout } from '../field/tagLayouts.ts';
 import { TARGET_SEEN_NAMES } from '../robot/roles.ts';
 import { drawable, fixed } from '../lib/num.ts';
 
@@ -240,7 +240,7 @@ export function boxCorners(b: Box): PixelPoint[] {
 
 // ------------------------------------------------------------------------------------------------ tag sizes
 
-/** The layout the Camera widget reads tag sizes from: '' means the layout of the season in use (lib/season.ts seasonTagLayoutId). */
+/** The tag list the Camera widget reads tag sizes from: '' means the one of the season in use (lib/season.ts seasonTagList). */
 export function resolveTagLayoutId(setting: string | undefined, ofSeason: string | undefined): string | undefined {
   return (setting ?? '').trim() || ofSeason;
 }
@@ -251,8 +251,7 @@ export function tagLayoutChoices(): { id: string; name: string }[] {
 }
 
 /** A tag's black-square size (inches) in a layout, or undefined when the layout or the tag is unknown. */
-export function tagSizeIn(layoutId: string | undefined, id: number): number | undefined {
-  const layout = tagLayout(layoutId);
+export function tagSizeIn(layout: TagLayout | undefined, id: number): number | undefined {
   const size = layout ? findTag(layout, id)?.size : undefined;
   return size != null && size > 0 ? size : undefined;
 }
