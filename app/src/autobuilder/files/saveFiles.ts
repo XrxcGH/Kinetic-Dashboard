@@ -3,6 +3,7 @@ import { AUTO_PROJECT_FILE } from '@shared/protocol';
 import { notify } from '../../components/toast';
 import { isElectron, native } from '../../lib/ipc';
 import type { DocEntry, FileKey, HistoryKey, StorageLocation } from '../store';
+import { chooseFolder } from './chooseFolder';
 import { st, withBusy } from './steps';
 import { relOf, textOf } from './fileText';
 import { robotConnected } from './robotFiles';
@@ -17,7 +18,7 @@ async function chooseSaveLocation(): Promise<StorageLocation | null> {
   const info = await projectRootInfo();
   if (info) return { kind: 'project', root: info.root };
   if (isElectron) {
-    const dir = await native.autos.chooseFolder().catch(() => null);
+    const dir = await chooseFolder().catch(() => null);
     return dir ? { kind: 'project', root: dir } : null;
   }
   if (robotConnected()) return { kind: 'robot' };

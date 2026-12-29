@@ -13,7 +13,7 @@ import { hasAutoProject } from '../lib/controlsFile';
 import { dialogStart } from '../lib/dialogDir';
 import { askOpen } from './files';
 import { getSettings, setSettings } from './settings';
-import { absPath, errText, isWin, optStr, str, type Handler } from './util';
+import { absPath, errText, isDir, isWin, optStr, str, type Handler } from './util';
 
 const SETTING_KEY = 'autoBuilderFolders';
 /** <project>/TeamCode/src/main/assets/kinetic, as path segments. */
@@ -26,12 +26,18 @@ function chosenFolders(): string[] {
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
 
+const addChosen = (dir: string) => setSettings({ [SETTING_KEY]: [dir, ...chosenFolders().filter((f) => norm(f) !== norm(dir))].slice(0, 20) });
+
+/** True when the path ends with the first `n` parts of PROJECT_SUFFIX. */
+function endsInSuffix(dir: string, n: number): boolean {
+  const tail = path.resolve(dir).split(/[\\/]+/).filter(Boolean).slice(-n);
+  const same = (a: string, b: string) => (isWin ? a.toLowerCase() === b.toLowerCase() : a === b);
+  return tail.length === n && tail.every((p, i) => same(p, PROJECT_SUFFIX[i]));
+}
+
 /** True when the root is a project's assets/kinetic folder or a folder the user chose. */
 function isAllowedRoot(root: string): boolean {
-  const parts = path.resolve(root).split(/[\\/]+/).filter(Boolean);
-  const tail = parts.slice(-PROJECT_SUFFIX.length);
-  const same = (a: string, b: string) => (isWin ? a.toLowerCase() === b.toLowerCase() : a === b);
-  if (tail.length === PROJECT_SUFFIX.length && tail.every((p, i) => same(p, PROJECT_SUFFIX[i]))) return true;
+  if (endsInSuffix(root, PROJECT_SUFFIX.length)) return true;
   const n = norm(root);
   return chosenFolders().some((f) => norm(f) === n);
 }
@@ -141,11 +147,18 @@ export const autosHandlers = {
       defaultPath: dialogStart(optStr(defaultPath, 'defaultPath')),
       properties: ['openDirectory', 'createDirectory'],
     });
-    if (dir) {
-      const list = chosenFolders().filter((f) => norm(f) !== norm(dir));
-      await setSettings({ [SETTING_KEY]: [dir, ...list].slice(0, 20) });
-    }
+    if (dir) await addChosen(dir);
     return dir;
+  },
+  'autos.folderInside': async (dirArg): Promise<string | null> => {
+    const dir = absPath(dirArg, 'dir');
+    if (endsInSuffix(dir, PROJECT_SUFFIX.length) || (await hasAutoProject(dir))) return null;
+    for (let n = PROJECT_SUFFIX.length - 1; n > 0; n--) if (endsInSuffix(dir, n)) return path.join(dir, ...PROJECT_SUFFIX.slice(n));
+    if (isDir(path.join(dir, PROJECT_SUFFIX[0]))) return path.join(dir, ...PROJECT_SUFFIX);
+    const below = path.join(dir, PROJECT_SUFFIX.at(-1)!);
+    if (!isAllowedRoot(dir) || !(await hasAutoProject(below))) return null;
+    await addChosen(below);
+    return below;
   },
   'autos.list': async (root): Promise<AutoFileEntry[]> => listRoot(checkRoot(root)),
   'autos.read': async (root, rel): Promise<string> => {

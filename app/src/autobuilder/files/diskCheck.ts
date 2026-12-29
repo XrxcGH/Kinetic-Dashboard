@@ -9,6 +9,7 @@ import { listText } from '../../lib/text';
 import { parseDocText, parseProjectText } from '../modelParse';
 import { serializeDoc, serializeProject } from '../modelSerialize';
 import { parseFileKey, type FileKey, type HistoryKey, type StorageLocation } from '../store';
+import { chooseFolder } from './chooseFolder';
 import { st, withBusy } from './steps';
 import { relOf, textOf } from './fileText';
 import { clearDrafts } from './drafts';
@@ -120,7 +121,7 @@ async function folderGone(root: string): Promise<{ write: HistoryKey[]; loaded: 
     ],
   });
   if (!pick) return null;
-  const to = pick === 'here' ? root : await native.autos.chooseFolder(root).catch(() => null);
+  const to = pick === 'here' ? root : await chooseFolder(root).catch(() => null);
   if (!to) return null;
   const loc: StorageLocation = { kind: 'project', root: to };
   const all: HistoryKey[] = ['project', ...(Object.keys(st().files) as FileKey[])];
