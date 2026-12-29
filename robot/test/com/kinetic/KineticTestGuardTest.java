@@ -74,6 +74,7 @@ public class KineticTestGuardTest {
 
     @After
     public void tearDown() {
+        GamepadFeedback.setPlatform(null);
         TuneLimits.setTeamMax(Double.NaN);
         Kinetic.competitionMode(false);
         KineticTestSupport.reset();
@@ -225,7 +226,115 @@ public class KineticTestGuardTest {
         assertEquals(KineticTestGuard.STOP_DISCONNECTED, g.reason());
     }
 
+    // ------------------------------------------------------------------------------------------------ lost link
+
+    /** The Driver Station link of a platform; it reads the gamepads as the library does. */
+    static final class Link implements GamepadFeedback.Platform {
+        double ageS = 0.05;
+
+        @Override
+        public Object pad(int slot) {
+            return null;
+        }
+
+        @Override
+        public int buttons(Object pad) {
+            return -1;
+        }
+
+        @Override
+        public double linkAgeS() {
+            return ageS;
+        }
+
+        @Override
+        public boolean cue(Object pad, GamepadFeedback.Cue cue) {
+            return false;
+        }
+    }
+
+    /** A path follower drives the motors, and the test only asks mustStop: A stays held in the last packet. */
+    @Test
+    public void aLostLinkStopsARunThatOnlyAsksMustStop() {
+        for (KineticTestGuard.Tier tier : new KineticTestGuard.Tier[] {KineticTestGuard.Tier.HOLD, KineticTestGuard.Tier.STAND}) {
+            Link link = new Link();
+            GamepadFeedback.setPlatform(link);
+            g1.a = true;
+            KineticTestGuard g = armed(KineticTestGuard.drive(tier));
+            for (int i = 0; i < 200; i++) { // heartbeats come late now and then, and the gamepad sends nothing new
+                clock.ms(20);
+                link.ageS = i % 50 == 0 ? 0.45 : 0.1;
+                assertFalse(tier + " " + g.reason(), g.mustStop(g1, g2, g.maxPower(), 40));
+            }
+            link.ageS = 0.51;
+            assertTrue(tier.name(), g.mustStop(g1, g2, g.maxPower(), 40));
+            assertEquals("Stopped: the Driver Station link was lost.", g.reason());
+            link.ageS = 0.05;
+            assertTrue("the link coming back does not start the robot", g.mustStop(g1, g2, g.maxPower(), 40));
+            assertFalse(g.arm());
+        }
+    }
+
+    @Test
+    public void aLinkLostBetweenAAndArmStopsAtTheFirstLoop() {
+        Link link = new Link();
+        GamepadFeedback.setPlatform(link);
+        KineticTestGuard g = KineticTestGuard.drive(KineticTestGuard.Tier.STAND).clock(clock);
+        assertFalse(g.confirmed(g1, g2));
+        g1.a = true;
+        assertTrue(g.confirmed(g1, g2));
+        link.ageS = 1;
+        assertTrue(g.arm());
+        assertTrue(g.mustStop(g1, g2, 0.3, 40));
+        assertEquals(KineticTestGuard.STOP_LINK, g.reason());
+    }
+
+    @Test
+    public void aRunThatNeverHadALinkGoesOnUnlessAMustBeHeld() {
+        Link link = new Link();
+        link.ageS = 1e6; // no Driver Station since the robot started
+        GamepadFeedback.setPlatform(link);
+        KineticTestGuard g = stand();
+        assertFalse(g.mustStop(g1, g2, 0.3, 40));
+        link.ageS = 0.1; // one connects: from now on it counts
+        assertFalse(g.mustStop(g1, g2, 0.3, 40));
+        link.ageS = 0.6;
+        assertTrue(g.mustStop(g1, g2, 0.3, 40));
+        assertEquals(KineticTestGuard.STOP_LINK, g.reason());
+
+        link.ageS = 1e6;
+        g1.a = true;
+        KineticTestGuard h = armed(KineticTestGuard.drive(KineticTestGuard.Tier.HOLD));
+        assertTrue(h.mustStop(g1, g2, 0.3, 40));
+        assertEquals(KineticTestGuard.STOP_LINK, h.reason());
+
+        link.ageS = Double.NaN; // an SDK that does not tell: as before
+        KineticTestGuard n = armed(KineticTestGuard.drive(KineticTestGuard.Tier.HOLD));
+        assertFalse(n.mustStop(g1, g2, 0.3, 40));
+    }
+
     // ------------------------------------------------------------------------------------------------ A gate
+
+    @Test
+    public void fullDrivePowerInStandNeedsABeforeEveryRun() {
+        KineticTestGuard g = KineticTestGuard.drive(KineticTestGuard.Tier.STAND).clock(clock).allowFullDrivePower(true);
+        TuneLimits.setTeamMax(Double.NaN);
+        for (int run = 0; run < 2; run++) {
+            assertFalse(g.arm());
+            assertEquals("Not started: full power needs A pressed first.", g.reason());
+            g1.a = false;
+            g.confirmed(g1, g2);
+            g1.a = true;
+            assertTrue(g.confirmed(g1, g2));
+            assertTrue(g.arm());
+            assertEquals(1.0, g.clamp(1), 0);
+            assertFalse(g.mustStop(g1, g2, 1, 40));
+            g.disarm();
+        }
+        // asked for only after arm(): the default cap stays for this run
+        KineticTestGuard late = stand().allowFullDrivePower(true);
+        assertEquals(TuneLimits.KINETIC_DEFAULT_MAX_POWER, late.clamp(1), 1e-12);
+    }
 
     @Test
     public void confirmedSaysWhenItCannotReadAGamepad() {
@@ -525,7 +634,11 @@ public class KineticTestGuardTest {
         assertEquals(0.5, KineticTestGuard.drive(null).maxPower(), 0); // a null tier is WALK
         assertEquals(1.0, KineticTestGuard.drive(KineticTestGuard.Tier.STAND).maxPower(), 0);
         assertEquals(1.0, KineticTestGuard.drive(KineticTestGuard.Tier.HOLD).maxPower(), 0);
-        assertEquals(0.8, KineticTestGuard.drive(KineticTestGuard.Tier.WALK).maxPower(0.8).maxPower(), 1e-12);
+        // maxPower only lowers a tier's cap
+        assertEquals(0.5, KineticTestGuard.drive(KineticTestGuard.Tier.WALK).maxPower(0.8).maxPower(), 1e-12);
+        assertEquals(0.3, KineticTestGuard.drive(KineticTestGuard.Tier.WALK).maxPower(0.3).maxPower(), 1e-12);
+        assertEquals(0, KineticTestGuard.drive(KineticTestGuard.Tier.READ).maxPower(1).maxPower(), 0);
+        assertEquals(0, KineticTestGuard.mechanism(KineticTestGuard.Tier.HAND, 2000).maxPower(1).maxPower(), 0);
         assertEquals(0.5, KineticTestGuard.drive(KineticTestGuard.Tier.STAND).maxPower(-0.5).maxPower(), 1e-12);
         assertEquals(1.0, KineticTestGuard.drive(KineticTestGuard.Tier.STAND).maxPower(-3).maxPower(), 1e-12);
         Kinetic.tuning.maxPower(0.7);

@@ -39,6 +39,7 @@ import com.qualcomm.robotcore.hardware.LED;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.hardware.TouchSensor;
 import com.qualcomm.robotcore.hardware.VoltageSensor;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
 import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
@@ -719,6 +720,33 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         long t1 = injected1, t2 = injected2;
         if (t1 != 0 && now - t1 < INJECTED_RECENT_NANOS && g == pad(1)) return true;
         return t2 != 0 && now - t2 < INJECTED_RECENT_NANOS && g == pad(2);
+    }
+
+    /** The SDK's own timer since the last heartbeat (EventLoopManager.lastHeartbeatReceived); looked up once. */
+    private Field linkEvents, linkTimer;
+    private volatile boolean linkFailed;
+
+    /** When the link is lost, the SDK itself ends the OpMode only 2 s after the last packet (SDK 12.0.0). */
+    @Override
+    public double linkAgeS() {
+        if (linkFailed) return Double.NaN;
+        try {
+            if (linkTimer == null) {
+                Field e = OpModeManagerImpl.class.getDeclaredField("eventLoopManager");
+                Field t = e.getType().getDeclaredField("lastHeartbeatReceived");
+                e.setAccessible(true);
+                t.setAccessible(true);
+                linkEvents = e;
+                linkTimer = t;
+            }
+            Object events = linkEvents.get(manager);
+            Object timer = events == null ? null : linkTimer.get(events);
+            return timer == null ? Double.NaN : ((ElapsedTime) timer).seconds();
+        } catch (Throwable t) {
+            linkFailed = true;
+            core.logInternal("warn", "With this FTC SDK a test guard cannot see that the Driver Station link was lost: " + t);
+            return Double.NaN;
+        }
     }
 
     /**

@@ -56,6 +56,11 @@ final class SimSoloPads implements GamepadFeedback.Platform {
     }
 
     @Override
+    public double linkAgeS() {
+        return Double.NaN; // no Driver Station link here
+    }
+
+    @Override
     public boolean cue(Object pad, GamepadFeedback.Cue cue) {
         if (pad == null || cue == null) return false;
         int slot = pad == pads.pad(1) ? 1 : pad == pads.pad(2) ? 2 : 0;

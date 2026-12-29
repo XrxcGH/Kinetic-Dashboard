@@ -2,7 +2,6 @@
 package com.kinetic.tuning;
 
 import com.kinetic.KineticTestGuard;
-import com.kinetic.core.Json;
 import com.kinetic.core.TestHandler;
 
 import java.util.Map;
@@ -18,8 +17,8 @@ final class SoloGuards {
     }
 
     /**
-     * The solo guard of a testStart with {@code params.run} (null without it), armed now: the tier from
-     * {@code run.attend} ("hold" runs on the app's hold-to-run control, so it is guarded as STAND), the time cap,
+     * The solo guard of a testStart with {@code params.run} (null without it), armed now: always as STAND, whatever
+     * {@code run.attend} says ("hold" runs on the app's hold-to-run control), the time cap,
      * {@code limits.powerCap} when given and otherwise full power (so the team's output cap and the procedure's own
      * cap govern, never the tier's default: the app sends the Walk-up 0.5 limit as {@code limits.powerCap} where it
      * applies), and every key but X, B, and BACK exempt (the procedures read the others). The guard form follows the
@@ -31,11 +30,7 @@ final class SoloGuards {
     static KineticTestGuard soloGuard(final TestFamily family, Map<String, Object> run, TestProcedure p0,
             Map<String, Object> limits, double cap) {
         if (run == null) return null;
-        String attend = Json.str(run, "attend");
-        KineticTestGuard.Tier tier = KineticTestGuard.Tier.STAND;
-        if ("read".equals(attend)) tier = KineticTestGuard.Tier.READ;
-        else if ("hand".equals(attend)) tier = KineticTestGuard.Tier.HAND;
-        else if ("walk".equals(attend)) tier = KineticTestGuard.Tier.WALK;
+        KineticTestGuard.Tier tier = KineticTestGuard.Tier.STAND; // the other tiers only cap the power (see above)
         double top = 0;
         boolean afterMotion = false;
         boolean feed = p0 instanceof GuardFeed;
