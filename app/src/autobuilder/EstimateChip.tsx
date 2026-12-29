@@ -13,6 +13,7 @@ import type { SeasonPack } from '@shared/season';
 import { autoTimeline } from './derived';
 import { AbIcon } from './icons';
 import { NumberField } from './panels/controls';
+import { shownState, useOptimizer } from './optimize/ui/state';
 import { allPaths, fileKey, useAutoBuilder } from './store';
 import { useActiveSeason, useSeasonParams } from '../lib/season';
 import { readJSON } from '../lib/storage';
@@ -49,11 +50,12 @@ export interface OpenAutoEstimate {
   setParam(id: string, value: number | null): void;
 }
 
-/** The estimate of the auto named `name` (null name: nothing to estimate). */
+/** The estimate of the auto named `name` (null name: nothing to estimate), with the optimizer's result while it waits. */
 export function useOpenAutoEstimate(name: string | null): OpenAutoEstimate {
-  const auto = useAutoBuilder((s) => (name ? (s.files[fileKey('auto', name)]?.doc as KAuto | undefined) : undefined)) ?? null;
-  const files = useAutoBuilder((s) => s.files);
-  const project = useAutoBuilder((s) => s.project);
+  useOptimizer((o) => o.result);
+  const auto = useAutoBuilder((s) => (name ? (shownState(s).files[fileKey('auto', name)]?.doc as KAuto | undefined) : undefined)) ?? null;
+  const files = useAutoBuilder((s) => shownState(s).files);
+  const project = useAutoBuilder((s) => shownState(s).project);
   const alliance = useAutoBuilder((s) => s.view.alliance);
   const { pack } = useActiveSeason();
   const [params, setParams] = useSeasonParams(pack);

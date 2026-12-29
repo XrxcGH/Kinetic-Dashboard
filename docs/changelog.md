@@ -6,6 +6,11 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 - **Test Day** in two browser windows: marks that you cleared, or a whole old session after **New session**, no longer come back from a tab that the browser had put to sleep, or that you left and opened again with **Back**. It happened after 40 or more saves in the other window, and each letter of a note is one save. Such a tab now also shows the current results at once. Reload every open Kinetic tab after the update.
 - **Test Day** in two browser windows: when both changed the same note, the words they share stay once, and a word that one of them deleted stays deleted.
+- **Optimize** keeps the points for where the robot ends: a parking pose that may move stays where **PARK** and **LEAVE** count, on both alliances and in every auto that changes. It could leave the loading zone without a word. When only a route with fewer points is faster, the panel names the auto and the points, and **Use this route** needs your OK.
+- **Estimated AUTO** shows the points of the new route while a result of **Optimize** waits. It showed the old ones.
+- **Optimize**: a pose that moves no longer puts a pathfind step of another auto into a no-go area or the wall. The step is checked with its own heading, on both alliances.
+- **Optimize**: when a faster route would make another auto slower, the panel names that auto. It said only that no faster route was found, and to let more poses move.
+- **Optimize**: a start that slid along the wall no longer gets the note that it now has less room to the wall.
 
 ## 1.9.38
 

@@ -14,7 +14,7 @@ import type { Move } from './params.ts';
 /** Kept clear of each limit (in), since a moved pose is rounded. */
 const CLEAR_IN = 0.01;
 
-const alliancesOf = (project: KProject): AllianceColor[] => {
+export const alliancesOf = (project: KProject): AllianceColor[] => {
   const drawn = project.defaultAlliance;
   return project.allianceFlip === 'none' ? [drawn] : [drawn, drawn === 'red' ? 'blue' : 'red'];
 };

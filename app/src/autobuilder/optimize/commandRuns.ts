@@ -86,6 +86,8 @@ const canStop = (n: KCommandNode): boolean => isGroupNode(n) && (((n.type === 'r
 export class Keep {
   /** A faster route was left out, because it takes something from a command. */
   hit = false;
+  /** Or because an auto gets fewer points for where the robot ends (affected.ts). */
+  points = false;
   private autos: { auto: KAuto; was: CommandRun[]; pathfindS: (node: string) => number }[];
   private project: KProject;
   private paths: Record<string, KPath>;
