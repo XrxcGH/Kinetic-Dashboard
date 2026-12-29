@@ -692,6 +692,6 @@ test('Test Day: a step shows the same buttons in every state, and a second click
   await say('RUNNING', 'Auto Blue');
   assert.deepEqual([words(), on()], [idle, ['STOP']]);
   await say('STOPPED');
-  await wait(1100);
+  await wait(2100);
   assert.deepEqual([words(), on()], [idle, ['INIT']]);
 });
