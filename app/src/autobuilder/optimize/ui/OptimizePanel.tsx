@@ -302,6 +302,9 @@ function What({ items }: { items: string[] }) {
   );
 }
 
+/** "Start moved 6.0 in, curves": only the first of the changes keeps its capital. */
+const sentence = (what: string[]) => what.map((w, i) => (i ? w.charAt(0).toLowerCase() + w.slice(1) : w)).join(', ');
+
 function Times({ title, rows }: { title: string; rows: { name: string; before: number; after: number; what?: string[] }[] }) {
   return (
     <div className="ab-opt-block">
@@ -313,7 +316,7 @@ function Times({ title, rows }: { title: string; rows: { name: string; before: n
             <span className="ab-opt-times mono">
               <b>{sec(r.after)}</b> <span className="ab-opt-was">was {sec(r.before)}</span>
             </span>
-            {!!r.what?.length && <span className="ab-opt-what">{r.what.join(', ')}</span>}
+            {!!r.what?.length && <span className="ab-opt-what">{sentence(r.what)}</span>}
           </li>
         ))}
       </ul>
