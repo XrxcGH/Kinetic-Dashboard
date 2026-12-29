@@ -17,7 +17,6 @@ const { isWritten } = await import('../../src/pages/testday/match.ts');
 
 const FILE = 'docs/TEST_DAY.md';
 const KEY = 'kinetic.testday.session.' + FILE;
-const OLDER = 'kinetic.testday.before1933.' + FILE;
 const md = (text) => parseChecklist(['# Test day', ...text].join('\n'));
 /** Opens the checklist and saves it, as the page does. */
 const open = (text) => {
@@ -43,7 +42,10 @@ const shown = (text) => {
 };
 const saved = () => store.get(KEY);
 const goneNotes = () => (JSON.parse(saved()).gone ?? []).map((g) => g.notes).sort();
-test.beforeEach(() => store.clear());
+test.beforeEach(() => {
+  store.clear();
+  S.clearSession(FILE);
+});
 
 const MECH = 'Mechanism ____ moves through its whole range without binding';
 const lift = { status: 'pass', notes: 'lift smooth', blanks: ['Lift'] };
@@ -91,17 +93,14 @@ const match27 = ['## Match 27', '- [ ] Fresh battery in the robot'];
 
 test('1c: a 1.9.30 profile loses no note at its first start, and shows none on the wrong step', () => {
   put(from1930);
-  const old = saved();
   const s = open(match27);
   const r = s.results['i-h-match-27-1'];
   assert.match(saved(), /battery two is dead/);
   assert.deepEqual([r.status, r.notes, r.blanks, r.again], ['todo', '', [], true]);
   assert.deepEqual(goneNotes(), ['battery one', 'battery two is dead'], 'the copy 1.9.30 made is there once');
-  assert.equal(store.get(OLDER), old, 'the older results are kept as they were');
   s.results['i-h-match-27-1'].notes = 'new';
   saveSession(s);
   open(match27);
-  assert.equal(store.get(OLDER), old, 'and never written again');
 });
 
 test('2: a corrected heading or a step under another heading keeps its notes in sight, and is to do again', () => {
@@ -181,22 +180,18 @@ test('an older version that opens the new storage: what it deletes is there agai
   assert.deepEqual([...new Set(goneNotes())], ['c', 'first', 'second']);
 });
 
-test('the copy of the older results leaves room, and a full storage loses nothing', () => {
+test('a full storage loses nothing', () => {
   const s = globalThis.localStorage;
-  const keys = ['big'];
-  globalThis.localStorage = { ...s, length: 1, key: (i) => keys[i] };
   try {
-    store.set('big', 'x'.repeat(4_000_000));
     put(from1930);
     open(match27);
-    assert.equal(store.has(OLDER), false);
     assert.deepEqual(goneNotes(), ['battery one', 'battery two is dead']);
     const list = md(match27);
     const now = loadSession(FILE, list);
     globalThis.localStorage = { ...s, setItem: () => { throw new Error('full'); } };
     now.results['i-h-match-27-1'].notes = 'only here';
     assert.equal(saveSession(now), false);
-    assert.equal(loadSession(FILE, list, now).results['i-h-match-27-1'].notes, 'only here', 'a reload keeps the open session');
+    assert.equal(loadSession(FILE, list).results['i-h-match-27-1'].notes, 'only here', 'it stays while the app is open');
   } finally {
     globalThis.localStorage = s;
   }
@@ -500,4 +495,27 @@ test('steps deleted one after another all get their results back when the file i
   open(['## Match 12', '- [ ] Radio on', '- [ ] Bumpers on']);
   open(['## Match 12', '- [ ] Radio on']);
   assert.deepEqual(shown(all), [['pass', 'a'], ['fail', 'b'], ['pass', 'c']]);
+});
+
+test('a step that is copied and then alone again gets its result back, unless a newer one was given', () => {
+  const one = ['## Drive', '- [ ] Turn', '- [ ] Check the claw', '- [ ] Strafe'];
+  const two = [...one.slice(0, 3), '- [ ] Check the claw', one[3]];
+  run(one, { 1: { status: 'fail', notes: 'n-claw' } });
+  assert.deepEqual(state(two).map((r) => r[1]), ['', '', '', '']);
+  assert.deepEqual(goneNotes(), ['n-claw']);
+  assert.deepEqual(state(one)[1], ['fail', 'n-claw', false]);
+  assert.deepEqual(goneNotes(), []);
+  open(two);
+  run(two, { 1: { status: 'pass', notes: 'new', doneAt: at(9) } });
+  assert.notEqual(state(one)[1][0], 'fail');
+  assert.ok(goneNotes().includes('n-claw'));
+});
+
+test('the reason is true when a step with the same words was removed', () => {
+  const now = ['## Matches', '- [ ] **1.1** Swap the battery', '- [ ] **1.2** Drive a full match'];
+  run(['## Matches', '- [ ] **1.1** Drive a full match', '- [ ] **1.2** Swap the battery', '- [ ] **1.3** Drive a full match'], { 2: { status: 'fail', notes: 'hot' } });
+  const r = open(now).results['i-1.2'];
+  assert.deepEqual([r.status, r.notes], ['todo', 'hot']);
+  assert.doesNotMatch(S.changeText(r), /blanks/);
+  assert.match(S.changeText(r), /A step with the same words was added, removed, or moved.*Failed/);
 });

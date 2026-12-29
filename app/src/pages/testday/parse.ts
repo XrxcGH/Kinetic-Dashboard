@@ -47,6 +47,12 @@ export function countBlanks(s: string): number {
   return (s.match(BLANK) || []).length;
 }
 
+/** The text of a checklist file, without its byte order mark.  Throws for a file that is not UTF-8 text. */
+export function checklistText(text: string): string {
+  if (/^(ÿþ|þÿ)|\0/.test(text.slice(0, 2000))) throw new Error('It is not saved as UTF-8. Save it as UTF-8 in your editor, then open it again.');
+  return text.replace(/^\uFEFF/, '');
+}
+
 function slug(s: string): string {
   return s
     .toLowerCase()

@@ -2,6 +2,24 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.36
+
+- **Test Day**: a double click on **Pass**, **Fail**, or **Skip** marks one step. With the filter **Not done** or **Failed**, it could also mark the next step. A step that you mark now stays in the filtered list until you click a filter again.
+- **Test Day**: when you come back from another window, the selected step stays selected. An older step was selected again, so the next key changed its result.
+- **Test Day**: the keys mark only a step that you can see, never one that a filter hides or that is behind a dialog. A key that is held down marks one step.
+- **Test Day**: in **Results whose step is gone**, a step is chosen for you only when its words, its heading, and its indented lines fit. For a result from version 1.9.28 or older, you always choose the step. After **Put on this step**, the step has **Undo** until you change it.
+- **Test Day**: a result that you put on a step no longer hides that the step had failed before.
+- **Test Day**: when Kinetic's storage is full, the results stay as long as Kinetic is open, and a line at the top says so until they are saved. They were lost when you opened another page.
+- **Test Day**: when a message closes at the end of the list, the steps stay in place.
+- **Test Day**: a step that is to do again because a step with the same words was added or removed says so. It said that its blanks changed.
+- **Test Day**: when you copy a step in the file and then remove the copy, the step gets its result back.
+- **Test Day**: **Reload** says when the checklist file is missing or is not saved as UTF-8, and the start page names a missing file. Your results are kept.
+- **Test Day**: a new checklist without a file no longer starts with the results of an earlier one with the same title that was saved in your project.
+- **Test Day**: Kinetic no longer keeps a copy of results from before version 1.9.33, which nobody could open. **New session** deletes a copy that is already there.
+- **Test Day**: in a narrow window, **without a step** takes you to a title that is in view.
+- **Test Day**: while an OpMode is on, the steps of other OpModes say which one **INIT** ends.
+- **Pre-match self-check**: the step for the **Robot check** says to put the robot on blocks first.
+
 ## 1.9.35
 
 - **INIT and START**: when you picked an OpMode and somebody else initializes another one, **START** stays off until you click **Use** and its name, also when you had not pressed **INIT**. It started the other OpMode with one click. A pick that the page only remembers from an earlier start of Kinetic does not count, so **INIT** on the Driver Station and **START** in Kinetic work as before.

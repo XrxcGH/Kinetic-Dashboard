@@ -75,7 +75,11 @@ export function selfCheckChecklist(): string {
     '## 1. Kinetic checks',
     '',
   ];
-  AUTO_STEPS.forEach((s, i) => lines.push(step(1, i, s.text), `  <!-- kinetic-check: ${s.check} -->`));
+  AUTO_STEPS.forEach((s, i) => {
+    lines.push(step(1, i, s.text));
+    if (s.check === 'robot-check') lines.push('  Put the robot on blocks before you run it: the wheels and mechanisms move.');
+    lines.push(`  <!-- kinetic-check: ${s.check} -->`);
+  });
   lines.push('', '## 2. Driver Station', '');
   DRIVER_STATION_STEPS.forEach((t, i) => lines.push(step(2, i, t)));
   lines.push('', '## 3. Robot', '');

@@ -46,6 +46,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const active = state?.name === op.name && state.state !== 'STOPPED';
   const running = active && state?.state === 'RUNNING';
   const inInit = active && !running;
+  const ends = !active && state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state.name : null;
   const swap = useInitSwap(); // LivePanel has its confirmation, in view beside or under the steps
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
@@ -64,7 +65,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
         {op.flavor === 'AUTONOMOUS' ? 'Auto' : 'TeleOp'}: {op.name}
       </span>
       {/* All of them always show, each in its own place: no late answer puts one under a second click on another. */}
-      <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!connected || quiet || active} onClick={() => run('init')} title={quiet ? OFF_NOT_RESPONDING : active ? `${op.name} is ${running ? 'running' : 'in INIT'}` : undefined}>
+      <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!connected || quiet || active} onClick={() => run('init')} title={quiet ? OFF_NOT_RESPONDING : active ? `${op.name} is ${running ? 'running' : 'in INIT'}` : ends ? `INIT ends ${ends}` : undefined}>
         INIT
       </button>
       <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!inInit || quiet || !!swap} onClick={() => run('start')} title={running ? `${op.name} is running` : quiet ? OFF_NOT_RESPONDING : !active ? 'Press INIT first' : swap ? `Confirm ${swap.to} first` : undefined}>
@@ -74,7 +75,9 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
       <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active} onClick={() => run('stop')}>
         {busy !== 'stop' && <Icon name="stop" size={12} />} STOP
       </button>
-      <span className={`badge ${running ? 'ok' : active ? 'warn' : 'off'} ${quiet ? 'is-old' : ''}`}>{running ? '● Running' : active ? '◐ INIT' : state ? '○ Stopped' : '? Unknown'}</span>
+      <span className={`badge ${running ? 'ok' : active ? 'warn' : 'off'} ${quiet ? 'is-old' : ''} td-op-state`} title={ends ? `INIT ends ${ends}` : undefined}>
+        <span className="truncate">{running ? '● Running' : active ? '◐ INIT' : ends ? `○ INIT ends ${ends}` : state ? '○ Stopped' : '? Unknown'}</span>
+      </span>
     </span>
   );
 }

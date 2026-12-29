@@ -147,12 +147,15 @@ Commit the report with your code so the whole team sees what was tested.
 | A few letters or words of a step, its heading, or the heading it is under | The step keeps its notes and captures and is to do again. It says what changed and what its last result was. |
 | The words around a fill-in blank, or the number of blanks | The step is to do again. Its blanks are empty, and it lists the values it had. |
 | It is not clear which step a result belongs to, for example when one of two steps with the same words and the same indented lines is gone | The step is to do again without the old notes. The results are in **Results whose step is gone**. |
+| Another step with the same words was added, removed, or moved, and one result is left for this step | The step keeps its notes and captures and is to do again. Check that they belong to it. |
 | The step is gone, has other words, or is under a heading with another number (**Match 30** instead of **Match 12**) | Its result is in **Results whose step is gone**. |
 
-**Results whose step is gone** is at the end of the page and of the report, and **without a step** at the top of the page takes you there. For each result, choose a step and click **Put on this step**, or click **Delete…**. Nothing that is on the step already is replaced. When you restore the file, a result comes back to its step by itself, unless a step with the same or similar words got a newer result in the meantime. Then the step is to do again, and both results stay in sight.
+**Results whose step is gone** is at the end of the page and of the report, and **without a step** at the top of the page takes you there. For each result, choose a step and click **Put on this step**, or click **Delete…**. Kinetic chooses a step for you only when its words, its heading, and its indented lines fit. Nothing that is on the step already is replaced, and the step has **Undo** until you change it. When you restore the file, also after you copied a step and removed the copy, a result comes back to its step by itself, unless a step with the same or similar words got a newer result in the meantime. Then the step is to do again, and both results stay in sight.
 
-Results from Kinetic 1.9.28 or older do not say which step they belong to, so they are all in that group. The same goes for results from 1.9.29 and 1.9.30 for steps with the same words, and for notes on steps that 1.9.31 or 1.9.32 marked to do again. Before Kinetic 1.9.33 changes older results for the first time, it keeps a copy of them in the app's storage, unless the storage is almost full.
+Results from Kinetic 1.9.28 or older do not say which step they belong to, so they are all in that group. The same goes for results from 1.9.29 and 1.9.30 for steps with the same words, and for notes on steps that 1.9.31 or 1.9.32 marked to do again. Results from 1.9.28 or older show only the number that their step had.
 
 When a checklist had steps with the same words and you edited it, Kinetic 1.9.29 to 1.9.32 could delete the result of one of them and show the result of the other in its place. Kinetic cannot see that afterwards, so check the steps with the same words after the update.
+
+When Kinetic's storage is full, a line at the top of the page says that the last results are not saved. They stay on every page while Kinetic is open. Export the report before you close it.
 
 **New session** clears every result of this checklist after asking. Export the report first if you need it.

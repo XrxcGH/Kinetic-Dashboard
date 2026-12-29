@@ -70,6 +70,20 @@
     --td-c var(--dur-slow, 260ms) var(--ease, ease-out);
 }
 
+.td-unstored {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--warn);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.td-unstored > .kicon {
+  flex: none;
+  margin-top: 1px;
+}
+
 /* ---------------------------------------------------------------- filters */
 .testday-filters {
   display: flex;
