@@ -2,6 +2,15 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.35
+
+- **Messages** while an OpMode is on: a new warning or error always gets its turn on the line in the status bar. An older error could hide it completely. A message that STOP did not work comes back after each of them, and stays until it no longer applies.
+- **Messages** while an OpMode is on: the line starts with what to do, for example **Press STOP on the Driver Station now.** On a small laptop screen, that part was cut off.
+- **Messages**: notes no longer push out a warning or an error, and **Show all** shows every message, also in a short window. It showed only two there.
+- **Messages**: a screen reader says each new message once, and an error right away. While an OpMode was on, it said nothing about a message that had to wait.
+- **Messages** in a phone browser: while an OpMode is on, the message uses the whole width of the status bar. Its text did not show at all.
+- **Connection bar** in a narrow browser window: **STOP** is always whole, also while Kinetic records and the robot and the OpMode have long names. The recording then shows only its dot.
+
 ## 1.9.34
 
 - **Auto Builder**: **Optimize** looks for a faster route for a path, or for every path of an auto. It shows the old and the new time and both routes on the field, and changes nothing until you click **Use this route**. It can change curves, middle waypoints, and when the robot turns, and also move the poses you allow, such as the place you shoot from. Speed limits, zones, and locked waypoints stay. It keeps 2 in more room beside obstacles than their margins ask for, where your route has it; you can change that. See [Optimize a path or an auto](auto-builder.md#optimize-a-path-or-an-auto).
