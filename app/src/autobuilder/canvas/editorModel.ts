@@ -7,6 +7,7 @@ import type { CollisionIssue } from '../math/collision';
 import { flipPath, flipsFor, fromPedro, toPedro } from '../math/frames';
 import type { AutoTimeline } from '../math/timeline';
 import { physicalCaps, type Trajectory } from '../math/trajectory';
+import { shownState } from '../optimize/ui/state';
 import { activeEntry, allPaths, useAutoBuilder, type AutoBuilderState } from '../store';
 import type { ToScreen } from './draw';
 import { curvePolyline, type CurvePoint, type DisplayFlip } from './geometry';
@@ -76,7 +77,7 @@ export const fmt = (n: number, d = 1) => (Number.isFinite(n) ? n.toFixed(d) : 'â
 
 /** The model of the current store state for a canvas of w x h px. */
 export function buildModel(w: number, h: number): Model {
-  const s = useAutoBuilder.getState();
+  const s = shownState(useAutoBuilder.getState());
   const project = s.project;
   const S = project.fieldSizeIn;
   const tiles = Math.max(1, Math.round(project.fieldTiles || 6));

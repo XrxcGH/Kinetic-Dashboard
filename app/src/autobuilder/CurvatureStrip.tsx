@@ -9,6 +9,7 @@ import { pathJoinIssues, usePathTrajectory } from './derived';
 import { AbIcon } from './icons';
 import { curvatureAt, curvatureLine } from './math/joinLint';
 import { formatSeconds } from './panels/logic';
+import { shownState } from './optimize/ui/state';
 import { fileKey, useAutoBuilder } from './store';
 
 /** Width and height of the drawing (viewBox units; the SVG stretches to the track). */
@@ -19,8 +20,8 @@ const MAX_POINTS = 600;
 
 export function CurvatureStrip({ pathName, timeS }: { pathName: string; timeS: number }) {
   const res = usePathTrajectory(pathName);
-  const path = useAutoBuilder((s) => s.files[fileKey('path', pathName)]?.doc as KPath | undefined);
-  const project = useAutoBuilder((s) => s.project);
+  const path = useAutoBuilder((s) => shownState(s).files[fileKey('path', pathName)]?.doc as KPath | undefined);
+  const project = useAutoBuilder((s) => shownState(s).project);
   const data = useMemo(() => {
     if (!res?.traj || !path) return null;
     const joins = pathJoinIssues(path, project);

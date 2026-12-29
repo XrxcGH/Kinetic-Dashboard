@@ -4,6 +4,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.34
 
+- **Auto Builder**: **Optimize** looks for a faster route for a path, or for every path of an auto. It shows the old and the new time and both routes on the field, and changes nothing until you click **Use this route**. It can change curves, middle waypoints, and when the robot turns, and also move the poses you allow, such as the place you shoot from. Speed limits, zones, and locked waypoints stay. See [Optimize a path or an auto](auto-builder.md#optimize-a-path-or-an-auto).
 - **Robot library**: `KineticTestGuard.allowFullDrivePower(true)` lets your own drive test use more than Kinetic's 0.6 output cap, for example to follow a path at match speed. It is off by default, and it works only when the person stands back or holds A. See [KineticTestGuard](robot-api.md#kinetictestguard).
 
 ## 1.9.33

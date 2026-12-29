@@ -10,6 +10,7 @@ import { lintJoins, type JoinIssue } from './math/joinLint';
 import { wheelOverload, type WheelLoad } from './math/wheelLoad';
 import { buildTimeline, pathNamesOf, validateCommandTree, type AutoTimeline, type CommandIssue } from './math/timeline';
 import { tryGenerateTrajectory, type TrajectoryResult } from './math/trajectory';
+import { shownState, useOptimizer } from './optimize/ui/state';
 import { allPaths, fileKey, useAutoBuilder } from './store';
 
 export type { CollisionIssue } from './math/collision';
@@ -104,19 +105,21 @@ export function autoIssues(auto: KAuto, paths: Record<string, KPath>, project: K
   return { collisions, commands: validateCommandTree(auto.command, new Set(Object.keys(paths)), knownNamed, new Set(Object.keys(project.linkedWaypoints ?? {}))) };
 }
 
-// ---- hooks
+// ---- hooks (while the optimizer's result waits for an answer, they give the new route, as the field does)
 
 export function usePathTrajectory(name: string | null): TrajectoryResult | null {
-  const path = useAutoBuilder((s) => (name ? (s.files[fileKey('path', name)]?.doc as KPath | undefined) : undefined));
-  const project = useAutoBuilder((s) => s.project);
+  useOptimizer((o) => o.result);
+  const path = useAutoBuilder((s) => (name ? (shownState(s).files[fileKey('path', name)]?.doc as KPath | undefined) : undefined));
+  const project = useAutoBuilder((s) => shownState(s).project);
   const alliance = useAutoBuilder((s) => s.view.alliance);
   return useMemo(() => (path ? pathTrajectory(path, project, alliance) : null), [path, project, alliance]);
 }
 
 export function useAutoTimeline(name: string | null): AutoTimeline | null {
-  const auto = useAutoBuilder((s) => (name ? (s.files[fileKey('auto', name)]?.doc as KAuto | undefined) : undefined));
-  const files = useAutoBuilder((s) => s.files);
-  const project = useAutoBuilder((s) => s.project);
+  useOptimizer((o) => o.result);
+  const auto = useAutoBuilder((s) => (name ? (shownState(s).files[fileKey('auto', name)]?.doc as KAuto | undefined) : undefined));
+  const files = useAutoBuilder((s) => shownState(s).files);
+  const project = useAutoBuilder((s) => shownState(s).project);
   const alliance = useAutoBuilder((s) => s.view.alliance);
   return useMemo(() => (auto ? autoTimeline(auto, allPaths({ files } as never), project, alliance) : null), [auto, files, project, alliance]);
 }

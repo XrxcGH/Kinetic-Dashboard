@@ -26,6 +26,7 @@ It works for any FTC robot:
 - [No-go areas and collision warnings](#no-go-areas-and-collision-warnings)
 - [Route around](#route-around)
 - [Build an auto](#build-an-auto)
+- [Optimize a path or an auto](#optimize-a-path-or-an-auto)
 - [Preview and the AUTO limit](#preview-and-the-auto-limit)
 - [Save to the project or send to the robot](#save-to-the-project-or-send-to-the-robot)
 - [Export autos as images](#export-autos-as-images)
@@ -66,7 +67,7 @@ Open it from **Auto Builder** in the left menu (under **Autos & Field**, after t
 
 | Area | What it holds |
 |---|---|
-| **Toolbar** (top) | Where the files come from (project folder, another folder, or the robot), the open file's name with an **Unsaved** chip and a robot-sync chip, undo and redo, the editing tools, the **Red** / **Blue** preview switch, **View**, **Project settings**, **Save**, and **Send to robot**. In a narrow window, the buttons show only their icons; hover for the name. **Save** and **Send to robot** keep their words down to a window 1366 px wide, or 1280 px with the side menu closed. |
+| **Toolbar** (top) | Where the files come from (project folder, another folder, or the robot), the open file's name with an **Unsaved** chip and a robot-sync chip, undo and redo, the editing tools, **Optimize**, the **Red** / **Blue** preview switch, **View**, **Project settings**, **Save**, and **Send to robot**. In a narrow window, the buttons show only their icons; hover for the name. **Save** and **Send to robot** keep their words down to a window 1366 px wide, or 1280 px with the side menu closed. |
 | **File list** (left) | **Paths** and **Autos** tabs with counts, search, folders that fold, and a **Project settings** row. **+** makes a new file. Right-click a file (or use its menu) to rename (F2), duplicate, move to a folder, export, or delete it. A dot marks unsaved files. Below 1180 px wide the list becomes a drawer: open it with the **File list** button. |
 | **Field** (center) | The field drawing with the open path or auto. You edit directly on it. |
 | **Inspector** (right) | Numbers and settings for what you selected: a waypoint, a marker, a zone, the path, the auto's steps, or the no-go areas, plus an **Issues** list. |
@@ -273,6 +274,39 @@ Use a **Pathfind to waypoint** step when the robot may not be exactly where a dr
 - **On the robot.** The step uses the project's no-go areas, including the AUTO-only ones. When no route exists, the robot reports it and goes on with the next step without moving. A goal the robot is already at is skipped.
 - **Live.** While the robot runs the step, the Field card, the Autos & Field page, and the Auto Builder field show the path it planned, the goal (a ring with a heading tick and the waypoint's name), and the trail it drove since the step started. When planning fails, the goal shows a cross, and the field says why until the next step plans or the next OpMode starts. The same view appears for `KineticAuto.pathfindTo` in your own code (see [Robot API](robot-api.md#compose-commands-and-pathfindto)).
 
+## Optimize a path or an auto
+
+**Optimize** looks for a route that takes less time. Open a path or an auto, click **Optimize** (the stopwatch) in the toolbar, and click **Start**. In an auto, it works on every path the auto drives. The search takes a few seconds for each path, and longer on a slow computer. Your files stay as they are until you click **Use this route**.
+
+**What may change:**
+
+| Choice | What it does |
+|---|---|
+| **Curves** | Moves the handles, so the path is shorter or can be driven faster. |
+| **Middle waypoints** | Moves the waypoints between the start and the end. Locked and linked waypoints stay. |
+| **When the robot turns** | Moves rotation targets along the path. Their angles stay the same. |
+| **Stretches with zones and running commands** | Off at first: a stretch with a point-towards zone, or with a command that runs along it (such as an intake), keeps its exact shape. A stretch with a constraint zone always does. |
+
+Speed limits, zones, event markers, and wait times never change. A route that touches a no-go area or the wall for longer than before is never offered.
+
+> **Lock the waypoints where the robot picks something up.** The optimizer knows the time, not your game pieces. A locked waypoint keeps its place and its handles.
+
+**Poses that may move.** A pose is where a path starts or ends, such as the place you shoot from or where you park. Every pose stays unless you turn it on. Then choose how far it may move (up to 24 in) and what the heading does:
+
+- **Keep the heading.**
+- **Keep aiming at a point:** the robot turns as the pose moves, so it still points at the goal. Pick a point that the project already names (the target of a named command, or the point of a point-towards zone), or type one.
+- **May turn** up to an angle you set.
+
+Every path and auto that shares the pose changes with it, and the panel names them. When a pose cannot move, for example because its waypoint is locked, the panel says why.
+
+**The result** shows the old and the new time, each path and auto that changes, the poses that move, and things to check, such as a route that passes closer to an obstacle, or a flywheel that gets less time to spin up. On the field, the old route is dashed (dotted in an auto), and a square marks where a moved waypoint was. Play the preview to see the new route.
+
+- **Use this route** changes all the files as one step: **Undo** in any of them brings all of them back. If you edited one of them since, **Undo** changes only the open file and names the others. Nothing is saved or sent by itself, and **Save** and **Send to robot** leave the new route out until you use it.
+- **Discard** goes back to the settings.
+- If a file changes during the search or while the result is open, the result is discarded.
+
+You cannot edit on the field while the panel is open. Close it with **Escape**; while an OpMode runs, **Escape** also stops the robot, as everywhere in Kinetic. If a later edit makes an optimized path slower, **Path settings** says by how much. The times are estimates of the planner. Drive a new route at low speed first, with room around the robot: it can pass closer to things than the old one.
+
 ## Preview and the AUTO limit
 
 The timeline plays the open path or auto with the robot drawn on the field.
@@ -382,7 +416,7 @@ On a Mac, press **Command (⌘)** where this table says **Ctrl**.
 | **[** and **]** | Select the previous or next item on the field. |
 | **Delete** or **Backspace** | Delete the selection. |
 | **Enter** | Finish a polygon. |
-| **Escape** | Cancel a drag or a drawing. |
+| **Escape** | Cancel a drag or a drawing, or close **Optimize**. |
 | **Ctrl+Z**, **Ctrl+Y** (or **Ctrl+Shift+Z**) | Undo and redo, per file. With a no-go area selected or Project settings open, they undo project changes. |
 | **Ctrl+S** | Save. |
 | **Ctrl+D** | Duplicate the open file. |

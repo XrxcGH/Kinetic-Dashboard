@@ -21,6 +21,7 @@ import { saveAll } from './files/saveFiles';
 import { startDraftKeeper } from './files/drafts';
 import { useExportRequest } from './files/exportFiles';
 import { useImportRequest } from './files/importFiles';
+import { closeOptimizer, optimizerOpen, sayRouteWaits } from './optimize/ui/state';
 import { ExportDialogSlot, FieldEditorSlot, ImportDialogSlot, InspectorSlot, ProjectSettingsDialogSlot } from './slots';
 import { Timeline } from './Timeline';
 import { Toolbar, TOOL_KEYS } from './Toolbar';
@@ -47,6 +48,7 @@ function useShortcuts(pageRef: RefObject<HTMLElement>) {
       if (mod && !e.altKey && key === 's') {
         e.preventDefault();
         (document.activeElement as HTMLElement | null)?.blur?.();
+        sayRouteWaits('save');
         void saveAll();
         return;
       }
@@ -89,11 +91,12 @@ function useShortcuts(pageRef: RefObject<HTMLElement>) {
         return;
       }
       if (e.key === 'Escape') {
-        if (s.tool !== 'select') s.setTool('select');
+        if (optimizerOpen()) closeOptimizer();
+        else if (s.tool !== 'select') s.setTool('select');
         else if (s.selection.kind !== 'none') s.select({ kind: 'none' });
         return;
       }
-      if (!e.shiftKey && key.length === 1 && TOOL_KEYS[key] && s.active) {
+      if (!e.shiftKey && key.length === 1 && TOOL_KEYS[key] && s.active && !optimizerOpen()) {
         const tool = TOOL_KEYS[key];
         const isPath = parseFileKey(s.active).kind === 'path';
         if (!isPath && PATH_ONLY_TOOLS.includes(tool)) return;

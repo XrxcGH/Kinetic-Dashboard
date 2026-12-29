@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import type { KPath } from '@shared/protocol';
 import { usePathTrajectory } from '../derived';
+import { OptimizeLink, SlowerNote } from '../optimize/ui/OptimizeButton';
 import { fileKey, useAutoBuilder } from '../store';
 import { ConstraintsEditor } from './ConstraintsEditor';
 import { Msg, NumberField, SelectField, SwitchRow, TextField, newGesture } from './controls';
@@ -41,11 +42,13 @@ export function PathPanel({ pathName }: { pathName: string }) {
             <span>
               <span className="ab-stat-k">Time</span> <span className="mono">{formatSeconds(traj.traj.totalTimeS)}</span>
             </span>
+            <OptimizeLink fileKey={fileKey('path', pathName)} />
           </>
         ) : (
           traj?.error && <Msg kind="error">{traj.error}</Msg>
         )}
       </div>
+      {traj?.traj && <SlowerNote path={path} timeS={traj.traj.totalTimeS} />}
       {traj?.traj && traj.traj.totalTimeS > autoS && <Msg kind="warn">{`This path alone is longer than the ${secondsLabel(autoS)} AUTO period.`}</Msg>}
 
       <h4 className="ab-sub">Constraints</h4>
