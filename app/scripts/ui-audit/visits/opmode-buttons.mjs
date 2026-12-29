@@ -7,20 +7,24 @@ import { closeDialogs, dismissToasts, settle, step } from '../screen.mjs';
 /** The group with INIT, START, and STOP on each page that has one (the Dashboard card has a fixed size). */
 const GROUPS = { autos: '.sp-steps', driver: '.ds-actions', testday: '.td-side-actions' };
 /** Phones, narrower than Kinetic's own window can be, but a browser can; then narrow and wide windows. */
-const WIDTHS = [320, 360, 400, 480, 640, 1000, 1100, 1366];
+const WIDTHS = [[320, 360], [400, 480], [640, 1000], [1100, 1366]]; // each pair is a step of its own: its time is limited
 const LONG = 'Extremely Long Autonomous Name For The Left Side With Five Samples And A Park At The End';
 
 /**
- * INIT, START, and STOP from a phone to a laptop (deep combos at the m size).  A second press must land on the same button, so none
- * of them may move by a pixel between stopped, INIT, and running, with a short and a long name, and with "Use" for an
- * OpMode from elsewhere (`opmode-buttons-move`).  In the connection bar, STOP is whole and nothing lies over a button,
+ * INIT, START, and STOP from a phone to a laptop (deep combos at the m size).  A second press must land on the same
+ * button, so none of them may move on the screen by a pixel, with the page scrolled, between stopped, INIT, and running,
+ * with a short and a long name, and with "Use" for an OpMode from elsewhere (`opmode-buttons-move`).  In the connection bar, STOP is whole and nothing lies over a button,
  * also with a recording (`connbar-cut`).  The states are set in this page only: the simulator runs nothing.  A robot that
  * sends no battery gets a made-up one, because its words change with the state ("under load").
  */
 export async function visitOpModeButtons(page, combo, p) {
   const group = GROUPS[p.id];
   if (!group || !combo.deep || combo.size !== 'm' || combo.scale !== 1 || combo.conn !== 'connected' || combo.run) return;
-  const state = 'INIT, START, and STOP at every width';
+  for (const widths of WIDTHS) await visitWidths(page, combo, p, group, widths);
+}
+
+async function visitWidths(page, combo, p, group, widths) {
+  const state = `INIT, START, and STOP at ${widths.join(' and ')} px`;
   await step(combo, p, state, async () => {
     const size = { width: combo.vw, height: combo.vh, deviceScaleFactor: 1 };
     const findings = [];
@@ -55,12 +59,10 @@ export async function visitOpModeButtons(page, combo, p) {
       page.evaluate((sel) => {
         const g = document.querySelector(sel);
         const at = {};
-        let y = 0;
-        for (let e = g?.parentElement; e; e = e.parentElement) y += e.scrollTop;
         for (const b of g?.querySelectorAll('button') ?? []) {
           const word = /^\W*(INIT|START|STOP)\b/.exec(b.innerText)?.[1];
           const r = b.getBoundingClientRect();
-          if (word) at[word] = [r.left, r.top + y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(', ');
+          if (word) at[word] = [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(', ');
         }
         const cut = [];
         for (const b of document.querySelectorAll('.connbar button')) {
@@ -82,13 +84,17 @@ export async function visitOpModeButtons(page, combo, p) {
     };
     try {
       await call('list', ['Auto Blue', 'Auto Red', LONG]);
-      for (const width of WIDTHS) {
+      for (const width of widths) {
         await page.setViewport({ ...size, width, height: 740 });
         await call('pick', '');
         const first = {};
+        // On the screen, with the page scrolled: the browser can scroll it when a text beside the buttons grows.
+        await call('set', 'STOPPED');
+        await settle(page, 200);
+        await page.evaluate((sel) => document.querySelector(`${sel} .btn.stop`)?.scrollIntoView({ block: 'center' }), group);
         const cutSeen = new Set();
         const moved = new Set();
-        for (const [st, name, pick] of [['STOPPED'], ['INIT', 'Auto Blue'], ['RUNNING', 'Auto Blue'], ['INIT', LONG], ['RUNNING', LONG], ['STOPPED'], ['INIT', 'Auto Red', 'Auto Blue'], ['INIT', LONG, 'Auto Blue'], ['STOPPED']]) {
+        for (const [st, name, pick] of [['STOPPED'], ['INIT', 'Auto Blue'], ['RUNNING', 'Auto Blue'], ['INIT', LONG], ['RUNNING', LONG], ['STOPPED'], ['INIT', 'Auto Red', 'Auto Blue'], ['INIT', LONG, 'Auto Blue'], ['RUNNING', 'Auto Blue', 'Auto Blue'], ['INIT', 'Auto Red', 'Auto Blue'], ['STOPPED']]) {
           await call('rec', !!pick);
           if (pick) await call('pick', pick);
           await call('set', st, name);

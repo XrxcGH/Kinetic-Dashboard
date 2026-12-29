@@ -38,6 +38,7 @@
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+  overflow-anchor: none;
   scrollbar-gutter: stable;
   /* Room for focus rings and card shadows inside the scroll box. */
   padding: 4px 8px 4px 4px;

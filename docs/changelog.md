@@ -39,6 +39,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Autos & Field**: **Use** is right above the buttons, so it is in view together with **START** in a small window.
 - **Connection bar** on a phone: **STOP** is whole down to 320 px, also while Kinetic records, and **Robot details** no longer lies under **Red**, where a click set the alliance.
 - **INIT**, **START**, and **STOP** stay in place from INIT to stop in a narrow window. On **Autos & Field**, on **OpMode Control**, and in the **Live robot** panel of **Test Day**, a second click could land on another button. They also stay in place when the robot stops responding or the link is lost. In the panel, **Start in 5 s** is now under **START** and **STOP**.
+- **STOP** stays under the pointer on a scrolled page, too. On **OpMode Control** in a narrow window, it jumped when somebody else pressed **INIT** during your run, because the browser scrolled the page by itself.
 - **Vision example** (`KineticVisionExample.java`): the fused heading no longer follows the MegaTag 2 heading, which is the robot's own heading, a little late. Frames taken in a turn faster than 30 degrees per second are left out, because MegaTag 2 works out the position from that heading too. If you copied the example and use **APPLY**, add `fused.visionStdDevs(8, 8, 999).maxSpinDegPerSec(30);` before the first loop. See [Vision](vision.md#fusing-vision-with-odometry).
 
 ## 1.9.36

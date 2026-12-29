@@ -24,6 +24,11 @@
   scrollbar-gutter: stable;
   padding: var(--page-pad);
 }
+/* With STOP on it, the page scrolls only when a person does.  Scroll anchoring keeps the text in view in place, so a
+   line that grew under the buttons moved them away from the pointer. */
+.page:has(.op-stop, .ds-btn-stop) {
+  overflow-anchor: none;
+}
 .page.fill {
   scrollbar-gutter: auto;
   padding: 0;

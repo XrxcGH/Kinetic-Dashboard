@@ -615,6 +615,23 @@ test('nothing above INIT, START, and STOP changes its height with the battery, t
   assert.ok(name.classList.contains('truncate'), 'one line');
   assert.match(page.host.querySelector('.ds-why').textContent, /last seen: Auto Blue \(running\)/, 'the whole text is under the buttons');
 });
+test('the browser never scrolls a page with STOP by itself: a text that grows under the buttons moved them', async () => {
+  const css = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const off = (f, sel) => new RegExp(`\\n(?:[^{}]*,\\n)?\\s*${sel} \\{[^}]*overflow-anchor: none;`).test(css(f));
+  const rule = /\n(\.page:has\([^{]*\)) \{\n\s+overflow-anchor: none;/.exec(css('styles/theme/page.css'))?.[1];
+  assert.ok(rule, 'the page itself');
+  for (const place of ['runner', 'driver', 'live', 'full']) {
+    await open(place);
+    page.host.classList.add('page');
+    assert.ok(page.host.matches(rule), place);
+    await page.unmount();
+  }
+  await open('driver'); // afterEach takes one away
+  assert.ok(off('pages/testday/styles/page.css', '\\.testday-main'));
+  assert.ok(off('pages/testday/styles/responsive.css', '\\.td-side-body'));
+  assert.ok(off('components/styles/pages.css', '\\.sp-autos-side'));
+});
+
 test('Autos & Field: no card stands over the one with START and STOP in its column', () => {
   const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const side = read('pages/AutosPage.tsx').split('<div className="sp-autos-side">')[1];
