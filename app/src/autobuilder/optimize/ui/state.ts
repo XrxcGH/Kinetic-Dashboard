@@ -116,7 +116,7 @@ function docs(s: Pick<AutoBuilderState, 'files'>): { paths: Record<string, KPath
   return { paths, autos };
 }
 
-/** 5 s for each path of the target, at most 30 s. */
+/** The search counts tries, not time: a slow computer takes up to twice as long. */
 function budgetMs(target: FileKey, autos: Record<string, KAuto>): number {
   const { kind, name } = parseFileKey(target);
   const n = kind === 'auto' && autos[name] ? new Set(pathNamesOf(autos[name])).size : 1;
@@ -210,6 +210,11 @@ let overlay: { files: AutoBuilderState['files']; project: KProject; result: Opti
 export function comparison(): OptimizeResult | null {
   const o = useOptimizer.getState();
   return o.phase === 'result' ? o.result : null;
+}
+
+/** Save and Send to robot take the files as they are: says so while a new route waits. */
+export function sayRouteWaits(did: 'save' | 'send') {
+  if (comparison()) notify(`The new route is not ${did === 'save' ? 'saved' : 'sent'}: it is not in your files yet. Click Use this route first.`, 'info');
 }
 
 /** The editor's state with the waiting result in place of the files (the same state when there is none). */

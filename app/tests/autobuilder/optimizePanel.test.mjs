@@ -174,6 +174,18 @@ test('a change of any file ends the search or the result with a message; saving 
   assert.match(O().notice, /discarded/);
 });
 
+test('Cancel goes back to the settings, also when the search then answers "Canceled"', async () => {
+  ui.openOptimizer('path:A');
+  later();
+  ui.startSearch([]);
+  later();
+  ui.backToSettings();
+  assert.equal(search.canceled, true);
+  await answer({ status: 'none', message: 'Canceled', paths: [], project: null, autos: {}, autoTimes: [], poses: [], notes: [] });
+  assert.equal(O().phase, 'before');
+  assert.equal(O().result, null);
+});
+
 test('another open file, or a deleted one, closes the panel and ends the search', () => {
   ui.openOptimizer('path:A');
   later();

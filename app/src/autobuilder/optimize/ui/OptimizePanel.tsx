@@ -192,7 +192,7 @@ function Running({ progress, finishing, kind }: { progress: OptimizeProgress | n
     <>
       <Body>
         <div className="ab-opt-block">
-          <p className="ab-opt-state">{finishing ? 'Checking the best route…' : 'Looking for a faster route…'}</p>
+          <p className="ab-opt-state">{finishing || pct === 100 ? 'Checking the best route…' : 'Looking for a faster route…'}</p>
           <div className="ab-opt-bar" role="progressbar" aria-label="Search" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
             <span style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
@@ -235,16 +235,21 @@ function Result({ result, target }: { result: OptimizeResult; target: FileKey })
     <>
       <Body>
         <div className="ab-opt-block">
-          <p className="ab-opt-sofar">
+          <div className="ab-opt-headline">
             <Big s={head.after} />
-            <span className="ab-opt-was">was {sec(head.before)}</span>
-          </p>
-          <Msg kind="ok">
-            <b>{sec(head.before - head.after)} faster</b>
-          </Msg>
+            <div>
+              <span className="ab-opt-was">was {sec(head.before)}</span>
+              <Msg kind="ok">
+                <b>{sec(head.before - head.after)} faster</b>
+              </Msg>
+            </div>
+          </div>
           {own && own.what.length > 0 && <What items={own.what} />}
         </div>
         <Notes notes={result.notes} />
+        <div className="ab-opt-block">
+          <Msg kind="info">The times are estimates. Drive the new route at low speed first, with room around the robot.</Msg>
+        </div>
         {paths.length > 0 && <Times title={kind === 'path' ? 'Other paths that change' : 'Paths that change'} rows={paths} />}
         {autos.length > 0 && <Times title={kind === 'auto' ? 'Other autos that change' : 'Autos with this path'} rows={autos} />}
         {result.poses.length > 0 && (
@@ -286,7 +291,7 @@ function Result({ result, target }: { result: OptimizeResult; target: FileKey })
 function Notes({ notes }: { notes: string[] }) {
   if (!notes.length) return null;
   return (
-    <div className="ab-opt-block">
+    <div className="ab-opt-block ab-opt-notes">
       <h3 className="ab-sub">Check these</h3>
       {notes.map((n, i) => (
         <Msg key={i} kind="warn">

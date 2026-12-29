@@ -21,7 +21,7 @@ import { saveAll } from './files/saveFiles';
 import { startDraftKeeper } from './files/drafts';
 import { useExportRequest } from './files/exportFiles';
 import { useImportRequest } from './files/importFiles';
-import { closeOptimizer, optimizerOpen } from './optimize/ui/state';
+import { closeOptimizer, optimizerOpen, sayRouteWaits } from './optimize/ui/state';
 import { ExportDialogSlot, FieldEditorSlot, ImportDialogSlot, InspectorSlot, ProjectSettingsDialogSlot } from './slots';
 import { Timeline } from './Timeline';
 import { Toolbar, TOOL_KEYS } from './Toolbar';
@@ -48,6 +48,7 @@ function useShortcuts(pageRef: RefObject<HTMLElement>) {
       if (mod && !e.altKey && key === 's') {
         e.preventDefault();
         (document.activeElement as HTMLElement | null)?.blur?.();
+        sayRouteWaits('save');
         void saveAll();
         return;
       }

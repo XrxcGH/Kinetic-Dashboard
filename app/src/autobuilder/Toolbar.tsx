@@ -24,7 +24,7 @@ import { sendActiveToRobot } from './files/sendToRobot';
 import { locationLabel } from './files/storageLocation';
 import { openFileSource, openRouteSources } from './exportRoutes';
 import { OptimizeToolbarButton } from './optimize/ui/OptimizeButton';
-import { useOptimizer } from './optimize/ui/state';
+import { sayRouteWaits, useOptimizer } from './optimize/ui/state';
 import { activeEntry, anyDirty, undoTarget, useAutoBuilder, type EditorTool, type RobotSync, type ViewState } from './store';
 
 const TOOLS: { id: EditorTool; label: string; icon: AbIconName; pathOnly: boolean; hint: string }[] = [
@@ -317,7 +317,9 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           type="button"
           className={`btn small${dirtyAny ? ' primary' : ''}${busy ? ' busy' : ''}`}
           onClick={() => {
-            if (!busy) void saveAll();
+            if (busy) return;
+            sayRouteWaits('save');
+            void saveAll();
           }}
           // Not `disabled` while busy: the button keeps the keyboard focus, also for the dialog that a send or save opens.
           aria-disabled={!!busy || undefined}
@@ -331,7 +333,9 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           type="button"
           className="btn small"
           onClick={() => {
-            if (!busy) void sendActiveToRobot();
+            if (busy) return;
+            sayRouteWaits('send');
+            void sendActiveToRobot();
           }}
           disabled={!entry}
           aria-disabled={!!busy || undefined}

@@ -142,6 +142,7 @@
 
 /* The search and its result */
 .ab-opt-bar {
+  position: relative;
   height: 8px;
   overflow: hidden;
   border: 1px solid var(--border-input);
@@ -155,12 +156,47 @@
   transform-origin: left;
   transition: transform var(--dur-slow) linear;
 }
+/* The search can stay at one number for a while on a slow computer: this keeps moving. */
+.ab-opt-bar::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 35%, transparent), transparent) no-repeat -45% 0 / 30% 100%;
+  content: '';
+  animation: ab-opt-sweep 1.6s linear infinite;
+}
+@keyframes ab-opt-sweep {
+  from {
+    background-position: -45% 0;
+  }
+  to {
+    background-position: 145% 0;
+  }
+}
 .ab-opt-sofar {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 var(--space-2);
   margin: 0;
+}
+.ab-opt-headline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ab-opt-headline > div {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+/* Short, so that two notes show above the buttons in the smallest window. */
+.ab-opt-notes {
+  gap: 6px;
+  font-size: 12px;
+}
+.ab-opt-notes > .ab-msg {
+  font-size: inherit;
+  line-height: 1.35;
 }
 .ab-opt-big {
   font-size: 26px;
