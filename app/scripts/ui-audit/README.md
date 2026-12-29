@@ -247,6 +247,7 @@ simulators per page, and every run would need two simulators started.
 | `visit-page.mjs` | One combination: its pages, and which visits each page gets, in order |
 | `visits/*.mjs` | The visits, one file per page or page group, with that page's states |
 | `report.mjs` | Merges the findings and writes `report.md` and `report.json` |
+| `reload.mjs` | Reloads the app inside a step. A load that times out (15 s) is tried once more with 30 s: a second try that works is a note in the report, with what the first one waited for, and one that times out is an error |
 | `util.mjs` | Small helpers: waiting, timeouts, names, and the worker pool |
 | `prelude.js` | Runs inside the page before the app loads: the seeded settings and the canvas recording |
 | `checks/` | The checks that run inside the page, one file per check family. `index.mjs` puts each file in place of its `@part` line in `frame.js` and stops with an error when one is missing or not named there; the parts share one scope, so their order matters |

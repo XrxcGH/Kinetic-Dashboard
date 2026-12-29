@@ -1,6 +1,6 @@
 import { sleep } from '../util.mjs';
 import { CHECKS, ensureConnection } from '../browser.mjs';
-import { captureHere, closeDialogs, goPage, scrollToEl, settle, step } from '../screen.mjs';
+import { captureHere, closeDialogs, goPage, reload, scrollToEl, settle, step } from '../screen.mjs';
 
 /**
  * The Camera widget's overlays, in the deep combos, on the Dashboard (the
@@ -134,7 +134,7 @@ export async function visitCameraOverlays(page, combo, p) {
         }
         localStorage.setItem(k, JSON.stringify({ ...v, showRoi: true }));
       }, KEY);
-      await page.reload({ waitUntil: 'load' });
+      await reload(page, combo, p, 'Camera: region of interest (seeded)');
       await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
       await page.evaluate(CHECKS);
       await ensureConnection(page, combo);
