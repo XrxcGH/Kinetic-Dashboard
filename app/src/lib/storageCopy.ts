@@ -29,7 +29,7 @@ export function startStorageCopy(store: Storage, bridge: StorageCopyBridge | nul
   if (!start) return null;
   const proto = Object.getPrototypeOf(store) as Storage;
   const { setItem, removeItem, clear } = proto;
-  const { id, seen, items } = start;
+  const { id, seen, without, items } = start;
   /** False once something did not fit: without its mark, the storage is never taken for complete. */
   let whole = true;
   if (items) {
@@ -48,7 +48,7 @@ export function startStorageCopy(store: Storage, bridge: StorageCopyBridge | nul
   let sum = sumOf(items ?? here);
   const mark = () => {
     try {
-      if (whole) setItem.call(store, COPY_MARK, JSON.stringify({ id, seq, seen, sum } satisfies StorageMark));
+      if (whole) setItem.call(store, COPY_MARK, JSON.stringify({ id, seq, seen, sum, ...(without ? { without } : {}) } satisfies StorageMark));
       else removeItem.call(store, COPY_MARK);
     } catch {
       /* the old mark no longer fits what is here, and that is what it then says */

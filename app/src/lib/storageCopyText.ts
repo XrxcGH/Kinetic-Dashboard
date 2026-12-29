@@ -14,6 +14,11 @@ export function storageNotice({ back, kept, keptWhy, lost }: Pick<PageStorageSta
       title: 'Copy of saved data not read',
       text: `Kinetic could not read its copy of your saved data: another program was using it, or it is damaged. If layouts, Test Day results, or measured tags are missing, look in that copy. Kinetic keeps it as ${kept} ${WHERE}`,
     };
+  if (keptWhy === 'session')
+    return {
+      title: 'Saved data restored',
+      text: `Kinetic started without its saved data before. That data is back, also where you changed something in that session, such as the results of a checklist or the robot address. What that session had is kept as ${kept} ${WHERE}`,
+    };
   const when = back ? ` from ${new Date(back).toLocaleString()}` : '';
   if (kept)
     return {

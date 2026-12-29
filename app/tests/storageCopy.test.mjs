@@ -91,10 +91,11 @@ const MISSING = 'Saved data is missing';
 //  has the copy's last change               | any                          | the storage                     |                     |
 //  empty                                    | any                          | the copy                        |                     | restored, once
 //  as Kinetic left it, all of it in the copy| any                          | the copy                        |                     |
+//  only the session after "Start without it" | another value for some key   | both, those from the copy       | before-: the storage| restored
 //  anything else                            | no other value for a key     | both                            |                     | restored
 //  anything else                            | another value for some key   | both, those from the storage    | before-: the copy   | two versions
 //
-// "In use" while the copy cannot even be renamed: it keeps its name, and the next start is one of the last rows.
+// "In use" while the copy cannot even be renamed: it keeps its name, and the next start is one of the last three rows.
 const ROWS = [
   { name: 'new install', usedBefore: false, want: {}, title: null },
   { name: 'emptied before there was a copy', want: {}, title: MISSING },
@@ -107,14 +108,26 @@ const ROWS = [
   { name: 'the last change was not copied, or an older Kinetic changed it', before: (s) => s, then: (s) => (s.setItem('kinetic.layouts', '[7]'), s.removeItem(T)), want: { 'kinetic.layouts': '[7]', 'kinetic.tagMap.teamTags': '{}' }, title: null },
   { name: 'emptied', before: (s) => s, storage: () => new FakeStorage(), want: data, title: RESTORED },
   { name: 'behind the copy', before: (s) => s, storage: (s) => snap(s), after: (s) => (s.setItem('kinetic.layouts', '[2]'), s.removeItem(T)), want: { 'kinetic.layouts': '[2]', 'kinetic.tagMap.teamTags': '{}' }, title: null },
+  { name: 'only the session after "Start without it"', without: true, want: { ...data, 'kinetic.new': '1' }, kept: [{ [T]: '{"done":7}', 'kinetic.new': '1' }], title: RESTORED },
+  { name: 'that session, then an older Kinetic changed it', without: true, then: (s) => s.setItem(T, '{"done":8}'), want: { ...data, 'kinetic.new': '1', [T]: '{"done":8}' }, kept: [data], title: TWO },
   { name: 'emptied, then an older Kinetic wrote other keys', before: (s) => s, storage: () => new FakeStorage({ 'kinetic.new': '1' }), want: { ...data, 'kinetic.new': '1' }, title: RESTORED },
   { name: 'emptied, then an older Kinetic wrote the same key', before: (s) => s, storage: () => new FakeStorage({ [T]: '{"done":1}' }), want: { ...data, [T]: '{"done":1}' }, kept: [data], title: TWO },
   { name: 'behind the copy, then an older Kinetic changed it', before: (s) => s, storage: (s) => snap(s), after: (s) => s.setItem(T, '{"done":3}'), then: (s) => s.setItem(T, '{"done":9}'), want: { ...data, [T]: '{"done":9}' }, kept: [{ ...data, [T]: '{"done":3}' }], title: TWO },
 ];
 for (const r of ROWS)
   test(`the table: ${r.name}`, async () => {
-    let s = new FakeStorage(r.before ? data : {});
-    if (r.before) {
+    let s = new FakeStorage(r.before || r.without ? data : {});
+    if (r.without) {
+      await run(s).end();
+      hold(true);
+      s = new FakeStorage();
+      const b = run(s); // Start without it
+      s.setItem(T, '{"done":7}');
+      s.setItem('kinetic.new', '1');
+      await b.end();
+      free();
+      asked = 0;
+    } else if (r.before) {
       const first = run(s);
       await first.end();
       const disk = r.storage?.(s) ?? s; // what Chromium has at the next start
@@ -140,29 +153,67 @@ for (const r of ROWS)
     assert.equal(COPY_MARK.startsWith('kinetic.'), false, 'lib/firstRun.ts takes any kinetic. key for an earlier run');
   });
 
-test('"Start without it" while the copy cannot even be renamed: nothing is lost, whichever side has more changes', async () => {
+test('"Start without it" while the copy cannot even be renamed: the copy counts at the next start, once, and nothing is lost', async () => {
+  const list = (...names) => JSON.stringify(names.map((name) => ({ name, modified: 1 })));
+  const mine = { ...data, 'kinetic.connection': '{"host":"10.0.0.2"}', 'kinetic.layouts': list('Default', 'Drive', 'Arm'), 'kinetic.layout.Drive': 'd', 'kinetic.layout.Arm': 'a' };
   for (const changes of [0, 20]) {
-    fs.rmSync(dir, { recursive: true });
-    fs.mkdirSync(dir);
-    const old = new FakeStorage(data);
-    const a = run(old);
-    for (let i = 0; i < changes; i++) old.setItem('kinetic.page', String(i));
-    await a.end();
-    const was = onDisk();
-    hold(true);
-    const s = new FakeStorage();
-    const b = run(s);
-    s.setItem(T, '{"done":7}');
-    await b.end(); // the write fails, and Kinetic ends
-    free();
-    const c = run(s);
-    assert.deepEqual(all(s), { ...was, [T]: '{"done":7}' });
-    assert.equal(c.title, TWO);
-    await c.end();
-    assert.deepEqual(keptItems(), [was]);
+    for (const reload of [false, true]) {
+      fs.rmSync(dir, { recursive: true });
+      fs.mkdirSync(dir);
+      const old = new FakeStorage(mine);
+      const a = run(old);
+      for (let i = 0; i < changes; i++) old.setItem('kinetic.page', String(i));
+      await a.end();
+      const was = onDisk();
+      hold(true);
+      const s = new FakeStorage();
+      const b = run(s);
+      s.setItem('kinetic.connection', '{"host":"192.168.43.1"}'); // a default that the empty start saves
+      if (reload) {
+        b.said.flush();
+        Object.assign(FakeStorage.prototype, real);
+        startStorageCopy(s, { load: (m, i) => b.main.load(m, structuredClone(i)), save: (c) => b.main.save(c) }).flush();
+      }
+      s.setItem('kinetic.layouts', list('Default', 'New'));
+      s.setItem('kinetic.layout.New', 'n');
+      s.setItem(T, '{"done":7}');
+      const session = all(s);
+      await b.end(); // the write fails, and Kinetic ends
+      free();
+      const c = run(s);
+      assert.deepEqual(all(s), { ...was, 'kinetic.layout.New': 'n' });
+      assert.equal(c.title, RESTORED);
+      assert.ok(c.text.includes(kept()[0]), c.text);
+      s.setItem(T, '{"done":4}');
+      await c.end();
+      assert.deepEqual(keptItems(), [session]);
+
+      // Compared once: from here on, the storage wins again.
+      const copy = JSON.parse(read(file(), 'utf8'));
+      fs.writeFileSync(file(), JSON.stringify({ ...copy, id: 'other', items: { ...copy.items, [T]: '{"done":5}' } }));
+      const d = run(s);
+      assert.deepEqual([s.getItem(T), d.title], ['{"done":4}', TWO]);
+      await d.end();
+    }
   }
 });
 
+test('when the storage of that session cannot be kept, it is not replaced', async (t) => {
+  await run(new FakeStorage(data)).end();
+  hold(true);
+  const s = new FakeStorage();
+  const b = run(s);
+  s.setItem(T, '{"done":7}');
+  await b.end();
+  free();
+  const m = t.mock.method(fs, 'writeFileSync', () => { throw Object.assign(new Error('full'), { code: 'ENOSPC' }); });
+  const c = run(s);
+  m.mock.restore();
+  assert.equal(s.getItem(T), '{"done":7}');
+  assert.equal(c.title, TWO);
+  await c.end();
+  assert.deepEqual(keptItems(), [data]);
+});
 test('an emptied storage that is empty again at the next start comes back without a second message', async () => {
   await run(new FakeStorage(data)).end();
   for (const title of [RESTORED, null, null]) {
@@ -266,8 +317,11 @@ test('at random, no value ever disappears from the storage, the copy, and the ke
       const commit = () => void (storage !== 'memory' && (disk = snap(page)));
       Object.assign(FakeStorage.prototype, real);
       if (held) hold(held === 2);
+      const copied = inCopy();
       const r = oldVersion ? null : run(page);
-      if (r?.title) seen[r.title] = (seen[r.title] ?? 0) + 1;
+      const what = r?.said.keptWhy === 'session' ? 'session' : r?.title;
+      if (what) seen[what] = (seen[what] ?? 0) + 1;
+      if (what === 'session') for (const e of copied) assert.ok(texts(all(page)).includes(e), `seed ${seed}: ${e} of the copy, ${log.join(', ')}`);
       if (rnd(2)) commit();
       for (let i = rnd(6); i > 0; i--) {
         const k = `kinetic.${rnd(4)}`;
@@ -289,7 +343,7 @@ test('at random, no value ever disappears from the storage, the copy, and the ke
       for (const e of texts(all(disk))) if (copy.includes(e)) replaced.delete(e);
     }
   }
-  for (const title of [RESTORED, TWO, UNREAD, MISSING]) assert.ok(seen[title] > 5, `${title}: ${seen[title]}`);
+  for (const title of [RESTORED, TWO, UNREAD, MISSING, 'session']) assert.ok(seen[title] > (title === 'session' ? 1 : 5), `${title}: ${seen[title]}`);
 });
 test('main.tsx puts the storage back before any other part of the app reads it', () => {
   const main = read(path.join(import.meta.dirname, '../src/main.tsx'), 'utf8');

@@ -63,6 +63,8 @@ export function pageStorage({ dir, ask, usedBefore, log }: PageStorageOptions) {
   let now: Copy | null = null;
   /** The file may hold something that is nowhere else: it gets this name before the next write. */
   let renameTo: string | null = null;
+  /** This run began empty because the copy could not be read (StorageMark.without). */
+  let without = false;
   let unsaved = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let writing: Promise<void> = Promise.resolve();
@@ -111,6 +113,8 @@ export function pageStorage({ dir, ask, usedBefore, log }: PageStorageOptions) {
     let items = here;
     let kept = 'why' in copy ? copy.name : null;
     let back = false;
+    let session = false;
+    if ('why' in copy) without = empty && copy.why === 'unread';
     if (!('why' in copy)) {
       const older = Object.keys(copy.items).filter((k) => copy.items[k] !== here[k]);
       let known = true;
@@ -122,14 +126,18 @@ export function pageStorage({ dir, ask, usedBefore, log }: PageStorageOptions) {
         else {
           back = older.some((k) => !(k in here));
           items = { ...copy.items, ...here };
+          // That session began with defaults, such as the robot address, so the copy wins.  An older version's change ends that.
+          session = !!mark?.without && mark.sum === sumOf(here);
           if (older.some((k) => k in here)) {
             kept = freeName('before');
             try {
-              fs.writeFileSync(path.join(dir, kept), JSON.stringify(copy), { flush: true });
+              fs.writeFileSync(path.join(dir, kept), JSON.stringify(session ? { ...mark, savedAt: Date.now(), items: here } : copy), { flush: true });
+              if (session) items = { ...here, ...copy.items };
             } catch (e) {
-              log(`page storage: the older copy could not be kept (${(e as NodeJS.ErrnoException).code})`);
+              log(`page storage: the other version could not be kept (${(e as NodeJS.ErrnoException).code})`);
               fs.rmSync(path.join(dir, kept), { force: true });
               renameTo = kept;
+              session = false;
               known = false; // the next start compares again, in case this one ends before the rename
             }
           }
@@ -146,10 +154,11 @@ export function pageStorage({ dir, ask, usedBefore, log }: PageStorageOptions) {
     return {
       id: now.id,
       seen: now.seen,
+      without,
       items: items === here ? null : items,
       back: back ? (copy as Copy).savedAt : null,
       kept,
-      keptWhy: kept ? ('why' in copy ? 'unread' : 'differs') : null,
+      keptWhy: kept ? ('why' in copy ? 'unread' : session ? 'session' : 'differs') : null,
       lost,
     };
   }

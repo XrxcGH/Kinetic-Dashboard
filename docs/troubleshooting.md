@@ -437,7 +437,7 @@ Kinetic keeps layouts, Test Day results, measured tags, and other data in the st
 
 Other messages about saved data:
 
-- **Kinetic cannot read its saved data**: the copy is in use, too. Close the other program, then click **Try again**. If you click **Start without it**, Kinetic starts empty and keeps the copy as `page-storage.before-<date and time>.json`. If the copy could not be renamed before you closed Kinetic, the next start puts it back.
+- **Kinetic cannot read its saved data**: the copy is in use, too. Close the other program, then click **Try again**. If you click **Start without it**, Kinetic starts empty and keeps the copy as `page-storage.before-<date and time>.json`. If the copy could not be renamed before you closed Kinetic, the next start puts it back, also where you changed something in between, such as the results of a checklist. What you had changed is then in the `page-storage.before-...json` file that the message names.
 - **Copy of saved data not read**: Kinetic's storage was fine or empty, and only the copy was in use or damaged. Kinetic keeps the copy under the name in the message. If nothing is missing, you do not need it.
 - **Two versions of saved data**: the storage and the copy each had their own changes, for example after you used an older version of Kinetic. Kinetic puts back what was missing. Where both had a value, such as the results of one checklist, the robot address, or the list of layouts, it uses the one from its storage. The other version is kept under the name in the message.
 - **Saved data is missing**: the storage was empty, and there is no copy that Kinetic can use, for example because the files were already lost when you updated from an older version. Kinetic cannot bring this data back.
