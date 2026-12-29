@@ -180,7 +180,14 @@
           const rg = (C.right - ink.right) / Z;
           const w = (C.right - C.left) / Z;
           if (w <= 0 || (ink.right - ink.left) / Z > w * 0.9) return { x, ink, kind: 'full' };
-          const kind = Math.abs(lg - rg) <= 6 && lg > 12 ? 'center' : lg <= 4 ? 'left' : rg <= 4 ? 'right' : 'other';
+          // Text set from the left beside a sign (a warning): lines that wrap can end as far from the right edge as they
+          // start from the left one.  Only a row that places its content at the left, with text on several lines.
+          const rs = cs(x.r);
+          const own = texts.filter((s) => x.r.contains(s.el));
+          const fromLeft = (rs.display === 'block' || (rs.display === 'flex' && /^(normal|start|left|flex-start)$/.test(rs.justifyContent))) && own.every((s) => /^(start|left|justify)$/.test(cs(s.el).textAlign));
+          const wrapped = ink.bottom - ink.top > 2 * px(rs.fontSize) * Z;
+          const indented = fromLeft && wrapped && fillsParent(x.r);
+          const kind = Math.abs(lg - rg) <= 6 && lg > 12 && !indented ? 'center' : lg <= 4 ? 'left' : rg <= 4 ? 'right' : 'other';
           return { x, ink, kind, lg, rg };
         })
         .filter(Boolean);

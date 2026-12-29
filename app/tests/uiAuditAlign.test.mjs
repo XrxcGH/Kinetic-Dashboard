@@ -94,6 +94,15 @@ test('a plain row centered among left-aligned rows is still reported', { skip },
   assert.match(found[0].text, /Press and hold/);
 });
 
+test('a warning whose lines wrap beside its sign is not a centered row; centered lines are', { skip }, async () => {
+  // the card is 320 px wide inside: the sign and the gap take 40 px, and 29 letters of 8.4 px end 36 px from the right
+  const row = card(`<div style="display: flex; gap: 10px"><span style="flex: 0 0 30px">\u25b2</span><span style="flex: 1; font: 14px/1.4 'Courier New', Courier, monospace">${'x'.repeat(29)}<br>${'x'.repeat(24)}<br>${'x'.repeat(26)}</span></div>`);
+  const found = await alignFindings(row);
+  assert.deepEqual(found.map((f) => f.text), []);
+  const mid = await alignFindings(card('<div style="text-align: center">Press and hold<br>Let go to stop</div>'));
+  assert.equal(mid.length, 1);
+});
+
 test('a shrink-wrapped button centered by margins is judged as before (no new exemption)', { skip }, async () => {
   const narrow = await alignFindings(card(`<button class="bar" type="button" style="width: 180px; margin: 0 auto">${ICON} Hold to run</button>`));
   const status = await alignFindings(card(`<div class="bar" style="width: 180px; margin: 0 auto">${ICON} Hold to run</div>`));

@@ -56,7 +56,10 @@ test('a menu at the pointer opens there', () => {
 });
 
 const click = (el, detail) => M.act(async () => void el.dispatchEvent(new D.win.MouseEvent('click', { bubbles: true, cancelable: true, detail })));
-test('the second click of a double click, or a held Enter, runs no item; a later click and the keyboard do', async () => {
+test('the second click of a double click, or a held Enter, runs no item; a later click and the keyboard do', async (t) => {
+  // a clock of its own: a slow computer can need longer than the menu's 0.3 s for the first clicks
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
   let ran = 0;
   let closed = 0;
   const items = [{ label: 'Remove', onSelect: () => ran++ }];
@@ -69,7 +72,7 @@ test('the second click of a double click, or a held Enter, runs no item; a later
   assert.deepEqual([ran, closed], [0, 0], 'right after it opened');
   await enter(false);
   assert.equal(ran, 1);
-  await new Promise((ok) => setTimeout(ok, 350));
+  now += 350;
   await click(item, 1);
   assert.equal(ran, 2);
   await p.unmount();
