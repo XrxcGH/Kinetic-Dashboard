@@ -60,8 +60,10 @@ export async function visitAutoBuilderOptimize(page, combo, p) {
         if (box && !box.checked) box.click();
         return !!box;
       });
-      if (!on) throw new Error('No pose that may move in the Optimize panel');
-      await page.waitForSelector('.ab-opt-pose', { timeout: 3000 });
+      // In the sample, an intake runs beside this path in an auto, so its poses are fixed: that list, with the reasons, is
+      // measured instead.  The auto has poses that may move.
+      if (on) await page.waitForSelector('.ab-opt-pose', { timeout: 3000 });
+      else if (kind === 'auto' || !(await page.$('.ab-opt-poses input[type="checkbox"]:disabled'))) throw new Error('No pose that may move in the Optimize panel');
       await page.evaluate(() => {
         const body = document.querySelector('.ab-opt-body');
         body.scrollTop += document.querySelector('.ab-opt-poses').getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
