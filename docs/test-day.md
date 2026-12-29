@@ -1,6 +1,6 @@
 # Test Day
 
-The **Test Day** page turns a Markdown checklist (for example your project's `docs/TEST_DAY.md`) into an interactive checklist next to the live robot. Results are saved as you go, survive restarts, and export as a Markdown report.
+The **Test Day** page turns a Markdown checklist (for example your project's `docs/TEST_DAY.md`) into an interactive checklist next to the live robot. Results are saved as you go, survive restarts, and export as a Markdown report. When the same checklist is open in two browser windows, each window shows and keeps what the other one saved.
 
 ## Open a checklist
 
