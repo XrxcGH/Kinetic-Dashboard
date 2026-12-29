@@ -162,9 +162,9 @@ void camera(String name, String upstreamMjpegUrl);
 void competitionMode(boolean on);
 ```
 
-Adapters for the libraries teams already use are in `com.kinetic.adapt.KineticAdapters` (reflection only, read only; call
+Adapters for the libraries teams already use are in `com.kinetic.adapt.KineticAdapters` (reflection only, and read only except `limelightHeading`; call
 them after your own `update()`): `pedro(follower[, poseName, pathName])`, `roadRunner(poseSource[, poseVelocity,
-poseName])`, `pinpoint(driver[, poseName])`, `otos(sensor[, poseName])`, `limelight(ll, name[, megaTag2])`,
+poseName])`, `pinpoint(driver[, poseName])`, `otos(sensor[, poseName])`, `limelight(ll, name[, megaTag2])`, `limelightHeading(ll, yawDeg)`,
 `aprilTags(processorOrDetections, name[, anglesInRadians[, visionPortal]])`, `ftcDashboardPacket(packet[, prefix])`, and
 `motor(name, motor[, current])`.
 

@@ -348,7 +348,7 @@ export default function MegaTagCard() {
         {reading.mt2Missing && (
           <Callout kind="warn" role="status">
             <strong>MegaTag 2 needs the robot heading every frame.</strong> MegaTag 1 publishes, but MegaTag 2 is missing.
-            Send the robot heading to the Limelight every loop (updateRobotOrientation) before reading its result.
+            Send the robot heading to the Limelight every loop (KineticAdapters.limelightHeading) before reading its result.
           </Callout>
         )}
         <div className="mt-grid">

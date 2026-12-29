@@ -968,6 +968,7 @@ KineticAdapters.motor("Shooter", flywheel);          // Shooter/power, Shooter/p
 | `pinpoint(driver)`, `pinpoint(driver, poseName)` | A `GoBildaPinpointDriver` (SDK 10 and later, and the older goBILDA driver) | `Field/<poseName>` (default `Pinpoint`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`, `<poseName>/Status` |
 | `otos(sensor)`, `otos(sensor, poseName)` | A `SparkFunOTOS` | `Field/<poseName>` (default `OTOS`, in your `setFieldFrame` frame), `<poseName>/Velocity`, `<poseName>/HeadingDeg`. One I2C read (about 1 ms) per call. |
 | `limelight(ll, name)`, `limelight(ll, name, megaTag2)` | A `Limelight3A` | The [vision](#vision) leaves under `<name>/` (default `Limelight`): `valid`, `tx`, `ty`, `ta`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `latencyMs` (capture, targeting, and staleness), `fps`, `pipeline` (`getPipelineIndex()`), `captureAgeMs` (staleness plus capture and targeting latency, so the capture time is `System.nanoTime()` minus it), and `status` (`OK`, `STALE` after 1 s without a new result, `NO_RESULT`, `DISCONNECTED`, `STOPPED`); with tags in view, the robot pose (`getBotpose()`, or `getBotpose_MT2()` with `megaTag2 = true`) as `Field/<name>` (frame `ftc`), the other MegaTag pose as `Field/<name> MT2` (or `Field/<name> MT1` with `megaTag2 = true`; role `visionPoseAlt`; skipped while it is all zero, which the Limelight reports when it did not compute it), and `stdDevs` of the pose you chose (`getStddevMt1()` or `getStddevMt2()`: x and y in inches, heading in radians). See [MegaTag 1 and MegaTag 2](vision.md#megatag-1-and-megatag-2). |
+| `limelightHeading(ll, yawDegrees)` | A `Limelight3A` | Nothing: it sends the robot heading to the camera for MegaTag 2, without waiting (see [Vision adapters](#vision-adapters)) |
 | `aprilTags(src, name)`, `aprilTags(src, name, anglesInRadians)`, `aprilTags(src, name, anglesInRadians, visionPortal)` | An `AprilTagProcessor` or a `List` of `AprilTagDetection`; optionally the `VisionPortal` for fps and camera state | The vision leaves under `<name>/` (default `AprilTags`): `valid`, `tags`, `tagCount`, the nearest tag's `tagId`, `rangeIn`, `bearingDeg`, `yawDeg`, `tx` (= −bearing), `ty` (= elevation), `latencyMs`, `fps`, `status`; the robot pose as `Field/<name>` (frame `ftc`) when the SDK computed one (a camera pose set on the processor). The pose comes from the best detection that has a place on the field: a tag group (cluster) before a single tag, and among groups the one with more tags found; then the closest; then the larger decision margin. Tags with no field position (such as a season's obelisk tags) never move the robot pose. `tagCount` counts each tag of a group that was found. It also publishes, for the first 16 detections in list order, the `det/` arrays: `id` (**-1 for a cluster**, which has no id), `x`, `y`, and `z` (the `rawPose` translation in inches: x right, y down, z forward), `yaw`, `pitch`, and `roll` (the `ftcPose` angles in degrees), `margin` (NaN for a cluster), and `rx`, `ry`, and `rh` (that detection's own `robotPose`, NaN when it has none, or no field pose); `cluster` and `clusterPct` for the cluster with the most tags found; and `captureAgeMs` (now minus the newest `frameAcquisitionNanoTime`). When nothing is in view the `det/` arrays keep their last values: read `valid` first. See [AprilTag frames](vision.md#apriltag-frames). |
 | `colorBlobs(blobs, name)` | The `List` from an SDK 12 `ColorBlobLocatorProcessor`'s `getBlobs()` | The vision leaf `valid` (true when at least one blob gave a box this loop) and, for the first 16 blobs in list order, the `box/` arrays under `<name>/box/` (default name `ColorBlobs`): `cx`, `cy`, `w`, `h` (pixels), and `angle` (degrees), from each blob's `getBoxFit()`. The list carries no image size, so call `Kinetic.vision(name).imageSize(width, height).send()` once with the camera resolution. A blob without a readable box is skipped, with one log line. Sort or filter the list first to choose which blobs are sent. |
 | `ftcDashboardPacket(packet)`, `ftcDashboardPacket(packet, prefix)`, `ftcDashboardPacket(packet, prefix, frame)` | An FTC Dashboard `TelemetryPacket` | Each key as a topic (under `<prefix>/` when given), as a number, boolean, or text; `addLine` lines go to the Kinetic log; and the packet's field drawing as `Field/<prefix>/Overlay` (`Field/Dash/Overlay` with no prefix). `frame` is `"ftc"` (the default) or `"pedro"`, for a drawing in Pedro Pathing's coordinates. It does not send the packet to FTC Dashboard. See [FTC Dashboard packets and Road Runner](#ftc-dashboard-packets-and-road-runner). |
@@ -977,7 +978,7 @@ KineticAdapters.motor("Shooter", flywheel);          // Shooter/power, Shooter/p
 How every adapter behaves:
 
 - **Reflection only.** The adapters import nothing from Pedro Pathing, Road Runner, FTC Dashboard, or the SDK, so they compile in every project whether or not it has those libraries. Members are found by name and parameter list.
-- **Read only.** They never call `update()`, `follow()`, `setPose()`, `start()`, `pipelineSwitch()`, `getFreshDetections()`, or the Limelight's `getStatus()` (an HTTP request on every call). Keep calling your own `update()`.
+- **Read only,** except `limelightHeading`, which sends the robot heading to the camera (see [Vision adapters](#vision-adapters)). They never call `update()`, `follow()`, `setPose()`, `start()`, `pipelineSwitch()`, `getFreshDetections()`, or the Limelight's `getStatus()` (an HTTP request on every call). Keep calling your own `update()`.
 - **Quiet.** `null`, or an object without the expected members, returns at once and logs one warning per adapter and class. A value that cannot be read is skipped, never guessed.
 - **Cheap.** Members are looked up once per class. Reflection boxes each number it reads (a few small objects per call), and some vendor getters allocate (`getDetections()` copies its list).
 - **Frames.** When the adapter's frame matches `Kinetic.setFieldFrame`, the pose goes through `Kinetic.pose`, so `setRobotSize` applies; otherwise the topic carries its own frame.
@@ -990,7 +991,7 @@ Call the vision adapters once per loop, after you read the camera. Each camera g
 
 ```java
 // Limelight 3A: MegaTag 2 is the main pose, MegaTag 1 is sent beside it as Field/Limelight MT1.
-limelight.updateRobotOrientation(imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES)); // MegaTag 2 needs the heading every loop
+KineticAdapters.limelightHeading(limelight, imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES)); // MegaTag 2 needs the heading every loop
 KineticAdapters.limelight(limelight, "Limelight", true);
 
 // A webcam's AprilTags: per-tag arrays under Webcam/det/, a robot pose when the processor has a camera pose.
@@ -1001,6 +1002,8 @@ Kinetic.vision("ColorBlobs").imageSize(640, 480).send();
 // ...and every loop:
 KineticAdapters.colorBlobs(colorLocator.getBlobs(), "ColorBlobs");
 ```
+
+**The heading for MegaTag 2.** `limelightHeading(limelight, yawDegrees)` never waits: a background thread, one per Limelight, sends the newest heading. Do not call the SDK's own method in a loop: `limelight.updateRobotOrientation` waits for the camera's answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long. The thread sends nothing while the camera is not connected, works in competition mode, and ends half a second after your last call (when a request still waits for a camera that hangs, as soon as that request ends, at most 15 seconds). The SDK's `pipelineSwitch`, `reloadPipeline`, `captureSnapshot`, `updatePythonInputs`, `getStatus`, and upload, delete, and calibration calls wait for the camera, too, so keep them out of your loop.
 
 Leave the units of `Kinetic.vision(name)` alone for a name an adapter publishes. To publish detections you computed yourself, use a name of your own with `Kinetic.vision(name).detection(...)` (see [Vision](#vision)). A full OpMode is in `robot/examples/KineticVisionExample.java`.
 
@@ -1464,7 +1467,7 @@ public class LimelightTeleOp extends LinearOpMode {
 
         waitForStart();
         while (opModeIsActive()) {
-            limelight.updateRobotOrientation(imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES)); // MegaTag 2
+            KineticAdapters.limelightHeading(limelight, imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES)); // MegaTag 2
             // Limelight/valid, tx, ty, ta, tags, tagCount, tagId, rangeIn, bearingDeg, yawDeg, latencyMs, fps,
             // status, pipeline, captureAgeMs, Field/Limelight (the MegaTag 2 robot pose) for the Field card's compare
             // ghost, Field/Limelight MT1 (the other pose), and Limelight/stdDevs
