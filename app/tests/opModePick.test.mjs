@@ -20,6 +20,7 @@ before(async () => {
     `export { default as DriverPage } from './src/pages/DriverPage.tsx';`,
     `export * from './src/pages/testday/LivePanel.tsx';`,
     `export * from './src/robot/initGuard.ts';`,
+    `export { useRunSession } from './src/tuning/runSettings.ts';`,
   ], { beforeLoad: (win) => (globalThis.MutationObserver = win.MutationObserver) });
   M = D.M;
 });
@@ -589,13 +590,50 @@ test('what comes and goes with an OpMode is under INIT, START, and STOP on Autos
   await say('STOPPED');
   await page.unmount();
   await open('live');
+  await M.act(async () => M.useRunSession.setState({ practicedThisSession: true }));
   const places = () => [...page.host.querySelectorAll('.td-side-actions button')].map((b) => b.textContent.trim()).indexOf('STOP');
   const seen = [places()];
   for (const [st, name] of [['INIT', 'Auto Red'], ['RUNNING', 'Auto Red'], ['INIT', 'Drive']]) {
     await say(st, name);
     seen.push(places());
+    if (st === 'INIT' && name === 'Auto Red') assert.equal(page.host.querySelector('.td-side-actions [data-testday-start-in]').disabled, false, 'Start in 5 s is on after the drill');
   }
   assert.deepEqual(seen, [1, 1, 1, 1]);
+  M.useRunSession.setState({ practicedThisSession: false });
+});
+
+test('nothing above INIT, START, and STOP changes its height with the battery, the OpMode, or the link', async () => {
+  const css = (f) => fs.readFileSync(new URL(`../src/pages/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const head = /\n\.td-side-head\.live \{([^}]*)\}/.exec(css('testday/styles/live-robot.css'))?.[1] ?? '';
+  assert.match(head, /[^-]height: /, 'the head of the Live robot panel has one height');
+  for (const f of ['AutosPage.tsx', 'TestDayPage.tsx']) assert.match(css(f), /<LastValues since=\{oldAt\} className="sp-note lv-gap" \/>/, `${f}: "Last values" takes no row`);
+  assert.match(css('../components/styles/states.css'), /\.lv-gap \{\n\s+position: absolute;/);
+  await open('live');
+  assert.ok(page.host.querySelector('.td-side-head.live'), 'while the panel has the buttons');
+  await page.unmount();
+  await open('driver');
+  await say('RUNNING', 'Auto Blue');
+  await M.act(async () => sock.onclose());
+  const name = page.host.querySelector('.ds-active-name');
+  assert.match(name.textContent, /^Unknown, last seen: Auto Blue \(running\)$/);
+  assert.ok(name.classList.contains('truncate'), 'one line');
+  assert.match(page.host.querySelector('.ds-why').textContent, /last seen: Auto Blue \(running\)/, 'the whole text is under the buttons');
+});
+test('the browser never scrolls a page with STOP by itself: a text that grows under the buttons moved them', async () => {
+  const css = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const off = (f, sel) => new RegExp(`\\n(?:[^{}]*,\\n)?\\s*${sel} \\{[^}]*overflow-anchor: none;`).test(css(f));
+  const rule = /\n(\.page:has\([^{]*\)) \{\n\s+overflow-anchor: none;/.exec(css('styles/theme/page.css'))?.[1];
+  assert.ok(rule, 'the page itself');
+  for (const place of ['runner', 'driver', 'live', 'full']) {
+    await open(place);
+    page.host.classList.add('page');
+    assert.ok(page.host.matches(rule), place);
+    await page.unmount();
+  }
+  await open('driver'); // afterEach takes one away
+  assert.ok(off('pages/testday/styles/page.css', '\\.testday-main'));
+  assert.ok(off('pages/testday/styles/responsive.css', '\\.td-side-body'));
+  assert.ok(off('components/styles/pages.css', '\\.sp-autos-side'));
 });
 
 test('Autos & Field: no card stands over the one with START and STOP in its column', () => {

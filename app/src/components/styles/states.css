@@ -74,6 +74,19 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* Narrow windows, on a page with START and STOP under its header: in the gap below the header, so it moves none of them. */
+@media (max-width: 1099px) {
+  .page-header:has(> .lv-gap) {
+    position: relative;
+  }
+  .lv-gap {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    font-size: var(--t-small);
+    line-height: 16px;
+  }
+}
 .is-old {
   filter: grayscale(1);
 }

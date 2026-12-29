@@ -32,6 +32,7 @@
   }
   .td-side-body {
     overflow-y: auto;
+    overflow-anchor: none;
   }
   .td-side-body > * {
     flex-shrink: 0;
@@ -100,7 +101,26 @@
     scroll-padding-bottom: 120px;
   }
 }
+/* The head of the panel on one row, where all of it fits. */
+@media (max-width: 1099px) {
+  @container testday (min-width: 520px) {
+    .td-side-head.live {
+      grid-template-columns: auto minmax(0, 1fr) auto auto;
+      height: calc(var(--card-head-h, 36px) + 8px);
+    }
+    .td-side-head.live > .badge + .badge {
+      grid-column: auto;
+    }
+  }
+}
 @container testday (max-width: 290px) {
+  .td-side-head.live {
+    height: calc(var(--card-head-h, 36px) + 54px);
+  }
+  .td-side-head.live > .badge {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
   .td-side-actions {
     grid-template-columns: minmax(0, 1fr);
   }
