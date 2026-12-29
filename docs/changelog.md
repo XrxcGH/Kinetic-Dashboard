@@ -2,6 +2,12 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.36
+
+- **Optimize** keeps a legal start legal: when the start of an auto may move, the new start gets no new start warning (G304 this season) on either alliance. It could move the robot away from the wall without a word. A start that already had a warning can still move, and when an auto gets any new rule warning, the result names it under **Check these**.
+- **Save** no longer replaces a path, an auto, or the project settings that another program, such as Git, changed on disk while they were open. It writes nothing and asks: **Load from disk** (**Undo** brings your version back) or **Keep mine**. A file that was deleted comes back only when you click **Save again**. Other line endings alone are no change.
+- **Send to robot** (when it saves first), **Rename**, and **Delete** in the **Auto Builder** check the files on disk the same way. After **Load from disk**, nothing is sent, renamed, or deleted, so you can look at the loaded version first.
+
 ## 1.9.35
 
 - **INIT and START**: when you picked an OpMode and somebody else initializes another one, **START** stays off until you click **Use** and its name, also when you had not pressed **INIT**. It started the other OpMode with one click. A pick that the page only remembers from an earlier start of Kinetic does not count, so **INIT** on the Driver Station and **START** in Kinetic work as before.

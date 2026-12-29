@@ -298,7 +298,7 @@ Speed limits, zones, event markers, and wait times never change. A route that to
 - **Keep aiming at a point:** the robot turns as the pose moves, so it still points at the goal. Pick a point that the project already names (the target of a named command, or the point of a point-towards zone), or type one.
 - **May turn** up to an angle you set.
 
-Every path and auto that shares the pose changes with it, and the panel names them. When a pose cannot move, for example because its waypoint is locked, the panel says why.
+Every path and auto that shares the pose changes with it, and the panel names them. The start of an auto that has no start warning in **Issues** keeps to those rules, on both alliances: at the field wall, on your half, and outside your loading zone, as far as the season has them. When a pose cannot move, for example because its waypoint is locked, the panel says why.
 
 **The result** shows the old and the new time, each path and auto that changes, the poses that move, and things to check, such as a route that passes closer to an obstacle, or a flywheel that gets less time to spin up. When the start of an auto moved, the panel gives the new place: put the robot there before the match, and correct any start marks on the field. On the field, the old route is dashed (dotted in an auto), and a square marks where a moved waypoint was. Play the preview to see the new route.
 
@@ -336,6 +336,7 @@ When the robot runs the open auto, the field also shows the live robot pose and 
 - **Deleting or renaming a path on the robot** names the autos on the robot that would lose it, also those that are not open here.
 - **Which copy runs?** The robot uses the newer of the two: the SD card copy, or the copy built into the app. After a deploy, the app's copies are newer, so save before you deploy.
 - **Robot copy differs.** The toolbar and the file list mark files whose robot copy is different. Kinetic compares them when you open the page or a folder, after each connection, save, and send, when **Send to robot** reads the robot, and when you choose **Compare with the robot**. It does not watch the robot in between, so after someone else sends a file, compare again. The marks go away when the connection ends. Open the comparison to see the lines that differ, then **Use robot copy** or **Send this copy**. Files that are only on the robot are listed under **Only on the robot**, with **Get**.
+- **Changed on disk.** If another program, such as Git or the Code Editor, changed or deleted a file in the project folder while it was open here, **Save** writes nothing and asks. **Load from disk** takes that version (**Undo** brings yours back), and **Keep mine** replaces it. **Send to robot**, **Rename**, and **Delete** check the same way, and stop after **Load from disk** so you can look first. Other line endings alone are no change.
 - **Unsaved work** survives leaving the page. If the window closes with unsaved changes, Kinetic keeps a recovery draft and offers **Restore** the next time you open that location.
 - **OnBot Java and Blocks** teams have no project folder: use **Open from the robot** and **Send to robot**. Only the auto OpMode (the drivetrain and the named commands) is Java code, built once from Android Studio with the library; the paths and autos never need a rebuild.
 
