@@ -1,5 +1,5 @@
 // Value formatting shared by widgets and pages.
-import { plainText } from './num.ts';
+import { fixed, plainText } from './num.ts';
 
 export interface NumberFormat {
   /** Digits after the decimal point; undefined = automatic (up to 3 significant decimals). */
@@ -10,7 +10,7 @@ export interface NumberFormat {
 export function formatNumber(n: number, precision?: number): string {
   if (!Number.isFinite(n)) return Number.isNaN(n) ? 'NaN' : n > 0 ? '∞' : '-∞';
   if (Math.abs(n) > Number.MAX_SAFE_INTEGER) return plainText(n);
-  if (precision != null && precision >= 0) return n.toFixed(Math.min(precision, 10));
+  if (precision != null && precision >= 0) return fixed(n, Math.min(precision, 10), Infinity);
   if (Number.isInteger(n)) return String(n);
   const abs = Math.abs(n);
   if (abs >= 1000) return n.toFixed(1);

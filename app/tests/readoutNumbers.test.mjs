@@ -2,9 +2,13 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import './practice/seasonHooks.mjs';
 
-const { fixed, fx, shownDeg } = await import('../src/lib/num.ts');
+const { fixed, fx, shownDeg, signed } = await import('../src/lib/num.ts');
+const { formatNumber } = await import('../src/lib/format.ts');
+const { fieldComponentReadout } = await import('../src/field/3d/fieldComponents.ts');
+const { poseText } = await import('../src/pages/shooter/shotStatus.ts');
 const { fieldStatusLine, ghostReadoutText } = await import('../src/widgets/special/fieldConfig.ts');
 const { fusedReadoutRow } = await import('../src/widgets/special/fusedTrace.ts');
 const { estimateErrorShort } = await import('../src/field/poseStyle.ts');
@@ -26,6 +30,15 @@ test('a heading is rounded before the wrap, in every pose readout', () => {
   assert.match(fusedReadoutRow('Fused', { x: 10, y: -0.03, h }, 'pedro', 144), /y 0\.0 in, heading 180\.0°/);
 });
 
+test('the sign is chosen after the rounding (P-20)', () => {
+  assert.deepEqual([signed(-0.02, 1), signed(0.02, 1), signed(-0.06, 1), signed(12.34, 1), signed(-3, 0)], ['0.0', '0.0', '−0.1', '+12.3', '−3']);
+  assert.deepEqual([signed(12.34, 1, false), signed(-12.34, 1, false), signed(-0.02, 1, false)], ['12.3', '−12.3', '0.0']);
+  assert.deepEqual([formatNumber(-0.02, 1), formatNumber(-0.06, 1), formatNumber(-0, 2), formatNumber(2e9, 1)], ['0.0', '-0.1', '0.00', '2000000000.0']);
+  const turn = (value) => fieldComponentReadout({ kind: 'rotate', units: 'deg' }, { kind: 'value', value: { value } });
+  assert.deepEqual([turn(-0.02), turn(-20)], ['0.0°', '−20.0°']);
+  assert.equal(poseText({ pose: [-0.03, 72, -179.8] }), '0.0, 72.0 · 180°');
+});
+
 const ctx = { measureText: (t) => ({ width: t.length * 6.6 }) };
 const labels = (lo, hi, h = 200) => yScaleLabels(ctx, ...fitRange(lo, hi), 0, h).labels.map((l) => l.text);
 
@@ -42,4 +55,10 @@ test('the y labels of small values differ, in the form of the legend', () => {
 test('the y labels of other values stay as they were', () => {
   assert.deepEqual(labels(0, 10), ['0', '2', '4', '6', '8', '10']);
   assert.deepEqual(labels(-0.01, 0.01), ['-0.010', '-0.005', '0.000', '0.005', '0.010']);
+});
+
+test('the Measure tool of the Field card shows its angle through shownDeg (P-20)', () => {
+  const src = fs.readFileSync(new URL('../src/widgets/special/fieldMarks.ts', import.meta.url), 'utf8');
+  assert.match(src, /fixed\(shownDeg\(ang, 0\), 0\)/);
+  assert.match(src, /fixed\(shownDeg\(ang\), 1\)/);
 });

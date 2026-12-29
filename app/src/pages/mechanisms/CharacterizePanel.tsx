@@ -28,6 +28,7 @@ import { Icon } from '../../components/icons';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { fileStamp, saveBinaryFile, saveTextFile } from '../../lib/files';
+import { signed } from '../../lib/num';
 import { errorText, listText, plural } from '../../lib/text';
 import { useTestSession, isTestActive } from '../../robot/testSession';
 import { ScatterFit } from '../../tuning/ScatterFit';
@@ -375,7 +376,7 @@ if (canvasAuditOn()) {
 // ------------------------------------------------------------------------------------------------ component
 
 const fmt = (x: number | null | undefined, d = 3) => (x == null || !Number.isFinite(x) ? '—' : String(Number(x.toPrecision(d))));
-const pctText = (x: number | null) => (x == null || !Number.isFinite(x) ? '—' : `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`);
+const pctText = (x: number | null) => (x == null || !Number.isFinite(x) ? '—' : `${signed(x * 100)}%`);
 const nowIso = () => new Date().toISOString();
 
 export interface CharacterizePanelProps extends Pick<MechStepProps, 'name' | 'kinetic' | 'onBlocks' | 'dispatch'> {

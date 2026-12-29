@@ -216,7 +216,9 @@ export function readoutText(item: ReadoutItem, v: unknown, opts: { metaUnits?: s
         }
       }
       if (!Number.isFinite(n)) return typeof v === 'string' ? { text: v, tone: 'plain' } : { text: '–', tone: 'off' };
-      return { text: formatNumber(n, item.precision).replace(/^-/, '−'), ...(units ? { units } : {}), tone: 'plain' };
+      const text = formatNumber(n, item.precision);
+      const half = (item.fromPose || opts.heading) && /^-180(\.0*)?$/.test(text); // the same heading as 180
+      return { text: text.replace(/^-/, half ? '' : '−'), ...(units ? { units } : {}), tone: 'plain' };
     }
   }
 }

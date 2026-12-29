@@ -69,6 +69,7 @@ import {
 } from '../../../shared/robot3dFrames.ts';
 import { componentModelValue, componentMatrix, componentOrder, effectiveParents, robotValuesNow, type ComponentValue, type RobotValues } from './components.ts';
 import type { FieldFrame } from './sceneFrame.ts';
+import { signed } from '../../lib/num.ts';
 
 // ------------------------------------------------------------------------------------------------ the schema
 
@@ -631,7 +632,7 @@ export function fieldComponentReadout(def: Pick<FieldComponentDef, 'kind' | 'uni
   const v = reading.value.value ?? 0;
   if (def.kind === 'rotate') {
     const deg = def.units === 'rad' ? (v * 180) / Math.PI : v;
-    return `${deg.toFixed(1).replace('-', '−')}°`;
+    return `${signed(deg, 1, false)}°`;
   }
-  return `${v.toFixed(2).replace('-', '−')} ${def.units}`;
+  return `${signed(v, 2, false)} ${def.units}`;
 }

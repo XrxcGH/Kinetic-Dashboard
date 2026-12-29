@@ -3,6 +3,7 @@
 import { resultsFor, type ResultVocab, type SeasonPack } from '@shared/season';
 import { resultAchievement, shotLegality, shotStatus, type LegalityInput, type ShotLegality, type ShotStatus } from '../../practice/legality';
 import { makeRates, pieceLabel, resolveResult } from '../../practice/shotStats';
+import { fixed, shownDeg } from '../../lib/num';
 import { clockText } from '../../tuning/runModel';
 import type { SessionShot, ShotResult } from './shotLog';
 
@@ -82,7 +83,7 @@ export function matchText(shot: SessionShot, pack: SeasonPack | null): string {
 export function poseText(shot: Pick<SessionShot, 'pose'>): string {
   if (!shot.pose) return '';
   const [x, y, h] = shot.pose;
-  return `${x.toFixed(1)}, ${y.toFixed(1)} · ${Math.round(h)}°`;
+  return `${fixed(x, 1)}, ${fixed(y, 1)} · ${fixed(shownDeg(h, 0), 0)}°`;
 }
 
 /** The piece as the pack names it ("red NECTAR"), else the stored text; '' without a piece. */

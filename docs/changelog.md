@@ -2,6 +2,15 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.36
+
+- **STOP** in the connection bar and in Test Day's **Live robot** panel counts also when another OpMode is initialized or started while you press it. That click could be lost. In the connection bar, **STOP** is now before the OpMode's name, so a longer or shorter name moves it only when the bar has to make room. When you let go beside **STOP** after you pressed it, Kinetic sends STOP all the same.
+- **STOP** in a Test Day step, in the **Live robot** panel, on **Autos & Field**, and in the **OpModes** menu of **Shooter** works while the robot has not reported your **INIT** yet. It was off, or not there.
+- **Dialogs** that delete, discard, or replace something start on **Cancel**, so that **Enter** pressed twice does not delete it.
+- **Dashboard**: a layout saved under another name, or added from a file, keeps its own OpMode picks on its **OpMode control** cards. A pick in one changed the other. Copies made with an older version still share theirs: save them once more under a new name.
+- **Windows contrast themes**: the alliance in the connection bar has a hollow mark until you pick it, also while Kinetic is not connected. The pick changed nothing that you could see.
+- **Numbers**: **Measure** on the Field card never shows -180.0°, and the Limelight and **Readouts** cards never show -0.0. The same goes for other cards and pages with rounded numbers.
+
 ## 1.9.35
 
 - **INIT and START**: when you picked an OpMode and somebody else initializes another one, **START** stays off until you click **Use** and its name, also when you had not pressed **INIT**. It started the other OpMode with one click. A pick that the page only remembers from an earlier start of Kinetic does not count, so **INIT** on the Driver Station and **START** in Kinetic work as before.

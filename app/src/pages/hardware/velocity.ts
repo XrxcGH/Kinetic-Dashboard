@@ -3,7 +3,7 @@
 // card, or typed for "Other") and the Identify nudge.  Pure module: no React, no store, no JSON import (the page parses
 // app/shared/motorCatalog.json and passes the motors in), so node tests load it by type stripping.
 import { motorById, type CatalogMotor } from '../../../shared/motorCatalog.ts';
-import { parseDecimal } from '../../lib/num.ts';
+import { parseDecimal, signed } from '../../lib/num.ts';
 
 /** The motor picker's value for "Other (type the counts per revolution)". */
 export const OTHER_MOTOR = 'other';
@@ -76,13 +76,6 @@ export function snapVelocity(ticksPerSec: number, max: number): number {
 /** The quick values in ticks/s for a range of ±max. */
 export function velocityPresets(max: number): number[] {
   return VELOCITY_PRESETS.map((f) => snapVelocity(f * max, max));
-}
-
-/** "+840", "−840", or "0" (a real minus sign, as the power value shows it). */
-export function signed(v: number, digits = 0): string {
-  const t = Math.abs(v).toFixed(digits);
-  if (Number(t) === 0) return (0).toFixed(digits);
-  return `${v > 0 ? '+' : '−'}${t}`;
 }
 
 /** The RPM view of a ticks/s value: "+94 RPM" (one decimal under 10 RPM), or null when the counts are unknown. */
