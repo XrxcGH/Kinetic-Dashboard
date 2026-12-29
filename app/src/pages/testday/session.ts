@@ -1,6 +1,6 @@
 // One test session per checklist file: item results, notes, fill-in blanks, and captured robot values.
 // Saved in localStorage so a crash or restart never loses the morning's results; exported as a markdown report.
-import { contentOf, isWritten, matchResults, stepNumber, stepSections } from './match';
+import { contentOf, isWritten, linesOf, matchResults, stepNumber, stepSections } from './match';
 import { BLANK, countBlanks, type Checklist, type ChecklistItem } from './parse';
 import { plural } from '../../lib/text';
 
@@ -16,6 +16,7 @@ export interface Capture {
 export interface ItemResult {
   step?: string; // the text of the step this belongs to; step numbers can change (missing in sessions before 1.9.29)
   section?: string; // the headings above that step (missing in sessions before 1.9.31)
+  lines?: string; // its indented lines (missing in sessions before 1.9.33)
   again?: true; // it was done before the checklist changed, and is to do again
   mixed?: true; // with `again`: it is not clear which result belongs here, so none is shown
   before?: EarlierResult[]; // what this step was before its words, heading, or blanks changed, the newest last
@@ -30,9 +31,11 @@ export interface ItemResult {
 export interface EarlierResult {
   step?: string;
   section?: string;
+  lines?: string;
   status: ItemStatus;
   doneAt?: string;
   again?: true;
+  mixed?: true;
   blanks?: string[];
 }
 
@@ -41,6 +44,7 @@ export interface GoneResult extends ItemResult {
   id: string; // the id its step had
   copy?: [number, number]; // it was this one of so many equal steps; without it, the result never comes back by itself
   near?: [string, string]; // the words of the steps above and below
+  mark?: string; // the time of the last mark for its words then: after a newer one it does not come back by itself
 }
 
 export interface Session {
@@ -57,13 +61,13 @@ export interface Session {
 const KEY = 'kinetic.testday.session.';
 const OLDER_KEY = 'kinetic.testday.before1933.';
 
-/** A key per step id that stays the same when the numbers change: its section, its text, and which of equal ones it is. */
+/** A key per step id that stays the same when the numbers change: its section, its words, and which of equal ones it is. */
 export function stepKeys(list: Checklist): Map<string, string> {
   const sections = stepSections(list);
   const seen = new Map<string, number>();
   return new Map(
     list.items.map((item) => {
-      const key = JSON.stringify([sections.get(item.id), item.text]);
+      const key = JSON.stringify([sections.get(item.id), item.text, linesOf(item)]);
       const n = (seen.get(key) ?? 0) + 1;
       seen.set(key, n);
       return [item.id, `${key}${n}`];
