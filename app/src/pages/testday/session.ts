@@ -107,8 +107,29 @@ function copiesOf(s: Session): SavedCopy[] | undefined {
   return out.length ? out : undefined;
 }
 
-/** The stored text that this window last read or wrote, by file, and the session it stands for: another text is from another window. */
-const synced = new Map<string, { raw: string | null; s: Session }>();
+/**
+ * Goes with every stored session: the `id` of this save, and the saves whose results are in it.  Versions before 1.9.37
+ * write back the stamp that they read, however old it is.
+ */
+interface Stamp {
+  id: string;
+  seen: string[];
+}
+const MAX_SEEN = 40;
+type StoredSession = Session & { copies?: SavedCopy[]; stamp?: Stamp };
+const stampOf = (s: StoredSession | null): Stamp => ({ id: String(s?.stamp?.id ?? ''), seen: Array.isArray(s?.stamp?.seen) ? s.stamp.seen.map(String) : [] });
+/** An id for a text that an older version wrote: every window that reads it gets the same one. */
+function idOf(raw: string): string {
+  let h = 0;
+  for (let i = 0; i < raw.length; i++) h = (h * 31 + raw.charCodeAt(i)) | 0;
+  return `old${h}`;
+}
+
+/**
+ * The stored text that this window last read or wrote (at `at`), by file, its stamp with all the saves this window
+ * knows, and the session it stands for: another text is from another window.
+ */
+const synced = new Map<string, { raw: string | null; s: Session; stamp: Stamp; at: number }>();
 
 /** The sessions that the storage could not take, by file.  They stay while the app is open, on every page. */
 const unstored = new Map<string, Session>();
@@ -117,10 +138,10 @@ export const anyUnstored = (): boolean => unstored.size > 0;
 
 /**
  * The session of a checklist, with every result matched to the steps the list has now (match.ts).  `open` is the
- * session that the storage could not take.
+ * session that the storage could not take; null reads what is stored.
  */
-export function loadSession(file: string, list: Checklist, open = unstored.get(file)): Session {
-  let s: (Session & { copies?: SavedCopy[] }) | null = open ?? null;
+export function loadSession(file: string, list: Checklist, open: Session | null | undefined = unstored.get(file)): Session {
+  let s: StoredSession | null = open ?? null;
   let raw: string | null = null;
   if (!s) {
     try {
@@ -135,14 +156,15 @@ export function loadSession(file: string, list: Checklist, open = unstored.get(f
   }
   const out = onList(s, list);
   const last = synced.get(file);
-  if (!open) synced.set(file, { raw, s: out });
-  else if (last) synced.set(file, { raw: last.raw, s: onList(last.s, list) });
+  // Nothing stored any more: that was on purpose, so the next save counts for the windows that have the old results.
+  if (!open) synced.set(file, { raw, s: out, stamp: raw === null && last ? last.stamp : stampOf(s), at: Date.now() });
+  else if (last) synced.set(file, { ...last, s: onList(last.s, list) });
   return out;
 }
 
 /** A session with its results on the steps of list. */
-function onList(s: Session & { copies?: SavedCopy[] }, list: Checklist): Session {
-  const { copies, gone: savedGone, ...rest } = s;
+function onList(s: StoredSession, list: Checklist): Session {
+  const { copies, stamp: _s, gone: savedGone, ...rest } = s;
   const saved = Object.entries(s.results).flatMap(([id, v]): [string, ItemResult][] => {
     const r = readResult(v);
     return r ? [[id, r]] : [];
@@ -161,12 +183,20 @@ function onList(s: Session & { copies?: SavedCopy[] }, list: Checklist): Session
   return { ...rest, format: 2, results, ...(gone.length ? { gone } : {}) };
 }
 
+/** Writes a session with a new stamp.  Throws when the storage is full. */
+function store(file: string, s: StoredSession): { raw: string; stamp: Stamp } {
+  // A session as it was stored brings its own stamp.  The open one is of this window.
+  const from = s.stamp ? stampOf(s) : (synced.get(file)?.stamp ?? stampOf(null));
+  const stamp = { id: Math.random().toString(36).slice(2, 10), seen: [...new Set([...from.seen, from.id])].filter(Boolean).slice(-MAX_SEEN) };
+  const raw = JSON.stringify({ ...s, stamp });
+  localStorage.setItem(KEY + file, raw);
+  return { raw, stamp };
+}
+
 /** Returns false when the storage could not be written: the session then stays while the app is open. */
 export function saveSession(s: Session): boolean {
   try {
-    const raw = JSON.stringify({ ...s, copies: copiesOf(s) });
-    localStorage.setItem(KEY + s.file, raw);
-    synced.set(s.file, { raw, s });
+    synced.set(s.file, { ...store(s.file, { ...s, copies: copiesOf(s) }), s, at: Date.now() });
     unstored.delete(s.file);
     return true;
   } catch {
@@ -182,15 +212,31 @@ export function saveSession(s: Session): boolean {
 export function withOthers(s: Session, list: Checklist): Session {
   const last = synced.get(s.file);
   if (!last) return s;
+  let stamp: Stamp;
+  let raw: string | null;
   try {
-    const raw = localStorage.getItem(KEY + s.file);
+    raw = localStorage.getItem(KEY + s.file);
     // Nothing there, or a damaged text: this window has the results.
-    if (raw === null || raw === last.raw || !JSON.parse(raw)?.results) return s;
+    if (raw === null || raw === last.raw) return s;
+    const stored: StoredSession = JSON.parse(raw);
+    if (!stored?.results) return s;
+    stamp = stampOf(stored);
   } catch {
     return s;
   }
-  return mergeSessions(s, last.s, loadSession(s.file, list));
+  const theirs = loadSession(s.file, list, null);
+  const known = [...last.stamp.seen, last.stamp.id];
+  // An older version wrote it: it has the stamp that it once read, or none.
+  const older = !stamp.id || known.includes(stamp.id);
+  const seen = [...new Set([...known, ...stamp.seen, stamp.id])].filter(Boolean);
+  const now = synced.get(s.file);
+  if (now) now.stamp = { id: older ? idOf(raw) : stamp.id, seen };
+  const knewLast = !!last.stamp.id && [...stamp.seen, stamp.id].includes(last.stamp.id);
+  return knewLast ? mergeSessions(s, last.s, theirs) : keepBoth(s, last.s, theirs, last.at);
 }
+
+/** The storage holds exactly this session, as this window last read or wrote it. */
+export const isStored = (s: Session): boolean => same(synced.get(s.file)?.s, s);
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -225,7 +271,7 @@ function mergeResult(mine: ItemResult, base: ItemResult, theirs: ItemResult): It
   const lost = mine.blanks.map((v, i) => (v !== base.blanks[i] && theirs.blanks[i] !== base.blanks[i] && theirs.blanks[i] !== v ? theirs.blanks[i] ?? '' : ''));
   const { before: was = [], ...rest } = own ? mine : theirs;
   // First: the last one says why a step is to do again.
-  const before: EarlierResult[] = lost.some((v) => v.trim()) ? [{ step: mine.step, section: mine.section, lines: mine.lines, status: 'todo', blanks: lost }, ...was] : was;
+  const before: EarlierResult[] = lost.some((v) => v.trim()) && !was.some((x) => same(x.blanks, lost)) ? [{ step: mine.step, section: mine.section, lines: mine.lines, status: 'todo', blanks: lost }, ...was] : was;
   return {
     ...rest,
     ...(before.length ? { before } : {}),
@@ -234,6 +280,41 @@ function mergeResult(mine: ItemResult, base: ItemResult, theirs: ItemResult): It
     captures: mergeLists(mine.captures, base.captures, theirs.captures),
   };
 }
+
+/**
+ * The open session with that of a window that did not know its last results, such as a tab that still has an older
+ * version: what is missing there was not removed there, so nothing here goes.  A mark that was in
+ * `base`, or is from before `at`, when this window last looked, is not new.
+ */
+function keepBoth(mine: Session, base: Session, theirs: Session, at: number): Session {
+  const results = { ...theirs.results };
+  for (const [id, m] of Object.entries(mine.results)) {
+    const t = results[id];
+    if (!t || !isWritten(t) || same(m, t)) results[id] = m;
+    else {
+      const isNew = !!t.doneAt && t.doneAt > (m.doneAt ?? '') && t.doneAt !== base.results[id]?.doneAt && Date.parse(t.doneAt) > at - 2000;
+      // Undone here, or never seen: the mark does not count, and the notes keep it.
+      const was = !isNew && t.status !== 'todo' && t.doneAt && !m.doneAt ? `Earlier result: ${resultText(t)}.` : '';
+      const none = { ...m, notes: '', blanks: m.blanks.map(() => ''), captures: [] };
+      const r = mergeResult(m, none, { ...t, notes: !was || m.notes.includes(was) ? t.notes : [t.notes, was].filter((x) => x.trim()).join('\n') });
+      const { status, doneAt, again, mixed } = isNew ? t : m;
+      // Last what belongs to the mark: it says why a step is to do again.
+      const last = (isNew ? t : m).before ?? [];
+      const before = [...[...(r.before ?? []), ...((isNew ? m : t).before ?? [])].filter((x, i, all) => ![...last, ...all.slice(0, i)].some((y) => same(x, y))), ...last];
+      results[id] = { ...r, status, doneAt, again, mixed, before: before.length ? before : undefined };
+    }
+  }
+  const here = new Set([...Object.values(mine.results), ...(mine.gone ?? [])].map(contentOf));
+  const gone = [...(mine.gone ?? []), ...(theirs.gone ?? []).filter((g) => !here.has(contentOf(g)))];
+  const { gone: _g, ...rest } = mine;
+  return { ...rest, robot: mine.robot || theirs.robot ? { ...theirs.robot, ...mine.robot } : undefined, results, ...(gone.length ? { gone } : {}) };
+}
+
+/** The results without a step, less one.  By content: another window's save makes new objects. */
+export const withoutGone = (gone: GoneResult[] = [], g: GoneResult): GoneResult[] => {
+  const at = gone.findIndex((x) => same(x, g));
+  return at < 0 ? gone : gone.filter((_, i) => i !== at);
+};
 
 /**
  * The session of an unsaved checklist (`from`, its title) for the file it is written to.  Results that are already
@@ -303,7 +384,7 @@ export function appendCapture(file: string, itemId: string, text: string, at: st
   r.captures = [...r.captures, { at, text }];
   s = { ...s, results: { ...s.results, [itemId]: r } };
   try {
-    localStorage.setItem(KEY + file, JSON.stringify(s));
+    store(file, s);
     unstored.delete(file);
     return true;
   } catch {
@@ -345,10 +426,60 @@ export function acceptSuggestion(
     const r = s?.results?.[itemId];
     if (!s || !r) return false;
     s.results = { ...s.results, [itemId]: { ...r, status, doneAt: at, again: undefined, mixed: undefined } };
-    localStorage.setItem(KEY + file, JSON.stringify(s));
+    store(file, s);
     return true;
   } catch {
     return false;
+  }
+}
+
+/** A session stored under a name, for the question which one a checklist belongs to. */
+export interface SavedSession {
+  key: string;
+  title: string;
+  startedAt: string;
+  results: number;
+}
+
+/** The keys in use for a name: the name, "name (2)", and so on. */
+function keysOf(name: string): string[] {
+  const all = new Set(unstored.keys());
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k?.startsWith(KEY)) all.add(k.slice(KEY.length));
+    }
+  } catch {
+    /* no storage */
+  }
+  return [...all].filter((k) => k.startsWith(name) && /^( \(\d+\))?$/.test(k.slice(name.length)));
+}
+
+/**
+ * The stored sessions of the checklists with a name, the newest first.  A browser tells only the name of a file, and an
+ * unsaved checklist has only its title: the checklist of another robot can have the same one.
+ */
+export function savedSessions(name: string): SavedSession[] {
+  return keysOf(name)
+    .flatMap((key): SavedSession[] => {
+      try {
+        const s = unstored.get(key) ?? (JSON.parse(localStorage.getItem(KEY + key) || 'null') as Session | null);
+        if (!s?.results || typeof s.results !== 'object') return [];
+        const written = [...Object.values(s.results), ...(Array.isArray(s.gone) ? s.gone : [])].flatMap((r) => readResult(r) ?? []).filter(isWritten);
+        return [{ key, title: String(s.title || name), startedAt: String(s.startedAt ?? ''), results: written.length }];
+      } catch {
+        return [];
+      }
+    })
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+/** A key for a name that no stored session has. */
+export function freeKey(name: string): string {
+  const used = keysOf(name);
+  for (let n = 1; ; n++) {
+    const key = n === 1 ? name : `${name} (${n})`;
+    if (!used.includes(key)) return key;
   }
 }
 

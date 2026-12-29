@@ -75,6 +75,7 @@ export const ROBOT_CHECK_NOT_HUB_TESTED = 'New: this check has only been tried o
  */
 export const TESTDAY_FILE_KEY = 'kinetic.testday.file';
 export const TESTDAY_UNSAVED_KEY = 'kinetic.testday.unsaved';
+export const TESTDAY_SLOT_KEY = 'kinetic.testday.unsavedSlot';
 
 /** How often the card checks the watch schedule and the running test (ms). */
 const TICK_MS = 100;
@@ -187,8 +188,8 @@ async function robotCheckStep(): Promise<{ key: string; list: Checklist; itemId:
   const list = parseChecklist(text);
   const item = list.items.find((i) => (i.checks ?? []).includes('robot-check'));
   if (!item) return null;
-  // an unsaved checklist's session is kept under its title, a file's under its path (TestDayPage.tsx)
-  return { key: unsaved != null ? list.title : file, list, itemId: item.id, step: item.num ?? `"${item.text}"` };
+  // a file's session is kept under its path, and one without a path under the key in TESTDAY_SLOT_KEY (TestDayPage.tsx)
+  return { key: unsaved != null ? sessionStorage.getItem(TESTDAY_SLOT_KEY) || list.title : file, list, itemId: item.id, step: item.num ?? `"${item.text}"` };
 }
 
 async function saveToTestDay(report: RobotCheckReport) {
