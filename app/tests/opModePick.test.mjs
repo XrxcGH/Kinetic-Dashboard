@@ -672,7 +672,7 @@ test('Test Day: every button stays in its place, so a second click on INIT is ne
 
 test('Test Day: a step shows the same buttons in every state, and a second click on INIT does nothing, however late the answer is', async () => {
   page = await D.mount(h('div', { id: 'step' }, h(M.OpModeButtons, { op: LIST[0] })));
-  await wait(20);
+  await wait(2100); // STOP stays on for 2 s after the INIT of the test before
   const row = () => [...page.host.querySelectorAll('button')];
   const words = () => row().map((b) => b.textContent.trim());
   const on = () => row().filter((b) => !b.disabled).map((b) => b.textContent.trim());
@@ -692,5 +692,6 @@ test('Test Day: a step shows the same buttons in every state, and a second click
   await say('RUNNING', 'Auto Blue');
   assert.deepEqual([words(), on()], [idle, ['STOP']]);
   await say('STOPPED');
+  await wait(2100);
   assert.deepEqual([words(), on()], [idle, ['INIT']]);
 });

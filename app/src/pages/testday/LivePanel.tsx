@@ -11,7 +11,7 @@ import { TELEMETRY } from '../../robot/contact';
 import { BATTERY_TEXT, useBatteryStatus, useOldSince } from '../../robot/selectors';
 import { useUnknownOpMode } from '../../robot/lastOpMode';
 import { useEscStops } from '../../robot/autoStop';
-import { confirmInit, initSwapBrief, initSwapText, useAskedInit, useConfirmInit, useInitSwap } from '../../robot/initGuard';
+import { confirmInit, initSwapBrief, initSwapText, useConfirmInit, useInitSwap } from '../../robot/initGuard';
 import { UseInit } from '../../components/UseInit';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
@@ -48,9 +48,8 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const active = state?.name === op.name && state.state !== 'STOPPED';
   const running = active && state?.state === 'RUNNING';
   const inInit = active && !running;
-  // STOP also takes back an INIT of this step that the robot has not reported yet.
-  const asked = useAskedInit() === op.name;
-  const canStop = useEscStops() && asked;
+  // STOP is for whatever runs, also an INIT that the robot has not reported yet.
+  const canStop = useEscStops();
   const ends = !active && state?.name && !state.name.startsWith('$') && state.state !== 'STOPPED' ? state.name : null;
   const swap = useInitSwap(); // LivePanel has its confirmation, in view beside or under the steps
   const run = async (action: 'init' | 'start' | 'stop') => {

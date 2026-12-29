@@ -123,6 +123,16 @@ for (const [name, filter, before] of [['Not done', 'Not done', 'todo'], ['Failed
   });
 }
 
+test('one step after the other can be passed fast, with the pointer in one place', async () => {
+  store({});
+  await page();
+  for (const n of ['1.1', '1.2', '1.3']) {
+    await mouse(button(card(n), 'Pass'), 500, 300, 2);
+    await wait(450);
+  }
+  assert.deepEqual(all(), ['pass', 'pass', 'pass', 'todo']);
+});
+
 test('P-0: keys mark only a step that shows, and a key that is held down marks one', async () => {
   store({ 'i-1.1': r('Charge', 'fail', 'a'), 'i-1.2': r('Wheels', 'todo'), 'i-1.3': r('Arm', 'fail', 'c'), 'i-1.4': r('Claw', 'todo') });
   await page();

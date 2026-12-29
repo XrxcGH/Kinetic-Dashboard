@@ -773,6 +773,7 @@ export function TestControls({
             ref={stopRef}
             type="button"
             className={`btn stop tc-stop${hideIdleStop ? ' fade-in' : ''}`}
+            data-own-stop="test"
             aria-keyshortcuts="Escape"
             onClick={onPageStop}
           >

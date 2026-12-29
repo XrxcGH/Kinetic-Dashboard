@@ -9,6 +9,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Vision**: with many Limelight pipelines, the list scrolls. Rows with long names were squeezed over each other.
 - **Recordings**: a name without room is cut in the middle, so the default names show their time.
 - **Windows contrast themes**: the menu item under the keyboard, separators, and the selected card, topic, Test Day step, point of interest, and color have a visible mark.
+- **STOP, safety**: **STOP** stays on when somebody else's **INIT** takes the place of a running OpMode. On **Autos & Field** and in the **Live robot** panel of **Test Day**, it was off for a moment, and a click then sent nothing. **STOP** and **Esc** now work for 1 s after an OpMode ended without your **STOP**.
+- **STOP** beside each step of **Test Day**, and beside each OpMode on a tool page, is on while any OpMode is in INIT or running. It was off when that was another one.
+- **STOP, safety**: when you let go of the mouse button just beside **STOP**, it now stops on **OpMode Control**, in the view of a test, in the test controls, in the **Pedro AutoTune bridge**, and with **STOP ALL** on **Hardware**, too.
+- **Dashboard, safety**: when **START** changes the tab, a click where **STOP** was on the tab before still sends STOP, for 2 s, and Kinetic says so. The card with **STOP** is not on every tab.
+- **Test Day**: you can pass one step after the other with the mouse in one place. A click on the next step less than 0.7 s after the last one did nothing. Now only a double click, less than 0.4 s apart, is ignored.
+- **Test Day**: **Undo** after **Put on this step** is still there after you look at another page, click **Reload**, or put another result on a step.
 - **Saved data**: when a part of Kinetic's storage files is damaged, Kinetic puts everything back from its copy, keeps what the damaged storage had, and says so. The damaged data replaced the good copy after about a second, without a word.
 - **Saved data**: when damage in a storage file ends Kinetic before its window opens, the next start moves the storage files to a folder of their own and uses the copy. Kinetic did not start again before.
 - **Saved data**: what you change while another program holds both the storage and the copy is no longer lost when you close Kinetic. It goes to a second file, which the next start reads.

@@ -117,6 +117,17 @@ const startedText = (at: string) => (Number.isNaN(Date.parse(at)) ? '' : `, star
 const fileName = (path: string) => path.split(/[\\/]/).slice(-2).join('/');
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** A result that was put on a step, for Undo; kept while Kinetic runs, also after a look at another page. */
+interface Put {
+  file: string;
+  id: string;
+  index: number;
+  g: GoneResult;
+  was: ItemResult;
+  now: ItemResult;
+}
+const puts: Put[] = [];
+
 const FEATURES: { icon: IconName; text: string }[] = [
   { icon: 'check', text: 'Pass, Fail, and Skip on every step' },
   { icon: 'pencil', text: 'Notes and fill-in blanks' },
@@ -633,24 +644,26 @@ export default function TestDayPage() {
     group?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
     group?.focus({ preventScroll: true });
   };
-  // The last result that was put on a step.  Undo is there until that step changes, so it takes nothing else away.
-  const [put, setPut] = useState<{ list: Checklist; id: string; index: number; g: GoneResult; was: ItemResult; now: ItemResult } | null>(null);
-  const canUndoPut = !!put && put.list === list && same(session?.results[put.id], put.now);
+  // Undo is there until that step changes, so it takes nothing else away.
+  const putOn = (id: string) => session && puts.filter((x) => x.file === session.file && x.id === id && same(session.results[id], x.now)).at(-1);
+  const undoOf = (id: string) => {
+    const put = putOn(id);
+    return put ? () => undoPut(put) : undefined;
+  };
   const putGone = (index: number, stepId: string) => {
     const item = items.find((it) => it.id === stepId);
     const g = session?.gone?.[index];
     if (!item || !g || !list) return;
     const was = session.results[stepId];
     const now = putOnStep(was, g, item);
-    setPut({ list, id: stepId, index, g, was, now });
+    puts.push({ file: session.file, id: stepId, index, g, was, now });
     setSession((s) => s && { ...s, results: { ...s.results, [stepId]: now }, gone: withoutGone(s.gone, g) });
     reveal(item);
     goTo(stepId, 'center');
   };
-  const undoPut = () => {
-    if (!put) return;
+  const undoPut = (put: Put) => {
     setSession((s) => s && { ...s, results: { ...s.results, [put.id]: put.was }, gone: [...(s.gone ?? []).slice(0, put.index), put.g, ...(s.gone ?? []).slice(put.index)] });
-    setPut(null);
+    puts.splice(puts.indexOf(put), 1);
     requestAnimationFrame(showGone);
   };
   const latest = useRef(session);
@@ -1110,7 +1123,7 @@ export default function TestDayPage() {
                   onAccept={acceptOne}
                   onReadNow={checkState.readNow}
                   away={away}
-                  onUndoPut={canUndoPut && put?.id === block.id ? undoPut : undefined}
+                  onUndoPut={undoOf(block.id)}
                 />
               );
             })}

@@ -141,7 +141,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
         )}
         <LimitControl active={active} canSend={canSend} supported={!connected || diag} />
         <div className="sp-stop-row">
-          <button className="btn stop sp-stop-all" onClick={() => { cancelStart.current = true; stopAll(); }} disabled={!connected} aria-label="Stop all devices">
+          <button className="btn stop sp-stop-all" data-own-stop="devices" onClick={() => { cancelStart.current = true; stopAll(); }} disabled={!connected} aria-label="Stop all devices">
             <Icon name="stop" size={22} /> STOP ALL
           </button>
           <span className="hint">

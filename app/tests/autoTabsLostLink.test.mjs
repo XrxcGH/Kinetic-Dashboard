@@ -46,7 +46,7 @@ before(async () => {
   g.addEventListener = () => {};
   g.dispatchEvent = () => true;
   g.removeEventListener = () => {};
-  g.document ??= { addEventListener() {}, removeEventListener() {}, documentElement: { style: { setProperty() {} }, dataset: {} } };
+  g.document ??= { addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [], documentElement: { style: { setProperty() {} }, dataset: {} } };
   M = createRequire(import.meta.url)(out);
   M.startRobotEvents();
 });

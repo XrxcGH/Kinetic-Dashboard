@@ -23,7 +23,8 @@
 //              to be idle.  An unknown OpMode state (also one kept from before a reconnect, and any state while the
 //              robot is not responding: the Driver Station may have started one since), an INIT or START
 //              the robot has not refused or reported yet, and the first 2 s after Kinetic sent one count as running (the
-//              fail-safe).  It also works while typing in a text field, a dialog, or the Code Editor, and never
+//              fail-safe).  So does the first second after an OpMode ended with no STOP from here: when another laptop
+//              or the Driver Station initializes another OpMode, the robot reports a stop in between.  Esc also works while typing in a text field, a dialog, or the Code Editor, and never
 //              calls preventDefault, so the page still gets the key.  With the link lost while an OpMode may have been
 //              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent (once after
 //              Disconnect).  The STOP buttons of the connection bar and the OpMode card follow the same rule.  During a
@@ -59,6 +60,8 @@ export const AUTO_STOP_RESENDS = 5;
 export const HANDOVER_MS = 2000;
 /** Esc counts the OpMode as running this long after Kinetic sent INIT or START (its state may not have arrived yet). */
 export const ESC_FRESH_MS = 2000;
+/** An OpMode that ended with no STOP from here may be replaced: the robot reports the next one this long after, at most. */
+export const REPLACE_GAP_MS = 1000;
 /** Fired on window when Esc sent STOP or showed the "Not connected" notice (OpMode Control flashes its STOP button). */
 export const ESC_STOP_EVENT = 'kinetic:esc-stop';
 
@@ -210,6 +213,10 @@ let unreportedAt: number | undefined;
 let stopsSent = 0;
 /** How many OpMode STOPs Kinetic has sent, from any page or key. */
 export const stopCount = (): number => stopsSent;
+/** Until when an OpMode that ended may be replaced (REPLACE_GAP_MS), and how many STOPs had gone out when it ran. */
+let gapUntil = 0;
+let gapStops = 0;
+const inGap = () => gapStops === stopsSent && performance.now() < gapUntil;
 let lostWhileActive = false;
 /** The OpMode state kept from before this connection: it says nothing about the robot now. */
 let staleState: OpModeStateMsg | null = null;
@@ -298,6 +305,9 @@ export function sayEscStop(): void {
   escSaid = true;
 }
 
+/** An INIT or START is on its way from here, or may be from elsewhere. */
+const startComing = (): boolean => unreported > 0 || inGap();
+
 function escAction(): 'stop' | 'notice' | 'none' {
   const r = useRobot.getState();
   return escStopAction({
@@ -305,7 +315,7 @@ function escAction(): 'stop' | 'notice' | 'none' {
     connected: r.status === 'connected',
     state: r.notResponding ? null : currentState(r),
     sentAgoMs: sentAgo(),
-    startPending: unreported > 0,
+    startPending: startComing(),
     lostWhileActive,
   });
 }
@@ -418,6 +428,7 @@ if (typeof baseOpMode === 'function') {
 
 useRobot.subscribe((s, p) => {
   if (linkUp(s) !== linkUp(p)) {
+    gapUntil = 0;
     if (linkUp(s)) {
       // A state that did not arrive with this connection is the last one's: unknown until the robot reports its own.
       staleState = s.opModeState === p.opModeState ? s.opModeState : null;
@@ -430,6 +441,16 @@ useRobot.subscribe((s, p) => {
     }
   }
   if (s.opModeState !== p.opModeState && s.opModeState && !isIdleState(s.opModeState) && s.opModeState.ts !== unreportedAt) unreported = 0;
+  if (linkUp(s) && s.opModeState !== p.opModeState && s.opModeState) {
+    if (!isIdleState(s.opModeState)) {
+      gapUntil = 0;
+      gapStops = stopsSent;
+    } else if (p.opModeState && isCurrentOpModeState(p.opModeState) && !isIdleState(p.opModeState) && gapStops === stopsSent) {
+      gapUntil = performance.now() + REPLACE_GAP_MS;
+      setTimeout(tellHooks, REPLACE_GAP_MS + 20);
+      tellHooks(); // the hooks may have looked at this state before this note
+    }
+  }
   if (s.status !== p.status || s.source !== p.source || s.opModeState !== p.opModeState || s.opModes !== p.opModes || s.competitionLocal !== p.competitionLocal) {
     tickAutoStop();
   }
