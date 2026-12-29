@@ -26,6 +26,7 @@ import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 
 import static com.kinetic.KineticTestSupport.meta;
@@ -697,6 +698,91 @@ public class KineticPoseEstimatorTest {
         }
     }
 
+    /** Ways to use the estimator in APPLY; see applied(). */
+    private static final int WHOLE_POSE = 0, READ_ONLY = 1, OWN_HEADING = 2, ADD_X_AND_Y = 3;
+
+    /**
+     * The largest position error (in) of the pose that the robot code uses, from 2 s to 30 s, for a robot that
+     * drives a weaving path at up to 40 in/s with a localizer whose heading starts offDeg wrong and drifts by driftDeg
+     * a second. The camera has noise, a 60 ms delay, and one frame in 20 that is 30 in wrong. WHOLE_POSE and
+     * OWN_HEADING write the whole fused pose back, READ_ONLY leaves the localizer alone and uses the fused pose, and
+     * ADD_X_AND_Y adds only correctionX() and correctionY() to the localizer's pose.
+     */
+    private static double applied(int way, double offDeg, double driftDeg, double hz) {
+        KineticPoseEstimator est = new KineticPoseEstimator("U").frame("pedro").visionFrame("pedro")
+                .mode(KineticPoseEstimator.APPLY);
+        if (way == OWN_HEADING) est.odometryStdDevs(1, 1, 0);
+        Random random = new Random(1);
+        double dt = 0.02, x = 60, y = 60, h = 0, ox = 60, oy = 60, oh = Math.toRadians(offDeg), worst = 0;
+        est.reset(ox, oy, oh);
+        double[] frame = null;
+        int every = (int) Math.round(1 / hz / dt);
+        for (int i = 1; i <= 1500; i++) {
+            double s = i * dt, step = 40 * Math.sin(1.1 * s) * dt, w = 1.6 * Math.sin(0.9 * s) * dt;
+            double wo = w + Math.toRadians(driftDeg) * dt;
+            x += step * Math.cos(h + w / 2);
+            y += step * Math.sin(h + w / 2);
+            h += w;
+            ox += step * Math.cos(oh + wo / 2);
+            oy += step * Math.sin(oh + wo / 2);
+            oh += wo;
+            long t = 1000000000L + i * 20000000L;
+            est.addOdometry(ox, oy, oh, t);
+            if (i % every == 0) {
+                double wrong = i / every % 20 == 0 ? 30 : 0;
+                frame = new double[]{x + wrong + 0.5 * random.nextGaussian(), y + 0.5 * random.nextGaussian(),
+                        h + Math.toRadians(1) * random.nextGaussian(), t};
+            } else if (i % every == 3 && frame != null) {
+                est.addVision(frame[0], frame[1], frame[2], (long) frame[3], 2, 40, 1);
+            }
+            if (est.correctedThisLoop() && way != READ_ONLY) {
+                boolean add = way == ADD_X_AND_Y;
+                ox = add ? ox + est.correctionX() : est.x();
+                oy = add ? oy + est.correctionY() : est.y();
+                oh = add ? oh : est.heading();
+            }
+            boolean read = way == READ_ONLY;
+            if (s > 2) worst = Math.max(worst, Math.hypot((read ? est.x() : ox) - x, (read ? est.y() : oy) - y));
+        }
+        return worst;
+    }
+
+    @Test
+    public void theRecipeOfTheGuideKeepsTheRobotsPoseRight() {
+        for (double hz : new double[]{5, 10}) {
+            for (double[] c : new double[][]{{0, 0}, {1, 0}, {-2, 0}, {5, 0}, {-5, 0}, {0, 0.2}, {0, -0.2}}) {
+                String what = c[0] + " deg, " + c[1] + " deg/s, " + hz + " Hz: ";
+                double whole = applied(WHOLE_POSE, c[0], c[1], hz), read = applied(READ_ONLY, c[0], c[1], hz);
+                double own = applied(OWN_HEADING, c[0], c[1], hz);
+                assertTrue(what + "whole pose " + whole, whole < 2.5);
+                assertTrue(what + "read only " + read, read < 2.5);
+                assertTrue(what + "own heading " + own, own < 4);
+            }
+        }
+    }
+
+    @Test
+    public void addingOnlyTheXAndYCorrectionLetsTheRobotsPoseDrift() {
+        // the correction is what vision moved the fused pose by, not how far the robot's own pose is from it
+        for (double hz : new double[]{5, 10}) {
+            for (double off : new double[]{5, -5}) {
+                double drifts = applied(ADD_X_AND_Y, off, 0, hz);
+                assertTrue(off + " deg, " + hz + " Hz: " + drifts, drifts > 8);
+            }
+        }
+    }
+
+    @Test
+    public void anOdometryHeadingStdDevOfZeroKeepsYourOwnHeading() {
+        KineticPoseEstimator est = new KineticPoseEstimator("O").frame("pedro").visionFrame("pedro")
+                .mode(KineticPoseEstimator.APPLY).odometryStdDevs(1, 1, 0);
+        est.reset(20, 20, 0.3);
+        est.addOdometry(20, 20, 0.3, 1000000000L);
+        assertEquals(KineticPoseEstimator.ACCEPTED, est.addVision(23, 20, 0.5, 1000000000L, 2, 10, 1));
+        assertTrue(est.correctedThisLoop());
+        assertTrue(est.x() > 20);
+        assertEquals(0.3, est.heading(), 1e-12);
+    }
     @Test
     public void disabledRefusesEveryFrameAndShadowIsNotDisabled() {
         KineticPoseEstimator est = new KineticPoseEstimator("D").frame("pedro").visionFrame("pedro");

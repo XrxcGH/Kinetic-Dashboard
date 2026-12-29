@@ -34,9 +34,13 @@ import com.kinetic.auto.KineticFrames;
  * loop's correction only), so it does not count the correction twice. If the robot starts or stops sharply in that same
  * loop, the jump can be missed: that one correction then counts twice until the next frames remove it.
  *
- * <p>Write back the whole pose as above, or add {@link #correctionX()} and {@link #correctionY()} to your own pose. Do
- * not write back only x() and y() while you keep your own heading: when that heading is off, your localizer drives in
- * another direction than the fused pose, and the pose gets worse.
+ * <p>Write back the whole pose as above, and only when {@link #correctedThisLoop()} is true. Do not add
+ * {@link #correctionX()} and {@link #correctionY()} to your own pose: they say how far vision moved the fused pose, not
+ * how far your pose is from it, so your pose drifts when its heading is off. Do not write back only x() and y() with
+ * your own heading either. To keep your own heading, for example from a gyro you trust, call
+ * {@code odometryStdDevs(1, 1, 0)} before the first loop and still write back the whole pose: heading() is then your
+ * own. When the odometry you give to addOdometry is never corrected, write nothing back, and use x(), y(), and
+ * heading() as the robot's pose in every loop.
  *
  * <p>Publishing ({@link #send()}): "Field/&lt;name&gt;" (role {@link KineticRoles#FUSED_POSE}, with {@code meta.frame}),
  * "&lt;name&gt;/decision" (role {@link KineticRoles#VISION_DECISION}: {@link #reasonName(int)} of the latest frame),
@@ -621,23 +625,25 @@ public final class KineticPoseEstimator {
     }
 
     /**
-     * How far vision moved x this loop, in inches; 0 in SHADOW. Example (APPLY):
-     * {@code follower.setPose(new Pose(p.getX() + est.correctionX(), p.getY() + est.correctionY(),
-     * p.getHeading() + est.correctionHeading()));} To keep your own heading, add only correctionX() and correctionY(); do
-     * not write back x() and y() with your own heading.
+     * How far vision moved the fused x this loop, in inches; 0 in SHADOW. It is a number to show or log. Do not add it to
+     * your own pose, which drifts that way: write back x(), y(), and heading() together (see the class comment). Example:
+     * {@code telemetry.addData("vision moved x", est.correctionX());}
      */
     public double correctionX() {
         return mode == APPLY ? cx : 0;
     }
 
-    /** How far vision moved y this loop, in inches; 0 in SHADOW. Example: {@code double dy = est.correctionY();} */
+    /**
+     * How far vision moved the fused y this loop, in inches; 0 in SHADOW. To show or log, like {@link #correctionX()}.
+     * Example: {@code double dy = est.correctionY();}
+     */
     public double correctionY() {
         return mode == APPLY ? cy : 0;
     }
 
     /**
-     * How far vision turned the heading this loop, in radians; 0 in SHADOW. Example: {@code double dh =
-     * est.correctionHeading();}
+     * How far vision turned the fused heading this loop, in radians; 0 in SHADOW. To show or log, like
+     * {@link #correctionX()}. Example: {@code double dh = est.correctionHeading();}
      */
     public double correctionHeading() {
         return mode == APPLY ? ch : 0;

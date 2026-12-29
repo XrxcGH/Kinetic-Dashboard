@@ -194,7 +194,23 @@ if (fused.correctedThisLoop()) {
 }
 ```
 
-Write back the whole pose as above, or add `correctionX()` and `correctionY()` to your own pose. Do not write back only `x()` and `y()` while you keep your own heading: when that heading is off, your localizer drives in another direction than the fused pose, and the pose gets worse.
+**Write back the whole pose**: `x()`, `y()`, and `heading()` together, in the loop where `correctedThisLoop()` is true, and in no other loop: written back in every loop, the pose ran far off the field in some of our simulated runs. Do not add `correctionX()` and `correctionY()` to your own pose. The guide of 1.9.31 and 1.9.32 allowed that, and it was wrong: a correction says how far vision moved the **fused** pose, not how far your own pose is from it. When your heading is off, the fused pose has already turned and needs almost no more correction, while your own pose keeps driving in the wrong direction.
+
+- **You keep raw odometry separate** (the localizer you give to `addOdometry` is never corrected): write nothing back. Use `x()`, `y()`, and `heading()` as the robot's pose in every loop.
+- **You want to keep your own heading**, for example from a gyro you trust: call `odometryStdDevs(1, 1, 0)` once, before the first loop, and still write back the whole pose. The 0 tells the estimator that your heading is exact, so vision moves only x and y, and `heading()` is your own. The heading must then be right: each degree it is off costs accuracy, as the table shows.
+
+The position error of the robot's own pose in our simulation, in inches: the average of a typical run, and in parentheses the largest error of all runs. The robot drove for 30 seconds at up to 40 in/s, straight, around a square, in circles, and in curves with strafing, with 5 and 10 camera frames a second, camera noise, and 6% wrong frames. The odometry was the corrected pose.
+
+| What your code does | Heading 1 degree off | 2 degrees off | 5 degrees off |
+|---|---|---|---|
+| **Writes back the whole pose** | 0.6 (4.4) | 0.6 (4.4) | 0.6 (4.4) |
+| Whole pose, with `odometryStdDevs(1, 1, 0)` | 0.6 (4.3) | 0.7 (4.5) | 1.2 (5.6) |
+| Adds all three corrections | 0.6 (5.6) | 0.6 (5.6) | 0.6 (5.7) |
+| Writes back `x()` and `y()`, keeps its own heading | 0.7 (5.5) | 0.9 (6.2) | 1.2 (8.0) |
+| Adds only `correctionX()` and `correctionY()` | 2.3 (10.1) | 3.0 (13.0) | 5.6 (25.0) |
+| No correction at all | 1.3 (4.7) | 2.4 (8.5) | 5.8 (20.5) |
+
+With 30 frames a second, writing back the whole pose stays as good, and writing back only `x()` and `y()` with a heading that is 5 degrees off gets worse: 3.2 (19.5).
 
 Kinetic never calls your localizer: your code decides what to do with the correction, and it must do it in the loop the correction was made. The estimator notices that the next odometry pose jumped by the correction, so it does not count it twice. If the robot starts or stops sharply in that same loop, the jump can be missed, and that one correction counts twice until the next frames remove it.
 
