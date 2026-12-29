@@ -422,6 +422,24 @@ public class KineticTestRunnerSoloTest {
     }
 
     @Test
+    public void aLinkThatWasLostBeforeTheStartStopsTheRunInItsFirstLoop() throws Exception {
+        pads.linkAgeS = 0.7;
+        fam.next.power = 0.4;
+        fam.next.speed = 30;
+        start(Json.obj("run", run("walk")));
+        loops(1);
+        assertFalse(runner.running());
+        assertEquals(KineticTestGuard.STOP_LINK, lastMessage());
+
+        pads.linkAgeS = Double.POSITIVE_INFINITY; // a robot that is tuned without a Driver Station
+        fam.next.power = 0.4;
+        fam.next.speed = 30;
+        start(Json.obj("run", run("walk")));
+        loops(20);
+        assertTrue(runner.running());
+    }
+
+    @Test
     public void aRampProcedureStartsTheStallRuleAfterItsFirstMotion() throws Exception {
         fam.next.power = 0.4;
         fam.next.speed = 0;

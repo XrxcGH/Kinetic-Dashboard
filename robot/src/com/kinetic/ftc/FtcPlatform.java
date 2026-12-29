@@ -791,7 +791,9 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
             }
             Object events = linkEvents.get(manager);
             Object timer = events == null ? null : linkTimer.get(events);
-            return timer == null ? Double.NaN : ((ElapsedTime) timer).seconds();
+            if (timer == null) return Double.NaN;
+            ElapsedTime t = (ElapsedTime) timer;
+            return t.startTime() == 0 ? Double.POSITIVE_INFINITY : t.seconds(); // 0 is the SDK's own "no heartbeat"
         } catch (Throwable t) {
             linkFailed = true;
             core.logInternal("warn", "With this FTC SDK a test guard cannot see that the Driver Station link was lost: " + t);

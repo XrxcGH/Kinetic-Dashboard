@@ -2,6 +2,15 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.38
+
+- **Limelight**: Kinetic now says when the camera accepts no robot heading. One request that hangs can hold back all headings for up to 15 seconds, while the camera still counts as connected, and the **MegaTag 2** pose can be wrong for that long. The log says so once, and the **Limelight** and **MegaTag and odometry** cards show what to do. The age of the last accepted heading is the topic `<name>/headingAgeMs`. Update the robot library too.
+- **Test guard, safety**: a run that is armed after the Driver Station link was lost stops in its first loop in `STAND` and `WALK` too, also in Kinetic's own tests. It could drive on until the SDK ended the OpMode, for up to about 1.5 s. Runs that wait for `confirmed` before `arm()` had no such gap. Update the robot library too.
+- **Robot check**: when the robot refuses to read a sensor that it read before, the card clears the reading and turns **Start** off, also when no test runs on that sensor.
+- **Test guard**: both examples in the [robot API guide](robot-api.md#kinetictestguard) leave the wait for A in competition mode. They kept asking for A, though a test cannot start there. If you copied one, add `&& !Kinetic.isCompetitionMode()` to its wait loop.
+- **Correction to 1.9.36**: `KineticAdapters.limelightHeading` and the changes to the test guard need robot library 1.9.36 or newer, which that list did not say. With an older library, code that calls `limelightHeading` does not build. [Update the library](robot-setup.md#update-the-library) first, then change the line, build, and deploy.
+- **Correction to 1.9.36**: that list said that a test with `KineticTestGuard` stops 0.5 s after the link is lost, and that the **Robot check** shows no old reading while the robot refuses a sensor. Both were true only in part until this version, as the lines above say.
+
 ## 1.9.37
 
 - **START** runs only the OpMode that you pressed it for. When somebody else's **INIT**, from another laptop or from the Driver Station, reached the robot just before it, their OpMode started. Now the robot ignores that **START** and says why. **STOP** always works, as before.

@@ -43,9 +43,50 @@ test('a refused watch is asked for again, and the warning goes away once the rob
   ready = true;
   await wait(1200);
   assert.doesNotMatch(page.host.textContent, /The robot refused the watch/);
-  const asked = sock.of('hwSet').filter((m) => m.req != null).length;
+  await page.unmount();
+});
+
+test('a watch that the robot had accepted and then refuses clears its reading and turns its Start off, without a test', async () => {
+  const SENSORS = ['front', 'rear'].map((name) => ({ name, type: 'DistanceSensor', className: 'x.DistanceSensor' }));
+  let refuse = '';
+  let sock;
+  await M.act(async () => {
+    sock = D.connect();
+    const send = sock.send.bind(sock);
+    sock.send = (text) => {
+      send(text);
+      const m = sock.sent.at(-1);
+      if (m.t !== 'hwSet' || m.req == null) return;
+      const answer = m.name === refuse ? { ok: false, error: 'four sensors are watched already' } : { ok: true };
+      queueMicrotask(() => sock.deliver({ t: 'result', re: m.req, ...answer }));
+    };
+    sock.deliver({ ...HELLO, features: { ...HELLO.features, opmodeControl: true, hwMonitor: true, diag: true } });
+    sock.deliver({ t: 'opmodes', list: [{ name: TESTER, group: 'Kinetic', flavor: 'TELEOP' }] });
+    sock.deliver({ t: 'opmodeState', name: TESTER, state: 'RUNNING', ts: 1000 });
+    sock.deliver({ t: 'devices', devices: SENSORS, configName: 'Test robot' });
+    sock.deliver({ t: 'values', ts: 1000, v: { 'Tester/Sensor/front/distance': 300, 'Tester/Sensor/rear/distance': 400 } });
+  });
+  const page = await D.mount(M.createElement(M.RobotCheckCard, { devices: SENSORS }));
+  const card = (name) => page.host.querySelector(`[data-rc-sensor="${name}"]`);
+  const start = (name) => page.host.querySelector(`button[aria-label="Start the Distance test on ${name}"]`);
+  await wait(50);
+  if (!card('rear').querySelector('input').checked) await M.act(async () => card('rear').querySelector('input').click());
   await wait(1200);
-  assert.equal(sock.of('hwSet').filter((m) => m.req != null).length, asked, 'an accepted watch goes on without questions');
+  assert.match(card('front').textContent, /300 mm/);
+  assert.match(card('rear').textContent, /400 mm/);
+
+  refuse = 'front';
+  await wait(1200);
+  assert.match(card('front').textContent, /Reading: none/);
+  assert.match(card('front').textContent, /The robot refused the watch: four sensors are watched already/);
+  assert.equal(start('front').disabled, true);
+  assert.match(card('rear').textContent, /400 mm/, 'the other sensor goes on');
+  assert.equal(start('rear').disabled, false);
+
+  refuse = '';
+  await wait(1200);
+  assert.match(card('front').textContent, /300 mm/);
+  assert.equal(start('front').disabled, false);
   await page.unmount();
 });
 

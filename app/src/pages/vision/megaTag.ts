@@ -287,6 +287,24 @@ export function readMegaTag(st: MegaTagState, found: MegaTagTopics, now: number,
   return { odometry, poses, mt2Missing };
 }
 
+/** A heading this old (ms) makes the MegaTag 2 pose of a turning robot wrong (the robot library's own limit). */
+export const HEADING_OLD_MS = 500;
+
+/**
+ * Whether a Limelight has accepted no robot heading for HEADING_OLD_MS while the robot code sends some: any
+ * "<camera>/headingAgeMs" (the Limelight adapter, only after the first limelightHeading call). Never for an old value, a
+ * stopped OpMode, or a camera whose status already says that it is stopped or disconnected.
+ */
+export function headingNotTaken(st: MegaTagState & { opModeState?: { state: string } | null }, now: number): boolean {
+  if (st.opModeState?.state !== 'INIT' && st.opModeState?.state !== 'RUNNING') return false;
+  return Object.keys(st.topics).some((name) => {
+    if (!name.endsWith('/headingAgeMs')) return false;
+    const age = st.values[name];
+    const status = st.values[name.replace(/headingAgeMs$/, 'status')];
+    return typeof age === 'number' && age > HEADING_OLD_MS && now - (st.valueTs[name] ?? -Infinity) < MEGATAG_STALE_MS && status !== 'DISCONNECTED' && status !== 'STOPPED';
+  });
+}
+
 /** One error sample to add to robot/history.ts. */
 export interface ErrorSample {
   series: string;

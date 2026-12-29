@@ -183,7 +183,7 @@ The card asks the Limelight through the robot, so its title says which step fail
 | **The robot did not answer** or **in time** | The robot is slow or disconnected. | Check the connection. **Try again** reads it once more. |
 | Pipeline list or results say **try again in a moment** | Another request to the same path was still running (another Kinetic window on the same robot, for example). | Wait a moment: the card keeps its last good answer. |
 
-**MegaTag 2 is missing**: the Limelight's MegaTag 2 pose needs the robot heading every loop. Call `KineticAdapters.limelightHeading(limelight, yawDegrees)` each loop before you read the result (see [MegaTag 1 and MegaTag 2](vision.md#megatag-1-and-megatag-2)).
+**MegaTag 2 is missing**: the Limelight's MegaTag 2 pose needs the robot heading every loop. Call `KineticAdapters.limelightHeading(limelight, yawDegrees)` each loop before you read the result (see [MegaTag 1 and MegaTag 2](vision.md#megatag-1-and-megatag-2)). This call needs robot library 1.9.36 or newer: [update the library](robot-setup.md#update-the-library) first.
 
 **The Detections card is empty or says Not current**: the robot code must send per-tag values (`KineticAdapters.aprilTags`, or `Kinetic.vision(name).detection(...)`), and the camera must see a target. The values stay on the card for a second after the camera loses it.
 
