@@ -68,6 +68,7 @@ public final class GuardLinkCheck {
                 FollowTest op = new FollowTest(tier);
                 rig.run(op, "Follow test");
                 pad(rig, false);
+                Thread.sleep(150); // a heartbeat arrives
                 int seen = op.asked; // the guard has to see A released first, however slowly the OpMode's thread starts
                 while (op.asked < seen + 10) Thread.sleep(5);
                 pad(rig, true); // the last gamepad packet: A goes down
