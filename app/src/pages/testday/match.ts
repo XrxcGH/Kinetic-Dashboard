@@ -274,7 +274,9 @@ export function matchResults(saved: [string, ItemResult][], keptGone: GoneResult
     const same = news.filter((n) => sameStep({ text: g.step ?? '', section: g.section ?? n.section, lines: g.lines }, n));
     const n = g.copy && same.length === g.copy[1] ? same[g.copy[0] - 1] : undefined;
     const near = n && neighbors(news, n.index);
-    const back = n && !isWritten(results[n.id]) && (same.length === 1 || (g.near?.[0] === near![0] && g.near?.[1] === near![1]));
+    // With the same words under another heading, too, a heading may have been given to other steps: the neighbors decide.
+    const alone = news.filter((x) => x.text === g.step).length === 1;
+    const back = n && !isWritten(results[n.id]) && (alone || (g.near?.[0] === near![0] && g.near?.[1] === near![1]));
     const { copy: _c, near: _n, mark, ...own } = g;
     if (back && lastMark(everything, g.step) <= (mark ?? '')) {
       const { id: _, ...r } = own;

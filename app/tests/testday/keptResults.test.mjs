@@ -483,3 +483,21 @@ for (const numbered of [false, true]) {
     assert.ok(current > 3000, `${current} current results seen`);
   });
 }
+
+test('a heading that other steps get does not give them the results of the steps it had', () => {
+  const list = (a, b) => [`## ${a}`, '- [ ] Radio on', '- [ ] Fresh battery', `## ${b}`, '- [ ] Bumpers on', '- [ ] Fresh battery', '- [ ] Pit is clean'];
+  run(list('Before', 'Match 27'), { 3: { status: 'pass', notes: 'battery C' } });
+  open(list('Before', 'Pit'));
+  const s = open(list('Match 27', 'Pit'));
+  const [first] = md(list('Match 27', 'Pit')).items.filter((i) => i.text === 'Fresh battery');
+  assert.deepEqual([s.results[first.id].status, s.results[first.id].notes], ['todo', '']);
+  assert.match(saved(), /battery C/);
+});
+
+test('steps deleted one after another all get their results back when the file is restored', () => {
+  const all = ['## Match 12', '- [ ] Radio on', '- [ ] Fresh battery', '- [ ] Bumpers on'];
+  run(all, { 0: { status: 'pass', notes: 'a' }, 1: { status: 'fail', notes: 'b' }, 2: { status: 'pass', notes: 'c' } });
+  open(['## Match 12', '- [ ] Radio on', '- [ ] Bumpers on']);
+  open(['## Match 12', '- [ ] Radio on']);
+  assert.deepEqual(shown(all), [['pass', 'a'], ['fail', 'b'], ['pass', 'c']]);
+});
