@@ -15,6 +15,7 @@ let folder = 'C:/other';
 const locked = new Set();
 const kept = new Map();
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) };
+let inside = null;
 const robot = new Map();
 const info = (path, text) => ({ path, size: text.length, mtime: 0, hash: autoFileHash(text) });
 const put = (rel, text) => (writes.push(rel), disk.set(rel, text), info(rel, text));
@@ -34,6 +35,7 @@ const native = {
     return put(to, t);
   },
   'autos.chooseFolder': () => folder,
+  'autos.folderInside': () => inside,
   'settings.get': () => undefined,
 };
 globalThis.window = {
@@ -488,6 +490,30 @@ test('when the student chooses the moved folder, only what differs is written', 
   native['autos.chooseFolder'] = () => folder;
   assert.deepEqual(writes, [A]);
   assert.equal(st().location.root, 'C:/other');
+});
+
+test('the top of a robot project: Kinetic offers the folder where the files belong, and writes nothing before', async () => {
+  const right = 'C:/bot/TeamCode/src/main/assets/kinetic';
+  move('A', 40);
+  disk.clear();
+  [folder, inside] = ['C:/bot', right];
+  try {
+    ui.answers = ['other', null];
+    assert.equal(await io.saveAll(), false);
+    assert.deepEqual([writes, st().location.root], [[], 'C:/p']);
+    const q = questions()[1];
+    assert.ok(q.message.includes(right) && q.message.includes('C:/bot '), q.message);
+    ui.answers = ['other', 'right'];
+    assert.equal(await io.saveAll(), true);
+    assert.equal(st().location.root, right);
+    disk.clear();
+    move('A', 41);
+    ui.answers = ['other', 'chosen'];
+    assert.equal(await io.saveAll(), true);
+    assert.equal(st().location.root, 'C:/bot');
+  } finally {
+    [folder, inside] = ['C:/other', null];
+  }
 });
 
 test('Rename and Send stop at a folder that is gone, too', async () => {

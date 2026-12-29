@@ -10,6 +10,7 @@ import { pathNamesOf } from '../commandTree';
 import { parseLoaded, type LoadResult } from '../ioCore';
 import { isValidName } from '../model';
 import { fileKey, nameTakenBy, parseFileKey, useAutoBuilder, type FileKey, type HistoryKey, type StorageLocation } from '../store';
+import { chooseFolder } from './chooseFolder';
 import { errText, st, withBusy } from './steps';
 import { relOf, textOf } from './fileText';
 import { clearDrafts } from './drafts';
@@ -224,7 +225,7 @@ async function folderGone(root: string): Promise<DiskAnswer | null> {
     ],
   });
   if (!pick) return null;
-  const to = pick === 'here' ? root : await native.autos.chooseFolder(root).catch(() => null);
+  const to = pick === 'here' ? root : await chooseFolder(root).catch(() => null);
   if (!to) return null;
   const loc: StorageLocation = { kind: 'project', root: to };
   const all: HistoryKey[] = ['project', ...(Object.keys(st().files) as FileKey[])];

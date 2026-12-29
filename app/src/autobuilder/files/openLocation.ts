@@ -9,6 +9,7 @@ import { activeSeason, loadImportedSeasons } from '../../lib/season';
 import { freshProject, parseLoaded, type LoadedText } from '../ioCore';
 import { serializeProject } from '../modelSerialize';
 import { fileKey, type StorageLocation } from '../store';
+import { chooseFolder } from './chooseFolder';
 import { errText, st, withBusy } from './steps';
 import { hasUnsavedWork } from './fileText';
 import { robotConnected } from './robotFiles';
@@ -100,7 +101,7 @@ export async function openOtherFolder(): Promise<boolean> {
     return false;
   }
   const cur = st().location;
-  const dir = await native.autos.chooseFolder(cur.kind === 'project' ? cur.root : undefined).catch((e) => {
+  const dir = await chooseFolder(cur.kind === 'project' ? cur.root : undefined).catch((e) => {
     notify(`Could not open the folder dialog: ${errText(e)}`, 'err');
     return null;
   });

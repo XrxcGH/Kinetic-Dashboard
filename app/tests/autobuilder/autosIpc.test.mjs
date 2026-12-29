@@ -21,6 +21,7 @@ let n = 0;
 before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-autos-ipc-'));
   const bundle = path.join(tmp, 'bundle.cjs');
+  fs.writeFileSync(path.join(tmp, 'settings.json'), JSON.stringify({ autoBuilderFolders: [path.join(tmp, 'mine')] }));
   await build({
     entryPoints: [path.join(APP, 'electron', 'ipc', 'autos.ts')],
     bundle: true,
@@ -86,4 +87,22 @@ test('remove: a name the folder has only in other capitals removes nothing', asy
   assert.deepEqual(names(), ['Wave.kpath']);
   await autos['autos.remove'](root, 'paths/Wave.kpath');
   assert.deepEqual(names(), []);
+});
+
+test('folderInside: where the files of a chosen robot project belong, and nothing for any other folder', async () => {
+  const inside = (d) => autos['autos.folderInside'](d);
+  const top = path.resolve(root, '../../../../..');
+  for (const up of ['..', '../..', '../../..', '../../../..', '../../../../..']) assert.equal(await inside(path.resolve(root, up)), root, up);
+  assert.equal(await inside(root), null);
+  const plain = path.join(tmp, `plain${n}`);
+  fs.mkdirSync(path.join(plain, 'kinetic'), { recursive: true });
+  assert.equal(await inside(plain), null, 'an empty folder with that name says nothing');
+  fs.mkdirSync(path.join(plain, 'kinetic', 'paths'));
+  assert.equal(await inside(plain), null, 'only a folder the user chose');
+  const mine = path.join(tmp, 'mine', 'kinetic');
+  fs.mkdirSync(path.join(mine, 'paths'), { recursive: true });
+  assert.equal(await inside(path.dirname(mine)), mine);
+  assert.deepEqual(await autos['autos.list'](mine), [], 'it may be used now');
+  fs.mkdirSync(path.join(top, 'autos'));
+  assert.equal(await inside(top), null, 'it has files of its own');
 });

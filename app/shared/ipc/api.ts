@@ -298,6 +298,8 @@ export interface KineticNativeApi {
     projectRoot(projectDir: string): Promise<AutoRootInfo>;
     /** Folder dialog; the chosen folder becomes an allowed root (saved in the app setting autoBuilderFolders). */
     chooseFolder(defaultPath?: string): Promise<string | null>;
+    /** The folder inside `dir` where the Auto Builder files belong, when `dir` is another part of a robot project or has a kinetic folder with files.  Null: `dir` itself is fine. */
+    folderInside(dir: string): Promise<string | null>;
     /** kinetic.project.json, paths/*.kpath, autos/*.kauto with valid names; [] when the folder does not exist. */
     list(root: string): Promise<AutoFileEntry[]>;
     read(root: string, relPath: string): Promise<string>;
