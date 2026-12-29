@@ -178,6 +178,14 @@ test('Windows contrast themes: the set alliance keeps its mark, and the other on
   assert.match(css, /\.connbar-alliance-btn:not\(\.shown, \.ask\) \{\s*border-color: Canvas !important;/);
 });
 
+test('Windows contrast themes: a mark is hollow and filled as in the normal ones, so a pick that waits shows (P-18)', () => {
+  const hollow = /(\.connbar-alliance:not\(\.set, \.waiting\) \.connbar-alliance-btn\.shown \.alliance-mark,\s*\.connbar-alliance-btn\.ask \.alliance-mark) \{([^}]*)\}/;
+  const normal = hollow.exec(read('src/shell/shell.css'));
+  const forced = hollow.exec(read('src/styles/forcedColors.css'));
+  assert.ok(normal);
+  assert.match(forced?.[2] ?? '', /background: ButtonFace !important;\s*box-shadow: inset 0 0 0 2px ButtonText !important;/);
+});
+
 test('every Red and Blue choice uses the one alliance mark: a circle for red and a square for blue', () => {
   const css = read('src/styles/theme/status.css');
   assert.match(css, /\.alliance-mark \{[^}]*border-radius: 50%;/);

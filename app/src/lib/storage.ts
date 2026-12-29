@@ -14,6 +14,8 @@ export const TOPIC_TREE_OPEN_KEY = 'kinetic.topicTreeOpen';
 export const UI_SCALE_KEY = 'kinetic.uiScale';
 /** '1' = a dropped topic always gets the best-fit widget (no pick menu). */
 export const DROP_PICK_BEST_KEY = 'kinetic.dropPickBest';
+/** Then a card's id: the OpMode picked on that OpMode control card. */
+export const OPMODE_PICK_KEY = 'kinetic.opmode.selected.';
 /** Id of the page shown (lib/nav.ts). */
 export const PAGE_KEY = 'kinetic.page';
 /** JSON string[]: robot addresses that announced competition mode (robot/store.ts; list helpers in robot/competitionStatus.ts). */

@@ -125,6 +125,12 @@
     background: ButtonText !important;
     box-shadow: none !important;
   }
+  /* Hollow as in the normal themes (shell.css): nobody picked it, or the robot has another one. */
+  .connbar-alliance:not(.set, .waiting) .connbar-alliance-btn.shown .alliance-mark,
+  .connbar-alliance-btn.ask .alliance-mark {
+    background: ButtonFace !important;
+    box-shadow: inset 0 0 0 2px ButtonText !important;
+  }
   .connbar-alliance > svg {
     color: CanvasText !important;
   }
