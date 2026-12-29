@@ -2,14 +2,15 @@
 //
 // First each path alone, from several starts.  Then, for each pose that may move, the pose together with the paths that
 // meet there, a few rounds.  Every candidate is the rounded path that would be saved, timed by the planner; one that
-// breaks a rule costs more than it could win and is never kept.  The number of tries is fixed, so the same input gives
-// the same route; the time budget only cuts a search short.
+// breaks a rule costs more than it could win and is never kept.  The budget is counted in tries, so the same input gives
+// the same route on every computer; only a very slow one stops by the clock, and then a note says so.
 import type { KAuto, KPath, KProject } from '@shared/protocol';
 import { pathNamesOf } from '../commandTree.ts';
 import { isSampledPath } from '../modelParse.ts';
 import { buildTimeline } from '../math/timeline.ts';
 import { tryGenerateTrajectory } from '../math/trajectory.ts';
 import { baseline, collidesLonger, excess, makeChecker, measure, type Baseline, type Checker } from './check.ts';
+import { clearanceNotes } from './clearance.ts';
 import { applyMoves, isStill, moveInFrame, movedPose, moveOf, poseMove, type PoseMove } from './moves.ts';
 import { planPath, type Move, type PathPlan, type Var } from './params.ts';
 import { poseGroupInfos, type PoseGroupInfo } from './poses.ts';
@@ -21,8 +22,18 @@ import type { OptimizeProgress, OptimizeRequest, OptimizeResult } from './types.
 export const MIN_GAIN_S = 0.02;
 /** One path of an auto changes, or a pose moves, only for this much (s). */
 const MIN_PART_S = 0.005;
-/** What a broken rule costs at least (s), so that no gain pays for it. */
-const BROKEN_S = 0.5;
+/**
+ * What a broken rule costs the search (s): a small step, then steeper than any gain.  A high step would make the search
+ * settle wherever it first meets a limit.  Whatever it costs, a candidate that breaks a rule is never kept.
+ */
+const BROKEN_S = 0.02;
+const BROKEN_SLOPE = 4;
+/** Of this many tries, one in ten must break no rule; the price of a broken one doubles until it is so. */
+const PRICE_TRIES = 60;
+const PRICE_MAX = 64;
+/** The budget in timed paths, and how far the clock may go over it on a slow computer. */
+const TRIES_PER_MS = 3;
+const CLOCK_FACTOR = 2;
 const MAX_STARTS = 8;
 const POSE_ROUNDS = 3;
 
@@ -30,7 +41,7 @@ export interface OptimizeHooks {
   onProgress?(p: OptimizeProgress): void;
   /** True ends the search with the best so far. */
   stop?(): boolean;
-  /** Ends the search after this many timed routes (tests: no clock). */
+  /** Ends the search after this many timed paths, whatever the budget and the clock (tests). */
   maxEvals?: number;
   /** Other random numbers and more starts than usual, to see how good the usual search is. */
   seed?: number;
@@ -110,12 +121,15 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
   const { project, paths, autos, options, target } = req;
   const started = performance.now();
   const budgetMs = Number.isFinite(req.budgetMs) && req.budgetMs > 0 ? req.budgetMs : 5000;
+  const maxEvals = hooks.maxEvals ?? budgetMs * TRIES_PER_MS;
+  const clock = () => (hooks.maxEvals === undefined ? (performance.now() - started) / (budgetMs * CLOCK_FACTOR) : 0);
+  let late = false;
   const ctl: Control = {
     evals: 0,
     seed: hooks.seed ?? 1,
     starts: hooks.starts ?? MAX_STARTS,
-    over: () => !!hooks.stop?.() || ctl.used() >= 1,
-    used: () => (hooks.maxEvals !== undefined ? ctl.evals / hooks.maxEvals : (performance.now() - started) / budgetMs),
+    over: () => (late ||= clock() >= 1) || ctl.used() >= 1 || !!hooks.stop?.(),
+    used: () => ctl.evals / maxEvals,
   };
 
   const auto = target.kind === 'auto' ? autos[target.name] : null;
@@ -150,7 +164,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
   const before = total();
   let shown = 0;
   const progress = (): OptimizeProgress => {
-    shown = Math.max(shown, Math.min(1, Math.max(ctl.used(), done / parts)));
+    shown = Math.max(shown, Math.min(1, Math.max(ctl.used(), clock(), done / parts)));
     return { fraction: shown, before, best: Math.min(before, total()) };
   };
   const parts = targets.length + moves.length * 2;
@@ -178,6 +192,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
     if (was - total() < 0.002) break;
   }
 
+  if (late) notes.push('The search ran out of time on this computer, so another run may find a slightly different route.');
   const groups = moves.map((m) => ({ group: m.group, move: moveOf(m, poses.get(m)!, 0) })).filter((g) => !isStill(g.move));
   const full = groups.length ? finish(req, items, groups, notes) : null;
   return full ?? finish(req, plain, [], notes) ?? { ...emptyResult('none', NONE), notes };
@@ -221,6 +236,9 @@ class Block {
   best: number;
   items: Item[];
   moving: PoseMove[];
+  private price = 1;
+  private tries = 0;
+  private sound = 0;
   private poses: Poses;
   private checker: Checker;
   private ctl: Control;
@@ -254,7 +272,7 @@ class Block {
 
   /** Time (s) plus what broken rules cost.  Keeps the candidate when it is the best that breaks none. */
   cost(x: ArrayLike<number>): number {
-    this.ctl.evals++;
+    this.ctl.evals += this.items.length;
     const { project } = this.checker;
     let at = 0;
     const moved = new Map<PoseMove, Move>();
@@ -277,11 +295,17 @@ class Block {
       if (!m) return 1000;
       sum += this.share(item, m.timeS);
       const e = excess(item.base, path, m, this.checker);
-      if (e > 0) broken += BROKEN_S + e;
+      if (e > 0) broken += BROKEN_S + BROKEN_SLOPE * e;
       made.push({ item, x: Array.from({ length: n }, (_, i) => x[at + i]), path, m });
       at += n;
     }
-    if (broken) return sum + broken;
+    if (!broken) this.sound++;
+    if (++this.tries === PRICE_TRIES) {
+      if (this.sound < PRICE_TRIES / 10) this.price = Math.min(PRICE_MAX, this.price * 2);
+      else if (this.sound > PRICE_TRIES / 2) this.price = Math.max(1, this.price / 2);
+      this.tries = this.sound = 0;
+    }
+    if (broken) return sum + broken * this.price;
     if (sum < this.best - 1e-6) {
       if (made.some((c) => collidesLonger(c.item.base, c.path, c.m, this.checker))) return sum + BROKEN_S;
       this.best = sum;
@@ -296,6 +320,8 @@ class Block {
   }
 
   *evolve(from: number[], sigma: number, maxEvals: number, rng: Rng, until: number, progress: () => OptimizeProgress): Generator<OptimizeProgress> {
+    this.price = 1;
+    this.tries = this.sound = 0;
     for (const _ of evolve(this.vars(), from, (x) => this.cost(x), rng, { sigma, maxEvals, tol: 5e-4 })) {
       yield progress();
       if (this.ctl.over() || this.ctl.used() >= until) return;
@@ -313,11 +339,15 @@ function* searchPath(block: Block, item: Item, ctl: Control, until: number, prog
     // both versions of the corners get a drawn and a straight start, then the better one goes on
     const plan = s < 2 * item.plans.length ? item.plans[s % item.plans.length] : bestPlan;
     item.plan = plan;
-    const kind = s < 2 * item.plans.length ? Math.floor(s / item.plans.length) : 2;
     const drawn = plan.vars.map((v) => v.start);
-    const from = kind === 0 ? drawn : kind === 1 ? plan.straight : plan.straight.map((v, i) => (s % 2 ? v : drawn[i]) + gauss(rng) * 1.5 * plan.vars[i].step);
+    const round = Math.floor(s / item.plans.length);
     const n = plan.vars.length;
-    yield* block.evolve(from, kind === 0 ? 0.5 : 1, 200 + 150 * n, rng, until, progress);
+    const max = 200 + 150 * n;
+    if (round === 0) yield* block.evolve(drawn, 0.5, max, rng, until, progress);
+    else if (round === 1) yield* block.evolve(plan.straight, 1, max, rng, until, progress);
+    // then in turn: near the best, and from somewhere else
+    else if (s % 2 && item.x) yield* block.evolve(item.x, 0.3, max, rng, until, progress);
+    else yield* block.evolve(plan.straight.map((v, i) => (s % 4 ? v : drawn[i]) + gauss(rng) * 1.5 * plan.vars[i].step), 1, max, rng, until, progress);
     if (block.best < was) bestPlan = plan;
     idle = s >= 2 * item.plans.length && was - block.best < 0.002 ? idle + 1 : 0;
   }
@@ -364,7 +394,9 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
   changed.sort((a, b) => Number(b.uses > 0) - Number(a.uses > 0));
 
   const notes = [...extra];
-  for (const i of changed) notes.push(...markerNotes(i.name, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!));
+  for (const i of changed) {
+    notes.push(...markerNotes(i.name, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!), ...clearanceNotes(i.name, i.base.path, i.path, project));
+  }
   return {
     status: 'faster',
     message: '',

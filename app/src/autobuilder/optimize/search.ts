@@ -30,8 +30,8 @@ export interface SearchOptions {
 }
 
 /**
- * Improves `from`.  `cost` is told numbers within their limits.  Yields after every generation, so the caller can stop or
- * let messages in; the caller keeps the best it saw.  Returns the point the search settled on.
+ * Improves `from`.  `cost` is told numbers within their limits.  Yields after every try, so the caller can stop or let
+ * messages in; the caller keeps the best it saw.  Returns the point the search settled on.
  */
 export function* evolve(vars: Var[], from: number[], cost: (x: Float64Array) => number, rng: Rng, o: SearchOptions): Generator<void, number[]> {
   const n = vars.length;
@@ -74,6 +74,7 @@ export function* evolve(vars: Var[], from: number[], cost: (x: Float64Array) => 
       // a little for each step outside the limits, so that the search comes back in
       pop.push({ z, d, f: cost(x) + 0.01 * out });
       evals++;
+      yield;
     }
     pop.sort((a, b) => a.f - b.f);
     const zMean = new Float64Array(n);
@@ -108,7 +109,6 @@ export function* evolve(vars: Var[], from: number[], cost: (x: Float64Array) => 
     sigma *= Math.exp(Math.min(1, (cs / damp) * (Math.sqrt(len) / chi - 1)));
     recent.push(pop[0].f);
     if (recent.length > window) recent.shift();
-    yield;
     if (!Number.isFinite(sigma) || sigma < 1e-5) break;
     if (recent.length === window && Math.max(...recent) - Math.min(...recent) < o.tol) break;
   }
