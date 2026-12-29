@@ -36,7 +36,7 @@ function say(title: string, text: string): void {
   clearLostNotice();
   said = { title, text };
   const closeWhen = new Promise<void>((resolve) => (closeNotice = resolve));
-  notify(text, 'err', { title, timeoutMs: 0, once: true, closeWhen });
+  notify(text, 'err', { title, timeoutMs: 0, once: true, closeWhen, stop: true });
 }
 
 /** Closes the lost-link message that is up or about to be, if any. */
@@ -60,7 +60,7 @@ export function showLostNotice(name: string, running: boolean): void {
       return;
     }
     const what = running ? `while ${name} was running. It may still be running.` : `while ${name} was in INIT. It may be running now.`;
-    notify(`Lost the robot ${what} Use the Driver Station to stop it.`, 'err', { timeoutMs: 0, closeWhen });
+    notify(`Lost the robot ${what} Use the Driver Station to stop it.`, 'err', { timeoutMs: 0, closeWhen, stop: true });
   }, 0);
 }
 
