@@ -3,7 +3,7 @@ package com.kinetic.adapt.fakes.sdk;
 /** Fake of SDK 12 {@code com.qualcomm.hardware.limelightvision.Limelight3A}; counts side-effect and HTTP calls. */
 public class Limelight3A {
     public LLResult result = new LLResult();
-    public boolean connected = true, running = true;
+    public volatile boolean connected = true, running = true;
     public int statusCalls, starts, switches, stops;
 
     public LLResult getLatestResult() {
@@ -29,6 +29,24 @@ public class Limelight3A {
 
     public void stop() {
         stops++;
+    }
+
+    /** While set, updateRobotOrientation waits for it, as the real one waits for a camera that hangs. */
+    public volatile java.util.concurrent.CountDownLatch hang;
+    /** Requests begun, and the headings of the ones that were answered. */
+    public final java.util.concurrent.atomic.AtomicInteger orientationCalls = new java.util.concurrent.atomic.AtomicInteger();
+    public final java.util.List<Double> headings = new java.util.concurrent.CopyOnWriteArrayList<Double>();
+
+    public boolean updateRobotOrientation(double yaw) {
+        orientationCalls.incrementAndGet();
+        java.util.concurrent.CountDownLatch h = hang;
+        try {
+            if (h != null) h.await(15, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            return false;
+        }
+        headings.add(yaw);
+        return true;
     }
 
     public boolean pipelineSwitch(int i) {

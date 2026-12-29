@@ -211,7 +211,7 @@ test('every docs link of the help (BIND_HELP and CARD_HELP) lands on an anchor t
 // The library calls DEFAULT-TABS-SPEC §5 allows in snippets: root calls, and the builder methods after them.
 const ROOTS = {
   Kinetic: ['battery', 'status', 'odometry', 'vision', 'mechanism', 'drive', 'topic', 'button', 'number', 'chooser', 'camera', 'driveMode', 'driveHeading', ...(KINETIC_LOOP_SHIPPED ? ['loop'] : [])],
-  KineticAdapters: ['limelight'],
+  KineticAdapters: ['limelight', 'limelightHeading'],
 };
 const BUILDERS = {
   odometry: ['KineticOdometry', ['pose', 'velocity', 'send']],

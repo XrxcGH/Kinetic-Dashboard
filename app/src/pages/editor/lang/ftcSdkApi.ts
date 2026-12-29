@@ -558,7 +558,7 @@ export const FTC_TYPES: ApiType[] = [
       m('setPollRateHz(int rateHz): void', 'How often results are read.'),
       m('isConnected(): boolean', 'True while the camera answers.'),
       m('isRunning(): boolean', 'True while polling.'),
-      m('updateRobotOrientation(double yaw): boolean', 'Gives MegaTag2 the robot heading in degrees.'),
+      m('updateRobotOrientation(double yaw): boolean', 'Gives MegaTag2 the robot heading in degrees. It waits for the camera, up to 15 seconds when the camera hangs: in a loop, use KineticAdapters.limelightHeading.'),
     ],
   },
   {
