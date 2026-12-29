@@ -9,7 +9,7 @@ import { pathNamesOf } from '../../commandTree';
 import { onBatchSplit, parseFileKey, useAutoBuilder, type AutoBuilderState, type DocEntry, type FileKey, type HistoryKey } from '../../store';
 import { startOptimize } from '../client';
 import type { OptimizeOptions, OptimizeProgress, OptimizeRequest, OptimizeResult, OptimizeRun, PoseGroup } from '../types';
-import { defaultPose, loadMemory, rememberDone, saveSettings, type PanelSettings, type PoseChoice } from './memory';
+import { defaultPose, defaultSettings, loadMemory, rememberDone, saveSettings, type PanelSettings, type PoseChoice } from './memory';
 
 export type OptimizerPhase = 'closed' | 'before' | 'running' | 'result' | 'none';
 
@@ -30,7 +30,7 @@ export const optimizerDeps = { start: startOptimize };
 
 const CLOSED = { phase: 'closed' as const, target: null, progress: null, finishing: false, result: null, notice: null };
 
-export const useOptimizer = create<OptimizerState>(() => ({ ...CLOSED, settings: { options: { curves: true, waypoints: true, turnTiming: true, heldStretches: false }, poses: {} } }));
+export const useOptimizer = create<OptimizerState>(() => ({ ...CLOSED, settings: defaultSettings() }));
 
 let run: OptimizeRun | null = null;
 let phaseAt = 0;
@@ -94,9 +94,9 @@ function setSettings(settings: PanelSettings) {
   saveSettings(useAutoBuilder.getState().location, settings);
 }
 
-export function setOption(key: keyof OptimizeOptions, on: boolean) {
+export function setOption<K extends keyof OptimizeOptions>(key: K, value: OptimizeOptions[K]) {
   const { settings } = useOptimizer.getState();
-  setSettings({ ...settings, options: { ...settings.options, [key]: on } });
+  setSettings({ ...settings, options: { ...settings.options, [key]: value } });
 }
 
 export function setPose(id: string, patch: Partial<PoseChoice>) {

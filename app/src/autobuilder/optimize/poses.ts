@@ -172,6 +172,10 @@ function groupLabel(members: PoseGroup['members']): string {
 }
 const rank = (end: End) => (end === 'end' ? 0 : 1);
 
+/** Where the robot first meets a pose when it drives these paths in turn; Infinity when it does not. */
+export const drivingRank = (g: PoseGroup, order: string[]): number =>
+  Math.min(...g.members.map((m) => (order.includes(m.path) ? order.indexOf(m.path) + (m.end === 'start' ? 0 : m.end === 'end' ? 0.9 : 0.5) : Infinity)));
+
 /** Every pose of the files that a person may let move, in a stable order.  With `options`, held stretches count as chosen there. */
 export function poseGroups(req: PoseRequest): PoseGroup[] {
   return poseGroupInfos(req).map(({ links: _links, startOf: _startOf, ...g }) => g);

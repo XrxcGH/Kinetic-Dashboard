@@ -1,6 +1,7 @@
 // How much room a new route leaves beside an obstacle.  No rule: a faster route goes as close as the margin lets it, but
 // a real robot drifts, so the person should know.
 import type { AllianceColor, KPath, KProject } from '@shared/protocol';
+import { listText } from '../../lib/text.ts';
 import { activeKeepOuts, circlePolyDist, footprintPedro, polyPolyDist, shapeToPedro } from '../math/collision.ts';
 import { flipPath, flipsFor } from '../math/frames.ts';
 import { tryGenerateTrajectory } from '../math/trajectory.ts';
@@ -26,19 +27,30 @@ function clearances(path: KPath, project: KProject, alliance: AllianceColor): Ma
   return out;
 }
 
-export function clearanceNotes(name: string, was: KPath, now: KPath, project: KProject): string[] {
+/** One sentence for each obstacle, whichever paths and alliances pass it, and at the end how to get more room. */
+export function clearanceNotes(paths: { name: string; was: KPath; now: KPath }[], project: KProject): string[] {
   const other: AllianceColor = project.defaultAlliance === 'red' ? 'blue' : 'red';
-  const out: string[] = [];
-  const said = new Set<string>();
+  const tight = new Map<string, { names: string[]; now: number; was: number; where: string }>();
   for (const alliance of project.allianceFlip === 'none' ? [project.defaultAlliance] : [project.defaultAlliance, other]) {
-    const before = clearances(was, project, alliance);
-    for (const [what, d] of clearances(now, project, alliance)) {
-      const b = before.get(what) ?? Infinity;
-      if (!(d < TIGHT_IN && b - d >= LESS_IN) || said.has(what)) continue;
-      said.add(what); // one sentence for both alliances
-      const where = alliance === other ? `, on the ${other} alliance` : '';
-      out.push(`“${name}” now passes ${what} with ${d.toFixed(1)} in to spare beyond the margin, before ${b.toFixed(1)} in${where}. A larger margin in the project gives the robot more room.`);
+    for (const p of paths) {
+      const before = clearances(p.was, project, alliance);
+      for (const [what, now] of clearances(p.now, project, alliance)) {
+        const was = before.get(what) ?? Infinity;
+        if (!(now < TIGHT_IN && was - now >= LESS_IN)) continue;
+        const t = tight.get(what);
+        if (!t) {
+          tight.set(what, { names: [p.name], now, was, where: alliance === other ? `, on the ${other} alliance` : '' });
+          continue;
+        }
+        if (!t.names.includes(p.name)) t.names.push(p.name);
+        t.now = Math.min(t.now, now);
+        t.was = Math.min(t.was, was);
+      }
     }
   }
+  const out = [...tight].map(
+    ([what, t]) => `${listText(t.names.map((n) => `“${n}”`))} now ${t.names.length > 1 ? 'pass' : 'passes'} ${what} with ${t.now.toFixed(1)} in to spare beyond the margin, before ${t.was.toFixed(1)} in${t.where}.`,
+  );
+  if (out.length) out[out.length - 1] += ' For more room, raise “Extra room beside obstacles”, or the margins in the project.';
   return out;
 }

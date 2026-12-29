@@ -30,6 +30,7 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
+  scroll-padding-block: 48px; /* Tab shows a field with its help */
 }
 .ab-opt-block {
   display: flex;

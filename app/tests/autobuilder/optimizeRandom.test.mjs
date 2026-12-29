@@ -13,7 +13,7 @@ import { joinTurnDeg } from '../../src/autobuilder/optimize/held.ts';
 import { optimize } from '../../src/autobuilder/optimize/optimize.ts';
 
 const base = defaultProject();
-const ALL = { curves: true, waypoints: true, turnTiming: true, heldStretches: false };
+const ALL = { curves: true, waypoints: true, turnTiming: true, heldStretches: false, extraRoomIn: 0 };
 
 function numbers(seed) {
   let s = seed;
@@ -98,7 +98,7 @@ test('40 random routes: every offer is faster, has no new problem, and holds at 
   let offers = 0;
   for (let seed = 1; seed <= 40; seed++) {
     const { path, project } = randomCase(seed);
-    const r = optimize({ project, paths: { Route: path }, autos: {}, target: { kind: 'path', name: 'Route' }, options: ALL, poses: [], budgetMs: 1e9 }, { maxEvals: 500 });
+    const r = optimize({ project, paths: { Route: path }, autos: {}, target: { kind: 'path', name: 'Route' }, options: { ...ALL, extraRoomIn: seed % 2 ? 0 : 2 }, poses: [], budgetMs: 1e9 }, { maxEvals: 500 });
     assert.notEqual(r.status, 'error', r.message);
     if (r.status !== 'faster') continue;
     offers++;

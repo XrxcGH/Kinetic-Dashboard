@@ -286,6 +286,7 @@ Use a **Pathfind to waypoint** step when the robot may not be exactly where a dr
 | **Middle waypoints** | Moves the waypoints between the start and the end. Locked and linked waypoints stay. |
 | **When the robot turns** | Moves rotation targets along the path. Their angles stay the same. |
 | **Stretches with zones and running commands** | Off at first: a stretch with a point-towards zone, or with a command that runs along it (such as an intake), keeps its exact shape. A stretch with a constraint zone always does. |
+| **Extra room beside obstacles** | 2 in at first, from 0 to 12 in: the new route stays this much farther from obstacles and the wall than their margins ask for, because a real robot drifts. Where your route is already closer, the new one may be as close, but not closer. Less room can save more time. |
 
 Speed limits, zones, event markers, and wait times never change. A route that touches a no-go area or the wall for longer than before is never offered.
 
@@ -299,7 +300,7 @@ Speed limits, zones, event markers, and wait times never change. A route that to
 
 Every path and auto that shares the pose changes with it, and the panel names them. When a pose cannot move, for example because its waypoint is locked, the panel says why.
 
-**The result** shows the old and the new time, each path and auto that changes, the poses that move, and things to check, such as a route that passes closer to an obstacle, or a flywheel that gets less time to spin up. On the field, the old route is dashed (dotted in an auto), and a square marks where a moved waypoint was. Play the preview to see the new route.
+**The result** shows the old and the new time, each path and auto that changes, the poses that move, and things to check, such as a route that passes closer to an obstacle, or a flywheel that gets less time to spin up. When the start of an auto moved, the panel gives the new place: put the robot there before the match, and correct any start marks on the field. On the field, the old route is dashed (dotted in an auto), and a square marks where a moved waypoint was. Play the preview to see the new route.
 
 - **Use this route** changes all the files as one step: **Undo** in any of them brings all of them back. If you edited one of them since, **Undo** changes only the open file and names the others. Nothing is saved or sent by itself, and **Save** and **Send to robot** leave the new route out until you use it.
 - **Discard** goes back to the settings.
