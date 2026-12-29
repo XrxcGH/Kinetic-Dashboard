@@ -29,8 +29,8 @@ import java.util.Map;
  *   <li>GET {@code results}: the Limelight's latest results, built from what the simulator published last loop
  *       ({@link Snapshot}: the Limelight block and the simulated camera), with Limelight's JSON key names.</li>
  *   <li>GET {@code hwreport}: a demo hardware report.</li>
- *   <li>GET {@code pipeline-atindex?index=N}: one of {@link #PIPELINES}, three generic demo pipelines (the active one
- *       without an index).</li>
+ *   <li>GET {@code pipeline-atindex?index=N}: one of {@link #PIPELINES}, three generic demo pipelines and seven
+ *       that nobody has set up (the active one without an index).</li>
  *   <li>POST {@code pipeline-switch?index=N}: sets the active pipeline; the simulator publishes it as
  *       {@code Limelight/pipeline} on its next loop.</li>
  *   <li>POST {@code capture-snapshot}: answers OK (nothing is saved).</li>
@@ -40,11 +40,21 @@ import java.util.Map;
  * Every value is a demo value for a demo robot, labeled {@code "simulated": true}.
  */
 final class FakeLimelightApi implements Closeable {
-    /** The demo pipelines: {description, Limelight pipeline type}. Pipeline 0 is active at start. */
+    /**
+     * The Limelight's ten pipeline slots: {description, Limelight pipeline type}. Three demo pipelines, then slots nobody
+     * has set up, with the Limelight's default name. Pipeline 0 is active at start.
+     */
     static final String[][] PIPELINES = {
             {"AprilTags with a 3D robot pose (demo)", "pipe_fiducial"},
             {"AprilTags for 2D aiming (demo)", "pipe_fiducial"},
             {"Color blob (demo)", "pipe_color"},
+            {"Pipeline_Name", "pipe_fiducial"},
+            {"Pipeline_Name", "pipe_fiducial"},
+            {"Pipeline_Name", "pipe_fiducial"},
+            {"Pipeline_Name", "pipe_fiducial"},
+            {"Pipeline_Name", "pipe_fiducial"},
+            {"Pipeline_Name", "pipe_fiducial"},
+            {"Pipeline_Name", "pipe_fiducial"},
     };
     /** The largest request body read, in bytes. */
     static final int MAX_BODY_BYTES = 64 * 1024;
