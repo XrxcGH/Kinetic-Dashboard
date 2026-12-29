@@ -95,6 +95,13 @@
   letter-spacing: normal;
   text-transform: none;
 }
+@container (max-width: 200px) {
+  /* "Step 2 · INIT, then START" stays on one line, as the notices that take its place. */
+  .sp-step-num {
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+}
 @container (max-width: 280px) {
   /* Room for the name only: the reason is under the buttons. */
   .sp-runner-swap > .sp-ellipsis {

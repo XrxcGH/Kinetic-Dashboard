@@ -518,8 +518,9 @@ export function OpModeRunner({
     <div className="sp-runner">
       {title && <h3 className="sp-section-title">{title}</h3>}
       <div className="sp-runner-now" style={{ flexWrap: 'wrap' }}>
-        <div className="col" style={{ gap: 4, minWidth: 0, flex: 1 }}>
-          <span className="label">{active && active.name !== selected ? 'Now · not picked here' : 'Now'}</span>
+        {/* Every line here is one line in every state: the buttons under it never move. */}
+        <div className="col" style={{ gap: 4, minWidth: 0, flex: '1 1 96px' }}>
+          <span className="label">Now</span>
           <span className="sp-runner-name sp-ellipsis" title={active?.name ?? unknownOp ?? ''}>
             {active ? active.name : (unknownOp ?? 'No OpMode')}
           </span>
@@ -597,6 +598,11 @@ export function OpModeRunner({
         </Callout>
       )}
       {/* Under the buttons, so it moves none of them. */}
+      {active && active.name !== selected && !(swap && inInit) && (
+        <span className="hint" style={{ overflowWrap: 'anywhere' }}>
+          {active.name} was not picked here.{startReady && ' START runs it.'}
+        </span>
+      )}
       {active && active.name !== sel && <AutoTransitionLine info={activeInfo} />}
       <AutoNoticeCallout />
       {/* Its own row of the runner (14 px under the buttons, like every other row), at the left edge, hint in words. */}

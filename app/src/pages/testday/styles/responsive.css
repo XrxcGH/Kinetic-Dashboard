@@ -100,6 +100,11 @@
     scroll-padding-bottom: 120px;
   }
 }
+@container testday (max-width: 290px) {
+  .td-side-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @container testday (max-width: 700px) {
   .testday-side {
     height: 440px;

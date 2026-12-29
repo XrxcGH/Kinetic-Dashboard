@@ -52,7 +52,7 @@ While the robot is not responding, or after the connection is lost, the page say
 
 ### Start in 5 s
 
-For testing an autonomous alone, an Autonomous OpMode in INIT has **Start in 5 s** beside **START**, on its step and in the right-hand panel. It counts down 5 seconds with a tick each second and sends nothing to the robot until 0; any key, a click, or leaving the window cancels it. Then it sends **START**, and **STOP** when the season's Autonomous period ends. While it runs, any key, a click, **STOP**, leaving the window, or leaving the page stops the OpMode, and **STOP** on the Driver Hub always works. The first time in each app session, the right-hand panel asks you to practice stopping once.
+For testing an autonomous alone, an Autonomous OpMode in INIT has **Start in 5 s** beside **START** on its step, and under **START** and **STOP** in the right-hand panel. It counts down 5 seconds with a tick each second and sends nothing to the robot until 0; any key, a click, or leaving the window cancels it. Then it sends **START**, and **STOP** when the season's Autonomous period ends. While it runs, any key, a click, **STOP**, leaving the window, or leaving the page stops the OpMode, and **STOP** on the Driver Hub always works. The first time in each app session, the right-hand panel asks you to practice stopping once.
 
 **Start in 5 s** needs a season pack (it uses the season's Autonomous period), and it is off in competition mode and while **Require holding the button** is on. **START** itself stays instant, and TeleOp OpModes have no **Start in 5 s**.
 

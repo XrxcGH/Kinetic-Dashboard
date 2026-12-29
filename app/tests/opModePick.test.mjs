@@ -106,7 +106,7 @@ for (const place of ['runner', 'driver', 'full', 'compact', 'micro']) {
     if (place !== 'driver') await pick('Auto Blue');
     await say('INIT', 'Auto Red');
     assert.match(page.host.textContent, /Auto Red/, 'it is named while it is there');
-    if (place === 'runner' || place === 'driver') assert.match(page.host.textContent, /not picked here/);
+    if (place === 'runner' || place === 'driver') assert.match(page.host.textContent, /not picked here|initialized elsewhere/);
     await say('STOPPED');
     if (place !== 'driver') assert.equal(picker().value, 'Auto Blue');
     await click(btn('INIT'));
@@ -578,6 +578,26 @@ test('START, STOP, and INIT stay in place on the Dashboard card and OpMode Contr
   assert.deepEqual(rows(), r0);
 });
 
+test('what comes and goes with an OpMode is under INIT, START, and STOP on Autos & Field, and after STOP in the Live robot panel', async () => {
+  await open('runner');
+  const above = () => page.host.querySelector('.sp-runner-now .label').textContent;
+  const idle = above();
+  await say('INIT', 'Auto Red');
+  assert.equal(above(), idle);
+  const note = [...page.host.querySelectorAll('.hint')].find((e) => /Auto Red was not picked here\. START runs it\./.test(e.textContent));
+  assert.equal(!!(note && btn('STOP').compareDocumentPosition(note) & 4), true);
+  await say('STOPPED');
+  await page.unmount();
+  await open('live');
+  const places = () => [...page.host.querySelectorAll('.td-side-actions button')].map((b) => b.textContent.trim()).indexOf('STOP');
+  const seen = [places()];
+  for (const [st, name] of [['INIT', 'Auto Red'], ['RUNNING', 'Auto Red'], ['INIT', 'Drive']]) {
+    await say(st, name);
+    seen.push(places());
+  }
+  assert.deepEqual(seen, [1, 1, 1, 1]);
+});
+
 test('Autos & Field: no card stands over the one with START and STOP in its column', () => {
   const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const side = read('pages/AutosPage.tsx').split('<div className="sp-autos-side">')[1];
@@ -598,12 +618,12 @@ test('Test Day: every button stays in its place, so a second click on INIT is ne
     const words = () => row().map((b) => b.textContent.trim());
     await say('INIT', 'Auto Blue');
     const before = words();
-    assert.deepEqual([before[0].split(' ')[0], before.at(-1)], ['START', 'STOP'], at);
+    const stop = at === '#step' ? before.length - 1 : 1; // in the panel, "Start in 5 s" comes and goes after STOP
+    assert.deepEqual([before[0].split(' ')[0], before[stop]], ['START', 'STOP'], at);
     await say('RUNNING', 'Auto Blue');
     assert.deepEqual(words(), before, at);
-    assert.equal(row().slice(0, -1).every((b) => b.disabled), true, at);
+    assert.equal(row().every((b, i) => b.disabled === (i !== stop)), true, at);
     assert.equal(row()[0].title, 'Auto Blue is running');
-    assert.equal(row().at(-1).disabled, false);
     sock.sent.length = 0;
     await click(row()[0]);
     assert.deepEqual(sent(), [], at);

@@ -22,6 +22,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Test Day** in a narrow window: the bar with **Use** no longer covers the button that has the focus or the step you select with **J** and **K**. It starts with "START is off", the **Live robot** panel has the full reason, too, and after **Enter** on **Use**, **Tab** goes on from **START**.
 - **Autos & Field**: **Use** is right above the buttons, so it is in view together with **START** in a small window.
 - **Connection bar** on a phone: **STOP** is whole down to 320 px, also while Kinetic records, and **Robot details** no longer lies under **Red**, where a click set the alliance.
+- **INIT**, **START**, and **STOP** stay in place from INIT to stop in a narrow window. On **Autos & Field**, on **OpMode Control**, and in the **Live robot** panel of **Test Day**, a second click could land on another button. In the panel, **Start in 5 s** is now under **START** and **STOP**.
 
 ## 1.9.36
 

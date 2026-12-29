@@ -224,9 +224,8 @@ export function LivePanel() {
                   </span>
                 </button>
               )}
-              {active && activeInfo && <StartIn5 op={activeInfo} off={running || !!swap} />}
               {!active && (
-                <button className="btn" onClick={() => navigate('driver')}>
+                <button className="btn td-choose" onClick={() => navigate('driver')}>
                   Choose an OpMode…
                 </button>
               )}
@@ -234,6 +233,8 @@ export function LivePanel() {
               <button className={`btn stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !canStop} onClick={() => act('stop')}>
                 {busy !== 'stop' && <Icon name="stop" size={14} />} STOP
               </button>
+              {/* Last, on a line of its own: it comes and goes, and STOP stays in place. */}
+              {active && activeInfo && <StartIn5 op={activeInfo} off={running || !!swap} />}
             </div>
             {swap && (
               <Callout kind="warn" role="status" className="td-side-swap">
