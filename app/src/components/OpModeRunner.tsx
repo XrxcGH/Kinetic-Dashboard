@@ -25,7 +25,7 @@ import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
 import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
-import { confirmInit, initSwapText, useInitSwap } from '../robot/initGuard';
+import { initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../robot/initGuard';
 import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { useCompetitionOffKind } from './notConnected';
@@ -233,6 +233,7 @@ export function OpModeRunner({
   // `selected`, the person's own choice.
   const inInit = active?.state === 'INIT' && list.some((o) => o.name === active.name) ? active.name ?? '' : '';
   const swap = useInitSwap();
+  const { focusRef, confirm } = useConfirmInit<HTMLDivElement>();
   const startReady = !!inInit && !swap;
   const elapsed = useStateElapsed(!!active);
   // The countdown (and the automatic STOP at 0) only applies to an OpMode of this runner's flavor:
@@ -540,7 +541,10 @@ export function OpModeRunner({
         <select
           className="select"
           value={selected}
-          onChange={(e) => setSelected(e.target.value)}
+          onChange={(e) => {
+            setSelected(e.target.value);
+            pickOpMode(e.target.value);
+          }}
           aria-label="OpMode to run"
           aria-describedby={selTransition ? transitionId : undefined}
           disabled={!list.length}
@@ -564,7 +568,7 @@ export function OpModeRunner({
       <div className="sp-runner-step">
         {/* The warning's own line is under the buttons, where it moves none of them; this one is always in view with them. */}
         {swap && inInit ? <span className="sp-step-num sp-runner-notice">▲ Changed elsewhere: confirm below</span> : notice ? <span className="sp-step-num sp-runner-notice">▲ {notice.short}</span> : <span className="sp-step-num">Step 2 · INIT, then START</span>}
-        <div className="sp-steps" role="group" aria-label="OpMode controls">
+        <div ref={focusRef} tabIndex={-1} className="sp-steps" role="group" aria-label="OpMode controls">
           <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || quiet || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
             <Icon name="power" size={18} /> INIT
           </button>
@@ -583,7 +587,7 @@ export function OpModeRunner({
       {swap && inInit && (
         <Callout kind="warn" role="status">
           <p style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}>{initSwapText(swap)}</p>
-          <button key={inInit} type="button" className="btn small" style={{ maxWidth: '100%' }} onClick={() => confirmInit(inInit)}>
+          <button key={inInit} type="button" className="btn small" style={{ maxWidth: '100%' }} onClick={() => confirm(inInit)}>
             <span className="sp-ellipsis">Use {inInit}</span>
           </button>
         </Callout>

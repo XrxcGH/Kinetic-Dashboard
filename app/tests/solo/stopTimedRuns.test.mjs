@@ -500,7 +500,7 @@ test('Test Day: STOP can be pressed while START waits for its answer', async () 
     const sock = await connect(state('INIT', robotNow()));
     const page = await D.mount(el);
     pages.push(page);
-    await inAct(() => button(page, /^\s*START\s*$/).click());
+    await inAct(() => button(page, /^\s*START(?! in)/).click());
     assert.equal(starts(sock), 1);
     // .btn.busy takes no clicks (styles/theme.css)
     assert.equal(button(page, /^\s*STOP\s*$/).classList.contains('busy'), false);

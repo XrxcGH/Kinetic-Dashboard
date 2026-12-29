@@ -36,6 +36,38 @@
   .td-side-body > * {
     flex-shrink: 0;
   }
+  /* The panel can be out of view above the steps: its confirmation stays at the lower edge, over the steps, and moves none. */
+  .td-side-body > .td-side-swap {
+    display: none;
+  }
+  .td-swap-bar {
+    order: 3;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--warn);
+    border-radius: var(--radius-sm, 8px);
+    background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--panel);
+    box-shadow: var(--shadow-2, var(--shadow));
+    color: var(--warn);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .td-swap-bar > span {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .td-swap-bar > .btn {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 45%;
+  }
   .td-tel {
     flex: 1 0 auto;
   }

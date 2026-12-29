@@ -18,7 +18,8 @@ before(async () => {
     `export { opModeControl } from './src/widgets/basic/robot.tsx';`,
     `export { OpModeRunner } from './src/components/OpModeRunner.tsx';`,
     `export { default as DriverPage } from './src/pages/DriverPage.tsx';`,
-    `export { LivePanel, OpModeButtons } from './src/pages/testday/LivePanel.tsx';`,
+    `export * from './src/pages/testday/LivePanel.tsx';`,
+    `export * from './src/robot/initGuard.ts';`,
   ], { beforeLoad: (win) => (globalThis.MutationObserver = win.MutationObserver) });
   M = D.M;
 });
@@ -75,6 +76,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await say('RUNNING', 'Drive'); // nothing of one test is expected in the next
+  M.pickOpMode?.('');
   await say('STOPPED');
   await page?.unmount();
   page = null;
@@ -115,7 +117,7 @@ test('a Dashboard card keeps its own pick while another tab shows, also when an 
   await page.unmount();
   await say('INIT', 'Auto Red');
   await open('full');
-  assert.equal(picker().selectedOptions[0].textContent, 'Auto Red', 'it is named while it is there');
+  assert.match(use('Auto Red').textContent, /Use Auto Red\? You chose Auto Blue/, 'it is named while it is there');
   await say('STOPPED');
   assert.equal(picker().value, 'Auto Blue');
   await page.unmount();
@@ -268,6 +270,138 @@ for (const place of ['runner', 'full']) {
   });
 }
 
+for (const place of ['runner', 'driver', 'full', 'compact', 'micro']) {
+  test(`${place}: a pick here that was not initialized holds START of another OpMode from elsewhere, once`, async () => {
+    await open(place);
+    if (place === 'driver') await click([...page.host.querySelectorAll('.ds-choose [role="option"], .ds-choose button')].find((b) => /Auto Blue/.test(b.textContent)));
+    else await pick('Auto Blue');
+    await say('INIT', 'Auto Red');
+    await click(btn('START'));
+    assert.deepEqual(sent(), []);
+    assert.match(page.host.innerHTML, /Auto Red was initialized elsewhere, but you chose Auto Blue\. START stays off until you click Use Auto Red\./);
+    assert.doesNotMatch(page.host.innerHTML, /replaced/);
+    await click(use('Auto Red'));
+    await click(btn('START'));
+    assert.deepEqual(sent(), ['start:Auto Red']);
+    await say('RUNNING', 'Auto Red');
+    await say('STOPPED');
+    await wait(1100);
+    await say('INIT', 'Drive');
+    assert.equal(!!use('Drive'), false, 'the confirmation took the place of the pick');
+  });
+}
+
+test('INIT on the Driver Station and START here needs no confirmation, also with a pick that the page remembers from before', async () => {
+  D.win.localStorage.setItem('kinetic.autos.opmode', JSON.stringify('Auto Blue'));
+  await open('runner');
+  await say('INIT', 'Auto Red');
+  assert.equal(btn('START').disabled, false);
+  assert.match(btn('START').textContent, /Auto Red/);
+});
+
+test('a pick made while an OpMode from elsewhere is in INIT holds START, and picking that OpMode turns it on', async () => {
+  await open('runner');
+  await say('INIT', 'Auto Red');
+  await pick('Auto Blue');
+  assert.equal(btn('START').disabled, true);
+  await say('INIT', 'Auto Red');
+  assert.equal(btn('START').disabled, true, 'reported again');
+  await pick('Auto Red');
+  assert.equal(btn('START').disabled, false);
+  // The next pick does not hold what was initialized here.
+  await click(btn('INIT'));
+  await say('INIT', 'Auto Red');
+  await pick('Auto Blue');
+  assert.equal(btn('START').disabled, false);
+});
+
+for (const restart of [false, true]) {
+  test(`after my INIT was stopped elsewhere${restart ? ' and the robot restarted' : ''}, a later INIT there replaced nothing`, async () => {
+    await open('runner');
+    await initBlue('runner');
+    if (restart) {
+      await M.act(async () => {
+        sock.readyState = 3;
+        sock.onclose?.({});
+      });
+      await M.act(async () => {
+        sock = link();
+      });
+    } else {
+      await say('STOPPED');
+      await wait(1100);
+    }
+    await say('INIT', 'Auto Red');
+    assert.equal(btn('START').disabled, true, 'the question stays');
+    assert.match(page.host.textContent, /Auto Red was initialized elsewhere, but you chose Auto Blue\./);
+    assert.doesNotMatch(page.host.innerHTML, /replaced/);
+  });
+}
+
+test('START names the OpMode that it starts on the Dashboard card when it is not the picked one, and in the Live robot panel', async () => {
+  await open('full');
+  await say('INIT', 'Auto Red');
+  assert.match(btn('START').textContent, /START Auto Red/);
+  await say('STOPPED');
+  await initBlue('full');
+  assert.doesNotMatch(btn('START').textContent, /Auto/);
+  await page.unmount();
+  await open('live');
+  assert.match(btn('START').textContent, /START Auto Blue/);
+});
+
+for (const place of Object.keys(PLACES)) {
+  test(`${place}: after Use, the focus is on the group with START, and not on START`, async () => {
+    await open(place);
+    await initBlue(place);
+    await say('INIT', 'Auto Red');
+    use('Auto Red').focus();
+    await click(use('Auto Red'));
+    const at = D.win.document.activeElement;
+    assert.equal(at.getAttribute('role'), 'group');
+    assert.equal(at.contains(btn('START')), true);
+  });
+}
+
+test('Test Day in a narrow window: the bar at the lower edge has the reason and Use, stays under a second click, then gives the focus on', async () => {
+  page = await D.mount(h('div', null, h(M.LivePanel), h('div', { id: 'bar' }, h(M.SwapBar))));
+  await wait(20);
+  await initBlue('live');
+  await say('INIT', 'Auto Red');
+  const bar = () => page.host.querySelector('#bar .td-swap-bar');
+  assert.match(bar().textContent, /START stays off until you click Use Auto Red\./);
+  bar().querySelector('button').focus();
+  await click(bar().querySelector('button'));
+  assert.equal(btn('START').disabled, false);
+  assert.match(bar().textContent, /START now starts Auto Red\./);
+  assert.equal(!!bar().querySelector('button'), false);
+  await wait(800);
+  assert.equal(!!bar(), false);
+  assert.equal(D.win.document.activeElement.className, 'td-side-actions');
+});
+
+test('Test Day: a double click on INIT in a step presses INIT once and START never, whenever the robot answers', async () => {
+  for (const answer of ['before', 'between', 'after']) {
+    page = await D.mount(h('div', { id: 'step' }, h(M.OpModeButtons, { op: LIST[0] })));
+    await wait(20);
+    sock.sent.length = 0;
+    // The second press lands on whatever stands in INIT's place, the first button of the step.
+    const press = () => click(page.host.querySelector('button'));
+    await press();
+    if (answer === 'before') await say('INIT', 'Auto Blue');
+    await wait(150);
+    if (answer === 'between') await say('INIT', 'Auto Blue');
+    await press();
+    if (answer === 'after') await say('INIT', 'Auto Blue');
+    await wait(20);
+    assert.equal(sent().some((m) => m.startsWith('start')), false, answer);
+    assert.equal(page.host.querySelector('button').textContent.trim(), 'INIT');
+    await say('STOPPED');
+    await page.unmount();
+  }
+  page = null;
+});
+
 // ------------------------------------------------------------------------------------------------ the buttons stay in place
 
 test('START, STOP, and INIT stay in place on the Dashboard card and OpMode Control from INIT on', async () => {
@@ -314,7 +448,7 @@ test('Test Day: every button stays in its place, so a second click on INIT is ne
     const words = () => row().map((b) => b.textContent.trim());
     await say('INIT', 'Auto Blue');
     const before = words();
-    assert.deepEqual([before[0], before.at(-1)], ['START', 'STOP'], at);
+    assert.deepEqual([before[0].split(' ')[0], before.at(-1)], ['START', 'STOP'], at);
     await say('RUNNING', 'Auto Blue');
     assert.deepEqual(words(), before, at);
     assert.equal(row().slice(0, -1).every((b) => b.disabled), true, at);

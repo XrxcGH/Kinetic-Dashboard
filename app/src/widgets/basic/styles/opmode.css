@@ -107,6 +107,22 @@
 .bw-op-glyph {
   font-size: 0.8em;
 }
+/* START with the name of an OpMode that was not picked on this card. */
+.bw-op-start {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+.bw-op-start.low {
+  font-size: 12px;
+  line-height: 1.1;
+}
+.bw-op-start > small {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
 /* Step number: a small ring in the color of what it sits on. A ring, not a filled disc, so the number keeps the
    button's own contrast (a tinted fill lightened the light theme's Start button below AA). */
 .bw-op-step {

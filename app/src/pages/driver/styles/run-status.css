@@ -260,6 +260,42 @@
 .ds-step.done .ds-step-label {
   color: var(--text);
 }
+/* An OpMode from elsewhere has to be confirmed. */
+.ds-swapped {
+  position: relative;
+}
+.ds-swapped > .ds-steps {
+  visibility: hidden;
+}
+.ds-swap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 12px;
+  border-radius: var(--radius-sm, 8px);
+  border: 1px solid var(--warn);
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.ds-swap-text {
+  flex: 1 1 0;
+  min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.ds-swap > .btn {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 42%;
+}
 @container ds (max-width: 900px) {
   .ds-step-detail {
     display: none;

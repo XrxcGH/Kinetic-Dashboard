@@ -2,6 +2,16 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.35
+
+- **INIT and START**: when you picked an OpMode and somebody else initializes another one, **START** stays off until you click **Use** and its name, also when you had not pressed **INIT**. It started the other OpMode with one click. A pick that the page only remembers from an earlier start of Kinetic does not count, so **INIT** on the Driver Station and **START** in Kinetic work as before.
+- **INIT and START**: when your OpMode was stopped before somebody initialized another one, or the robot restarted, the message no longer says that the other one replaced yours.
+- **START** also names the OpMode on the **OpMode control** card, when it is not the one you picked there and the card has room, and in Test Day's **Live robot** panel. It did so only on **Autos & Field** and **OpMode Control**.
+- **OpMode Control** and **Test Day**: in a small window, the reason why **START** is off and the **Use** button are in view. **OpMode Control** shows them right above the buttons, **Test Day** at the lower edge of the window.
+- **Keyboard**: after **Use**, the focus goes to the group with **INIT**, **START**, and **STOP**. It was lost.
+- **Test Day**: a checklist that is open in two browser windows keeps the results of both, and each window shows what the other one saved. The last window to save erased the other one's results.
+- **Test Day**: a step that is to do again because its result is from an older version of Kinetic says so. It always said that the checklist changed. After a visit to version 1.9.30, a passed step no longer says **Do it again**.
+
 ## 1.9.34
 
 - **Auto Builder**: **Optimize** looks for a faster route for a path, or for every path of an auto. It shows the old and the new time and both routes on the field, and changes nothing until you click **Use this route**. It can change curves, middle waypoints, and when the robot turns, and also move the poses you allow, such as the place you shoot from. Speed limits, zones, and locked waypoints stay. It keeps 2 in more room beside obstacles than their margins ask for, where your route has it; you can change that. See [Optimize a path or an auto](auto-builder.md#optimize-a-path-or-an-auto).
