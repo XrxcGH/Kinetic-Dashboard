@@ -52,6 +52,11 @@ public class SlowDiskTest {
             }
 
             @Override
+            public String nextOpMode() {
+                return null;
+            }
+
+            @Override
             public String start(String name) {
                 return null;
             }

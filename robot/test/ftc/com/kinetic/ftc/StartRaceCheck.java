@@ -71,6 +71,15 @@ public final class StartRaceCheck {
         }
 
         robot();
+        check(MINE.equals(platform.nextOpMode()), "nothing is queued: the active OpMode is next");
+        OpModeRunner.queue(manager, OTHER);
+        check(OTHER.equals(platform.nextOpMode()), "a queued INIT is next");
+        OpModeRunner.take(manager);
+        check(OTHER.equals(platform.nextOpMode()), "an INIT under way is next");
+        GamepadReleaseCheck.set(OpModeManagerImpl.class, manager, "nextOpModeState", null); // as with another SDK
+        check(platform.nextOpMode() == null, "a manager that cannot be read: unknown");
+
+        robot();
         OpModeRunner.queue(manager, MINE);
         check(platform.start(MINE) == null && OpModeRunner.startQueued(manager), "INIT then START of the same OpMode");
         OpModeRunner.queue(manager, OTHER);

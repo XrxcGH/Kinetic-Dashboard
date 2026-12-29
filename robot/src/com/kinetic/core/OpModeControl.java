@@ -17,6 +17,13 @@ public interface OpModeControl {
      */
     String start(String name) throws Exception;
 
+    /**
+     * The OpMode that START would start now: of an INIT that is queued or under way, else the active one; STOP_OPMODE for
+     * a STOP or none, and null when the platform cannot tell. The core also asks while the platform reports a state, on
+     * that thread. Never throws.
+     */
+    String nextOpMode();
+
     /** Stops the active OpMode. */
     void stop() throws Exception;
 }

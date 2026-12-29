@@ -567,6 +567,11 @@ public final class KineticSim {
         }
 
         @Override
+        public String nextOpMode() {
+            return null; // not needed: every INIT here is reported, in the order of the commands
+        }
+
+        @Override
         public void stop() {
             commands.add(new Runnable() {
                 @Override
