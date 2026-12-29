@@ -11,6 +11,7 @@ import { exportFile } from './files/exportFiles';
 import { getFromRobot, robotOnlyFiles, takeRobotCopy } from './files/robotSync';
 import { importFile } from './files/importFiles';
 import { sendThisCopy } from './files/sendToRobot';
+import { askAboutMark, useDiskMarks } from './files/followDisk';
 import { folderFor, folderNameError, groupByFolder, type BrowserItem } from './ioCore';
 import { otherFolders } from './panels/hooks';
 import { SYNC_TEXT } from './Toolbar';
@@ -79,6 +80,7 @@ export function Browser({ id }: { id?: string }) {
   const loadErrors = useAutoBuilder((s) => s.loadErrors);
   const projectDirty = useAutoBuilder((s) => s.projectEntry.dirty);
   const projectSync = useAutoBuilder((s) => s.projectRobotSync);
+  const diskMarks = useDiskMarks((s) => s.marks);
   const setDialog = useAutoBuilder((s) => s.setDialog);
   const [tab, setTabState] = useState<FileKind>(readTab);
   const [query, setQuery] = useState('');
@@ -198,6 +200,18 @@ export function Browser({ id }: { id?: string }) {
       )
     ) : null;
 
+  /** The project folder has another version, or none any more: click to choose. */
+  const diskMark = (key: FileKey | 'project') => {
+    const mark = diskMarks[key];
+    if (!mark) return null;
+    const text = mark === 'gone' ? 'Deleted from the folder: save it again?' : 'Another version is in the folder: choose';
+    return (
+      <button type="button" className="ab-sync-mark ab-sync-differs" title={text} aria-label={text} onClick={() => void askAboutMark(key)}>
+        <AbIcon name="folder" size={14} />
+      </button>
+    );
+  };
+
   const kindWord = tab === 'path' ? 'path' : 'auto';
   const kindPlural = tab === 'path' ? 'paths' : 'autos';
 
@@ -271,6 +285,7 @@ export function Browser({ id }: { id?: string }) {
               </span>
             )}
           </button>
+          {diskMark('project')}
           {syncMark(projectSync, 'project')}
         </div>
         {projectError && (
@@ -370,6 +385,7 @@ export function Browser({ id }: { id?: string }) {
                           </span>
                         )}
                       </button>
+                      {diskMark(it.key)}
                       {syncMark(it.sync, it.key)}
                       <button
                         type="button"
