@@ -113,11 +113,13 @@ The Limelight can turn the AprilTags it sees into a robot pose on the field, in 
 | | MegaTag 1 | MegaTag 2 |
 |---|---|---|
 | What it uses | The tags' shapes alone | The tags, plus the robot heading your code sends |
-| Needs from your code | Nothing | `KineticAdapters.limelightHeading(limelight, yawDegrees)` **every loop**, before you read the result |
+| Needs from your code | Nothing | `KineticAdapters.limelightHeading(limelight, yawDegrees)` **every loop**, before you read the result; needs robot library 1.9.36 or newer ([update the library](robot-setup.md#update-the-library)) |
 | Strength | Works from the tags alone | Steadier position, especially with one tag in view |
 | Weakness | Its heading is noisier | Wrong when the heading you send is wrong or old |
 
-**Do not send the heading with the SDK's own call in a loop.** `limelight.updateRobotOrientation` waits for the camera's answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long. `KineticAdapters.limelightHeading` hands the newest heading to a background thread, so your loop never waits.
+**Do not send the heading with the SDK's own call in a loop.** `limelight.updateRobotOrientation` waits for the camera's answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long. `KineticAdapters.limelightHeading` hands the newest heading to a background thread, so your loop never waits. This call needs robot library 1.9.36 or newer ([update the library](robot-setup.md#update-the-library)). With an older library, your code does not build.
+
+**The Limelight does not accept the robot heading.** The **Limelight** and **MegaTag and odometry** cards say so when your code sends headings but the camera has accepted none for 0.5 s. One request that hangs can hold back all headings for up to 15 seconds, while the camera still counts as connected. MegaTag 2 then uses an old heading, and its pose is wrong when the robot has turned. Check the camera's cable and power, and use MegaTag 1 or your odometry until the warning is gone. The age is in `<name>/headingAgeMs`. This warning needs robot library 1.9.38 or newer.
 
 `KineticAdapters.limelight(limelight, "Limelight", megaTag2)` publishes the pose you choose as `Field/<name>` (role `visionPose`) and the other one as `Field/<name> MT1` or `Field/<name> MT2` (role `visionPoseAlt`), so the **MegaTag and odometry** card can compare them. It also publishes the standard deviations of the pose you chose (`<name>/stdDevs`: x, y, and heading, in inches, inches, and radians), which say how far to trust it. A pose that the Limelight did not compute reads all zero, and Kinetic leaves it out.
 

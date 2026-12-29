@@ -11,8 +11,9 @@ import com.qualcomm.robotcore.hardware.Gamepad;
  * was written beside that copy was gone before the loop read it, so this class puts it into the copy itself.
  *
  * <p>With no laptop gamepad it is a plain Gamepad. With one, the Driver Station's gamepad wins at once when someone uses
- * it, and until it was at rest for {@link #GIVE_BACK_NANOS}. A laptop button or trigger still held then does nothing until
- * it was released once, so it never counts as a second press.
+ * it, and until it was at rest for {@link #GIVE_BACK_NANOS}. A laptop button or trigger still held then, or when the
+ * laptop's values come back after {@link #STALE_NANOS}, does nothing until it was released once, so it never counts as a
+ * second press.
  */
 final class LaptopPad extends Gamepad {
     /** A Driver Station stick or trigger that reads less than this is at rest: many sticks do not return to exactly 0. */
@@ -38,6 +39,8 @@ final class LaptopPad extends Gamepad {
     private long restNanos;
     /** The laptop's buttons and triggers held since the Driver Station's gamepad gave back: ignored until released. */
     private int blocked;
+    /** What the laptop held when its values were dropped as too old: still held when they come back, it is no new press. */
+    private int heldAtDrop;
     private final Object lock = new Object();
 
     /** The SDK's copy of the Driver Station's gamepad, on the OpMode thread or the event loop's. */
@@ -60,10 +63,12 @@ final class LaptopPad extends Gamepad {
             laptop = s;
             laptopNanos = System.nanoTime();
             if (s == null) {
-                blocked = 0;
-            } else if (blocked != 0) {
+                blocked = heldAtDrop = 0;
+            } else if ((blocked | heldAtDrop) != 0) {
                 FtcPlatform.fill(mixed, s);
-                blocked &= held(mixed);
+                int held = held(mixed);
+                blocked &= held;
+                heldAtDrop &= held;
             }
             if (now || laptopNanos - copiedNanos > STALE_NANOS) show();
         }
@@ -73,12 +78,16 @@ final class LaptopPad extends Gamepad {
     void forget() {
         synchronized (lock) {
             laptop = null;
-            blocked = 0;
+            blocked = heldAtDrop = 0;
         }
     }
 
     private void show() {
-        if (laptop != null && System.nanoTime() - laptopNanos > STALE_NANOS) laptop = null;
+        if (laptop != null && System.nanoTime() - laptopNanos > STALE_NANOS) {
+            FtcPlatform.fill(mixed, laptop);
+            heldAtDrop = held(mixed);
+            laptop = null;
+        }
         boolean gaveBack = stationHas;
         stationHas = stationHas();
         gaveBack &= !stationHas;
@@ -92,6 +101,8 @@ final class LaptopPad extends Gamepad {
         }
         FtcPlatform.fill(mixed, laptop);
         if (gaveBack) blocked = held(mixed);
+        else if (heldAtDrop != 0) blocked |= heldAtDrop & held(mixed);
+        heldAtDrop = 0;
         if (blocked != 0) release(mixed, blocked);
         // copy() also updates the PS names, the trigger flags, and the edge detection
         super.copy(mixed);

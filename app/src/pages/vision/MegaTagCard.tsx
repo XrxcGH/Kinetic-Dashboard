@@ -36,6 +36,7 @@ import {
   type PoseSlot,
 } from './megaTag';
 import { drawable, fixed } from '../../lib/num';
+import { HeadingWarning, useHeadingNotTaken } from './HeadingWarning';
 import '../../components/panelKit.css';
 import '../../components/pageKit.css';
 import './megatag.css';
@@ -285,6 +286,7 @@ export default function MegaTagCard() {
   const frame = field.frame;
   const [near, setNear] = useState(true);
   const [help, setHelp] = useState(false);
+  const headingOld = useHeadingNotTaken();
 
   const read = useRef((s: Parameters<typeof readMegaTag>[0]) => readMegaTag(s, found, robotNowMs(), frame, S));
   read.current = (s) => readMegaTag(s, found, robotNowMs(), frame, S);
@@ -345,10 +347,12 @@ export default function MegaTagCard() {
     const nearOn = near && canNear;
     body = (
       <div className="mt-body">
-        {reading.mt2Missing && (
+        {headingOld && <HeadingWarning />}
+        {reading.mt2Missing && !headingOld && (
           <Callout kind="warn" role="status">
             <strong>MegaTag 2 needs the robot heading every frame.</strong> MegaTag 1 publishes, but MegaTag 2 is missing.
-            Send the robot heading to the Limelight every loop (KineticAdapters.limelightHeading) before reading its result.
+            Send the robot heading to the Limelight every loop (KineticAdapters.limelightHeading) before reading its result. This
+            call needs robot library 1.9.36 or newer: update the library on Code &amp; Deploy.
           </Callout>
         )}
         <div className="mt-grid">

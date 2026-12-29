@@ -94,7 +94,8 @@ public final class GamepadFeedback {
         int buttons(Object pad);
 
         /**
-         * Seconds since the Driver Station's last heartbeat, on the robot's own clock; NaN when this platform cannot tell.
+         * Seconds since the Driver Station's last heartbeat, on the robot's own clock; NaN when this platform cannot tell,
+         * and infinite while no Driver Station is connected (none yet, or the platform has given up the one it had).
          * The Driver Station sends one about every 0.1 s. A gamepad packet is no such sign: the Driver Station may stop
          * sending a gamepad with its sticks and triggers at rest after 1 s, even while a button is held. Never allocates.
          */

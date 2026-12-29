@@ -95,6 +95,7 @@ final class LimelightAdapter {
             if (a.latest == null) return;
             String vname = nameOr(name, "Limelight");
             Out.Vision v = Out.vision(vname);
+            v.headingAge(LimelightHeading.ageMs(limelight3A));
             boolean running = a.running == null || Reflect.invokeBool(limelight3A, a.running, a.key, true);
             boolean connected = a.connected == null || Reflect.invokeBool(limelight3A, a.connected, a.key, true);
             Object r = Reflect.invoke(limelight3A, a.latest, Reflect.NO_ARGS, a.key);
