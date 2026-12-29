@@ -23,10 +23,15 @@ final class OpModeTracker {
     private volatile double opTs;
     /** When the current run began: its INIT, kept when it goes on to RUNNING. */
     private volatile double opRunTs;
-    /** The OpMode of an accepted INIT that the platform has not reported yet, else null. */
+    /**
+     * The OpMode of an accepted INIT that the platform has not reported yet, else null. Many are never reported: another
+     * INIT or a STOP replaced it, its constructor threw, or the robot restarted. See {@link #settleRequest}.
+     */
     private final AtomicReference<String> requestedInit = new AtomicReference<String>();
     /** The {@link #requestedInit} during which another OpMode's INIT was reported: one can be under way before it. */
     private volatile String passedBy;
+    /** The platform is just getting {@link #requestedInit}, so it may not know of it yet. */
+    private volatile boolean sendingInit;
     /** One INIT or START at a time, so that no INIT comes between START's check and START. STOP never waits for it. */
     private final Object initOrStart = new Object();
 
@@ -89,6 +94,7 @@ final class OpModeTracker {
             }
         }
         if ("STOPPED".equals(state) && name == null && prevName != null) name = prevName;
+        if (!"INIT".equals(state)) settleRequest(null);
         if (state.equals(prevState) && (name == null ? prevName == null : name.equals(prevName)) && !"INIT".equals(state)) {
             return; // e.g. postStop followed by the SDK's idle OpMode: nothing changed
         }
@@ -111,11 +117,7 @@ final class OpModeTracker {
         opName = name;
         opState = state;
         opTs = ts;
-        if ("INIT".equals(state)) { // last: until here otherRun must still count it
-            String asked = requestedInit.get();
-            if (asked != null && (asked.equals(name) || asked == passedBy)) requestedInit.compareAndSet(asked, null);
-            passedBy = asked;
-        }
+        if ("INIT".equals(state)) settleRequest(name); // last: until here otherRun must still count it
         core.readings.resetLoopTimer();
         if (!"RUNNING".equals(state) && !"INIT".equals(state) && core.hwSetHandler != null && name != null
                 && KineticCore.DEVICE_TESTER_OPMODE.equals(name)) {
@@ -134,6 +136,29 @@ final class OpModeTracker {
         if (prevState == null || !prevState.equals(state) || prevName == null || !prevName.equals(name)) {
             if (name != null) core.robotLog.log("info", "opmode", name + ": " + state);
         }
+    }
+
+    /**
+     * Forgets {@link #requestedInit} when it is done ({@code init}, the OpMode whose INIT is reported now, else null) or
+     * will never come. The platform knows that: this is its own thread, so it is not just taking an INIT from its queue.
+     * When it cannot tell, the second INIT of other OpModes that goes by ends the wait.
+     */
+    private void settleRequest(String init) {
+        String asked = requestedInit.get(); // first, then sendingInit, then the platform: init sets them the other way
+        if (asked == null) return;
+        boolean done = asked.equals(init);
+        if (!done && !sendingInit) {
+            OpModeControl ctl = core.opModeControl;
+            String next = ctl == null ? null : ctl.nextOpMode();
+            done = next != null ? !next.equals(asked) : init != null && asked == passedBy;
+        }
+        if (done) requestedInit.compareAndSet(asked, null);
+        if (init != null) passedBy = asked;
+    }
+
+    /** The platform is another one now (the robot restarted), or none: what the old one was asked for never comes. */
+    void controlChanged() {
+        requestedInit.set(null);
     }
 
     void publishOpModeTopics() {
@@ -168,13 +193,17 @@ final class OpModeTracker {
             refuseLate("INIT", m);
             core.logInternal("info", "Dashboard: INIT " + name);
             synchronized (initOrStart) {
+                sendingInit = true;
                 requestedInit.set(name);
                 try {
                     ctl.init(name);
                 } catch (Exception e) {
                     requestedInit.compareAndSet(name, null);
                     throw e;
+                } finally {
+                    sendingInit = false;
                 }
+                if (core.opModeControl != ctl) requestedInit.compareAndSet(name, null); // see controlChanged
             }
         } else if ("start".equals(action)) {
             synchronized (initOrStart) {
@@ -189,6 +218,9 @@ final class OpModeTracker {
                 if (next == null || next.equals(inInit)) {
                     core.logInternal("info", "Dashboard: START " + inInit);
                     next = ctl.start(inInit);
+                } else {
+                    String seen = ctl.nextOpMode(); // another INIT or a STOP can have replaced that one
+                    if (seen != null && !seen.equals(inInit)) next = seen;
                 }
                 if (next != null && !next.equals(inInit)) {
                     throw new IllegalStateException(KineticCore.STOP_OPMODE.equals(next)

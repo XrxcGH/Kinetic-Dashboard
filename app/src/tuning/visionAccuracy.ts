@@ -247,6 +247,17 @@ export function suggestStdDevs(results: readonly MarkResult[], kd = ESTIMATOR_KD
   };
 }
 
+/** The heading std dev for MegaTag 2: so large that the estimator does not use its heading. */
+export const MEGATAG2_HEADING_STD = 999;
+
+/**
+ * The suggestion for a MegaTag 2 pose: its heading is the one that the robot sent, so it looks perfect on a robot that
+ * stands still, and is late in a turn.
+ */
+export function forMegaTag2(s: StdDevSuggestion): StdDevSuggestion {
+  return { ...s, headingRad: MEGATAG2_HEADING_STD };
+}
+
 /** The Java line that applies a suggestion. */
 export function stdDevSnippet(s: StdDevs, variable = 'estimator'): string {
   return `${variable}.visionStdDevs(${s.xIn}, ${s.yIn}, ${s.headingRad});`;

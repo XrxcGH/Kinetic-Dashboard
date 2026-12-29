@@ -228,6 +228,7 @@ public final class KineticCore {
 
     public void setOpModeControl(OpModeControl c) {
         this.opModeControl = c;
+        opMode.controlChanged();
     }
 
     public void setDeviceProvider(DeviceProvider p) {

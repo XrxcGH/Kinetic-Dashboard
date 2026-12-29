@@ -9,6 +9,7 @@ import {
   SAME_SPOT_IN,
   cameraPoseStale,
   headingNotTaken,
+  isMegaTag2,
   combinedMapLabel,
   isZeroPose,
   megaTagEmptyState,
@@ -43,6 +44,20 @@ const SIM = topics([
   ['Field/Limelight', 'pose', { role: 'visionPose', group: 'Limelight', frame: 'ftc' }],
   ['Field/Limelight MT1', 'pose', { role: 'visionPoseAlt', group: 'Limelight', frame: 'ftc' }],
 ]);
+
+test('a pose is MegaTag 2 by its name, or when the newest other pose beside it is MegaTag 1', () => {
+  const T = (...names) => topics(names.map((n) => [n, 'pose']));
+  const is = (t, topic, valueTs = {}) => isMegaTag2({ topics: t, valueTs }, topic);
+  assert.equal(is(SIM, 'Field/Limelight'), true);
+  assert.equal(is(SIM, 'Field/Limelight MT1'), false);
+  assert.equal(is(T('Field/Limelight', 'Field/Limelight MT2'), 'Field/Limelight'), false);
+  assert.equal(is(T('Field/Limelight', 'Field/Limelight MT2'), 'Field/Limelight MT2'), true);
+  assert.equal(is(T('Field/Limelight'), 'Field/Limelight'), false, 'unknown');
+  assert.equal(is(T('Field/Front', 'Field/Limelight MT1'), 'Field/Front'), false, 'another camera');
+  const both = T('Field/Limelight', 'Field/Limelight MT1', 'Field/Limelight MT2');
+  assert.equal(is(both, 'Field/Limelight', { 'Field/Limelight MT1': 10, 'Field/Limelight MT2': 5 }), true);
+  assert.equal(is(both, 'Field/Limelight', { 'Field/Limelight MT1': 5, 'Field/Limelight MT2': 10 }), false);
+});
 
 test('a warning only while a Limelight accepts no heading that the robot code sends now', () => {
   const T = topics([['Front/headingAgeMs', 'double', { group: 'Front' }], ['Front/status', 'string', { group: 'Front' }]]);

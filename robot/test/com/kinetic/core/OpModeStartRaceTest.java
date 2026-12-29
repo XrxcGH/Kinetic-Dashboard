@@ -21,7 +21,8 @@ public class OpModeStartRaceTest {
     /** Like the FTC SDK: one queued change, a new INIT or STOP replaces it, and START starts whatever is next. */
     private final class Robot implements OpModeControl {
         String queued, active, running, refuse;
-        boolean startNeeded;
+        boolean startNeeded, tells; // tells: the platform can say what is next, as with FTC SDK 12
+        String underWay;
         volatile CountDownLatch inInit, goOn;
 
         @Override
@@ -45,6 +46,11 @@ public class OpModeStartRaceTest {
         }
 
         @Override
+        public synchronized String nextOpMode() {
+            return !tells ? null : queued != null ? queued : underWay != null ? underWay : active == null ? KineticCore.STOP_OPMODE : active;
+        }
+
+        @Override
         public synchronized String start(String name) {
             startNeeded = true;
             return null;
@@ -53,6 +59,20 @@ public class OpModeStartRaceTest {
         @Override
         public void stop() {
             put(KineticCore.STOP_OPMODE);
+        }
+
+        /** The event loop takes what is queued, and stops the active OpMode first. */
+        synchronized void take() {
+            underWay = queued;
+            queued = null;
+            core.setOpModeState(active, "STOPPED");
+        }
+
+        /** The OpMode that was taken is there: its INIT, or the idle OpMode after a STOP. */
+        synchronized void finish() {
+            active = underWay;
+            underWay = null;
+            core.setOpModeState(active, KineticCore.STOP_OPMODE.equals(active) ? "STOPPED" : "INIT");
         }
 
         /** One pass of the event loop, then a second one: the SDK starts an OpMode the pass after its INIT. */
@@ -220,6 +240,125 @@ public class OpModeStartRaceTest {
         robot.goOn.countDown();
     }
 
+    /** THIRD, which the Driver Station started, is in INIT: START runs it, and nothing for the dead OTHER stops it. */
+    private void assertOtherIsForgotten(Robot r) {
+        assertEquals(THIRD, core.opModeName());
+        assertEquals("INIT", core.opModeState());
+        autoStop(OTHER);
+        assertNull("an automatic STOP for " + OTHER + " leaves " + THIRD + " alone", r.queued);
+        send("start", THIRD);
+        r.loop();
+        assertEquals(logs.toString(), THIRD, r.running);
+    }
+
+    private void autoStop(String run) {
+        core.commands.onClientMessage(GamepadTestSupport.fakeClient(core, 1),
+                "{\"t\":\"opmode\",\"action\":\"stop\",\"run\":{\"name\":\"" + run + "\"}}");
+    }
+
+    @Test
+    public void aConstructorThatThrowsAndARobotRestartLeaveNothing() {
+        send("init", OTHER);
+        robot.queued = null; // its constructor throws: no report, and the event loop ends
+        Robot next = new Robot(); // also when the platform cannot tell what is next
+        core.setOpModeControl(next);
+        next.put(THIRD);
+        next.loop();
+        assertOtherIsForgotten(next);
+    }
+
+    @Test
+    public void aRestartWhileAnInitIsBeingSentLeavesNothing() throws Exception {
+        Thread init = blockedInit();
+        Robot next = new Robot();
+        core.setOpModeControl(next);
+        robot.goOn.countDown();
+        init.join(5000);
+        next.put(THIRD);
+        next.loop();
+        assertOtherIsForgotten(next);
+    }
+
+    @Test
+    public void anOpModeThatCannotBeMadeIsForgotten() {
+        robot.tells = true;
+        send("init", OTHER);
+        robot.take();
+        robot.underWay = KineticCore.STOP_OPMODE; // the SDK goes to its idle OpMode instead
+        robot.finish();
+        robot.put(THIRD);
+        robot.loop();
+        assertOtherIsForgotten(robot);
+    }
+
+    @Test
+    public void aDriverStationInitThatReplacesAnAppInitDuringASlowStopWins() {
+        robot.tells = true;
+        robot.put(KineticCore.STOP_OPMODE);
+        robot.underWay = robot.queued; // MINE takes a while to stop
+        robot.queued = null;
+        send("init", OTHER);
+        robot.put(THIRD);
+        core.setOpModeState(MINE, "STOPPED");
+        robot.finish();
+        robot.loop();
+        assertOtherIsForgotten(robot);
+    }
+
+    @Test
+    public void aDriverStationInitThatReplacesAnAppInitIsNamedAndWins() {
+        robot.tells = true;
+        send("init", OTHER);
+        robot.put(THIRD);
+        send("start", MINE);
+        assertLogged(THIRD + " is about to replace " + MINE);
+        robot.loop();
+        assertNull(robot.running);
+        assertOtherIsForgotten(robot);
+    }
+
+    @Test
+    public void aDriverStationStopThatReplacesAnAppInitIsNamedAndWins() {
+        robot.tells = true;
+        send("init", OTHER);
+        robot.put(KineticCore.STOP_OPMODE);
+        send("start", MINE);
+        assertLogged(MINE + " is stopping, so the robot ignored START.");
+        robot.loop();
+        robot.put(THIRD);
+        robot.loop();
+        assertOtherIsForgotten(robot);
+    }
+
+    @Test
+    public void anInitThatIsStillComingIsKept() {
+        robot.tells = true;
+        send("init", OTHER);
+        robot.take(); // reports MINE as stopped
+        send("init", THIRD); // queued behind it
+        robot.finish(); // reports OTHER
+        send("start", OTHER);
+        robot.loop();
+        assertNull(robot.running);
+        assertEquals(THIRD, robot.active);
+    }
+
+    @Test
+    public void anAutomaticStopStopsAnInitThatIsStillComing() throws Exception {
+        robot.tells = true;
+        send("init", OTHER);
+        autoStop(OTHER);
+        assertEquals(KineticCore.STOP_OPMODE, robot.queued);
+        robot.loop();
+        robot.put(THIRD);
+        robot.loop();
+        blockedInit(); // the platform does not know of it yet
+        core.setOpModeState(THIRD, "INIT");
+        autoStop(OTHER);
+        assertEquals(KineticCore.STOP_OPMODE, robot.queued);
+        robot.goOn.countDown();
+    }
+
     private Thread blockedInit() throws Exception {
         robot.goOn = new CountDownLatch(1);
         robot.inInit = new CountDownLatch(1);
@@ -255,6 +394,11 @@ public class OpModeStartRaceTest {
 
         @Override
         public void init(String name) {
+        }
+
+        @Override
+        public String nextOpMode() {
+            return next;
         }
 
         @Override
