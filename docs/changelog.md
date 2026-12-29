@@ -10,6 +10,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Save** no longer replaces a path, an auto, or the project settings that another program, such as Git, changed on disk while they were open. It writes nothing and asks: **Load from disk** (**Undo** brings your version back) or **Keep mine**. A file that was deleted comes back only when you click **Save again**. Other line endings alone are no change.
 - **Send to robot** (when it saves first), **Rename**, and **Delete** in the **Auto Builder** check the files on disk the same way. After **Load from disk**, nothing is sent, renamed, or deleted, so you can look at the loaded version first.
 - **Saved data**: layouts, Test Day results, measured tags, and everything else Kinetic remembers are no longer lost when another program, such as antivirus, has one of Kinetic's storage files open while Kinetic starts. Kinetic keeps its own copy, puts the data back, and says so. Older versions started empty without a word, and the data was gone. See [Troubleshooting](troubleshooting.md#kinetic-says-saved-data-restored).
+- **STOP** in the connection bar and in Test Day's **Live robot** panel counts also when another OpMode is initialized or started while you press it. That click could be lost. In the connection bar, **STOP** is now before the OpMode's name, so a longer or shorter name moves it only when the bar has to make room. When you let go beside **STOP** after you pressed it, Kinetic sends STOP all the same.
+- **STOP** in a Test Day step, in the **Live robot** panel, on **Autos & Field**, and in the **OpModes** menu of **Shooter** works while the robot has not reported your **INIT** yet. It was off, or not there.
+- **Dialogs** that delete, discard, or replace something start on **Cancel**, so that **Enter** pressed twice does not delete it.
+- **Dashboard**: a layout saved under another name, or added from a file, keeps its own OpMode picks on its **OpMode control** cards. A pick in one changed the other. Copies made with an older version still share theirs: save them once more under a new name.
+- **Windows contrast themes**: the alliance in the connection bar has a hollow mark until you pick it, also while Kinetic is not connected. The pick changed nothing that you could see.
+- **Numbers**: **Measure** on the Field card never shows -180.0°, and the Limelight and **Readouts** cards never show -0.0. The same goes for other cards and pages with rounded numbers.
 
 ## 1.9.35
 

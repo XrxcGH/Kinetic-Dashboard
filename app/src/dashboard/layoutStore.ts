@@ -7,7 +7,7 @@ export { CELL, GAP, getVisibleCols, getVisibleSize, LIST_LAYOUT_TYPE, setVisible
 export { commit, loadOtherVersion, redo, saveNow, switchLayout, undo } from './layoutSaving';
 export { newLayout, readNamedLayout, renameFailedText, renameLayout, saveLayoutAs, takenLayoutNames } from './namedLayouts';
 export { ensureLayoutLoaded } from './layoutLoading';
-export { activeTab, cloneTab, cloneWidget, findWidget } from './layoutParts';
+export { activeTab, cloneTab, cloneWidget, findWidget, withNewIds } from './layoutParts';
 export { ensureUnlocked, setLocked, syncLocked, toggleLocked, useLayoutLocked, useShowGrid } from './layoutLock';
 export { addTab, deleteTab, duplicateTab, moveTab, renameTab, replaceLayout, selectTab, setAutoSwitch, setTabMode } from './layoutTabs';
 export {

@@ -173,7 +173,7 @@ The **Window** card sets Kinetic's title bar and where its window opens. These s
 |---|---|
 | **Load** | Switches the dashboard to that layout. |
 | **Rename**, **Export**, **Delete** | Renames it, saves it as a JSON file, or deletes it (the layout in use cannot be deleted). |
-| **Save this layout as…** | Saves the dashboard you have now under a new name. Kinetic asks before it replaces a layout that has that name. |
+| **Save this layout as…** | Saves the dashboard you have now under a new name. Kinetic asks before it replaces a layout that has that name. The copy starts with the same picks on its **OpMode control** cards, and later picks change only the layout you made them in. |
 | **Add from a file…** | Adds a layout JSON file from this laptop to the list, and offers to use it. Kinetic asks before it replaces a layout that has that name. |
 | **Download from robot…** | Loads the layout stored on the robot: overwrite matching tabs, merge, or full reload. |
 | **Upload to robot** | Stores this layout on the robot, so other laptops can download it. |

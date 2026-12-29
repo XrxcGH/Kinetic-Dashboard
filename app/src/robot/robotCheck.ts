@@ -13,6 +13,7 @@
 // Pure and node-loadable: relative .ts imports only, no window or robot request at load (the Hardware page is bundled in
 // node by the tester tests, so this file is too).
 import { TESTER_WATCH_MAX, TESTER_WATCH_RESEND_MS, type DeviceInfo, type DeviceType, type TesterSensorField } from '../../shared/protocol.ts';
+import { fixed, signed as signedText } from '../lib/num.ts';
 import { listText } from '../lib/text.ts';
 
 // ------------------------------------------------------------------------------------------------ sensors
@@ -309,9 +310,7 @@ export interface TestVerdict {
 }
 
 /** One decimal, with "+" for a rise: 88.04 -> "+88.0". */
-function signed(n: number): string {
-  return `${n >= 0 ? '+' : '-'}${Math.abs(n).toFixed(1)}`;
-}
+const signed = (n: number): string => signedText(n, 1);
 const deg = (n: number) => `${Math.abs(n).toFixed(0)}°`;
 
 /** The change from yaw a to yaw b (degrees), across the ±180° wrap: the short way round. */
@@ -338,7 +337,7 @@ export function imuSignVerdict(samples: readonly Sample[] | undefined, final: bo
   const s = finite(samples);
   if (s.length < 2) return { status: final ? 'warn' : 'waiting', text: final ? NO_READING : 'Waiting for the yaw reading', detail: '', values: {} };
   const d = yawChange(s);
-  const detail = `Yaw ${s[0].v.toFixed(1)}° to ${s[s.length - 1].v.toFixed(1)}° (${signed(d)}°)`;
+  const detail = `Yaw ${fixed(s[0].v, 1)}° to ${fixed(s[s.length - 1].v, 1)}° (${signed(d)}°)`;
   const values = { from: s[0].v, to: s[s.length - 1].v, change: d };
   if (d <= -L.signFallDeg) {
     return { status: 'fail', text: `Yaw fell by ${deg(d)} for a counterclockwise turn: check the IMU's orientation in the robot code`, detail, values };

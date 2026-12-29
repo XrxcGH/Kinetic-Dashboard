@@ -2,6 +2,7 @@
 import type { SeasonPack } from '@shared/season';
 import { fillOutputs, rowsToJava, sortRows, type ShotRow } from '../../tuning/shotTable';
 import { DEFAULT_SPEED_UNITS, speedScale } from '../../tuning/speedUnits';
+import { fixed, shownDeg } from '../../lib/num';
 import { plural } from '../../lib/text';
 import { rateText, ratesByPiece } from '../../practice/shotStats';
 import { clockText } from '../../tuning/runModel';
@@ -45,9 +46,9 @@ export function toMarkdown(
         s.dipPct != null ? s.dipPct.toFixed(1) + '%' : '',
         mdCell(ev.vocab ? ev.vocab.label : s.result),
         mdCell(s.note),
-        p ? p[0].toFixed(1) : '',
-        p ? p[1].toFixed(1) : '',
-        p ? p[2].toFixed(1) : '',
+        p ? fixed(p[0], 1) : '',
+        p ? fixed(p[1], 1) : '',
+        p ? fixed(shownDeg(p[2]), 1) : '',
         p ? (s.frame ?? 'pedro') : '',
         s.batteryV != null ? s.batteryV.toFixed(2) : '',
         legalWord(ev.legality?.legal, 'Yes', 'No'),
@@ -107,9 +108,9 @@ export function toCsv(shots: readonly SessionShot[], pack: SeasonPack | null = n
         s.dipPct?.toFixed(1) ?? '',
         esc(s.result),
         esc(s.note),
-        p ? p[0].toFixed(2) : '',
-        p ? p[1].toFixed(2) : '',
-        p ? p[2].toFixed(1) : '',
+        p ? fixed(p[0], 2) : '',
+        p ? fixed(p[1], 2) : '',
+        p ? fixed(shownDeg(p[2]), 1) : '',
         p ? (s.frame ?? 'pedro') : '',
         s.batteryV?.toFixed(2) ?? '',
         legalWord(ev.legality?.legal, 'true', 'false'),

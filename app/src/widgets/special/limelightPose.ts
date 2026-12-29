@@ -3,7 +3,7 @@
 // Pure (no React, no store), so tests/limelightPose.test.mjs runs it in node: keep the runtime imports relative, with
 // the .ts suffix.
 import { frameHeadingToPedro, framePointToPedro, pedroHeadingToFrame, pedroPointToFrame, type FieldFrame } from '../../field/routePlan.ts';
-import { fixed } from '../../lib/num.ts';
+import { deg, fixed, shownDeg, signed as signedText } from '../../lib/num.ts';
 
 /** [x, y, heading] in inches and radians; a pose without a heading has two entries. */
 export type PoseNumbers = readonly number[];
@@ -22,22 +22,13 @@ export function convertPose(pose: PoseNumbers, from: FieldFrame, to: FieldFrame,
 }
 
 /** "−12.3" with a real minus sign, one decimal, never "−0.0". */
-function signed(v: number): string {
-  const r = Math.round(v * 10) / 10;
-  return `${r < 0 ? '−' : ''}${fixed(Math.abs(r), 1)}`;
-}
-
-/** Radians -> degrees from −180 (not included) to 180. */
-function wrappedDeg(rad: number): number {
-  const d = (((rad * 180) / Math.PI) % 360 + 360) % 360;
-  return d > 180 ? d - 360 : d;
-}
+const signed = (v: number): string => signedText(v, 1, false);
 
 /** A pose in parts joined by " · ": "x 12.3", "y −45.6 in", "90.0°", or a dash without a pose. */
 export function posePartsText(pose: PoseNumbers | null): string[] {
   if (!pose) return ['—'];
   const parts = [`x ${signed(pose[0])}`, `y ${signed(pose[1])} in`];
-  if (pose.length > 2) parts.push(`${signed(wrappedDeg(pose[2]))}°`);
+  if (pose.length > 2) parts.push(`${signed(shownDeg(deg(pose[2])))}°`);
   return parts;
 }
 

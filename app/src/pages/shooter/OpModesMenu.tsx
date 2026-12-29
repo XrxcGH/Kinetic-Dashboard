@@ -8,6 +8,8 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useNotResponding } from '../../robot/reach';
+import { useEscStops } from '../../robot/autoStop';
+import { useAskedInit } from '../../robot/initGuard';
 import { useOpModeActions } from '../../components/OpModeRunner';
 import { Icon } from '../../components/panelKit';
 import { headerActiveOpMode, menuAlign } from './quickRun';
@@ -21,6 +23,8 @@ function MenuRow({ name }: { name: string }) {
   const state = useRobot((s) => s.opModeState);
   const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
+  const canStop = useEscStops();
+  const asked = useAskedInit() === name;
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
   return (
@@ -36,7 +40,7 @@ function MenuRow({ name }: { name: string }) {
         <button type="button" className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start', name)} title={quiet ? OFF_NOT_RESPONDING : mine ? `Start ${name}` : `INIT ${name} first`}>
           <Icon name="play" size={13} /> START
         </button>
-        <button type="button" className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop' || !mine} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button type="button" className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop' || (!mine && !(canStop && asked))} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>
@@ -54,7 +58,7 @@ function ActiveOpMode({ name }: { name: string }) {
         {name}
       </span>
       <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span>
-      <button type="button" className={`btn small stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop'} onClick={() => act('stop')} title={`Stop ${name} now`} data-shooter-stop>
+      <button type="button" className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop'} onClick={() => act('stop')} title={`Stop ${name} now`} data-shooter-stop>
         <Icon name="stop" size={13} /> STOP
       </button>
     </span>

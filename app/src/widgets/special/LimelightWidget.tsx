@@ -13,7 +13,7 @@ import { CAMERA_DEFAULTS } from './cameraConfig';
 import { CameraView, SMALL_VIEW_FPS } from './CameraView';
 import { useOpModeSeen, useTopicState, WidgetState, type WidgetStateKind } from '../basic/common';
 import { NumberInput, Row } from '../../components/pickers';
-import { clamp, fixed, fx, num } from '../../lib/num';
+import { clamp, fixed, fx, num, signed } from '../../lib/num';
 import { Stat } from '../../components/panelKit';
 import { useRobot } from '../../robot/store';
 import { groupOfPrefix, tagIdList } from '../../robot/roles';
@@ -225,7 +225,8 @@ export function LimelightReadout({
   const showScale = room >= 150;
   const showTags = room >= 190;
   // the big number grows with the spare height, as far as the width allows ("+12.3°" is six characters; a longer one shrinks)
-  const txText = tx != null ? `${tx >= 0 ? '+' : '−'}${fixed(Math.abs(tx), 1)}°` : '—';
+  const txSigned = tx != null ? signed(tx, 1) : '';
+  const txText = txSigned ? `${/^\d/.test(txSigned) ? '+' : ''}${txSigned}°` : '—'; // "+0.0°" dead ahead
   const txEm = Math.max(6, txText.length) * 0.625;
   const txMin = txText.length > 6 ? 14 : 26;
   const widthCap = Math.floor((w - 56) / txEm);

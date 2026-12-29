@@ -24,12 +24,12 @@ import {
   rpmText,
   rpmToTicks,
   servoWiggle,
-  signed,
   snapVelocity,
   ticksToRpm,
   velocityPresets,
   velocityStep,
 } from '../src/pages/hardware/velocity.ts';
+import { signed } from '../src/lib/num.ts';
 import { parseMotorCatalog } from '../shared/motorCatalog.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

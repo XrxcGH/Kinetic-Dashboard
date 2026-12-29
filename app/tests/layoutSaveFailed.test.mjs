@@ -202,6 +202,30 @@ test('opening another layout after a failed save keeps the changes for when the 
   assert.deepEqual([k.tab(), k.st().dirty, onDisk(pc)], ['New', false, 'New']);
 });
 
+test('a layout saved as a copy has cards of its own with the same OpMode pick, also after Undo (P-16)', async (t) => {
+  const card = (id, children) => ({ id, type: children ? 'list-layout' : 'opmode-control', title: '', x: 0, y: 0, w: 4, h: 3, config: {}, ...(children ? { children } : {}) });
+  const pc = laptop({ Pit: { version: 1, tabs: [{ id: 't1', name: 'Old', widgets: [card('w1'), card('w2', [card('w3')])] }] } });
+  const pick = (id) => pc.ls.get(`kinetic.opmode.selected.${id}`);
+  pc.ls.set('kinetic.opmode.selected.w1', '"Auto Blue"');
+  pc.ls.set('kinetic.opmode.selected.w3', '"Drive"');
+  const k = await start(t, pc);
+  k.edit('New');
+  const ids = () => k.st().layout.tabs.flatMap((tab) => [tab.id, ...tab.widgets.flatMap((w) => [w.id, ...(w.children ?? []).map((c) => c.id)])]);
+  const old = ids();
+  await k.M.saveLayoutAs('Copy');
+  const now = ids();
+  assert.equal(now.length, 4);
+  assert.deepEqual(now.filter((id) => old.includes(id)), []);
+  assert.equal(k.st().activeTabId, now[0]);
+  assert.deepEqual([pick(now[1]), pick(now[3])], ['"Auto Blue"', '"Drive"']);
+  pc.ls.set(`kinetic.opmode.selected.${now[1]}`, '"Auto Red"');
+  assert.equal(pick('w1'), '"Auto Blue"');
+  k.M.undo();
+  assert.deepEqual([k.tab(), ids()], ['Old', now]);
+  await k.M.saveLayoutAs('Copy');
+  assert.deepEqual(ids(), now, 'saved under its own name');
+});
+
 test('a layout that was never written to disk is still listed', async (t) => {
   const pc = laptop({ Pit: layout('Old') });
   const k = await start(t, pc);

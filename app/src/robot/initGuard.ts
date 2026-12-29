@@ -69,6 +69,9 @@ useRobot.subscribe((s, prev) => {
 /** The INIT from elsewhere that keeps START off, or null. */
 export const useInitSwap = (): InitSwap | null => useGuard((g) => g.swap);
 
+/** The OpMode of the last INIT sent from here, until the robot reports it, or null. */
+export const useAskedInit = (): string | null => useGuard((g) => g.asked);
+
 /** The person takes `name`, now in INIT, as the one to start. */
 export function confirmInit(name: string): void {
   if (useGuard.getState().swap?.to === name) useGuard.setState({ ...NO_INIT, ready: { name, own: true, endedAt: null } });
