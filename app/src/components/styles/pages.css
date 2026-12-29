@@ -130,6 +130,7 @@
   flex-direction: column;
   gap: 18px;
   overflow: auto;
+  overflow-anchor: none;
   /* room for the cards' shadows and focus rings inside the scroll area */
   margin: -4px;
   padding: 4px;
