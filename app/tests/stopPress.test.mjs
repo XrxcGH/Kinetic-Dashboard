@@ -123,12 +123,15 @@ test('keyboard: Space held on STOP while another OpMode is initialized stops onc
     await open(h(M.ConnectionBar));
     await say('INIT', 'Auto Blue');
     const el = stop();
-    const key = (type, at) => M.act(async () => at.dispatchEvent(new D.win.KeyboardEvent(type, { key: ' ', bubbles: true })));
-    await key('keydown', el);
+    const press = (type, at) => at.dispatchEvent(new D.win.KeyboardEvent(type, { key: ' ', bubbles: true }));
+    await M.act(async () => press('keydown', el));
     await say('STOPPED');
     await say('INIT', 'Drive');
-    await key('keyup', lost ? D.win.document.body : el);
-    if (!lost) await fire(el, 'click', { detail: 0 });
+    // The browser sends the two in one go.
+    await M.act(async () => {
+      press('keyup', lost ? D.win.document.body : el);
+      if (!lost) send(el, 'click', { detail: 0 });
+    });
     await wait(20);
     assert.equal(stops(), 1, String(lost));
     await page.unmount();
