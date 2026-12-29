@@ -1,6 +1,6 @@
 // The first-run setup card (dashboard/FirstRunCard.tsx): who sees it, and its steps.
 //
-// Only a new profile sees it.  main.tsx imports this file first, before any other part of the app saves something, so an
+// Only a new profile sees it.  main.tsx imports this file before any other part of the app saves something, so an
 // empty localStorage means that Kinetic has never run here.  Someone who updates has saved keys and is marked done.
 import { create } from 'zustand';
 import { isElectron } from './ipc.ts';

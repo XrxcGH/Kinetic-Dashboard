@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.36
+
+- **Saved data**: layouts, Test Day results, measured tags, and everything else Kinetic remembers are no longer lost when another program, such as antivirus, has one of Kinetic's storage files open while Kinetic starts. Kinetic keeps its own copy, puts the data back, and says so. Older versions started empty without a word, and the data was gone. See [Troubleshooting](troubleshooting.md#kinetic-says-saved-data-restored).
+
 ## 1.9.35
 
 - **INIT and START**: when you picked an OpMode and somebody else initializes another one, **START** stays off until you click **Use** and its name, also when you had not pressed **INIT**. It started the other OpMode with one click. A pick that the page only remembers from an earlier start of Kinetic does not count, so **INIT** on the Driver Station and **START** in Kinetic work as before.

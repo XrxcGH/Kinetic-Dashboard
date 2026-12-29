@@ -8,6 +8,7 @@ import type {
   AppInfo, BuildOptions, CommandResult, FileFilter, GitBranch, GitCommit, GitFileStatus, GitStash, LayoutFileInfo,
   ProcExitEvent, ProcHandle, ProcOutputEvent, ProjectInfo, RecordingInfo, ToolsInfo,
 } from './project.ts';
+import type { PageStorageChange } from './pageStorage.ts';
 import type { VideoAppendResult, VideoFrameIndexEntry, VideoSidecarInfo } from './recorderVideo.ts';
 import type { SimRunStart, SimRunStatus, SimulatorStatus } from './simulator.ts';
 import type {
@@ -48,6 +49,10 @@ export interface KineticNativeApi {
     /** A sentence for the person while settings.json cannot be read or written, else null.  Changes come as an event of the same name. */
     settingsSaveProblem(): Promise<string | null>;
     checkInternet(): Promise<boolean>;
+  };
+  pageStorage: {
+    /** Changes of localStorage, for its copy in the app data folder (src/lib/storageCopy.ts). */
+    save(change: PageStorageChange): Promise<void>;
   };
   dialog: {
     openFolder(title?: string, defaultPath?: string): Promise<string | null>;

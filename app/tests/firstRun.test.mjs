@@ -51,5 +51,5 @@ test('steps: template and simulator', () => {
 
 test('main.tsx loads the check before anything that saves a setting', () => {
   const main = fs.readFileSync(path.join(import.meta.dirname, '../src/main.tsx'), 'utf8');
-  assert.equal(/^import .*$/m.exec(main)[0], "import './lib/firstRun';");
+  assert.deepEqual(main.match(/^import .*$/gm).slice(0, 2), ["import './lib/storageCopyStart';", "import './lib/firstRun';"]);
 });

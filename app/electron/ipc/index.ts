@@ -11,6 +11,7 @@ import { draftHandlers } from './drafts';
 import { fileHandlers } from './files';
 import { gitHandlers } from './git';
 import { killProc } from './proc';
+import { pageStorageHandlers, registerPageStorage } from './pageStorage';
 import { PENDING_HANDLERS } from './pending';
 import { pedroAutoTuneHandlers } from './pedroAutoTune';
 import { powerSaveHandlers } from './powerSave';
@@ -38,6 +39,7 @@ const handlers: Record<Channel, Handler> = {
   ...settingsHandlers,
   ...fileHandlers,
   ...storageHandlers,
+  ...pageStorageHandlers,
   ...draftHandlers,
   ...gitHandlers,
   ...adbHandlers,
@@ -81,6 +83,7 @@ const handlers: Record<Channel, Handler> = {
 export const CHANNELS = Object.keys(handlers);
 
 export function registerIpc() {
+  registerPageStorage();
   for (const [channel, fn] of Object.entries(handlers)) {
     ipcMain.handle(channel, async (e, ...args) => {
       // Only the app's own pages may call native code (embedded <webview> robot pages may not).
