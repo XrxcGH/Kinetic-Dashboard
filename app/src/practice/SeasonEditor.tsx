@@ -74,8 +74,9 @@ export function SeasonEditor({ entry, byProject, onClose }: SeasonEditorProps) {
       replaces &&
       !(await askConfirm({
         title: `Replace ${replaces.label}?`,
-        message: `You already have a pack with the id "${id}". Saving replaces it.`,
+        message: `You already have a pack with the id "${id}". Saving replaces it, and the old one cannot be brought back.`,
         okLabel: 'Replace',
+        focusCancel: true,
       }))
     )
       return;

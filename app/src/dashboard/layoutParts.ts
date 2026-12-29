@@ -1,5 +1,6 @@
 // Finding, copying, and changing one tab or card of the layout.
 import type { DashboardLayout, DashboardTab, WidgetInstance } from './types';
+import { OPMODE_PICK_KEY, readLS, writeLS } from '../lib/storage';
 import { uid } from './layoutPersistence';
 import { get, set } from './layoutState';
 import { commit } from './layoutSaving';
@@ -26,6 +27,14 @@ export function withNewIds(l: DashboardLayout, ids = new Map<string, string>()):
   };
   const card = (w: WidgetInstance): WidgetInstance => ({ ...w, id: own(w.id), ...(w.children ? { children: w.children.map(card) } : {}) });
   return { ...l, tabs: l.tabs.map((t) => ({ ...t, id: own(t.id, 'tab'), widgets: t.widgets.map(card) })) };
+}
+
+/** The OpMode picks of the cards that got new ids (withNewIds) start as they are in the original. */
+export function copyPicks(ids: Map<string, string>) {
+  for (const [from, to] of ids) {
+    const pick = readLS(OPMODE_PICK_KEY + from);
+    if (pick != null) writeLS(OPMODE_PICK_KEY + to, pick);
+  }
 }
 
 /** The tab with this id in the current layout. */

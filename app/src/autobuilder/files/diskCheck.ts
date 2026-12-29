@@ -9,7 +9,7 @@ import { listText } from '../../lib/text';
 import { parseDocText, parseProjectText } from '../modelParse';
 import { serializeDoc, serializeProject } from '../modelSerialize';
 import { parseFileKey, type FileKey, type HistoryKey, type StorageLocation } from '../store';
-import { st, withBusy } from './steps';
+import { errText, st, withBusy } from './steps';
 import { relOf, textOf } from './fileText';
 import { clearDrafts } from './drafts';
 import { writeKeys } from './saveFiles';
@@ -17,12 +17,18 @@ import { backendFor, rememberLocation } from './storageLocation';
 
 interface Found {
   key: HistoryKey;
-  /** 'there' = the folder has the file, and Kinetic never read it. */
-  kind: 'changed' | 'deleted' | 'there';
+  /**
+   * 'there' = the folder has the file, and Kinetic never read it; 'unknown' = a restored draft that does not say which
+   * version it was made from.
+   */
+  kind: 'changed' | 'deleted' | 'there' | 'unknown';
   /** What is on disk now ('' when deleted). */
   text: string;
   hash: string;
 }
+
+/** In savedHashes for a restored draft whose version is not known: no file has this hash, so Save asks when it differs. */
+export const UNKNOWN_BASE = 'unknown';
 
 const unix = (text: string) => text.replace(/\r\n/g, '\n');
 
@@ -32,18 +38,42 @@ function sameContent(key: HistoryKey, text: string, known: string | undefined): 
   return autoFileHash(lf) === known || autoFileHash(lf.replace(/\n/g, '\r\n')) === known || lf === textOf(key);
 }
 
+/**
+ * Whether a file that is not in the folder's list is really gone.  The list also leaves out one that cannot be read, for
+ * example while another program holds it: that one is an error, and nothing is asked or written.
+ */
+async function isGone(root: string, key: HistoryKey): Promise<boolean> {
+  try {
+    await native.autos.read(root, relOf(key));
+    return false;
+  } catch (e) {
+    const why = errText(e);
+    if (/\b(ENOENT|ENOTDIR)\b/.test(why)) return true;
+    if (/\b(EBUSY|EPERM|EACCES)\b/.test(why)) throw new Error(`${named(key)} is open in another program, or access is denied. Close it there, then try again`);
+    throw e;
+  }
+}
+
 async function look(root: string, keys: HistoryKey[]): Promise<Found[]> {
   const now = new Map((await native.autos.list(root)).map((f) => [f.path, f.hash]));
+  const spelledOtherwise = (rel: string) => [...now.keys()].some((r) => r.toLowerCase() === rel.toLowerCase());
   const out: Found[] = [];
   for (const key of keys) {
     const rel = relOf(key);
     const known = st().savedHashes[key];
-    const hash = now.get(rel);
+    let hash = now.get(rel);
     if (hash === undefined) {
-      if (known) out.push({ key, kind: 'deleted', text: '', hash: '' });
-    } else if (hash !== known) {
+      if (!known) continue;
+      if (spelledOtherwise(rel) || (await isGone(root, key))) {
+        out.push({ key, kind: 'deleted', text: '', hash: '' });
+        continue;
+      }
+      hash = ''; // it is back, or readable again
+    }
+    if (hash !== known) {
       const text = await native.autos.read(root, rel);
-      if (!sameContent(key, text, known)) out.push({ key, kind: known ? 'changed' : 'there', text, hash });
+      const kind = !known ? 'there' : known === UNKNOWN_BASE ? 'unknown' : 'changed';
+      if (!sameContent(key, text, known)) out.push({ key, kind, text, hash: hash || autoFileHash(text) });
     }
   }
   return out;
@@ -88,20 +118,35 @@ const seen = (found: Found[]) => found.map((f) => `${f.key} ${f.hash}`).join('\n
 /** A question is open: a second Ctrl+S must not ask it again behind the first one. */
 let asking = false;
 
+interface DiskAnswer {
+  /** The keys to write: the ones asked for, without those loaded from disk. */
+  write: HistoryKey[];
+  /** The ones of `write` that differ on disk, where the student chose to keep the version open here. */
+  kept: HistoryKey[];
+  /** Whether some were loaded from disk instead. */
+  loaded: boolean;
+  /** Everything was just saved, because the folder was gone. */
+  allSaved?: boolean;
+}
+
 /**
- * Before Kinetic writes `keys`: asks about each one that is not on disk as Kinetic last read or wrote it, or where to go
- * when the whole folder is gone.  Returns the keys to write, whether others were loaded from disk instead, and whether
- * everything was just saved because the folder was gone; null = write nothing.
+ * Before Kinetic writes or sends `keys`: asks about each one that is not on disk as Kinetic last read or wrote it, or
+ * where to go when the whole folder is gone.  null = write nothing.
  */
-export async function askDisk(loc: StorageLocation, keys: HistoryKey[]): Promise<{ write: HistoryKey[]; loaded: boolean; allSaved?: boolean } | null> {
-  if (loc.kind !== 'project' || !keys.length) return { write: keys, loaded: false };
+export async function askDisk(loc: StorageLocation, keys: HistoryKey[]): Promise<DiskAnswer | null> {
+  if (loc.kind !== 'project' || !keys.length) return { write: keys, kept: [], loaded: false };
   if (asking) return null;
   asking = true;
   try {
-    if (Object.keys(st().savedHashes).length) {
-      const there = await withBusy('Checking the folder…', 'Could not check the folder, so nothing changed', () => native.autos.list(loc.root));
-      if (!there) return null;
-      if (!there.length) return await folderGone(loc.root);
+    const known = Object.keys(st().savedHashes) as HistoryKey[];
+    if (known.length) {
+      const gone = await withBusy('Checking the folder…', 'Could not check the folder, so nothing changed', async () => {
+        if ((await native.autos.list(loc.root)).length) return false;
+        for (const key of known) if (!(await isGone(loc.root, key))) return false;
+        return true;
+      });
+      if (gone === null) return null;
+      if (gone) return await folderGone(loc.root);
     }
     return await askChanges(loc.root, keys, false);
   } finally {
@@ -110,7 +155,7 @@ export async function askDisk(loc: StorageLocation, keys: HistoryKey[]): Promise
 }
 
 /** The files Kinetic opened are all gone: asks where to save every file, since the changed ones alone are no project. */
-async function folderGone(root: string): Promise<{ write: HistoryKey[]; loaded: boolean; allSaved: boolean } | null> {
+async function folderGone(root: string): Promise<DiskAnswer | null> {
   const pick = await askChoice<'other' | 'here'>({
     title: 'The project folder is gone',
     message: `None of your files are in ${root} any more: the folder was moved, renamed, or deleted. Nothing is saved yet. Cancel and put it back, choose the folder where your files are now, or save all of them again, also the ones you did not change.`,
@@ -138,14 +183,14 @@ async function folderGone(root: string): Promise<{ write: HistoryKey[]; loaded: 
   if (n === null) return null;
   clearDrafts();
   notify(n ? `Saved ${n === 1 ? 'one file' : `${n} files`} in ${to}.` : `Your files are in ${to} now.`, 'ok');
-  return { write: [], loaded: r.loaded, allSaved: true };
+  return { write: [], kept: [], loaded: r.loaded, allSaved: true };
 }
 
 /** `moved` = the folder is another one than before: a file that is not in it is written without a question. */
-async function askChanges(root: string, keys: HistoryKey[], moved: boolean): Promise<{ write: HistoryKey[]; loaded: boolean } | null> {
+async function askChanges(root: string, keys: HistoryKey[], moved: boolean): Promise<DiskAnswer | null> {
   let answered = '';
-  let write = keys;
   let loads: Found[] = [];
+  let kept: HistoryKey[] = [];
   for (;;) {
     const all = await lookBusy(root, keys);
     if (!all) return null;
@@ -153,31 +198,51 @@ async function askChanges(root: string, keys: HistoryKey[], moved: boolean): Pro
     // Changed again while the question was open: the answer was about something else.
     if (!found.length || seen(found) === answered) break;
     answered = seen(found);
-    write = keys;
     loads = [];
+    // Kinetic's own settings beside ones it never read are mostly defaults: they never replace the real ones.
+    const unread = found.filter((f) => f.kind === 'there' && f.key === 'project');
     const gone = found.filter((f) => f.kind === 'deleted');
-    const other = found.filter((f) => f.kind !== 'deleted');
+    const other = found.filter((f) => f.kind !== 'deleted' && !unread.includes(f));
+    if (unread.length) {
+      if (!(await askUnread())) return null;
+      loads = unread;
+    }
     if (other.length) {
       const pick = await askChanged(other);
       if (!pick) return null;
-      if (pick === 'load') loads = other;
+      if (pick === 'load') loads = [...loads, ...other];
     }
     if (gone.length && !(await askGone(gone))) return null;
-    write = keys.filter((k) => !loads.some((f) => f.key === k));
+    kept = found.filter((f) => !loads.includes(f)).map((f) => f.key);
   }
   if (loads.length && !load(loads)) return null;
-  return { write, loaded: loads.length > 0 };
+  return { write: keys.filter((k) => !loads.some((f) => f.key === k)), kept, loaded: loads.length > 0 };
+}
+
+function askUnread(): Promise<'load' | null> {
+  return askChoice<'load'>({
+    title: 'The project settings are already in the folder',
+    message: 'Kinetic has not read them yet, so it does not replace them. Nothing is saved yet. Load them from disk, make your changes there, and save again. Undo brings your version back.',
+    choices: [{ id: 'load', label: 'Load from disk' }],
+  });
 }
 
 function askChanged(found: Found[]): Promise<'load' | 'mine' | null> {
   const names = listText(found.map((f) => named(f.key)));
   const one = found.length === 1;
-  const [it, is] = one ? ['it', 'is'] : ['them', 'are'];
-  const there = found.every((f) => f.kind === 'there');
-  const why = there ? `The folder already has ${it}, and Kinetic has not read ${it} yet.` : `Another program, such as Git or another editor, changed ${it} while ${one ? 'it was' : 'they were'} open here.`;
+  // "The project settings" is one file, and a plural.
+  const many = !one || found[0].key === 'project';
+  const [it, is] = many ? ['them', 'are'] : ['it', 'is'];
+  const all = (kind: Found['kind']) => found.every((f) => f.kind === kind);
+  const [title, why] = all('there')
+    ? [`${is} already in the folder`, `The folder already has ${it}, and Kinetic has not read ${it} yet.`]
+    : found.some((f) => f.kind === 'unknown')
+      ? [`${is} different on disk`, `Another program, such as Git or another editor, may have changed ${it} since your version was made.`]
+      : ['changed on disk', `Another program, such as Git or another editor, changed ${it} after you opened ${it} here.`];
+  const theirs = many ? 'the ones' : 'the one';
   return askChoice<'load' | 'mine'>({
-    title: there ? `${capital(names)} ${is} already in the folder` : `${capital(names)} changed on disk`,
-    message: `${why} Nothing is saved yet. Load the ${one ? 'one' : 'ones'} on disk (Undo brings your version back), or keep yours and replace ${one ? 'the one' : 'the ones'} on disk?`,
+    title: `${capital(names)} ${title}`,
+    message: `${why} Nothing is saved yet. Load ${theirs} on disk (Undo brings your version back), or keep yours and replace ${theirs} on disk?`,
     choices: [
       { id: 'load', label: 'Load from disk' },
       { id: 'mine', label: 'Keep mine', danger: true },
@@ -186,9 +251,9 @@ function askChanged(found: Found[]): Promise<'load' | 'mine' | null> {
 }
 
 function askGone(found: Found[]): Promise<boolean> {
-  const one = found.length === 1;
+  const one = found.length === 1 && found[0].key !== 'project';
   return askConfirm({
-    title: `${capital(listText(found.map((f) => named(f.key))))} ${one && found[0].key !== 'project' ? 'was' : 'were'} deleted`,
+    title: `${capital(listText(found.map((f) => named(f.key))))} ${one ? 'was' : 'were'} deleted`,
     message: `Another program, such as Git, deleted ${one ? 'it' : 'them'} from the folder. Nothing is saved yet. Save your version again?`,
     okLabel: 'Save again',
     focusCancel: true,

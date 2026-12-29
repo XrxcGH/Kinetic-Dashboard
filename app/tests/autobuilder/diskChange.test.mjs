@@ -11,12 +11,17 @@ import { serializeAuto, serializePath, serializeProject } from '../../src/autobu
 const disk = new Map();
 let writes = [];
 let folder = 'C:/other';
+/** Files that another program holds open: the list leaves them out, and nobody can read them. */
+const locked = new Set();
+const kept = new Map();
+globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, String(v)), removeItem: (k) => void kept.delete(k) };
 const robot = new Map();
 const info = (path, text) => ({ path, size: text.length, mtime: 0, hash: autoFileHash(text) });
 const put = (rel, text) => (writes.push(rel), disk.set(rel, text), info(rel, text));
 const native = {
-  'autos.list': () => [...disk].map(([k, t]) => info(k, t)),
+  'autos.list': () => [...disk].filter(([k]) => !locked.has(k)).map(([k, t]) => info(k, t)),
   'autos.read': (_r, rel) => {
+    if (locked.has(rel)) throw new Error(`EBUSY: resource busy or locked, open '${rel}'`);
     if (!disk.has(rel)) throw new Error(`ENOENT ${rel}`);
     return disk.get(rel);
   },
@@ -58,6 +63,8 @@ const [A, B, M, P] = ['paths/A.kpath', 'paths/B.kpath', 'autos/Main.kauto', 'kin
 
 beforeEach(async () => {
   disk.clear();
+  locked.clear();
+  kept.clear();
   robot.clear();
   disk.set(P, serializeProject(defaultProject()));
   disk.set(A, serializePath(lane('A', 30)));
@@ -206,6 +213,191 @@ test('Send to robot saves first: it asks, and after Load it sends nothing', asyn
   assert.deepEqual(writes, []);
   assert.equal(robot.size, 0);
   assert.equal(hereX('A'), 50);
+});
+
+test('Send to robot asks about every file it sends, also those without edits', async () => {
+  useRobot.setState({ status: 'connected', host: '127.0.0.1', port: 5810 });
+  st().setActive('auto:Main');
+  const theirs = serializeAuto({ ...JSON.parse(disk.get(M)), folder: 'New' });
+  disk.set(M, theirs);
+  disk.set(B, serializePath(lane('B', 50))); // not sent, so not asked about
+  ui.answers = ['load'];
+  assert.equal(await io.sendActiveToRobot(), false);
+  assert.equal(questions().length, 1);
+  assert.match(questions()[0].title, /“Main” changed on disk/);
+  assert.equal(robot.size, 0);
+  assert.equal(st().files['auto:Main'].doc.folder, 'New');
+  assert.match(toasts().at(-1).text, /Nothing was sent/);
+  assert.equal(await io.sendActiveToRobot(), true);
+  assert.equal(robot.get(M), theirs);
+  assert.deepEqual(writes, []);
+  // Keep mine: the folder gets the version that the robot gets.
+  disk.set(A, serializePath(lane('A', 50)));
+  ui.answers = ['mine'];
+  assert.equal(await io.sendActiveToRobot(), true);
+  assert.deepEqual(writes, [A]);
+  assert.equal(xOf(disk.get(A)), 30);
+  assert.equal(xOf(robot.get(A)), 30);
+});
+
+test('Send this copy checks the folder, too', async () => {
+  useRobot.setState({ status: 'connected', host: '127.0.0.1', port: 5810 });
+  disk.set(A, serializePath(lane('A', 50)));
+  ui.answers = ['load'];
+  assert.equal(await io.sendThisCopy('path:A'), false);
+  assert.equal(robot.size, 0);
+  assert.equal(await io.sendThisCopy('path:A'), true);
+  assert.equal(xOf(robot.get(A)), 50);
+});
+
+test('with nothing opened or edited, Save does nothing', async () => {
+  native['settings.get'] = () => 'C:/p';
+  native['autos.projectRoot'] = () => ({ root: 'C:/p', exists: true, projectDir: 'C:/p' });
+  st().loadAll({ kind: 'none' }, defaultProject(), null, []);
+  assert.equal(await io.saveAll(), false);
+  assert.deepEqual([questions(), writes, st().location], [[], [], { kind: 'none' }]);
+});
+
+test('project settings that were not loaded never replace the ones in the folder', async () => {
+  const real = serializeProject({ ...defaultProject(), batteryScale: 0.7, linkedWaypoints: { Launch: { x: 50, y: 20 } } });
+  disk.set(P, real);
+  for (const save of [io.saveAll, io.saveProject]) {
+    st().loadAll({ kind: 'none' }, defaultProject(), null, []);
+    st().editProject((p) => ({ ...p, batteryScale: 0.5 }));
+    ui.answers = [null, 'load'];
+    ui.log = [];
+    assert.equal(await save(), false);
+    assert.equal(st().project.batteryScale, 0.5);
+    const [q] = questions();
+    assert.match(q.title, /^The project settings are already in the folder$/);
+    assert.deepEqual(q.choices.map((c) => c.id), ['load']);
+    assert.equal(await save(), false);
+    assert.equal(st().project.batteryScale, 0.7);
+    assert.equal(disk.get(P), real);
+  }
+  // A path of the student's own beside it: only that one can be kept.
+  st().loadAll({ kind: 'none' }, defaultProject(), null, []);
+  st().createPath('A', null, lane('A', 40));
+  ui.answers = ['load', 'mine'];
+  await io.saveAll();
+  assert.equal(disk.get(P), real);
+  assert.equal(xOf(disk.get(A)), 40);
+});
+
+test('Create a project opens the settings that are in the folder by then', async () => {
+  const real = serializeProject({ ...defaultProject(), batteryScale: 0.7 });
+  disk.set(P, real);
+  st().loadAll({ kind: 'none' }, defaultProject(), null, []);
+  assert.equal(await io.createProjectAt('C:/p'), true);
+  assert.equal(disk.get(P), real);
+  assert.equal(st().project.batteryScale, 0.7);
+});
+
+test('a file that another program has open is not called deleted, and nothing is written', async () => {
+  move('A', 40);
+  locked.add(A);
+  assert.equal(await io.saveAll(), false);
+  assert.equal(await io.deleteFile('path:A'), false);
+  assert.deepEqual([questions(), writes], [[], []]);
+  for (const t of toasts()) assert.match(t.text, /“A” is open in another program/);
+  // Also when it is every file: the folder is not gone.
+  for (const k of disk.keys()) locked.add(k);
+  assert.equal(await io.saveAll(), false);
+  assert.deepEqual([questions(), writes], [[], []]);
+});
+
+test('Rename of a path leaves out the autos that do not use it', async () => {
+  disk.set(M, serializeAuto({ ...JSON.parse(disk.get(M)), folder: 'New' }));
+  ui.answers = ['C'];
+  assert.equal(await io.renameFile('path:B'), 'path:C');
+  assert.match(disk.get(M), /"New"/);
+});
+
+/** Kinetic closes with unsaved work, `between` happens, and it opens the folder again and restores. */
+const restart = async (between, loc = { kind: 'project', root: 'C:/p' }) => {
+  io.writeDrafts();
+  st().reset();
+  await between();
+  ui.log = [];
+  await io.openLocation(loc, { skipConfirm: true });
+  toasts().find((t) => t.action?.label === 'Restore').action.onClick();
+  ui.log = [];
+};
+
+test('Restore, then Save, asks about a file that changed on disk while Kinetic was closed', async () => {
+  move('A', 40);
+  move('B', 41);
+  st().editProject((p) => ({ ...p, batteryScale: 0.5 }));
+  await restart(() => {
+    disk.set(A, serializePath(lane('A', 50)));
+    disk.set(P, serializeProject({ ...defaultProject(), batteryScale: 0.7 }));
+  });
+  assert.equal(hereX('A'), 40);
+  ui.answers = [null];
+  assert.equal(await io.saveAll(), false);
+  assert.match(questions()[0].title, /project settings and “A” changed on disk/);
+  assert.deepEqual(writes, []);
+  // Closed again before the answer: still asked.
+  await restart(() => {});
+  ui.answers = ['load'];
+  assert.equal(await io.saveAll(), false);
+  assert.deepEqual(writes, [B]);
+  assert.equal(xOf(disk.get(A)), 50);
+  assert.equal(st().project.batteryScale, 0.7);
+});
+
+test('Restore, then Save, asks nothing when the folder is as it was, and asks about a deleted file', async () => {
+  move('A', 40);
+  await restart(() => disk.set(A, disk.get(A).replace(/\r?\n/g, '\r\n')));
+  assert.equal(await io.saveAll(), true);
+  assert.equal(questions().length, 0);
+  move('A', 41);
+  await restart(() => disk.delete(A));
+  ui.answers = [false];
+  assert.equal(await io.saveAll(), false);
+  assert.match(questions()[0].title, /“A” was deleted/);
+});
+
+test('a new file restored beside one that got its name since asks, too', async () => {
+  st().createPath('N', null, lane('N', 40));
+  await restart(() => disk.set('paths/N.kpath', serializePath(lane('N', 50))));
+  ui.answers = [null];
+  assert.equal(await io.saveAll(), false);
+  assert.match(questions()[0].title, /“N”/);
+});
+
+test('a draft of an older Kinetic does not know its version: it asks when the folder differs from it', async () => {
+  const strip = () => {
+    const k = 'kinetic.autoBuilder.drafts';
+    const d = JSON.parse(kept.get(k));
+    delete d.projectBase;
+    for (const f of d.files) delete f.base;
+    kept.set(k, JSON.stringify(d));
+  };
+  move('A', 40);
+  await restart(strip);
+  ui.answers = [null, 'mine'];
+  assert.equal(await io.saveAll(), false);
+  assert.match(questions()[0].title, /“A” is different on disk/);
+  assert.equal(await io.saveAll(), true);
+  assert.equal(xOf(disk.get(A)), 40);
+  move('A', 41);
+  await restart(() => (strip(), disk.set(A, serializePath(lane('A', 41)))));
+  ui.log = [];
+  assert.equal(await io.saveAll(), true);
+  assert.equal(questions().length, 0);
+});
+
+test('the same on the robot: its copy changed while Kinetic was closed', async () => {
+  useRobot.setState({ status: 'connected', host: '127.0.0.1', port: 5810 });
+  for (const [k, t] of disk) robot.set(k, t);
+  await io.openLocation({ kind: 'robot' }, { skipConfirm: true });
+  move('A', 40);
+  await restart(() => robot.set(A, serializePath(lane('A', 50))), { kind: 'robot' });
+  ui.answers = [null];
+  assert.equal(await io.saveAll(), false);
+  assert.equal(questions().length, 1);
+  assert.equal(xOf(robot.get(A)), 50);
 });
 
 test('Rename asks about the file and about the autos it saves again', async () => {

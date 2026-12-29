@@ -19,6 +19,15 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Correction to 1.9.36**: `KineticAdapters.limelightHeading` and the changes to the test guard need robot library 1.9.36 or newer, which that list did not say. With an older library, code that calls `limelightHeading` does not build. [Update the library](robot-setup.md#update-the-library) first, then change the line, build, and deploy.
 - **Correction to 1.9.36**: that list said that a test with `KineticTestGuard` stops 0.5 s after the link is lost, and that the **Robot check** shows no old reading while the robot refuses a sensor. Both were true only in part until this version, as the lines above say.
 
+- **Send to robot** in the **Auto Builder** checks every file that it sends against the project folder. After a `git pull` with Kinetic open, it sent the old version of a file that you had not edited, and reported success.
+- **Auto Builder**: **Ctrl+S** on the start page does nothing. It offered **Keep mine**, which replaced the real project settings with the defaults: the robot size, no-go areas, and linked waypoints were gone. Settings that Kinetic has not read yet can now only be loaded, and **Create a project here** opens a project that arrived in the folder since.
+- **Auto Builder**: after **Restore** of unsaved changes, **Save** asks when the file changed while Kinetic was closed, for example with a `git pull`. It replaced the newer version without a question. This also holds for files on the robot.
+- **Auto Builder**: a file that another program holds open is no longer called deleted. Kinetic says that it is open there, and writes nothing.
+- **Auto Builder**: renaming a path no longer asks about autos that do not use it.
+- **Dialogs** that replace your tabs, your project settings, or a season pack start on **Cancel**, too. The question about a season pack names the pack that you would lose.
+- **Dashboard**: a layout that you open from a file, from the project, or from the robot has its own OpMode picks on its **OpMode control** cards.
+- **Auto Builder**: number fields no longer show "-0.0 mm" in the tooltip of the unit.
+
 ## 1.9.37
 
 - **START** runs only the OpMode that you pressed it for. When somebody else's **INIT**, from another laptop or from the Driver Station, reached the robot just before it, their OpMode started. Now the robot ignores that **START** and says why. **STOP** always works, as before.
