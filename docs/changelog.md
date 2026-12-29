@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.36
+
+- **Pose estimator**: the table in the [vision guide](vision.md#fusing-vision-with-odometry) was wrong about adding all three corrections to your own pose. It said that this is as good as writing back the whole pose, because its simulation had no odometry noise. With noise, that pose drifts, more with a faster camera. Write back `x()`, `y()`, and `heading()` together. The guide also says when no correction at all is better: with a right heading and good odometry.
+
 ## 1.9.35
 
 - **INIT and START**: when you picked an OpMode and somebody else initializes another one, **START** stays off until you click **Use** and its name, also when you had not pressed **INIT**. It started the other OpMode with one click. A pick that the page only remembers from an earlier start of Kinetic does not count, so **INIT** on the Driver Station and **START** in Kinetic work as before.

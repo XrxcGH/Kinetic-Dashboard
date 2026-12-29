@@ -36,10 +36,10 @@ import com.kinetic.auto.KineticFrames;
  *
  * <p>Write back the whole pose as above, and only when {@link #correctedThisLoop()} is true. Do not add
  * {@link #correctionX()} and {@link #correctionY()} to your own pose: they say how far vision moved the fused pose, not
- * how far your pose is from it, so your pose drifts when its heading is off. Do not write back only x() and y() with
- * your own heading either. To keep your own heading, for example from a gyro you trust, call
- * {@code odometryStdDevs(1, 1, 0)} before the first loop and still write back the whole pose: heading() is then your
- * own. When the odometry you give to addOdometry is never corrected, write nothing back, and use x(), y(), and
+ * how far your pose is from it, so your pose drifts, also when you add {@link #correctionHeading()} too. Do not write
+ * back only x() and y() with your own heading either. To keep your own heading, for example from a gyro you trust,
+ * call {@code odometryStdDevs(1, 1, 0)} before the first loop and still write back the whole pose: heading() is then
+ * your own. When the odometry you give to addOdometry is never corrected, write nothing back, and use x(), y(), and
  * heading() as the robot's pose in every loop.
  *
  * <p>Publishing ({@link #send()}): "Field/&lt;name&gt;" (role {@link KineticRoles#FUSED_POSE}, with {@code meta.frame}),
