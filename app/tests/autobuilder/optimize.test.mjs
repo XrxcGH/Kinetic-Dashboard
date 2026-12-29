@@ -9,6 +9,7 @@ import { lintJoins } from '../../src/autobuilder/math/joinLint.ts';
 import { generateTrajectory, pointAtT, shortestDeltaDeg } from '../../src/autobuilder/math/trajectory.ts';
 import { wheelOverload } from '../../src/autobuilder/math/wheelLoad.ts';
 import { baseline, excess, makeChecker, measure } from '../../src/autobuilder/optimize/check.ts';
+import { startOptimize } from '../../src/autobuilder/optimize/client.ts';
 import { joinTurnDeg, travelAngle } from '../../src/autobuilder/optimize/held.ts';
 import { optimize, optimizeInSlices } from '../../src/autobuilder/optimize/optimize.ts';
 
@@ -148,7 +149,7 @@ test('a tank keeps its headings at both ends, and its rotation targets are left 
 test('rotation targets keep their angles and order, and stay with a marker or in a held stretch (R7)', () => {
   const targets = [{ t: 0.1, rotationDeg: 100 }, { t: 0.2, rotationDeg: 10 }, { t: 1.5, rotationDeg: 40 }, { t: 2.5, rotationDeg: 120 }];
   const p = { ...LONG, rotationTargets: targets, eventMarkers: [{ name: 'shoot', t: 2.53, command: null }, { name: 'intake', t: 1, endT: 2, command: null }] };
-  const q = faster(run(p, project, 2000), p);
+  const q = faster(run(p, project, 8000), p);
   assert.deepEqual(q.rotationTargets.map((r) => r.rotationDeg), targets.map((r) => r.rotationDeg));
   assert.deepEqual(q.rotationTargets.slice(2), targets.slice(2));
   assert.ok(q.rotationTargets[0].t > 0 && q.rotationTargets[0].t < q.rotationTargets[1].t && q.rotationTargets[1].t < 1);
@@ -171,15 +172,26 @@ test('no new contact with an area between the ends, a wall, or an area of the ot
 });
 
 test('a route that already touches something does not go deeper to be out sooner (R9)', () => {
-  const p = draw([[20, 60, 0, 0, 20, 45], [120, 60, -20, 45, 0, 0]]);
-  const touching = { ...project, keepOut: [box(70, 66, 30, 30, { marginIn: 0 })] };
+  // the area reaches an inch into the robot at the start, and lies on the straight way
+  const p = draw([[20, 60, 0, 0, 0, 70], [120, 60, 0, 70, 0, 0]]);
+  const touching = { ...project, keepOut: [box(34, 60, 12, 12, { marginIn: 0 })] };
   const c = makeChecker(touching, false);
-  const was = measure(p, c).contacts.get('red|box-70-66');
+  const was = measure(p, c).contacts.get('red|box-34-60');
   assert.ok(was.depthIn > 0);
   const r = run(p, touching);
-  if (r.status !== 'faster') return;
-  const now = measure(faster(r, p, touching), c).contacts.get('red|box-70-66');
+  const now = measure(faster(r, p, touching), c).contacts.get('red|box-34-60');
   if (now) assert.ok(now.depthIn <= was.depthIn + 0.03 && now.lenIn <= was.lenIn + 0.51, `${was.depthIn} -> ${now.depthIn} in deep`);
+});
+
+test('a route that now passes close to an area says so once for both alliances (R9)', () => {
+  const p = draw([[20, 70, 0, 0, 0, 60], [120, 70, 0, 60, 0, 0]]);
+  const both = { ...project, keepOut: [box(141.348 / 2, 70, 20, 20)] };
+  const r = run(p, both);
+  faster(r, p, both);
+  const said = r.notes.filter((n) => n.includes('“Box”'));
+  assert.equal(said.length, 1, r.notes.join('\n'));
+  assert.match(said[0], /with 0\.\d in to spare beyond the margin, before \d+\.\d in\. A larger margin/);
+  assert.ok(!said[0].includes('alliance'));
 });
 
 test('the wheels are not asked for more than before (R9)', () => {
@@ -218,6 +230,24 @@ test('the same request gives the same route, and Stop answers with the best so f
   assert.ok(seen.length > 0 && seen.every((p, i) => p.fraction >= (seen[i - 1]?.fraction ?? 0) && p.fraction <= 1 && p.best <= p.before));
 });
 
+test('without a worker the search runs in the page, and it can be stopped or canceled (R12)', async () => {
+  // node has no Worker, as a page whose worker does not load
+  let told = 0;
+  const first = await new Promise((resolve) => {
+    const r = startOptimize(request(DETOUR), (p) => {
+      told++;
+      if (p.best < p.before) r.finishNow();
+    });
+    resolve(r.done);
+  });
+  faster(first, DETOUR);
+  assert.ok(told > 0);
+  const r = startOptimize(request(DETOUR), () => {});
+  r.cancel();
+  const canceled = await r.done;
+  assert.deepEqual([canceled.status, canceled.message, canceled.paths], ['none', 'Canceled', []]);
+});
+
 test('markers keep their place on the path, and one with less time or another place is listed (R13)', () => {
   const p = { ...DETOUR, eventMarkers: [{ name: 'spin up', t: 0.5, command: null }] };
   const r = run(p);
@@ -243,6 +273,10 @@ test('what the planner cannot see between its samples counts as broken', () => {
   // a right-angle bend packed into the last tenth of an inch before the waypoint
   const hidden = draw([[20, 20, 0, 0, 20, 0], [60, 20, 0, -0.05, 0, 20], [60, 80, 0, -20, 0, 0]]);
   assert.ok(excess(b, hidden, measure(hidden, c), c) > 0);
+  // a hook in the last half inch before the stop at the end
+  const straight = draw([[20, 20, 0, 0, 20, 0], [60, 20, -20, 0, 0, 0]]);
+  const hook = draw([[20, 20, 0, 0, 20, 0], [60, 20, 0.6, 0.8, 0, 0]]);
+  assert.ok(excess(baseline(straight, c), hook, measure(hook, c), c) > 0);
   // a segment that shrinks to nothing
   const short = draw([[20, 20, 0, 0, 0.1, 0], [21, 20, -0.1, 0, 0.1, 0], [60, 80, 0, -20, 0, 0]]);
   assert.ok(excess(b, short, measure(short, c), c) > 0);
@@ -250,6 +284,15 @@ test('what the planner cannot see between its samples counts as broken', () => {
   const turn = { ...plain, ...faces(0, 90) };
   const squeezed = { ...turn, rotationTargets: [{ t: 0.9, rotationDeg: 0 }] };
   assert.ok(excess(baseline({ ...turn, rotationTargets: [{ t: 0.1, rotationDeg: 0 }] }, c), squeezed, measure(squeezed, c), c) > 0);
+  // two handles almost in line: the planner drives a kink of under 2 degrees at full speed
+  const kink = draw([[20, 20, 0, 0, 20, 0], [60, 20, -15, 0, 15, 0.45], [60, 80, 0, -20, 0, 0]]);
+  assert.ok(excess(b, kink, measure(kink, c), c) > 0);
+  // a tank that turns on the spot within the last sample
+  const tank = (px, py) => draw([[20, 20, 0, 0, 20, 0], [60, 20, px, py, 0, 0]], { holonomic: false });
+  assert.ok(excess(baseline(tank(-20, 0), c), tank(0.05, 1), measure(tank(0.05, 1), c), c) > 0);
+  // a small turn in the first tenth of an inch
+  const early = (t) => ({ ...plain, ...faces(0, 9), rotationTargets: [{ t, rotationDeg: 5 }] });
+  assert.ok(excess(baseline(early(0.3), c), early(0.002), measure(early(0.002), c), c) > 0);
   // the drawn path breaks nothing
   assert.equal(excess(b, wide, b.m, c), 0);
 });

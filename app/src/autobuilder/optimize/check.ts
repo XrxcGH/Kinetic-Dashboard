@@ -12,12 +12,19 @@ import {
 } from '../math/collision.ts';
 import { flipPath, flipPoint, flipRotation, flipsFor, toPedro } from '../math/frames.ts';
 import { lintJoins, sidewaysLimitAt, JOIN_JUMP_FRACTION, JOIN_JUMP_MIN_IN } from '../math/joinLint.ts';
-import { CUSP_DEG, bezierDeriv, physicalCaps, resolveLimits, segmentControls, shortestDeltaDeg, tryGenerateTrajectory, type Trajectory } from '../math/trajectory.ts';
+import { CORNER_DEG, CUSP_DEG, RAD2DEG, bezierDeriv, distanceAtT, physicalCaps, resolveLimits, segmentControls, shortestDeltaDeg, tryGenerateTrajectory, type Trajectory } from '../math/trajectory.ts';
 import { wheelOverload } from '../math/wheelLoad.ts';
 import { heldSegments, joinTurnDeg } from './held.ts';
 
 /** A bend between two samples may ask for this share of the sideways limit (the planner's own rounding needs a little). */
 const HIDDEN_BEND = 1.15;
+/**
+ * A new curve may turn this far (deg) between two samples.  A sharper one is a turn on the spot, or a hook at a stop: the
+ * planner sees only its ends, and a tank would have to turn there for much longer than planned.
+ */
+const SPIN_DEG = 20;
+/** Two new handles are in line within this (deg), or they make a corner: the planner drives a kink of 2 deg at full speed. */
+const KINK_DEG = 0.25;
 /** The turning speed may jump by what the turn acceleration gives in this time (s), or by as much as on the drawn path. */
 const TURN_JUMP_S = 0.15;
 /** The robot may face this much another way (deg) on a stretch whose shape is held: its intake has to stay on the pieces. */
@@ -26,6 +33,8 @@ const HELD_TURN_DEG = 10;
 export const MIN_SEG_IN = 4;
 /** A start or an end faster than this (in/s) joins another path without a stop. */
 const ROLLING_IN = 0.5;
+/** A turn takes at least this far (in), or as far as drawn: the planner would spread a shorter one over its samples. */
+const MIN_TURN_IN = 2;
 const SUB = 4;
 
 interface Obstacle {
@@ -87,6 +96,8 @@ export interface Measure {
   joins: Map<number, number>;
   /** Per segment: the hardest bend between samples, as a share of the sideways limit. */
   bends: number[];
+  /** Per segment: the most the path turns between two samples (deg), there and back counted twice. */
+  spins: number[];
   /** Largest jump of the turning speed (deg/s). */
   turnJump: number;
 }
@@ -103,7 +114,7 @@ export function measure(path: KPath, c: Checker): Measure | null {
     contacts: contactsOf(traj, c),
     wheel: wheelOverload(traj, c.project)?.share ?? 0,
     joins,
-    bends: bendsOf(traj, c.project),
+    ...bendsOf(traj, c.project),
     turnJump: turnJumpOf(traj),
   };
 }
@@ -216,16 +227,20 @@ export function collisionTimes(path: KPath, traj: Trajectory, c: Checker): Map<s
 
 // ------------------------------------------------------------------------------------------------ bends and turns
 
-function bendsOf(traj: Trajectory, project: KProject): number[] {
+/**
+ * The hardest bend of each segment.  Stops get no pardon: a hook in the last half inch before one is where a search would
+ * hide it.  The corner at a waypoint does not count, since each segment is followed on its own curve only.
+ */
+function bendsOf(traj: Trajectory, project: KProject): Pick<Measure, 'bends' | 'spins'> {
   const { path, sampling: sm, states: st } = traj;
   const { vPhys, wPhys } = physicalCaps(project);
   const cent = resolveLimits(path.useDefaultConstraints ? project.defaultConstraints : path.globalConstraints, vPhys, wPhys).cent;
   const zones = path.constraintZones.map((z) => ({ z, cent: resolveLimits(z.constraints, vPhys, wPhys).cent }));
-  const out = new Array<number>(sm.controls.length).fill(0);
+  const bends = new Array<number>(sm.controls.length).fill(0);
+  const spins = bends.slice();
   for (let k = 0; k + 1 < st.length; k++) {
     const a = sm.samples[k];
     const b = sm.samples[k + 1];
-    if (a.corner || b.corner) continue; // the robot stops there
     const ds = (b.distIn - a.distIn) / SUB;
     if (!(ds > 1e-9)) continue;
     const u1 = b.seg === a.seg ? b.u : 1;
@@ -233,22 +248,28 @@ function bendsOf(traj: Trajectory, project: KProject): number[] {
     const p = sm.controls[a.seg];
     let was = bezierDeriv(p, a.u);
     let wasLen = Math.sqrt(was.x * was.x + was.y * was.y);
+    let turned = 0;
     for (let i = 1; i <= SUB; i++) {
       const d = bezierDeriv(p, a.u + ((u1 - a.u) * i) / SUB);
       const len = Math.sqrt(d.x * d.x + d.y * d.y);
       if (len < 1e-9) continue;
       if (wasLen >= 1e-9) {
-        // the sine is near enough to the angle for a gentle bend; a sharp one counts at least as a right angle
-        const turn = was.x * d.x + was.y * d.y > 0 ? Math.abs(was.x * d.y - was.y * d.x) / (wasLen * len) : Math.PI / 2;
+        // the sine is near enough to the angle for a gentle bend, and faster
+        const sin = Math.abs(was.x * d.y - was.y * d.x) / (wasLen * len);
+        const cos = (was.x * d.x + was.y * d.y) / (wasLen * len);
+        const turn = cos > 0 && sin < 0.1 ? sin : Math.atan2(sin, cos);
+        turned += turn;
         const f = (i - 0.5) / SUB;
         const v2 = st[k].velIn * st[k].velIn * (1 - f) + st[k + 1].velIn * st[k + 1].velIn * f;
         const share = (v2 * turn) / (ds * limit);
-        if (share > out[a.seg]) out[a.seg] = share;
+        if (share > bends[a.seg]) bends[a.seg] = share;
       }
       was = d;
       wasLen = len;
     }
-  }  return out;
+    spins[a.seg] = Math.max(spins[a.seg], turned * RAD2DEG);
+  }
+  return { bends, spins };
 }
 
 function turnJumpOf(traj: Trajectory): number {
@@ -308,6 +329,7 @@ export function excess(b: Baseline, path: KPath, m: Measure, c: Checker): number
   }
   // a drawn curve may have a hidden bend; a new one may not
   m.bends.forEach((v, i) => over(Math.min(v, 100), sameShape(b.path, path, i) ? Math.max(HIDDEN_BEND, b.m.bends[i] + 1e-2) : HIDDEN_BEND, 0.3));
+  m.spins.forEach((v, i) => over(v, sameShape(b.path, path, i) ? Math.max(SPIN_DEG, b.m.spins[i] + 1) : SPIN_DEG, 0.02));
   const angAcc = resolveLimits(path.useDefaultConstraints ? project.defaultConstraints : path.globalConstraints, 1, 1).angAcc;
   over(m.turnJump, Math.max(TURN_JUMP_S * angAcc, b.m.turnJump + 1e-6), 0.002);
 
@@ -327,8 +349,17 @@ export function excess(b: Baseline, path: KPath, m: Measure, c: Checker): number
       over(turn, HELD_TURN_DEG, 0.02);
     }
   }
+  if (now.holonomic && path.rotationTargets.length) {
+    const drawn = turnStops(old);
+    turnStops(now).forEach((d, i, all) => {
+      if (i) over(Math.min(MIN_TURN_IN, drawn[i] - drawn[i - 1] - 1e-3), d - all[i - 1], 0.1);
+    });
+  }
   b.turns.forEach((t, j) => {
-    if (t > CUSP_DEG) over(CUSP_DEG + 0.01, joinTurnDeg(path, j), 0.01);
+    if (j === 0 || j === b.turns.length - 1) return;
+    const kink = joinTurnDeg(path, j);
+    if (t > CUSP_DEG) over(CUSP_DEG + 0.01, kink, 0.01);
+    if (kink <= CORNER_DEG) over(kink, Math.max(KINK_DEG, t <= CORNER_DEG ? t + 0.1 : 0), 0.05);
   });
   // a path that starts or ends rolling carries on from another one: same speed there
   const last = old.states.length - 1;
@@ -336,6 +367,9 @@ export function excess(b: Baseline, path: KPath, m: Measure, c: Checker): number
   if (old.states[last].velIn > ROLLING_IN) over(old.states[last].velIn - 0.05, now.states[now.states.length - 1].velIn, 0.02);
   return sum;
 }
+
+/** Where each turn starts and ends (in along the path). */
+const turnStops = (traj: Trajectory): number[] => [0, ...traj.path.rotationTargets.map((r) => distanceAtT(traj.sampling, r.t)).sort((a, b) => a - b), traj.lengthIn];
 
 /** True when segment i is the drawn curve, perhaps carried along by a pose. */
 function sameShape(a: KPath, b: KPath, i: number): boolean {
