@@ -4,9 +4,9 @@ import { notify } from '../../components/toast';
 import { isElectron, native } from '../../lib/ipc';
 import type { DocEntry, FileKey, HistoryKey, StorageLocation } from '../store';
 import { st, withBusy } from './steps';
-import { relOf, textOf } from './fileText';
+import { hasUnsavedWork, relOf, textOf } from './fileText';
 import { robotConnected } from './robotFiles';
-import { type Backend, backendFor, projectRootInfo, rememberLocation } from './storageLocation';
+import { type Backend, backendFor, projectRootInfo, rememberLocation, useShell } from './storageLocation';
 import { clearDrafts } from './drafts';
 import { askDisk } from './diskCheck';
 import { markAllRobotSame, markFromList, refreshRobot } from './robotSync';
@@ -66,11 +66,16 @@ async function keysForSave(loc: StorageLocation, keys: HistoryKey[], opened: boo
 
 /**
  * Saves every unsaved file (the project first in a folder) to the open location.  Returns false on failure or cancel, and
- * when a file was loaded from disk instead (askDisk).
+ * when a file was loaded from disk instead (askDisk).  With nothing opened or edited, it does nothing.
  */
 export async function saveAll(): Promise<boolean> {
   let loc = st().location;
   if (loc.kind === 'none') {
+    if (!hasUnsavedWork(st())) {
+      // The start page has no Save button; the editor does.
+      if (useShell.getState().started) notify('There is nothing to save yet. Add a path first.', 'info', { timeoutMs: 2500 });
+      return false;
+    }
     const chosen = await chooseSaveLocation();
     if (!chosen) return false;
     loc = chosen;

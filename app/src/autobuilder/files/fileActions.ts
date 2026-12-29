@@ -192,9 +192,12 @@ export async function renameFile(key: FileKey): Promise<FileKey | null> {
   // Autos that use the path and were saved before: saved again with the new reference.
   const cleanAutos =
     e.kind === 'path'
-      ? (Object.values(s.files) as DocEntry[])
-          .filter((a) => a.kind === 'auto' && !a.dirty && !!s.savedHashes[fileKey('auto', a.name)])
-          .map((a) => a.name)
+      ? autosUsingPath(
+          (Object.values(s.files) as DocEntry[])
+            .filter((a) => a.kind === 'auto' && !a.dirty && !!s.savedHashes[fileKey('auto', a.name)])
+            .map((a) => ({ name: a.name, doc: a.doc as KAuto })),
+          e.name,
+        )
       : [];
   if (wasStored && s.location.kind === 'robot') {
     const robot = await robotUses(e.kind, e.name);
@@ -259,7 +262,7 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
     if (disk?.state === 'changed') {
       const pick = await askChoice<'load' | 'delete'>({
         title,
-        message: `Another program, such as Git or another editor, changed it on disk while it was open here. ${message()}`,
+        message: `Another program, such as Git or another editor, changed it on disk after you opened it here. ${message()}`,
         danger: true,
         choices: [
           { id: 'load', label: 'Load from disk' },

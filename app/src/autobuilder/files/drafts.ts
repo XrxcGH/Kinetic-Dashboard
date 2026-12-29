@@ -5,9 +5,11 @@ import { notify } from '../../components/toast';
 import { draftKeeperAction } from '../ioCore';
 import { parseDocText, parseProjectText } from '../modelParse';
 import { serializeDoc, serializeProject } from '../modelSerialize';
-import { fileKey, nameTakenBy, uniqueName, useAutoBuilder, type DocEntry, type FileKind, type StorageLocation } from '../store';
+import { fileKey, nameTakenBy, uniqueName, useAutoBuilder, type DocEntry, type FileKind, type HistoryKey, type StorageLocation } from '../store';
 import { st } from './steps';
-import { hasUnsavedWork } from './fileText';
+import { hasUnsavedWork, relOf } from './fileText';
+import { UNKNOWN_BASE } from './diskCheck';
+import { seenVersions, versionKey } from './robotFiles';
 
 const DRAFTS_KEY = 'kinetic.autoBuilder.drafts';
 
@@ -15,7 +17,9 @@ interface Drafts {
   savedAt: number;
   location: StorageLocation;
   project: string | null;
-  files: { kind: FileKind; name: string; text: string }[];
+  /** The hash of the stored version that the unsaved one was made from; null = never stored, missing before 1.9.38. */
+  projectBase?: string | null;
+  files: { kind: FileKind; name: string; text: string; base?: string | null }[];
 }
 
 function sameLocation(a: StorageLocation, b: StorageLocation): boolean {
@@ -45,9 +49,10 @@ export function writeDrafts(): void {
       savedAt: Date.now(),
       location: s.location,
       project: s.projectEntry.dirty && s.projectEntry.savedJson !== null ? serializeProject(s.project) : null,
+      projectBase: s.savedHashes.project ?? null,
       files: (Object.values(s.files) as DocEntry[])
         .filter((e) => e.dirty)
-        .map((e) => ({ kind: e.kind, name: e.name, text: serializeDoc(e.kind, e.doc) })),
+        .map((e) => ({ kind: e.kind, name: e.name, text: serializeDoc(e.kind, e.doc), base: s.savedHashes[fileKey(e.kind, e.name)] ?? null })),
     };
     localStorage.setItem(DRAFTS_KEY, JSON.stringify(d));
   } catch {
@@ -87,12 +92,24 @@ export function offerDrafts(loc: StorageLocation): void {
   });
 }
 
+/** The restored work was made from an older version than the one just opened: the next save asks before it replaces it. */
+function setBase(key: HistoryKey, base: string | null | undefined): void {
+  const s = st();
+  const e = key === 'project' ? s.projectEntry : s.files[key];
+  const opened = s.savedHashes[key];
+  if (!e?.dirty || !opened || base === opened) return;
+  s.markSaved(key, e.savedJson ?? '', base || UNKNOWN_BASE);
+  // The same on the robot: its copy is not one that this work knows about.
+  if (s.location.kind === 'robot') seenVersions.delete(versionKey(relOf(key), opened));
+}
+
 function restoreDrafts(d: Drafts): void {
   let restored = 0;
   if (d.project) {
     const r = parseProjectText(d.project);
     if (r.ok) {
       st().replaceProject(r.value);
+      setBase('project', d.projectBase);
       restored++;
     }
   }
@@ -103,9 +120,10 @@ function restoreDrafts(d: Drafts): void {
     if (st().files[key]) {
       if (f.kind === 'path') st().editPath(f.name, () => r.value as KPath, { replace: true });
       else st().editAuto(f.name, () => r.value as KAuto);
+      setBase(key, f.base);
     } else {
       const name = nameTakenBy(st(), f.kind, f.name, f.name) ? uniqueName(st(), f.kind, f.name) : f.name;
-      st().addFile({ kind: f.kind, name, doc: r.value, savedJson: null, origin: 'new' });
+      st().addFile({ kind: f.kind, name, doc: r.value, savedJson: null, origin: 'new' }, name === f.name && f.base ? { hash: f.base } : undefined);
     }
     restored++;
   }
