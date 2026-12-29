@@ -149,6 +149,7 @@
 }
 .mx-howto > summary {
   cursor: pointer;
+  padding-block: 2px; /* 24 px high for a click */
   width: fit-content;
   max-width: 100%;
   font-weight: 600;
