@@ -292,7 +292,7 @@ export function excess(b: Baseline, path: KPath, m: Measure, c: Checker): number
   const { project } = c;
   let sum = 0;
   const over = (v: number, allowed: number, scale: number) => {
-    if (v > allowed) sum += 0.05 + (v - allowed) * scale;
+    if (v > allowed) sum += 1e-4 + (v - allowed) * scale;
   };
   for (const [key, now] of m.contacts) {
     const was = b.m.contacts.get(key);
