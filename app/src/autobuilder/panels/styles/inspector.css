@@ -51,6 +51,24 @@
   flex-basis: 100%;
   order: 3;
 }
+.ab-stats:has(.ab-link) {
+  align-items: center;
+}
+.ab-opt-slower {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 6px 6px 6px var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-2);
+  font-size: 12px;
+}
+/* One way to the panel is enough. */
+.ab-stats:has(+ .ab-opt-slower) > .ab-link {
+  display: none;
+}
 .ab-stat-k {
   color: var(--muted);
   font-size: 12px;

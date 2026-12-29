@@ -10,6 +10,9 @@ import { notify } from '../../components/toast';
 import { useAutoTimeline } from '../derived';
 import { refitPath } from '../interop/refit';
 import { isSampledPath, pathSource } from '../modelParse';
+import { OptimizeLink } from '../optimize/ui/OptimizeButton';
+import { OptimizePanel } from '../optimize/ui/OptimizePanel';
+import { useOptimizer } from '../optimize/ui/state';
 import { LIST_KEY } from '../pathEdit';
 import { fileKey, parseFileKey, useAutoBuilder, type FileKey, type Selection } from '../store';
 import { CommandTree } from './CommandTree';
@@ -31,6 +34,13 @@ const LIST_KINDS: ListKind[] = ['rotationTarget', 'eventMarker', 'constraintZone
 export function Inspector() {
   const active = useAutoBuilder((s) => s.active);
   const exists = useAutoBuilder((s) => (s.active ? !!s.files[s.active] : false));
+  const optimizing = useOptimizer((o) => o.phase !== 'closed' && o.target === active);
+  if (optimizing && exists)
+    return (
+      <aside className="ab-inspector ab-optimizing" aria-label="Inspector">
+        <OptimizePanel key={active} />
+      </aside>
+    );
   return (
     <aside className="ab-inspector" aria-label="Inspector">
       {!active || !exists ? <ProjectInspector /> : parseFileKey(active).kind === 'path' ? <PathInspector name={parseFileKey(active).name} /> : <AutoInspector name={parseFileKey(active).name} />}
@@ -256,6 +266,7 @@ function AutoInspector({ name }: { name: string }) {
                 <span aria-hidden>⚠</span> {`Over ${secondsLabel(autoS)}`}
               </span>
             )}
+            <OptimizeLink fileKey={fileKey('auto', name)} />
           </div>
         }
       />
