@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import type { OpModeInfo, TelemetryItem } from '@shared/protocol';
 import { isConnecting, useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
-import { notifyOpModeFailed } from '../../robot/stopOpMode';
+import { notifyOpModeFailed, pressOpMode } from '../../robot/stopOpMode';
 import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/reach';
 import { TELEMETRY } from '../../robot/contact';
 import { BATTERY_TEXT, useBatteryStatus, useOldSince } from '../../robot/selectors';
@@ -55,7 +55,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action, action === 'stop' ? undefined : op.name);
+      const r = await pressOpMode(action, action === 'stop' ? undefined : op.name);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
       notifyOpModeFailed(action, e);
@@ -79,8 +79,9 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
       <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !canStop} onClick={() => run('stop')}>
         {busy !== 'stop' && <Icon name="stop" size={12} />} STOP
       </button>
+      {/* Only short words, in a fixed place: a longer one ("INIT ends <name>": the tooltip) made this step, and all under it, move. */}
       <span className={`badge ${running ? 'ok' : active ? 'warn' : 'off'} ${quiet ? 'is-old' : ''} td-op-state`} title={ends ? `INIT ends ${ends}` : undefined}>
-        <span className="truncate">{running ? '● Running' : active ? '◐ INIT' : ends ? `○ INIT ends ${ends}` : state ? '○ Stopped' : '? Unknown'}</span>
+        {running ? '● Running' : active ? '◐ INIT' : state ? '○ Stopped' : '? Unknown'}
       </span>
     </span>
   );
@@ -164,7 +165,7 @@ export function LivePanel() {
   const act = async (action: 'start' | 'stop') => {
     setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action, action === 'start' ? active?.name ?? undefined : undefined);
+      const r = await pressOpMode(action, action === 'start' ? active?.name ?? undefined : undefined);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
       notifyOpModeFailed(action, e);
@@ -174,7 +175,7 @@ export function LivePanel() {
   };
   return (
     <aside className="testday-side panel" aria-label="Live robot">
-      <div className={`td-side-head ${status === 'connected' ? 'live' : ''}`}>
+      <div className="td-side-head live">
         <Icon name="robot" size={18} />
         <h2>Live robot</h2>
         <span className="spacer" />
@@ -193,7 +194,36 @@ export function LivePanel() {
         )}
       </div>
       <div className="td-side-body">
-        {status !== 'connected' ? (
+        {/* START and STOP are here in every state, also with no link, and everything that comes and goes is under them. */}
+        <div className={`td-side-op ${quiet ? 'is-old' : ''}`}>
+          <span className={`badge ${active?.state === 'RUNNING' ? 'ok' : active ? 'warn' : 'off'}`}>
+            {active ? `${active.state === 'RUNNING' ? '● RUNNING' : '◐ INIT'}` : unknownOp ? '? OpMode unknown' : '○ No OpMode'}
+          </span>
+          {active ? (
+            <b className="truncate" title={active.name ?? ''}>
+              {active.name}
+            </b>
+          ) : (
+            <button className="btn small ghost td-choose" onClick={() => navigate('driver')} title="Choose an OpMode on OpMode Control">
+              Choose…
+            </button>
+          )}
+        </div>
+        <div ref={focusRef} tabIndex={-1} className="td-side-actions" role="group" aria-label="OpMode controls">
+          <button className={`btn go op-keep ${busy && !running ? 'busy' : ''}`} disabled={!active || running || quiet || !!swap} onClick={() => act('start')} title={!active ? 'Press INIT first' : running ? `${active.name} is running` : quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} first` : `Start ${active.name}`}>
+            {!busy && <Icon name="play" size={14} />}
+            <span className="td-start-label">
+              START <small className="truncate">{active ? active.name : 'After INIT'}</small>
+            </span>
+          </button>
+          {/* Another INIT during a press on it does not draw it again. */}
+          <button className={`btn stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !canStop} onClick={() => act('stop')}>
+            {busy !== 'stop' && <Icon name="stop" size={14} />} STOP
+          </button>
+          {/* Last, on a line of its own: it comes and goes, and STOP stays in place. */}
+          {active && activeInfo && <StartIn5 op={activeInfo} off={running || !!swap} />}
+        </div>
+        {status !== 'connected' && (
           <div className="td-offline">
             <Icon name="wifi" size={18} />
             <span>
@@ -201,50 +231,15 @@ export function LivePanel() {
               Join the robot's Wi-Fi; Kinetic connects by itself. You can still tick boxes and take notes. OpMode: {unknownOp}.
             </span>
           </div>
-        ) : (
-          <>
-            <div className={`td-side-op ${quiet ? 'is-old' : ''}`}>
-              <span className={`badge ${active?.state === 'RUNNING' ? 'ok' : active ? 'warn' : 'off'}`}>
-                {active ? `${active.state === 'RUNNING' ? '● RUNNING' : '◐ INIT'}` : unknownOp ? '? OpMode unknown' : '○ No OpMode'}
-              </span>
-              {active && (
-                <b className="truncate" title={active.name ?? ''}>
-                  {active.name}
-                </b>
-              )}
-            </div>
-            <div ref={focusRef} tabIndex={-1} className="td-side-actions" role="group" aria-label="OpMode controls">
-              {/* START keeps its place while the OpMode runs: STOP never moves under a second click on it. */}
-              {active && (
-                <button className={`btn go op-keep ${busy && !running ? 'busy' : ''}`} disabled={running || quiet || !!swap} onClick={() => act('start')} title={running ? `${active.name} is running` : quiet ? OFF_NOT_RESPONDING : swap ? `Confirm ${swap.to} first` : `Start ${active.name}`}>
-                  {!busy && <Icon name="play" size={14} />}
-                  <span className="td-start-label">
-                    START <small className="truncate">{active.name}</small>
-                  </span>
-                </button>
-              )}
-              {!active && (
-                <button className="btn td-choose" onClick={() => navigate('driver')}>
-                  Choose an OpMode…
-                </button>
-              )}
-              {/* Always there: another INIT during a press on it does not draw it again. */}
-              <button className={`btn stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !canStop} onClick={() => act('stop')}>
-                {busy !== 'stop' && <Icon name="stop" size={14} />} STOP
-              </button>
-              {/* Last, on a line of its own: it comes and goes, and STOP stays in place. */}
-              {active && activeInfo && <StartIn5 op={activeInfo} off={running || !!swap} />}
-            </div>
-            {swap && (
-              <Callout kind="warn" role="status" className="td-side-swap">
-                <p style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}>{initSwapText(swap)}</p>
-                <UseInit key={swap.to} name={swap.to} style={{ maxWidth: '100%' }} onUse={() => confirm(swap.to)} />
-              </Callout>
-            )}
-            <AutoNoticeCallout />
-            {active?.state === 'INIT' && activeInfo && <StartIn5Note flavor={activeInfo.flavor} />}
-          </>
         )}
+        {status === 'connected' && swap && (
+          <Callout kind="warn" role="status" className="td-side-swap">
+            <p style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}>{initSwapText(swap)}</p>
+            <UseInit key={swap.to} name={swap.to} style={{ maxWidth: '100%' }} onUse={() => confirm(swap.to)} />
+          </Callout>
+        )}
+        {status === 'connected' && <AutoNoticeCallout />}
+        {active?.state === 'INIT' && activeInfo && <StartIn5Note flavor={activeInfo.flavor} />}
         <div className={`td-tel ${oldTel ? 'is-old' : ''}`}>
           <div className="label">Telemetry</div>
           <div className="testday-telemetry mono" aria-live="off">

@@ -1,18 +1,18 @@
 // The app-wide STOP as a button: in the connection bar, and in whatever covers it (dialogs, menus, the end of a run view).
 // It shows while Esc sends STOP (autoStop.ts useEscStops), so the two never disagree.  It goes away as soon as the robot
 // has stopped, so for a moment its place takes no clicks: the second click of a double click presses nothing else.
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { escStopsNow, useEscStops } from './autoStop';
 import { sendStop } from './stopOpMode';
 import { notify } from '../components/toast';
 
-/** STOP while an OpMode may be running, or nothing.  It also stays until a press on it is over. */
-export function StopButton(props: { className?: string; role?: 'menuitem' }) {
+/** STOP while an OpMode may be running, else `off` (or nothing).  It also stays until a press on it is over. */
+export function StopButton({ off = null, ...props }: { className?: string; role?: 'menuitem'; off?: ReactNode }) {
   const stops = useEscStops();
   const held = useStopHeld();
   const shown = useRef(false);
   shown.current = stops || (held && shown.current);
-  return shown.current ? <Stop {...props} /> : null;
+  return shown.current ? <Stop {...props} /> : off;
 }
 
 function Stop({ className = '', role }: { className?: string; role?: 'menuitem' }) {

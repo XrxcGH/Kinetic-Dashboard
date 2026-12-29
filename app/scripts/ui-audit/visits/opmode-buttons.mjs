@@ -1,86 +1,189 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { results, SHOTS } from '../run.mjs';
-import { slug } from '../util.mjs';
-import { closeDialogs, dismissToasts, settle, step } from '../screen.mjs';
+import { sleep, slug } from '../util.mjs';
+import { closeDialogs, dismissToasts, goPage, settle, step } from '../screen.mjs';
 
-/** The group with INIT, START, and STOP on each page that has one (the Dashboard card has a fixed size). */
-const GROUPS = { autos: '.sp-steps', driver: '.ds-actions', testday: '.td-side-actions' };
-/** Phones, narrower than Kinetic's own window can be, but a browser can; then narrow and wide windows. */
-const WIDTHS = [[320, 360], [400, 480], [640, 1000], [1100, 1366, 1536]]; // each group is a step of its own: its time is limited
+/** The groups with INIT, START, and STOP on each page that has them (the Dashboard card has a fixed size). */
+const GROUPS = { autos: '.sp-steps', driver: '.ds-actions', testday: '.td-side-actions, .testday-opmode', shooter: '[data-shooter-opmodes-menu] [role="group"]' };
+/** Width, height, and UI scale: phones, narrower than Kinetic's own window can be, but a browser can; then windows. */
+const SIZES = [
+  [320, 640], [360, 640], [400, 800], [480, 800], [640, 740], [911, 512], [1000, 640], [1024, 640], [1093, 614], [1152, 720], [1200, 740], [1280, 720], [1366, 768], [1536, 864],
+  [480, 960, 1.5], [1000, 640, 1.5], [1366, 768, 1.5],
+];
 const LONG = 'Extremely Long Autonomous Name For The Left Side With Five Samples And A Park At The End';
+const NAMES = ['Auto Blue', 'Auto Red', 'Blue Near Auto', 'Red Far Auto', 'Intake Test', 'Drive Test', 'Flywheel Tuner', 'Vision Check', LONG];
+
+/** Test Day: steps that name OpModes, and one that shows a telemetry value while it is selected. */
+const TD_TITLE = 'OpMode steps (audit)';
+const TD_MD = [`# ${TD_TITLE}`, '', '## 1. Steps', '', '- [ ] **1.1** Look at the robot', ...['Auto Blue', 'Blue Near Auto', 'Red Far Auto', 'Intake Test'].map((n, i) => `- [ ] **1.${i + 2}** Run "${n}" and read "Shot speed"`), ''].join('\n');
 
 /**
- * INIT, START, and STOP from a phone to a laptop (deep combos at the m size).  A second press must land on the same
- * button, so none of them may move on the screen by a pixel, with the page scrolled, between stopped, INIT, and running,
- * with a short and a long name, and with "Use" for an OpMode from elsewhere, and while a message opens or closes (`opmode-buttons-move`).  In the connection bar, STOP is whole and nothing lies over a button,
- * also with a recording (`connbar-cut`).  The states are set in this page only: the simulator runs nothing.  A robot that
- * sends no battery gets a made-up one, because its words change with the state ("under load").
+ * INIT, START, and STOP from a phone to a laptop, and at 150 % (deep combos at the m size).  A second press must land on
+ * the same button, so no button of a group and no STOP of the connection bar may move by a pixel or go away
+ * (`opmode-buttons-move`), and a STOP that was whole in view stays so (`opmode-stop-hidden`): stopped, in INIT, running,
+ * with the link lost, and back, with a short and a long name, with "Use" for an OpMode from elsewhere, and with no, one,
+ * and two messages, which come and go.  Once with STOP in the middle of the page, and once at the end of the page, where
+ * a page that gets taller or shorter scrolls.  On OpMode Control, STOP is whole without scrolling.  In the connection bar, every
+ * button is whole, also with a recording (`connbar-cut`).  The states are set in this page only: the simulator runs
+ * nothing.  A robot that sends no battery gets a made-up one, because its words change with the state ("under load").
  */
 export async function visitOpModeButtons(page, combo, p) {
   const group = GROUPS[p.id];
   if (!group || !combo.deep || combo.size !== 'm' || combo.scale !== 1 || combo.conn !== 'connected' || combo.run) return;
-  for (const widths of WIDTHS) await visitWidths(page, combo, p, group, widths);
+  if (p.id === 'testday') await openSteps(page, p, TD_MD);
+  try {
+    for (const size of SIZES) await visitSize(page, combo, p, group, size);
+  } finally {
+    if (p.id === 'testday') await openSteps(page, p, null).catch(() => {});
+  }
 }
 
-async function visitWidths(page, combo, p, group, widths) {
-  const state = `INIT, START, and STOP at ${widths.join(' and ')} px`;
+/** Closes every message; the one line shows one or two at a time. */
+async function closeAll(page) {
+  for (let i = 0; i < 8 && (await dismissToasts(page)); i++) await sleep(230);
+}
+
+/** Opens `md` as an unsaved checklist, or closes it. */
+async function openSteps(page, p, md) {
+  await page.evaluate(
+    (title, text) => {
+      localStorage.removeItem(`kinetic.testday.session.${title}`);
+      sessionStorage.removeItem('kinetic.testday.unsavedName');
+      if (text) sessionStorage.setItem('kinetic.testday.unsaved', text);
+      else sessionStorage.removeItem('kinetic.testday.unsaved');
+    },
+    TD_TITLE,
+    md,
+  );
+  await goPage(page, { id: 'dashboard', label: 'Dashboard' });
+  await goPage(page, p);
+}
+
+/** In the page: sets the robot's state there, and measures the buttons. */
+async function install(page) {
+  await page.evaluate(async () => {
+    const [{ useRobot }, { useRecorder }, guard, { useRunSession }, { notify }, { claimAutoStop }, ui] = await Promise.all(
+      ['/src/robot/store.ts', '/src/robot/recorder.ts', '/src/robot/initGuard.ts', '/src/tuning/runSettings.ts', '/src/components/toast.tsx', '/src/robot/autoStop.ts', '/src/lib/uiScale.ts'].map((m) => import(m)),
+    );
+    const { opModes, opModeState, telemetry, status, topics, values } = useRobot.getState();
+    const { recording, startedAt } = useRecorder.getState();
+    let ts = opModeState?.ts ?? 0;
+    const { practicedThisSession } = useRunSession.getState();
+    useRunSession.setState({ practicedThisSession: true }); // so that "Start in 5 s" is on: it must never be where STOP was
+    const battery = 'Robot/Battery';
+    const madeUp = !Object.values(topics).some((t) => t.name === battery || t.meta?.role === 'batteryVolts');
+    if (madeUp) useRobot.setState({ topics: { ...topics, [battery]: { name: battery, type: 'double', writable: false } }, values: { ...values, [battery]: 12.9 } });
+    const still = document.head.appendChild(document.createElement('style')); // where things end up, not the way there
+    still.textContent = '*, ::before, ::after { transition: none !important; animation: none !important; }';
+    const release = claimAutoStop(); // the robot clock is far on: the automatic STOP would end every RUNNING and say so
+    const whole = (el, clip) => {
+      const r = el.getBoundingClientRect();
+      if (clip && (r.top < clip.top - 0.5 || r.bottom > clip.bottom + 0.5)) return false;
+      const d = 7 * ui.useUiScale.getState().cssZoom; // inside the round corners
+      const xs = [r.left + d, (r.left + r.right) / 2, r.right - d];
+      return [r.top + d, (r.top + r.bottom) / 2, r.bottom - d].every((y) =>
+        xs.every((x) => {
+          const at = document.elementFromPoint(x, y);
+          // Test Day in a narrow window: the question about an OpMode from elsewhere lies over the lower edge of the steps.
+          return at?.closest('button') === el || !!at?.closest('.td-swap-bar');
+        }),
+      );
+    };
+    window.__auditOpMode = {
+      list: (names) => useRobot.setState({ opModes: names.map((name) => ({ name, flavor: 'AUTONOMOUS', group: '' })) }),
+      set: (st, name) => {
+        const lost = st === 'LINK LOST';
+        const none = lost || st === 'LINK BACK'; // the robot has not reported its OpMode yet
+        const items = st === 'RUNNING' ? ['Shot speed', 'Loop time', 'Pose', 'Heading', 'Flywheel', 'Intake', 'Arm'].map((k) => ({ k, v: '3 of 4, with a text that is longer than the panel is wide' })) : [];
+        useRobot.setState({ status: lost ? 'reconnecting' : 'connected', opModeState: none ? null : { t: 'opmodeState', name: name ?? '$Stop$Robot$', state: st, ts: ++ts }, telemetry: { t: 'telemetry', ts, items } });
+      },
+      pick: guard.pickOpMode,
+      say: (text, kind, stop) => void notify(text, kind, { title: 'Audit', timeoutMs: 0, stop }),
+      rec: (on) => useRecorder.setState(on ? { recording: true, startedAt: Date.now() - 600000 } : { recording, startedAt }),
+      scale: (s) => ui.setUiScale(s),
+      /** The buttons of the groups and the bar's STOP: { key: { pos, whole, inView } }, and what the bar cuts. */
+      look: (sel) => {
+        const at = {};
+        const clip = document.querySelector('main.page')?.getBoundingClientRect();
+        const note = (key, el, within) => {
+          const r = el.getBoundingClientRect();
+          const box = within ?? { top: 0, bottom: innerHeight };
+          if (r.width) at[key] = { inView: r.bottom > box.top && r.top < box.bottom, pos: [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 2) / 2).join(', '), whole: !/STOP$/.test(key) || whole(el, within) };
+        };
+        document.querySelectorAll(sel).forEach((g, i) => {
+          for (const b of g.querySelectorAll('button')) {
+            const word = /^\W*(INIT|START|STOP)\b/.exec(b.innerText)?.[1];
+            if (word) note(`${i ? `group ${i + 1}, ` : ''}${word}`, b, clip);
+          }
+        });
+        const bar = document.querySelector('.connbar :is(.connbar-stop, .connbar-stop-off)');
+        if (bar) note('connection bar STOP', bar);
+        const cut = [];
+        for (const b of document.querySelectorAll('.connbar button')) {
+          const r = b.getBoundingClientRect();
+          if (!r.width) continue;
+          const free = [r.left + 2, (r.left + r.right) / 2, r.right - 2].every((x) => b.contains(document.elementFromPoint(x, (r.top + r.bottom) / 2)));
+          if (!free || b.scrollWidth > b.clientWidth + 1) cut.push({ name: (b.getAttribute('aria-label') || b.innerText).trim(), rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
+        }
+        return { at, cut };
+      },
+      /** STOP of the first group (Test Day's steps: of the third) to the middle of the page; or the page to its end or its top. */
+      scroll: (sel, to) => {
+        const groups = [...document.querySelectorAll(sel)];
+        const el = groups[Math.min(2, groups.length - 1)]?.querySelector('.btn.stop');
+        if (to === 'middle') return el?.scrollIntoView({ block: 'center' });
+        for (let e = el?.parentElement; e; e = e.parentElement) if (getComputedStyle(e).overflowY !== 'visible') e.scrollTop = to === 'end' ? e.scrollHeight : 0;
+      },
+      restore: () => {
+        still.remove();
+        release();
+        guard.pickOpMode('');
+        ui.setUiScale(1);
+        useRunSession.setState({ practicedThisSession });
+        useRobot.setState({ opModes, opModeState, telemetry, status, ...(madeUp ? { topics, values } : {}) });
+        useRecorder.setState({ recording, startedAt });
+      },
+    };
+  });
+}
+
+/** What happens, one after the other: [state, OpMode, the one picked here (then also a recording), messages to say or 'close'].  No message is lost. */
+const STATES = [
+  ['STOPPED'],
+  ['STOPPED', null, null, 'two'],
+  ['INIT', 'Red Far Auto'],
+  ['RUNNING', 'Red Far Auto'],
+  ['RUNNING', 'Red Far Auto', null, 'close'],
+  ['RUNNING', 'Red Far Auto', null, 'stop'],
+  ['STOPPED'],
+  ['STOPPED', null, null, 'close'],
+  ['INIT', LONG],
+  ['RUNNING', LONG],
+  ['LINK LOST'],
+  ['LINK BACK'],
+  ['RUNNING', 'Auto Blue'],
+  ['INIT', 'Auto Red', 'Auto Blue'],
+  ['INIT', LONG, 'Auto Blue', 'two'],
+  ['RUNNING', 'Auto Blue', 'Auto Blue', 'close'],
+  ['STOPPED'],
+];
+
+async function visitSize(page, combo, p, group, [width, height, scale = 1]) {
+  const name = `${width}x${height}${scale === 1 ? '' : ` at ${scale * 100} %`}`;
+  const state = `INIT, START, and STOP at ${name}`;
   await step(combo, p, state, async () => {
     const size = { width: combo.vw, height: combo.vh, deviceScaleFactor: 1 };
     const findings = [];
     let shot = null;
     await closeDialogs(page);
-    await dismissToasts(page);
-    await page.evaluate(async () => {
-      const [{ useRobot }, { useRecorder }, guard, { useRunSession }, { notify }, { claimAutoStop }] = await Promise.all([import('/src/robot/store.ts'), import('/src/robot/recorder.ts'), import('/src/robot/initGuard.ts'), import('/src/tuning/runSettings.ts'), import('/src/components/toast.tsx'), import('/src/robot/autoStop.ts')]);
-      const was = { robot: { opModes: useRobot.getState().opModes, opModeState: useRobot.getState().opModeState }, rec: { recording: useRecorder.getState().recording, startedAt: useRecorder.getState().startedAt } };
-      let ts = was.robot.opModeState?.ts ?? 0;
-      const { practicedThisSession } = useRunSession.getState();
-      useRunSession.setState({ practicedThisSession: true }); // so that "Start in 5 s" is on: it must never be where STOP was
-      const { topics, values } = useRobot.getState();
-      const battery = 'Robot/Battery';
-      const madeUp = !Object.values(topics).some((t) => t.name === battery || t.meta?.role === 'batteryVolts');
-      if (madeUp) {
-        Object.assign(was.robot, { topics, values });
-        useRobot.setState({ topics: { ...topics, [battery]: { name: battery, type: 'double', writable: false } }, values: { ...values, [battery]: 12.9 } });
-      }
-      const release = claimAutoStop(); // the robot clock is far on: the automatic STOP would end every RUNNING and say so
-      window.__auditOpMode = {
-        list: (names) => useRobot.setState({ opModes: names.map((name) => ({ name, flavor: 'AUTONOMOUS', group: '' })) }),
-        set: (st, name) => useRobot.setState({ opModeState: { t: 'opmodeState', name: name ?? '$Stop$Robot$', state: st, ts: ++ts } }),
-        pick: guard.pickOpMode,
-        say: (text, stop) => void notify(text, 'err', { title: 'Audit', timeoutMs: 0, stop }),
-        rec: (on) => useRecorder.setState(on ? { recording: true, startedAt: Date.now() - 600000 } : was.rec),
-        restore: () => {
-          release();
-          guard.pickOpMode('');
-          useRunSession.setState({ practicedThisSession });
-          useRobot.setState(was.robot);
-          useRecorder.setState(was.rec);
-        },
-      };
-    });
+    await closeAll(page);
+    await install(page);
     const call = (fn, ...args) => page.evaluate((f, a) => window.__auditOpMode[f](...a), fn, args);
-    const look = () =>
-      page.evaluate((sel) => {
-        const g = document.querySelector(sel);
-        const at = {};
-        for (const b of g?.querySelectorAll('button') ?? []) {
-          const word = /^\W*(INIT|START|STOP)\b/.exec(b.innerText)?.[1];
-          const r = b.getBoundingClientRect();
-          if (word) at[word] = [r.left, r.top, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(', ');
-        }
-        const cut = [];
-        for (const b of document.querySelectorAll('.connbar button')) {
-          const r = b.getBoundingClientRect();
-          if (!r.width) continue;
-          const name = (b.getAttribute('aria-label') || b.innerText).trim();
-          const free = [r.left + 2, (r.left + r.right) / 2, r.right - 2].every((x) => b.contains(document.elementFromPoint(x, (r.top + r.bottom) / 2)));
-          if (!free || b.scrollWidth > b.clientWidth + 1) cut.push({ name, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
-        }
-        return { at, cut };
-      }, group);
+    const seen = new Set();
     const add = async (check, sel, text, detail, rect = { x: 0, y: 0, w: 0, h: 0 }) => {
+      if (seen.has(`${check} ${text}`)) return; // the first time says it
+      seen.add(`${check} ${text}`);
       if (!shot) {
         shot = path.join(SHOTS, combo.id, `${p.id}__${slug(state)}.png`);
         fs.mkdirSync(path.dirname(shot), { recursive: true });
@@ -89,70 +192,57 @@ async function visitWidths(page, combo, p, group, widths) {
       findings.push({ check, sev: 3, sel, ctx: state, text, rect, detail, data: {}, shell: sel === '.connbar', shot });
     };
     try {
-      await call('list', ['Auto Blue', 'Auto Red', LONG]);
-      for (const width of widths) {
-        await page.setViewport({ ...size, width, height: 740 });
-        await call('pick', '');
-        const first = {};
-        // On the screen, with the page scrolled: the browser can scroll it when a text beside the buttons grows.
-        await call('set', 'STOPPED');
-        await dismissToasts(page);
+      await call('list', NAMES);
+      await page.setViewport({ ...size, width, height });
+      await call('scale', scale);
+      if (p.id === 'shooter') {
         await settle(page, 200);
-        await page.evaluate((sel) => document.querySelector(`${sel} .btn.stop`)?.scrollIntoView({ block: 'center' }), group);
-        const cutSeen = new Set();
-        const moved = new Set();
-        for (const [st, name, pick] of [['STOPPED'], ['INIT', 'Auto Blue'], ['RUNNING', 'Auto Blue'], ['INIT', LONG], ['RUNNING', LONG], ['STOPPED'], ['INIT', 'Auto Red', 'Auto Blue'], ['INIT', LONG, 'Auto Blue'], ['RUNNING', 'Auto Blue', 'Auto Blue'], ['INIT', 'Auto Red', 'Auto Blue'], ['STOPPED']]) {
+        await page.evaluate(() => document.querySelector('[data-shooter-opmodes]')?.click());
+        await page.waitForSelector(group, { timeout: 3000 });
+      }
+      for (const place of p.id === 'driver' ? ['top', 'end'] : p.id === 'shooter' ? ['top'] : ['middle', 'end']) {
+        await call('pick', '');
+        await call('set', 'STOPPED');
+        await closeAll(page);
+        await settle(page, 300);
+        await call('scroll', group, place);
+        const first = {};
+        for (const [st, op, pick, messages] of STATES) {
           await call('rec', !!pick);
           if (pick) await call('pick', pick);
-          await call('set', st, name);
-          await settle(page, 200);
-          const { at, cut } = await look();
-          if (!at.STOP) throw new Error(`No STOP in ${group}`);
-          const when = `${width} px, ${st}${name ? ` ${name.slice(0, 20)}` : ''}${pick ? ', another one picked, recording' : ''}`;
-          for (const [word, pos] of Object.entries(at)) {
-            first[word] ??= pos;
-            if (first[word] === pos || moved.has(word)) continue;
-            moved.add(word);
-            await add('opmode-buttons-move', group, word, `${word} moves at ${when}: left, top, width, height ${first[word]} -> ${pos}`);
+          await call('set', st, op);
+          if (messages === 'two') {
+            await call('say', 'Expansion Hub 2 stopped responding. Check its cable, and look at the hub warnings on the Hardware page.', 'warn');
+            await call('say', 'The robot uses the other alliance now. Pick yours in the connection bar.', 'info');
+          } else if (messages === 'stop') await call('say', 'Press STOP on the Driver Station now. Kinetic could not stop the OpMode.', 'err', true);
+          else if (messages === 'close') await closeAll(page);
+          await settle(page, 60);
+          const { at, cut } = await call('look', group);
+          const when = `${name}, page at its ${place}, ${st}${op ? ` ${op.slice(0, 20)}` : ''}${pick ? ', another one picked, recording' : ''}${messages ? `, messages: ${messages}` : ''}`;
+          if (!Object.keys(at).some((k) => k.endsWith('STOP') && k !== 'connection bar STOP')) throw new Error(`No STOP in ${group} at ${when}`);
+          for (const [key, now] of Object.entries(at)) {
+            const was = (first[key] ??= { ...now, when });
+            const sel = key.startsWith('connection') ? '.connbar' : group;
+            if (was.pos !== now.pos && (was.inView || now.inView)) await add('opmode-buttons-move', sel, key, `${key} moves at ${when}: left, top, width, height ${was.pos} -> ${now.pos}`);
+            const always = sel === '.connbar' || (place === 'top' && p.id === 'driver');
+            if (!now.whole && (always || was.whole)) await add('opmode-stop-hidden', sel, key, `${key} is not whole in view at ${when}: ${now.pos}`);
           }
-          for (const c of cut) {
-            if (cutSeen.has(c.name)) continue;
-            cutSeen.add(c.name);
-            await add('connbar-cut', '.connbar', c.name, `"${c.name}" in the connection bar is cut or covered at ${when}`, c.rect);
+          for (const key of Object.keys(first)) if (!at[key]) await add('opmode-buttons-move', key.startsWith('connection') ? '.connbar' : group, `${key} is gone`, `${key} is gone at ${when}; it was at ${first[key].pos}`);
+          for (const c of cut) await add('connbar-cut', '.connbar', c.name, `"${c.name}" in the connection bar is cut or covered at ${when}`, c.rect);
+          if (messages === 'stop') {
+            const shown = await page.evaluate(() => {
+              const el = [...document.querySelectorAll('.toast-stack .toast')].find((t) => t.textContent.includes('Press STOP on the Driver Station'));
+              const r = el?.getBoundingClientRect();
+              return !!r && r.height > 0 && el.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2));
+            });
+            if (!shown) await add('opmode-stop-hidden', '.toast-stack', 'STOP did not work', `The message about a STOP that did not work does not show at ${when}`);
           }
         }
-        // A message is open at INIT, closes, and a STOP that did not work comes: at the end of the page, where a page
-        // that gets taller or shorter scrolls.
-        await call('pick', '');
-        await settle(page, 1100); // the messages are back in their lane
-        await call('say', 'A message');
-        await settle(page, 400);
-        await page.evaluate((sel) => {
-          for (let e = document.querySelector(`${sel} .btn.stop`); e; e = e.parentElement) if (getComputedStyle(e).overflowY !== 'visible') e.scrollTop = e.scrollHeight;
-        }, group);
-        const { at: before } = await look();
-        const after = async (when) => {
-          await settle(page, 300);
-          const { at } = await look();
-          for (const word of ['INIT', 'START', 'STOP']) {
-            if (!before[word] || !at[word] || before[word] === at[word]) continue;
-            await add('opmode-buttons-move', group, word, `${word} moves at ${width} px, ${when}: left, top, width, height ${before[word]} -> ${at[word]}`);
-          }
-        };
-        await call('set', 'INIT', 'Auto Blue');
-        await after('INIT with an open message');
-        await dismissToasts(page);
-        await after('a message closes in INIT');
-        await call('set', 'RUNNING', 'Auto Blue');
-        await call('say', 'STOP did not work', true);
-        await after('a message opens while running');
-        const shown = await page.evaluate(() => document.querySelector('.toast-stack')?.textContent ?? '');
-        if (!shown.includes('STOP did not work')) await add('opmode-buttons-move', '.toast-stack', 'STOP did not work', `At ${width} px, the message about STOP does not show, but "${shown}"`);
-        await dismissToasts(page);
-        await call('set', 'STOPPED');
       }
     } finally {
       await call('restore').catch(() => {});
+      await closeAll(page);
+      if (p.id === 'shooter') await page.evaluate(() => document.querySelector('[data-shooter-opmodes-menu]') && document.querySelector('[data-shooter-opmodes]')?.click());
       await page.setViewport(size);
       await settle(page, 300);
     }

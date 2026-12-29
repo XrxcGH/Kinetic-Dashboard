@@ -1,6 +1,11 @@
 /* INIT, START, and STOP, and the line that says why a button is off. */
 
 .ds-actions {
+  /* Where the window ends above them, they stay at its lower edge, whole, over the rest of the card. */
+  position: sticky;
+  bottom: calc(6px - var(--page-pad));
+  z-index: 2;
+  background: var(--panel);
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-3, 12px);
@@ -197,6 +202,19 @@
   }
   .ds-step:not(:last-child)::after {
     width: var(--space-2, 8px);
+  }
+}
+/* A window of 320 px: the words are whole. */
+@container ds (max-width: 280px) {
+  .ds-actions {
+    gap: 6px;
+  }
+  .btn.ds-btn {
+    padding-inline: 2px;
+  }
+  .ds-btn-label {
+    font-size: 15px;
+    letter-spacing: 0;
   }
 }
 /* Short windows (1024 x 640): slightly lower buttons so the run card and the telemetry both stay in view. */

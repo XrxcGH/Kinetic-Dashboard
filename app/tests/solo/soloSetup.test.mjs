@@ -309,7 +309,7 @@ test('the Shooter OpModes menu keeps the active OpMode and its STOP in the heade
 
   const menu = read('src/pages/shooter/OpModesMenu.tsx');
   const view = menu.slice(menu.indexOf('  return (\n    <>'));
-  assert.ok(view.indexOf('{active && <ActiveOpMode name={active} />}') >= 0 && view.indexOf('{active && <ActiveOpMode') < view.indexOf('{open && ('), 'STOP is outside the menu');
+  assert.ok(view.indexOf('{active && !open && <ActiveOpMode name={active} />}') >= 0 && view.indexOf('{active && !open && <ActiveOpMode') < view.indexOf('{open && ('), 'STOP is outside the menu');
   assert.match(menu, /data-shooter-stop/);
   assert.match(menu, /if \(e\.key === 'Escape'\) \{/);
   assert.match(menu, /aria-haspopup="dialog"/);

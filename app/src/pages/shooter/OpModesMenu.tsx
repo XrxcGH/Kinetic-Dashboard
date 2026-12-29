@@ -9,7 +9,7 @@ import { useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useNotResponding } from '../../robot/reach';
 import { useEscStops } from '../../robot/autoStop';
-import { useOpModeActions } from '../../components/OpModeRunner';
+import { OpModeBadge, useOpModeActions } from '../../components/OpModeRunner';
 import { Icon } from '../../components/panelKit';
 import { cssZoomFactor } from '../../lib/uiScale';
 import { headerActiveOpMode, menuLeft } from './quickRun';
@@ -31,7 +31,7 @@ function MenuRow({ name }: { name: string }) {
       <span className="sp-ellipsis" style={{ fontWeight: 600, flex: '1 1 140px', minWidth: 0 }} title={name}>
         {name}
       </span>
-      {mine && <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span>}
+      <OpModeBadge on={mine} running={running} />
       <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
         <button type="button" className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={quiet || !!busy || running} onClick={() => act('init', name)} title={quiet ? OFF_NOT_RESPONDING : `Initialize ${name}`}>
           INIT
@@ -56,7 +56,7 @@ function ActiveOpMode({ name }: { name: string }) {
       <span className="sp-ellipsis" style={{ fontWeight: 600, maxWidth: 180 }} title={name}>
         {name}
       </span>
-      <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span>
+      <OpModeBadge on running={running} />
       <button type="button" className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop'} onClick={() => act('stop')} title={`Stop ${name} now`} data-shooter-stop>
         <Icon name="stop" size={13} /> STOP
       </button>
@@ -142,7 +142,8 @@ export function OpModesMenu({ names, onChoose }: { names: readonly string[]; onC
 
   return (
     <>
-      {active && <ActiveOpMode name={active} />}
+      {/* Not over the open menu, which has a STOP of its own: a second row in the header would move the menu down. */}
+      {active && !open && <ActiveOpMode name={active} />}
       <span style={{ position: 'relative', display: 'inline-flex' }}>
         <button
           ref={btn}

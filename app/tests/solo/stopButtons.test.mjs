@@ -87,7 +87,7 @@ test('after a lost link the bar names the OpMode that may still run, and offers 
     sock.onclose?.({});
   });
   assert.match(host.textContent, /Unknown, last seen: Drive \(running\)/);
-  assert.equal(!!stopOf(host), false);
+  assert.equal(canStop(host), false);
   await open(21_000);
   await state('$Stop$Robot$', 'STOPPED', 21_100);
   assert.doesNotMatch(host.textContent, /last seen/);

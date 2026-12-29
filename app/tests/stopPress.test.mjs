@@ -19,6 +19,8 @@ before(async () => {
     `export { LivePanel, OpModeButtons } from './src/pages/testday/LivePanel.tsx';`,
     `export { default as DriverPage } from './src/pages/DriverPage.tsx';`,
     `export { RunOverlay } from './src/tuning/RunOverlay.tsx';`,
+    `export { ToastHost } from './src/components/toast.tsx';`,
+    `export { useStartPending } from './src/robot/autoStop.ts';`,
     `export { useLayout } from './src/dashboard/layoutStore.ts';`,
     `export { startRobotEvents } from './src/dashboard/robotEvents.ts';`,
   ], { beforeLoad: (win) => (globalThis.MutationObserver = win.MutationObserver) });
@@ -34,7 +36,7 @@ const h = (...a) => M.createElement(...a);
 const wait = (ms) => M.act(() => new Promise((r) => setTimeout(r, ms)));
 const say = (state, name) => M.act(async () => sock.deliver({ t: 'opmodeState', name: state === 'STOPPED' ? '$Stop$Robot$' : name, state, ts: ++ts }));
 const stops = () => sock.of('opmode').filter((m) => m.action === 'stop').length;
-const stop = () => [...page.host.querySelectorAll('button')].find((b) => /STOP$/.test(b.textContent.trim()));
+const stop = () => [...page.host.querySelectorAll('button')].find((b) => /STOP$/.test(b.textContent.trim()) && !b.disabled);
 const send = (el, type, init = {}) => {
   const e = new D.win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, detail: 1, ...init });
   Object.defineProperty(e, 'pointerType', { value: init.pointerType ?? 'mouse' });
@@ -89,6 +91,42 @@ test('the bar has STOP before the OpMode, whose words change their width', async
   await say('INIT', 'Auto Blue');
   const all = [...page.host.querySelectorAll('.connbar-stop, .connbar-op')];
   assert.deepEqual(all.map((e) => e.classList.contains('connbar-stop')), [true, false]);
+});
+
+test('the bar has STOP first in every state, off while nothing runs', async () => {
+  await open(h(M.ConnectionBar));
+  const first = () => page.host.querySelector('.connbar').firstElementChild;
+  assert.equal(first().textContent.trim(), '■ STOP');
+  assert.equal(first().disabled, true);
+  await say('RUNNING', 'Auto Blue');
+  assert.equal(first().textContent.trim(), '■ STOP');
+  assert.equal(first().disabled, false);
+});
+
+test('Live robot has START and STOP in every state, also with the link lost, and never another button in their place', async () => {
+  await open(h(M.LivePanel));
+  const words = () => [...page.host.querySelectorAll('.td-side-actions button')].map((b) => /START|STOP/.exec(b.textContent)?.[0]);
+  assert.deepEqual(words(), ['START', 'STOP']);
+  await say('RUNNING', 'Auto Blue');
+  assert.deepEqual(words().slice(0, 2), ['START', 'STOP']);
+  await M.act(async () => M.useRobot.setState({ status: 'reconnecting', opModeState: null }));
+  assert.deepEqual(words(), ['START', 'STOP']);
+  assert.match(page.host.textContent, /Not connected/);
+});
+
+test('an INIT that the robot does not answer gives its button back after 3 s, and says to press it again', async () => {
+  let pending;
+  const Probe = () => ((pending = M.useStartPending()), null);
+  await open(h('div', null, h(M.OpModeButtons, { op: LIST[0] }), h(M.ToastHost), h(Probe)));
+  const init = [...page.host.querySelectorAll('button')].find((b) => b.textContent.trim() === 'INIT');
+  await M.act(async () => init.click());
+  assert.equal(init.classList.contains('busy'), true);
+  assert.equal(pending, true);
+  await wait(3100);
+  assert.equal(init.classList.contains('busy'), false);
+  assert.equal(pending, false, 'messages wait no longer');
+  assert.match(page.host.querySelector('.toast').textContent, /Press INIT again\./);
+  assert.equal(stop() != null, true, 'it may still have arrived: STOP stays on');
 });
 
 test('a press that is no press on STOP sends nothing: a scroll with the finger, another mouse button, or nothing running at its end', async () => {

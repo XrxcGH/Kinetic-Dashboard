@@ -10,7 +10,7 @@ import { robotNowMs, useRobot } from '../robot/store';
 import { formatDuration } from '../lib/format';
 import { Switch } from '../components/Switch';
 import { GamepadPanel } from './driver/gamepad/GamepadPanel';
-import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
+import { notifyOpModeFailed, pressOpMode, sendStop } from '../robot/stopOpMode';
 import { ESC_STOP_EVENT } from '../robot/autoStop';
 import { useAutoStopAuto } from '../lib/appSettings';
 import { rovingKeyDown, rovingTabIndex } from '../lib/a11y';
@@ -184,7 +184,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
     pickOpMode(name);
     setBusy('init');
     try {
-      const r = await useRobot.getState().opMode('init', name);
+      const r = await pressOpMode('init', name);
       if (!r.ok) notifyOpModeFailed('init', r.error ?? '');
       else pushRecent(name);
     } catch (e) {
@@ -198,7 +198,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
     if (busy) return;
     setBusy('start');
     try {
-      const r = await useRobot.getState().opMode('start', active ?? selected ?? undefined);
+      const r = await pressOpMode('start', active ?? selected ?? undefined);
       if (!r.ok) notifyOpModeFailed('start', r.error ?? '');
     } catch (e) {
       notifyOpModeFailed('start', e);

@@ -380,7 +380,9 @@ test('P-17: INIT says which OpMode it ends', async () => {
   const init = button(u.host, 'INIT');
   assert.equal(init.disabled, false);
   assert.match(init.title, /ends Drive/);
-  assert.match(u.host.querySelector('.badge').textContent, /INIT ends Drive/);
+  // a longer badge made the step taller, and STOP moved away from under the pointer
+  assert.match(u.host.querySelector('.badge').textContent, /Stopped/);
+  assert.match(u.host.querySelector('.badge').title, /INIT ends Drive/);
   await M.act(async () => sock.deliver({ t: 'opmodeState', name: 'Drive', state: 'STOPPED', ts: 3000 }));
   assert.match(u.host.querySelector('.badge').textContent, /Stopped/);
   await u.unmount();

@@ -62,7 +62,7 @@ export async function setupDom(name, lines, { dev = false, beforeLoad } = {}) {
   globalThis.document = win.document;
   Object.defineProperty(globalThis, 'navigator', { value: win.navigator, configurable: true });
   Object.defineProperty(globalThis, 'CustomEvent', { value: win.CustomEvent, configurable: true, writable: true });
-  for (const k of ['HTMLElement', 'Element', 'Node', 'Event', 'KeyboardEvent', 'MouseEvent', 'FocusEvent', 'localStorage']) globalThis[k] = win[k];
+  for (const k of ['HTMLElement', 'Element', 'Node', 'Event', 'KeyboardEvent', 'MouseEvent', 'FocusEvent', 'MutationObserver', 'localStorage']) globalThis[k] = win[k];
   for (const k of ['getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame']) globalThis[k] = win[k].bind(win);
   win.matchMedia = globalThis.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
   globalThis.ResizeObserver = class {
