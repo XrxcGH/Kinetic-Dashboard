@@ -6,6 +6,9 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 - **Pose estimator**: the table in the [vision guide](vision.md#fusing-vision-with-odometry) was wrong about adding all three corrections to your own pose. It said that this is as good as writing back the whole pose, because its simulation had no odometry noise. With noise, that pose drifts, more with a faster camera. Write back `x()`, `y()`, and `heading()` together. The guide also says when no correction at all is better: with a right heading and good odometry.
 - **Pose estimator**: it recognizes small corrections that your code applied, also in odometry noise and at sharp starts. Before, it missed them and counted them twice. A pose that all three corrections are added to was 1.4 to 3.1 in off on average in our simulation, and is now 0.6 to 0.7 in off. This needs the new library.
+- **Optimize** keeps a legal start legal: when the start of an auto may move, the new start gets no new start warning (G304 this season) on either alliance. It could move the robot away from the wall without a word. A start that already had a warning can still move, and when an auto gets any new rule warning, the result names it under **Check these**.
+- **Save** no longer replaces a path, an auto, or the project settings that another program, such as Git, changed on disk while they were open. It writes nothing and asks: **Load from disk** (**Undo** brings your version back) or **Keep mine**. A file that was deleted comes back only when you click **Save again**. Other line endings alone are no change.
+- **Send to robot** (when it saves first), **Rename**, and **Delete** in the **Auto Builder** check the files on disk the same way. After **Load from disk**, nothing is sent, renamed, or deleted, so you can look at the loaded version first.
 
 ## 1.9.35
 

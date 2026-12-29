@@ -1,6 +1,6 @@
 // New, duplicate, rename, and delete, and the example autos.
 import type { KAuto } from '@shared/protocol';
-import { askConfirm, askText } from '../../components/Modal';
+import { askChoice, askConfirm, askText } from '../../components/Modal';
 import { notify } from '../../components/toast';
 import { osWord } from '../../lib/platform';
 import { listText } from '../../lib/text';
@@ -15,6 +15,7 @@ import { errText, st, withBusy } from './steps';
 import { relOf } from './fileText';
 import { robotFetch, robotList, seenVersions, versionKey } from './robotFiles';
 import { type Backend, backendFor } from './storageLocation';
+import { askDisk, diskBeforeDelete } from './diskCheck';
 import { writeKeys } from './saveFiles';
 
 /** Adds the example paths and autos (renamed when a name is taken) and opens the first auto. */
@@ -134,7 +135,7 @@ async function renameStored(backend: Backend, e: DocEntry, newName: string, clea
     const other = has(rel);
     if (other) throw new Error(`“${nameOf(other)}” is already there. Choose another name`);
 
-    if (!sameButCapitals(from, rel)) {
+    if (!sameButCapitals(from, rel) || (backend.rename && !rels.includes(from))) {
       const hash = await writeBeside(newName);
       st().markSaved(here(), text, hash);
       left = `“${newName}” is saved, and “${e.name}” is still there too`;
@@ -220,6 +221,11 @@ export async function renameFile(key: FileKey): Promise<FileKey | null> {
       if (!ok) return null;
     }
   }
+  if (wasStored) {
+    const disk = await askDisk(s.location, [key, ...cleanAutos.map((a) => fileKey('auto', a))]);
+    // A loaded file is looked at first, before anything is written.
+    if (!disk || disk.loaded) return null;
+  }
   let to: FileKey | null = null;
   const here = () => {
     to = st().renameFile(key, newName);
@@ -242,15 +248,34 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
   if (onRobot && !robot) return false;
   const users = [...new Set([...open, ...(robot?.users ?? [])])].sort((a, b) => a.localeCompare(b));
   const newer = robot && !robot.asOpened(relOf(key)) ? 'The robot’s copy changed since you opened it. ' : '';
-  const where =
-    !stored ? 'It was never saved, so it cannot be restored.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : `The file goes to the ${osWord('trash')}, where you can restore it.`;
-  const ok = await askConfirm({
-    title: `Delete ${e.name}?`,
-    message: `${users.length ? `Used by ${listText(users)}: ${users.length === 1 ? 'that auto' : 'those autos'} will show a missing path. ` : ''}${newer}${where}`,
-    okLabel: 'Delete',
-    danger: true,
-  });
-  if (!ok) return false;
+  const folder = stored && s.location.kind === 'project' ? s.location.root : null;
+  let disk = folder ? await diskBeforeDelete(folder, key) : null;
+  if (folder && !disk) return false;
+  const where = () =>
+    !stored ? 'It was never saved, so it cannot be restored.' : s.location.kind === 'robot' ? 'It is removed from the robot.' : disk?.state === 'gone' ? 'The file is already gone from the folder, so it cannot be restored.' : `The file goes to the ${osWord('trash')}, where you can restore it.`;
+  const title = `Delete ${e.name}?`;
+  const message = () => `${users.length ? `Used by ${listText(users)}: ${users.length === 1 ? 'that auto' : 'those autos'} will show a missing path. ` : ''}${newer}${where()}`;
+  for (;;) {
+    if (disk?.state === 'changed') {
+      const pick = await askChoice<'load' | 'delete'>({
+        title,
+        message: `Another program, such as Git or another editor, changed it on disk while it was open here. ${message()}`,
+        choices: [
+          { id: 'load', label: 'Load from disk' },
+          { id: 'delete', label: 'Delete', danger: true },
+        ],
+      });
+      if (pick === 'load') disk.load();
+      if (pick !== 'delete') return false;
+    } else if (!(await askConfirm({ title, message: message(), okLabel: 'Delete', danger: true }))) return false;
+    if (!folder) break;
+    // Changed while the question was open: the answer was about another version.
+    const now = await diskBeforeDelete(folder, key);
+    if (!now) return false;
+    const same = now.state === disk?.state && now.hash === disk.hash;
+    disk = now;
+    if (same) break;
+  }
   const backend = backendFor(s.location);
   if (backend && stored) {
     const r = await withBusy('Deleting…', 'Could not delete', async () => {

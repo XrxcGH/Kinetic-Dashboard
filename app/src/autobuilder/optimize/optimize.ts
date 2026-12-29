@@ -7,7 +7,6 @@
 import type { KAuto, KPath, KProject } from '@shared/protocol';
 import { pathNamesOf } from '../commandTree.ts';
 import { isSampledPath } from '../modelParse.ts';
-import { buildTimeline } from '../math/timeline.ts';
 import { tryGenerateTrajectory } from '../math/trajectory.ts';
 import { baseline, collidesLonger, excess, makeChecker, measure, type Baseline, type Checker } from './check.ts';
 import { clearanceNotes } from './clearance.ts';
@@ -16,6 +15,7 @@ import { planPath, type Move, type PathPlan, type Var } from './params.ts';
 import { drivingRank, poseGroupInfos, type PoseGroupInfo } from './poses.ts';
 import { markerNotes, startNotes, whatChanged } from './report.ts';
 import { evolve, gauss, seeded, type Rng } from './search.ts';
+import { newRuleNotes, startGuards, timelineOf, type StartExcess } from './startRules.ts';
 import { EXTRA_ROOM_IN, MAX_EXTRA_ROOM_IN, type OptimizeProgress, type OptimizeRequest, type OptimizeResult } from './types.ts';
 
 /** A result is offered from this gain on (s). */
@@ -159,6 +159,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
   notes.push(...why);
 
   const moves = movablePoses(req, items, checker, notes);
+  const guards = startGuards(moves, req.season ?? null, project, paths, autos);
   const targets = [...items.values()].filter((i) => i.uses > 0);
   if (!moves.length && targets.every((i) => i.plan.vars.length === 0)) {
     return { ...emptyResult('none', 'Nothing on this route may change: it is locked, held by a zone or a running command, or not chosen under “What may change”.'), notes };
@@ -177,7 +178,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
   yield progress();
 
   for (const item of targets) {
-    const block = new Block([item], [], poses, checker, ctl);
+    const block = new Block([item], [], poses, checker, ctl, guards);
     yield* searchPath(block, item, ctl, ctl.used() + (1 - ctl.used()) / (parts - done), progress);
     done++;
     // not worth a change to the file
@@ -189,7 +190,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
     const was = total();
     for (const [i, pose] of moves.entries()) {
       const blocksLeft = moves.length * Math.max(1, 2 - round) - i;
-      const block = new Block([...items.values()].filter((it) => it.poses.some((p) => p.pose === pose)), [pose], poses, checker, ctl);
+      const block = new Block([...items.values()].filter((it) => it.poses.some((p) => p.pose === pose)), [pose], poses, checker, ctl, guards);
       yield* searchPose(block, ctl, round, ctl.used() + (1 - ctl.used()) / Math.max(1, blocksLeft), progress);
       done = Math.min(parts, done + 1);
     }
@@ -246,13 +247,15 @@ class Block {
   private poses: Poses;
   private checker: Checker;
   private ctl: Control;
+  private guards: Map<PoseMove, StartExcess>;
 
-  constructor(items: Item[], moving: PoseMove[], poses: Poses, checker: Checker, ctl: Control) {
+  constructor(items: Item[], moving: PoseMove[], poses: Poses, checker: Checker, ctl: Control, guards: Map<PoseMove, StartExcess>) {
     this.items = items;
     this.moving = moving;
     this.poses = poses;
     this.checker = checker;
     this.ctl = ctl;
+    this.guards = guards;
     this.best = items.reduce((s, i) => s + this.share(i, i.timeS), 0);
   }
 
@@ -279,13 +282,16 @@ class Block {
     this.ctl.evals += this.items.length;
     const { project } = this.checker;
     let at = 0;
+    let broken = 0;
     const moved = new Map<PoseMove, Move>();
     for (const p of this.moving) {
-      moved.set(p, moveOf(p, x, at));
+      const m = moveOf(p, x, at);
+      moved.set(p, m);
+      const off = isStill(m) ? 0 : (this.guards.get(p)?.(m) ?? 0);
+      if (off > 0) broken += BROKEN_S + BROKEN_SLOPE * 0.05 * off;
       at += p.vars.length;
     }
     let sum = 0;
-    let broken = 0;
     const made: { item: Item; x: number[] | null; path: KPath; m: NonNullable<ReturnType<typeof measure>> }[] = [];
     for (const item of this.items) {
       const moves = new Map<number, Move>();
@@ -387,11 +393,13 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
   const newProject = applied.project ?? project;
   const names = new Set(changed.map((i) => i.name));
   const autoTimes: OptimizeResult['autoTimes'] = [];
+  const ruleNotes: string[] = [];
   for (const [name, auto] of Object.entries(autos)) {
     const now = applied.autos[name] ?? auto;
     if (now === auto && !pathNamesOf(auto).some((n) => names.has(n)) && !groups.some((g) => g.group.autos.includes(name))) continue;
-    const a = timeline(auto, paths, project);
-    const b = timeline(now, after, newProject);
+    const a = timelineOf(auto, paths, project);
+    const b = timelineOf(now, after, newProject);
+    ruleNotes.push(...newRuleNotes(name, { auto, paths, project }, { auto: now, paths: after, project: newProject }, req.season ?? null));
     const own = target.kind === 'auto' && target.name === name;
     if (own ? a.totalS - b.totalS < MIN_GAIN_S : groups.length > 0 && b.totalS > a.totalS + MIN_GAIN_S) return null;
     // a pathfind step that worked before must still find its way
@@ -405,7 +413,7 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
   const order = target.kind === 'auto' ? pathNamesOf(autos[target.name]) : [target.name];
   groups.sort((a, b) => drivingRank(a.group, order) - drivingRank(b.group, order));
 
-  const notes = [...extra, ...startNotes(groups, autos, project)];
+  const notes = [...ruleNotes, ...extra, ...startNotes(groups, autos, project)];
   for (const i of changed) notes.push(...markerNotes(i.name, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!));
   notes.push(...clearanceNotes(changed.map((i) => ({ name: i.name, was: i.base.path, now: i.path })), project));
   return {
@@ -420,6 +428,3 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
   };
 }
 
-function timeline(auto: KAuto, paths: Record<string, KPath>, project: KProject) {
-  return buildTimeline(auto, (n) => (paths[n] ? tryGenerateTrajectory(paths[n], project).traj : null), project);
-}

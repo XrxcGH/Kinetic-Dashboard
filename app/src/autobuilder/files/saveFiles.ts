@@ -8,6 +8,7 @@ import { relOf, textOf } from './fileText';
 import { robotConnected } from './robotFiles';
 import { type Backend, backendFor, projectRootInfo, rememberLocation } from './storageLocation';
 import { clearDrafts } from './drafts';
+import { askDisk } from './diskCheck';
 import { markAllRobotSame, markFromList, refreshRobot } from './robotSync';
 import { confirmSend } from './robotConfirm';
 
@@ -63,7 +64,10 @@ async function keysForSave(loc: StorageLocation, keys: HistoryKey[], opened: boo
   return (await confirmSend('', files, opened ? 'save-opened' : 'save')) && ordered;
 }
 
-/** Saves every unsaved file (the project first in a folder) to the open location.  Returns false on failure or cancel. */
+/**
+ * Saves every unsaved file (the project first in a folder) to the open location.  Returns false on failure or cancel, and
+ * when a file was loaded from disk instead (askDisk).
+ */
 export async function saveAll(): Promise<boolean> {
   let loc = st().location;
   if (loc.kind === 'none') {
@@ -71,14 +75,17 @@ export async function saveAll(): Promise<boolean> {
     if (!chosen) return false;
     loc = chosen;
   }
-  const keys = await keysForSave(loc, dirtyKeys(), st().location.kind === 'robot');
-  if (!keys) return false;
+  const ordered = await keysForSave(loc, dirtyKeys(), st().location.kind === 'robot');
+  const disk = ordered && (await askDisk(loc, ordered));
+  if (!disk) return false;
+  const keys = disk.write;
   if (st().location.kind === 'none') {
     st().setLocation(loc);
     rememberLocation(loc);
   }
   const backend = backendFor(loc)!;
   if (!keys.length) {
+    if (disk.loaded) return false;
     notify('Everything is saved.', 'info', { timeoutMs: 2500 });
     return true;
   }
@@ -88,7 +95,7 @@ export async function saveAll(): Promise<boolean> {
   notify(`Saved ${n === 1 ? 'one file' : `${n} files`}${loc.kind === 'robot' ? ' on the robot' : ''}.`, 'ok', { timeoutMs: 2500 });
   if (loc.kind === 'robot') markAllRobotSame();
   else if (robotConnected()) void refreshRobot({ quiet: true });
-  return true;
+  return !disk.loaded;
 }
 
 /** Saves one file (and the project when it is unsaved, so the file can be read with it). */
@@ -100,9 +107,10 @@ export async function saveOne(key: FileKey): Promise<boolean> {
   if (st().files[key]?.dirty) keys.push(key);
   if (!keys.length) return true;
   const ordered = await keysForSave(st().location, keys, true);
-  if (!ordered) return false;
-  const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backend, ordered));
-  return n !== null;
+  const disk = ordered && (await askDisk(st().location, ordered));
+  if (!disk) return false;
+  const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backend, disk.write));
+  return n !== null && !disk.loaded;
 }
 
 /**
@@ -119,10 +127,13 @@ export async function saveProject(opts: { quiet?: boolean } = {}): Promise<boole
     loc = chosen;
   }
   if (st().projectEntry.dirty && !(await keysForSave(loc, ['project'], st().location.kind === 'robot'))) return false;
+  const disk = st().projectEntry.dirty ? await askDisk(loc, ['project']) : null;
+  if (st().projectEntry.dirty && !disk) return false;
   if (st().location.kind === 'none') {
     st().setLocation(loc);
     rememberLocation(loc);
   }
+  if (disk?.loaded) return false;
   if (!st().projectEntry.dirty) return true;
   const backend = backendFor(loc)!;
   const n = await withBusy(loc.kind === 'robot' ? 'Saving on the robot…' : 'Saving…', 'Could not save', () => writeKeys(backend, ['project']));
