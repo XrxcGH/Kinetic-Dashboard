@@ -4,6 +4,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.33
 
+- **Auto Builder**: **Optimize** looks for a faster route for a path, or for every path of an auto. It shows the old and the new time and both routes on the field, and changes nothing until you click **Use this route**. It can change curves, middle waypoints, and when the robot turns, and also move the poses you allow, such as the place you shoot from. Speed limits, zones, and locked waypoints stay. See [Optimize a path or an auto](auto-builder.md#optimize-a-path-or-an-auto).
+
 ## 1.9.32
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
