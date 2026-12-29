@@ -320,3 +320,12 @@ for (const numbered of [false, true]) {
     console.log(`notes shown on their own step: ${kept} of ${all}, single edits: ${strange} not`);
   });
 }
+
+test('a report saved from another page goes to the step the file has now, also before Test Day reloads it', () => {
+  run(['- [ ] **1.1** Fresh battery', '- [ ] **1.2** Robot check passes'], { 0: { status: 'fail', notes: 'dead cell' } });
+  const now = ['- [ ] **1.1** Robot check passes', '- [ ] **1.2** Fresh battery'];
+  assert.equal(S.captureOnStep(FILE, md(now), 'i-1.1', 'Robot check: 8 of 8'), true);
+  const s = open(now);
+  assert.deepEqual([s.results['i-1.1'].notes, s.results['i-1.1'].captures.map((c) => c.text)], ['', ['Robot check: 8 of 8']]);
+  assert.deepEqual([s.results['i-1.2'].status, s.results['i-1.2'].notes, s.results['i-1.2'].captures], ['fail', 'dead cell', []]);
+});

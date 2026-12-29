@@ -236,6 +236,11 @@ export function appendCapture(file: string, itemId: string, text: string, at: st
   }
 }
 
+/** appendCapture for a list read from the file just now: the saved results first move to the steps this list has. */
+export function captureOnStep(file: string, list: Checklist, itemId: string, text: string): boolean {
+  return saveSession(loadSession(file, list)) && appendCapture(file, itemId, text, undefined, list.title);
+}
+
 /** The first line of the capture Accept saves. */
 export const SUGGESTION_CAPTURE_TITLE = 'Kinetic suggestion';
 

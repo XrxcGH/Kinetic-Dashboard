@@ -6,7 +6,7 @@
 // and competition mode is off (the tester's own guards), and read from Tester/Sensor/<name>/<field>.  Each test
 // has a step-by-step guide and its result as an icon and a word (robot/robotCheck.ts has the verdicts); the session's
 // last report is kept for Test Day's robot-check step, and "Save to Test Day" adds it as evidence to the open checklist's
-// robot-check step (testday/session.ts appendCapture).  Links: the sign check (the Device Tester's motor cards), each
+// robot-check step (testday/session.ts captureOnStep).  Links: the sign check (the Device Tester's motor cards), each
 // mechanism's Checks (Mechanisms), and Drive Tuning's Setup (IMU orientation and odometry pods).  Drives no motor or
 // servo.  Shows "Not yet hub-tested" until the on-robot Robot check with a team.
 // Solo timing: one click starts a test, and a hands-on test then waits at least SOLO_WAIT_MS for
@@ -60,8 +60,8 @@ import { usePersistentState } from '../../lib/storage';
 import { useProjectDir } from '../../lib/appSettings';
 import { isElectron, native } from '../../lib/ipc';
 import { navigate } from '../../lib/nav';
-import { parseChecklist } from '../testday/parse';
-import { appendCapture } from '../testday/session';
+import { parseChecklist, type Checklist } from '../testday/parse';
+import { captureOnStep } from '../testday/session';
 import { getRunSettings } from '../../tuning/runSettings';
 import { playCue, prepareCues } from '../../tuning/runCues';
 import { fixed } from '../../lib/num';
@@ -173,8 +173,8 @@ function useExpectedNames(): string[] {
 
 // ------------------------------------------------------------------------------------------------ Save to Test Day
 
-/** The open Test Day checklist's robot-check step: the session key, the checklist title, and the step. */
-async function robotCheckStep(): Promise<{ key: string; title: string; itemId: string; step: string } | null> {
+/** The open Test Day checklist's robot-check step: the session key, the checklist, and the step. */
+async function robotCheckStep(): Promise<{ key: string; list: Checklist; itemId: string; step: string } | null> {
   let text: string | null = null;
   let file = '';
   const unsaved = sessionStorage.getItem(TESTDAY_UNSAVED_KEY);
@@ -188,7 +188,7 @@ async function robotCheckStep(): Promise<{ key: string; title: string; itemId: s
   const item = list.items.find((i) => (i.checks ?? []).includes('robot-check'));
   if (!item) return null;
   // an unsaved checklist's session is kept under its title, a file's under its path (TestDayPage.tsx)
-  return { key: unsaved != null ? list.title : file, title: list.title, itemId: item.id, step: item.num ?? `"${item.text}"` };
+  return { key: unsaved != null ? list.title : file, list, itemId: item.id, step: item.num ?? `"${item.text}"` };
 }
 
 async function saveToTestDay(report: RobotCheckReport) {
@@ -200,7 +200,7 @@ async function saveToTestDay(report: RobotCheckReport) {
       });
       return;
     }
-    if (!appendCapture(step.key, step.itemId, reportText(report), new Date().toISOString(), step.title)) {
+    if (!captureOnStep(step.key, step.list, step.itemId, reportText(report))) {
       notify('The report could not be saved: the browser storage is full or blocked.', 'err');
       return;
     }
