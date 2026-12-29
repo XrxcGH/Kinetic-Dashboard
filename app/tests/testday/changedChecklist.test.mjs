@@ -69,8 +69,9 @@ test('C: steps with the same words in one section are to do again when their num
   const s = open(steps(4));
   assert.deepEqual(['1', '2', '3', '4'].map((n) => s.results['i-' + n].status), ['todo', 'todo', 'todo', 'todo']);
   assert.equal(s.results['i-1'].again, true);
-  assert.equal(s.results['i-1'].notes, 'pass 1', 'the notes are not lost');
-  assert.match(reportMarkdown(s, md(steps(4))), /checklist changed after this step was done/);
+  assert.equal(s.results['i-1'].notes, '', 'no note that may be of another step');
+  assert.deepEqual(s.gone.map((g) => g.notes), ['pass 1'], 'the notes are not lost');
+  assert.match(reportMarkdown(s, md(steps(4))), /not clear which earlier result belongs to this step/);
   run(steps(4), { 1: 'pass', 4: 'fail' });
   assert.deepEqual(statuses(steps(4)), ['pass', 'todo', 'todo', 'fail'], 'done again, they stay');
   assert.deepEqual(statuses(steps(1)), ['todo']);
@@ -78,11 +79,12 @@ test('C: steps with the same words in one section are to do again when their num
   assert.deepEqual(statuses(steps(1)), ['pass'], 'nothing left over makes it to do again');
 });
 
-test('D: results without step words (before 1.9.29) are to do again and keep their notes', () => {
+test('D: results without step words (before 1.9.29) are to do again, and stay in sight at the end', () => {
   put({ 'i-1': { status: 'pass', notes: 'ok', blanks: ['4'], captures: [] }, 'i-2': { status: 'fail', notes: '', blanks: [], captures: [] } });
   const s = open(['## Drive', '- [ ] **1** Cables ____', '- [ ] **2** Battery', '- [ ] **3** Turn']);
   assert.deepEqual(['1', '2', '3'].map((n) => [s.results['i-' + n].status, s.results['i-' + n].again]), [['todo', true], ['todo', true], ['todo', undefined]]);
-  assert.deepEqual([s.results['i-1'].notes, s.results['i-1'].blanks], ['ok', ['4']]);
+  assert.deepEqual([s.results['i-1'].notes, s.results['i-1'].blanks], ['', ['']]);
+  assert.deepEqual(s.gone.map((g) => [g.id, g.status, g.notes, g.blanks]), [['i-1', 'pass', 'ok', ['4']], ['i-2', 'fail', '', []]]);
 });
 
 test('results of 1.9.29 and 1.9.30 (words, no section) stay only with words that are there once', () => {

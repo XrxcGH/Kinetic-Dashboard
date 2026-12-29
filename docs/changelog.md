@@ -2,6 +2,16 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.33
+
+- **Test Day**: a changed checklist never deletes a result, note, fill-in value, or capture. When two steps had the same words and the checklist was edited, versions 1.9.29 to 1.9.32 could delete the result and notes of one of them, also at the first start after an update, and that step could then show the result of the other one. Kinetic cannot see or undo this afterwards, so check the steps with the same words after the update.
+- **Test Day**: a result that no longer fits a step is in **Results whose step is gone**, at the end of the page and of the report. Put it on a step, or delete it. See the [guide](test-day.md#start-over). When you restore the file, the result comes back by itself, unless there is a newer one.
+- **Test Day**: when it is not clear which result a step had, the step is to do again and shows no notes that may be from another step.
+- **Test Day**: after you correct a heading or a word, or move a step to another heading, the step keeps its notes, is to do again, and says what changed. After a new heading, notes were hidden or on the wrong step.
+- **Robot check**: **Save to Test Day** adds the report to the right step, also when the checklist file changed and Test Day has not reloaded it yet.
+- **Test Day**: a message says when the app's storage is full and new results are only in the open session.
+- **Pose estimator**: the guide of 1.9.31 was wrong about **APPLY**. It said that you may add `correctionX()` and `correctionY()` to your own pose. When your heading is off, that pose drifts as if there were no camera. If your code does this, write back `x()`, `y()`, and `heading()` together instead, when `correctedThisLoop()` is true. The [vision guide](vision.md#fusing-vision-with-odometry) also says how to keep your own heading, and what to do when you keep raw odometry separate. The estimator itself has not changed.
+
 ## 1.9.32
 
 The robot library has changed in this version, too: open **Settings > About** and click **Update Kinetic in this project**, then **Build & Deploy**.
@@ -37,7 +47,7 @@ The robot library has changed in this version, too: open **Settings > About** an
 - **Alliance**: a pick made while the robot is off is sent when the robot starts and nobody picked there, with a message. Kinetic asked first, unless you had just started it.
 - **Autos** (`KineticAuto`): after `Kinetic.setAlliance(null)`, an auto without a default uses the project's alliance. It used the forgotten one from the chooser.
 - **Pose estimator**: after a bump while the robot drives, one wrong camera frame no longer starts the recovery again; a second one does. When one frame in ten is wrong, expect about 2 to 4 seconds with 5 camera frames a second, and 1 to 2 seconds with 10. In 1.9.30 it was about 3 to 6.5 seconds, and 1.5 to 3.5.
-- **Pose estimator**: the guide says how to use the correction in **APPLY**: write back the whole pose, or add `correctionX()` and `correctionY()` to your own. Do not write back only `x()` and `y()` with your own heading: since 1.9.29, the pose gets worse than before when that heading is off.
+- **Pose estimator**: the guide says how to use the correction in **APPLY**: write back the whole pose, or add `correctionX()` and `correctionY()` to your own. Do not write back only `x()` and `y()` with your own heading: since 1.9.29, the pose gets worse than before when that heading is off. (Adding the two corrections was wrong advice: see 1.9.33.)
 - **Connection**: one broken program on the robot's network can no longer keep new laptops from connecting, or disconnect the others. The robot kept its huge messages in the log in full and sent them all to each new laptop. A log line now ends after 8,000 characters and says how many are missing. Many requests for the whole state from one program no longer hold back the answers to the others.
 - **Connection bar**: in a very narrow window, **STOP** stays whole and nothing lies on top of it. The theme switch, the battery, and the address give way first, and **Disconnect** becomes an icon. The **Robot details** button shows the battery and the address.
 - **Tunables**: a saved value that waits for the next INIT says so. It showed the value from the code with a green **Saved**.

@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  acceptSuggestion, appendCapture, clearSession, emptyResult, loadSession, reportMarkdown, saveSession, stepKeys, suggestionCaptureText, type ItemResult, type ItemStatus,
+  acceptSuggestion, appendCapture, clearSession, emptyResult, loadSession, moveSession, putOnStep, reportMarkdown, saveSession, stepKeys, suggestionCaptureText, type ItemResult,
+  type ItemStatus,
   type Session,
 } from './testday/session';
 import { acceptAllIds, keepSameSuggestions, suggestionsFor, wantsHubReading, type Suggestion } from './testday/suggest';
@@ -34,6 +35,7 @@ import {
 import { COMPETITION_STEP_RE, selfCheckChecklist } from './testday/selfCheck';
 import { MechanismChecks, checksBlankIndexes, checksBlankPatches, newChecksReports, setUpMechanisms } from './testday/MechanismChecks';
 import { useMechCards } from './mechanisms/TestCard';
+import { GoneResults, goneName } from './testday/GoneResults';
 import { ItemCard } from './testday/ItemCard';
 import { LivePanel, matchTelemetry, telemetryText } from './testday/LivePanel';
 import './testday/testday.css';
@@ -117,9 +119,9 @@ export default function TestDayPage() {
       try {
         // the results move with it: an unsaved checklist's session is stored under its title, a file's under its path
         const parsed = parseChecklist(unsaved);
-        const results = loadSession(parsed.title, parsed);
+        const moved = moveSession(parsed.title, target, parsed);
         await native.fs.writeText(target, unsaved);
-        saveSession({ ...results, file: target });
+        saveSession(moved);
         await load(target);
         notify(`Saved the starter checklist as docs/${unsavedName}.`, 'ok', {
           action: { label: 'Edit the file', onClick: () => void native.shell.openPath(target) },
@@ -200,10 +202,12 @@ export default function TestDayPage() {
   // Before the page is painted: the old results never show beside the steps of the new file.
   const keys = useMemo(() => (list ? stepKeys(list) : null), [list]);
   const lastKeys = useRef(keys);
+  const notSaved = useRef(false);
   useLayoutEffect(() => {
     if (!list || !keys) return;
     const key = file || list.title;
-    setSession(loadSession(key, list));
+    // What the storage could not take is only in the open session.
+    setSession((s) => loadSession(key, list, s?.file === key && notSaved.current ? s : undefined));
     // The selected step stays selected under its new number, so that P, F, and S never mark another one.
     const old = lastKeys.current;
     lastKeys.current = keys;
@@ -211,7 +215,10 @@ export default function TestDayPage() {
   }, [list, file, keys]);
 
   useEffect(() => {
-    if (session) saveSession(session);
+    if (!session) return;
+    const full = !saveSession(session);
+    if (full && !notSaved.current) notify('The results are kept in this session only: the browser storage is full. Export the report to save them.', 'warn');
+    notSaved.current = full;
   }, [session]);
 
   // Battery at the start of the session (first reading).
@@ -250,7 +257,10 @@ export default function TestDayPage() {
       const next = { ...prev, ...patch };
       if (patch.status && patch.status !== 'todo') next.doneAt = new Date().toISOString();
       if (patch.status === 'todo') delete next.doneAt;
-      if (patch.status) delete next.again;
+      if (patch.status) {
+        delete next.again;
+        delete next.mixed;
+      }
       return { ...s, results: { ...s.results, [id]: next } };
     });
   }, []);
@@ -359,8 +369,8 @@ export default function TestDayPage() {
     (itemId: string, text: string): boolean => {
       if (!session || !list) return false;
       const key = session.file;
-      saveSession(session);
-      if (appendCapture(key, itemId, text, new Date().toISOString(), list.title)) {
+      const saved = saveSession(session);
+      if (saved && appendCapture(key, itemId, text, new Date().toISOString(), list.title)) {
         setSession(loadSession(key, list)); // the card says where it went (its status line), so no toast
         return true;
       }
@@ -388,13 +398,13 @@ export default function TestDayPage() {
       if (!session || !list) return 0;
       const key = session.file;
       const at = new Date().toISOString();
-      saveSession(session);
+      const saved = saveSession(session);
       const kept: { id: string; status: 'pass' | 'fail'; text: string }[] = [];
       for (const { id, s } of picks) {
         if (!s.status) continue;
-        if (!acceptSuggestion(key, id, s.status, s.evidence, at, list.title)) kept.push({ id, status: s.status, text: suggestionCaptureText(s.status, s.evidence) });
+        if (!saved || !acceptSuggestion(key, id, s.status, s.evidence, at, list.title)) kept.push({ id, status: s.status, text: suggestionCaptureText(s.status, s.evidence) });
       }
-      setSession(loadSession(key, list));
+      if (saved) setSession(loadSession(key, list));
       if (kept.length) {
         // the browser storage is full: keep the results in this session (written again when storage has room)
         setSession((cur) => {
@@ -402,7 +412,7 @@ export default function TestDayPage() {
           const results = { ...cur.results };
           for (const k of kept) {
             const r = results[k.id];
-            if (r) results[k.id] = { ...r, status: k.status, doneAt: at, again: undefined, captures: [...r.captures.filter((c) => c.at !== at || c.text !== k.text), { at, text: k.text }] };
+            if (r) results[k.id] = { ...r, status: k.status, doneAt: at, again: undefined, mixed: undefined, captures: [...r.captures.filter((c) => c.at !== at || c.text !== k.text), { at, text: k.text }] };
           }
           return { ...cur, results };
         });
@@ -455,6 +465,45 @@ export default function TestDayPage() {
     });
   }, [list]);
 
+  // ------------------------------------------------------------------ results whose step is gone
+  const goneCount = session?.gone?.length ?? 0;
+  const showGone = () => {
+    const group = document.getElementById('td-gone');
+    group?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
+    group?.focus({ preventScroll: true });
+  };
+  const putGone = (index: number, stepId: string) => {
+    const item = items.find((it) => it.id === stepId);
+    if (!item) return;
+    setSession((s) => {
+      const g = s?.gone?.[index];
+      if (!s || !g) return s;
+      return { ...s, results: { ...s.results, [stepId]: putOnStep(s.results[stepId], g, item) }, gone: s.gone!.filter((_, i) => i !== index) };
+    });
+    setFilter('all');
+    setQuery('');
+    setCollapsed((c) => ({ ...c, [item.section]: false }));
+    setSelected(stepId);
+    requestAnimationFrame(() => {
+      const card = document.getElementById(`td-${stepId}`);
+      card?.scrollIntoView({ block: 'center', behavior: scrollBehavior() });
+      card?.focus({ preventScroll: true });
+    });
+  };
+  const deleteGone = async (index: number) => {
+    const g = session?.gone?.[index];
+    if (!g) return;
+    const ok = await askConfirm({
+      title: 'Delete this result?',
+      message: `This deletes the result, notes, and captures of "${goneName(g)}". You cannot undo this.`,
+      okLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    setSession((s) => s && { ...s, gone: s.gone?.filter((x) => x !== g) });
+    requestAnimationFrame(() => (document.getElementById('td-gone') ?? document.querySelector<HTMLElement>('.td-next-btn'))?.focus({ preventScroll: true }));
+  };
+
   // ------------------------------------------------------------------ export
   const exportReport = async () => {
     if (!session || !list) return;
@@ -497,7 +546,7 @@ export default function TestDayPage() {
     if (!list) return;
     const ok = await askConfirm({
       title: 'Start a new session?',
-      message: 'This clears every Pass, Fail, Skip, note, blank, and capture of this checklist. Export the report first if you need it.',
+      message: 'This clears every Pass, Fail, Skip, note, blank, and capture of this checklist, also the results whose step is gone. Export the report first if you need it.',
       okLabel: 'Clear and start over',
       danger: true,
     });
@@ -750,6 +799,11 @@ export default function TestDayPage() {
                 <span className="badge ok">✓ {counts.pass} passed</span>
                 <span className={`badge ${counts.fail ? 'err' : 'off'}`}>✕ {counts.fail} failed</span>
                 <span className="badge off">– {counts.skip} skipped</span>
+                {goneCount > 0 && (
+                  <button className="btn small ghost td-gone-link" onClick={showGone} title="Results whose step is gone, at the end of the list">
+                    <Icon name="alert" size={14} /> {goneCount} without a step
+                  </button>
+                )}
               </div>
               {acceptable.length > 0 && (
                 <button
@@ -925,6 +979,7 @@ export default function TestDayPage() {
                 )}
               </div>
             )}
+            <GoneResults list={list} session={session} onPut={putGone} onDelete={(i) => void deleteGone(i)} />
           </div>
         </div>
         <LivePanel />
