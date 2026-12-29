@@ -135,6 +135,15 @@ const synced = new Map<string, { raw: string | null; s: Session; stamp: Stamp; a
 const unstored = new Map<string, Session>();
 export const isUnstored = (file: string): boolean => unstored.has(file);
 export const anyUnstored = (): boolean => unstored.size > 0;
+let onUnstored = (_any: boolean) => {};
+/** `tell`: called when the first session is only in memory, and when none is any more. */
+export const watchUnstored = (tell: (any: boolean) => void) => void (onUnstored = tell);
+function setUnstored(file: string, s: Session | null) {
+  const was = anyUnstored();
+  if (s) unstored.set(file, s);
+  else unstored.delete(file);
+  if (anyUnstored() !== was) onUnstored(!was);
+}
 
 /**
  * The session of a checklist, with every result matched to the steps the list has now (match.ts).  `open` is the
@@ -197,10 +206,10 @@ function store(file: string, s: StoredSession): { raw: string; stamp: Stamp } {
 export function saveSession(s: Session): boolean {
   try {
     synced.set(s.file, { ...store(s.file, { ...s, copies: copiesOf(s) }), s, at: Date.now() });
-    unstored.delete(s.file);
+    setUnstored(s.file, null);
     return true;
   } catch {
-    unstored.set(s.file, s);
+    setUnstored(s.file, s);
     return false;
   }
 }
@@ -385,7 +394,7 @@ export function appendCapture(file: string, itemId: string, text: string, at: st
   s = { ...s, results: { ...s.results, [itemId]: r } };
   try {
     store(file, s);
-    unstored.delete(file);
+    setUnstored(file, null);
     return true;
   } catch {
     return false;
@@ -484,7 +493,7 @@ export function freeKey(name: string): string {
 }
 
 export function clearSession(file: string) {
-  unstored.delete(file);
+  setUnstored(file, null);
   try {
     localStorage.removeItem(KEY + file);
     localStorage.removeItem(OLDER_KEY + file);

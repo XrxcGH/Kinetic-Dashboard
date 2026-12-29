@@ -209,9 +209,13 @@ test('desktop app: a recording that is only in memory counts as unsaved until it
 });
 
 test('the question before closing says what is lost', () => {
-  assert.match(unloadQuestion(true, false).message, /recording/);
-  assert.match(unloadQuestion(false, false).detail, /Ctrl\+S/);
-  assert.match(unloadQuestion(false, true).detail, /⌘S/);
+  assert.match(unloadQuestion(true, false, false).message, /recording/);
+  assert.doesNotMatch(unloadQuestion(true, false, false).detail, /Test Day/);
+  assert.match(unloadQuestion(true, true, false).detail, /Test Day results/, 'one question says all of it');
+  assert.match(unloadQuestion(false, true, false).message, /Test Day results/);
+  assert.match(unloadQuestion(false, true, false).detail, /Export report.*Code Editor/);
+  assert.match(unloadQuestion(false, false, false).detail, /Ctrl\+S/);
+  assert.match(unloadQuestion(false, false, true).detail, /⌘S/);
 });
 
 test('in a browser, leaving the page asks first only while a recording runs', async () => {

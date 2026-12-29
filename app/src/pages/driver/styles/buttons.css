@@ -208,6 +208,9 @@
   .ds-run {
     gap: var(--space-3, 12px);
   }
+  .ds-auto-bar {
+    margin-bottom: -5px;
+  }
 }
 /* Very short windows (911 x 512): INIT, START, STOP, and the line under them are in view without scrolling. */
 @media (max-height: 580px) {
@@ -218,6 +221,9 @@
   .ds-page .page-sub,
   .ds-autostop > .hint {
     display: none;
+  }
+  .ds-auto-bar {
+    margin-block: -5px;
   }
   .ds-pill {
     padding-block: 4px;

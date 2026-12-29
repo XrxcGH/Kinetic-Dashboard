@@ -17,6 +17,7 @@ export function guardRecordings(): void {
     void native.recorder.setUnsaved(on).catch(() => undefined);
   };
   tell(unsaved()); // also false: the page before a reload may have said true
+  void native.window.setUnsavedResults(false).catch(() => undefined); // the same (pages/testday/unstoredGuard.ts)
   useRecorder.subscribe((s) => {
     if (recordingUnsaved(s) !== told) tell(!told);
   });

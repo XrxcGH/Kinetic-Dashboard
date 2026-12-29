@@ -251,7 +251,7 @@ public final class MatchState {
         String def = normAlliance(defaultAlliance);
         if (def == null && defaultAlliance != null && !defaultAlliance.trim().isEmpty()) {
             Kinetic.logOnce("alliance-word-" + defaultAlliance, "warn", "Kinetic.alliance(\"" + defaultAlliance
-                    + "\"): the default alliance is not red or blue, so it is not used");
+                    + "\"): the default alliance is not red or blue, so it is not used: write \"red\" or \"blue\"");
         }
         if (Kinetic.off()) {
             if (def == null) return matchAlliance;
