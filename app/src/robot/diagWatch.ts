@@ -77,10 +77,10 @@ if (typeof window !== 'undefined') window.setInterval(() => look(useRobot.getSta
 /** Kinetic log lines kept, as in the robot store. */
 const MAX_LOG_LINES = 3000;
 
-/** The toast of one SDK hub warning: the plain-language fix when a keyword matches, then the SDK's own words. */
+/** The toast of one SDK hub warning: the SDK's own words, which name the hub, then the plain-language fix when a keyword matches. */
 export function warningToast(warning: string): { title: string; text: string } {
   const fix = matchWarning(warning);
-  return { title: 'Hub warning', text: fix ? `${fix} SDK: ${warning}` : `SDK: ${warning}` };
+  return fix ? { title: warning, text: fix } : { title: 'Hub warning', text: `SDK: ${warning}` };
 }
 
 /** The Kinetic log line of one SDK hub warning: "Hub warning: <SDK text>. Kinetic suggests: <fix>". */

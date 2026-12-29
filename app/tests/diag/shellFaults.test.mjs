@@ -174,13 +174,13 @@ async function send(sock, v) {
 const BATTERY = 'Expansion Hub 2 saw low battery voltage';
 const ODD = 'Something the table does not know';
 
-const warnToasts = () => M.toasts.filter((t) => t.kind === 'warn' && t.title === 'Hub warning');
+const warnToasts = () => M.toasts.filter((t) => t.kind === 'warn' && [BATTERY, 'Hub warning'].includes(t.title));
 const warnLogs = () => M.useRobot.getState().logs.filter((l) => l.src === 'kinetic' && l.msg.startsWith('Hub warning: '));
 
 test('toast and log words: the fix first, then the SDK text; the SDK text alone when no keyword matches', () => {
   assert.deepEqual(M.warningToast(BATTERY), {
-    title: 'Hub warning',
-    text: `Charge or swap the battery, then check the XT30 plugs on every hub. SDK: ${BATTERY}`,
+    title: BATTERY,
+    text: 'Charge or swap the battery, then check the XT30 plugs on every hub.',
   });
   assert.deepEqual(M.warningToast(ODD), { title: 'Hub warning', text: `SDK: ${ODD}` });
   assert.equal(
@@ -204,7 +204,7 @@ test('each hub warning toasts once per connection, with one Kinetic log line; it
   await send(sock, { 'Robot/HubWarnings': [BATTERY] });
   assert.equal(warnToasts().length - t0, 1, 'one toast for the new warning');
   assert.equal(warnToasts().at(-1).kind, 'warn');
-  assert.ok(warnToasts().at(-1).text.endsWith(`SDK: ${BATTERY}`));
+  assert.equal(warnToasts().at(-1).title, BATTERY, 'the SDK names the hub, so its words come first');
   assert.equal(warnLogs().length - l0, 1, 'one Kinetic log line');
   assert.equal(warnLogs().at(-1).level, 'warn');
 

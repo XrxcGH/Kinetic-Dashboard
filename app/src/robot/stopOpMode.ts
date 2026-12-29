@@ -3,7 +3,7 @@
 import type { OpModeRun } from '@shared/protocol';
 import { useRobot } from './store';
 import { notify } from '../components/toast';
-import { showStopNotice } from './stopNotice';
+import { showStopNotice, showStopOffline } from './stopNotice';
 
 /**
  * Tells the student that the robot refused STOP (`e`: its ResultMsg error string) or did not answer it (a thrown
@@ -35,7 +35,7 @@ export function notifyOpModeFailed(action: 'init' | 'start' | 'stop', e: unknown
 export async function sendStop(run?: OpModeRun): Promise<boolean> {
   const st = useRobot.getState();
   if (st.status !== 'connected') {
-    notify('Not connected to the robot. Use the Driver Station to stop the robot.', 'err', { once: true, stop: true });
+    showStopOffline();
     return false;
   }
   try {

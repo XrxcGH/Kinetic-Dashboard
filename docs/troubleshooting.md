@@ -240,7 +240,7 @@ REV lists the hub's power limits in [Control Hub basics](https://docs.revrobotic
 
 ## A hub is not responding
 
-The Hubs card shows **✕ Not responding** on a hub, the fault chip shows **Hub not responding**, or a **Hub warning** pop-up says a hub is not responding.
+The Hubs card shows **✕ Not responding** on a hub, the fault chip shows **Hub not responding**, or a warning pop-up says a hub is not responding.
 
 1. Read the hub's LED: click **LED codes** on that hub (see [Hub LED codes and limits](hardware.md#hub-led-codes-and-limits)). Blinking orange means low battery or USB power only; blinking blue means the keep-alive timed out.
 2. Check the hub's power: the XT30 plug, the power switch, and the cable to the battery.
@@ -329,7 +329,7 @@ The card says **New: this check has only been tried on the simulator**, so a res
 
 ## I2C device errors
 
-A sensor that reads zero or stops, a **Hub warning** about an I2C device that did not answer, or `i2c` lines in the robot log (`sda_stuck` is one of them):
+A sensor that reads zero or stops, a hub warning about an I2C device that did not answer, or `i2c` lines in the robot log (`sda_stuck` is one of them):
 
 - Each I2C port on a hub is its own bus. On the Control Hub, the built-in IMU is on bus 0.
 - Two devices on one bus need different addresses. Some sensors share a factory address (for example the REV Color Sensor V3 and the REV 2m Distance Sensor), so put them on different buses.
