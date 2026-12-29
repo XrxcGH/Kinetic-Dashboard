@@ -209,6 +209,11 @@
   outline: none;
   box-shadow: var(--focus-ring, 0 0 0 3px var(--accent-soft));
 }
+/* A click there right after the last one is ignored (ItemCard.tsx useLastMark): the button looks off until clicks count. */
+.testday-status.wait .tick:hover {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 /* Once a result is set, the other two buttons step back. */
 .testday-item:not(.status-todo) .tick:not(.on) {
   background: transparent;

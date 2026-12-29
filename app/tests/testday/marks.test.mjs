@@ -123,12 +123,29 @@ for (const [name, filter, before] of [['Not done', 'Not done', 'todo'], ['Failed
   });
 }
 
-test('one step after the other can be passed fast, with the pointer in one place', async () => {
+test('one step after the other can be passed fast, with the pointer in one place, once its button no longer looks off', async () => {
   store({});
   await page();
+  const wait1 = () => ['1.1', '1.2'].map((n) => card(n).querySelector('.testday-status').classList.contains('wait'));
+  const pass = button(card('1.1'), 'Pass');
+  await mouse(pass, 500, 300);
+  assert.deepEqual(wait1(), [true, true]);
+  assert.equal(pass.disabled, false, 'it keeps the focus');
+  await mouse(button(card('1.2'), 'Pass'), 500, 300, 2);
+  assert.equal(status('1.2'), 'todo', 'a double click');
+  await wait(540);
+  assert.deepEqual(wait1(), [true, false], 'the next step is ready first');
+  await wait(220);
+  assert.deepEqual(wait1(), [false, false]);
+  await mouse(pass, 500, 300);
+  assert.deepEqual(wait1(), [true, true]);
+  await M.act(async () => D.win.dispatchEvent(new D.win.MouseEvent('mousemove', { clientX: 504, clientY: 300 })));
+  assert.deepEqual(wait1(), [true, true], 'a hand shakes');
+  await M.act(async () => D.win.dispatchEvent(new D.win.MouseEvent('mousemove', { clientX: 500, clientY: 340 })));
+  assert.deepEqual(wait1(), [false, false], 'the pointer went elsewhere');
   for (const n of ['1.1', '1.2', '1.3']) {
     await mouse(button(card(n), 'Pass'), 500, 300, 2);
-    await wait(450);
+    await wait(560);
   }
   assert.deepEqual(all(), ['pass', 'pass', 'pass', 'todo']);
 });

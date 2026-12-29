@@ -1,6 +1,7 @@
 // One checklist step of Test Day: its result buttons, notes, fill-in blanks, OpMode buttons, live values, captures, and
 // for a step with auto-checks, Kinetic's suggestion chip with Accept (never marked without a click).
-import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { create } from 'zustand';
 import { quotedPhrases, type ChecklistItem } from './parse';
 import { changeText, type Capture, type ItemResult, type ItemStatus } from './session';
 import { useRobot } from '../../robot/store';
@@ -21,18 +22,46 @@ const RESULT_BUTTONS: { status: DoneStatus; label: string; key: string }[] = [
 ];
 
 /** The last mouse click that marked a step.  A mark can move the list, so a second click at the same place soon after it
- *  could mark another step, or take the mark back.  It does nothing. */
-const lastMark = { id: '', at: -Infinity, x: 0, y: 0 };
+ *  could mark another step, or take the mark back.  It does nothing, and the button under the pointer looks off until
+ *  clicks count again: `same` on the marked step, `next` on the others.  Moving the pointer away ends it, too. */
+const useLastMark = create(() => ({ id: '', x: 0, y: 0, same: false, next: false }));
 const REPEAT_MS = 700;
-/** On another step: the next step comes under a still pointer, and a person can pass one step after the other fast. */
-const REPEAT_NEXT_MS = 400;
+/** On another step: Windows takes two clicks up to 0.5 s apart as a double click. */
+const REPEAT_NEXT_MS = 500;
 const REPEAT_PX = 8;
+const waits = (m: ReturnType<typeof useLastMark.getState>, id: string) => (id === m.id ? m.same : m.next);
+const leftPlace = (m: ReturnType<typeof useLastMark.getState>, e: { clientX: number; clientY: number }) => Math.hypot(e.clientX - m.x, e.clientY - m.y) > REPEAT_PX;
+let endWait = () => {};
 function marked(e: React.MouseEvent, id: string) {
-  if (e.detail > 0) Object.assign(lastMark, { id, at: performance.now(), x: e.clientX, y: e.clientY });
+  if (e.detail === 0) return;
+  endWait();
+  useLastMark.setState({ id, x: e.clientX, y: e.clientY, same: true, next: true });
+  const next = setTimeout(() => useLastMark.setState({ next: false }), REPEAT_NEXT_MS);
+  const same = setTimeout(() => endWait(), REPEAT_MS);
+  const move = (ev: MouseEvent) => void (leftPlace(useLastMark.getState(), ev) && endWait());
+  window.addEventListener('mousemove', move);
+  endWait = () => {
+    clearTimeout(next);
+    clearTimeout(same);
+    window.removeEventListener('mousemove', move);
+    endWait = () => {};
+    useLastMark.setState({ same: false, next: false });
+  };
 }
 function isRepeat(e: React.MouseEvent, id: string): boolean {
-  if (performance.now() - lastMark.at > (id === lastMark.id ? REPEAT_MS : REPEAT_NEXT_MS) || Math.hypot(e.clientX - lastMark.x, e.clientY - lastMark.y) > REPEAT_PX) return false;
+  const m = useLastMark.getState();
+  if (!waits(m, id) || leftPlace(m, e)) return false;
   return !(e.target as Element).closest('.op-stop'); // STOP always counts
+}
+
+/** The group of result buttons (a component of its own, so that a mark draws no card again). */
+function ResultGroup({ id, children }: { id: string; children: ReactNode }) {
+  const wait = useLastMark((m) => waits(m, id));
+  return (
+    <div className={`testday-status ${wait ? 'wait' : ''}`} role="group" aria-label="Result">
+      {children}
+    </div>
+  );
 }
 
 interface ItemCardProps {
@@ -296,7 +325,7 @@ export const ItemCard = memo(function ItemCard({
             </span>
           )}
         </div>
-        <div className="testday-status" role="group" aria-label="Result">
+        <ResultGroup id={item.id}>
           {RESULT_BUTTONS.map((b) => (
             <button
               key={b.status}
@@ -313,7 +342,7 @@ export const ItemCard = memo(function ItemCard({
               {b.label}
             </button>
           ))}
-        </div>
+        </ResultGroup>
       </div>
 
       {change && (
