@@ -772,6 +772,67 @@ public class KineticPoseEstimatorTest {
         }
     }
 
+    /**
+     * Average distance (in) from the true place over 30 s with 30 frames a second, sharp starts and stops, and random
+     * odometry noise (in per loop). way 0 writes the whole pose back, 1 adds all three corrections, and 2 and 3 leave
+     * the localizer alone, in APPLY and in SHADOW, and use the fused pose. The last two values are the fused pose.
+     */
+    private static double[] noisy(int way, double noise, int seed) {
+        KineticPoseEstimator est = new KineticPoseEstimator("N").frame("pedro").visionFrame("pedro")
+                .mode(way == 3 ? KineticPoseEstimator.SHADOW : KineticPoseEstimator.APPLY);
+        Random camera = new Random(seed), odometry = new Random(1000 + seed);
+        double x = 60, ox = 60, oy = 60, oh = Math.toRadians(5), sum = 0, next = 0.1;
+        est.reset(ox, oy, oh);
+        for (int i = 1; i <= 1500; i++) {
+            double s = i * 0.02, u = s % 3, step = u < 2.5 ? (s % 6 < 3 ? 0.8 : -0.8) : 0; // full speed at once
+            x += step;
+            double f = step + noise * odometry.nextGaussian(), l = noise * odometry.nextGaussian();
+            ox += f * Math.cos(oh) - l * Math.sin(oh);
+            oy += f * Math.sin(oh) + l * Math.cos(oh);
+            long t = 1000000000L + i * 20000000L;
+            est.addOdometry(ox, oy, oh, t);
+            if (s >= next) {
+                next += 1 / 30.0;
+                est.addVision(x + 0.7 * camera.nextGaussian(), 60 + 0.7 * camera.nextGaussian(),
+                        Math.toRadians(1.5) * camera.nextGaussian(), t, 2, 40, 1);
+            }
+            if (est.correctedThisLoop() && way == 0) {
+                ox = est.x();
+                oy = est.y();
+                oh = est.heading();
+            } else if (est.correctedThisLoop() && way == 1) {
+                ox += est.correctionX();
+                oy += est.correctionY();
+                oh += est.correctionHeading();
+            }
+            sum += way < 2 ? Math.hypot(ox - x, oy - 60) : Math.hypot(est.x() - x, est.y() - 60);
+        }
+        return new double[]{sum / 1500, est.x(), est.y()};
+    }
+
+    @Test
+    public void smallAppliedCorrectionsAreRecognizedInOdometryNoise() {
+        for (double noise : new double[]{0.005, 0.01, 0.02}) {
+            double whole = 0, added = 0, raw = 0;
+            for (int seed = 1; seed <= 10; seed++) {
+                whole += noisy(0, noise, seed)[0] / 10;
+                added += noisy(1, noise, seed)[0] / 10;
+                raw += noisy(2, noise, seed)[0] / 10;
+            }
+            assertEquals(noise + ": whole pose as good as raw odometry", raw, whole, 0.03);
+            assertTrue(noise + ": all three added " + added + ", raw " + raw, added < raw + 0.5);
+        }
+    }
+
+    @Test
+    public void correctionsThatNobodyAppliesAreNeverTakenForApplied() {
+        for (double noise : new double[]{0, 0.005, 0.02}) {
+            for (int seed = 1; seed <= 10; seed++) {
+                assertArrayEquals(noise + " in, seed " + seed, noisy(3, noise, seed), noisy(2, noise, seed), 0.01);
+            }
+        }
+    }
+
     @Test
     public void anOdometryHeadingStdDevOfZeroKeepsYourOwnHeading() {
         KineticPoseEstimator est = new KineticPoseEstimator("O").frame("pedro").visionFrame("pedro")

@@ -194,25 +194,27 @@ if (fused.correctedThisLoop()) {
 }
 ```
 
-**Write back the whole pose**: `x()`, `y()`, and `heading()` together, in the loop where `correctedThisLoop()` is true, and in no other loop: written back in every loop, the pose ran far off the field in some of our simulated runs. Do not add `correctionX()` and `correctionY()` to your own pose. The guide of 1.9.31 and 1.9.32 allowed that, and it was wrong: a correction says how far vision moved the **fused** pose, not how far your own pose is from it. When your heading is off, the fused pose has already turned and needs almost no more correction, while your own pose keeps driving in the wrong direction.
+**Write back the whole pose**: `x()`, `y()`, and `heading()` together, in the loop where `correctedThisLoop()` is true, and in no other loop: written back in every loop, the pose ran far off the field in some of our simulated runs. Do not add `correctionX()` and `correctionY()` to your own pose, also not together with `correctionHeading()`. The guide of 1.9.31 and 1.9.32 allowed that, and it was wrong: a correction says how far vision moved the **fused** pose, not how far your own pose is from it. When your heading is off, the fused pose has already turned and needs almost no more correction, while your own pose keeps driving in the wrong direction.
 
 - **You keep raw odometry separate** (the localizer you give to `addOdometry` is never corrected): write nothing back. Use `x()`, `y()`, and `heading()` as the robot's pose in every loop.
 - **You want to keep your own heading**, for example from a gyro you trust: call `odometryStdDevs(1, 1, 0)` once, before the first loop, and still write back the whole pose. The 0 tells the estimator that your heading is exact, so vision moves only x and y, and `heading()` is your own. The heading must then be right: each degree it is off costs accuracy, as the table shows.
 
-The position error of the robot's own pose in our simulation, in inches: the average of a typical run, and in parentheses the largest error of all runs. The robot drove for 30 seconds at up to 40 in/s, straight, around a square, in circles, and in curves with strafing, with 5 and 10 camera frames a second, camera noise, and 6% wrong frames. The odometry was the corrected pose.
+The position error of the robot's own pose in our simulation, in inches: the average, and in parentheses the largest of all runs. The robot drove for 30 seconds at up to 40 in/s with sharp starts and stops, on four paths. The camera sent 10, 25, or 30 frames a second, off by about 0.7 in and 1.5 degrees, and 6% of them were wrong. The odometry had random noise of 0.005, 0.01, or 0.02 in in every loop, and was the corrected pose.
 
-| What your code does | Heading 1 degree off | 2 degrees off | 5 degrees off |
-|---|---|---|---|
-| **Writes back the whole pose** | 0.6 (4.4) | 0.6 (4.4) | 0.6 (4.4) |
-| Whole pose, with `odometryStdDevs(1, 1, 0)` | 0.6 (4.3) | 0.7 (4.5) | 1.2 (5.6) |
-| Adds all three corrections | 0.6 (5.6) | 0.6 (5.6) | 0.6 (5.7) |
-| Writes back `x()` and `y()`, keeps its own heading | 0.7 (5.5) | 0.9 (6.2) | 1.2 (8.0) |
-| Adds only `correctionX()` and `correctionY()` | 2.3 (10.1) | 3.0 (13.0) | 5.6 (25.0) |
-| No correction at all | 1.3 (4.7) | 2.4 (8.5) | 5.8 (20.5) |
+| What your code does | Heading right, noise 0.005 in | Heading right, 0.01 in | Heading right, 0.02 in | 1 degree off, 0.01 in | 5 degrees off, 0.01 in |
+|---|---|---|---|---|---|
+| **Writes back the whole pose** | 0.5 (4.5) | 0.5 (4.5) | 0.5 (4.5) | 0.5 (4.5) | 0.5 (4.5) |
+| Whole pose, with `odometryStdDevs(1, 1, 0)` | 0.5 (4.3) | 0.5 (4.3) | 0.5 (4.4) | 0.5 (4.3) | 0.8 (4.9) |
+| Adds all three corrections | 0.6 (4.8) | 0.6 (4.8) | 0.7 (7.1) | 0.6 (4.8) | 0.6 (4.8) |
+| Writes back `x()` and `y()`, keeps its own heading | 0.5 (4.3) | 0.5 (4.3) | 0.5 (4.4) | 0.5 (4.3) | 0.8 (11.3) |
+| Adds only `correctionX()` and `correctionY()` | 1.0 (9.0) | 1.1 (9.0) | 1.1 (10.3) | 1.4 (11.2) | 6.2 (29.2) |
+| No correction at all | 0.2 (0.5) | 0.4 (1.1) | 0.7 (2.2) | 1.5 (4.7) | 7.0 (20.9) |
 
-With 30 frames a second, writing back the whole pose stays as good, and writing back only `x()` and `y()` with a heading that is 5 degrees off gets worse: 3.2 (19.5).
+**When no correction is better**: when your start pose and heading are right and your odometry is good, leave the estimator in Shadow. In the simulation, odometry alone then never was more than 2.2 in off, against 4.5 in with the camera, because each camera frame also brings its own error. **APPLY** pays off when the heading is a degree or more off, when the start pose is uncertain, or when the robot gets bumped or drives for long. Compare both in Shadow with your own robot first.
 
-Kinetic never calls your localizer: your code decides what to do with the correction, and it must do it in the loop the correction was made. The estimator notices that the next odometry pose jumped by the correction, so it does not count it twice. If the robot starts or stops sharply in that same loop, the jump can be missed, and that one correction counts twice until the next frames remove it.
+**Adding the corrections**, also all three, was much worse before 1.9.36, up to 3.1 (25.2) in the table: the estimator missed small corrections in the noise, and that pose never got them back. It now recognizes them once your code has clearly applied a few, but one that is missed still stays. Writing back the whole pose repairs that at the next frame.
+
+Kinetic never calls your localizer: your code decides what to do with the correction, and it must do it in the loop the correction was made. The estimator notices that the next odometry pose jumped by the correction, so it does not count it twice. From library 1.9.36 on, a jump that is lost in odometry noise or a sharp start counts as applied when your code clearly applied the corrections before it. The first ones can still be missed, and count twice until the next frames remove them.
 
 **Frames.** The estimator's own poses are in the frame you give `frame(...)` (`"pedro"` or `"ftc"`; with no call, the frame from `Kinetic.setFieldFrame`). Vision poses are in `visionFrame(...)`, `"ftc"` by default, which is what the Limelight and AprilTag adapters publish. See [Field frames](robot-api.md#field-frames). The conversion needs the field size: the estimator takes it from the Auto Builder project on the robot, so the autos and the camera agree, or from `fieldSizeIn(...)`. With neither, it uses 144 in.
 
