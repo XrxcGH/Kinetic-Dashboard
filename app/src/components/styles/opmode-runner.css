@@ -78,7 +78,31 @@
 .sp-step-num.sp-runner-notice {
   color: var(--warn);
 }
+/* The confirmation, always in view with the buttons.  Use reaches into the gap above the line, so it moves none of them. */
+.sp-runner-swap {
+  position: relative;
+  display: block;
+  padding-right: calc(55% + 8px);
+}
+.sp-runner-swap > .sp-ellipsis {
+  display: block;
+}
+.sp-runner-swap > .btn {
+  position: absolute;
+  right: 0;
+  bottom: -2px;
+  max-width: 55%;
+  letter-spacing: normal;
+  text-transform: none;
+}
 @container (max-width: 280px) {
+  /* Room for the name only: the reason is under the buttons. */
+  .sp-runner-swap > .sp-ellipsis {
+    visibility: hidden;
+  }
+  .sp-runner-swap > .btn {
+    max-width: 100%;
+  }
   .sp-steps {
     grid-template-columns: minmax(0, 1fr);
   }

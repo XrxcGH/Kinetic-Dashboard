@@ -26,6 +26,7 @@ import { opModeGroups } from '../lib/opModeOrder';
 import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
 import { initSwapText, pickOpMode, useAskedInit, useConfirmInit, useInitSwap } from '../robot/initGuard';
+import { UseInit } from './UseInit';
 import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
 import { useCompetitionOffKind } from './notConnected';
@@ -568,9 +569,14 @@ export function OpModeRunner({
       </label>
       <div className="sp-runner-step">
         {/* The warning's own line is under the buttons, where it moves none of them; this one is always in view with them. */}
-        {swap && inInit ? <span className="sp-step-num sp-runner-notice">▲ Changed elsewhere: confirm below</span> : notice ? <span className="sp-step-num sp-runner-notice">▲ {notice.short}</span> : <span className="sp-step-num">Step 2 · INIT, then START</span>}
+        {swap && inInit ? (
+          <span className="sp-step-num sp-runner-notice sp-runner-swap">
+            <span className="sp-ellipsis">▲ Changed elsewhere</span>
+            <UseInit key={inInit} name={inInit} title={initSwapText(swap)} onUse={() => confirm(inInit)} />
+          </span>
+        ) : notice ? <span className="sp-step-num sp-runner-notice">▲ {notice.short}</span> : <span className="sp-step-num">Step 2 · INIT, then START</span>}
         <div ref={focusRef} tabIndex={-1} className="sp-steps" role="group" aria-label="OpMode controls">
-          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || quiet || !!busy || running} onClick={() => act('init', sel)} title={titles.init}>
+          <button className={`btn primary sp-big-btn op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={!sel || !connected || quiet || !!busy || running} onClick={() => (pickOpMode(sel), act('init', sel))} title={titles.init}>
             <Icon name="power" size={18} /> INIT
           </button>
           <button className={`btn go sp-big-btn op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={!startReady || quiet || !!busy} onClick={() => act('start', inInit)} title={titles.start}>
@@ -587,10 +593,7 @@ export function OpModeRunner({
       </div>
       {swap && inInit && (
         <Callout kind="warn" role="status">
-          <p style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}>{initSwapText(swap)}</p>
-          <button key={inInit} type="button" className="btn small" style={{ maxWidth: '100%' }} onClick={() => confirm(inInit)}>
-            <span className="sp-ellipsis">Use {inInit}</span>
-          </button>
+          <p style={{ margin: 0, overflowWrap: 'anywhere' }}>{initSwapText(swap)}</p>
         </Callout>
       )}
       {/* Under the buttons, so it moves none of them. */}

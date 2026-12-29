@@ -16,6 +16,12 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Optimize** finds faster routes for paths with many waypoints. From about 8 on, it mostly found nothing.
 - **Optimize** keeps the extra room beside obstacles at every place of the route. When your route was close to an obstacle at one place, the new one could be as close to it anywhere, for example at a corner. A route that crosses a no-go area no longer gets deeper into it.
 - **Optimize** says under **Check these** also when the new route has 4 in or less beside an obstacle and that is at most half of the room before, and when it still touches something, how deep, and how much longer. The seconds saved are now the difference of the two times beside them.
+- **START** stays off for an OpMode that somebody initialized elsewhere as long as you picked another one of its kind here, also after your OpMode ran. After one run, a single click started the other one, while the list still showed your pick.
+- An Autonomous you picked no longer holds **START** when the Driver Station initializes the TeleOp.
+- **Use** takes no click in the first 0.7 s after it appears or its name changes. In **Test Day**, a click meant for a step could press it.
+- **Test Day** in a narrow window: the bar with **Use** no longer covers the button that has the focus or the step you select with **J** and **K**. It starts with "START is off", the **Live robot** panel has the full reason, too, and after **Enter** on **Use**, **Tab** goes on from **START**.
+- **Autos & Field**: **Use** is right above the buttons, so it is in view together with **START** in a small window.
+- **Connection bar** on a phone: **STOP** is whole down to 320 px, also while Kinetic records, and **Robot details** no longer lies under **Red**, where a click set the alliance.
 
 ## 1.9.36
 

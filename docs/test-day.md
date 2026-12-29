@@ -46,7 +46,7 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected and scrolled into view (the next one below, or else the first one left above). After a fail, the failed step stays selected so its fix-it note stays in view; **Next open step** moves on when you are ready. With the filter **Not done** or **Failed**, a step that you mark stays in the list until you click a filter again, and the keys work only on the steps that show. When you scrolled the selected step out of view, the first press of **P**, **F**, **S**, or **U** only brings it back, and the next press marks it.
 6. Click **Add a note** for anything worth writing down.
 
-The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.
+The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list. When somebody initializes another OpMode elsewhere in place of yours, **START** is off until you click **Use** and its name in this panel or, on narrow windows, also at the lower edge of the window (see [OpMode Control](opmode-control.md)).
 
 While the robot is not responding, or after the connection is lost, the page says how old the robot's values are, such as **Last values, 0:20 ago**, and shows them in gray (see [Kinetic does not connect](troubleshooting.md#kinetic-does-not-connect)). A capture made then says that its values are not live.
 
