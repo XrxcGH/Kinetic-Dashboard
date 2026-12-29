@@ -318,6 +318,9 @@ export function useEscStops(): boolean {
   return useRobot(escStopsNow);
 }
 
+/** Whether an INIT or START from here is on its way: the robot has neither refused nor reported it (hook). */
+export const useStartPending = (): boolean => useRobot(() => unreported > 0);
+
 /** Sends the STOP of an Esc press, and names its OpMode where no STOP button flashes.  Not "stopped": it may run on. */
 async function sendEscStop(): Promise<void> {
   const name = activeOpModeName(currentState(useRobot.getState()));
