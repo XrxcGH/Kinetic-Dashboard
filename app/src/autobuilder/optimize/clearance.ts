@@ -28,15 +28,17 @@ function clearances(path: KPath, project: KProject, alliance: AllianceColor): Ma
 
 export function clearanceNotes(name: string, was: KPath, now: KPath, project: KProject): string[] {
   const other: AllianceColor = project.defaultAlliance === 'red' ? 'blue' : 'red';
-  const said = (alliance: AllianceColor) => {
+  const out: string[] = [];
+  const said = new Set<string>();
+  for (const alliance of project.allianceFlip === 'none' ? [project.defaultAlliance] : [project.defaultAlliance, other]) {
     const before = clearances(was, project, alliance);
-    return [...clearances(now, project, alliance)].flatMap(([what, d]) => {
+    for (const [what, d] of clearances(now, project, alliance)) {
       const b = before.get(what) ?? Infinity;
-      return d < TIGHT_IN && b - d >= LESS_IN ? [`“${name}” now passes ${what} with ${d.toFixed(1)} in to spare beyond the margin, before ${b.toFixed(1)} in`] : [];
-    });
-  };
-  const drawn = said(project.defaultAlliance);
-  // the same sentence for both alliances once
-  const flipped = project.allianceFlip === 'none' ? [] : said(other).filter((s) => !drawn.includes(s));
-  return [...drawn, ...flipped.map((s) => `${s}, on the ${other} alliance`)].map((s) => `${s}. A larger margin in the project gives the robot more room.`);
+      if (!(d < TIGHT_IN && b - d >= LESS_IN) || said.has(what)) continue;
+      said.add(what); // one sentence for both alliances
+      const where = alliance === other ? `, on the ${other} alliance` : '';
+      out.push(`“${name}” now passes ${what} with ${d.toFixed(1)} in to spare beyond the margin, before ${b.toFixed(1)} in${where}. A larger margin in the project gives the robot more room.`);
+    }
+  }
+  return out;
 }

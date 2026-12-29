@@ -185,7 +185,7 @@ test('a route that already touches something does not go deeper to be out sooner
 
 test('a route that now passes close to an area says so once for both alliances (R9)', () => {
   const p = draw([[20, 70, 0, 0, 0, 60], [120, 70, 0, 60, 0, 0]]);
-  const both = { ...project, keepOut: [box(141.348 / 2, 70, 20, 20)] };
+  const both = { ...project, keepOut: [box(70, 70, 20, 20)] };
   const r = run(p, both);
   faster(r, p, both);
   const said = r.notes.filter((n) => n.includes('“Box”'));
