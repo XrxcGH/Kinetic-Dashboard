@@ -447,9 +447,10 @@ function SeasonCard() {
     if (
       check.conflict === 'imported' &&
       !(await askConfirm({
-        title: `Replace ${check.entry.label}?`,
-        message: `You already imported a pack with the id "${ok.id}". Importing this file replaces it.`,
+        title: `Replace ${useSeason.getState().imported.find((e) => e.id === ok.id)?.label ?? ok.id}?`,
+        message: `You already imported this pack with the id "${ok.id}". Importing ${check.entry.label} from ${name} replaces it, and the old one cannot be brought back.`,
         okLabel: 'Replace',
+        focusCancel: true,
       }))
     )
       return;

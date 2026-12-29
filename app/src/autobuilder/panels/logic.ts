@@ -20,7 +20,7 @@ import { wrapDeg } from '../math/trajectory.ts';
 import { flipShape } from '../canvas/geometry.ts';
 import { CONSTRAINT_PRESET_TABLE, motorWheelSpeedIn, round3, type ConstraintPresetId } from '../model.ts';
 import { isGroupNode, nodeAtPath, resolveMove, type GroupNode, type NodePath } from '../commandTree.ts';
-import { decimalPoint } from '../../lib/num.ts';
+import { decimalPoint, fixed } from '../../lib/num.ts';
 
 // ------------------------------------------------------------------------------------------------ numbers
 
@@ -99,7 +99,7 @@ export function metricHint(fieldUnit: string | undefined, value: number | null |
 export function metricText(fieldUnit: string | undefined, value: number | null | undefined): string | null {
   const m = fieldUnit ? METRIC[fieldUnit] : undefined;
   if (!m || value === null || value === undefined || !Number.isFinite(value)) return null;
-  return `${(value * m.factor).toFixed(m.decimals)} ${m.unit}`;
+  return `${fixed(value * m.factor, m.decimals)} ${m.unit}`;
 }
 
 /**
