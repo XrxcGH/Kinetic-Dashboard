@@ -25,7 +25,7 @@ import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop, useEscStops } from '../rob
 import { opModeGroups } from '../lib/opModeOrder';
 import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
-import { initSwapText, pickOpMode, useAskedInit, useConfirmInit, useInitSwap } from '../robot/initGuard';
+import { initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../robot/initGuard';
 import { UseInit } from './UseInit';
 import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
@@ -689,9 +689,8 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const competition = !!useCompetitionOffKind();
   const { busy, act } = useOpModeActions();
-  // STOP also takes back an INIT that the robot has not reported yet.
+  // STOP is for whatever runs, also an INIT that the robot has not reported yet.
   const canStop = useEscStops();
-  const asked = useAskedInit() === name;
   if (!exists) return null;
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
@@ -717,7 +716,7 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
         <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start', name)} title={titles.start}>
           <Icon name="play" size={13} /> START
         </button>
-        <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!mine && !busy && !(canStop && asked)} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!mine && !busy && !canStop} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>

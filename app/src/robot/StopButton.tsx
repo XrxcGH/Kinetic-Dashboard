@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react';
 import { escStopsNow, useEscStops } from './autoStop';
 import { sendStop } from './stopOpMode';
+import { notify } from '../components/toast';
 
 /** STOP while an OpMode may be running, or nothing.  It also stays until a press on it is over. */
 export function StopButton(props: { className?: string; role?: 'menuitem' }) {
@@ -76,12 +77,28 @@ let place: { box: DOMRect; until: number } | null = null;
 const keepPlace = (box: DOMRect) => void (place = { box, until: performance.now() + STOP_PLACE_MS });
 let swallow = false;
 
+/** How long after the page changed by itself a press where its STOP was means STOP. */
+export const STOP_GONE_MS = 2000;
+let gone: { boxes: DOMRect[]; until: number } | null = null;
+/** The press going on was on such a place, so nothing under it is pressed. */
+let onGone = false;
+/**
+ * Before the Dashboard changes its tab by itself, as at START: a person can be on the way to STOP on a card of the old
+ * tab.  The next press, where that STOP was, sends STOP while an OpMode may run.
+ */
+export function keepStopPlaces(): void {
+  if (typeof document === 'undefined') return;
+  const boxes = [...document.querySelectorAll('.page-wrap .op-stop:not(:disabled)')].map(visibleBox).filter((r) => r != null);
+  gone = boxes.length ? { boxes, until: performance.now() + STOP_GONE_MS } : null;
+}
+
 /**
  * The press on a STOP (class op-stop) that is not over yet.  Another laptop or the Driver Station can initialize or start
  * an OpMode during it, and the browser sends no click when the button was drawn again or moved away under the pointer.
- * Then the end of the press sends STOP.  `clicked`: the click came, so the button itself did it.
+ * Then the end of the press sends STOP.  `clicked`: the click came, so the button itself did it.  `own`: a STOP that ends
+ * a test of its own first (data-own-stop, the name of what it ends): the end of the press clicks it, unless it is gone.
  */
-let press: { clicked: boolean; box: DOMRect | null } | null = null;
+let press: { clicked: boolean; box: DOMRect | null; own?: string } | null = null;
 const pressWatchers = new Set<() => void>();
 const setPress = (p: typeof press) => {
   press = p;
@@ -105,18 +122,19 @@ function endPress(waitMs: number): void {
   setTimeout(() => {
     if (press !== p) return;
     setPress(null);
-    if (p.clicked || !escStopsNow()) return;
+    if (p.own && !p.clicked) document.querySelector<HTMLButtonElement>(`[data-own-stop="${p.own}"]`)?.click();
+    if (p.own || p.clicked || !escStopsNow()) return;
     if (p.box) keepPlace(p.box);
     void sendStop();
   }, waitMs);
 }
 
 function watchPress(e: Event): void {
-  const stop = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.op-stop') : null;
+  const stop = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.op-stop, [data-own-stop]') : null;
   const space = (e as KeyboardEvent).key === ' ';
   if (e.type === 'pointerdown' || (e.type === 'keydown' && space && !(e as KeyboardEvent).repeat)) {
     const on = stop && !stop.disabled && !((e as PointerEvent).button > 0);
-    if (on || press) setPress(on ? { clicked: false, box: visibleBox(stop) } : null);
+    if (on || press) setPress(on ? { clicked: false, box: visibleBox(stop), own: stop.dataset.ownStop } : null);
   } else if (e.type === 'click') {
     if (stop && press) press.clicked = true;
   } else if (e.type === 'pointerup') endPress((e as PointerEvent).pointerType === 'mouse' ? 0 : TOUCH_CLICK_MS);
@@ -128,11 +146,18 @@ function watchPress(e: Event): void {
 function guardPlace(e: globalThis.MouseEvent): void {
   const at = e.target instanceof Element ? e.target : null;
   const stop = at?.closest('.op-stop');
-  if (e.type === 'pointerdown' || e.type === 'mousedown') {
+  if (e.type === 'pointerdown') {
+    onGone = !stop && !e.button && !!gone && performance.now() < gone.until && gone.boxes.some((r) => inBox(r, e)) && !document.querySelector('.modal-backdrop') && escStopsNow();
+    if (!onGone) gone = null;
+    else void sendStop().then((ok) => ok && notify('STOP sent: you clicked where STOP was before the tab changed.', 'info', { once: true }));
+  }
+  if (e.type === 'click' && e.detail === 0) return; // by the keyboard
+  if (onGone) swallow = true;
+  else if (e.type === 'pointerdown' || e.type === 'mousedown') {
     const near = at?.matches('.modal-backdrop, .ed-quick-backdrop') ? NEAR_PX : 0;
     swallow = !stop && !!place && performance.now() < place.until && inBox(place.box, e, near) && !escStopsNow();
     if (swallow) keepPlace(place!.box); // more clicks in a row
-  } else if (e.type === 'click' && e.detail === 0) return; // by the keyboard
+  }
   if (swallow) {
     e.preventDefault();
     e.stopImmediatePropagation();

@@ -106,6 +106,9 @@ test('a test whose own text already says that the OpMode ended gets no second no
   assert.deepEqual(notices(), ['Esc sent STOP to Lift test.'], 'the next Esc is on its own');
 });
 
+/** For a second after its end, another INIT can take the place of an OpMode, and Esc still sends STOP. */
+const afterGap = () => inAct(() => new Promise((ok) => setTimeout(ok, 1100)));
+
 test('the hint of a field says what Esc does now', async () => {
   await open('dashboard', 'Drive');
   await state('Drive', 'RUNNING', 5000);
@@ -116,6 +119,7 @@ test('the hint of a field says what Esc does now', async () => {
   await inAct(() => card.host.querySelector('input').focus());
   assert.equal(hint(), 'Enter sends, Esc stops the robot');
   await state('Drive', 'STOPPED', 6000);
+  await afterGap();
   assert.equal(hint(), 'Enter sends, Esc cancels');
   await state('Drive', 'RUNNING', 7000);
   await card.render(el('number-input', 'Lift/Goal', 150));
@@ -131,6 +135,7 @@ test('the tips of the measure tools say so while Esc also stops the robot', asyn
   await state('Drive', 'RUNNING', 8000);
   assert.equal(tip(), 'Drag to measure a distance. Esc stops the robot too.');
   await state('Drive', 'STOPPED', 9000);
+  await afterGap();
   assert.equal(tip(), 'Drag to measure a distance. Esc to stop.');
   assert.match(fs.readFileSync(path.join(APP, 'src/widgets/special/fieldMarks.ts'), 'utf8'), /Esc \$\{f\.escStops \? 'stops the robot' : 'to stop'\}/);
 });

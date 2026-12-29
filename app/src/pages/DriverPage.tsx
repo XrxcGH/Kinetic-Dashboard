@@ -330,7 +330,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
             </button>
             <button
               key={stopPing}
-              className={`btn ds-btn ds-btn-stop stop ${stopPing ? 'ds-ping' : ''} ${stopBusy ? 'ds-pending-soft' : ''}`}
+              className={`btn ds-btn ds-btn-stop stop op-stop ${stopPing ? 'ds-ping' : ''} ${stopBusy ? 'ds-pending-soft' : ''}`}
               aria-busy={stopBusy}
               onClick={doStop}
               title="Stop the OpMode (Esc)"

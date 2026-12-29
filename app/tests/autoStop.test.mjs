@@ -350,9 +350,16 @@ test('run time: an INIT a busy robot accepted but has not reported yet counts as
       assert.equal(stops, 1, 'accepted 10 s ago, no INIT reported yet');
       S.setState({ opModeState: { t: 'opmodeState', name: 'Drive', state: 'INIT', ts: 3 } });
       S.setState({ opModeState: stopped(4) });
+      await answer(false);
+    });
+    await later(72_000, () => {
       esc1();
       assert.equal(stops, 1, 'reported, then stopped: known idle');
-      await answer(false);
+      S.setState({ opModeState: { t: 'opmodeState', name: 'Drive', state: 'RUNNING', ts: 5 } });
+      S.setState({ opModeState: stopped(6) });
+      esc1();
+      assert.equal(stops, 2, 'just ended with no STOP from here: another INIT can be on its way');
+      stops = 1;
     });
     await later(80_000, () => esc1());
     assert.equal(stops, 1, 'refused: nothing started');

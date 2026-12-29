@@ -9,7 +9,6 @@ import { useRobot } from '../../robot/store';
 import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useNotResponding } from '../../robot/reach';
 import { useEscStops } from '../../robot/autoStop';
-import { useAskedInit } from '../../robot/initGuard';
 import { useOpModeActions } from '../../components/OpModeRunner';
 import { Icon } from '../../components/panelKit';
 import { cssZoomFactor } from '../../lib/uiScale';
@@ -25,7 +24,6 @@ function MenuRow({ name }: { name: string }) {
   const quiet = useNotResponding();
   const { busy, act } = useOpModeActions();
   const canStop = useEscStops();
-  const asked = useAskedInit() === name;
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
   return (
@@ -41,7 +39,7 @@ function MenuRow({ name }: { name: string }) {
         <button type="button" className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start', name)} title={quiet ? OFF_NOT_RESPONDING : mine ? `Start ${name}` : `INIT ${name} first`}>
           <Icon name="play" size={13} /> START
         </button>
-        <button type="button" className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop' || (!mine && !(canStop && asked))} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button type="button" className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={busy === 'stop' || (!mine && !canStop)} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>
