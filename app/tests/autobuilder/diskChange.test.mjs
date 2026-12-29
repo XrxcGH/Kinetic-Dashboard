@@ -105,13 +105,16 @@ test('Keep mine writes over it, and the next Save does not ask again', async () 
   assert.equal(questions().length, 1);
 });
 
-test('Load takes the one on disk as one undo step, and still saves the other files', async () => {
+test('Load takes the one on disk as one undo step, and writes nothing until the student saves again', async () => {
   move('A', 40);
   move('B', 41);
   disk.set(A, serializePath(lane('A', 50)));
   ui.answers = ['load'];
   assert.equal(await io.saveAll(), false, 'not everything of the student is saved');
-  assert.deepEqual(writes, [B]);
+  // Half of an optimized route beside another program's version of the other half would no longer meet.
+  assert.deepEqual(writes, []);
+  assert.ok(st().files['path:B'].dirty);
+  assert.match(toasts().at(-1).text, /Nothing was saved/);
   assert.equal(xOf(disk.get(A)), 50);
   assert.equal(hereX('A'), 50);
   assert.equal(st().files['path:A'].dirty, false);
@@ -129,6 +132,103 @@ test('a file on disk that cannot be read is not loaded, and nothing is written',
   assert.deepEqual(writes, []);
   assert.equal(hereX('A'), 40);
   assert.match(toasts()[0].text, /could not be read/);
+});
+
+test('Save says "Everything is saved" only when every file is in the folder as it is here', async () => {
+  assert.equal(await io.saveAll(), true);
+  assert.equal(toasts().at(-1).text, 'Everything is saved.');
+  // Renamed or deleted, with nothing unsaved.
+  const all = new Map(disk);
+  disk.clear();
+  ui.answers = [null];
+  assert.equal(await io.saveAll(), false);
+  assert.match(questions()[0].title, /folder is gone/);
+  assert.equal(toasts().length, 1);
+  // One file left, one edited: all the missing ones are named.
+  disk.set(P, all.get(P));
+  move('A', 40);
+  ui.answers = [null, 'again'];
+  assert.equal(await io.saveAll(), false);
+  assert.deepEqual(writes, []);
+  const q = questions()[1];
+  assert.match(q.title, /3 files are not in the folder/);
+  for (const n of ['A', 'B', 'Main']) assert.ok(q.message.includes(`“${n}”`), q.message);
+  assert.equal(await io.saveAll(), true);
+  assert.deepEqual([...disk.keys()].sort(), [...all.keys()].sort());
+  assert.equal(xOf(disk.get(A)), 40);
+  assert.equal(toasts().at(-1).text, 'Saved 3 files.');
+});
+
+test('a file that somebody deleted on purpose stays out, and Save never calls it saved', async () => {
+  disk.delete(B);
+  ui.answers = ['leave'];
+  assert.equal(await io.saveAll(), true);
+  assert.deepEqual(writes, []);
+  assert.match(toasts().at(-1).text, /“B” is not in the folder/);
+  assert.doesNotMatch(toasts().at(-1).text, /Everything is saved/);
+  // The next Save does not ask again, and says it again.
+  move('A', 40);
+  assert.equal(await io.saveAll(), true);
+  assert.deepEqual(writes, [A]);
+  assert.equal(questions().length, 1);
+  assert.match(toasts().at(-1).text, /Saved one file.*“B” is not in the folder/);
+  // An edited one beside it.
+  disk.delete(A);
+  move('A', 41);
+  disk.delete(M);
+  ui.answers = ['leave'];
+  assert.equal(await io.saveAll(), true);
+  assert.deepEqual([...disk.keys()].sort(), [A, P].sort());
+  assert.equal(questions().length, 2);
+});
+
+test('Save with a clean file that changed, is locked, or cannot be read: nothing false is said', async () => {
+  disk.set(B, serializePath(lane('B', 50)));
+  assert.equal(await io.saveAll(), true);
+  assert.equal(hereX('B'), 50);
+  assert.deepEqual(toasts().map((t) => t.text), ['Loaded “B” from disk. Undo brings your version back.']);
+  disk.set(B, '<<<<<<< HEAD');
+  move('A', 40);
+  assert.equal(await io.saveAll(), true, 'a damaged file does not stop the others');
+  assert.equal(xOf(disk.get(A)), 40);
+  assert.match(toasts().at(-1).text, /Saved one file.*“B”.*cannot be read/);
+  disk.set(B, serializePath(lane('B', 50)));
+  locked.add(B);
+  assert.equal(await io.saveAll(), true);
+  assert.match(toasts().at(-1).text, /“B”/);
+  assert.doesNotMatch(toasts().at(-1).text, /Everything is saved/);
+  assert.deepEqual(questions(), []);
+});
+
+test('Save of the project settings, or of one file, also looks when nothing is unsaved', async () => {
+  disk.delete(P);
+  disk.delete(A);
+  ui.answers = [false, true, true];
+  assert.equal(await io.saveProject(), false);
+  assert.equal(await io.saveProject(), true);
+  assert.ok(disk.has(P));
+  assert.equal(await io.saveOne('path:A'), true);
+  assert.ok(disk.has(A));
+});
+
+test('Rename before Save renames the saved text: the unsaved route stays unsaved as a whole', async () => {
+  move('A', 40);
+  move('B', 41);
+  ui.answers = ['C'];
+  assert.equal(await io.renameFile('path:A'), 'path:C');
+  assert.equal(xOf(disk.get('paths/C.kpath')), 30);
+  assert.equal(JSON.parse(disk.get('paths/C.kpath')).name ?? 'C', 'C');
+  assert.equal(disk.has(A), false);
+  assert.ok(st().files['path:C'].dirty && st().files['path:B'].dirty);
+  assert.equal(hereX('C'), 40);
+  assert.equal(await io.saveAll(), true);
+  assert.deepEqual([xOf(disk.get('paths/C.kpath')), xOf(disk.get(B))], [40, 41]);
+  // By capitals alone, too.
+  move('C', 50);
+  ui.answers = ['c'];
+  assert.equal(await io.renameFile('path:C'), 'path:c');
+  assert.equal(xOf(disk.get('paths/c.kpath')), 40);
+  assert.ok(st().files['path:c'].dirty);
 });
 
 test('other line endings, or the same content, are no change; a file that Save leaves alone is never asked about', async () => {
@@ -280,8 +380,9 @@ test('project settings that were not loaded never replace the ones in the folder
   // A path of the student's own beside it: only that one can be kept.
   st().loadAll({ kind: 'none' }, defaultProject(), null, []);
   st().createPath('A', null, lane('A', 40));
-  ui.answers = ['load', 'mine'];
-  await io.saveAll();
+  ui.answers = ['load', 'mine', 'mine'];
+  assert.equal(await io.saveAll(), false);
+  assert.equal(await io.saveAll(), true);
   assert.equal(disk.get(P), real);
   assert.equal(xOf(disk.get(A)), 40);
 });
@@ -343,7 +444,7 @@ test('Restore, then Save, asks about a file that changed on disk while Kinetic w
   await restart(() => {});
   ui.answers = ['load'];
   assert.equal(await io.saveAll(), false);
-  assert.deepEqual(writes, [B]);
+  assert.deepEqual(writes, []);
   assert.equal(xOf(disk.get(A)), 50);
   assert.equal(st().project.batteryScale, 0.7);
 });

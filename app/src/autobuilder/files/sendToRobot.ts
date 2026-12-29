@@ -17,7 +17,7 @@ import { backendFor } from './storageLocation';
 import { refreshRobot } from './robotSync';
 import { confirmSend } from './robotConfirm';
 import { askDisk } from './diskCheck';
-import { writeKeys } from './saveFiles';
+import { toWrite, writeKeys } from './saveFiles';
 
 /**
  * Before a send from a folder: asks about each file that is not on disk as it is here, also one without edits, then
@@ -32,7 +32,7 @@ async function savedForSend(keys: HistoryKey[]): Promise<boolean> {
     notify('Nothing was sent. Check the loaded version, then send it.', 'info');
     return false;
   }
-  const write = disk.write.filter((k) => disk.kept.includes(k) || (k === 'project' ? st().projectEntry.dirty : st().files[k]?.dirty));
+  const write = toWrite(disk.write, disk.kept);
   return !write.length || (await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(st().location)!, write))) !== null;
 }
 

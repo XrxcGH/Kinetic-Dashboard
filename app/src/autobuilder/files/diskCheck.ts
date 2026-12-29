@@ -1,6 +1,7 @@
 // Files in the project folder that another program (Git, another editor) changed or deleted while they were open.  Before
 // a save, rename, or delete touches one, it is compared with what Kinetic last read or wrote there, and the student
 // chooses.  The robot's copies have their own check (robotConfirm.ts).
+import { create } from 'zustand';
 import { autoFileHash, type KAuto, type KPath } from '@shared/protocol';
 import { askChoice, askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
@@ -9,10 +10,11 @@ import { listText } from '../../lib/text';
 import { pathNamesOf } from '../commandTree';
 import { parseLoaded, type LoadResult } from '../ioCore';
 import { isValidName } from '../model';
+import { capped } from '../sendCheck';
 import { fileKey, nameTakenBy, parseFileKey, useAutoBuilder, type FileKey, type HistoryKey, type StorageLocation } from '../store';
 import { chooseFolder } from './chooseFolder';
 import { errText, st, withBusy } from './steps';
-import { relOf, textOf } from './fileText';
+import { hasUnsavedProject, relOf, textOf } from './fileText';
 import { clearDrafts } from './drafts';
 import { writeKeys } from './saveFiles';
 import { backendFor, rememberLocation } from './storageLocation';
@@ -178,6 +180,16 @@ const seen = (found: Found[]) => found.map((f) => `${f.key} ${f.hash}`).join('\n
 let asking = false;
 export const askingDisk = () => asking;
 
+/** What a Save of everything found about the files that it does not write: none of them is "saved". */
+export interface DiskRest {
+  /** Not in the folder, and the student leaves them out. */
+  left: HistoryKey[];
+  /** Another version is in the folder. */
+  newer: Found[];
+  /** Cannot be read now. */
+  unread: HistoryKey[];
+}
+
 interface DiskAnswer {
   /** The keys to write: the ones asked for, without those loaded from disk. */
   write: HistoryKey[];
@@ -187,14 +199,21 @@ interface DiskAnswer {
   loaded: boolean;
   /** Everything was just saved, because the folder was gone. */
   allSaved?: boolean;
+  /** With `everything`. */
+  rest?: DiskRest;
 }
+
+/** Files that are gone from the folder and that the student leaves out: Save asks once about each. */
+const leftOut = new Set<string>();
+const leftId = (root: string, key: HistoryKey) => `${root}\n${key}\n${st().savedHashes[key]}`;
 
 /**
  * Before Kinetic writes or sends `keys`: asks about each one that is not on disk as Kinetic last read or wrote it, or
- * where to go when the whole folder is gone.  null = write nothing.
+ * where to go when the whole folder is gone.  `everything`: also looks for the other files that Kinetic read or wrote
+ * there, and asks about the missing ones.  null = write nothing.
  */
-export async function askDisk(loc: StorageLocation, keys: HistoryKey[]): Promise<DiskAnswer | null> {
-  if (loc.kind !== 'project' || !keys.length) return { write: keys, kept: [], loaded: false };
+export async function askDisk(loc: StorageLocation, keys: HistoryKey[], everything = false): Promise<DiskAnswer | null> {
+  if (loc.kind !== 'project' || !(keys.length || everything)) return { write: keys, kept: [], loaded: false };
   if (asking) return null;
   asking = true;
   try {
@@ -208,10 +227,98 @@ export async function askDisk(loc: StorageLocation, keys: HistoryKey[]): Promise
       if (gone === null) return null;
       if (gone) return await folderGone(loc.root);
     }
-    return await askChanges(loc.root, keys, false);
+    if (!everything) return await askChanges(loc.root, keys, false);
+    return await askEverything(loc.root, keys, known.filter((k) => !keys.includes(k) && (k === 'project' || st().files[k])));
   } finally {
     asking = false;
   }
+}
+
+/** askChanges for a Save of everything; `others` = the files without edits. */
+async function askEverything(root: string, keys: HistoryKey[], others: HistoryKey[]): Promise<DiskAnswer | null> {
+  const unread: HistoryKey[] = [];
+  const all = others.length ? await withBusy('Checking the folder…', 'Could not check the folder, so nothing changed', () => look(root, [...keys, ...others], undefined, unread)) : [];
+  if (!all) return null;
+  const isOther = (f: Found) => others.includes(f.key);
+  const missing = all.filter((f) => f.kind === 'deleted');
+  const asked = missing.filter((f) => isOther(f) && !leftOut.has(leftId(root, f.key)));
+  let again: HistoryKey[] = [];
+  let agreed: HistoryKey[] = [];
+  if (asked.length) {
+    const edited = missing.filter((f) => !isOther(f));
+    const pick = await askMissing([...edited, ...asked], edited.length > 0);
+    if (!pick) return null;
+    agreed = edited.map((f) => f.key);
+    if (pick === 'again') again = asked.map((f) => f.key);
+    else for (const f of asked) leftOut.add(leftId(root, f.key));
+  }
+  const r = keys.length ? await askChanges(root, keys, false, agreed) : { write: [], kept: [], loaded: false };
+  if (!r) return null;
+  const left = missing.filter((f) => isOther(f) && !again.includes(f.key)).map((f) => f.key);
+  return { ...r, write: [...r.write, ...again], rest: { left, newer: all.filter((f) => isOther(f) && f.kind !== 'deleted'), unread: unread.filter((k) => others.includes(k)) } };
+}
+
+/** Files that Kinetic opened from the folder or saved there are missing, the unedited ones too. */
+function askMissing(found: Found[], edited: boolean): Promise<'leave' | 'again' | null> {
+  const names = found.map((f) => named(f.key));
+  const one = found.length === 1;
+  const is = one && found[0].key !== 'project' ? 'is' : 'are';
+  return askChoice<'leave' | 'again'>({
+    title: `${one ? capital(names[0]) : `${found.length} files`} ${is} not in the folder any more`,
+    message: `${one ? '' : `Missing: ${listText(names)}. `}Another program, such as Git, deleted, moved, or renamed ${one && is === 'is' ? 'it' : 'them'}. Nothing is saved yet. ${
+      edited ? 'Save all of them again, or only the ones you changed?' : `Save ${is === 'is' ? 'it' : 'them'} again, or leave ${is === 'is' ? 'it' : 'them'} out?`
+    } What you leave out stays open here, but it is not in the folder.`,
+    choices: [
+      { id: 'leave', label: edited ? 'Save only the changed ones' : 'Leave out' },
+      { id: 'again', label: one ? 'Save again' : 'Save all again' },
+    ],
+  });
+}
+
+/** Work here that a newer file must not replace: unsaved edits, and undone ones that Redo can still bring back. */
+export function hasEdits(key: HistoryKey): boolean {
+  const s = st();
+  if (key === 'project') return hasUnsavedProject(s) || s.projectEntry.history.future.length > 0;
+  const e = s.files[key];
+  return !!e && (e.dirty || e.history.future.length > 0);
+}
+
+type Marks = Partial<Record<HistoryKey, 'changed' | 'gone'>>;
+
+/** Files that are not in the folder as they were opened here: another version is there, or none. */
+export const useDiskMarks = create<{ marks: Marks }>(() => ({ marks: {} }));
+
+/** A file that was saved or loaded since is not marked any more. */
+useAutoBuilder.subscribe((s, prev) => {
+  const { marks } = useDiskMarks.getState();
+  if (s.savedHashes === prev.savedHashes || !Object.keys(marks).length) return;
+  const left = s.location === prev.location ? Object.entries(marks).filter(([k]) => s.savedHashes[k] === prev.savedHashes[k]) : [];
+  useDiskMarks.setState({ marks: Object.fromEntries(left) });
+});
+
+/**
+ * After a Save of everything: loads the newer versions of files without edits, as when the window gets the focus
+ * (followDisk.ts), marks the others, and says which files are not in the folder as they are here ('' = none).
+ */
+export async function settleRest(root: string, rest: DiskRest): Promise<{ loaded: boolean; text: string }> {
+  const marks: Marks = { ...useDiskMarks.getState().marks };
+  for (const k of rest.left) marks[k] = 'gone';
+  const other = rest.newer.filter((f) => hasEdits(f.key));
+  for (const f of other) marks[f.key] = 'changed';
+  useDiskMarks.setState({ marks });
+  const clean = rest.newer.filter((f) => !other.includes(f));
+  const damaged = clean.filter((f) => 'error' in reader(f));
+  const whole = clean.filter((f) => !damaged.includes(f));
+  const loaded = whole.length > 0 && (await load(root, whole));
+  const say = (keys: HistoryKey[], one: string, many: string) => (keys.length ? `${capital(capped(keys.map(named)))} ${keys.length === 1 && keys[0] !== 'project' ? one : many}.` : '');
+  const keysOf = (found: Found[]) => found.map((f) => f.key);
+  const text = [
+    say(rest.left, 'is not in the folder', 'are not in the folder'),
+    say(keysOf(other), 'has another version in the folder', 'have another version in the folder'),
+    say(keysOf(damaged), 'in the folder cannot be read', 'in the folder cannot be read'),
+    say(rest.unread, 'could not be checked: another program holds it', 'could not be checked: another program holds them'),
+  ];
+  return { loaded, text: text.filter(Boolean).join(' ') };
 }
 
 /** The files Kinetic opened are all gone: asks where to save every file, since the changed ones alone are no project. */
@@ -246,15 +353,18 @@ async function folderGone(root: string): Promise<DiskAnswer | null> {
   return { write: [], kept: [], loaded: r.loaded, allSaved: true };
 }
 
-/** `moved` = the folder is another one than before: a file that is not in it is written without a question. */
-async function askChanges(root: string, keys: HistoryKey[], moved: boolean): Promise<DiskAnswer | null> {
+/**
+ * `moved` = the folder is another one than before: a file that is not in it is written without a question, as are the
+ * missing ones in `agreed`.
+ */
+async function askChanges(root: string, keys: HistoryKey[], moved: boolean, agreed: HistoryKey[] = []): Promise<DiskAnswer | null> {
   let answered = '';
   let loads: Found[] = [];
   let kept: HistoryKey[] = [];
   for (;;) {
     const all = await lookBusy(root, keys);
     if (!all) return null;
-    const found = moved ? all.filter((f) => f.kind !== 'deleted') : all;
+    const found = all.filter((f) => f.kind !== 'deleted' || !(moved || agreed.includes(f.key)));
     // Changed again while the question was open: the answer was about something else.
     if (!found.length || seen(found) === answered) break;
     answered = seen(found);

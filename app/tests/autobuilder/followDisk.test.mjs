@@ -129,8 +129,10 @@ test('new files appear, and a file that is gone stays open, marked, and is not w
   await focus();
   assert.equal(toasts().length, 1, 'said once');
   move('A', 41);
+  ui.answers = ['leave'];
   assert.equal(await io.saveAll(), true);
   assert.deepEqual(writes, ['paths/A.kpath']);
+  assert.deepEqual(marks(), { 'path:B': 'gone' });
   put('B', 30);
   await focus();
   assert.deepEqual(marks(), {});
