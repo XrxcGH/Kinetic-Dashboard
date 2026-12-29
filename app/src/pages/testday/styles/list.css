@@ -93,6 +93,39 @@
   font-size: 15px;
 }
 
+/* The results whose step is gone, after the last step. */
+.td-gone-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  outline: none;
+  scroll-margin: 124px 0 24px;
+}
+.td-gone-group > h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.td-gone-group > p {
+  margin: 0;
+  max-width: 88ch;
+  color: var(--muted);
+  font-size: var(--t-text);
+}
+.td-gone-where {
+  color: var(--muted);
+}
+.td-gone-notes {
+  color: var(--text);
+  white-space: pre-wrap;
+}
+.td-gone-pick {
+  flex: 0 1 280px;
+  min-width: 0;
+}
+
 .testday-text {
   color: var(--text-2);
   font-size: var(--t-text);

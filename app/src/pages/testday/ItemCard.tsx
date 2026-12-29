@@ -2,7 +2,7 @@
 // for a step with auto-checks, Kinetic's suggestion chip with Accept (never marked without a click).
 import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { quotedPhrases, type ChecklistItem } from './parse';
-import type { ItemResult, ItemStatus } from './session';
+import { changeText, type Capture, type ItemResult, type ItemStatus } from './session';
 import { useRobot } from '../../robot/store';
 import { plural } from '../../lib/text';
 import { Icon, type IconName } from '../../components/icons';
@@ -11,9 +11,9 @@ import { LiveValues, OpModeButtons } from './LivePanel';
 import { acceptLabel, checkLineText, chipText, stepName, unknownIdsText, type Suggestion } from './suggest';
 import type { CheckVerdict } from './autoChecks';
 
-const STATUS_LABEL: Record<ItemStatus, string> = { todo: 'Not done', pass: 'Passed', fail: 'Failed', skip: 'Skipped' };
+export const STATUS_LABEL: Record<ItemStatus, string> = { todo: 'Not done', pass: 'Passed', fail: 'Failed', skip: 'Skipped' };
 type DoneStatus = Exclude<ItemStatus, 'todo'>;
-const STATUS_ICON: Record<DoneStatus, IconName> = { pass: 'check', fail: 'x', skip: 'skip' };
+export const STATUS_ICON: Record<DoneStatus, IconName> = { pass: 'check', fail: 'x', skip: 'skip' };
 const RESULT_BUTTONS: { status: DoneStatus; label: string; key: string }[] = [
   { status: 'pass', label: 'Pass', key: 'P' },
   { status: 'fail', label: 'Fail', key: 'F' },
@@ -139,6 +139,33 @@ function SuggestionChip({ item, suggestion: s, status, offerRead, reading, onAcc
   );
 }
 
+/** The captures of a result, closed until somebody opens them. */
+export function Captures({ captures, onDelete }: { captures: Capture[]; onDelete?(index: number): void }) {
+  if (!captures.length) return null;
+  return (
+    <details className="testday-captures" onClick={(e) => e.stopPropagation()}>
+      <summary>
+        <Icon name="chevron" size={12} />
+        {plural(captures.length, 'capture')}
+      </summary>
+      {captures.map((c, i) => (
+        <div key={i} className="testday-capture">
+          <div className="row">
+            <span className="hint">{new Date(c.at).toLocaleTimeString()}</span>
+            <span className="spacer" />
+            {onDelete && (
+              <button className="btn ghost small" aria-label="Delete this capture" onClick={() => onDelete(i)}>
+                Delete
+              </button>
+            )}
+          </div>
+          <pre className="code">{c.text}</pre>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 export const ItemCard = memo(function ItemCard({
   item,
   result,
@@ -172,6 +199,7 @@ export const ItemCard = memo(function ItemCard({
   const [notesOpen, setNotesOpen] = useState<boolean | null>(null); // null until the person opens, closes, or types
   const showNotes = notesOpen ?? !!result.notes;
   const status = result.status;
+  const change = changeText(result);
   const labelId = useId();
   // Selecting a step closes the tools of the one before and moves this one up. A mouse press must not do that through the
   // focus: the release would miss the button, and INIT, START, or STOP would do nothing. The finished click selects.
@@ -257,11 +285,11 @@ export const ItemCard = memo(function ItemCard({
         </div>
       </div>
 
-      {result.again && (
+      {change && (
         <div className="testday-body">
           <div className="testday-line ifnot">
-            <Icon name="alert" size={15} />
-            <span className="td-line-text">The checklist changed after this step was done. Do it again. The notes and captures here may be from before the change.</span>
+            <Icon name={result.again ? 'alert' : 'info'} size={15} />
+            <span className="td-line-text">{change}</span>
           </div>
         </div>
       )}
@@ -331,30 +359,7 @@ export const ItemCard = memo(function ItemCard({
         />
       )}
 
-      {result.captures.length > 0 && (
-        <details className="testday-captures" onClick={(e) => e.stopPropagation()}>
-          <summary>
-            <Icon name="chevron" size={12} />
-            {plural(result.captures.length, 'capture')}
-          </summary>
-          {result.captures.map((c, i) => (
-            <div key={i} className="testday-capture">
-              <div className="row">
-                <span className="hint">{new Date(c.at).toLocaleTimeString()}</span>
-                <span className="spacer" />
-                <button
-                  className="btn ghost small"
-                  aria-label="Delete this capture"
-                  onClick={() => onUpdate(item.id, { captures: result.captures.filter((_, j) => j !== i) })}
-                >
-                  Delete
-                </button>
-              </div>
-              <pre className="code">{c.text}</pre>
-            </div>
-          ))}
-        </details>
-      )}
+      <Captures captures={result.captures} onDelete={(i) => onUpdate(item.id, { captures: result.captures.filter((_, j) => j !== i) })} />
     </div>
   );
 });
