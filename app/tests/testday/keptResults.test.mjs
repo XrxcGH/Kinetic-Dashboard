@@ -227,6 +227,92 @@ test('an unsaved checklist gets its file: results already stored for that file s
   assert.deepEqual(goneNotes(), ['unsaved turn']);
 });
 
+// ---------------------------------------------------------------- what an auditor found in the first version of match.ts
+const mark = (text, i, r) => run(text, { [i]: r });
+const state = (text) => {
+  const s = open(text);
+  return md(text).items.map((it) => { const r = s.results[it.id]; return [r.status, r.notes, !!r.again]; });
+};
+const at = (n) => `2026-12-28T10:00:0${n}.000Z`;
+
+test('an older Passed never comes back over a newer Failed', () => {
+  const list = (h) => [`## ${h}`, '- [ ] Press STOP', '- [ ] Left arm limit ____'];
+  mark(list('Practice'), 1, { status: 'pass', notes: 'old', doneAt: at(1) });
+  mark(list('Match 27'), 1, { status: 'fail', notes: 'new', doneAt: at(2) });
+  for (let i = 0; i < 3; i++) assert.deepEqual(state(list('Practice'))[1], ['todo', '', true]);
+  assert.deepEqual(goneNotes(), ['new', 'old']);
+  // Without the newer one, the older one still does not come back by itself.
+  const s = open(list('Practice'));
+  s.gone = s.gone.filter((g) => g.notes === 'old');
+  saveSession(s);
+  assert.deepEqual(state(list('Practice'))[1], ['todo', '', true]);
+  // The same for a step that moves away, is done again, and moves back.
+  store.clear();
+  const there = ['## Practice', '- [ ] Press STOP', '- [ ] Turn', '## Match 27', '- [ ] Charge'];
+  const away = ['## Practice', '- [ ] Press STOP', '## Match 27', '- [ ] Charge', '- [ ] Turn'];
+  mark(there, 1, { status: 'pass', notes: 'old', doneAt: at(1) });
+  mark(away, 2, { status: 'fail', notes: 'new', doneAt: at(2) });
+  assert.deepEqual(state(there)[1], ['todo', '', true]);
+});
+
+test('a step that was gone gets its result back although another one with its words was done later', () => {
+  const both = ['## Match 12', '- [ ] Fresh battery', '## Match 27', '- [ ] Fresh battery'];
+  run(both, { 0: { status: 'pass', notes: 'm12', doneAt: at(1) }, 1: { status: 'fail', notes: 'm27', doneAt: at(2) } });
+  open(both.slice(2));
+  assert.deepEqual(shown(both), [['pass', 'm12'], ['fail', 'm27']], 'both were there together, so they are two steps');
+});
+
+test('a result that was unclear among equal steps does not come back because one is left', () => {
+  const D = 'Drive a full match';
+  run(['## Before', `- [ ] **1.1** ${D}`, '- [ ] **1.2** Radio channel set', '## Practice', `- [ ] **2.1** ${D}`, '- [ ] **2.2** Press STOP'], { 2: { status: 'fail', notes: 'lost a wheel' } });
+  open(['## Before', '- [ ] **1.1** Radio channel set', '## Practice', `- [ ] **2.1** ${D}`, `- [ ] **2.2** ${D}`, '- [ ] **2.3** Press STOP']);
+  const left = ['## Before', '- [ ] **1.1** Radio channel set', '## Practice', `- [ ] **2.1** ${D}`, '- [ ] **2.2** Press STOP'];
+  assert.deepEqual(state(left)[1], ['todo', '', true]);
+  assert.deepEqual(state(left)[1], ['todo', '', true]);
+  assert.deepEqual(goneNotes(), ['lost a wheel']);
+});
+
+test('the indented lines tell equal steps apart', () => {
+  const ports = (...p) => ['## Motors', ...p.flatMap((n) => ['- [ ] Check the motor', `    Port ${n}`])];
+  run(ports(0, 1), { 0: { status: 'pass', notes: 'p0' }, 1: { status: 'fail', notes: 'p1' } });
+  assert.deepEqual(shown(ports(1, 0)), [['fail', 'p1'], ['pass', 'p0']]);
+  assert.deepEqual(shown(ports(0)), [['pass', 'p0']]);
+  assert.deepEqual(goneNotes(), ['p1']);
+  assert.deepEqual(shown(ports(1, 0)), [['fail', 'p1'], ['pass', 'p0']]);
+  const keys = (l) => l.items.map((i) => S.stepKeys(l).get(i.id));
+  assert.deepEqual(keys(md(ports(0, 1))), keys(md(ports(1, 0))).reverse(), 'the selected step stays selected, too');
+  // A session saved without the lines stays valid.
+  store.set(KEY, JSON.stringify(JSON.parse(saved()), (k, v) => (k === 'lines' ? undefined : v)));
+  assert.deepEqual(shown(ports(1, 0)), [['fail', 'p1'], ['pass', 'p0']]);
+});
+
+test('a reworded step gets no fill-in value; the value is named, and is back with the words', () => {
+  const left = ['## Motors', '- [ ] Left motor current ____ A', '- [ ] Charge'];
+  const right = ['## Motors', '- [ ] Right motor current ____ A', '- [ ] Charge'];
+  run(left, { 0: { status: 'pass', notes: 'left is fine', blanks: ['3.2'] } });
+  const s = open(right);
+  const r = s.results['i-h-motors-1'];
+  assert.deepEqual([r.status, r.again, r.blanks, r.notes], ['todo', true, [''], 'left is fine']);
+  const report = reportMarkdown(s, md(right));
+  assert.match(report, /It was: "Left motor current 3\.2 A"/);
+  assert.match(report, /Filled in before: 3\.2\./);
+  const back = open(left).results['i-h-motors-1'];
+  assert.deepEqual([back.status, back.blanks], ['pass', ['3.2']]);
+  // Another line with a blank under the same step.
+  store.clear();
+  run(['## Motors', '- [ ] Current', '    Left ____ A'], { 0: { status: 'pass', blanks: ['3.2'] } });
+  assert.deepEqual(open(['## Motors', '- [ ] Current', '    Right ____ A']).results['i-h-motors-1'].blanks, ['']);
+});
+
+test('a note typed on an unclear step stays there when the heading changes and is put back', () => {
+  const two = ['## Pit', '- [ ] Charge', '- [ ] Charge'];
+  run(two, { 0: { status: 'pass', notes: 'x' } });
+  const one = (h) => [`## ${h}`, '- [ ] Charge'];
+  open(one('Pit'));
+  run(one('Pit'), { 0: { notes: 'typed', doneAt: undefined } });
+  for (const h of ['Pit', 'Pits', 'Pit', 'Pit', 'Pits', 'Pits', 'Pit', 'Pit']) assert.deepEqual(state(one(h)), [['todo', 'typed', true]], h);
+});
+
 // ---------------------------------------------------------------- random edits of random lists
 /** A small seeded random generator (mulberry32), so that a failure can be run again. */
 const random = (seed) => () => {
@@ -272,7 +358,6 @@ for (const numbered of [false, true]) {
       const history = [];
       const several = seed % 2 === 0;
       const places = new Map(); // note: the heading and words of the step it was last on
-      const latest = new Map(); // the same, also for a note whose step is gone now
       const been = new Set();
       let keysBefore = [];
       for (let round = 0; round < 8; round++) {
@@ -294,7 +379,7 @@ for (const numbered of [false, true]) {
           if (own) kept++;
           // After one edit it is known which step is which, unless the file reads the same as before, or the words of a
           // step that was gone are there again.
-          if (!several) assert.ok(own || history.slice(0, -1).includes(history.at(-1)) || (latest.get(r.notes) === keys[i] && !places.has(r.notes)) || r.again, `${r.notes} is on "${steps[i].text}": ${where}`);
+          if (!several) assert.ok(own || history.slice(0, -1).includes(history.at(-1)) || keys.join() === keysBefore.join() || (been.has(r.notes + keys[i]) && places.get(r.notes) !== keys[i]) || r.again, `${r.notes} is on "${steps[i].text}": ${where}`);
           if (!several && !own) strange++;
           notes.get(r.notes).who = steps[i].who; // accepted: from here on it is this step's
           // After several edits, the files tell: a step that is there once in both keeps its note.
@@ -310,7 +395,7 @@ for (const numbered of [false, true]) {
           s.results[it.id] = { ...s.results[it.id], status: pick(['pass', 'fail', 'skip']), notes: note, again: undefined, mixed: undefined, doneAt: new Date(1e12 + notes.size * 1000).toISOString() };
         });
         items.forEach((it, i) => been.add(s.results[it.id].notes + keys[i]));
-        items.forEach((it, i) => s.results[it.id].notes && [places, latest].forEach((m) => m.set(s.results[it.id].notes, keys[i])));
+        items.forEach((it, i) => s.results[it.id].notes && places.set(s.results[it.id].notes, keys[i]));
         keysBefore = keys;
         saveSession(s);
         for (let n = several ? 2 + Math.floor(rnd() * 3) : 1; n > 0; n--) doc = edit(doc);
@@ -328,4 +413,91 @@ test('a report saved from another page goes to the step the file has now, also b
   const s = open(now);
   assert.deepEqual([s.results['i-1.1'].notes, s.results['i-1.1'].captures.map((c) => c.text)], ['', ['Robot check: 8 of 8']]);
   assert.deepEqual([s.results['i-1.2'].status, s.results['i-1.2'].notes, s.results['i-1.2'].captures], ['fail', 'dead cell', []]);
+});
+test('one of two equal steps moves to another heading: neither shows a result as its own', () => {
+  run(['## Pit', '- [ ] Charge', '- [ ] Charge', '## Before', '- [ ] Turn'], { 1: { status: 'pass', notes: 'second' } });
+  assert.deepEqual(state(['## Pit', '- [ ] Charge', '## Before', '- [ ] Turn', '- [ ] Charge']).filter((r) => r[1]), []);
+  assert.deepEqual(goneNotes(), ['second']);
+});
+
+for (const numbered of [false, true]) {
+  test(`random edits and marks ${numbered ? 'with' : 'without'} step numbers: a step shows only its own result, and none that is older than its last`, () => {
+    const texts = ['Drive a full match', 'Press STOP', 'Radio channel set', 'Left arm limit ____', 'Right arm limit ____', 'Arm folded'];
+    const heads = ['Before', 'Practice', 'Match 12', 'Match 27', 'Pit'];
+    let current = 0;
+    for (let seed = 1; seed <= 600; seed++) {
+      store.clear();
+      const rnd = random(seed);
+      const pick = (a) => a[Math.floor(rnd() * a.length)];
+      let clock = 0;
+      const given = new Map(); // note: the step
+      const last = new Map(); // step: the time of its last mark
+      let doc = heads.slice(seed % 3, (seed % 3) + 3).map((head, i) => ({ head, steps: [2 * i, 2 * i + 1].map((who) => ({ who, text: texts[who] })) }));
+      const docs = [doc];
+      for (let round = 0; round < 8; round++) {
+        const lines = doc.flatMap((s, i) => [`## ${s.head}`, ...s.steps.map((x, j) => `- [ ] ${numbered ? `**${i + 1}.${j + 1}** ` : ''}${x.text}`)]);
+        open(lines);
+        const first = JSON.parse(saved());
+        const s = open(lines);
+        assert.deepEqual(JSON.parse(saved()), first, `seed ${seed}, round ${round}: a second reload changes nothing`);
+        const steps = doc.flatMap((x) => x.steps);
+        const items = md(lines).items;
+        for (const [i, it] of items.entries()) {
+          const r = s.results[it.id];
+          const where = `seed ${seed}, round ${round}, "${it.text}": ${r.status} ${r.notes}\n${lines.join('\n')}`;
+          for (const n of r.notes.split(' ').filter(Boolean)) assert.equal(given.get(n), steps[i].who, where);
+          assert.ok(r.blanks.every((b) => !b || b === `v${steps[i].who}`), where);
+          assert.ok(!r.again || r.mixed || r.before?.length, where);
+          if (r.status !== 'todo') {
+            current++;
+            assert.equal(r.doneAt, last.get(steps[i].who), `an older result is current: ${where}`);
+          }
+        }
+        for (const n of given.keys()) assert.ok(saved().includes(n), `${n} is lost: seed ${seed}, round ${round}`);
+        for (const [i, it] of items.entries()) {
+          if (rnd() < 0.6) continue;
+          const { again: _, mixed: _m, ...r } = s.results[it.id];
+          const note = `n${++clock}.`;
+          const doneAt = new Date(1.7e12 + clock * 1000).toISOString();
+          given.set(note, steps[i].who);
+          last.set(steps[i].who, doneAt);
+          s.results[it.id] = { ...r, status: pick(['pass', 'fail', 'skip']), notes: `${r.notes} ${note}`.trim(), blanks: r.blanks.map(() => `v${steps[i].who}`), doneAt };
+        }
+        saveSession(s);
+        // One edit, or back to an earlier file.
+        doc = structuredClone(doc);
+        const from = pick(doc);
+        const x = pick(from.steps);
+        const kind = pick(['heading', 'move', 'delete', 'words', 'back', 'back']);
+        if (kind === 'back') doc = structuredClone(pick(docs));
+        else if (kind === 'heading') from.head = pick(heads.filter((h) => !doc.some((y) => y.head === h)));
+        else if (x && kind === 'words') x.text = x.text.endsWith(' now') ? x.text.slice(0, -4) : `${x.text} now`;
+        else if (x) {
+          from.steps.splice(from.steps.indexOf(x), 1);
+          const to = pick(doc);
+          if (kind === 'move') to.steps.splice(Math.floor(rnd() * (to.steps.length + 1)), 0, x);
+        }
+        docs.push(doc);
+      }
+    }
+    assert.ok(current > 3000, `${current} current results seen`);
+  });
+}
+
+test('a heading that other steps get does not give them the results of the steps it had', () => {
+  const list = (a, b) => [`## ${a}`, '- [ ] Radio on', '- [ ] Fresh battery', `## ${b}`, '- [ ] Bumpers on', '- [ ] Fresh battery', '- [ ] Pit is clean'];
+  run(list('Before', 'Match 27'), { 3: { status: 'pass', notes: 'battery C' } });
+  open(list('Before', 'Pit'));
+  const s = open(list('Match 27', 'Pit'));
+  const [first] = md(list('Match 27', 'Pit')).items.filter((i) => i.text === 'Fresh battery');
+  assert.deepEqual([s.results[first.id].status, s.results[first.id].notes], ['todo', '']);
+  assert.match(saved(), /battery C/);
+});
+
+test('steps deleted one after another all get their results back when the file is restored', () => {
+  const all = ['## Match 12', '- [ ] Radio on', '- [ ] Fresh battery', '- [ ] Bumpers on'];
+  run(all, { 0: { status: 'pass', notes: 'a' }, 1: { status: 'fail', notes: 'b' }, 2: { status: 'pass', notes: 'c' } });
+  open(['## Match 12', '- [ ] Radio on', '- [ ] Bumpers on']);
+  open(['## Match 12', '- [ ] Radio on']);
+  assert.deepEqual(shown(all), [['pass', 'a'], ['fail', 'b'], ['pass', 'c']]);
 });
