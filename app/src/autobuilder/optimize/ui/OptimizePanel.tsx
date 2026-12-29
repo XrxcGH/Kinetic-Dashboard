@@ -244,6 +244,7 @@ function Result({ result, target }: { result: OptimizeResult; target: FileKey })
           </Msg>
           {own && own.what.length > 0 && <What items={own.what} />}
         </div>
+        <Notes notes={result.notes} />
         {paths.length > 0 && <Times title={kind === 'path' ? 'Other paths that change' : 'Paths that change'} rows={paths} />}
         {autos.length > 0 && <Times title={kind === 'auto' ? 'Other autos that change' : 'Autos with this path'} rows={autos} />}
         {result.poses.length > 0 && (
@@ -265,7 +266,6 @@ function Result({ result, target }: { result: OptimizeResult; target: FileKey })
             </ul>
           </div>
         )}
-        <Notes notes={result.notes} />
         <div className="ab-opt-block">
           <Msg kind="info">On the field, the {kind === 'auto' ? 'dotted' : 'dashed'} line is the old route. Play the preview to see the new one.</Msg>
         </div>
