@@ -61,6 +61,11 @@
   .td-swap-bar > span {
     flex: 1 1 0;
     min-width: 0;
+    /* Two lines at most: a taller bar covers START and STOP in a low window. */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
     overflow-wrap: anywhere;
   }
   .td-swap-bar > .btn {

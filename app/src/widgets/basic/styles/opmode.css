@@ -115,11 +115,11 @@
   line-height: 1.15;
 }
 .bw-op-start.low {
-  font-size: 12px;
+  font-size: var(--t-small, 12px);
   line-height: 1.1;
 }
 .bw-op-start > small {
-  font-size: 11px;
+  font-size: var(--t-label, 11px);
   font-weight: 600;
   letter-spacing: 0;
 }

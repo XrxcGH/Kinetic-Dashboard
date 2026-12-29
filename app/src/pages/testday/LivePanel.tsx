@@ -116,12 +116,13 @@ export function SwapBar() {
   if (!swap && !used) return null;
   return (
     <div className="td-swap-bar" role="status">
-      <span>{swap ? initSwapText(swap) : `START now starts ${used!.name}.`}</span>
+      <span title={swap ? initSwapText(swap) : undefined}>{swap ? initSwapText(swap) : `START now starts ${used!.name}.`}</span>
       {swap && (
         <button
           key={swap.to}
           type="button"
           className="btn small"
+          title={`Use ${swap.to}`}
           onClick={(e) => {
             setUsed({ name: swap.to, keyboard: e.detail === 0 });
             confirmInit(swap.to);

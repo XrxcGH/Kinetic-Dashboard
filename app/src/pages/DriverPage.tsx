@@ -174,8 +174,8 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
           : !selectedInfo
             ? `"${selected}" is not on the robot now.`
             : state === 'INIT'
-              ? 'Initialized. Press START when ready.'
-              : 'Ready. Press INIT to initialize it.';
+              ? `Press START to run ${active}.`
+              : `Press INIT to initialize ${selected}.`;
 
   const doInit = async (name = selected) => {
     if (!name || busy) return;
@@ -310,7 +310,9 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
             >
               <span className="ds-btn-icon">{busy === 'init' ? <span className="spinner lg" /> : <Icon d={IC.power} size={26} />}</span>
               <span className="ds-btn-label">INIT</span>
-              <span className="ds-btn-sub">{selected ?? 'No OpMode chosen'}</span>
+              <span className="ds-btn-sub truncate" title={selected ?? undefined}>
+                {selected ?? 'No OpMode chosen'}
+              </span>
             </button>
             <button
               className={`btn ds-btn ds-btn-start go ${busy === 'start' ? 'ds-pending' : ''} ${canStart ? 'ds-ready' : ''}`}
@@ -321,7 +323,9 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
             >
               <span className="ds-btn-icon">{busy === 'start' ? <span className="spinner lg" /> : <Icon d={IC.play} size={26} solid />}</span>
               <span className="ds-btn-label">START</span>
-              <span className="ds-btn-sub">{state === 'INIT' ? active : state === 'RUNNING' ? (quiet ? WAS_RUNNING : 'Running') : 'After INIT'}</span>
+              <span className="ds-btn-sub truncate" title={state === 'INIT' ? active ?? undefined : undefined}>
+                {state === 'INIT' ? active : state === 'RUNNING' ? (quiet ? WAS_RUNNING : 'Running') : 'After INIT'}
+              </span>
             </button>
             <button
               key={stopPing}
@@ -447,7 +451,7 @@ const RunStatus = memo(function RunStatus({
           <div className={`ds-auto-fill ${low ? 'low' : ''}`} style={{ transform: `scaleX(${autoMs > 0 ? remaining / autoMs : 0})` }} />
         </div>
       )}
-      <div className="ds-autostop">
+      <div className="ds-autostop" title="On every page. In the AUTO of a practice match, the match sends that STOP itself.">
         <Switch checked={autoStop} onChange={setAutoStop} label={`Stop Autonomous OpModes after ${secondsWords(autoS)}`} />
         <span className="hint">On every page. In the AUTO of a practice match, the match sends that STOP itself.</span>
       </div>

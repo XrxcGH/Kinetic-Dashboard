@@ -78,6 +78,18 @@ test('both windows changed one step: notes, values, and captures of both stay, a
   assert.match(r.notes, /left slips\nright is loose/);
 });
 
+test('both windows filled the same blank: this one counts, and the step says what the other one had, also in the report', async () => {
+  let s = open();
+  await other((x) => (x.results['i-1.2'].blanks = ['7']), false);
+  s = M.withOthers(set(s, 'i-1.2', { status: 'pass', doneAt: '2026-12-27T10:00:00.000Z', blanks: ['9'] }), list());
+  M.saveSession(s);
+  s = M.loadSession('Checks', list());
+  const r = s.results['i-1.2'];
+  assert.deepEqual([r.status, r.blanks], ['pass', ['9']]);
+  assert.equal(M.changeText(r), 'Filled in before: 7.');
+  assert.match(M.reportMarkdown(s, list()), /Filled in before: 7\./);
+});
+
 test('what this window removed or undid stays so', async () => {
   let s = set(open(), 'i-1.1', { status: 'pass', doneAt: '2026-12-27T10:00:00.000Z', notes: 'charged twice' });
   M.saveSession(s);

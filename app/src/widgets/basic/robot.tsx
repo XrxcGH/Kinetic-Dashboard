@@ -375,6 +375,7 @@ function wrapLineCount(text: string, room: number, size: number, weight: number)
 }
 
 /** Three steps, top to bottom and left to right: choose the OpMode, INIT it, then START (STOP ends it at any time). */
+const INIT_HINT = 'Press START when the robot is clear.';
 function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string, never>>) {
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
@@ -447,7 +448,7 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
           ? initSwapText(swap)
         : notice
           ? autoNoticeText(notice)
-          : `${active!.name} is initialized. Press START when the robot is clear.`
+          : `${active!.name} is initialized. ${INIT_HINT}`
         : groups.length === 0
           ? 'The robot has not listed any OpModes yet.'
           : missing
@@ -462,8 +463,10 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
   // and the buttons say it; the hint stays the tooltip), so the buttons get the room.  Offline keeps its line.
   const stepHint = editing || !connected;
   const showHint = stepHint || !!notice || !!swap;
-  const shownHint = !connected || quiet ? hint : swap ? 'Changed elsewhere. Confirm it above to START.' : notice ? `${notice.title}.` : hint;
-  const hintLines = wrapLineCount(shownHint, connected ? width - 2 : width - 34, connected ? 12 : 13, connected ? 400 : 600);
+  // Without the OpMode's name, which the list above has: a long one would take lines from the buttons.
+  const shownHint = !connected || quiet ? hint : swap ? 'Confirm it above to START.' : notice ? `${notice.title}.` : isRunning ? 'Running. STOP ends it.' : isInit ? INIT_HINT : hint;
+  const linesOf = (text: string) => wrapLineCount(text, connected ? width - 2 : width - 34, connected ? 12 : 13, connected ? 400 : 600);
+  const hintLines = Math.max(linesOf(shownHint), connected && stepHint ? linesOf(INIT_HINT) : 1);
   const hintH = Math.max(connected ? 18 : 24, hintLines * 18);
   // A warning can come at any time in INIT: its line is kept free, so START and STOP stay as they are.
   const hintRoom = 8 + (showHint ? hintH : 18);

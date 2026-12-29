@@ -227,15 +227,23 @@ function mergeLists<T>(mine: T[] = [], base: T[] = [], theirs: T[] = []): T[] {
   return [...kept, ...mine.filter((x) => !b.has(JSON.stringify(x)) && !t.has(JSON.stringify(x)))];
 }
 
-/** One step: what only one window changed stays.  Of two marks the newer one counts, and of two notes both stay. */
+/**
+ * One step: what only one window changed stays.  Of two marks the newer one counts, and of two notes both stay.  Of two
+ * values in one blank this window's counts, and the other one goes to `before`.
+ */
 function mergeResult(mine: ItemResult, base: ItemResult, theirs: ItemResult): ItemResult {
   if (same(mine, base)) return theirs;
   if (same(theirs, base)) return mine;
   const mark = (r: ItemResult) => [r.status, r.doneAt, r.again, r.mixed, r.before];
   const [m, b, t] = [mine.notes, base.notes, theirs.notes];
   const own = !same(mark(mine), mark(base)) && (same(mark(theirs), mark(base)) || !mine.doneAt || mine.doneAt >= (theirs.doneAt ?? ''));
+  const lost = mine.blanks.map((v, i) => (v !== base.blanks[i] && theirs.blanks[i] !== base.blanks[i] && theirs.blanks[i] !== v ? theirs.blanks[i] ?? '' : ''));
+  const { before: was = [], ...rest } = own ? mine : theirs;
+  // First: the last one says why a step is to do again.
+  const before: EarlierResult[] = lost.some((v) => v.trim()) ? [{ step: mine.step, section: mine.section, lines: mine.lines, status: 'todo', blanks: lost }, ...was] : was;
   return {
-    ...(own ? mine : theirs),
+    ...rest,
+    ...(before.length ? { before } : {}),
     notes: m === b ? t : t === b || m.includes(t) ? m : t.includes(m) ? t : `${t}\n${m}`,
     blanks: mine.blanks.map((v, i) => (v === base.blanks[i] ? theirs.blanks[i] ?? v : v)),
     captures: mergeLists(mine.captures, base.captures, theirs.captures),

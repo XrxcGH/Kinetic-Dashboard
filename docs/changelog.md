@@ -8,8 +8,9 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **INIT and START**: when your OpMode was stopped before somebody initialized another one, or the robot restarted, the message no longer says that the other one replaced yours.
 - **START** also names the OpMode on the **OpMode control** card, when it is not the one you picked there and the card has room, and in Test Day's **Live robot** panel. It did so only on **Autos & Field** and **OpMode Control**.
 - **OpMode Control** and **Test Day**: in a small window, the reason why **START** is off and the **Use** button are in view. **OpMode Control** shows them right above the buttons, **Test Day** at the lower edge of the window.
+- **OpMode Control**: **INIT**, **START**, and **STOP** keep one height with a long OpMode name and are in view in a very small window. The name takes one line on the buttons, and the line under them has the whole name. On the **OpMode control** card, a long name no longer makes the buttons lower while the layout is unlocked.
 - **Keyboard**: after **Use**, the focus goes to the group with **INIT**, **START**, and **STOP**. It was lost.
-- **Test Day**: a checklist that is open in two browser windows keeps the results of both, and each window shows what the other one saved. The last window to save erased the other one's results.
+- **Test Day**: a checklist that is open in two browser windows keeps the results of both, and each window shows what the other one saved. The last window to save erased the other one's results. When both filled in the same blank, the later window's value counts, and the step says what the other one had.
 - **Test Day**: a step that is to do again because its result is from an older version of Kinetic says so. It always said that the checklist changed. After a visit to version 1.9.30, a passed step no longer says **Do it again**.
 
 ## 1.9.34

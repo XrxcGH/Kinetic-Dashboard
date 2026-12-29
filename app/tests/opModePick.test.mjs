@@ -363,6 +363,42 @@ for (const place of Object.keys(PLACES)) {
   });
 }
 
+const LONG = 'Auto Left Basket Cycle Three';
+test('a long OpMode name takes one line on the buttons of OpMode Control, and its full name is in the title, the button, and the line below', async () => {
+  await open('driver');
+  await say('INIT', LONG);
+  const sub = btn('START').querySelector('.ds-btn-sub');
+  assert.match(sub.className, /truncate/);
+  assert.equal(sub.title, LONG);
+  assert.match(btn('START').textContent, new RegExp(LONG));
+  assert.match(btn('INIT').querySelector('.ds-btn-sub').className, /truncate/);
+  const css = fs.readFileSync(new URL('../src/pages/driver/styles/buttons.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /the button grows/);
+  assert.match(page.host.querySelector('.ds-why').textContent, new RegExp(LONG));
+});
+
+test('the buttons of the Dashboard card keep one height, idle and in INIT, for a short and a long name, also with Use', async () => {
+  for (const width of [220, 412]) {
+    const el = (editing) => h(M.opModeControl.component, { config: {}, setConfig() {}, width, height: 130, editing, id: 'c' });
+    for (const editing of [true, false]) {
+      page = await D.mount(el(editing));
+      await wait(20);
+      const height = () => page.host.querySelector('.bw-opmode-steps').style.height;
+      await pick('Auto Blue');
+      const seen = [height()];
+      for (const name of ['Auto Blue', LONG]) {
+        await say('INIT', name);
+        seen.push(height());
+        await say('STOPPED');
+      }
+      assert.deepEqual([...new Set(seen)].length, 1, `${width} ${editing}: ${seen}`);
+      await page.unmount();
+      M.pickOpMode('');
+    }
+  }
+  page = null;
+});
+
 test('Test Day in a narrow window: the bar at the lower edge has the reason and Use, stays under a second click, then gives the focus on', async () => {
   page = await D.mount(h('div', null, h(M.LivePanel), h('div', { id: 'bar' }, h(M.SwapBar))));
   await wait(20);
@@ -370,6 +406,9 @@ test('Test Day in a narrow window: the bar at the lower edge has the reason and 
   await say('INIT', 'Auto Red');
   const bar = () => page.host.querySelector('#bar .td-swap-bar');
   assert.match(bar().textContent, /START stays off until you click Use Auto Red\./);
+  // The bar has two lines at most, so that it never covers START and STOP; the rest of a long name is in the title.
+  assert.match(bar().querySelector('span').title, /START stays off until you click Use Auto Red\./);
+  assert.equal(bar().querySelector('button').title, 'Use Auto Red');
   bar().querySelector('button').focus();
   await click(bar().querySelector('button'));
   assert.equal(btn('START').disabled, false);
