@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom';
 import { checklistText, parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  acceptSuggestion, appendCapture, anyUnstored, clearSession, emptyResult, freeKey, isStored, isUnstored, loadSession, mergeSessions, moveSession, putOnStep, reportMarkdown, savedSessions, saveSession, stepKeys, suggestionCaptureText, withOthers, withoutGone, type ItemResult,
+  acceptSuggestion, appendCapture, clearSession, emptyResult, freeKey, isStored, isUnstored, loadSession, mergeSessions, moveSession, putOnStep, reportMarkdown, savedSessions, saveSession, stepKeys, suggestionCaptureText, withOthers, withoutGone, type ItemResult,
   type ItemStatus,
   type GoneResult,
   type Session,
@@ -41,6 +41,7 @@ import { useMechCards } from './mechanisms/TestCard';
 import { GoneResults, goneName } from './testday/GoneResults';
 import { ItemCard } from './testday/ItemCard';
 import { LivePanel, SwapBar, matchTelemetry, telemetryText } from './testday/LivePanel';
+import './testday/unstoredGuard';
 import './testday/testday.css';
 
 const TD_FILTERS = ['all', 'todo', 'fail'] as const;
@@ -112,12 +113,6 @@ async function chooseSlot(name: string, title: string): Promise<string | null> {
   return pick === '' ? freeKey(name) : pick;
 }
 const startedText = (at: string) => (Number.isNaN(Date.parse(at)) ? '' : `, started ${new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`);
-
-// A browser asks before it closes or reloads the page while results are only in memory.
-if (!isElectron)
-  window.addEventListener('beforeunload', (e) => {
-    if (anyUnstored()) e.preventDefault();
-  });
 
 const fileName = (path: string) => path.split(/[\\/]/).slice(-2).join('/');
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

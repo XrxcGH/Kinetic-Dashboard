@@ -8,6 +8,7 @@ const FILE = 'C:/robot/docs/TEST_DAY.md';
 const KEY = 'kinetic.testday.session.' + FILE;
 const files = new Map();
 const settings = {};
+const told = [];
 let D;
 let M;
 let p;
@@ -19,6 +20,7 @@ before(async () => {
     `export { setAppSetting } from './src/lib/appSettings.ts';`,
     `export { OpModeButtons } from './src/pages/testday/LivePanel.tsx';`,
     `export * as S from './src/pages/testday/session.ts';`,
+    `export { confirmUnsavedBeforeQuit, keepUnsavedGuard } from './src/pages/editor/unsavedGuard.ts';`,
     `export { parseChecklist } from './src/pages/testday/parse.ts';`,
   ], {
     beforeLoad: (win) => {
@@ -29,6 +31,7 @@ before(async () => {
       win.kineticNative = {
         on: () => () => {},
         invoke: async (channel, ...a) => {
+          if (channel === 'window.setUnsavedResults') return void told.push(a[0]);
           if (channel === 'fs.exists') return files.has(a[0].replace(/\\/g, '/'));
           if (channel === 'fs.readText') {
             const t = files.get(a[0].replace(/\\/g, '/'));
@@ -255,6 +258,39 @@ test('P-2: with a full storage, results stay after a visit to another page, and 
   await page();
   assert.equal(p.host.querySelector('.td-unstored') === null, true);
   assert.deepEqual([status('1.2'), saved().results['i-1.1'].captures.length], ['fail', 1]);
+});
+
+test('with a full storage, closing the desktop app and Restart now ask first, once', async () => {
+  const blocked = () => !D.win.dispatchEvent(new D.win.Event('beforeunload', { cancelable: true }));
+  const set = D.win.Storage.prototype.setItem;
+  const answer = async (label) => {
+    let done;
+    await M.act(async () => void (done = M.confirmUnsavedBeforeQuit('restarting to update')));
+    assert.match(D.win.document.querySelector('[role=alertdialog], [role=dialog]').textContent, /Export report/);
+    assert.equal(D.win.document.activeElement.textContent.trim(), 'Cancel');
+    await click([...D.win.document.querySelectorAll('button')].find((b) => b.textContent.trim() === label));
+    return done;
+  };
+  await page();
+  assert.equal(blocked(), false);
+  assert.equal(await M.confirmUnsavedBeforeQuit('restarting'), true, 'nothing to ask');
+  told.length = 0;
+  try {
+    D.win.Storage.prototype.setItem = () => { throw new Error('full'); };
+    await click(button(card('1.2'), 'Fail'));
+    await click(button(card('1.3'), 'Pass'));
+    assert.deepEqual([told, blocked()], [[true], true]);
+    assert.equal(await answer('Cancel'), false);
+    assert.equal(blocked(), true);
+    assert.equal(await answer('Lose the results'), true);
+    assert.equal(blocked(), false, 'not asked twice');
+    M.keepUnsavedGuard();
+    assert.equal(blocked(), true, 'the restart did not happen');
+  } finally {
+    D.win.Storage.prototype.setItem = set;
+  }
+  await click(button(card('1.4'), 'Pass'));
+  assert.deepEqual([told, blocked()], [[true, false], false], 'there is room again');
 });
 
 // ---------------------------------------------------------------- P-7, P-8, and P-10

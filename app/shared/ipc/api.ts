@@ -373,6 +373,8 @@ export interface KineticNativeApi {
     reload(): Promise<void>;
     /** Running builds, installs, and clones, as plain labels ("Gradle build"); nothing is stopped. */
     busy(): Promise<{ jobs: string[] }>;
+    /** Test Day results are only in memory (or no longer): what the question before closing is about. */
+    setUnsavedResults(on: boolean): Promise<void>;
     /** The question of 'window.unloadAsk' shows.  Without this soon, main asks with a system dialog. */
     unloadShown(): Promise<void>;
     /** Its answer.  True continues the close, quit, reload, or restart that was started. */

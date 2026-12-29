@@ -167,6 +167,6 @@ Results from Kinetic 1.9.28 or older do not say which step they belong to, so th
 
 When a checklist had steps with the same words and you edited it, Kinetic 1.9.29 to 1.9.32 could delete the result of one of them and show the result of the other in its place. Kinetic cannot see that afterwards, so check the steps with the same words after the update.
 
-When Kinetic's storage is full, a line at the top of the page says that the last results are not saved. They stay on every page while Kinetic is open. Export the report before you close it.
+When Kinetic's storage is full, a line at the top of the page says that the last results are not saved. They stay on every page while Kinetic is open. Export the report before you close it. If you close Kinetic first, it asks, and **Cancel** keeps it open.
 
 **New session** clears every result of this checklist after asking. Export the report first if you need it.

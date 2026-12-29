@@ -2,6 +2,12 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.38
+
+- **Test Day**: when Kinetic's storage is full, closing the desktop app, **Restart now**, and **Restart and update** ask first. The last results are only in memory then, and they were lost without a word.
+- **Alliance in robot code**: the warning about a misspelled alliance, such as `rde`, now says what to write: "red" or "blue".
+- **OpMode Control**, **Practice Match**, and **Test Day**: the gaps in the run card, the match clock, and the start card are even in a small window. The switch of **PARK** stands on the same line as the counter beside it.
+
 ## 1.9.37
 
 - **START** runs only the OpMode that you pressed it for. When somebody else's **INIT**, from another laptop or from the Driver Station, reached the robot just before it, their OpMode started. Now the robot ignores that **START** and says why. **STOP** always works, as before.
