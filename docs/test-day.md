@@ -145,12 +145,14 @@ Commit the report with your code so the whole team sees what was tested.
 |---|---|
 | Only the numbers, or steps were added, removed, or moved under the same heading | Each step keeps its result. |
 | A few letters or words of a step, its heading, or the heading it is under | The step keeps its notes and captures and is to do again. It says what changed and what its last result was. |
-| A step has more or fewer fill-in blanks | The step is to do again, and lists the values it had. |
-| It is not clear which step a result belongs to, for example when one of two steps with the same words is gone | The step is to do again without the old notes. The results are in **Results whose step is gone**. |
+| The words around a fill-in blank, or the number of blanks | The step is to do again. Its blanks are empty, and it lists the values it had. |
+| It is not clear which step a result belongs to, for example when one of two steps with the same words and the same indented lines is gone | The step is to do again without the old notes. The results are in **Results whose step is gone**. |
 | The step is gone, has other words, or is under a heading with another number (**Match 30** instead of **Match 12**) | Its result is in **Results whose step is gone**. |
 
-**Results whose step is gone** is at the end of the page and of the report, and **without a step** at the top of the page takes you there. For each result, choose a step and click **Put on this step**, or click **Delete…**. Nothing that is on the step already is replaced. When you restore the file, a result comes back to its step by itself.
+**Results whose step is gone** is at the end of the page and of the report, and **without a step** at the top of the page takes you there. For each result, choose a step and click **Put on this step**, or click **Delete…**. Nothing that is on the step already is replaced. When you restore the file, a result comes back to its step by itself, unless a step with the same or similar words got a newer result in the meantime. Then the step is to do again, and both results stay in sight.
 
 Results from Kinetic 1.9.28 or older do not say which step they belong to, so they are all in that group. The same goes for results from 1.9.29 and 1.9.30 for steps with the same words, and for notes on steps that 1.9.31 or 1.9.32 marked to do again. Before Kinetic 1.9.33 changes older results for the first time, it keeps a copy of them in the app's storage, unless the storage is almost full.
+
+When a checklist had steps with the same words and you edited it, Kinetic 1.9.29 to 1.9.32 could delete the result of one of them and show the result of the other in its place. Kinetic cannot see that afterwards, so check the steps with the same words after the update.
 
 **New session** clears every result of this checklist after asking. Export the report first if you need it.
