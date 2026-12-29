@@ -2,14 +2,11 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
-## 1.9.37
+## 1.9.36
 
 - **Limelight, safety**: send the robot heading for MegaTag 2 with the new `KineticAdapters.limelightHeading(limelight, yawDegrees)`, not with `limelight.updateRobotOrientation(...)` as our guides said. The SDK's call waits for the camera's answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long. The new call sends the newest heading from a background thread, so your loop never waits. **Change this line in your robot code.** The [vision guide](vision.md#megatag-1-and-megatag-2), the example, and the help texts in the app use the new call.
 - **Settings**: the message about a damaged settings file names only the settings that are at their defaults, by their names in Settings. It also named the mode and the UI scale after both were back. The message is no longer lost when Kinetic ends right after it finds the damaged file.
 - **Simulator**: the fake Limelight has ten pipelines, as a real one does: three demo pipelines and seven unnamed ones. It answered the **Vision** page with an error after the third.
-
-## 1.9.36
-
 - **Pose estimator**: the table in the [vision guide](vision.md#fusing-vision-with-odometry) was wrong about adding all three corrections to your own pose. It said that this is as good as writing back the whole pose, because its simulation had no odometry noise. With noise, that pose drifts, more with a faster camera. Write back `x()`, `y()`, and `heading()` together. The guide also says when no correction at all is better: with a right heading and good odometry.
 - **Pose estimator**: it recognizes small corrections that your code applied, also in odometry noise and at sharp starts. Before, it missed them and counted them twice. A pose that all three corrections are added to was 1.4 to 3.1 in off on average in our simulation, and is now 0.6 to 0.7 in off. This needs the new library.
 - **Optimize** keeps a legal start legal: when the start of an auto may move, the new start gets no new start warning (G304 this season) on either alliance. It could move the robot away from the wall without a word. A start that already had a warning can still move, and when an auto gets any new rule warning, the result names it under **Check these**.
