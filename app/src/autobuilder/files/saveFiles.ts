@@ -86,6 +86,7 @@ export async function saveAll(): Promise<boolean> {
   const backend = backendFor(loc)!;
   if (!keys.length) {
     if (disk.loaded) return false;
+    if (disk.allSaved) return true;
     notify('Everything is saved.', 'info', { timeoutMs: 2500 });
     return true;
   }

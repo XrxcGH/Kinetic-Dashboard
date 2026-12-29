@@ -1,6 +1,7 @@
 // What a drag on the field editor does: what the item under the pointer selects and drags (selectionFor, dragFor), the
 // edit of each move (moveDrag), and what happens on release (endDrag). The controller owns the pointer and the frame.
 import type { KKeepOut, KPath, KPoint } from '@shared/protocol';
+import { own } from '../../lib/own';
 import { round3 } from '../model';
 import { angleBetween, dragShapeHandle, snapAngleDeg, snapAroundAnchor, snapPoint, translateShape, GUIDE_SNAP_PX, type KeepOutHandle, type SnapGuide } from '../math/editor';
 import { convertPoint, flipPose, fromPedro } from '../math/frames';
@@ -439,7 +440,7 @@ function propagateLinked(m: Model, pm: PathModel, name: string, at: KPoint) {
   const pos = convertPoint(pm.doc.frame, m.project.frame, S, at.x, at.y);
   const rounded = { x: round3(pos.x), y: round3(pos.y) };
   s.editProject((p) => {
-    const cur = p.linkedWaypoints[name];
+    const cur = own(p.linkedWaypoints, name);
     if (cur && cur.x === rounded.x && cur.y === rounded.y) return p;
     return { ...p, linkedWaypoints: { ...p.linkedWaypoints, [name]: rounded } };
   });

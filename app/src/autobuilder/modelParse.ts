@@ -539,7 +539,7 @@ function parseProjectObj(o: Obj, warnings: string[]): KProject {
   const c = isObj(o.controller) ? o.controller : {};
   const ff = isObj(c.feedforward) ? c.feedforward : {};
   const linked: Record<string, KPoint> = {};
-  if (isObj(o.linkedWaypoints)) for (const [k, v] of Object.entries(o.linkedWaypoints)) linked[k] = point(v, `linkedWaypoints.${k}`);
+  if (isObj(o.linkedWaypoints)) for (const [k, v] of Object.entries(o.linkedWaypoints)) define(linked, k, point(v, `linkedWaypoints.${k}`));
   const named: Record<string, KNamedCommandInfo> = {};
   if (isObj(o.namedCommands))
     for (const [k, v] of Object.entries(o.namedCommands)) {

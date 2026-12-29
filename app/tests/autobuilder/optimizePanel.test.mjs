@@ -13,11 +13,12 @@ const { mod, cleanup } = await bundle('optimize-panel', [
   `export * as logic from './src/autobuilder/optimize/ui/panelLogic.ts';`,
   `export { useAutoBuilder } from './src/autobuilder/store.ts';`,
   `export { exampleFiles } from './src/autobuilder/optimize/ui/state.ts';`,
-  `export { useToasts } from './src/components/toast.tsx';`,
   `export { newPath, defaultProject } from './src/autobuilder/model.ts';`,
   `import { SlowerNote } from './src/autobuilder/optimize/ui/OptimizeButton.tsx';`,
+  `import { Result } from './src/autobuilder/optimize/ui/OptimizePanel.tsx';`,
+  `export const panel = (result) => renderToStaticMarkup(createElement(Result, { result, target: 'path:A' }));`,
   `export const slower = (path, timeS) => renderToStaticMarkup(createElement(SlowerNote, { path, timeS }));`,
-].filter((l) => !/exampleFiles|useToasts/.test(l)));
+].filter((l) => !/exampleFiles/.test(l)));
 after(cleanup);
 const { ui, memory, logic, useAutoBuilder, newPath } = mod;
 
@@ -80,25 +81,89 @@ test('Undo and Redo in any file of a batch take all of them, also in the auto wh
   }
 });
 
-test('a file edited since stays: only the file of the Undo goes back, and the batch is whole again after the edit is undone', () => {
+const said = [];
+ui.optimizerDeps.notify = (t) => said.push(t);
+
+test('a file edited since holds the whole batch: Undo changes nothing and says what to undo first', () => {
   const [a, b] = [doc('path:A'), doc('path:B')];
   S().applyBatch({ target: 'auto:Main', paths: { A: moved(a, 5), B: moved(b, 5) }, autos: {}, project: null });
   const [a2, b2] = [doc('path:A'), doc('path:B')];
   S().editPath('B', (p) => moved(p, 1));
   const edited = doc('path:B');
   S().undo('path:A');
-  assert.equal(doc('path:A'), a);
+  assert.equal(doc('path:A'), a2, 'nothing instead of a part');
   assert.equal(doc('path:B'), edited);
-  S().redo('path:A');
-  assert.equal(doc('path:A'), a2);
+  assert.match(said.at(-1), /^Undo changed nothing: “B” was edited since/);
   S().undo('path:B'); // the edit
   assert.equal(doc('path:B'), b2);
   assert.equal(doc('path:A'), a2);
-  S().undo('path:B'); // the batch
+  S().undo('path:A'); // the batch
   assert.equal(doc('path:B'), b);
   assert.equal(doc('path:A'), a);
+  assert.match(said.at(-1), /^Undo changed “A” and “B” together/);
+  S().editPath('B', (p) => moved(p, 1));
+  S().redo('path:A');
+  assert.equal(doc('path:A'), a);
+  assert.match(said.at(-1), /^Redo changed nothing: “B” was edited since/);
 });
 
+test('a path renamed since still goes back with the others, in every order', () => {
+  for (const first of ['path:A', 'path:Z', 'auto:Main']) {
+    S().reset();
+    for (const n of ['A', 'B']) S().createPath(n, null, newPath(n, S().project));
+    S().createAuto('Main', null, auto('Main', ['A', 'B']));
+    const [a, b] = [doc('path:A'), doc('path:B')];
+    S().applyBatch({ target: 'auto:Main', paths: { A: moved(a, 5), B: moved(b, 5) }, autos: {}, project: null });
+    S().renameFile('path:B', 'Z');
+    S().undo(first);
+    assert.equal(doc('path:A'), a);
+    assert.deepEqual(doc('path:Z'), { ...b, name: 'Z' });
+    S().redo(first);
+    assert.equal(doc('path:Z').waypoints[0].anchor.x, b.waypoints[0].anchor.x + 5);
+    assert.equal(doc('path:A').waypoints[0].anchor.x, a.waypoints[0].anchor.x + 5);
+  }
+});
+
+test('Undo never brings the old name of a renamed path or auto back', () => {
+  S().editAuto('Main', (x) => ({ ...x, folder: 'New' }));
+  S().editPath('A', (p) => moved(p, 1));
+  S().renameFile('path:A', 'Z');
+  const names = () => doc('auto:Main').command.children.map((c) => c.path);
+  assert.deepEqual(names(), ['Z', 'B']);
+  S().undo('auto:Main');
+  assert.equal(doc('auto:Main').folder, undefined, 'the rename is no step of its own');
+  assert.deepEqual(names(), ['Z', 'B']);
+  S().redo('auto:Main');
+  assert.deepEqual(names(), ['Z', 'B']);
+  S().undo('path:Z');
+  assert.equal(doc('path:Z').name, 'Z');
+  S().renameFile('auto:Main', 'Best');
+  S().undo('auto:Best');
+  assert.equal(doc('auto:Best').name, 'Best');
+});
+
+test('project settings changed since stay, and the linked waypoints go back and forth with the routes', () => {
+  const at = (x) => ({ Goal: { x, y: 2 }, Park: { x: 9, y: 9 } });
+  S().editProject((p) => ({ ...p, linkedWaypoints: at(1) }));
+  const a = doc('path:A');
+  S().applyBatch({ target: 'path:A', paths: { A: moved(a, 5) }, autos: {}, project: { ...S().project, linkedWaypoints: at(4) } });
+  S().editProject((p) => ({ ...p, batteryScale: 0.5 }));
+  S().editProject((p) => ({ ...p, batteryScale: 0.6 }));
+  const now = () => [S().project.linkedWaypoints.Goal.x, S().project.batteryScale, doc('path:A') === a];
+  S().undo('path:A');
+  assert.deepEqual(now(), [1, 0.6, true]);
+  S().redo('path:A');
+  assert.deepEqual(now(), [4, 0.6, false]);
+  S().undo('path:A');
+  S().undo('project');
+  assert.deepEqual(now(), [1, 0.5, true], 'no step of the project brings the new spot back alone');
+  S().redo('path:A');
+  S().undo('project');
+  assert.equal(S().project.linkedWaypoints.Goal.x, 4);
+  assert.notEqual(S().project.batteryScale, 0.5);
+  S().undo('project');
+  assert.deepEqual(now().slice(0, 1).concat(now()[2]), [1, true]);
+});
 test('an auto without changes of its own can still step past a split batch', () => {
   S().editAuto('Main', (x) => ({ ...x, folder: 'Old' }));
   const a = doc('path:A');
@@ -174,6 +239,52 @@ test('a change of any file ends the search or the result with a message; saving 
   assert.match(O().notice, /discarded/);
 });
 
+test('closing the panel or opening another file keeps the result until a file changes', async () => {
+  const find = async () => {
+    ui.openOptimizer('path:A');
+    later();
+    ui.startSearch([]);
+    const r = faster(['A']);
+    await answer(r);
+    later();
+    return r;
+  };
+  const r = await find();
+  ui.closeOptimizer();
+  assert.match(said.at(-1), /not used.*Open Optimize on “A”/);
+  ui.openOptimizer('path:A');
+  assert.equal(O().phase, 'result');
+  assert.equal(O().result, r);
+  S().setActive('path:B');
+  assert.equal(O().phase, 'closed');
+  assert.match(said.at(-1), /not used.*Open Optimize on “A”/);
+  ui.openOptimizer('path:B');
+  assert.equal(O().phase, 'before', 'another file has its own');
+  ui.closeOptimizer();
+  ui.openOptimizer('path:A');
+  assert.equal(O().phase, 'result');
+  ui.closeOptimizer();
+  S().editPath('C', (p) => moved(p, 1));
+  ui.openOptimizer('path:A');
+  assert.equal(O().phase, 'before', 'the files are not the same any more');
+  ui.closeOptimizer();
+  await find();
+  ui.backToSettings();
+  ui.closeOptimizer();
+  ui.openOptimizer('path:A');
+  assert.equal(O().phase, 'before', 'Discard is final');
+});
+
+test('the result says before the buttons how many things to check', () => {
+  const html = (notes) => mod.panel({ ...faster(['A']), notes });
+  // the seconds saved are the difference of the two times beside them
+  const times = { ...faster(['A']).paths[0], before: 7.344, after: 5.137 };
+  assert.match(mod.panel({ ...faster(['A']), paths: [times] }), /5\.14.*was 7\.34 s.*2\.20 s faster/);
+  const foot = (h) => h.slice(h.indexOf('ab-opt-foot'));
+  assert.match(foot(html(['One.', 'Two.'])), /2 things to check[\s\S]*Use this route/);
+  assert.match(foot(html(['One.'])), /1 thing to check/);
+  assert.doesNotMatch(html([]), /to check/);
+});
 test('Cancel goes back to the settings, also when the search then answers "Canceled"', async () => {
   ui.openOptimizer('path:A');
   later();

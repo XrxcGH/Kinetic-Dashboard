@@ -1,11 +1,13 @@
 // The poses of an auto that several files share: ends with the same linked name, and the end of one drive with the start
 // of the next.  They move together or not at all, or the robot would have to jump between two paths.
 import type { KAuto, KPath, KPose, KProject } from '@shared/protocol';
+import { own } from '../../lib/own.ts';
 import { listText } from '../../lib/text.ts';
 import { walkCommands } from '../commandTree.ts';
 import { isSampledPath } from '../modelParse.ts';
 import { convertPoint, convertRotation } from '../math/frames.ts';
 import { RAD2DEG, isHolonomic, shortestDeltaDeg, tryGenerateTrajectory, wrapDeg } from '../math/trajectory.ts';
+import { besidePaths } from './beside.ts';
 import { heldSegments, travelAngle } from './held.ts';
 import type { OptimizeOptions, OptimizeRequest, PoseGroup } from './types.ts';
 
@@ -100,7 +102,7 @@ export function poseGroupInfos(req: PoseRequest): PoseGroupInfo[] {
     if (start) before = { key: add({ key: `a:${auto}`, startOf: auto }), pose: start, what: `the starting pose of “${auto}”` };
     walkCommands(autos[auto].command, (n) => {
       if (n.type === 'path') {
-        const p = paths[n.path];
+        const p = own(paths, n.path);
         if (!usable(p)) {
           before = null;
           return;
@@ -108,7 +110,7 @@ export function poseGroupInfos(req: PoseRequest): PoseGroupInfo[] {
         if (before) meet(before.key, before.pose, endKey(n.path, 'start'), endPose(p, 'start', project), `“${n.path}” does not start exactly at ${before.what}`);
         before = { key: endKey(n.path, 'end'), pose: endPose(p, 'end', project), what: `the end of “${n.path}”` };
       } else if (n.type === 'pathfind') {
-        const at = project.linkedWaypoints?.[n.waypoint];
+        const at = own(project.linkedWaypoints, n.waypoint);
         before = at ? { key: linkKey(n.waypoint), pose: { ...at, rotationDeg: n.rotationDeg }, what: `“${n.waypoint}”` } : null;
       }
     });
@@ -120,6 +122,8 @@ export function poseGroupInfos(req: PoseRequest): PoseGroupInfo[] {
     if (!sets.has(r)) sets.set(r, []);
     sets.get(r)!.push(n);
   }
+  const heldStretches = req.options?.heldStretches ?? false;
+  const beside = heldStretches ? new Map() : besidePaths(project, paths, autos);
   const held = new Map<string, (string | null)[]>();
   const out: PoseGroupInfo[] = [];
   for (const set of sets.values()) {
@@ -132,7 +136,7 @@ export function poseGroupInfos(req: PoseRequest): PoseGroupInfo[] {
     for (const m of members) {
       const p = paths[m.path];
       const j = endIndex(p, m.end);
-      if (!held.has(m.path)) held.set(m.path, heldSegments(p, req.options?.heldStretches ?? false));
+      if (!held.has(m.path)) held.set(m.path, heldSegments(p, heldStretches, beside.get(m.path)));
       const h = held.get(m.path)!;
       const why = h[j - 1] ?? h[j] ?? null;
       if (isSampledPath(p)) fixedReason ??= `“${m.path}” is an imported path, which stays as it is`;

@@ -31,6 +31,21 @@
   line-height: 1.2;
   color: inherit;
 }
+/* With START and STOP under it: one height for every text in it ("under load", "Not responding"), so they never move.
+   The battery has a row of its own; without one, the title is in the middle. */
+.td-side-head.live {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: center;
+  height: calc(var(--card-head-h, 36px) + 26px);
+}
+.td-side-head.live > .spacer {
+  display: none;
+}
+.td-side-head.live > .badge + .badge {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
 .td-side-head .badge {
   background: var(--panel);
   border-color: transparent;
@@ -52,22 +67,36 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  height: 22px;
   min-width: 0;
 }
+.td-side-op > .badge {
+  flex: none;
+}
 .td-side-op > b {
-  flex: 1 1 120px;
+  flex: 1 1 0;
   min-width: 0;
 }
 .td-side-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  flex-wrap: wrap;
+}
+.td-side-actions > [data-testday-start-in] {
+  grid-column: 1 / -1;
+}
+.td-side-actions .btn.td-choose {
+  height: auto;
+  padding: 0 8px;
+  line-height: 1.2;
+  white-space: normal;
+}
+.td-side-actions .btn {
+  min-width: 0;
+  min-height: 44px;
 }
 .td-side-actions .btn.go,
 .td-side-actions .btn.stop {
-  flex: 1 1 120px;
-  min-width: 0;
   min-height: 44px;
   font-size: 15px;
 }

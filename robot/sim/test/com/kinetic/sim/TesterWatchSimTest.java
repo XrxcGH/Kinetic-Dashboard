@@ -46,7 +46,7 @@ public class TesterWatchSimTest {
         ops = s.new SimOpModeControl();
         ops.init(KineticCore.DEVICE_TESTER_OPMODE);
         step(1);
-        ops.start();
+        ops.start(KineticCore.DEVICE_TESTER_OPMODE);
         step(1);
         set(SimTesterSensors.TOUCH_TOGGLE, Boolean.FALSE);
         set(SimTesterSensors.DISTANCE_NUMBER, SimTesterSensors.DISTANCE_DEFAULT_MM);

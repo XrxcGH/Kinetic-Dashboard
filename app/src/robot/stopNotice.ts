@@ -45,6 +45,16 @@ let closeLost: (() => void) | null = null;
 export function clearLostNotice(): void {
   closeLost?.();
   closeLost = null;
+  for (const close of closeOffline.splice(0)) close();
+}
+
+/** Closes the messages of STOPs that had no connection to go out on. */
+const closeOffline: (() => void)[] = [];
+
+/** STOP was pressed while not connected: said until its time is over, or the link is back. */
+export function showStopOffline(): void {
+  const closeWhen = new Promise<void>((resolve) => closeOffline.push(resolve));
+  notify('Not connected to the robot. Use the Driver Station to stop the robot.', 'err', { once: true, stop: true, closeWhen });
 }
 
 /** The link was lost while `name` was running, or else in INIT. */

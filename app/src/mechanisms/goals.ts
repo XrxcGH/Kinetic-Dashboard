@@ -28,6 +28,7 @@
 //    validate.ts.  Volts: ESTIMATE_VOLTS times the mechanism's maxPower.
 //
 // Pure and node-loadable (node --test): relative .ts imports, erasable TypeScript, no React, no store, no IPC.
+import { own } from '../lib/own.ts';
 import type { KMechanism, KMechanismGoal, KNamedCommandInfo } from '../../shared/protocol.ts';
 import { motorById, rpmToRadPerS, LB_IN2_PER_KG_M2, type CatalogMotor } from '../../shared/motorCatalog.ts';
 import { walkCommands } from '../autobuilder/commandTree.ts';
@@ -498,7 +499,7 @@ export function goalRuns(input: GoalRunsInput): GoalRun[] {
   const state = new Map<string, number>();
   const out: GoalRun[] = [];
   for (const use of input.uses) {
-    const goal = input.namedCommands?.[use.command]?.mechanismGoal;
+    const goal = own(input.namedCommands, use.command)?.mechanismGoal;
     if (!goal) continue;
     const check = checkGoal(goal, input.mechanisms, use.command);
     const problems = check.problems.slice();

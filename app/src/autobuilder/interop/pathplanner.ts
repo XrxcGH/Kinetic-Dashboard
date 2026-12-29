@@ -21,6 +21,7 @@ import type {
   AutoFrame, KAuto, KCommandNode, KConstraintZone, KConstraints, KEventMarker, KKeepOut, KMotionState, KPath, KPoint,
   KPointTowardsZone, KPose, KRobotConfig, KRotationTarget, KWaypoint, Provenance,
 } from '@shared/protocol';
+import { own } from '../../lib/own.ts';
 import { defaultConstraints, defaultRobot, sanitizeName } from '../model.ts';
 import { fromPedro, rotationFromPedro, rotationToPedro, toPedro } from '../math/frames.ts';
 import { wrapDeg } from '../math/trajectory.ts';
@@ -495,7 +496,7 @@ export function importAuto(json: unknown, opts: PPAutoImportOptions): PPAutoImpo
     report,
     counts: { commands: 0, dropped: 0 },
     pathName: (pp) => {
-      const mapped = opts.pathNames?.[pp];
+      const mapped = own(opts.pathNames, pp);
       let k: string;
       if (typeof mapped === 'string' && mapped) k = mapped;
       else if (renamed.has(pp)) k = renamed.get(pp)!;

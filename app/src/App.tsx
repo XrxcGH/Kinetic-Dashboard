@@ -35,7 +35,7 @@ import { makeDefaultLayout } from './dashboard/widgetFactory';
 import { startRobotEvents } from './dashboard/robotEvents';
 import { startFieldBridge } from './autobuilder/fieldBridge';
 // The app-wide STOP rules: the Autonomous auto-stop runs from this import, and Esc = STOP is registered below.
-import { onEscKeyUp, onEscStop, resetEscKey } from './robot/autoStop';
+import { onEscKeyUp, onEscStop, resetEscKey, useStartPending } from './robot/autoStop';
 
 /** Pages that manage their own scrolling and padding (full-bleed). */
 const FILL_PAGES = new Set(['dashboard', 'autobuilder', 'editor']);
@@ -67,7 +67,8 @@ export default function App() {
 function Shell() {
   const pageId = useNav((s) => s.page);
   useUiScale((s) => s.scale);
-  const opModeOn = useOpModeOn();
+  const startPending = useStartPending();
+  const opModeOn = useOpModeOn() || startPending;
   const narrow = useNarrowWindow();
   // The user's choice (View > Collapse the side menu and the nav-foot toggle share it; remembered on this computer).
   const { collapsed: collapsedPref, toggle: toggleCollapsedPref } = useNavCollapse();

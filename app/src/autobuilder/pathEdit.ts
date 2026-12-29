@@ -2,6 +2,7 @@
 // store.editPath / editAuto; never mutate documents in place.  Test-importable.
 // Every operation returns the SAME object when nothing changes (no history entry).
 import type { AllianceColor, KCommandNode, KConstraintZone, KEventMarker, KPath, KPoint, KPointTowardsZone, KProject, KRotationTarget, KWaypoint } from '@shared/protocol';
+import { own } from '../lib/own.ts';
 import { segmentControls, splitBezier } from './math/trajectory.ts';
 import { smoothJoinFix } from './math/joinLint.ts';
 import { convertPoint, flipPoint, flipsFor } from './math/frames.ts';
@@ -205,7 +206,7 @@ export function setLinked(p: KPath, i: number, name: string | null, project: KPr
   let nw: KWaypoint = { ...w };
   if (name) {
     nw.linkedName = name;
-    const at = project.linkedWaypoints[name];
+    const at = own(project.linkedWaypoints, name);
     if (at) {
       const q = convertPoint(project.frame, p.frame, project.fieldSizeIn, at.x, at.y);
       nw = shiftWaypoint(nw, q.x, q.y);

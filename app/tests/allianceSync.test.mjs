@@ -295,3 +295,14 @@ test('a fixed auto shows the alliance in use and says that the pick is not used;
   assert.equal(shown().unused, null);
   assert.deepEqual(writes(sock), []);
 });
+
+test('a new alliance takes away the note about the old one', async () => {
+  const notes = () => [...toasts.host.querySelectorAll('.toast:not(.leaving) .toast-title')].map((e) => e.textContent).filter((t) => t.startsWith('Alliance: '));
+  const sock = await connect(topic(false, 'n1'), 'red');
+  for (const [pick, color] of [['n2', 'blue'], ['n3', 'red']]) {
+    sock.deliver({ t: 'announce', topics: [topic(false, pick)] });
+    values(sock, color);
+    await wait(50);
+    assert.deepEqual(notes(), [`Alliance: ${color === 'blue' ? 'Blue' : 'Red'}`]);
+  }
+});

@@ -432,9 +432,11 @@ for (const numbered of [false, true]) {
       for (let round = 0; round < 8; round++) {
         const lines = doc.flatMap((s, i) => [`## ${s.head}`, ...s.steps.map((x, j) => `- [ ] ${numbered ? `**${i + 1}.${j + 1}** ` : ''}${x.text}`)]);
         open(lines);
-        const first = JSON.parse(saved());
+        // Each save has its own stamp.
+        const { stamp: _a, ...first } = JSON.parse(saved());
         const s = open(lines);
-        assert.deepEqual(JSON.parse(saved()), first, `seed ${seed}, round ${round}: a second reload changes nothing`);
+        const { stamp: _b, ...second } = JSON.parse(saved());
+        assert.deepEqual(second, first, `seed ${seed}, round ${round}: a second reload changes nothing`);
         const steps = doc.flatMap((x) => x.steps);
         const items = md(lines).items;
         for (const [i, it] of items.entries()) {

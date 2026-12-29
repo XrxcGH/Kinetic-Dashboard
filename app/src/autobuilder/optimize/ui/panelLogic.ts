@@ -2,6 +2,7 @@
 // a pose can keep aiming at.  Pure.
 import type { KAuto, KPath, KPoint, KProject } from '@shared/protocol';
 import type { SeasonPack } from '@shared/season';
+import { own } from '../../../lib/own';
 import { listText } from '../../../lib/text';
 import { pathNamesOf } from '../../commandTree';
 import { convertPoint } from '../../math/frames';
@@ -30,6 +31,9 @@ export function alsoChanges(g: PoseGroup, target: Target): string | null {
   ];
   return parts.length ? `Also changes ${parts.join('; ')}.` : null;
 }
+
+/** The seconds saved, as the difference of the two times that the panel shows beside it (two decimals). */
+export const shownGain = (before: number, after: number): number => Number(before.toFixed(2)) - Number(after.toFixed(2));
 
 export interface AimPoint extends KPoint {
   label: string;
@@ -68,9 +72,9 @@ export function optimizeBlock(
     const e = error(open.path);
     return e ? `This path cannot be driven yet: ${e}` : null;
   }
-  const own = [...new Set(pathNamesOf(open.auto))].map((n) => open.paths[n]).filter(Boolean);
-  if (!own.length) return 'This auto has no path to optimize';
-  if (own.every(isSampledPath)) return 'All paths of this auto are read-only. Make one editable to optimize it';
-  const bad = own.find((p) => error(p));
+  const used = [...new Set(pathNamesOf(open.auto))].flatMap((n) => own(open.paths, n) ?? []);
+  if (!used.length) return 'This auto has no path to optimize';
+  if (used.every(isSampledPath)) return 'All paths of this auto are read-only. Make one editable to optimize it';
+  const bad = used.find((p) => error(p));
   return bad ? `The path “${bad.name}” cannot be driven yet: ${error(bad)}` : null;
 }

@@ -240,7 +240,7 @@ REV lists the hub's power limits in [Control Hub basics](https://docs.revrobotic
 
 ## A hub is not responding
 
-The Hubs card shows **✕ Not responding** on a hub, the fault chip shows **Hub not responding**, or a **Hub warning** pop-up says a hub is not responding.
+The Hubs card shows **✕ Not responding** on a hub, the fault chip shows **Hub not responding**, or a warning pop-up says a hub is not responding.
 
 1. Read the hub's LED: click **LED codes** on that hub (see [Hub LED codes and limits](hardware.md#hub-led-codes-and-limits)). Blinking orange means low battery or USB power only; blinking blue means the keep-alive timed out.
 2. Check the hub's power: the XT30 plug, the power switch, and the cable to the battery.
@@ -329,7 +329,7 @@ The card says **New: this check has only been tried on the simulator**, so a res
 
 ## I2C device errors
 
-A sensor that reads zero or stops, a **Hub warning** about an I2C device that did not answer, or `i2c` lines in the robot log (`sda_stuck` is one of them):
+A sensor that reads zero or stops, a hub warning about an I2C device that did not answer, or `i2c` lines in the robot log (`sda_stuck` is one of them):
 
 - Each I2C port on a hub is its own bus. On the Control Hub, the built-in IMU is on bus 0.
 - Two devices on one bus need different addresses. Some sensors share a factory address (for example the REV Color Sensor V3 and the REV 2m Distance Sensor), so put them on different buses.
@@ -433,12 +433,12 @@ If a Kinetic that is already open does not answer, starting Kinetic again shows 
 
 ## Kinetic says "Saved data restored"
 
-Kinetic keeps layouts, Test Day results, measured tags, and other data in the storage of its window. When another program, such as antivirus or a backup, has one of those files open while Kinetic starts, that storage starts empty. Kinetic then puts everything back from its own copy, `page-storage.json` in the app data folder, and says so. You do not have to do anything. If it happens often, exclude the Kinetic data folder in that program. **Settings > Developer > Open the app data folder** shows it.
+Kinetic keeps layouts, Test Day results, measured tags, and other data in the storage of its window. When another program, such as antivirus or a backup, has one of those files open while Kinetic starts, that storage starts empty. Kinetic then puts everything back from its own copy, `page-storage.json` in the app data folder, and says so. You do not have to do anything. If it happens often, exclude the Kinetic data folder in that program. **Settings > Developer > Open the app data folder** shows it. The copy exists from the first start of version 1.9.36 or newer on. If a storage file was in use at that very start, the newest changes can be missing, and Kinetic cannot always notice it.
 
 Other messages about saved data:
 
-- **Kinetic cannot read its saved data**: the copy is in use, too. Close the other program, then click **Try again**. If you click **Start without it**, Kinetic starts empty and keeps the copy as `page-storage.before-<date and time>.json`. If the copy could not be renamed before you closed Kinetic, the next start puts it back, also where you changed something in between, such as the results of a checklist. What you had changed is then in the `page-storage.before-...json` file that the message names.
-- **Copy of saved data not read**: Kinetic's storage was fine or empty, and only the copy was in use or damaged. Kinetic keeps the copy under the name in the message. If nothing is missing, you do not need it.
+- **Kinetic cannot read its saved data**: the copy is in use, too. Close the other program, then click **Try again**. If you click **Start without it**, Kinetic starts empty. It renames the copy to `page-storage.before-<date and time>.json` as soon as the other program lets go of it. If that did not happen before you closed Kinetic, the next start that can read the copy puts it back, also where you changed something in between, such as the results of a checklist. What you had changed is then in the `page-storage.before-...json` file that the message names.
+- **Copy of saved data not read**: Kinetic's storage was fine or empty, and only the copy was in use or damaged. Kinetic keeps the copy: the message says where, and which name it gets once the other program lets go of it. If nothing is missing, you do not need it.
 - **Two versions of saved data**: the storage and the copy each had their own changes, for example after you used an older version of Kinetic. Kinetic puts back what was missing. Where both had a value, such as the results of one checklist, the robot address, or the list of layouts, it uses the one from its storage. The other version is kept under the name in the message.
 - **Saved data is missing**: the storage was empty, and there is no copy that Kinetic can use, for example because the files were already lost when you updated from an older version. Kinetic cannot bring this data back.
 

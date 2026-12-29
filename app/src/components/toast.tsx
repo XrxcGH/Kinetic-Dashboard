@@ -12,10 +12,21 @@
 //
 // While an OpMode is in INIT or running (the `oneLine` prop), a message must not move what the drivers look at.  The lane
 // then takes no height: it shows one message, on one line, in the right part of the status bar, which makes room for it.
-// The others wait with their time stopped.  "Show all" opens the usual lane, so only a click moves the page then.
-// Which one is on the line (lineToast): a STOP that did not work (NotifyOptions.stop), then errors, then warnings, then
-// notes, the newest first.  But each warning and error has one turn there (TURN_MS) before the line goes back to an older
-// one, and between two such turns a STOP that did not work has its own again.
+// "Show all" opens the usual lane, so only a click moves the page then.  A lane that was open when INIT, START, or STOP on
+// the page was pressed, or the OpMode came, keeps its height as an empty strip until the OpMode ended or another page
+// opens: a taller page would move those buttons.  Which one is on the line (lineToasts):
+//
+//   place  message
+//   1      a STOP that did not work (NotifyOptions.stop), the newest, all the time: until it closes, whatever else comes
+//   2      beside it, or alone when there is none, the first of these:
+//          a  the one with the keyboard focus
+//          b  an error that had no turn yet (TURN_MS), the oldest
+//          c  a warning that had no turn yet, the oldest
+//          d  the rest: errors, then warnings, then notes, the newest
+//
+// A line with room for one message (NARROW_PX: a phone) has only place 1 while such a STOP is up.  The same message again
+// is not new: it keeps its turn, also one that is over.  An error or a warning waits for its turn with its time stopped;
+// after that, and for a note, the time runs on.  One that waited says how old it is.
 //
 // Screen readers: two hidden live regions say every new message once (an error at once, the others in turn), whether it
 // is on the screen or waits.  The toasts themselves are no live region, so one that comes back is not read again.
@@ -28,8 +39,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { create } from 'zustand';
 import { restoreFocus } from '../lib/focus';
+import { useNav } from '../lib/nav';
 import { cssZoomFactor } from '../lib/uiScale';
 import { errorText } from '../lib/text';
+import { Age } from './Age';
 import { Icon } from './icons';
 
 export type ToastKind = 'info' | 'ok' | 'warn' | 'err';
@@ -53,6 +66,12 @@ export interface Toast {
   stop?: boolean;
   /** It had its turn on the one line. */
   seen?: boolean;
+  /** The id of its first copy, when the same message came again: they share one turn. */
+  first: number;
+  /** When it came (performance.now()). */
+  at: number;
+  /** It was not on the screen for some time. */
+  waited?: boolean;
 }
 
 interface ToastState {
@@ -93,8 +112,18 @@ const ERROR_MS = 12000;
 const ACTION_MS = 15000;
 /** A turn on the one line: a little longer than a warning stays, so that one closes by itself. */
 const TURN_MS = 5500;
+/** From this age on, a message that waited says how old it is. */
+const OLD_MS = 10000;
+/** A line under this width (CSS px) has room for one message. */
+const NARROW_PX = 500;
+/** The lowest open lane: one message. */
+const LANE_MIN_PX = 96;
 /** How long a message stays in its live region, at most. */
 const SPOKEN_MS = 10000;
+/** The page's INIT, START, and STOP: no message moves them during a press, nor while an OpMode is on. */
+const OP_BUTTONS = '.page-wrap :is(.op-keep, .ds-btn, .btn.stop)';
+/** The one line stays this long: a press sends its request, or another INIT takes the place of an OpMode that stopped. */
+const LINE_END_MS = 1000;
 /** Notes that are kept while an OpMode is on. */
 const LINE_NOTES = 8;
 
@@ -164,16 +193,15 @@ function shownToasts(toasts: Toast[]): Toast[] {
   return toasts.filter((t) => t.leaving || shown.has(t));
 }
 
-/** The toast on the one line: the one with the focus, else a problem that had no turn yet, else the first by rank. */
-function lineToast(toasts: Toast[], focusedId: number | null): Toast | undefined {
-  const up = toasts.filter((t) => !t.leaving).reverse().sort(byRank);
-  return up.find((t) => t.id === focusedId) ?? up.find((t) => isProblem(t.kind) && !t.seen) ?? up[0];
-}
-
-/** After the turn of `id`, or its end, a STOP that did not work is due again (unless `id` is one itself). */
-function afterTurn(toasts: Toast[], id: number): Toast[] {
-  const again = !toasts.find((t) => t.id === id)?.stop;
-  return toasts.map((t) => (t.id === id ? { ...t, seen: true } : t.stop && again ? { ...t, seen: false } : t));
+/** The toasts on the one line, by the table at the top.  `two`: it has room for two. */
+export function lineToasts(toasts: Toast[], focusedId: number | null, two: boolean): Toast[] {
+  const up = toasts.filter((t) => !t.leaving);
+  const stop = up.filter((t) => t.stop).at(-1);
+  if (stop && !two) return [stop];
+  const rest = up.filter((t) => t !== stop);
+  const due = (kind: ToastKind) => rest.find((t) => t.kind === kind && !t.seen);
+  const next = rest.find((t) => t.id === focusedId) ?? due('err') ?? due('warn') ?? [...rest].reverse().sort(byRank)[0];
+  return [stop, next].filter((t) => t != null);
 }
 
 /** Verbs that begin a sentence about what to do.  Not those that can name a thing ("Update failed."). */
@@ -200,17 +228,15 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
       t.remaining = timeout;
       startTimer(up.id);
     }
-    useToasts.setState((s) => ({ toasts: s.toasts.map((x) => (x.id === up.id ? { ...x, action: opts.action, onClose: opts.onClose, seen: false } : x)) }));
+    useToasts.setState((s) => ({ toasts: s.toasts.map((x) => (x.id === up.id ? { ...x, action: opts.action, onClose: opts.onClose } : x)) }));
     closeOn(up.id, opts.closeWhen);
     return up.id;
   }
   const id = nextId++;
+  const same = useToasts.getState().toasts.filter((t) => !t.leaving && t.kind === kind && t.title === opts.title && t.text === text).at(-1);
   // One that has the keyboard focus stays, so the focus is not lost.
-  const older =
-    opts.action || opts.closeWhen
-      ? undefined
-      : useToasts.getState().toasts.find((t) => !t.leaving && !t.action && t.kind === kind && t.title === opts.title && t.text === text && !timers.get(t.id)?.focused);
-  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, onClose: opts.onClose, keep: timeout <= 0, page: opts.page, stop: opts.stop };
+  const older = opts.action || opts.closeWhen || same?.action || (same && timers.get(same.id)?.focused) ? undefined : same;
+  const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, onClose: opts.onClose, keep: timeout <= 0, page: opts.page, stop: opts.stop, seen: same?.seen, first: same?.first ?? id, at: performance.now() };
   useToasts.setState((s) => {
     // Over the cap, a new note takes the place of the oldest note that would go away by itself, else of the oldest Undo.
     // An error or a warning is never dropped (shownToasts).
@@ -245,7 +271,7 @@ function closeOn(id: number, when: Promise<unknown> | undefined) {
 export function dismissToast(id: number) {
   dropTimer(id);
   // Slide out, then remove.
-  useToasts.setState((s) => ({ toasts: afterTurn(s.toasts, id).map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
+  useToasts.setState((s) => ({ toasts: s.toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)) }));
   window.setTimeout(() => useToasts.setState((s) => ({ toasts: s.toasts.filter((t) => t.id !== id), spoken: s.spoken.filter((x) => x.id !== id) })), 200);
 }
 
@@ -262,7 +288,61 @@ export function notifyError(prefix: string, e: unknown) {
 const TOAST_ICON: Record<ToastKind, string> = { info: 'i', ok: '✓', warn: '!', err: '✕' };
 const TOAST_WORD: Record<ToastKind, string> = { info: 'Note', ok: 'Done', warn: 'Warning', err: 'Error' };
 
-export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
+/** "(0:40 ago)" on a message that waited, so it is not taken for a new one. */
+function Old({ toast }: { toast: Toast }) {
+  if (!toast.waited || performance.now() - toast.at < OLD_MS) return null;
+  return (
+    <span className="toast-age">
+      (<Age since={toast.at} /> ago)
+    </span>
+  );
+}
+
+/** A message on the one line: two small rows, with its name and what to do first, since the end may be cut off. */
+function LineWords({ toast }: { toast: Toast }) {
+  const [act, rest] = doFirst(toast.text);
+  return (
+    <div className="toast-words" title={[toast.title, toast.text].filter(Boolean).join('\n')} data-audit-allow-truncate="">
+      {toast.title && <strong className="toast-title">{toast.title}</strong>} {act && <span className="toast-do">{act}</span>} <Old toast={toast} />{' '}
+      {rest && <span className="toast-text">{rest}</span>}
+    </div>
+  );
+}
+
+/** true while an OpMode is on or a press on INIT, START, or STOP on the page goes on, and for LINE_END_MS after that. */
+function useOneLine(opModeOn: boolean): boolean {
+  const [pressed, setPressed] = useState(false);
+  const [late, setLate] = useState(false);
+  const on = opModeOn || pressed;
+  useEffect(() => {
+    const down = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest(OP_BUTTONS)) setPressed(true);
+    };
+    const up = () => setPressed(false);
+    const ends = ['pointerup', 'pointercancel', 'blur'];
+    window.addEventListener('pointerdown', down, true);
+    for (const type of ends) window.addEventListener(type, up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      for (const type of ends) window.removeEventListener(type, up, true);
+    };
+  }, []);
+  useEffect(() => {
+    if (on) {
+      setLate(true);
+      return;
+    }
+    const end = window.setTimeout(() => setLate(false), LINE_END_MS);
+    return () => window.clearTimeout(end);
+  }, [on]);
+  return on || late;
+}
+
+export function ToastHost({ oneLine: opModeOn = false }: { oneLine?: boolean }) {
+  const oneLine = useOneLine(opModeOn);
+  const page = useNav((s) => s.page);
+  /** The height (CSS px) that the lane had when the one line began, for as long as it lasts on this page. */
+  const [kept, setKept] = useState({ oneLine: false, page, px: 0 });
   const all = useToasts((s) => s.toasts);
   const spoken = useToasts((s) => s.spoken);
   /** "Show all" was pressed: the usual lane, until "Show less", the last message, or the end of the OpMode. */
@@ -271,11 +351,27 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
   const [focusedId, setFocusedId] = useState<number | null>(null);
   /** The one line cuts its message off. */
   const [cut, setCut] = useState(false);
+  const laneRef = useRef<HTMLDivElement>(null);
+  const pageStop = useRef<Element | null>(null);
+  /** The width of the one line, CSS px. */
+  const [width, setWidth] = useState(0);
+  /** The height that the open lane may take during an OpMode (openAll), CSS px. */
+  const [room, setRoom] = useState(0);
+  if (kept.oneLine !== oneLine || kept.page !== page) {
+    const begins = oneLine && !kept.oneLine && kept.page === page && !!document.querySelector(OP_BUTTONS);
+    setKept({ oneLine, page, px: begins ? (laneRef.current?.getBoundingClientRect().height ?? 0) / cssZoomFactor() : 0 });
+  }
   const line = oneLine && !expanded;
-  const lineId = line ? lineToast(all, focusedId)?.id : undefined;
-  const toasts = line ? all.filter((t) => t.id === lineId) : oneLine ? [...all].sort(byRank) : shownToasts(all);
+  const narrow = width < NARROW_PX;
+  const toasts = line ? lineToasts(all, focusedId, !narrow) : oneLine ? [...all].sort(byRank) : shownToasts(all);
+  const lineKey = line ? toasts.map((t) => t.id).join() : '';
+  const placed = all.filter((t) => t.stop && !t.leaving).at(-1);
+  /** The one that has its turn on the line. */
+  const turn = line ? toasts.filter((t) => isProblem(t.kind) && !t.seen && t !== placed).at(-1)?.first : undefined;
   const count = all.filter((t) => !t.leaving).length;
-  const showMore = oneLine && count > 0 && (expanded || cut || count > 1);
+  const more = count - toasts.length;
+  const showMore = oneLine && count > 0 && (expanded || cut || more > 0);
+  const small = line && (narrow || toasts.length > 1);
   // Where the focus was before it entered the toast stack, to give it back when a focused toast closes.
   const cameFrom = useRef<HTMLElement | null>(null);
   const stackRef = useRef<HTMLDivElement>(null);
@@ -312,6 +408,17 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
     if (!oneLine || count === 0) setExpanded(false);
   }, [oneLine, count]);
   useEffect(() => {
+    const stop = pageStop.current;
+    if (!expanded || !stop || !laneRef.current) return;
+    const ro = new ResizeObserver(() => stop.scrollIntoView({ block: 'nearest' }));
+    ro.observe(laneRef.current);
+    const opened = window.setTimeout(() => ro.disconnect(), 600); // the lane has its height: from here on the person scrolls
+    return () => {
+      window.clearTimeout(opened);
+      ro.disconnect();
+    };
+  }, [expanded]);
+  useEffect(() => {
     if (!showMore) setMoreFocused(false); // a button that goes away sends no blur
   }, [showMore]);
   useEffect(() => {
@@ -325,30 +432,55 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
       const shown = toasts.includes(t);
       const timer = timers.get(t.id);
       if (timer && !shown) timer.hovered = false; // one that goes away under the pointer sends no mouseleave
-      setPaused(t.id, 'held', oneLine ? expanded || (showMore && moreFocused) || !shown : isProblem(t.kind) && !shown);
+      const waits = isProblem(t.kind) && !shown && !(oneLine && t.seen);
+      setPaused(t.id, 'held', waits || (oneLine && (expanded || (showMore && moreFocused))));
     }
-  }, [all, oneLine, expanded, showMore, moreFocused, lineId]);
+    if (all.some((t) => !t.waited && !toasts.includes(t))) useToasts.setState((s) => ({ toasts: s.toasts.map((t) => (toasts.some((x) => x.id === t.id) ? t : { ...t, waited: true })) }));
+    // A STOP that did not work took the place of the one with the focus.
+    if (line && focusedId != null && all.some((t) => t.id === focusedId) && !toasts.some((t) => t.id === focusedId)) {
+      setPaused(focusedId, 'focused', false);
+      setFocusedId(null);
+      restoreFocus(cameFrom.current);
+      cameFrom.current = null;
+    }
+  }, [all, oneLine, expanded, showMore, moreFocused, lineKey]);
   useEffect(() => {
-    if (lineId == null) return;
-    const turn = window.setTimeout(() => useToasts.setState((s) => ({ toasts: afterTurn(s.toasts, lineId) })), TURN_MS);
-    return () => window.clearTimeout(turn);
-  }, [lineId]);
+    if (turn == null) return;
+    const end = window.setTimeout(() => useToasts.setState((s) => ({ toasts: s.toasts.map((t) => (t.first === turn ? { ...t, seen: true } : t)) })), TURN_MS);
+    return () => window.clearTimeout(end);
+  }, [turn]);
   useLayoutEffect(() => {
     const stack = stackRef.current;
     if (!line || !stack) {
       setCut(false);
       return;
     }
-    const measure = () => setCut([...stack.querySelectorAll('.toast-title, .toast-do, .toast-text')].some((el) => el.scrollWidth > el.clientWidth + 1));
+    const clip = stack.parentElement!;
+    const measure = () => {
+      setWidth(clip.offsetWidth);
+      setCut([...stack.querySelectorAll('.toast-words')].some((el) => el.scrollHeight > el.clientHeight + 1));
+    };
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(stack);
+    ro.observe(clip);
     return () => ro.disconnect();
-  }, [line, lineId]);
+  }, [line, lineKey]);
+  // The open lane leaves the lowest STOP that is in view on the page in view; in a low window the page scrolls to it.
+  const openAll = () => {
+    const bottom = laneRef.current!.getBoundingClientRect().bottom;
+    const top = document.querySelector('.page-wrap')?.getBoundingClientRect().top ?? 0;
+    const stops = [...document.querySelectorAll('.page-wrap .btn.stop')]
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.height > 0 && r.bottom > top && r.top < bottom)
+      .sort((a, b) => b.r.bottom - a.r.bottom);
+    pageStop.current = stops[0]?.el ?? null;
+    setRoom(stops[0] ? Math.max(LANE_MIN_PX, Math.floor((bottom - stops[0].r.bottom) / cssZoomFactor()) - 8) : Infinity);
+    setExpanded(true);
+  };
 
   // While the lane is open, tell dialogs how much of the window's bottom it takes (where it ends up, not where it is
   // while it opens): from the top of its stack to the bottom of the window, in CSS px.
-  const laneRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const root = document.documentElement;
     const lane = laneRef.current;
@@ -376,7 +508,7 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
   }, [open, line]);
 
   return (
-    <div ref={laneRef} className={`toast-lane ${open ? 'open' : ''} ${line ? 'one-line' : ''}`}>
+    <div ref={laneRef} className={`toast-lane ${open ? 'open' : ''} ${line ? 'one-line' : ''}`} style={kept.px ? { minHeight: kept.px, transition: 'none' } : undefined}>
       {/* Always there, so the first message is announced too. */}
       {(['status', 'alert'] as const).map((role) => (
         <div key={role} className="sr-only" role={role} aria-atomic={false}>
@@ -392,14 +524,16 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
             className="btn small toast-more"
             aria-expanded={expanded}
             title={expanded ? 'Back to one line, so the page has its full height' : 'Show every message in full. The page gets shorter while they are open.'}
-            onClick={() => setExpanded(!expanded)}
-            onFocus={() => setMoreFocused(true)}
+            aria-label={small ? (more > 0 ? `+${more} more, show all messages` : 'Show all') : undefined}
+            onClick={() => (expanded ? setExpanded(false) : openAll())}
+            // Not after a click: the messages would stand still until the next click elsewhere.
+            onFocus={(e) => setMoreFocused(e.currentTarget.matches(':focus-visible'))}
             onBlur={() => setMoreFocused(false)}
           >
-            {expanded ? 'Show less' : count > 1 ? `Show all (${count})` : 'Show all'}
+            {expanded ? 'Show less' : small ? (more > 0 ? `+${more}` : '…') : count > 1 ? `Show all (${count})` : 'Show all'}
           </button>
         )}
-        <div ref={stackRef} className="toast-stack" onFocus={onStackFocus}>
+        <div ref={stackRef} className="toast-stack" style={expanded ? { maxHeight: room === Infinity ? '45vh' : `min(45vh, ${room}px)` } : undefined} onFocus={onStackFocus}>
           {toasts.map((t) => (
             <div
               key={t.id}
@@ -427,18 +561,13 @@ export function ToastHost({ oneLine = false }: { oneLine?: boolean }) {
               </span>
               <div className="toast-body">
                 <span className="sr-only">{TOAST_WORD[t.kind]}: </span>
-                {t.title && <div className="toast-title" title={line ? t.title : undefined} data-audit-allow-truncate={line ? '' : undefined}>{t.title}</div>}
                 {line ? (
-                  doFirst(t.text).map(
-                    (part, i) =>
-                      part && (
-                        <span key={i} className={i ? 'toast-text' : 'toast-do'} title={t.text} data-audit-allow-truncate="">
-                          {part}
-                        </span>
-                      ),
-                  )
+                  <LineWords toast={t} />
                 ) : (
-                  <span className="toast-text">{t.text}</span>
+                  <>
+                    {t.title && <div className="toast-title">{t.title}</div>}
+                    <span className="toast-text">{t.text}</span> <Old toast={t} />
+                  </>
                 )}
                 {t.action && (
                   <div className="toast-action">

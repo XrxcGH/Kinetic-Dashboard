@@ -94,6 +94,9 @@ public class KineticVisionExample extends LinearOpMode {
         // Fusion in SHADOW (the default): odometry and vision poses both in the FTC frame here. Use frame("pedro") when
         // your localizer reports Pedro Pathing's frame; vision stays "ftc" for the Limelight and the AprilTag adapters.
         KineticPoseEstimator fused = new KineticPoseEstimator(FUSED_NAME).frame("ftc").visionFrame("ftc");
+        // MegaTag 2 returns the heading that you sent it, a little late. The large 999 keeps it out of the fused heading.
+        // Its position comes from that heading too, so frames in a turn faster than 30 degrees per second are left out.
+        fused.visionStdDevs(8, 8, 999).maxSpinDegPerSec(30);
         double[] start = readOdometry();
         fused.reset(start[0], start[1], start[2]);
         double lastFrameStamp = -1;

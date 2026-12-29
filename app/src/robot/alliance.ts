@@ -88,6 +88,7 @@ let pending: PendingPick | null = null; // a person's pick the robot does not ha
 let seen = ''; // the robot's pick (robotPick) the app last saw
 let told = ''; // the last message about a pick that is not used, so each is said once
 let askToast: number | null = null;
+let note: number | null = null; // the last note about the alliance in use, which another alliance makes untrue
 /** The alliance topic whose value came over this connection. A topic is announced before its value arrives. */
 let heard: string | undefined;
 
@@ -97,6 +98,7 @@ function show(now: Omit<MatchAllianceStore, 'waiting'>, remember = true): void {
   const old = useMatchAllianceStore.getState();
   if ((Object.keys(next) as (keyof MatchAllianceStore)[]).every((k) => next[k] === old[k])) return;
   useMatchAllianceStore.setState(next);
+  if (next.alliance !== old.alliance && note != null) dismissToast(note);
   if (remember && next.alliance !== old.alliance) void setAppSetting(SETTING, next.alliance);
 }
 
@@ -187,7 +189,7 @@ function follow(ask: Alliance | null, say = true): void {
   }
   show({ alliance: robot.value, set: !robot.isDefault, isDefault: !!robot.isDefault, ask, unused: null });
   if (say && robot.value !== (old.unused ?? old.alliance) && !ask)
-    notify(`The robot reports ${robot.value}, so Kinetic uses ${robot.value} everywhere.`, 'info', { title: `Alliance: ${allianceWord(robot.value)}` });
+    note = notify(`The robot reports ${robot.value}, so Kinetic uses ${robot.value} everywhere.`, 'info', { title: `Alliance: ${allianceWord(robot.value)}` });
 }
 
 /** Asks which of the two alliances counts: the robot's stays until the person clicks. */
@@ -234,7 +236,7 @@ function syncStep(): void {
         sent = s.value;
         if (matchAllianceLocked()) return syncStep(); // START was first
         show({ alliance: s.value, ...UNSET, set: true });
-        notify(`Kinetic sent your pick to the robot, so it uses ${s.value} now.`, 'info', { title: `Alliance: ${allianceWord(s.value)}` });
+        note = notify(`Kinetic sent your pick to the robot, so it uses ${s.value} now.`, 'info', { title: `Alliance: ${allianceWord(s.value)}` });
       },
       () => (autoWriteAfter = performance.now() + 10000),
     );

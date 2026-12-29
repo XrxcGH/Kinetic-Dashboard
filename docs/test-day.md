@@ -1,6 +1,6 @@
 # Test Day
 
-The **Test Day** page turns a Markdown checklist (for example your project's `docs/TEST_DAY.md`) into an interactive checklist next to the live robot. Results are saved as you go, survive restarts, and export as a Markdown report. When the same checklist is open in two browser windows, each window shows and keeps what the other one saved.
+The **Test Day** page turns a Markdown checklist (for example your project's `docs/TEST_DAY.md`) into an interactive checklist next to the live robot. Results are saved as you go, survive restarts, and export as a Markdown report. When the same checklist is open in two browser windows, each window shows and keeps what the other one saved. After an update, reload every open Kinetic tab: one that still has an older version does not show what the others saved.
 
 ## Open a checklist
 
@@ -37,6 +37,16 @@ Any Markdown works:
 
 A good place to set up and tune each mechanism before test day is the [Mechanisms guide](mechanisms.md): it checks every motor direction and encoder and finds starting gains in one practice session. On test day, a mechanism step then only needs a retune with the game piece loaded. For the checks themselves, see [Mechanism checks](#mechanism-checks) below.
 
+### Checklists with the same name
+
+In the desktop app, results belong to the file in its folder, so two robots with a `docs/TEST_DAY.md` each never share them. A web browser tells Kinetic only the name of a file, not its folder, and a checklist that is not saved as a file has only its title. When results are saved for that name, Kinetic therefore asks before it shows them:
+
+- **Continue**, with the title of the checklist, opens those results. Choose it only for the same checklist of the same robot. Results from before an update are there, too.
+- **Start a separate checklist** begins without results. The saved ones stay, and the new checklist gets a number, such as **TEST_DAY.md (2)**, beside its title.
+- **Cancel** opens nothing.
+
+The question also comes when you open an edited file again in the browser: choose **Continue** to keep its results. A different file name for each robot, such as `TEST_DAY_PRACTICE_BOT.md`, avoids most of these questions.
+
 ## Work through it
 
 1. Click a step (or press **J** / **K** to move). The selected step has a purple outline; the next open step has a **next** badge.
@@ -46,13 +56,13 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected and scrolled into view (the next one below, or else the first one left above). After a fail, the failed step stays selected so its fix-it note stays in view; **Next open step** moves on when you are ready. With the filter **Not done** or **Failed**, a step that you mark stays in the list until you click a filter again, and the keys work only on the steps that show. When you scrolled the selected step out of view, the first press of **P**, **F**, **S**, or **U** only brings it back, and the next press marks it.
 6. Click **Add a note** for anything worth writing down.
 
-The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.
+The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list. When somebody initializes another OpMode elsewhere in place of yours, **START** is off until you click **Use** and its name in this panel or, on narrow windows, also at the lower edge of the window (see [OpMode Control](opmode-control.md)).
 
 While the robot is not responding, or after the connection is lost, the page says how old the robot's values are, such as **Last values, 0:20 ago**, and shows them in gray (see [Kinetic does not connect](troubleshooting.md#kinetic-does-not-connect)). A capture made then says that its values are not live.
 
 ### Start in 5 s
 
-For testing an autonomous alone, an Autonomous OpMode in INIT has **Start in 5 s** beside **START**, on its step and in the right-hand panel. It counts down 5 seconds with a tick each second and sends nothing to the robot until 0; any key, a click, or leaving the window cancels it. Then it sends **START**, and **STOP** when the season's Autonomous period ends. While it runs, any key, a click, **STOP**, leaving the window, or leaving the page stops the OpMode, and **STOP** on the Driver Hub always works. The first time in each app session, the right-hand panel asks you to practice stopping once.
+For testing an autonomous alone, an Autonomous OpMode in INIT has **Start in 5 s** beside **START** on its step, and under **START** and **STOP** in the right-hand panel. It counts down 5 seconds with a tick each second and sends nothing to the robot until 0; any key, a click, or leaving the window cancels it. Then it sends **START**, and **STOP** when the season's Autonomous period ends. While it runs, any key, a click, **STOP**, leaving the window, or leaving the page stops the OpMode, and **STOP** on the Driver Hub always works. The first time in each app session, the right-hand panel asks you to practice stopping once.
 
 **Start in 5 s** needs a season pack (it uses the season's Autonomous period), and it is off in competition mode and while **Require holding the button** is on. **START** itself stays instant, and TeleOp OpModes have no **Start in 5 s**.
 

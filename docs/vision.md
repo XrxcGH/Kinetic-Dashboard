@@ -184,6 +184,8 @@ fused.send();                                      // publishes Field/Fused and 
 
 The capture time is the moment of the picture on the `System.nanoTime()` clock, the same clock as `addOdometry`: for a Limelight, now minus the result's staleness and latencies. `KineticVisionExample.java` (in `robot/examples/` of the Kinetic repository) shows a full loop with the Limelight.
 
+**With MegaTag 2, keep vision out of the heading**: call `fused.visionStdDevs(8, 8, 999).maxSpinDegPerSec(30)` once, before the first loop. MegaTag 2 returns the heading that you sent it, a little late. In **APPLY**, a robot that turns would correct its heading with its own old one. The large third number tells the estimator not to trust that heading, so vision moves only x and y. MegaTag 2 works out the position from that late heading too, so `maxSpinDegPerSec(30)` leaves out the frames taken in a faster turn. MegaTag 1 measures the heading itself and does not need this.
+
 **Shadow first, then Apply.** The estimator starts in **SHADOW**: it runs every gate and publishes the fused pose, but its correction methods return 0, so nothing about your robot changes. From library 1.9.29 on, the fused pose drives where the fused heading points, as your localizer does after `setPose`, so Shadow shows the path that Apply would give, also when the start heading was wrong. (Before, a wrong start heading stayed in the direction that the Shadow pose drove.) Watch the **Fusion** card and the fused pose on the [Field card](widgets.md) (a dotted trace and a diamond labeled **Fused**, drawn beside the robots, never as the main pose). When the fused pose tracks the robot, switch to **APPLY**:
 
 ```java

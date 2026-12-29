@@ -180,7 +180,7 @@ export default function DetectionsCard() {
         {layout ? (
           <p className="hint vp-note">Field poses from {layout.id === OWN_TAGS.id ? '' : `the ${layout.name} tag layout and `}the tags your team measured.</p>
         ) : (
-          <p className="hint vp-note">This season&rsquo;s field has no tag layout in Kinetic, so no field pose is checked.</p>
+          <p className="hint vp-note">This season&rsquo;s field has no tag layout in Kinetic, so no field pose is checked. Open <b>Tag map</b> to add the tags you measured, or to use the ones you saved under another season.</p>
         )}
       </div>
     );

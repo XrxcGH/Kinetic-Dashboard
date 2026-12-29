@@ -10,18 +10,24 @@ let M;
 let cleanup;
 let root;
 let ids = [];
+/** The width of the one line, CSS px. */
+let lineWidth = 800;
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true });
 
 before(async () => {
   globalThis.window = dom.window;
   globalThis.document = dom.window.document;
   globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.Element = dom.window.Element;
   dom.window.ResizeObserver = globalThis.ResizeObserver = class {
     observe() {}
     disconnect() {}
   };
+  Object.defineProperty(dom.window.HTMLElement.prototype, 'offsetWidth', { get: () => lineWidth });
   const b = await bundle('toast-lane', [
-    "export { notify, dismissToast, doFirst, ToastHost } from './src/components/toast.tsx';",
+    "export { notify, dismissToast, doFirst, lineToasts, ToastHost } from './src/components/toast.tsx';",
+    "export { sendStop } from './src/robot/stopOpMode.ts';",
+    "export { clearLostNotice } from './src/robot/stopNotice.ts';",
     "export { useRobot } from './src/robot/store.ts';",
     "export { useOpModeOn } from './src/robot/selectors.ts';",
     "export { createElement } from 'react';",
@@ -41,6 +47,7 @@ beforeEach(() => {
   dom.window.setTimeout = globalThis.setTimeout;
   dom.window.clearTimeout = globalThis.clearTimeout;
   dom.window.innerHeight = 640;
+  lineWidth = 800;
   root = M.createRoot(document.getElementById('root'));
   M.flushSync(() => root.render(M.createElement(M.ToastHost)));
 });
@@ -98,7 +105,7 @@ test('a tall window shows four, and older Undo messages do not come back', () =>
 const oneLine = (on) => say(() => root.render(M.createElement(M.ToastHost, { oneLine: on })));
 const more = () => document.querySelector('.toast-more');
 
-test('while an OpMode is on, one message shows on one line, and the others wait with their time stopped', () => {
+test('while an OpMode is on, one message shows on one line, and a note that waits comes back while its time lasts', () => {
   oneLine(true);
   notify('Cards added', 'ok', { timeoutMs: 8000 });
   assert.ok(document.querySelector('.toast-lane.open.one-line'));
@@ -108,9 +115,7 @@ test('while an OpMode is on, one message shows on one line, and the others wait 
   assert.equal(more().textContent, 'Show all (2)');
   pass(5300);
   assert.deepEqual(texts(), ['Cards added'], 'it comes back');
-  pass(7000);
-  assert.deepEqual(texts(), ['Cards added'], 'with the time that it had left');
-  pass(1500);
+  pass(3000);
   assert.deepEqual(texts(), []);
 });
 
@@ -125,48 +130,92 @@ const spoken = (role) => [...document.querySelectorAll(`.toast-lane > [role=${ro
 const stop = (text = 'The robot refused.') => notify(`${text} Press STOP on the Driver Station now.`, 'err', { title: 'STOP failed', timeoutMs: 0, stop: true });
 const title = () => document.querySelector('.toast .toast-title')?.textContent;
 
-test('on one line, a newer warning or error has its turn, and a STOP that failed comes back after each', () => {
+/** Every 100 ms for `ms`: how long each title or text was on the line. */
+function watch(ms, each = () => {}) {
+  const on = {};
+  for (let at = 0; at < ms; at += 100) {
+    each(at);
+    for (const el of document.querySelectorAll('.toast:not(.leaving)')) {
+      const name = (el.querySelector('.toast-title') ?? el.querySelector('.toast-text')).textContent;
+      on[name] = (on[name] ?? 0) + 100;
+    }
+    pass(100);
+  }
+  return on;
+}
+
+test('the table: who is on the one line', () => {
+  const m = (id, what, seen) => ({ id, first: id, kind: { stop: 'err', err: 'err', warn: 'warn', note: 'info' }[what], stop: what === 'stop', seen });
+  const row = (rule, list, want, { focus = null, two = true } = {}) => assert.deepEqual(M.lineToasts(list, focus, two).map((t) => t.id), want, rule);
+  row('nothing', [], []);
+  row('1: a failed STOP has its own place, whatever is newer', [m(1, 'stop'), m(2, 'err'), m(3, 'note')], [1, 2]);
+  row('1: the newest one, when there are two', [m(1, 'stop', true), m(2, 'stop', true)], [2, 1]);
+  row('1: with room for one message, it is the failed STOP', [m(1, 'stop'), m(2, 'err')], [1], { two: false });
+  row('1: also when another message has the focus', [m(1, 'stop'), m(2, 'err')], [1], { two: false, focus: 2 });
+  row('2: the focus holds its message', [m(1, 'err'), m(2, 'note')], [2], { focus: 2 });
+  row('3: an error that had no turn, before a warning', [m(1, 'warn'), m(2, 'err')], [2]);
+  row('3: the oldest first', [m(1, 'err'), m(2, 'err')], [1]);
+  row('4: a warning that had no turn, the oldest first, before an error that had one', [m(1, 'err', true), m(2, 'warn'), m(3, 'warn')], [2]);
+  row('5: all had their turn: error, warning, note, the newest first', [m(1, 'err', true), m(2, 'err', true), m(3, 'warn', true), m(4, 'note')], [2]);
+  row('5: a warning before a newer note', [m(1, 'warn', true), m(2, 'note')], [1]);
+  row('5: the newest note', [m(1, 'note'), m(2, 'note')], [2]);
+  row('one that leaves does not count', [{ ...m(1, 'stop'), leaving: true }, m(2, 'note')], [2]);
+});
+
+for (const [n, every] of [[1, 3000], [1, 5000], [3, 2000]])
+  test(`a failed STOP stays on the line while ${n} warning(s) repeat every ${every / 1000} s, and another new warning has its turn`, () => {
+    oneLine(true);
+    stop();
+    const on = watch(40_000, (at) => {
+      if (at % every === 0) notify(`Hub ${(at / every) % n} is not responding`, 'warn', { timeoutMs: 10_000 });
+      if (at === 4000) notify('The auto is not running', 'warn');
+    });
+    assert.equal(on['STOP failed'], 40_000);
+    assert.ok(on['The auto is not running'] >= 4900, JSON.stringify(on));
+    for (let k = 0; k < n; k++) assert.ok(on[`Hub ${k} is not responding`] >= 5000, JSON.stringify(on));
+  });
+
+test('with room for one message, a failed STOP stays, and the warning has its turn after it, with its age', (t) => {
+  lineWidth = 296;
+  const real = performance.now;
+  t.after(() => (performance.now = real));
   oneLine(true);
   stop();
   notify('The auto is not running', 'warn');
-  assert.equal(title(), 'STOP failed', 'it was just raised, so it is read first');
-  pass(5600);
-  assert.deepEqual(texts(), ['The auto is not running']);
-  notify('INIT was refused', 'err', { action });
-  assert.deepEqual(texts(), ['INIT was refused'], 'an error goes before a warning');
-  pass(5600);
-  assert.equal(title(), 'STOP failed', 'also between two others');
-  pass(5600);
-  assert.deepEqual(texts(), ['The auto is not running']);
-  pass(5600);
+  pass(60_000);
   assert.equal(title(), 'STOP failed');
-  pass(600_000);
-  assert.equal(title(), 'STOP failed', 'and it stays');
-  assert.equal(more().textContent, 'Show all (2)', 'the error waits');
+  assert.equal(document.querySelectorAll('.toast').length, 1);
+  assert.deepEqual([more().textContent, more().getAttribute('aria-label')], ['+1', '+1 more, show all messages']);
+  performance.now = () => real.call(performance) + 60_000;
+  press('.toast .toast-close');
+  pass(300);
+  assert.deepEqual(texts(), ['The auto is not running']);
+  assert.match(document.querySelector('.toast-age').textContent, /^\(1:0\d ago\)$/);
 });
 
-test('on one line, a STOP that fails takes the place of anything else at once, also when it fails again', () => {
+test('a message that had its turn does not wait for another one, and a note never waits longer than its time', () => {
   oneLine(true);
-  notify('INIT was refused', 'err', { action });
-  stop();
-  assert.equal(title(), 'STOP failed');
+  notify('INIT was refused', 'err');
   pass(5600);
-  assert.deepEqual(texts(), ['INIT was refused']);
-  stop();
-  assert.equal(title(), 'STOP failed');
-  assert.equal(more().textContent, 'Show all (2)');
+  notify('START was refused', 'err', { action });
+  notify('The robot reports blue', 'info');
+  pass(6000);
+  assert.equal(more()?.textContent, 'Show all (2)', 'the note is gone');
+  pass(1000);
+  assert.equal(more(), null, 'and so is the first error');
 });
 
-test('on one line, two messages about STOP do not keep a warning away', () => {
+test('Not connected closes when the link is back', async () => {
   oneLine(true);
-  stop();
-  notify('Not connected to the robot.', 'err', { timeoutMs: 0, stop: true });
-  notify('The auto is not running', 'warn');
-  pass(5600);
-  pass(5600);
-  assert.deepEqual(texts(), ['The auto is not running']);
+  let sent;
+  say(() => (sent = M.sendStop()));
+  assert.equal(await sent, false);
+  assert.match(document.querySelector('.toast').textContent, /Not connected to the robot/);
+  M.clearLostNotice();
+  await new Promise((r) => setImmediate(r));
+  pass(300);
+  assert.equal(document.querySelector('.toast'), null);
 });
-
 test('on one line, a warning goes before a note, and no number of notes takes a message away', () => {
   oneLine(true);
   notify('The alliance is misspelled', 'warn');
@@ -200,8 +249,7 @@ test('every message is announced once, an error at once, also when it is not on 
   assert.deepEqual(spoken('status'), ['Warning: Which alliance? The robot has blue. Button: Use red', 'Note: Autonomous started']);
   const first = document.querySelector('.toast-lane > [role=status] > *');
   pass(5600);
-  assert.equal(title(), 'Which alliance?');
-  assert.equal(document.querySelector('.toast-lane > [role=status] > *'), first, 'not again when it gets the line');
+  assert.equal(document.querySelector('.toast-lane > [role=status] > *'), first, 'not again');
   pass(5000);
   assert.deepEqual([spoken('status'), spoken('alert')], [[], []], 'read out, so it is not in the page twice');
   oneLine(false);
@@ -212,13 +260,14 @@ test('every message is announced once, an error at once, also when it is not on 
 test('on one line, what to do comes first', () => {
   oneLine(true);
   notify('The picked auto “Far 5” is not on the robot. Pick an auto, then press INIT again.', 'warn', { title: 'The auto is not running' });
-  assert.deepEqual([...document.querySelectorAll('.toast-body > :not(.sr-only)')].map((e) => e.textContent), ['The auto is not running', 'Pick an auto, then press INIT again.', 'The picked auto “Far 5” is not on the robot.']);
+  assert.deepEqual([...document.querySelectorAll('.toast-words > *')].map((e) => e.textContent), ['The auto is not running', 'Pick an auto, then press INIT again.', 'The picked auto “Far 5” is not on the robot.']);
   oneLine(false);
   assert.deepEqual(texts(), ['The picked auto “Far 5” is not on the robot. Pick an auto, then press INIT again.']);
   assert.deepEqual(M.doFirst('Lost the robot while Auto was running. It may still be running. Use the Driver Station to stop it.'), ['Use the Driver Station to stop it.', 'Lost the robot while Auto was running. It may still be running.']);
   assert.deepEqual(M.doFirst('INIT failed: the robot refused'), ['', 'INIT failed: the robot refused']);
   assert.deepEqual(M.doFirst('Stop the OpMode first.'), ['Stop the OpMode first.', '']);
 });
+
 test('Show all opens every message until Show less, and the end of the OpMode goes back to the usual lane', () => {
   oneLine(true);
   notify('Cards added', 'ok');
@@ -233,10 +282,47 @@ test('Show all opens every message until Show less, and the end of the OpMode go
   say(() => more().click());
   assert.deepEqual(texts(), ['Autonomous started']);
   oneLine(false);
+  pass(1000);
   assert.equal(more(), null);
   assert.deepEqual(texts(), ['Cards added', 'Autonomous started']);
   pass(6000);
   assert.deepEqual(texts(), []);
+});
+
+test('an open lane keeps its height from the press on INIT until a second after the OpMode ended, so no button moves', () => {
+  const lane = () => document.querySelector('.toast-lane');
+  const page = document.body.appendChild(document.createElement('div'));
+  page.className = 'page-wrap';
+  page.innerHTML = '<button class="btn op-keep">INIT</button><button class="btn">Save</button>';
+  const [init, other] = page.children;
+  const fire = (el, type) => say(() => el.dispatchEvent(new dom.window.Event(type, { bubbles: true })));
+  lane().getBoundingClientRect = () => ({ height: 87, top: 0, bottom: 87, left: 0, right: 0, width: 0 });
+  try {
+    notify('Low battery', 'warn', { timeoutMs: 0 });
+    fire(other, 'pointerdown');
+    assert.equal(lane().className, 'toast-lane open ', 'another button changes nothing');
+    fire(init, 'pointerdown');
+    assert.equal(lane().style.minHeight, '87px');
+    assert.equal(lane().classList.contains('one-line'), true);
+    fire(init, 'pointerup');
+    oneLine(true);
+    press('.toast .toast-close');
+    pass(5000);
+    assert.equal(lane().style.minHeight, '87px', 'its message closed');
+    notify('STOP did not work', 'err', { timeoutMs: 0, stop: true });
+    assert.deepEqual(texts(), ['STOP did not work'], 'at once');
+    oneLine(false); // another INIT takes its place
+    pass(500);
+    oneLine(true);
+    pass(5000);
+    assert.equal(lane().style.minHeight, '87px');
+    oneLine(false);
+    pass(1100);
+    assert.equal(lane().style.minHeight, '');
+    assert.equal(lane().className, 'toast-lane open ');
+  } finally {
+    page.remove();
+  }
 });
 
 test('an OpMode counts as on through a lost link, until the robot reports it again or the user disconnects', () => {

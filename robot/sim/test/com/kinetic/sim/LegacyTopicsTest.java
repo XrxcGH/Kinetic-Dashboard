@@ -200,7 +200,7 @@ public class LegacyTopicsTest {
         KineticSim.SimOpModeControl demoOps = demoRun.new SimOpModeControl();
         demoOps.init(KineticSim.TELEOP);
         demoRun.step(0);
-        demoOps.start();
+        demoOps.start(KineticSim.TELEOP);
         for (int tick = 1; tick < 150; tick++) demoRun.step(tick);
         demoTeleOpPublished = published();
         demoOps.stop();
@@ -225,7 +225,7 @@ public class LegacyTopicsTest {
         KineticSim.SimOpModeControl ops = mech.new SimOpModeControl();
         ops.init(KineticSim.TELEOP);
         mech.step(0);
-        ops.start();
+        ops.start(KineticSim.TELEOP);
         for (int tick = 1; tick < 150; tick++) mech.step(tick);
         mechanismsPublished = published();
         ops.stop();

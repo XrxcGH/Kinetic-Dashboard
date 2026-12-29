@@ -20,6 +20,7 @@ import { readLS, writeLS } from '../lib/storage';
 import { OPMODE, TELEMETRY } from '../robot/contact';
 import { activeOpModeName, useOldSince } from '../robot/selectors';
 import { initSwapShort, initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../robot/initGuard';
+import { UseInit } from '../components/UseInit';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
 import { autoNoticeText, useAutoNotice } from '../robot/autoNotice';
 import { NOT_RESPONDING, useNotResponding } from '../robot/reach';
@@ -149,6 +150,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   });
 
   const notice = useAutoNotice();
+  const unknownOp = useUnknownOpMode();
   const why = !connected
     ? competition === 'local'
       ? `Competition mode is on, so ${PRODUCT} does not connect to the robot. Turn it off in ${COMPETITION_SETTINGS_PLACE} to run OpModes from here.`
@@ -156,7 +158,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
         ? 'The robot has competition mode on, so run OpModes from the Driver Station.'
         : noLibrary
           ? `The robot's code has no ${PRODUCT} library, so run OpModes from the Driver Station for now.`
-          : 'Connect to the robot to run OpModes.'
+          : `Connect to the robot to run OpModes.${unknownOp?.includes('last seen') ? ` OpMode: ${unknownOp}.` : ''}`
     : quiet
       ? `${OFF_NOT_RESPONDING}, so INIT and START are off until it answers.`
     : controlOn === false
@@ -179,6 +181,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
 
   const doInit = async (name = selected) => {
     if (!name || busy) return;
+    pickOpMode(name);
     setBusy('init');
     try {
       const r = await useRobot.getState().opMode('init', name);
@@ -277,9 +280,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
                 <span className="ds-swap-text" title={initSwapText(swap)}>
                   {initSwapShort(swap)}. Confirm it to START.
                 </span>
-                <button key={swap.to} type="button" className="btn small" onClick={() => confirm(swap.to)}>
-                  <span className="truncate">Use {swap.to}</span>
-                </button>
+                <UseInit key={swap.to} name={swap.to} onUse={() => confirm(swap.to)} />
               </div>
             )}
             <ol className="ds-steps" aria-label="Steps to run an OpMode">
@@ -432,7 +433,7 @@ const RunStatus = memo(function RunStatus({
           </div>
           <div className="ds-active">
             <span className="ds-active-kind">{active ? (FLAVOR_LABEL[flavor ?? ''] ?? 'OpMode') : 'OpMode'}</span>
-            <span className={`ds-active-name${active ? ' truncate' : ''}`} title={active ?? unknownOp ?? undefined}>
+            <span className="ds-active-name truncate" title={active ?? unknownOp ?? undefined}>
               {connected ? active ?? unknownOp ?? 'None running' : competition ? 'Competition mode is on' : unknownOp}
             </span>
           </div>

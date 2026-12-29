@@ -91,7 +91,8 @@ const MISSING = 'Saved data is missing';
 //  has the copy's last change               | any                          | the storage                     |                     |
 //  empty                                    | any                          | the copy                        |                     | restored, once
 //  as Kinetic left it, all of it in the copy| any                          | the copy                        |                     |
-//  only the session after "Start without it" | another value for some key   | both, those from the copy       | before-: the storage| restored
+//  only starts after "Start without it", all  |                              |                                 |                     |
+//  of them without a readable copy          | another value for some key   | both, those from the copy       | before-: the storage| restored
 //  anything else                            | no other value for a key     | both                            |                     | restored
 //  anything else                            | another value for some key   | both, those from the storage    | before-: the copy   | two versions
 //
@@ -109,6 +110,8 @@ const ROWS = [
   { name: 'emptied', before: (s) => s, storage: () => new FakeStorage(), want: data, title: RESTORED },
   { name: 'behind the copy', before: (s) => s, storage: (s) => snap(s), after: (s) => (s.setItem('kinetic.layouts', '[2]'), s.removeItem(T)), want: { 'kinetic.layouts': '[2]', 'kinetic.tagMap.teamTags': '{}' }, title: null },
   { name: 'only the session after "Start without it"', without: true, want: { ...data, 'kinetic.new': '1' }, kept: [{ [T]: '{"done":7}', 'kinetic.new': '1' }], title: RESTORED },
+  { name: 'two sessions in a row without the copy', without: 2, want: { ...data, 'kinetic.new': '1', 'kinetic.second': '1' }, kept: [{ [T]: '{"done":8}', 'kinetic.new': '1', 'kinetic.second': '1' }], title: RESTORED },
+  { name: 'that session, an older Kinetic, and one more without the copy', without: 2, between: (s) => s.setItem('kinetic.old', '1'), want: { ...data, 'kinetic.new': '1', 'kinetic.old': '1', 'kinetic.second': '1', [T]: '{"done":8}' }, kept: [data], title: TWO },
   { name: 'that session, then an older Kinetic changed it', without: true, then: (s) => s.setItem(T, '{"done":8}'), want: { ...data, 'kinetic.new': '1', [T]: '{"done":8}' }, kept: [data], title: TWO },
   { name: 'emptied, then an older Kinetic wrote other keys', before: (s) => s, storage: () => new FakeStorage({ 'kinetic.new': '1' }), want: { ...data, 'kinetic.new': '1' }, title: RESTORED },
   { name: 'emptied, then an older Kinetic wrote the same key', before: (s) => s, storage: () => new FakeStorage({ [T]: '{"done":1}' }), want: { ...data, [T]: '{"done":1}' }, kept: [data], title: TWO },
@@ -125,6 +128,13 @@ for (const r of ROWS)
       s.setItem(T, '{"done":7}');
       s.setItem('kinetic.new', '1');
       await b.end();
+      if (r.between) older(s, r.between);
+      if (r.without === 2) {
+        const again = run(s);
+        s.setItem(T, '{"done":8}');
+        s.setItem('kinetic.second', '1');
+        await again.end();
+      }
       free();
       asked = 0;
     } else if (r.before) {
@@ -156,8 +166,9 @@ for (const r of ROWS)
 test('"Start without it" while the copy cannot even be renamed: the copy counts at the next start, once, and nothing is lost', async () => {
   const list = (...names) => JSON.stringify(names.map((name) => ({ name, modified: 1 })));
   const mine = { ...data, 'kinetic.connection': '{"host":"10.0.0.2"}', 'kinetic.layouts': list('Default', 'Drive', 'Arm'), 'kinetic.layout.Drive': 'd', 'kinetic.layout.Arm': 'a' };
-  for (const changes of [0, 20]) {
+  for (const [changes, more] of [[0, 0], [20, 0], [0, 1], [20, 2]]) {
     for (const reload of [false, true]) {
+      asked = 0;
       fs.rmSync(dir, { recursive: true });
       fs.mkdirSync(dir);
       const old = new FakeStorage(mine);
@@ -177,8 +188,14 @@ test('"Start without it" while the copy cannot even be renamed: the copy counts 
       s.setItem('kinetic.layouts', list('Default', 'New'));
       s.setItem('kinetic.layout.New', 'n');
       s.setItem(T, '{"done":7}');
-      const session = all(s);
       await b.end(); // the write fails, and Kinetic ends
+      for (let i = 0; i < more; i++) {
+        const again = run(s);
+        assert.equal(asked, 1, 'the storage has something now');
+        s.setItem(T, `{"done":${8 + i}}`);
+        await again.end();
+      }
+      const session = all(s);
       free();
       const c = run(s);
       assert.deepEqual(all(s), { ...was, 'kinetic.layout.New': 'n' });
@@ -196,6 +213,24 @@ test('"Start without it" while the copy cannot even be renamed: the copy counts 
       await d.end();
     }
   }
+});
+
+test('a copy in use is said to be kept under its new name only once it has it', async () => {
+  await run(new FakeStorage(data)).end();
+  hold(true);
+  for (const s of [new FakeStorage(), new FakeStorage(data)]) {
+    const r = run(s);
+    await r.end();
+    assert.equal(r.title, UNREAD);
+    assert.doesNotMatch(r.text, /is kept as|keeps it as/);
+    assert.match(r.text, /is still page-storage\.json\. Kinetic renames it to page-storage\.before-[-\d]+\.json as soon as it can/);
+    assert.deepEqual(kept(), []);
+  }
+  free();
+  fs.writeFileSync(file(), '[]'); // damaged: renamed at once
+  const r = run(new FakeStorage());
+  assert.ok(r.text.includes(`is kept as ${kept('damaged')[0]} `), r.text);
+  await r.end();
 });
 
 test('when the storage of that session cannot be kept, it is not replaced', async (t) => {
@@ -303,6 +338,7 @@ test('at random, no value ever disappears from the storage, the copy, and the ke
     let v = 0;
     const log = [];
     const replaced = new Set();
+    let without = false; // every start since the storage on the disk began empty was one without a readable copy
     const inCopy = () => (fs.existsSync(file()) ? texts(onDisk()) : []);
     const everywhere = () => new Set([...texts(all(disk)), ...inCopy(), ...keptItems().flatMap(texts)]);
     for (let start = 0; start < 14; start++) {
@@ -311,16 +347,21 @@ test('at random, no value ever disappears from the storage, the copy, and the ke
       const held = [0, 0, 0, 1, 2][rnd(5)];
       const killed = !rnd(3);
       log.push(`${oldVersion ? 'old' : 'new'} ${storage} held${held}${killed ? ' killed' : ''}`);
-      if (storage === 'emptied') disk = new FakeStorage(); // Chromium did that, so only what else there is counts
+      if (storage === 'emptied') [disk, without] = [new FakeStorage(), false]; // Chromium did that, so only what else there is counts
       const before = everywhere();
       const page = storage === 'memory' ? new FakeStorage() : snap(disk);
-      const commit = () => void (storage !== 'memory' && (disk = snap(page)));
+      const was = without && storage === 'ok';
+      const began = JSON.stringify(all(page));
+      const stillWithout = () => (oldVersion ? was && JSON.stringify(all(page)) === began : r.said.keptWhy === 'unread' && (was || began === '{}'));
+      const commit = () => void (storage !== 'memory' && ([disk, without] = [snap(page), stillWithout()]));
       Object.assign(FakeStorage.prototype, real);
       if (held) hold(held === 2);
       const copied = inCopy();
       const r = oldVersion ? null : run(page);
       const what = r?.said.keptWhy === 'session' ? 'session' : r?.title;
       if (what) seen[what] = (seen[what] ?? 0) + 1;
+      if (what === 'session') assert.ok(was, `seed ${seed}: not only that session, ${log.join(', ')}`);
+      if (what === TWO) assert.ok(!was, `seed ${seed}: only that session, ${log.join(', ')}`);
       if (what === 'session') for (const e of copied) assert.ok(texts(all(page)).includes(e), `seed ${seed}: ${e} of the copy, ${log.join(', ')}`);
       if (rnd(2)) commit();
       for (let i = rnd(6); i > 0; i--) {

@@ -21,6 +21,7 @@
 import { useMemo } from 'react';
 import type { AllianceColor, KAuto, KKeepOutShape, KPath, KPoint, KProject } from '@shared/protocol';
 import type { SeasonPack } from '@shared/season';
+import { own } from '../lib/own.ts';
 import type { StatShot } from '../practice/shotStats';
 import type { Selection } from './store';
 import type { AutoTimeline } from './math/timeline';
@@ -105,7 +106,10 @@ export function pureTimelineFor(auto: KAuto, paths: Readonly<Record<string, KPat
     const flip = flipsFor(project, alliance);
     return buildTimeline(
       auto,
-      (n) => (paths[n] ? tryGenerateTrajectory(flip ? flipPath(paths[n], project) : paths[n], project).traj : null),
+      (n) => {
+        const p = own(paths, n);
+        return p ? tryGenerateTrajectory(flip ? flipPath(p, project) : p, project).traj : null;
+      },
       project,
       alliance,
     );

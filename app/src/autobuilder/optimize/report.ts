@@ -2,6 +2,7 @@
 import type { KAuto, KPath, KProject } from '@shared/protocol';
 import { listText } from '../../lib/text.ts';
 import { walkCommands } from '../commandTree.ts';
+import type { Beside } from './beside.ts';
 import { distanceAtT, isHolonomic, sampleAt, shortestDeltaDeg, timeAtT, type Trajectory } from '../math/trajectory.ts';
 import { movedPose } from './moves.ts';
 import type { Move } from './params.ts';
@@ -67,6 +68,28 @@ export function startNotes(groups: { group: PoseGroupInfo; move: Move }[], autos
       `${listText(names.map((n) => `“${n}”`))} now ${names.length > 1 ? 'start' : 'starts'} at (${one(p.x)}, ${one(p.y)}) facing ${one(p.rotationDeg)}°${side}. Put the robot there before the match. Old start marks on the field are wrong.`,
     ];
   });
+}
+
+/**
+ * Commands of the autos that run beside the path: what stays for them, or, when the person let the path change there
+ * (`was` and `now` are given), how far it moved.
+ */
+export function besideNotes(name: string, beside: Beside[], was?: Trajectory, now?: Trajectory): string[] {
+  if (!beside.length) return [];
+  const quoted = (names: string[]) => listText([...new Set(names)].map((n) => `“${n}”`));
+  const commands = quoted(beside.map((b) => b.command));
+  const many = new Set(beside.map((b) => b.command)).size > 1;
+  const run = `${commands} ${many ? 'run' : 'runs'}`;
+  const where = `in ${quoted(beside.map((b) => b.auto))}`;
+  if (!was || !now) {
+    const unknown = quoted(beside.filter((b) => !b.timed).map((b) => b.command));
+    const some = unknown && new Set(beside.filter((b) => !b.timed).map((b) => b.command)).size > 1;
+    return [`“${name}” keeps its shape while ${run} beside it ${where}.${unknown ? ` ${unknown} ${some ? 'have' : 'has'} no preview time in the project, so ${some ? 'they' : 'it'} can run for the whole path.` : ''}`];
+  }
+  const until = distanceAtT(now.sampling, Math.max(...beside.map((b) => b.untilT)));
+  let moved = 0;
+  for (const s of now.states) if (s.distIn <= until) moved = Math.max(moved, Math.min(...was.states.map((q) => len(s, q))));
+  return moved > 0.5 ? [`${run} beside “${name}” ${where}, and the route there moved by up to ${moved.toFixed(1)} in. Check that the robot still gets there what it needs.`] : [];
 }
 
 /** The markers of a path that now happen elsewhere, with less time before the end, or with the robot facing another way. */

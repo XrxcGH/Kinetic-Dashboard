@@ -2,6 +2,47 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.37
+
+- **START** runs only the OpMode that you pressed it for. When somebody else's **INIT**, from another laptop or from the Driver Station, reached the robot just before it, their OpMode started. Now the robot ignores that **START** and says why. **STOP** always works, as before.
+- **Undo after Optimize** in the **Auto Builder** takes back all of the changed files or none. After one of the paths was renamed, or another file was edited, it took back only a part, and **Save** could store paths that no longer meet. It now names the file to undo first. Later changes to the project settings stay.
+- **Undo after a rename** in the **Auto Builder** no longer brings the old name back. The auto then had a step with a missing path.
+- **Optimize** shows how many things there are to check right above **Use this route**. In a small or scaled window, the whole panel scrolls, so the time and the notes have room.
+- **Optimize**: the field marks the **Old start** with its name and an arrow. The marks no longer cover step numbers, and in an auto only starts and ends have one.
+- **Optimize** keeps a result when you press **Escape** or open another file, and says so. Open **Optimize** on the same file to see it again, as long as no file changed.
+- **Optimize**: **Start** no longer drops a number that is out of range without a word. It shows which one to correct.
+- **Save** in the **Auto Builder** no longer makes a new folder with only the changed files when the project folder was moved, renamed, or deleted. It asks where to save, and then saves all of your files.
+- **Auto Builder**: a step with a name such as `__proto__` or `constructor` in a file shows as missing. It stopped the page, or the inspector of every file.
+- **Optimize** keeps the shape of a path while a named command runs beside it in a parallel, race, or deadline group, as the panel promised. It could move the route away from the game pieces while the intake ran, up to 4 in in our example auto. A command without a preview time holds the whole path, so some autos now gain less time. The result names these commands. See the [guide](auto-builder.md#optimize-a-path-or-an-auto).
+- **Optimize** finds faster routes for paths with many waypoints. From about 8 on, it mostly found nothing.
+- **Optimize** keeps the extra room beside obstacles at every place of the route. When your route was close to an obstacle at one place, the new one could be as close to it anywhere, for example at a corner. A route that crosses a no-go area no longer gets deeper into it.
+- **Optimize** says under **Check these** also when the new route has 4 in or less beside an obstacle and that is at most half of the room before, and when it still touches something, how deep, and how much longer. The seconds saved are now the difference of the two times beside them.
+- **Messages, safety**: a message that STOP did not work stays on the line in the status bar, whatever else comes. A warning that came back every few seconds, for example from a loose hub cable, took its place. Other messages now take turns beside it, and the same message again is not a new one. In a narrow window, they wait behind it.
+- **Messages** that waited more than 10 s say how old they are. A note is no longer shown late, and a new alliance takes away the note about the old one.
+- **Messages** on the line use two small rows, so what to do is readable on a phone, too. It was cut to "Press STOP on t…".
+- **Hub warnings** name the hub first, as in "Expansion Hub 2 is not responding".
+- **Show all** leaves the large **STOP** on **OpMode Control** in view. After a click on **Show all** and **Show less**, messages close by themselves again.
+- **Not connected to the robot** closes as soon as the link is back.
+- **Test Day** in a web browser no longer shows the results of one robot on the checklist of another robot whose file has the same name. A browser does not tell Kinetic the folder of a file, so Kinetic asks: **Continue** with the saved results, or **Start a separate checklist**. It asks the same for a starter checklist that is not saved as a file. Results from earlier versions are still there, under **Continue**. The desktop app knows the folder, so files there never shared results.
+- **Test Day** in a web browser: a checklist that you opened stays open when you visit another page or reload the tab, and **Robot check** can save to it.
+- **Test Day** in two browser windows: a tab that still runs an older version no longer erases results in the updated one. Its new marks count, and what it does not have stays. Reload every open Kinetic tab after an update.
+- **Test Day** in two browser windows: when the storage was full in one window, its next save no longer erases what the other one saved in the meantime.
+- **Test Day**: **Delete** under **Results whose step is gone** works when another window saved while the question was open, and says so when the result is no longer there. Before, it did nothing.
+- **Detections** names **Tag map** when your season has no tag layout, also for tags you saved under another season.
+- **Saved data**: after **Start without it** at two or more starts in a row, the older data counts again as soon as it can be read, as after one. The robot address and a checklist stayed the new ones.
+- **Saved data**: while another program has Kinetic's copy open, the message says that it is still `page-storage.json` and which name it gets later. It named a file that was not there yet.
+- **Settings**: the message about a damaged settings file also names the UI scale and the mode when they are at their defaults.
+- **START** stays off for an OpMode that somebody initialized elsewhere as long as you picked another one of its kind here, also after your OpMode ran. After one run, a single click started the other one, while the list still showed your pick.
+- An Autonomous you picked no longer holds **START** when the Driver Station initializes the TeleOp.
+- **Use** takes no click in the first 0.7 s after it appears or its name changes. In **Test Day**, a click meant for a step could press it.
+- **Test Day** in a narrow window: the bar with **Use** no longer covers the button that has the focus or the step you select with **J** and **K**. It starts with "START is off", the **Live robot** panel has the full reason, too, and after **Enter** on **Use**, **Tab** goes on from **START**.
+- **Autos & Field**: **Use** is right above the buttons, so it is in view together with **START** in a small window.
+- **Connection bar** on a phone: **STOP** is whole down to 320 px, also while Kinetic records, and **Robot details** no longer lies under **Red**, where a click set the alliance.
+- **INIT**, **START**, and **STOP** stay in place from INIT to stop in a narrow window. On **Autos & Field**, on **OpMode Control**, and in the **Live robot** panel of **Test Day**, a second click could land on another button. They also stay in place when the robot stops responding or the link is lost. In the panel, **Start in 5 s** is now under **START** and **STOP**.
+- **STOP** stays under the pointer on a scrolled page, too. On **OpMode Control** in a narrow window, it jumped when somebody else pressed **INIT** during your run, because the browser scrolled the page by itself.
+- **INIT**, **START**, and **STOP** also stay in place when a message opens or closes, from the click on **INIT** until the OpMode ended. **INIT** closed the row of an open message, the page got taller, and on a scrolled page the buttons moved by up to 87 px. The row now stays free, and messages show in the status bar.
+- **Vision example** (`KineticVisionExample.java`): the fused heading no longer follows the MegaTag 2 heading, which is the robot's own heading, a little late. Frames taken in a turn faster than 30 degrees per second are left out, because MegaTag 2 works out the position from that heading too. If you copied the example and use **APPLY**, add `fused.visionStdDevs(8, 8, 999).maxSpinDegPerSec(30);` before the first loop. See [Vision](vision.md#fusing-vision-with-odometry).
+
 ## 1.9.36
 
 - **Limelight, safety**: send the robot heading for MegaTag 2 with the new `KineticAdapters.limelightHeading(limelight, yawDegrees)`, not with `limelight.updateRobotOrientation(...)` as our guides said. The SDK's call waits for the camera's answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long. The new call sends the newest heading from a background thread, so your loop never waits. **Change this line in your robot code.** The [vision guide](vision.md#megatag-1-and-megatag-2), the example, and the help texts in the app use the new call.
@@ -48,7 +89,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **OpMode Control** and **Test Day**: in a small window, the reason why **START** is off and the **Use** button are in view. **OpMode Control** shows them right above the buttons, **Test Day** at the lower edge of the window.
 - **OpMode Control**: **INIT**, **START**, and **STOP** keep one height with a long OpMode name and are in view in a very small window. The name takes one line on the buttons, and the line under them has the whole name. On the **OpMode control** card, a long name no longer makes the buttons lower while the layout is unlocked.
 - **Keyboard**: after **Use**, the focus goes to the group with **INIT**, **START**, and **STOP**. It was lost.
-- **Test Day**: a checklist that is open in two browser windows keeps the results of both, and each window shows what the other one saved. The last window to save erased the other one's results. When both filled in the same blank, the later window's value counts, and the step says what the other one had.
+- **Test Day**: a checklist that is open in two browser windows keeps the results of both, and each window shows what the other one saved. The last window to save erased the other one's results. Each window shows the value that the other one filled in, and the last one typed counts.
 - **Test Day**: a step that is to do again because its result is from an older version of Kinetic says so. It always said that the checklist changed. After a visit to version 1.9.30, a passed step no longer says **Do it again**.
 - **Messages** while an OpMode is on: a new warning or error always gets its turn on the line in the status bar. An older error could hide it completely. A message that STOP did not work comes back after each of them, and stays until it no longer applies.
 - **Messages** while an OpMode is on: the line starts with what to do, for example **Press STOP on the Driver Station now.** On a small laptop screen, that part was cut off.

@@ -299,8 +299,9 @@ export function settingsProblem(): string | null {
   if (!damagedCopy) return null;
   const kept = damagedCopy;
   damagedCopy = null;
-  // The page may have given a good value back, or saved one by itself.
-  const lost = wrongKeys.filter((k) => !(k in getSettings()));
+  // The page may have given a good value back, or saved one by itself: its default when it had none either.
+  const at = getSettings();
+  const lost = wrongKeys.filter((k) => !(k in at) || (k === 'uiScale' && at[k] === 1) || (k === 'theme' && at[k] === 'dark'));
   const which = lost.length
     ? ` These settings had a value that Kinetic cannot use and are back to their defaults: ${lost.map(settingWords).join(', ')}. Check them in Settings.`
     : wrongKeys.length
