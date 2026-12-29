@@ -129,6 +129,32 @@ public class KineticTrajectoryTest {
         assertFalse(gen("s-curve").sampler().cornerAt(gen("s-curve").sampler().waypointSampleIndex(1)));
     }
 
+    /** The same corner and times as app/tests/autobuilder/tankCorner.test.mjs. */
+    @Test
+    public void tankTurnsOnTheSpotAtACorner() throws Exception {
+        KineticProject tank = KineticProject.parse("{\"version\":1,\"frame\":\"pedro\",\"holonomic\":false,"
+                + "\"robot\":{\"drivetrain\":\"tank\",\"trackWidthIn\":14,\"maxWheelSpeedIn\":80},\"defaultConstraints\":"
+                + "{\"maxVelIn\":40,\"maxAccIn\":40,\"maxAngVelDeg\":270,\"maxAngAccDeg\":540,\"unlimited\":false}}");
+        String json = "{\"version\":1,\"name\":\"bent\",\"frame\":\"pedro\",\"waypoints\":["
+                + "{\"anchor\":{\"x\":20,\"y\":60},\"prevControl\":null,\"nextControl\":null},"
+                + "{\"anchor\":{\"x\":60,\"y\":60},\"prevControl\":null,\"nextControl\":null},"
+                + "{\"anchor\":{\"x\":60,\"y\":90},\"prevControl\":null,\"nextControl\":null}]}";
+        KineticTrajectory t = KineticTrajectoryGenerator.generate(
+                KineticPath.parse(json, "bent", new ArrayList<String>()), tank);
+        double turn = 2 * Math.sqrt(90.0 / 540);
+        // 40 in and 30 in, each from rest to rest: 2 s and 2·sqrt(30 / 40) s
+        assertEquals(2 + turn + 2 * Math.sqrt(0.75), t.totalTimeS(), 1e-6);
+        int k = t.sampler().waypointSampleIndex(1);
+        assertEquals(0, t.state(k - 1).rotationDeg, 1e-9);
+        assertEquals(90, t.state(k).rotationDeg, 1e-9);
+        assertEquals(turn, t.state(k).timeS - t.state(k - 1).timeS, 1e-9);
+        KineticTrajectory.State half = t.sample(t.state(k).timeS - turn / 2);
+        assertEquals(60, half.x, 1e-9);
+        assertEquals(60, half.y, 1e-9);
+        assertEquals(45, half.rotationDeg, 1e-6);
+        assertEquals(540 * turn / 2, half.angVelDeg, 1e-6); // the follower's feedforward
+    }
+
     @Test
     public void endVelocitiesAndMarkers() throws Exception {
         KineticTrajectory t = gen("end-velocity");

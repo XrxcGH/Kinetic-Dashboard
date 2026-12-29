@@ -248,7 +248,7 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
   groups.sort((a, b) => drivingRank(a.group, order) - drivingRank(b.group, order));
 
   const notes = [...ruleNotes, ...extra, ...startNotes(groups, autos, project)];
-  for (const i of changed) notes.push(...markerNotes(i.name, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!));
+  for (const i of changed) notes.push(...markerNotes(i.name, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!, project));
   if (req.options.heldStretches) for (const i of changed) notes.push(...besideNotes(i.name, i.beside, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!));
   notes.push(...clearanceNotes(changed.map((i) => ({ name: i.name, was: i.base.path, now: i.path })), project));
   return {

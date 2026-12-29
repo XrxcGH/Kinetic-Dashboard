@@ -32,10 +32,14 @@ public final class KineticTrajectoryGenerator {
         if (path == null) throw new IllegalArgumentException("No path");
         if (project == null) project = KineticProject.defaults();
         KineticPathSampler sp = new KineticPathSampler(path);
+        boolean holonomic = path.isHolonomic(project);
+        // a tank stops at a corner and turns on the spot; a path that a mecanum or a swerve drive follows with its front
+        // keeps one sample per corner
+        boolean onSpot = project.robot.isTank() && !holonomic;
+        if (onSpot) sp = sp.withTurns();
         int count = sp.count();
         int N = count - 1;
         double L = sp.lengthIn();
-        boolean holonomic = path.isHolonomic(project);
         double rEff = project.effectiveRadiusIn();
         double vPhys = project.physicalVelIn();
         double wPhys = project.physicalAngVelDeg();
@@ -151,6 +155,8 @@ public final class KineticTrajectoryGenerator {
         double[] vmax = new double[count];
         double[] aLim = new double[count];
         double[] dLim = new double[count];
+        double[] spot = new double[count];
+        double[] spotAcc = new double[count];
         for (int k = 0; k < count; k++) {
             double tk = sp.tAt(k);
             KineticConstraints C = G;
@@ -187,6 +193,10 @@ public final class KineticTrajectoryGenerator {
             vmax[k] = v;
             aLim[k] = Math.min(acc, s > 1e-9 ? angAcc / s : INF);
             dLim[k] = Math.min(dec, s > 1e-9 ? angAcc / s : INF);
+            if (onSpot && k > 0 && dist[k] - dist[k - 1] < 1e-12) {
+                spot[k] = turnTimeS(Math.abs(theta[k] - theta[k - 1]), Math.min(angVel, wPhys), angAcc);
+                spotAcc[k] = angAcc;
+            }
         }
 
         // ---------------------------------------------------------------- profile (2.10)
@@ -209,7 +219,7 @@ public final class KineticTrajectoryGenerator {
         for (int k = 1; k < count; k++) {
             double ds = dist[k] - dist[k - 1];
             double vs = v[k - 1] + v[k];
-            double dt = vs > 1e-9 ? 2 * ds / vs : (ds < 1e-12 ? 0 : 2 * Math.sqrt(ds / aLim[k - 1]));
+            double dt = vs > 1e-9 ? 2 * ds / vs : (ds < 1e-12 ? spot[k] : 2 * Math.sqrt(ds / aLim[k - 1]));
             time[k] = time[k - 1] + dt;
         }
         double[] acc = new double[count];
@@ -234,8 +244,13 @@ public final class KineticTrajectoryGenerator {
             curv[k] = sp.curvatureAt(k);
             ts[k] = sp.tAt(k);
         }
-        return new KineticTrajectory(time, xs, ys, heading, rot, v, acc, angVel, curv, dist, ts, sp, path.frame,
-                holonomic);
+        return new KineticTrajectory(time, xs, ys, heading, rot, v, acc, angVel, curv, dist, ts, spotAcc, sp,
+                path.frame, holonomic);
+    }
+
+    /** Seconds to turn deg on the spot from rest to rest. */
+    private static double turnTimeS(double deg, double angVel, double angAcc) {
+        return deg <= angVel * angVel / angAcc ? 2 * Math.sqrt(deg / angAcc) : deg / angVel + angVel / angAcc;
     }
 
     /** Finite and greater than 0 (TS trajectory.ts `pos`). */
