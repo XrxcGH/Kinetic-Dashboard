@@ -16,7 +16,8 @@ package org.firstinspires.ftc.teamcode;
 // The hardware names ("limelight", "imu", and "Webcam 1") are the SDK samples' names: change them to match your robot
 // configuration. Nothing here drives the robot. The webcam's picture itself does not reach Kinetic yet (the values do),
 // so use the Driver Station's camera preview to see it. The adapters only read: they never switch the Limelight's
-// pipeline or start it, and they do nothing in competition mode.
+// pipeline or start it, and they do nothing in competition mode. limelightHeading is the exception: it sends the robot
+// heading to the Limelight, in competition mode, too.
 //
 // The estimator starts in SHADOW: it publishes what it would do and your robot's pose is never changed. readOdometry()
 // is a stand-in for your localizer (Pedro Pathing, Road Runner, or your own): replace it, and keep every pose in the
@@ -103,7 +104,9 @@ public class KineticVisionExample extends LinearOpMode {
         while (opModeInInit() || opModeIsActive()) {
             // Send the heading before reading the Limelight's result, every loop. The third argument chooses
             // MegaTag 2 as the main pose; MegaTag 1 is published beside it as Field/Limelight MT1.
-            limelight.updateRobotOrientation(imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES));
+            // Do not call limelight.updateRobotOrientation here: it waits for the camera's answer, up to 15 seconds when
+            // a camera hangs, and the motors keep their last power for that long.
+            KineticAdapters.limelightHeading(limelight, imu.getRobotYawPitchRollAngles().getYaw(AngleUnit.DEGREES));
             KineticAdapters.limelight(limelight, "Limelight", true);
 
             // The webcam's tags (with fps and camera state from the portal) and color blobs.

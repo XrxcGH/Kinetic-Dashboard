@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.37
+
+- **Limelight, safety**: send the robot heading for MegaTag 2 with the new `KineticAdapters.limelightHeading(limelight, yawDegrees)`, not with `limelight.updateRobotOrientation(...)` as our guides said. The SDK's call waits for the camera's answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long. The new call sends the newest heading from a background thread, so your loop never waits. **Change this line in your robot code.** The [vision guide](vision.md#megatag-1-and-megatag-2), the example, and the help texts in the app use the new call.
+
 ## 1.9.36
 
 - **Pose estimator**: the table in the [vision guide](vision.md#fusing-vision-with-odometry) was wrong about adding all three corrections to your own pose. It said that this is as good as writing back the whole pose, because its simulation had no odometry noise. With noise, that pose drifts, more with a faster camera. Write back `x()`, `y()`, and `heading()` together. The guide also says when no correction at all is better: with a right heading and good odometry.
