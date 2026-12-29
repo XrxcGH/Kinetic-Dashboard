@@ -2,6 +2,7 @@
 // may not break a rule that the drawn start keeps.  Every auto with that start counts, for each alliance that drives it.
 import type { AllianceColor, KAuto, KPath, KPose, KProject } from '@shared/protocol';
 import type { SeasonPack } from '@shared/season';
+import { own } from '../../lib/own.ts';
 import { listText } from '../../lib/text.ts';
 import { flipPath, flipPose, flipsFor } from '../math/frames.ts';
 import { autoRuleRows, startPoseCheck } from '../math/score.ts';
@@ -20,7 +21,11 @@ const alliancesOf = (project: KProject): AllianceColor[] => {
 
 export function timelineOf(auto: KAuto, paths: Record<string, KPath>, project: KProject, alliance: AllianceColor = project.defaultAlliance): AutoTimeline {
   const flip = flipsFor(project, alliance);
-  return buildTimeline(auto, (n) => (paths[n] ? tryGenerateTrajectory(flip ? flipPath(paths[n], project) : paths[n], project).traj : null), project, alliance);
+  const trajectory = (n: string) => {
+    const p = own(paths, n);
+    return p ? tryGenerateTrajectory(flip ? flipPath(p, project) : p, project).traj : null;
+  };
+  return buildTimeline(auto, trajectory, project, alliance);
 }
 
 /** How far a move of `pose` takes a start past a rule it kept (in); 0 = no new warning. */

@@ -2,6 +2,17 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.37
+
+- **Undo after Optimize** in the **Auto Builder** takes back all of the changed files or none. After one of the paths was renamed, or another file was edited, it took back only a part, and **Save** could store paths that no longer meet. It now names the file to undo first. Later changes to the project settings stay.
+- **Undo after a rename** in the **Auto Builder** no longer brings the old name back. The auto then had a step with a missing path.
+- **Optimize** shows how many things there are to check right above **Use this route**. In a small or scaled window, the whole panel scrolls, so the time and the notes have room.
+- **Optimize**: the field marks the **Old start** with its name and an arrow. The marks no longer cover step numbers, and in an auto only starts and ends have one.
+- **Optimize** keeps a result when you press **Escape** or open another file, and says so. Open **Optimize** on the same file to see it again, as long as no file changed.
+- **Optimize**: **Start** no longer drops a number that is out of range without a word. It shows which one to correct.
+- **Save** in the **Auto Builder** no longer makes a new folder with only the changed files when the project folder was moved, renamed, or deleted. It asks where to save, and then saves all of your files.
+- **Auto Builder**: a step with a name such as `__proto__` or `constructor` in a file shows as missing. It stopped the page, or the inspector of every file.
+
 ## 1.9.36
 
 - **Limelight, safety**: send the robot heading for MegaTag 2 with the new `KineticAdapters.limelightHeading(limelight, yawDegrees)`, not with `limelight.updateRobotOrientation(...)` as our guides said. The SDK's call waits for the camera's answer, up to 15 seconds when a camera hangs, and the motors keep their last power for that long. The new call sends the newest heading from a background thread, so your loop never waits. **Change this line in your robot code.** The [vision guide](vision.md#megatag-1-and-megatag-2), the example, and the help texts in the app use the new call.

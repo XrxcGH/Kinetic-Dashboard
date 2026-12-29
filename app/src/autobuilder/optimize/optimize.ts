@@ -5,6 +5,7 @@
 // breaks a rule costs more than it could win and is never kept.  The budget is counted in tries, so the same input gives
 // the same route on every computer; only a very slow one stops by the clock, and then a note says so.
 import type { KAuto, KPath, KProject } from '@shared/protocol';
+import { own } from '../../lib/own.ts';
 import { pathNamesOf } from '../commandTree.ts';
 import { isSampledPath } from '../modelParse.ts';
 import { tryGenerateTrajectory } from '../math/trajectory.ts';
@@ -135,7 +136,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
     used: () => ctl.evals / maxEvals,
   };
 
-  const auto = target.kind === 'auto' ? autos[target.name] : null;
+  const auto = target.kind === 'auto' ? own(autos, target.name) : null;
   if (target.kind === 'auto' && !auto) return emptyResult('error', `“${target.name}” does not exist.`);
   const names = auto ? [...new Set(pathNamesOf(auto))] : [target.name];
   const room = Number.isFinite(options.extraRoomIn) ? Math.min(MAX_EXTRA_ROOM_IN, Math.max(0, options.extraRoomIn)) : EXTRA_ROOM_IN;
@@ -144,7 +145,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
   const items = new Map<string, Item>();
   const why: string[] = [];
   for (const name of names) {
-    const path = paths[name];
+    const path = own(paths, name)!;
     const error = !path ? `“${name}” does not exist.` : isSampledPath(path) ? `“${name}” is an imported path, which stays as it is. Make it editable first.` : undefined;
     const base = error === undefined ? baseline(path, checker) : null;
     if (!base) {
@@ -395,13 +396,13 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
   const autoTimes: OptimizeResult['autoTimes'] = [];
   const ruleNotes: string[] = [];
   for (const [name, auto] of Object.entries(autos)) {
-    const now = applied.autos[name] ?? auto;
+    const now = own(applied.autos, name) ?? auto;
     if (now === auto && !pathNamesOf(auto).some((n) => names.has(n)) && !groups.some((g) => g.group.autos.includes(name))) continue;
     const a = timelineOf(auto, paths, project);
     const b = timelineOf(now, after, newProject);
     ruleNotes.push(...newRuleNotes(name, { auto, paths, project }, { auto: now, paths: after, project: newProject }, req.season ?? null));
-    const own = target.kind === 'auto' && target.name === name;
-    if (own ? a.totalS - b.totalS < MIN_GAIN_S : groups.length > 0 && b.totalS > a.totalS + MIN_GAIN_S) return null;
+    const mine = target.kind === 'auto' && target.name === name;
+    if (mine ? a.totalS - b.totalS < MIN_GAIN_S : groups.length > 0 && b.totalS > a.totalS + MIN_GAIN_S) return null;
     // a pathfind step that worked before must still find its way
     if (b.issues.length > a.issues.length) return null;
     autoTimes.push({ name, before: a.totalS, after: b.totalS });

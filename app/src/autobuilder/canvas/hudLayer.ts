@@ -80,7 +80,7 @@ export function hudNotes(m: Model, C: EditorColors): NoteLine[] {
   const pf = currentPathfind(m.S);
   if (pf?.status === 'failed') notes.push({ text: pathfindText(pf), color: P.text, icon: 'warn' });
   if (m.flipping) notes.push({ text: `${m.alliance === 'red' ? 'Red' : 'Blue'} alliance preview (flipped); edits change the ${m.project.defaultAlliance} drawing`, color: P.text2 });
-  if (comparison()) notes.push({ text: `${m.am ? 'Dotted' : 'Dashed'}: the old route.${anyMoved() ? ' Squares: where a moved waypoint was.' : ''}`, color: P.text });
+  if (comparison()) notes.push({ text: `${m.am ? 'Dotted' : 'Dashed'}: the old route.${anyMoved(!!m.am) ? ` Squares: where a moved ${m.am ? 'pose' : 'waypoint'} was.` : ''}`, color: P.text });
   else if (optimizerOpen()) notes.push({ text: 'Close Optimize to edit on the field.', color: P.text2 });
   const hint = TOOL_HINT[m.s.tool];
   if (hint && (m.pm || m.s.tool.startsWith('keepOut') || m.s.tool === 'measure')) notes.push({ text: `${hint}. ${escStopsNow() ? 'Esc stops the robot too.' : 'Esc to stop.'}`, color: P.text });

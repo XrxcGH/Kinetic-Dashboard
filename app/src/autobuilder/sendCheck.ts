@@ -1,6 +1,7 @@
 // What "Send to robot" would change on the robot, worked out from the robot's own files before anything is written.  Pure
 // and test-importable (node --test).  Reading the robot and asking the user are in files/robotConfirm.ts and SendDialog.tsx.
 import type { KAuto, KCommandNode, KPath, KProject, RobotAutoFile } from '@shared/protocol';
+import { own } from '../lib/own.ts';
 import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
 import { listText } from '../lib/text.ts';
 import { autoPathNames } from './ioCore.ts';
@@ -38,7 +39,6 @@ export interface SendReview {
 const stable = (v: unknown): string =>
   JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x)) ?? '';
 const same = (a: unknown, b: unknown) => stable(a) === stable(b);
-const own = <T>(o: Record<string, T>, k: string): T | undefined => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
 const omit = (o: object, keys: readonly string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 
 function parseAuto(text: string | undefined): KAuto | null {

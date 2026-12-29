@@ -1,7 +1,8 @@
 // The optimizer panel, in place of the inspector while it is open: what may change, then the running search, then the
 // result to use or discard.  The buttons stay at the bottom of the column, so they never need a scroll.
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { KAuto, KPath } from '@shared/protocol';
+import { nameMap, own as ownEntry } from '../../../lib/own';
 import { useActiveSeason } from '../../../lib/season';
 import { pathTrajectory, useAutoTimeline } from '../../derived';
 import { AbIcon } from '../../icons';
@@ -16,6 +17,8 @@ import { applyResult, backToSettings, closeOptimizer, finishSearch, headline, se
 import './optimize.css';
 
 const sec = (s: number) => `${s.toFixed(2)} s`;
+
+const toCheck = (n: number) => `${n} ${n === 1 ? 'thing' : 'things'} to check`;
 
 const Big = ({ s }: { s: number }) => (
   <span className="ab-opt-big">
@@ -49,13 +52,13 @@ export function OptimizePanel() {
     if (!first && at !== document.body && !ref.current?.contains(at)) return;
     if (phase === 'before' && first) start.current?.focus({ preventScroll: true });
     else ref.current?.focus({ preventScroll: true });
-    if (!first) ref.current?.querySelector('.ab-opt-body')?.scrollTo(0, 0);
+    if (!first) for (const el of [ref.current, ref.current?.querySelector('.ab-opt-body')]) el?.scrollTo(0, 0);
   }, [phase]);
 
   if (!target) return null;
   const { kind, name } = parseFileKey(target);
   const said =
-    phase === 'running' ? 'Searching' : phase === 'result' && result ? `Faster route found: ${sec(headline(result, target).after)}, was ${sec(headline(result, target).before)}` : phase === 'none' ? (result?.message ?? '') : '';
+    phase === 'running' ? 'Searching' : phase === 'result' && result ? `Faster route found: ${sec(headline(result, target).after)}, was ${sec(headline(result, target).before)}${result.notes.length ? `. ${toCheck(result.notes.length)}` : ''}` : phase === 'none' ? (result?.message ?? '') : '';
   return (
     <div
       ref={ref}
@@ -98,20 +101,27 @@ function useTargetPoses(target: FileKey | null): PoseGroup[] {
   const heldStretches = useOptimizer((o) => o.settings.options.heldStretches);
   return useMemo(() => {
     if (!target) return [];
-    const paths: Record<string, KPath> = {};
-    const autos: Record<string, KAuto> = {};
+    const paths = nameMap<KPath>();
+    const autos = nameMap<KAuto>();
     for (const e of Object.values(files)) {
       if (e.kind === 'path') paths[e.name] = e.doc as KPath;
       else autos[e.name] = e.doc as KAuto;
     }
     const t = parseFileKey(target);
-    return posesOf(poseGroups({ project, paths, autos, options: { heldStretches } }), t, autos[t.name]);
+    return posesOf(poseGroups({ project, paths, autos, options: { heldStretches } }), t, ownEntry(autos, t.name));
   }, [target, files, project, heldStretches]);
 }
 
-function Body({ children }: { children: ReactNode }) {
-  return <div className="ab-opt-body">{children}</div>;
+function Body({ children, onEdit }: { children: ReactNode; onEdit?(): void }) {
+  return (
+    <div className="ab-opt-body" onInput={onEdit} onBlur={onEdit}>
+      {children}
+    </div>
+  );
 }
+
+/** A number field of the panel whose entry was refused.  It goes back to its old value when it loses the focus. */
+const refusedField = (at: Element) => at.closest('.ab-opt')?.querySelector<HTMLElement>('input[aria-invalid="true"]') ?? null;
 
 // ------------------------------------------------------------------------------------------------ before
 
@@ -131,10 +141,11 @@ function Before({ target, groups, startRef }: { target: FileKey; groups: PoseGro
   );
   const moving = groups.filter((g) => settings.poses[g.id]?.on && !g.fixedReason).length;
   const o = settings.options;
+  const [refused, setRefused] = useState(false);
   const nothing = !o.curves && !o.waypoints && !o.turnTiming && !moving;
   return (
     <>
-      <Body>
+      <Body onEdit={() => setRefused(false)}>
         <div className="ab-opt-block">
           {notice && <Msg kind="warn">{notice}</Msg>}
           <p className="ab-opt-lead">
@@ -174,7 +185,23 @@ function Before({ target, groups, startRef }: { target: FileKey; groups: PoseGro
       </Body>
       <div className="ab-opt-foot">
         {nothing && <Msg kind="warn">Choose at least one thing that may change.</Msg>}
-        <button ref={startRef} type="button" className="btn primary" aria-disabled={nothing || undefined} onClick={() => !nothing && startSearch(groups)}>
+        {refused && <Msg kind="error">Correct the marked number, then click Start.</Msg>}
+        <button
+          ref={startRef}
+          type="button"
+          className="btn primary"
+          aria-disabled={nothing || undefined}
+          // The press must not take the focus from a refused number: the field would drop it without a word.
+          onMouseDown={(e) => refusedField(e.currentTarget) && e.preventDefault()}
+          onClick={(e) => {
+            const field = refusedField(e.currentTarget);
+            if (field) {
+              setRefused(true);
+              field.focus();
+              field.scrollIntoView({ block: 'center' });
+            } else if (!nothing) startSearch(groups);
+          }}
+        >
           <AbIcon name="play" />
           Start
         </button>
@@ -237,7 +264,7 @@ function Running({ progress, finishing, kind }: { progress: OptimizeProgress | n
 
 const inches = (n: number) => `${formatNumber(n, 1)} in`;
 
-function Result({ result, target }: { result: OptimizeResult; target: FileKey }) {
+export function Result({ result, target }: { result: OptimizeResult; target: FileKey }) {
   const { kind, name } = parseFileKey(target);
   const head = headline(result, target);
   const paths = result.paths.filter((p) => kind !== 'path' || p.name !== name);
@@ -288,6 +315,12 @@ function Result({ result, target }: { result: OptimizeResult; target: FileKey })
         </div>
       </Body>
       <div className="ab-opt-foot">
+        {result.notes.length > 0 && (
+          <button type="button" className="btn ghost small ab-opt-tocheck" title="Show what to check" onClick={(e) => showNotes(e.currentTarget)}>
+            <AbIcon name="warn" />
+            {toCheck(result.notes.length)}
+          </button>
+        )}
         <button type="button" className="btn primary" onClick={applyResult}>
           <AbIcon name="check" />
           Use this route
@@ -300,10 +333,17 @@ function Result({ result, target }: { result: OptimizeResult; target: FileKey })
   );
 }
 
+/** Brings "Check these" into view, with the focus, so a screen reader reads on from there. */
+function showNotes(at: Element) {
+  const notes = at.closest('.ab-opt')?.querySelector<HTMLElement>('.ab-opt-notes');
+  notes?.scrollIntoView({ block: 'start' });
+  notes?.focus({ preventScroll: true });
+}
+
 function Notes({ notes }: { notes: string[] }) {
   if (!notes.length) return null;
   return (
-    <div className="ab-opt-block ab-opt-notes">
+    <div className="ab-opt-block ab-opt-notes" role="group" aria-label="Check these" tabIndex={-1}>
       <h3 className="ab-sub">Check these</h3>
       {notes.map((n, i) => (
         <Msg key={i} kind="warn">
