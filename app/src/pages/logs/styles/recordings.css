@@ -223,9 +223,32 @@
   text-overflow: ellipsis;
   font-weight: 600;
 }
-.rec-list .table td.rec-name > .kicon {
-  color: var(--accent);
+/* In a narrow window, the list scrolls sideways instead. */
+.rec-list .rec-name-head {
+  min-width: 150px;
+}
+/* A badge without room beside the name goes below it. */
+.rec-list .rec-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.rec-list .rec-cut {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  white-space: pre;
+}
+.rec-list .rec-cut-start {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rec-list .rec-cut > .kicon {
+  flex: none;
   margin-right: 8px;
+  color: var(--accent);
 }
 .rec-list .rec-actions {
   display: flex;

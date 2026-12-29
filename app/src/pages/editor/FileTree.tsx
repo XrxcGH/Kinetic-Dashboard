@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { native, ipcErrorText } from '../../lib/ipc';
 import { askConfirm, askText } from '../../components/Modal';
 import { notify } from '../../components/toast';
-import { PopupMenu, type MenuEntry } from '../../components/Menu';
+import { menuBelow, PopupMenu, type MenuEntry, type MenuPlace } from '../../components/Menu';
 import { Icon } from '../../components/icons';
 import { joinPath } from '../../lib/paths';
 import { baseName, deletedOnDisk, dirtyFilesUnder, normPath, openFile, renamedOnDisk, useEditor, withAutoSavePaused } from './editorStore';
@@ -38,7 +38,7 @@ const parentOf = (p: string) => p.slice(0, Math.max(p.lastIndexOf('\\'), p.lastI
 export function FileTree({ root, showHidden, expanded, setExpanded }: { root: string; showHidden: boolean; expanded: string[]; setExpanded(v: string[]): void }) {
   const [children, setChildren] = useState<Record<string, Entry[]>>({});
   const [focus, setFocus] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; entry: Entry | null } | null>(null);
+  const [menu, setMenu] = useState<MenuPlace & { entry: Entry | null } | null>(null);
   const treeVersion = useEditor((s) => s.treeVersion);
   const active = useEditor((s) => s.active);
   // A joined string, so the tree re-renders only when the set of unsaved files changes (a new array on every store
@@ -257,8 +257,8 @@ export function FileTree({ root, showHidden, expanded, setExpanded }: { root: st
     else if (k === 'F2') void rename(focused);
     else if (k === 'Delete' || (IS_MAC && k === 'Backspace' && ev.metaKey)) void remove(focused);
     else if ((k === 'F10' && ev.shiftKey) || k === 'ContextMenu') {
-      const r = list.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(focused.path)}"]`)?.getBoundingClientRect();
-      if (r) setMenu({ x: r.left + 24, y: r.bottom, entry: focused });
+      const el = list.current?.querySelector<HTMLElement>(`[data-path="${CSS.escape(focused.path)}"]`);
+      if (el) setMenu({ ...menuBelow(el, 0), entry: focused });
     } else return;
     ev.preventDefault();
   };
@@ -313,7 +313,7 @@ export function FileTree({ root, showHidden, expanded, setExpanded }: { root: st
           })}
         </ul>
       )}
-      {menu && <PopupMenu x={menu.x} y={menu.y} items={menuItems(menu.entry)} onClose={() => setMenu(null)} label={menu.entry ? menu.entry.name : 'Project folder'} />}
+      {menu && <PopupMenu {...menu} items={menuItems(menu.entry)} onClose={() => setMenu(null)} label={menu.entry ? menu.entry.name : 'Project folder'} />}
     </div>
   );
 }

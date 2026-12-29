@@ -31,16 +31,16 @@ after(async () => {
   await browser?.close();
 });
 
-async function found(pop) {
+async function found(pop, check = 'popover-cut', before = '') {
   await page.setContent(
     `<!doctype html><body style="margin:0;font:14px Arial;display:flex;height:600px">
       <nav class="nav" style="width:200px;position:relative;z-index:5;background:#ddd">Pages</nav>
-      <main style="flex:1;overflow:auto;position:relative"><div ${pop}><button>INIT</button> <button>START</button></div></main></body>`,
+      <main style="flex:1;overflow:auto;position:relative">${before}<div ${pop}><button>INIT</button> <button>START</button></div></main></body>`,
     { waitUntil: 'load' },
   );
   await page.evaluate(CHECKS);
   const res = await page.evaluate(() => window.__uiAudit.run({}));
-  return res.findings.filter((f) => f.check === 'popover-cut').length;
+  return res.findings.filter((f) => f.check === check).length;
 }
 
 test('a popover that is cut at the side bar, or under it, is reported', { skip }, async () => {
@@ -49,4 +49,14 @@ test('a popover that is cut at the side bar, or under it, is reported', { skip }
   assert.equal(await found('role="menu" style="position:fixed;left:600px;top:40px;width:300px"'), 1, 'past the window');
   assert.equal(await found('role="dialog" style="position:absolute;left:20px;top:40px;width:300px"'), 0, 'with room');
   assert.equal(await found('role="dialog" style="width:300px"'), 0, 'part of the page');
+});
+test('a menu over the button that opened it is reported', { skip }, async () => {
+  const button = (attrs, top) => `<button ${attrs} style="position:absolute;left:100px;top:${top}px;width:30px;height:24px">...</button>`;
+  const menu = 'role="menu" style="position:fixed;left:300px;top:100px;width:200px;height:200px"';
+  const covers = (attrs, top) => found(menu, 'popover-covers', button(attrs, top));
+  assert.equal(await covers('data-audit-opener="270"', 270), 1);
+  assert.equal(await covers('data-audit-opener="500"', 270), 0, 'the page was scrolled since');
+  assert.equal(await covers('data-audit-opener="304"', 304), 0, 'above its button');
+  assert.equal(await found(menu, 'popover-covers', `<div class="connbar">${button('aria-haspopup="menu" aria-expanded="true"', 270)}</div>`), 1, 'in the connection bar');
+  assert.equal(await covers('aria-haspopup="menu"', 270), 0, 'over the button of another menu');
 });

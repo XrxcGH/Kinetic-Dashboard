@@ -38,8 +38,7 @@
   color: var(--muted);
   overflow-wrap: anywhere;
 }
-.rec-list .table td.rec-name > .rec-video-badge {
-  margin-left: 8px;
+.rec-list .rec-name-row > .rec-video-badge {
   gap: 4px;
 }
 /* The viewer's camera video: the frame nearest the plot's cursor beside its controls; stacked when narrow. */

@@ -24,7 +24,7 @@ import { navigate, openDoc, SETUP_DOC } from '../lib/nav';
 import { AllianceMark } from '../components/AllianceMark';
 import { Icon } from '../components/icons';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
-import { PopupMenu, type MenuEntry } from '../components/Menu';
+import { menuBelow, PopupMenu, type MenuEntry, type MenuPlace } from '../components/Menu';
 import { getAppSetting, setAppSetting } from '../lib/appSettings';
 import { contact } from '../robot/store';
 import { cantReachText, NOT_RESPONDING, reachChecks, useNotResponding, useUnreachable } from '../robot/reach';
@@ -103,7 +103,7 @@ export function ConnectionBar() {
   const [draft, setDraft] = useState<string | null>(null);
   const addr = draft ?? typedAddr;
   const [recent, setRecent] = useState<string[]>([]);
-  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const [menuAt, setMenuAt] = useState<MenuPlace | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const barRef = useRef<HTMLElement>(null);
   const addrRef = useRef<HTMLDivElement>(null);
@@ -374,10 +374,7 @@ export function ConnectionBar() {
               aria-haspopup="menu"
               aria-expanded={!!menuAt}
               title="Recent and common robot addresses"
-              onClick={() => {
-                const r = addrRef.current?.getBoundingClientRect();
-                setMenuAt({ x: r?.left ?? 0, y: (r?.bottom ?? 40) + 6 });
-              }}
+              onClick={() => addrRef.current && setMenuAt(menuBelow(addrRef.current, 6))}
             >
               <Icon name="chevronDown" size={14} />
             </button>
@@ -522,7 +519,7 @@ export function ConnectionBar() {
           </button>
         )}
       </div>
-      {menuAt && <PopupMenu x={menuAt.x} y={menuAt.y} items={recentItems} onClose={() => setMenuAt(null)} label="Robot addresses" minWidth={260} />}
+      {menuAt && <PopupMenu {...menuAt} items={recentItems} onClose={() => setMenuAt(null)} label="Robot addresses" minWidth={260} />}
       {detailsOpen && showDetails && detailsRef.current && (
         <DetailsPopover anchor={detailsRef.current} rows={detailRows} onClose={() => setDetailsOpen(false)} />
       )}

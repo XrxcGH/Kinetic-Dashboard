@@ -11,7 +11,7 @@ import { shortcutLabel } from '../../lib/platform';
 import { plural } from '../../lib/text';
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { KAuto, KCommandNode } from '@shared/protocol';
-import { PopupMenu, type MenuEntry } from '../../components/Menu';
+import { menuBelow, PopupMenu, type MenuEntry, type MenuPlace } from '../../components/Menu';
 import { useAutoTimeline } from '../derived';
 import { validateCommandTree, type CommandIssue } from '../math/timeline';
 import { isGroupNode, nodeAtPath, type NodePath } from '../commandTree';
@@ -78,7 +78,7 @@ interface DropTarget {
 export function CommandTreeEditor(p: CommandTreeEditorProps) {
   const { root } = p;
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; label: string; from: HTMLElement | null } | null>(null);
+  const [menu, setMenu] = useState<MenuPlace & { items: MenuEntry[]; label: string; from: HTMLElement | null } | null>(null);
   const [drag, setDrag] = useState<NodePath | null>(null);
   const [drop, setDrop] = useState<DropTarget | null>(null);
   const [announce, setAnnounce] = useState('');
@@ -189,13 +189,11 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
     ];
   };
   const openAdd = (el: HTMLElement) => {
-    const r = el.getBoundingClientRect();
     const at = insertionPoint(root, p.selected);
     const where = at.parent.length ? nodeAtPath(root, at.parent) : null;
-    setMenu({ x: r.left, y: r.bottom + 4, items: addItems(), label: where ? `Add to the ${nodeLabel(where).toLowerCase()}` : 'Add a step', from: el });
+    setMenu({ ...menuBelow(el), items: addItems(), label: where ? `Add to the ${nodeLabel(where).toLowerCase()}` : 'Add a step', from: el });
   };
-  const rowMenu = (row: Row, el: HTMLElement, x?: number, y?: number) => {
-    const r = el.getBoundingClientRect();
+  const rowMenu = (row: Row, el: HTMLElement, at: MenuPlace = menuBelow(el.querySelector('.ab-cmd-more') ?? el)) => {
     const path = row.path;
     const n = row.node;
     const can = (k: MoveKey) => {
@@ -225,7 +223,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
       },
       { label: 'Delete', shortcut: 'Delete', danger: true, onSelect: () => remove(path) },
     ];
-    setMenu({ x: x ?? r.right - 8, y: y ?? r.top + 30, items, label: `${nodeLabel(n)} actions`, from: el });
+    setMenu({ ...at, items, label: `${nodeLabel(n)} actions`, from: el });
   };
 
   // ---- keyboard on a row
@@ -402,7 +400,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
                 onContextMenu={(e) => {
                   e.preventDefault();
                   p.onSelect(row.path);
-                  rowMenu(row, e.currentTarget, e.clientX, e.clientY);
+                  rowMenu(row, e.currentTarget, { x: e.clientX, y: e.clientY });
                 }}
                 onDragOver={(e) => onDragOver(row, e)}
                 onDragLeave={(e) => {
@@ -605,8 +603,7 @@ export function CommandTreeEditor(p: CommandTreeEditorProps) {
       </div>
       {menu && (
         <PopupMenu
-          x={menu.x}
-          y={menu.y}
+          {...menu}
           items={menu.items}
           label={menu.label}
           minWidth={240}

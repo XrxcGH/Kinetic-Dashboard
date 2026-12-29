@@ -51,7 +51,7 @@ export function ExportPngButton<O>({ adapter, extraItems }: ExportPngButtonProps
         aria-expanded={!!menu.at}
         onClick={(e) => menu.openBelow(e.currentTarget)}
       />
-      {menu.at && <PopupMenu x={menu.at.x} y={menu.at.y} items={items} onClose={menu.close} label="Export PNG" />}
+      {menu.at && <PopupMenu {...menu.at} items={items} onClose={menu.close} label="Export PNG" />}
       <ExportPngDialog adapter={adapter} open={dialogOpen} onClose={() => setDialogOpen(false)} />
     </span>
   );

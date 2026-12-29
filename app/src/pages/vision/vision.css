@@ -88,6 +88,8 @@
   transform: rotate(-90deg);
 }
 .vp-pipe {
+  /* the list scrolls; its rows keep their height */
+  flex: none;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;

@@ -4,6 +4,11 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.38
 
+- **Menus** no longer open over the button that opened them. A double click on the **...** button of a card near the lower edge removed the card. A menu now goes above or beside its button where there is no room below, and the second click of a double click runs nothing.
+- **Dashboard**: a message says which card was removed, with **Undo** until you change something else.
+- **Vision**: with many Limelight pipelines, the list scrolls. Rows with long names were squeezed over each other.
+- **Recordings**: a name without room is cut in the middle, so the default names show their time.
+- **Windows contrast themes**: the menu item under the keyboard, separators, and the selected card, topic, Test Day step, point of interest, and color have a visible mark.
 - **Saved data**: when a part of Kinetic's storage files is damaged, Kinetic puts everything back from its copy, keeps what the damaged storage had, and says so. The damaged data replaced the good copy after about a second, without a word.
 - **Saved data**: when damage in a storage file ends Kinetic before its window opens, the next start moves the storage files to a folder of their own and uses the copy. Kinetic did not start again before.
 - **Saved data**: what you change while another program holds both the storage and the copy is no longer lost when you close Kinetic. It goes to a second file, which the next start reads.

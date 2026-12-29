@@ -18,6 +18,14 @@ test('drop-down fields draw their own arrow, and a contrast theme gets the syste
   assert.match(read('styles/brand.css'), /--icon-chevron: url\(/);
 });
 
+test('Limelight pipelines keep their height in the list that scrolls, and default recording names keep their time', () => {
+  assert.match(read('pages/vision/vision.css'), /\.vp-pipe \{[^}]*flex: none;/);
+  const list = read('pages/logs/Recordings.tsx');
+  assert.match(list, /const END = 8;[\s\S]*name\.slice\(0, cut\)[\s\S]*name\.slice\(cut\)/, 'recording-2026-12-29_05-00-12: the last 8 characters');
+  assert.match(list, /<CutName name=\{displayName\(it\.name\)\} \/>/);
+  assert.match(read('pages/logs/styles/recordings.css'), /\.rec-list \.rec-cut-start \{[^}]*overflow: hidden;/);
+});
+
 test('shortcuts: keys are split into single keys, and mouse actions are not drawn as keys', () => {
   assert.deepEqual(keyParts('Ctrl+Y / Ctrl+Shift+Z'), [{ key: 'Ctrl+Y' }, { word: 'or', key: 'Ctrl+Shift+Z' }]);
   assert.deepEqual(keyParts('Tab, then Space'), [{ key: 'Tab' }, { word: 'then', key: 'Space' }]);

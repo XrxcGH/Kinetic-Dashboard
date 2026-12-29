@@ -181,8 +181,7 @@ export function PadCard(p: PadCardProps) {
           <HeadButton icon="check" label="Test" showLabel on={testOpen} aria-pressed={testOpen} title="Checklist, stick drift, and range tests" onClick={() => setTestOpen((v) => !v)} />
           {menu.at && (
             <PopupMenu
-              x={menu.at.x}
-              y={menu.at.y}
+              {...menu.at}
               label="Controller type"
               onClose={menu.close}
               items={familyChoices(p.detected).map((c) => ({ label: c.label, checked: p.familyChoice === c.value, onSelect: () => p.onFamily(c.value) }))}
