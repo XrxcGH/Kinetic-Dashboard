@@ -6,6 +6,7 @@
 // kineticExtraHeader), and the import dialog shows the build a Kinetic file names.
 import { useMemo, useState } from 'react';
 import { buildText, recordingBuild, type ParsedRecording, type WpilogImportInfo } from './recording';
+import { formatCount } from '../../lib/format';
 import { recordingToWpilog, type PoseUnits } from '../../lib/wpilogMap';
 import { kineticExtraHeader } from '../../lib/wpilog';
 import { saveBinaryFile } from '../../lib/files';
@@ -27,7 +28,7 @@ function storedUnits(): PoseUnits {
 }
 
 function plural(n: number, one: string, many: string): string {
-  return `${n.toLocaleString()} ${n === 1 ? one : many}`;
+  return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
 
 /** The export's file name: the recording's name without .jsonl or .wpilog, then .wpilog. */
@@ -37,7 +38,7 @@ export function wpilogFileName(recName: string): string {
 
 /** The import summary in a few words, such as "12 entries kept, 2 skipped". */
 export function importSummaryText(info: WpilogImportInfo): string {
-  return `${plural(info.kept.length, 'entry', 'entries')} kept, ${info.skipped.length.toLocaleString()} skipped`;
+  return `${plural(info.kept.length, 'entry', 'entries')} kept, ${formatCount(info.skipped.length)} skipped`;
 }
 
 export function WpilogExport({ rec }: { rec: ParsedRecording }) {

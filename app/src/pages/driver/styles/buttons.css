@@ -76,10 +76,8 @@
   font-weight: 500;
   line-height: 1.4;
   text-align: center;
-  /* A long OpMode name wraps (the button grows). */
-  white-space: normal;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
+  /* One line, so that the buttons keep one height: the line under them has the whole name. */
+  white-space: nowrap;
 }
 .ds-btn-key {
   display: inline-block;
@@ -149,6 +147,7 @@
   color: var(--text-2);
   font-size: 13px;
   line-height: 1.4;
+  overflow-wrap: anywhere;
   transition: background-color var(--dur, 180ms) var(--ease, ease-out), color var(--dur, 180ms) var(--ease, ease-out),
     border-color var(--dur, 180ms) var(--ease, ease-out);
 }
@@ -208,5 +207,33 @@
   }
   .ds-run {
     gap: var(--space-3, 12px);
+  }
+}
+/* Very short windows (911 x 512): INIT, START, STOP, and the line under them are in view without scrolling. */
+@media (max-height: 580px) {
+  .ds-run,
+  .ds-status {
+    gap: 8px;
+  }
+  .ds-page .page-sub,
+  .ds-autostop > .hint {
+    display: none;
+  }
+  .ds-pill {
+    padding-block: 4px;
+  }
+  .ds-status-left {
+    gap: 6px;
+  }
+  .btn.ds-btn {
+    min-height: 74px;
+    padding: 6px 10px;
+  }
+  .ds-btn-icon {
+    height: 22px;
+    margin-bottom: 0;
+  }
+  .ds-btn-icon > svg {
+    height: 20px;
   }
 }

@@ -79,8 +79,11 @@ export function stepKeys(list: Checklist): Map<string, string> {
 function readResult(r: unknown): ItemResult | null {
   if (!r || typeof r !== 'object') return null;
   const x = r as ItemResult;
+  // Kinetic 1.9.30 and older can mark a step that is to do again, and leave `again` on it.
+  const done = x.status !== 'todo' && (x.mixed || x.before?.length);
   return {
     ...x,
+    ...(done ? { again: undefined, mixed: undefined } : {}),
     before: Array.isArray(x.before) && x.before.length ? x.before : undefined,
     status: x.status === 'pass' || x.status === 'fail' || x.status === 'skip' ? x.status : 'todo',
     notes: typeof x.notes === 'string' ? x.notes : '',
@@ -88,6 +91,8 @@ function readResult(r: unknown): ItemResult | null {
     captures: Array.isArray(x.captures) ? x.captures : [],
   };
 }
+
+const NOTHING: ItemResult = { status: 'todo', notes: '', blanks: [], captures: [] };
 
 /** The results of steps that share their words with another step, which versions before 1.9.33 could delete. */
 interface SavedCopy {
@@ -123,6 +128,9 @@ function keepOlderCopy(file: string, raw: string) {
   }
 }
 
+/** The stored text that this window last read or wrote, by file, and the session it stands for: another text is from another window. */
+const synced = new Map<string, { raw: string | null; s: Session }>();
+
 /**
  * The session of a checklist, with every result matched to the steps the list has now (match.ts).  `open` is the open
  * session when the storage could not take it, so that a reload does not lose it.
@@ -141,12 +149,21 @@ export function loadSession(file: string, list: Checklist, open?: Session): Sess
   if (!s || typeof s !== 'object' || !s.results || typeof s.results !== 'object') {
     s = { file, title: list.title, startedAt: new Date().toISOString(), results: {} };
   }
+  if (raw && s.format === undefined && Object.values(s.results).some((v) => isWritten(readResult(v) ?? NOTHING))) keepOlderCopy(file, raw);
+  const out = onList(s, list);
+  const last = synced.get(file);
+  if (!open) synced.set(file, { raw, s: out });
+  else if (last) synced.set(file, { raw: last.raw, s: onList(last.s, list) });
+  return out;
+}
+
+/** A session with its results on the steps of list. */
+function onList(s: Session & { copies?: SavedCopy[] }, list: Checklist): Session {
   const { copies, gone: savedGone, ...rest } = s;
   const saved = Object.entries(s.results).flatMap(([id, v]): [string, ItemResult][] => {
     const r = readResult(v);
     return r ? [[id, r]] : [];
   });
-  if (raw && s.format === undefined && saved.some(([, r]) => isWritten(r))) keepOlderCopy(file, raw);
   const kept = (Array.isArray(savedGone) ? savedGone : []).flatMap((g): GoneResult[] => {
     const r = readResult(g);
     return r ? [{ ...r, id: String(g.id) }] : [];
@@ -164,11 +181,73 @@ export function loadSession(file: string, list: Checklist, open?: Session): Sess
 /** Returns false when the browser storage could not be written: the open session then still works. */
 export function saveSession(s: Session): boolean {
   try {
-    localStorage.setItem(KEY + s.file, JSON.stringify({ ...s, copies: copiesOf(s) }));
+    const raw = JSON.stringify({ ...s, copies: copiesOf(s) });
+    localStorage.setItem(KEY + s.file, raw);
+    synced.set(s.file, { raw, s });
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * The open session together with what another browser window saved since this one last read or wrote it; `s` itself when
+ * there is nothing new.  Call it before every saveSession of an open session, which writes all of it.
+ */
+export function withOthers(s: Session, list: Checklist): Session {
+  const last = synced.get(s.file);
+  if (!last) return s;
+  try {
+    const raw = localStorage.getItem(KEY + s.file);
+    // Nothing there, or a damaged text: this window has the results.
+    if (raw === null || raw === last.raw || !JSON.parse(raw)?.results) return s;
+  } catch {
+    return s;
+  }
+  return mergeSessions(s, last.s, loadSession(s.file, list));
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The changes from `base` to `mine` made to `theirs`, too.  All three are on the steps of the same list. */
+export function mergeSessions(mine: Session, base: Session, theirs: Session): Session {
+  if (same(mine, base)) return theirs;
+  const results = { ...theirs.results };
+  for (const [id, r] of Object.entries(mine.results)) {
+    results[id] = base.results[id] && theirs.results[id] ? mergeResult(r, base.results[id], theirs.results[id]) : r;
+  }
+  const { gone: _g, ...rest } = theirs;
+  const gone = mergeLists(mine.gone, base.gone, theirs.gone);
+  return { ...rest, robot: same(mine.robot, base.robot) ? theirs.robot : { ...theirs.robot, ...mine.robot }, results, ...(gone.length ? { gone } : {}) };
+}
+
+function mergeLists<T>(mine: T[] = [], base: T[] = [], theirs: T[] = []): T[] {
+  const [m, b, t] = [mine, base, theirs].map((l) => new Set(l.map((x) => JSON.stringify(x))));
+  const kept = theirs.filter((x) => m.has(JSON.stringify(x)) || !b.has(JSON.stringify(x)));
+  return [...kept, ...mine.filter((x) => !b.has(JSON.stringify(x)) && !t.has(JSON.stringify(x)))];
+}
+
+/**
+ * One step: what only one window changed stays.  Of two marks the newer one counts, and of two notes both stay.  Of two
+ * values in one blank this window's counts, and the other one goes to `before`.
+ */
+function mergeResult(mine: ItemResult, base: ItemResult, theirs: ItemResult): ItemResult {
+  if (same(mine, base)) return theirs;
+  if (same(theirs, base)) return mine;
+  const mark = (r: ItemResult) => [r.status, r.doneAt, r.again, r.mixed, r.before];
+  const [m, b, t] = [mine.notes, base.notes, theirs.notes];
+  const own = !same(mark(mine), mark(base)) && (same(mark(theirs), mark(base)) || !mine.doneAt || mine.doneAt >= (theirs.doneAt ?? ''));
+  const lost = mine.blanks.map((v, i) => (v !== base.blanks[i] && theirs.blanks[i] !== base.blanks[i] && theirs.blanks[i] !== v ? theirs.blanks[i] ?? '' : ''));
+  const { before: was = [], ...rest } = own ? mine : theirs;
+  // First: the last one says why a step is to do again.
+  const before: EarlierResult[] = lost.some((v) => v.trim()) ? [{ step: mine.step, section: mine.section, lines: mine.lines, status: 'todo', blanks: lost }, ...was] : was;
+  return {
+    ...rest,
+    ...(before.length ? { before } : {}),
+    notes: m === b ? t : t === b || m.includes(t) ? m : t.includes(m) ? t : `${t}\n${m}`,
+    blanks: mine.blanks.map((v, i) => (v === base.blanks[i] ? theirs.blanks[i] ?? v : v)),
+    captures: mergeLists(mine.captures, base.captures, theirs.captures),
+  };
 }
 
 /**
@@ -327,7 +406,7 @@ export function goneText(g: GoneResult): string {
 export function changeText(r: ItemResult): string {
   const out: string[] = [];
   const last = r.before?.[r.before.length - 1];
-  if (r.again && r.mixed) out.push(`The checklist changed, and it is not clear which earlier result belongs to this step. Do it again. Earlier results are under "${GONE_TITLE}" at the end.`);
+  if (r.again && r.mixed) out.push(`It is not clear which earlier result belongs to this step: the checklist changed, or the result is from an older version of Kinetic. Do it again. Earlier results are under "${GONE_TITLE}" at the end.`);
   else if (r.again && last) {
     const wording = last.step !== r.step;
     const heading = last.section !== r.section;
@@ -336,7 +415,7 @@ export function changeText(r: ItemResult): string {
     out.push(`${what}${done ? ` after its last result (${resultText(done)})` : ''}. Do it again.`);
     if (wording && last.step) out.push(`It was: "${fillBlanks(last.step, last.blanks ?? r.blanks, 0).text.replace(/[*`]/g, '')}".`);
     if (heading && last.section) out.push(`It was under "${last.section}".`);
-  } else if (r.again) out.push('The checklist changed after this step was done. Do it again.');
+  } else if (r.again) out.push('The checklist changed after this step was done, or the result is from an older version of Kinetic. Do it again.');
   const values = (r.before ?? []).flatMap((b) => b.blanks ?? []).filter((b) => b?.trim());
   if (values.length) out.push(`Filled in before: ${values.join(', ')}.`);
   return out.join(' ');

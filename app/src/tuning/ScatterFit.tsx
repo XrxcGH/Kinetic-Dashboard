@@ -151,12 +151,12 @@ export function stepDecimals(step: number): number {
 
 /**
  * The widest tick labels an x scale can show at a step: both ends rounded out to the step, with the step's decimals
- * (uPlot's labels use the locale's grouping, "-10,000"), so the spacing never underestimates a label.
+ * (the labels are grouped, "-10,000"), so the spacing never underestimates a label.
  */
-export function endTickLabels(min: number, max: number, step: number, locale?: string): string[] {
+export function endTickLabels(min: number, max: number, step: number): string[] {
   if (!Number.isFinite(min) || !Number.isFinite(max) || !(step > 0)) return [];
   const d = stepDecimals(step);
-  const f = new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
+  const f = new Intl.NumberFormat('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   return [Math.floor(min / step) * step, Math.ceil(max / step) * step].map((v) => f.format(v === 0 ? 0 : v));
 }
 

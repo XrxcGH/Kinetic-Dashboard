@@ -17,6 +17,7 @@ import { Modal, askConfirm } from '../../components/Modal';
 import { Icon, type IconName } from '../../components/icons';
 import { notify, notifyError } from '../../components/toast';
 import { EmptyState } from '../../components/pageKit';
+import { formatCount } from '../../lib/format';
 import { fileStamp, saveBinaryFile, saveTextFile } from '../../lib/files';
 import { isElectron, native } from '../../lib/ipc';
 import { robotHttpUrl } from '../../robot/robotUrls';
@@ -475,7 +476,7 @@ function FrameLibrary({ onClose }: { onClose(): void }) {
                 </div>
                 <p className={`hint vp-fl-note ${countOk ? '' : 'vp-fl-bad'}`} id={`${uid}-n-hint`}>
                   {countOk
-                    ? `Spread evenly over ${recCam.frames.toLocaleString()} recorded ${recCam.frames === 1 ? 'frame' : 'frames'} of ${recCam.camera}. One frame at a time: Add to frame library in the recording viewer.`
+                    ? `Spread evenly over ${formatCount(recCam.frames)} recorded ${recCam.frames === 1 ? 'frame' : 'frames'} of ${recCam.camera}. One frame at a time: Add to frame library in the recording viewer.`
                     : `Enter a whole number from 1 to ${MAX_PULL}.`}
                 </p>
               </>

@@ -167,9 +167,9 @@ test('the laptop gamepad panel says it too, only while such a robot is connected
 test('after a library update, a message that names files stays until it is closed; one without files goes by itself', async (t) => {
   await start({ page: M.DialogHost });
   const gone = [];
-  const real = window.setTimeout;
+  const real = window.setTimeout; // 10 s: how long the live region says it
   t.after(() => { window.setTimeout = real; });
-  window.setTimeout = (fn, ms, ...a) => (ms >= 1500 ? (gone.push(ms), 0) : real(fn, ms, ...a));
+  window.setTimeout = (fn, ms, ...a) => (ms >= 1500 && ms !== 10_000 ? (gone.push(ms), 0) : real(fn, ms, ...a));
   for (const [text, timers] of [[`Copied 3 files\n${M.leftoversText(['TeamHelper.java'])}`, 0], ['Copied 3 files', 1]]) {
     installed = text;
     gone.length = 0;

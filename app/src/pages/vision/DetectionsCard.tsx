@@ -1,7 +1,7 @@
 // The Vision page's Detections card: one table row per entry of the
 // "<name>/det/*" arrays (KineticVision.detection): the tag id, its position and angles, the decision margin, and the
 // range (the length of the position, the same in every axis convention), with a "Tag has no field pose" badge (text and
-// icon) when the current season's tag layout (field/tagLayouts.ts, as the Camera widget overlays read it) has no pose
+// icon) when neither the current season's tag layout nor the team's measured tags (lib/season.ts seasonTags) have a pose
 // for the id.  det/id -1 is a cluster (AprilTagAdapter.NO_DETECTION_ID), labeled "Cluster".
 //
 // Axes: the publishers differ (the simulator sends the SDK ftcPose axes, x right, y forward, z up; KineticAdapters
@@ -20,8 +20,8 @@ import { sameItems, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { InlineState, PanelCard } from '../../components/panelKit';
 import { Icon } from '../../components/icons';
 import { freshnessTopics, overlayFreshness, OVERLAY_STALE_MS } from '../../components/cameraOverlay';
-import { findTag, tagLayout } from '../../field/tagLayouts';
-import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
+import { OWN_TAGS, findTag } from '../../field/tagLayouts';
+import { seasonTagsIfAny, useActiveSeason } from '../../lib/season';
 import { detRowTopics, detectionSources, readDetectionRows, type DetectionRow } from './streamStats';
 import { fixed } from '../../lib/num';
 import './vision.css';
@@ -71,7 +71,7 @@ export default function DetectionsCard() {
 
   const rows: DetectionRow[] = src ? readDetectionRows(vals, src) : [];
   const freshness = src && fresh ? overlayFreshness(vals[fresh.valid], vals[fresh.captureAge], [ts[fresh.captureAge], ts[`${src}/det/x`]], robotNowMs()) : { show: true };
-  const layout = tagLayout(seasonTagLayoutId(season.pack));
+  const layout = seasonTagsIfAny(season.pack);
   const xMeta = src ? topics[`${src}/det/x`]?.meta : undefined;
   const lenUnit = metaText(xMeta?.units) ?? 'in';
   const angUnit = metaText(src ? topics[`${src}/det/yaw`]?.meta?.units : undefined) ?? 'deg';
@@ -164,7 +164,7 @@ export default function DetectionsCard() {
                           </span>
                         ) : known ? (
                           <span className="badge ok">
-                            <Icon name="check" size={12} /> In the layout
+                            <Icon name="check" size={12} /> Has a field pose
                           </span>
                         ) : (
                           <span className="hint">No layout</span>
@@ -178,7 +178,7 @@ export default function DetectionsCard() {
           </div>
         )}
         {layout ? (
-          <p className="hint vp-note">Field poses from the {layout.name} tag layout.</p>
+          <p className="hint vp-note">Field poses from {layout.id === OWN_TAGS.id ? '' : `the ${layout.name} tag layout and `}the tags your team measured.</p>
         ) : (
           <p className="hint vp-note">This season&rsquo;s field has no tag layout in Kinetic, so no field pose is checked.</p>
         )}

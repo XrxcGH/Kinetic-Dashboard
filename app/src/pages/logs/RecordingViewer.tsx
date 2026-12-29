@@ -23,7 +23,7 @@ import { RecordingPlot } from './RecordingPlot';
 import { holdRules } from './holdLine';
 import { WpilogExport } from './WpilogExport';
 import { preferredSeries } from './preferredSeries';
-import { formatDuration } from '../../lib/format';
+import { formatCount, formatDuration } from '../../lib/format';
 import { saveTextFile } from '../../lib/files';
 import { baseName } from '../../lib/paths';
 import { notify, notifyError } from '../../components/toast';
@@ -138,7 +138,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
     try {
       const base = baseName(rec.name.replace(/\.jsonl$/i, ''));
       const path = await saveTextFile(`${base}-marks.csv`, marksToCsv(rec.marks), [{ name: 'CSV', extensions: ['csv'] }], 'text/csv');
-      if (path) notify(`Exported ${rec.marks.length.toLocaleString()} ${rec.marks.length === 1 ? 'mark' : 'marks'}${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
+      if (path) notify(`Exported ${formatCount(rec.marks.length)} ${rec.marks.length === 1 ? 'mark' : 'marks'}${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
     } catch (e) {
       notifyError('Could not export the marks', e);
     }
@@ -153,7 +153,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
       const csv = seriesToCsv(selected, data);
       const base = baseName(rec.name.replace(/\.jsonl$/i, ''));
       const path = await saveTextFile(`${base}.csv`, csv, [{ name: 'CSV', extensions: ['csv'] }], 'text/csv');
-      if (path) notify(`Exported ${data.times.length.toLocaleString()} ${data.times.length === 1 ? 'row' : 'rows'}${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
+      if (path) notify(`Exported ${formatCount(data.times.length)} ${data.times.length === 1 ? 'row' : 'rows'}${path !== 'download' ? ` to ${path}` : ''}.`, 'ok');
     } catch (e) {
       notifyError('Could not export the CSV', e);
     }
@@ -189,9 +189,9 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
         <span className="chip" title="Length of the recording">
           <Icon name="clock" size={13} /> {formatDuration(summary.durationMs, true)}
         </span>
-        <span className="chip">{summary.messages.toLocaleString()} {summary.messages === 1 ? 'message' : 'messages'}</span>
+        <span className="chip">{formatCount(summary.messages)} {summary.messages === 1 ? 'message' : 'messages'}</span>
         <span className="chip">{plural(summary.topics.length, 'topic')}</span>
-        <span className="chip">{summary.logs.toLocaleString()} log {summary.logs === 1 ? 'line' : 'lines'}</span>
+        <span className="chip">{formatCount(summary.logs)} log {summary.logs === 1 ? 'line' : 'lines'}</span>
         {summary.robotName && (
           <span className="chip">
             {summary.robotName}
@@ -244,7 +244,7 @@ export function RecordingViewer({ rec, onClose, onReplay }: { rec: ParsedRecordi
                   <span className="truncate rec-topic-name">{t.label ?? t.name}</span>
                   <span className="rec-topic-meta mono">
                     {t.type}
-                    {t.units ? ` · ${t.units}` : ''} · {t.samples.toLocaleString()}
+                    {t.units ? ` · ${t.units}` : ''} · {formatCount(t.samples)}
                   </span>
                 </label>
               );
@@ -401,7 +401,7 @@ function MarkLegend({
             <span aria-hidden className="rec-legend-tick" style={{ color: eventColor(k) }} />
             <Icon name={kindIcon(k)} size={13} className="rec-legend-icon" />
             <span>{label}</span>
-            <span className="rec-legend-count mono">{n.toLocaleString()}</span>
+            <span className="rec-legend-count mono">{formatCount(n)}</span>
           </button>
         );
       })}
@@ -462,8 +462,8 @@ function EventList({
       <div className="rec-events-head">
         <h3 id={headId}>Events</h3>
         <span className="hint">
-          {shown.length < events.length ? `${shown.length.toLocaleString()} of ` : ''}
-          {events.length.toLocaleString()} {events.length === 1 ? 'event' : 'events'} · {plotted ? 'Click one to zoom the plot to it.' : 'Pick a topic to plot, then click an event to zoom to it.'}
+          {shown.length < events.length ? `${formatCount(shown.length)} of ` : ''}
+          {formatCount(events.length)} {events.length === 1 ? 'event' : 'events'} · {plotted ? 'Click one to zoom the plot to it.' : 'Pick a topic to plot, then click an event to zoom to it.'}
         </span>
         {onExportMarks && (
           <button
@@ -650,7 +650,7 @@ function RecordingVideoView({ rec, plotHost }: { rec: ParsedRecording; plotHost:
 
   return (
     <section className="rec-vid" aria-labelledby={`${uid}-h`} data-rec-video="ready">
-      {head(`${info.frames.toLocaleString()} ${info.frames === 1 ? 'frame' : 'frames'} of ${camera}. The picture follows the cursor on the plot, or move the Time slider.`)}
+      {head(`${formatCount(info.frames)} ${info.frames === 1 ? 'frame' : 'frames'} of ${camera}. The picture follows the cursor on the plot, or move the Time slider.`)}
       <div className="rec-vid-body">
         <div className="rec-vid-frame">
           {view.url ? (

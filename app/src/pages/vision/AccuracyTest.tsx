@@ -26,10 +26,9 @@ import { Callout } from '../../components/pageKit';
 import { Icon } from '../../components/icons';
 import { notify, notifyError } from '../../components/toast';
 import { resolveRoleTopic } from '@shared/protocol';
-import { OWN_TAGS, TAG_LAYOUT_IDS, TEAM_TAGS_KEY, readTeamTags, tagFacing, tagLayout, withTeamTags, type TagLayout, type TagLayoutId } from '../../field/tagLayouts';
+import { OWN_TAGS, TAG_LAYOUT_IDS, tagFacing, tagLayout, type TagLayout, type TagLayoutId } from '../../field/tagLayouts';
 import { fileStamp, saveTextFile } from '../../lib/files';
-import { seasonTagList, useActiveSeason, useFieldDefaults } from '../../lib/season';
-import { readJSON } from '../../lib/storage';
+import { savedTags, seasonTagList, useActiveSeason, useFieldDefaults } from '../../lib/season';
 import { plural } from '../../lib/text';
 import { useRobot } from '../../robot/store';
 import {
@@ -160,10 +159,7 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   const [pickedLayout, setLayoutId] = useState<string | null>(null);
   const seasonList = seasonTagList(season.pack);
   const layoutId = pickedLayout ?? seasonList;
-  const layout = useMemo(() => {
-    // withTeamTags returns the layout in Kinetic's FTC frame (it applies layoutInKineticFrame first).
-    return withTeamTags(tagLayout(layoutId) ?? OWN_TAGS, readTeamTags(readJSON<unknown>(TEAM_TAGS_KEY, {}), layoutId));
-  }, [layoutId]);
+  const layout = useMemo(() => savedTags(layoutId), [layoutId]); // in Kinetic's FTC frame
   const tags: TagSpot[] = useMemo(
     () => layout.tags.flatMap((t) => (t.pose ? [{ id: t.id, x: t.pose.x, y: t.pose.y, yawDeg: tagFacing(t.pose).yawDeg }] : [])),
     [layout],

@@ -53,7 +53,7 @@ import {
 } from '../../field/tagLayouts';
 import { monoFont, palette, prepCanvas, useElementSize, useStyleVersion } from '../../lib/canvas';
 import { openTextFile, saveTextFile } from '../../lib/files';
-import { seasonTagList, useActiveSeason } from '../../lib/season';
+import { seasonOwnTagList, seasonTagList, useActiveSeason } from '../../lib/season';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { numberProblem, parseDecimal } from '../../lib/num';
 import { plural } from '../../lib/text';
@@ -102,6 +102,13 @@ function presetForLayout(id: string): FieldPreset | null {
   return FIELD_PRESETS.find((p) => p.tagLayout === id && p.size > 0) ?? null;
 }
 
+/** "BIOBUZZ (2026-2027)", or "My own tags". */
+function layoutName(id: string): string {
+  const l = tagLayout(id);
+  if (!l) return OWN_TAGS.name;
+  return l.season === 'any' ? `${l.name} (SDK samples)` : `${l.name} (${l.season})`;
+}
+
 const fmt = (v: number, d = 1) => (Number(v.toFixed(d)) + 0).toString();
 /** How many problems the list shows before "And N more." */
 const PROBLEMS_SHOWN = 8;
@@ -123,14 +130,17 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
   const teamTags = useMemo(() => readTeamTags(store, layoutId), [store, layoutId]);
   const own = isOwnTagList(layoutId);
   const empty = own && !teamTags.length;
-  // Tags the team saved under a layout while this season had no list of its own (up to 1.9.30).
+  const ownList = seasonOwnTagList(season.pack);
+  // The season's own tags stay here to look at when it gets a layout later.
+  const offerOwn = isOwnTagList(seasonList) || layoutId === ownList || readTeamTags(store, ownList).length > 0;
+  // Tags the team saved in another list: under a layout (up to 1.9.30), or before this season had one.
   const elsewhere = useMemo(
     () =>
-      TAG_LAYOUT_IDS.flatMap((id) => {
-        const tags = own ? readTeamTags(store, id).filter((t) => !teamTags.some((x) => x.id === t.id)) : [];
+      (own ? TAG_LAYOUT_IDS : layoutId === seasonList ? [ownList] : []).flatMap((id) => {
+        const tags = readTeamTags(store, id).filter((t) => !teamTags.some((x) => x.id === t.id));
         return tags.length ? [{ id, tags }] : [];
       }),
-    [own, store, teamTags],
+    [own, layoutId, seasonList, ownList, store, teamTags],
   );
   const merged = useMemo(() => withTeamTags(layout, teamTags), [layout, teamTags]);
   const problems = useMemo(() => teamTagProblems(layout, teamTags), [layout, teamTags]);
@@ -237,7 +247,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
           <TagFieldView layout={merged} layoutId={layoutId} teamIds={teamTags.map((t) => t.id)} selectedId={sel?.id ?? null} />
           <TagLegend />
           <p className="hint" style={{ margin: 0 }}>
-            {empty ? 'This season’s field has no tag layout in Kinetic. Add the tags you measured, or pick a layout to see its tags.' : `${frameText} ${posedText}`}
+            {empty ? `${isOwnTagList(seasonList) ? 'This season’s field has no tag layout in Kinetic. ' : ''}Add the tags you measured, or pick a layout to see its tags.` : `${frameText} ${posedText}`}
           </p>
         </div>
 
@@ -256,15 +266,12 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
                 setNewId('');
               }}
             >
-              {isOwnTagList(seasonList) && <option value={seasonList}>{OWN_TAGS.name}</option>}
-              {TAG_LAYOUT_IDS.map((id) => {
-                const l = tagLayout(id) as TagLayout;
-                return (
-                  <option key={id} value={id}>
-                    {l.season === 'any' ? `${l.name} (SDK samples)` : `${l.name} (${l.season})`}
-                  </option>
-                );
-              })}
+              {offerOwn && <option value={ownList}>{OWN_TAGS.name}</option>}
+              {TAG_LAYOUT_IDS.map((id) => (
+                <option key={id} value={id}>
+                  {layoutName(id)}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -301,7 +308,7 @@ function TagMapEditor({ onClose }: { onClose(): void }) {
             {elsewhere.map(({ id, tags }) => (
               <div key={id} className="row" style={{ gap: 8 }}>
                 <span className="hint" style={{ flex: '1 1 160px' }}>
-                  {plural(tags.length, 'more tag')} you measured {tags.length === 1 ? 'is' : 'are'} saved under {tagLayout(id)?.name}.
+                  {plural(tags.length, teamTags.length ? 'more tag' : 'tag')} you measured {tags.length === 1 ? 'is' : 'are'} saved under {layoutName(id)}.
                 </span>
                 <button type="button" className="btn small" onClick={() => setTags([...teamTags, ...tags])}>
                   <Icon name="plus" size={14} /> Use here, too

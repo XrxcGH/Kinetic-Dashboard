@@ -147,13 +147,14 @@
    moves, and one message lies on one line over the right part of the status bar.  The bar keeps clear of it with its end
    padding, so it shortens its own texts (useFitLevel) and a fault chip stays in view. */
 .main {
-  --toast-line: min(960px, 100% - 300px);
+  /* on a phone the whole bar, or nothing of the message is left */
+  --toast-line: max(min(960px, 100% - 300px), min(360px, 100%));
 }
 .toast-lane.one-line {
   grid-template-rows: 0fr;
 }
 .toast-lane.one-line.open ~ .statusbar {
-  padding-right: calc(var(--toast-line) + var(--space-3));
+  padding-right: min(var(--toast-line) + var(--space-3), 100% - var(--space-3));
 }
 .one-line .toast-lane-clip {
   position: absolute;
@@ -166,6 +167,9 @@
   gap: var(--space-2);
   width: var(--toast-line);
   height: calc(var(--status-h) - 1px);
+}
+.one-line.open .toast-lane-clip {
+  background: var(--bg-2);
 }
 .one-line .toast-stack {
   flex: 0 1 auto;
@@ -199,17 +203,24 @@
   padding: 0;
   white-space: nowrap;
 }
-.one-line .toast :is(.toast-title, .toast-text) {
+.one-line .toast :is(.toast-title, .toast-do, .toast-text) {
   flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* The title gives way last. */
+/* What to do gives way last, the title before it, and the rest of the text first. */
 .one-line .toast .toast-title {
   flex-shrink: 0;
   max-width: 50%;
+}
+.one-line .toast .toast-title:has(+ .toast-do) {
+  flex-shrink: 1e4;
+  max-width: none;
+}
+.one-line .toast .toast-do ~ .toast-text {
+  flex-shrink: 1e9;
 }
 .one-line .toast .toast-action {
   flex: none;
@@ -240,6 +251,9 @@
   /* two messages at their full width */
   flex: 0 1 1100px;
   min-width: 0;
+  /* every message is here, so many scroll instead of taking the page */
+  max-height: 45vh;
+  overflow-y: auto;
 }
 
 /* Keyboard focus on controls that carry their own shadow when active (the global ring would lose to it). */

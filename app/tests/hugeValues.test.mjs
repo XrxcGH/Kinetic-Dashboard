@@ -137,12 +137,20 @@ const draw = (n = 3) => {
 
 test('one number that no sensor measures does not flatten a recording plot, and the plot says so', async () => {
   const col = [12, 14, Number.MAX_VALUE, 13];
-  assert.deepEqual(M.withoutTooLarge([col, [1, null, 2, 3]]), { drawn: [[12, 14, null, 13], [1, null, 2, 3]], left: 1 });
+  assert.deepEqual(M.withoutTooLarge([col, [1, null, 2, 3]]), { drawn: [[12, 14, null, 13], [1, null, 2, 3]], left: 1, none: false });
   const alone = [[1.7e12, 1.8e12], [Number.MAX_VALUE, null]];
-  assert.equal(M.withoutTooLarge([alone[1]]).drawn[0] === alone[1], true, 'alone it is drawn');
+  assert.deepEqual(M.withoutTooLarge([alone[1]]), { drawn: [[null, null]], left: 1, none: true });
   assert.equal(M.withoutTooLarge([alone[0]]).left, 0, 'a timestamp is no such number');
+  assert.equal(M.withoutTooLarge([[null, null]]).none, false);
   const p = await D.mount(M.createElement(M.RecordingPlot, { times: [0, 1, 2, 3], columns: [col], names: ['Range'] }));
-  assert.match(p.host.textContent, /Not drawn: 1 value of 1e\+30 or more/);
+  assert.match(p.host.textContent, /Not drawn: 1 value beyond ±1e\+30/);
+  await p.unmount();
+});
+
+test('a topic with only such numbers says that there is no data, and draws no plot', async () => {
+  const p = await D.mount(M.createElement(M.RecordingPlot, { times: [0, 1], columns: [[Number.MAX_VALUE, -Number.MAX_VALUE]], names: ['Range'] }));
+  assert.match(p.host.textContent, /^No data to plot: .*beyond ±1e\+30/);
+  assert.equal(p.host.querySelector('.rec-plot'), null);
   await p.unmount();
 });
 
@@ -362,5 +370,6 @@ test('the plots with a tight range draw a value that stands still at any size', 
   none('the live graph', real, ([a, b]) =>
     show(M.LiveGraph, { x: [a, b], series: [{ label: 'V', data: [a, b], axis: 'volts', color: 0 }, { label: 'S', data: [b, a], axis: 'left', color: 1 }], leftLabel: 'in/s', height: 200, label: 'G' }),
   );
-  none('the recording plot', real, ([a, b]) => show(M.RecordingPlot, { times: [a, b], columns: [[a, b]], names: ['V'] }));
+  // Two values beyond 1e30 are not drawn at all, so those pairs are only times here.
+  none('the recording plot', real, ([a, b]) => show(M.RecordingPlot, { times: [a, b], columns: [[a, b].every((v) => Math.abs(v) >= 1e30) ? [1, 2] : [a, b]], names: ['V'] }));
 });

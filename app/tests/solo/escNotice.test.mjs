@@ -40,7 +40,7 @@ const esc = () => inAct(() => M.auto.onEscStop({ key: 'Escape' }));
 const answer = (ok = true) => inAct(() => sock.deliver({ t: 'result', re: sock.of('opmode').at(-1).req, ok, ...(ok ? {} : { error: 'busy' }) }));
 /** Each test has its own OpMode name, because a notice stays up for a few seconds. */
 let run = '';
-const notices = () => (toasts.host.textContent.match(/Esc sent STOP to [^.]*\./g) ?? []).filter((x) => x.includes(run));
+const notices = () => (toasts.host.querySelector('.toast-stack').textContent.match(/Esc sent STOP to [^.]*\./g) ?? []).filter((x) => x.includes(run));
 
 async function open(page, name) {
   run = name;

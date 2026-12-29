@@ -17,7 +17,7 @@ import {
 } from '../../components/cameraOverlay';
 import { sameItems, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { num } from '../../lib/num';
-import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
+import { savedTags, seasonTagList, useActiveSeason } from '../../lib/season';
 import { DEFAULT_ROI, type CameraConfig } from './cameraConfig';
 import { overlayCharW } from './TargetMarker';
 import { targetGroup, type TargetTopics } from './visionTopics';
@@ -73,7 +73,7 @@ export function useCameraOverlay({ config, topics, target, targetOn, shownCamera
     (s) => (ovTopics ? [ovTopics.list, ...ovTopics.list.map((t) => s.values[t]), ...ovTopics.list.map((t) => s.valueTs[t])] : NO_DATA),
     sameItems,
   );
-  const seasonLayout = seasonTagLayoutId(useActiveSeason().pack);
+  const tagList = savedTags(resolveTagLayoutId(config.tagLayout, seasonTagList(useActiveSeason().pack)));
   const overlayFor = (drawW: number, drawH: number, now: number) => {
     const vals: Record<string, unknown> = {};
     const ts: Record<string, number | undefined> = {};
@@ -86,7 +86,6 @@ export function useCameraOverlay({ config, topics, target, targetOn, shownCamera
     // det/x and box/cx change with every measurement (det/id may not), so their arrival says the arrays are current.
     const freshness =
       src && ovTopics?.valid ? overlayFreshness(vals[ovTopics.valid], vals[ovTopics.captureAge], [ts[ovTopics.captureAge], ts[`${src}/det/x`], ts[`${src}/box/cx`]], now) : { show: false };
-    const layoutId = resolveTagLayoutId(config.tagLayout, seasonLayout);
     const mtx = num(vals[target.tx]);
     const mty = num(vals[target.ty]);
     const marker = targetOn && mtx != null && mty != null && vals[target.valid] !== false && vals[target.valid] !== 0 ? { txDeg: mtx, tyDeg: mty } : null;
@@ -103,7 +102,7 @@ export function useCameraOverlay({ config, topics, target, targetOn, shownCamera
       detections: src ? readDetections(vals, src) : [],
       boxes: src ? readBoxes(vals, src) : [],
       fresh: freshness.show,
-      tagSize: (id) => tagSizeIn(layoutId, id),
+      tagSize: (id) => tagSizeIn(tagList, id),
       roi: config.roi ?? DEFAULT_ROI,
       marker,
       charW: overlayCharW(),

@@ -21,7 +21,7 @@ before(async () => {
     disconnect() {}
   };
   const b = await bundle('toast-lane', [
-    "export { notify, dismissToast, ToastHost } from './src/components/toast.tsx';",
+    "export { notify, dismissToast, doFirst, ToastHost } from './src/components/toast.tsx';",
     "export { useRobot } from './src/robot/store.ts';",
     "export { useOpModeOn } from './src/robot/selectors.ts';",
     "export { createElement } from 'react';",
@@ -121,6 +121,104 @@ test('on one line, an error goes before a newer message', () => {
   assert.deepEqual(texts(), ['INIT was refused']);
 });
 
+const spoken = (role) => [...document.querySelectorAll(`.toast-lane > [role=${role}] > *`)].map((e) => e.textContent);
+const stop = (text = 'The robot refused.') => notify(`${text} Press STOP on the Driver Station now.`, 'err', { title: 'STOP failed', timeoutMs: 0, stop: true });
+const title = () => document.querySelector('.toast .toast-title')?.textContent;
+
+test('on one line, a newer warning or error has its turn, and a STOP that failed comes back after each', () => {
+  oneLine(true);
+  stop();
+  notify('The auto is not running', 'warn');
+  assert.equal(title(), 'STOP failed', 'it was just raised, so it is read first');
+  pass(5600);
+  assert.deepEqual(texts(), ['The auto is not running']);
+  notify('INIT was refused', 'err', { action });
+  assert.deepEqual(texts(), ['INIT was refused'], 'an error goes before a warning');
+  pass(5600);
+  assert.equal(title(), 'STOP failed', 'also between two others');
+  pass(5600);
+  assert.deepEqual(texts(), ['The auto is not running']);
+  pass(5600);
+  assert.equal(title(), 'STOP failed');
+  pass(600_000);
+  assert.equal(title(), 'STOP failed', 'and it stays');
+  assert.equal(more().textContent, 'Show all (2)', 'the error waits');
+});
+
+test('on one line, a STOP that fails takes the place of anything else at once, also when it fails again', () => {
+  oneLine(true);
+  notify('INIT was refused', 'err', { action });
+  stop();
+  assert.equal(title(), 'STOP failed');
+  pass(5600);
+  assert.deepEqual(texts(), ['INIT was refused']);
+  stop();
+  assert.equal(title(), 'STOP failed');
+  assert.equal(more().textContent, 'Show all (2)');
+});
+
+test('on one line, two messages about STOP do not keep a warning away', () => {
+  oneLine(true);
+  stop();
+  notify('Not connected to the robot.', 'err', { timeoutMs: 0, stop: true });
+  notify('The auto is not running', 'warn');
+  pass(5600);
+  pass(5600);
+  assert.deepEqual(texts(), ['The auto is not running']);
+});
+
+test('on one line, a warning goes before a note, and no number of notes takes a message away', () => {
+  oneLine(true);
+  notify('The alliance is misspelled', 'warn');
+  for (const n of [1, 2, 3]) notify(`Note ${n}`, 'info');
+  assert.deepEqual(texts(), ['The alliance is misspelled']);
+  assert.equal(more().textContent, 'Show all (4)');
+  say(() => more().click());
+  assert.deepEqual(texts(), ['The alliance is misspelled', 'Note 1', 'Note 2', 'Note 3'], 'Show all shows all, also in a short window');
+});
+
+test('a short window never drops a warning for a note: it comes back with the time that it had left', () => {
+  notify('STOP failed', 'err', { timeoutMs: 0 });
+  notify('The auto is not running', 'warn');
+  notify('Saved', 'ok');
+  notify('Copied', 'ok');
+  assert.deepEqual(texts(), ['STOP failed', 'Copied']);
+  pass(5300);
+  assert.deepEqual(texts(), ['STOP failed', 'The auto is not running']);
+  pass(5300);
+  assert.deepEqual(texts(), ['STOP failed']);
+});
+
+test('every message is announced once, an error at once, also when it is not on the line', () => {
+  oneLine(true);
+  assert.deepEqual([spoken('status').length, spoken('alert').length], [0, 0], 'the regions are there before the first message');
+  assert.equal(document.querySelectorAll('.toast-lane [role=status], .toast-lane [role=alert]').length, 2);
+  stop();
+  notify('The robot has blue.', 'warn', { title: 'Which alliance?', action: { label: 'Use red', onClick() {} } });
+  notify('Autonomous started', 'info');
+  assert.deepEqual(spoken('alert'), ['Error: STOP failed. The robot refused. Press STOP on the Driver Station now.']);
+  assert.deepEqual(spoken('status'), ['Warning: Which alliance? The robot has blue. Button: Use red', 'Note: Autonomous started']);
+  const first = document.querySelector('.toast-lane > [role=status] > *');
+  pass(5600);
+  assert.equal(title(), 'Which alliance?');
+  assert.equal(document.querySelector('.toast-lane > [role=status] > *'), first, 'not again when it gets the line');
+  pass(5000);
+  assert.deepEqual([spoken('status'), spoken('alert')], [[], []], 'read out, so it is not in the page twice');
+  oneLine(false);
+  assert.deepEqual([spoken('status'), spoken('alert')], [[], []], 'nor at the end of the OpMode');
+  assert.equal(document.querySelector('.toast-stack').closest('[aria-live], [role=status], [role=alert]'), null);
+});
+
+test('on one line, what to do comes first', () => {
+  oneLine(true);
+  notify('The picked auto “Far 5” is not on the robot. Pick an auto, then press INIT again.', 'warn', { title: 'The auto is not running' });
+  assert.deepEqual([...document.querySelectorAll('.toast-body > :not(.sr-only)')].map((e) => e.textContent), ['The auto is not running', 'Pick an auto, then press INIT again.', 'The picked auto “Far 5” is not on the robot.']);
+  oneLine(false);
+  assert.deepEqual(texts(), ['The picked auto “Far 5” is not on the robot. Pick an auto, then press INIT again.']);
+  assert.deepEqual(M.doFirst('Lost the robot while Auto was running. It may still be running. Use the Driver Station to stop it.'), ['Use the Driver Station to stop it.', 'Lost the robot while Auto was running. It may still be running.']);
+  assert.deepEqual(M.doFirst('INIT failed: the robot refused'), ['', 'INIT failed: the robot refused']);
+  assert.deepEqual(M.doFirst('Stop the OpMode first.'), ['Stop the OpMode first.', '']);
+});
 test('Show all opens every message until Show less, and the end of the OpMode goes back to the usual lane', () => {
   oneLine(true);
   notify('Cards added', 'ok');

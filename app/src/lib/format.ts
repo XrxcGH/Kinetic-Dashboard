@@ -21,6 +21,11 @@ export function formatNumber(n: number, precision?: number): string {
   return n.toFixed(4);
 }
 
+/** A count, the same on every computer: "150,000". */
+export function formatCount(n: number): string {
+  return Math.round(n).toLocaleString('en-US');
+}
+
 /**
  * Decimal places for a chart legend's live value by its units, so a legend matches the readouts and
  * does not change width with magnitude: counts, ticks/s, and rpm get 0; deg, in, ms, and % get 1; V, A, and s get 2.

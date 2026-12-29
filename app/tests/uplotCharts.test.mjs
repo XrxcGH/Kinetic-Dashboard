@@ -199,3 +199,34 @@ test('no two value labels of a plot read the same, however small the values are,
     for (const [lo, hi, step] of [[0, 10, 2.5], [-0.01, 0.01, 0.005], [-2000, 2000, 1000]]) assert.deepEqual(labels(lo, hi, step), uplotText(null, axis.splits(null, 1, lo, hi, step)), name);
   }
 });
+
+test('plots write their numbers the same way on a computer with another language', () => {
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', { value: { language: 'de' }, configurable: true });
+  try {
+    const plots = {
+      recording: plotOf(M.RecordingPlot, { times, columns, names: ['A'] }).opts.axes,
+      drive: plotOf(M.LiveGraph, { x: [0, 1], series: [{ label: 'A', data: [0, 1], axis: 'left', color: 0 }], leftLabel: 'A', label: 'A' }).opts.axes.slice(0, 2),
+      fit: plotOf(M.ScatterFit, { x: [0, 1], y: [0, 1], xLabel: 'X', yLabel: 'Y' }).opts.axes,
+    };
+    for (const [name, axes] of Object.entries(plots)) for (const a of axes) assert.deepEqual(a.values?.(null, [0, 0.5, 1500], 0, 50, 0.5), ['0', '0.5', '1,500'], name);
+  } finally {
+    if (was) Object.defineProperty(globalThis, 'navigator', was);
+    else delete globalThis.navigator;
+  }
+});
+
+test('no number is written in the language of the computer', () => {
+  const found = [];
+  for (const root of ['src', 'electron', 'shared'])
+    for (const f of fs.readdirSync(path.join(APP, root), { recursive: true })) {
+      if (!/\.tsx?$/.test(f)) continue;
+      const text = fs.readFileSync(path.join(APP, root, f), 'utf8');
+      // A date is written `new Date(...).toLocaleString()`, and follows the computer.
+      for (const m of text.matchAll(/^.*?(?:Intl\.NumberFormat\((?!'en-US')|\.toLocaleString\(\)).*$/gm)) {
+        const rest = m[0].replace(/new Date\((?:[^()]|\([^()]*\))*\)\.toLocaleString\(\)/g, '');
+        if (/Intl\.NumberFormat\((?!'en-US')|\.toLocaleString\(\)/.test(rest)) found.push(`${f}: ${rest.trim().slice(0, 100)}`);
+      }
+    }
+  assert.deepEqual(found, []);
+});

@@ -32,6 +32,10 @@ let waiting: Record<string, unknown> = {};
 let damagedCopy: string | null = null;
 /** The file was damaged or missing at this start: the page may give back what it still has (restoreSettings), once. */
 let damaged = false;
+/** In the file while `damaged`: Kinetic may end before the page has answered, and the next start then asks it again.  True, or the copy's name. */
+const ASK_PAGE = 'askPageForSettings';
+/** The file on the disk has that mark. */
+let marked = false;
 /** What the page still had while the file could not be read, in case it turns out to be damaged. */
 let pageCopy: Record<string, unknown> | null = null;
 /** The settings that had a value of a wrong type. */
@@ -41,7 +45,7 @@ const settingWords = (key: string) =>
   ({ competitionMode: 'Competition mode', updateAutoDownload: 'Download updates automatically', updateBeta: 'Beta updates', projectDir: 'robot project folder', recentHosts: 'recent robot addresses' })[key] ??
   key.replace(/^diag\./, '').replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
 /** What main keeps for itself.  The page's copy of these is from an earlier start, so it is never put back. */
-const OWN_KEYS = new Set(['lastRunVersion', 'windowBounds', 'updateDownloaded', 'updateLastChecked']);
+const OWN_KEYS = new Set(['lastRunVersion', 'windowBounds', 'updateDownloaded', 'updateLastChecked', ASK_PAGE]);
 /** A change is not on the disk yet. */
 let unsaved = false;
 let saving: Promise<void> = Promise.resolve();
@@ -85,7 +89,12 @@ function readSettings(): Record<string, unknown> | null {
   }
   try {
     const v = JSON.parse(text.replace(/^\uFEFF/, ''));
-    if (v && typeof v === 'object' && !Array.isArray(v)) return withRightTypes(file, v);
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const { [ASK_PAGE]: ask, ...values } = v;
+      if (ask) damaged = marked = true;
+      if (typeof ask === 'string') damagedCopy = ask;
+      return withRightTypes(file, values);
+    }
   } catch {
     /* damaged, below */
   }
@@ -155,6 +164,7 @@ export function restoreSettings(copy: unknown): Record<string, unknown> {
   damaged = false;
   const back = Object.entries(checkSettingTypes(copy as Record<string, unknown>).values).filter(([k, v]) => v != null && !OWN_KEYS.has(k) && !(k in now));
   if (!back.length) {
+    if (marked) void setSettings({}).catch(() => undefined);
     onBack();
     return now;
   }
@@ -198,8 +208,9 @@ export function flushSettings(): Promise<void> {
     }
     if (!unsaved) return setSaveProblem(null); // only the reading had failed
     unsaved = false;
+    marked = damaged;
     try {
-      await writeAtomic(settingsFile(), JSON.stringify(now, null, 2));
+      await writeAtomic(settingsFile(), JSON.stringify(damaged ? { ...now, [ASK_PAGE]: damagedCopy ?? true } : now, null, 2));
     } catch (e) {
       unsaved = true;
       setSaveProblem(`${saveErrorText(e)} Kinetic tries again. Until that works, closing Kinetic loses the settings you changed. Settings > Developer opens the folder with settings.json.`);

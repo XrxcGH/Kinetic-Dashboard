@@ -11,7 +11,7 @@ globalThis.localStorage = {
   removeItem: (k) => void store.delete(k),
 };
 const { parseChecklist } = await import('../../src/pages/testday/parse.ts');
-const { loadSession, reportMarkdown, saveSession, stepKeys } = await import('../../src/pages/testday/session.ts');
+const { changeText, loadSession, reportMarkdown, saveSession, stepKeys } = await import('../../src/pages/testday/session.ts');
 
 const FILE = 'docs/TEST_DAY.md';
 const KEY = 'kinetic.testday.session.' + FILE;
@@ -87,6 +87,21 @@ test('D: results without step words (before 1.9.29) are to do again, and stay in
   assert.deepEqual(s.gone.map((g) => [g.id, g.status, g.notes, g.blanks]), [['i-1', 'pass', 'ok', ['4']], ['i-2', 'fail', '', []]]);
 });
 
+test('"Do it again" gives a reason that is true for results of an older version, and never shows on a step with a result', () => {
+  const text = ['## Drive', '- [ ] **1** Battery'];
+  put({ 'i-1': { status: 'pass', notes: '', blanks: [], captures: [] } });
+  const s = open(text);
+  assert.match(changeText(s.results['i-1']), /or the result is from an older version of Kinetic\. Do it again\./);
+  // Kinetic 1.9.31 marked it without anything else.
+  assert.match(changeText({ ...s.results['i-1'], mixed: undefined }), /or the result is from an older version of Kinetic\. Do it again\./);
+  // Kinetic 1.9.30 passes the step and keeps the fields that it does not know.
+  s.results['i-1'] = { ...s.results['i-1'], status: 'pass', doneAt: '2026-12-27T10:00:00.000Z' };
+  saveSession(s);
+  const now = open(text);
+  assert.equal(now.results['i-1'].status, 'pass');
+  assert.equal(changeText(now.results['i-1']), '');
+  assert.doesNotMatch(reportMarkdown(now, md(text)), /Do it again/);
+});
 test('results of 1.9.29 and 1.9.30 (words, no section) stay only with words that are there once', () => {
   const r = (step, status) => ({ step, status, notes: '', blanks: [], captures: [] });
   put({ 'i-1.1': r('Battery', 'pass'), 'i-1.2': r('STOP works', 'fail'), 'i-1.3': r('STOP works', 'pass') });

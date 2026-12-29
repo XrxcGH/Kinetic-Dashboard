@@ -104,7 +104,7 @@ test('the menu uses the same rule', () => {
 
 test('a message shown once is not stacked while it is up, and comes back after it was closed', async () => {
   const host = await mount(M.createElement(M.ToastHost));
-  const count = () => (host.textContent.match(/Only one/g) ?? []).length;
+  const count = () => (host.querySelector('.toast-stack').textContent.match(/Only one/g) ?? []).length;
   let id;
   await inAct(() => {
     id = M.notify('Only one', 'err', { once: true });

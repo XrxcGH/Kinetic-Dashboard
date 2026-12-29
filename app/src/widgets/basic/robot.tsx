@@ -11,7 +11,7 @@ import { useRobotLive, useThrottledRobot } from '../../dashboard/widgetEnv';
 import { formatClock } from '../../lib/format';
 import { usePersistentState } from '../../lib/storage';
 import { listText, plural } from '../../lib/text';
-import { confirmInit, initSwapText, useInitSwap } from '../../robot/initGuard';
+import { initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../../robot/initGuard';
 import { isIdleOpMode, matchTimerTotal, OFF_NOT_RESPONDING, opModeButtonTitles } from '../../robot/opMode';
 import { OPMODE } from '../../robot/contact';
 import { useLastOpMode } from '../../robot/lastOpMode';
@@ -375,6 +375,7 @@ function wrapLineCount(text: string, room: number, size: number, weight: number)
 }
 
 /** Three steps, top to bottom and left to right: choose the OpMode, INIT it, then START (STOP ends it at any time). */
+const INIT_HINT = 'Press START when the robot is clear.';
 function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string, never>>) {
   const opModes = useRobot((s) => s.opModes);
   const state = useRobot((s) => s.opModeState);
@@ -390,6 +391,7 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
   // The rule of Esc: also while the state is unknown or an INIT or START is on its way.
   const canStop = useEscStops() || !!active;
   const swap = useInitSwap();
+  const { focusRef, confirm } = useConfirmInit<HTMLDivElement>();
   // The OpMode in INIT or running takes the place of the (locked) choice, and never changes it.
   const shown = active?.name || choice;
   const missing = !active && !!choice && opModes.length > 0 && !opModes.some((o) => o.name === choice);
@@ -446,7 +448,7 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
           ? initSwapText(swap)
         : notice
           ? autoNoticeText(notice)
-          : `${active!.name} is initialized. Press START when the robot is clear.`
+          : `${active!.name} is initialized. ${INIT_HINT}`
         : groups.length === 0
           ? 'The robot has not listed any OpModes yet.'
           : missing
@@ -461,8 +463,10 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
   // and the buttons say it; the hint stays the tooltip), so the buttons get the room.  Offline keeps its line.
   const stepHint = editing || !connected;
   const showHint = stepHint || !!notice || !!swap;
-  const shownHint = !connected || quiet ? hint : swap ? 'Changed elsewhere. Confirm it above to START.' : notice ? `${notice.title}.` : hint;
-  const hintLines = wrapLineCount(shownHint, connected ? width - 2 : width - 34, connected ? 12 : 13, connected ? 400 : 600);
+  // Without the OpMode's name, which the list above has: a long one would take lines from the buttons.
+  const shownHint = !connected || quiet ? hint : swap ? 'Confirm it above to START.' : notice ? `${notice.title}.` : isRunning ? 'Running. STOP ends it.' : isInit ? INIT_HINT : hint;
+  const linesOf = (text: string) => wrapLineCount(text, connected ? width - 2 : width - 34, connected ? 12 : 13, connected ? 400 : 600);
+  const hintLines = Math.max(linesOf(shownHint), connected && stepHint ? linesOf(INIT_HINT) : 1);
   const hintH = Math.max(connected ? 18 : 24, hintLines * 18);
   // A warning can come at any time in INIT: its line is kept free, so START and STOP stay as they are.
   const hintRoom = 8 + (showHint ? hintH : 18);
@@ -504,7 +508,10 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
       className={`select ${compact ? 'small' : ''}`}
       style={micro ? { height: clamp(height, 22, 28) } : undefined}
       value={shown}
-      onChange={(e) => setChoice(e.target.value)}
+      onChange={(e) => {
+        setChoice(e.target.value);
+        pickOpMode(e.target.value);
+      }}
       disabled={!connected || !!active}
       aria-label="OpMode"
       title={active ? `${active.name}${active.name === choice ? '' : ' (not picked here)'}. Stop it to choose another one` : choice || (connected ? 'Choose an OpMode' : 'Connect to the robot to choose an OpMode')}
@@ -531,10 +538,10 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
       type="button"
       className="btn small bw-opmode-confirm"
       style={{ height: micro ? clamp(height, 22, 28) : compact ? undefined : 36 }}
-      onClick={() => confirmInit(swap.to)}
+      onClick={() => confirm(swap.to)}
       title={initSwapText(swap)}
     >
-      <span className="truncate">Use {swap.to}? It replaced {swap.from}</span>
+      <span className="truncate">Use {swap.to}? {swap.replaced ? 'It replaced' : 'You chose'} {swap.from}</span>
     </button>
   );
   // Disabled buttons keep their identity (op-keep: outlined in their own color, the label still readable).
@@ -562,7 +569,13 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
       <span className="bw-op-glyph" aria-hidden>
         ▶
       </span>
-      START
+      {isInit && !micro && btnH >= 30 && active.name !== choice ? (
+        <span className={`bw-op-start ${btnH < 36 ? 'low' : ''}`}>
+          START <small className="truncate">{active.name}</small>
+        </span>
+      ) : (
+        'START'
+      )}
     </button>
   );
   const stopBtn = (
@@ -614,7 +627,7 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
     const word = isRunning ? 'running' : 'initialized';
     return (
       <div className="bw-opmode micro narrow" title={hint}>
-        <div className="bw-opmode-top" style={{ height: rowH }}>
+        <div ref={focusRef} tabIndex={-1} className="bw-opmode-top" role="group" aria-label="OpMode controls" style={{ height: rowH }}>
           {confirmBtn ?? (
             <span className="bw-opmode-active" role="status" aria-label={`OpMode ${active.name}, ${word}`} title={`${active.name} (${word})`}>
               <span className={`bw-opmode-active-mark ${isRunning ? 'running' : 'init'}`} aria-hidden>
@@ -655,7 +668,7 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
           {badge === 'hidden' ? <span className="sr-only">{stateWord}</span> : stateWord}
         </span>
       </div>
-      <div className="bw-opmode-steps" role="group" aria-label="OpMode controls" style={{ height: btnH }}>
+      <div ref={focusRef} tabIndex={-1} className="bw-opmode-steps" role="group" aria-label="OpMode controls" style={{ height: btnH }}>
         {initBtn}
         {startBtn}
         {stopBtn}

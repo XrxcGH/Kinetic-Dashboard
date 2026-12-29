@@ -19,7 +19,7 @@ import { PRODUCT } from '@shared/names';
 import { readLS, writeLS } from '../lib/storage';
 import { OPMODE, TELEMETRY } from '../robot/contact';
 import { activeOpModeName, useOldSince } from '../robot/selectors';
-import { confirmInit, initSwapText, useInitSwap } from '../robot/initGuard';
+import { initSwapShort, initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../robot/initGuard';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
 import { autoNoticeText, useAutoNotice } from '../robot/autoNotice';
 import { NOT_RESPONDING, useNotResponding } from '../robot/reach';
@@ -113,6 +113,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   const setSelected = useCallback((name: string | null) => {
     setSelectedState(name);
     if (name) writeLS('kinetic.driver.selected', name);
+    pickOpMode(name ?? '');
   }, []);
 
   const active = activeOpModeName(opState);
@@ -121,6 +122,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   // An OpMode in INIT or running that was initialized elsewhere (the Driver Station, another laptop) is shown and can be
   // started here; it never changes `selected`, the person's own choice.
   const swap = useInitSwap();
+  const { focusRef, confirm } = useConfirmInit<HTMLDivElement>();
   const foreign = !!active && active !== selected;
 
   const pushRecent = (name: string) => {
@@ -172,8 +174,8 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
           : !selectedInfo
             ? `"${selected}" is not on the robot now.`
             : state === 'INIT'
-              ? 'Initialized. Press START when ready.'
-              : 'Ready. Press INIT to initialize it.';
+              ? `Press START to run ${active}.`
+              : `Press INIT to initialize ${selected}.`;
 
   const doInit = async (name = selected) => {
     if (!name || busy) return;
@@ -268,24 +270,37 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
         <section className="panel ds-run" aria-label="Run the OpMode">
           <RunStatus opState={opState} opModes={opModes} connected={connected} quiet={quiet} competition={competition} />
 
-          <ol className="ds-steps" aria-label="Steps to run an OpMode">
-            {steps.map((s) => (
-              <li key={s.n} className={`ds-step ${s.state}`} aria-current={s.state === 'current' ? 'step' : undefined}>
-                <span className="ds-step-dot" aria-hidden="true">
-                  {s.state === 'done' ? <Icon d={IC.check} size={13} /> : s.n}
+          {/* The confirmation lies on the steps, right above the buttons: it moves none of them, and small windows show it. */}
+          <div className={swap ? 'ds-swapped' : undefined}>
+            {swap && (
+              <div className="ds-swap">
+                <span className="ds-swap-text" title={initSwapText(swap)}>
+                  {initSwapShort(swap)}. Confirm it to START.
                 </span>
-                <span className="ds-step-text">
-                  <span className="ds-step-label">{s.label}</span>
-                  <span className="ds-step-detail truncate" title={s.detail}>
-                    {s.detail}
+                <button key={swap.to} type="button" className="btn small" onClick={() => confirm(swap.to)}>
+                  <span className="truncate">Use {swap.to}</span>
+                </button>
+              </div>
+            )}
+            <ol className="ds-steps" aria-label="Steps to run an OpMode">
+              {steps.map((s) => (
+                <li key={s.n} className={`ds-step ${s.state}`} aria-current={s.state === 'current' ? 'step' : undefined}>
+                  <span className="ds-step-dot" aria-hidden="true">
+                    {s.state === 'done' ? <Icon d={IC.check} size={13} /> : s.n}
                   </span>
-                </span>
-                <span className="sr-only">{s.state === 'done' ? ' (done)' : s.state === 'current' ? ' (next)' : ''}</span>
-              </li>
-            ))}
-          </ol>
+                  <span className="ds-step-text">
+                    <span className="ds-step-label">{s.label}</span>
+                    <span className="ds-step-detail truncate" title={s.detail}>
+                      {s.detail}
+                    </span>
+                  </span>
+                  <span className="sr-only">{s.state === 'done' ? ' (done)' : s.state === 'current' ? ' (next)' : ''}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
 
-          <div className="ds-actions">
+          <div ref={focusRef} tabIndex={-1} className="ds-actions" role="group" aria-label="OpMode controls">
             <button
               className={`btn ds-btn ds-btn-init ${state === 'INIT' ? '' : 'primary'} ${busy === 'init' ? 'ds-pending' : ''}`}
               disabled={!canInit}
@@ -295,7 +310,9 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
             >
               <span className="ds-btn-icon">{busy === 'init' ? <span className="spinner lg" /> : <Icon d={IC.power} size={26} />}</span>
               <span className="ds-btn-label">INIT</span>
-              <span className="ds-btn-sub">{selected ?? 'No OpMode chosen'}</span>
+              <span className="ds-btn-sub truncate" title={selected ?? undefined}>
+                {selected ?? 'None chosen'}
+              </span>
             </button>
             <button
               className={`btn ds-btn ds-btn-start go ${busy === 'start' ? 'ds-pending' : ''} ${canStart ? 'ds-ready' : ''}`}
@@ -306,7 +323,9 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
             >
               <span className="ds-btn-icon">{busy === 'start' ? <span className="spinner lg" /> : <Icon d={IC.play} size={26} solid />}</span>
               <span className="ds-btn-label">START</span>
-              <span className="ds-btn-sub">{state === 'INIT' ? active : state === 'RUNNING' ? (quiet ? WAS_RUNNING : 'Running') : 'After INIT'}</span>
+              <span className="ds-btn-sub truncate" title={state === 'INIT' ? active ?? undefined : undefined}>
+                {state === 'INIT' ? active : state === 'RUNNING' ? (quiet ? WAS_RUNNING : 'Running') : 'After INIT'}
+              </span>
             </button>
             <button
               key={stopPing}
@@ -328,11 +347,6 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
           <div className={`ds-why ${whyTone}`} role="status" aria-live="polite">
             {why}
           </div>
-          {swap && (
-            <button key={swap.to} type="button" className="btn small" style={{ alignSelf: 'flex-start', maxWidth: '100%' }} onClick={() => confirmInit(swap.to)}>
-              <span className="truncate">Use {swap.to}</span>
-            </button>
-          )}
         </section>
 
         <TelemetryPanel />
@@ -437,7 +451,7 @@ const RunStatus = memo(function RunStatus({
           <div className={`ds-auto-fill ${low ? 'low' : ''}`} style={{ transform: `scaleX(${autoMs > 0 ? remaining / autoMs : 0})` }} />
         </div>
       )}
-      <div className="ds-autostop">
+      <div className="ds-autostop" title="On every page. In the AUTO of a practice match, the match sends that STOP itself.">
         <Switch checked={autoStop} onChange={setAutoStop} label={`Stop Autonomous OpModes after ${secondsWords(autoS)}`} />
         <span className="hint">On every page. In the AUTO of a practice match, the match sends that STOP itself.</span>
       </div>

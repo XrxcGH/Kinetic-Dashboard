@@ -3,7 +3,7 @@ import { useMemo } from 'react';
 import type { WidgetSettingsProps } from '../../dashboard/types';
 import { NumberInput, Row, Seg, TopicInput } from '../../components/pickers';
 import { overlaySources, tagLayoutChoices } from '../../components/cameraOverlay';
-import { seasonTagLayoutId, useActiveSeason } from '../../lib/season';
+import { seasonTagsIfAny, useActiveSeason } from '../../lib/season';
 import { useRobot } from '../../robot/store';
 import { BUILT_IN_TARGET, CAMERA_DEFAULTS, DEFAULT_ROI, type CameraConfig } from './cameraConfig';
 import { cameraCandidates, cameraHintOf, useRobotCameras } from './robotCameras';
@@ -22,8 +22,7 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
   const sources = useMemo(() => overlaySources(Object.keys(topics)), [topics]);
   const source = (config.overlaySource ?? '').trim();
   const layouts = tagLayoutChoices();
-  const autoId = seasonTagLayoutId(useActiveSeason().pack);
-  const autoLayout = layouts.find((l) => l.id === autoId)?.name;
+  const autoLayout = seasonTagsIfAny(useActiveSeason().pack)?.name;
   const roi = config.roi ?? DEFAULT_ROI;
   // The topics the card draws the target from: none while the target is off.
   const target = config.showTarget
@@ -142,7 +141,7 @@ export function CameraSettings({ config: raw, setConfig }: WidgetSettingsProps<C
           {source && !sources.includes(source) && <option value={source}>{`${source} (not sent now)`}</option>}
         </select>
       </Row>
-      <Row label="Tag layout" hint="Tag sizes for the outlines. A tag that is not in the layout shows a center mark and its id.">
+      <Row label="Tag layout" hint="Tag sizes for the outlines, from the layout and the tags your team measured. Any other tag shows a center mark and its id.">
         <select className="select" value={config.tagLayout ?? ''} onChange={(e) => setConfig({ tagLayout: e.target.value })} aria-label="Tag layout">
           <option value="">{autoLayout ? `Automatic (${autoLayout})` : 'Automatic'}</option>
           {layouts.map((l) => (
