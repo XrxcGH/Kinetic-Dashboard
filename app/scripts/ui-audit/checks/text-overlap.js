@@ -44,11 +44,13 @@ const scrollerOf = (el) => {
       const sa = scrollerOf(ea);
       const sb = scrollerOf(eb);
       if (sa !== sb && ((sa && !sa.contains(eb)) || (sb && !sb.contains(ea)))) continue;
+      // Rows of one paragraph with tight lines (the message line): the font boxes touch by up to 3 px, the letters do not.
+      const rows = ea.parentElement === eb.parentElement && [ea, eb].every((e) => cs(e).display === 'inline' && cs(e).position === 'static');
       let hit = null;
       for (const la of A.lines) {
         for (const lb of B.lines) {
           const x = inter(la, lb);
-          if (x.right - x.left > 2 && x.bottom - x.top > 2) {
+          if (x.right - x.left > 2 && x.bottom - x.top > (rows ? 3.5 : 2)) {
             hit = x;
             break;
           }
