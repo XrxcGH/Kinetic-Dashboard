@@ -903,7 +903,7 @@ export default function TestDayPage() {
             <h1 className="truncate" title={list.title}>
               {list.title}
             </h1>
-            <LastValues since={oldAt} />
+            <LastValues since={oldAt} className="sp-note lv-gap" />
             <span className="page-sub truncate" title={file || slot}>
               {file ? file.split(/[\\/]/).slice(-2).join('/') : slot !== list.title ? slot : ''}
             </span>

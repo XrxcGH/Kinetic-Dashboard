@@ -175,7 +175,7 @@ export function LivePanel() {
   };
   return (
     <aside className="testday-side panel" aria-label="Live robot">
-      <div className="td-side-head">
+      <div className={`td-side-head ${status === 'connected' ? 'live' : ''}`}>
         <Icon name="robot" size={18} />
         <h2>Live robot</h2>
         <span className="spacer" />
