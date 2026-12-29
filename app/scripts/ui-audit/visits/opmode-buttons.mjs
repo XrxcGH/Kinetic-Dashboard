@@ -7,7 +7,7 @@ import { closeDialogs, dismissToasts, settle, step } from '../screen.mjs';
 /** The group with INIT, START, and STOP on each page that has one (the Dashboard card has a fixed size). */
 const GROUPS = { autos: '.sp-steps', driver: '.ds-actions', testday: '.td-side-actions' };
 /** Phones, narrower than Kinetic's own window can be, but a browser can; then narrow and wide windows. */
-const WIDTHS = [[320, 360], [400, 480], [640, 1000], [1100, 1366]]; // each pair is a step of its own: its time is limited
+const WIDTHS = [[320, 360], [400, 480], [640, 1000], [1100, 1366, 1536]]; // each group is a step of its own: its time is limited
 const LONG = 'Extremely Long Autonomous Name For The Left Side With Five Samples And A Park At The End';
 
 /**
@@ -32,9 +32,11 @@ async function visitWidths(page, combo, p, group, widths) {
     await closeDialogs(page);
     await dismissToasts(page);
     await page.evaluate(async () => {
-      const [{ useRobot }, { useRecorder }, guard] = await Promise.all([import('/src/robot/store.ts'), import('/src/robot/recorder.ts'), import('/src/robot/initGuard.ts')]);
+      const [{ useRobot }, { useRecorder }, guard, { useRunSession }] = await Promise.all([import('/src/robot/store.ts'), import('/src/robot/recorder.ts'), import('/src/robot/initGuard.ts'), import('/src/tuning/runSettings.ts')]);
       const was = { robot: { opModes: useRobot.getState().opModes, opModeState: useRobot.getState().opModeState }, rec: { recording: useRecorder.getState().recording, startedAt: useRecorder.getState().startedAt } };
       let ts = was.robot.opModeState?.ts ?? 0;
+      const { practicedThisSession } = useRunSession.getState();
+      useRunSession.setState({ practicedThisSession: true }); // so that "Start in 5 s" is on: it must never be where STOP was
       const { topics, values } = useRobot.getState();
       const battery = 'Robot/Battery';
       const madeUp = !Object.values(topics).some((t) => t.name === battery || t.meta?.role === 'batteryVolts');
@@ -49,6 +51,7 @@ async function visitWidths(page, combo, p, group, widths) {
         rec: (on) => useRecorder.setState(on ? { recording: true, startedAt: Date.now() - 600000 } : was.rec),
         restore: () => {
           guard.pickOpMode('');
+          useRunSession.setState({ practicedThisSession });
           useRobot.setState(was.robot);
           useRecorder.setState(was.rec);
         },
@@ -90,6 +93,7 @@ async function visitWidths(page, combo, p, group, widths) {
         const first = {};
         // On the screen, with the page scrolled: the browser can scroll it when a text beside the buttons grows.
         await call('set', 'STOPPED');
+        await dismissToasts(page); // the lane of a message closes at INIT, and the page gets taller
         await settle(page, 200);
         await page.evaluate((sel) => document.querySelector(`${sel} .btn.stop`)?.scrollIntoView({ block: 'center' }), group);
         const cutSeen = new Set();

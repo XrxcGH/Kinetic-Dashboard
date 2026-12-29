@@ -20,6 +20,7 @@ before(async () => {
     `export { default as DriverPage } from './src/pages/DriverPage.tsx';`,
     `export * from './src/pages/testday/LivePanel.tsx';`,
     `export * from './src/robot/initGuard.ts';`,
+    `export { useRunSession } from './src/tuning/runSettings.ts';`,
   ], { beforeLoad: (win) => (globalThis.MutationObserver = win.MutationObserver) });
   M = D.M;
 });
@@ -589,13 +590,16 @@ test('what comes and goes with an OpMode is under INIT, START, and STOP on Autos
   await say('STOPPED');
   await page.unmount();
   await open('live');
+  await M.act(async () => M.useRunSession.setState({ practicedThisSession: true }));
   const places = () => [...page.host.querySelectorAll('.td-side-actions button')].map((b) => b.textContent.trim()).indexOf('STOP');
   const seen = [places()];
   for (const [st, name] of [['INIT', 'Auto Red'], ['RUNNING', 'Auto Red'], ['INIT', 'Drive']]) {
     await say(st, name);
     seen.push(places());
+    if (st === 'INIT' && name === 'Auto Red') assert.equal(page.host.querySelector('.td-side-actions [data-testday-start-in]').disabled, false, 'Start in 5 s is on after the drill');
   }
   assert.deepEqual(seen, [1, 1, 1, 1]);
+  M.useRunSession.setState({ practicedThisSession: false });
 });
 
 test('nothing above INIT, START, and STOP changes its height with the battery, the OpMode, or the link', async () => {
