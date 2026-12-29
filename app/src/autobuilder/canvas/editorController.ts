@@ -239,10 +239,9 @@ export class FieldEditorController implements EditHost {
 
     if (s.view.showKeepOuts) drawKeepOutHandles(ctx, m, C, scene, this.hover);
     let auto: DrawnAuto | null = null;
-    const drawMoves = drawComparison(ctx, m, C);
+    drawComparison(ctx, m, C, placer);
     if (m.pm) drawPath(ctx, m, m.pm, C, scene, placer, this.hover);
     else if (m.am) auto = drawAuto(ctx, m, m.am, C, scene, placer, route, this.hover);
-    drawMoves?.();
 
     drawDrafts(ctx, m, C, { drag: this.drag?.d ?? null, polygon: this.polygon, measure: this.measure, marks: this.marks, pointer: this.hoverPt });
     drawLive(ctx, m, C);

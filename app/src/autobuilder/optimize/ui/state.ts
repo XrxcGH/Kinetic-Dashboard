@@ -3,11 +3,12 @@
 // away.  The field and the timeline show the result through `shownState`.
 import { create } from 'zustand';
 import type { KAuto, KPath, KProject } from '@shared/protocol';
-import { notify } from '../../../components/toast';
+import { notify, type ToastKind } from '../../../components/toast';
 import { activeSeason } from '../../../lib/season';
 import { listText } from '../../../lib/text';
+import { nameMap, own } from '../../../lib/own';
 import { pathNamesOf } from '../../commandTree';
-import { onBatchSplit, parseFileKey, useAutoBuilder, type AutoBuilderState, type DocEntry, type FileKey, type HistoryKey } from '../../store';
+import { onBatchStep, parseFileKey, useAutoBuilder, type AutoBuilderState, type DocEntry, type FileKey, type HistoryKey } from '../../store';
 import { startOptimize } from '../client';
 import type { OptimizeOptions, OptimizeProgress, OptimizeRequest, OptimizeResult, OptimizeRun, PoseGroup } from '../types';
 import { defaultPose, defaultSettings, loadMemory, rememberDone, saveSettings, type PanelSettings, type PoseChoice } from './memory';
@@ -26,8 +27,9 @@ interface OptimizerState {
   notice: string | null;
 }
 
-/** The search (replaced in tests). */
-export const optimizerDeps = { start: startOptimize };
+/** The search and the messages (replaced in tests). */
+export const optimizerDeps = { start: startOptimize, notify };
+const say = (text: string, kind: ToastKind) => void optimizerDeps.notify(text, kind);
 
 const CLOSED = { phase: 'closed' as const, target: null, progress: null, finishing: false, result: null, notice: null };
 
@@ -52,6 +54,9 @@ function stopRun() {
   run = null;
 }
 
+/** The result that was on screen when the panel closed: it shows again while the files are the same. */
+let kept: { target: FileKey; result: OptimizeResult; files: AutoBuilderState } | null = null;
+
 export const optimizerOpen = (): boolean => useOptimizer.getState().phase !== 'closed';
 
 // ------------------------------------------------------------------------------------------------ open and close
@@ -60,16 +65,28 @@ export function openOptimizer(key: FileKey) {
   const s = useAutoBuilder.getState();
   const o = useOptimizer.getState();
   if (!s.files[key] || (o.phase !== 'closed' && o.target === key)) return;
+  if (optimizerOpen()) keepResult();
   stopRun();
   if (!optimizerOpen()) opener = document.activeElement as HTMLElement | null;
   if (s.active !== key) s.setActive(key);
   s.setTool('select');
   s.select({ kind: 'none' });
-  go({ ...CLOSED, phase: 'before', target: key, settings: loadMemory(s.location).settings });
+  const again = kept?.target === key && sameDocs(kept.files, useAutoBuilder.getState()) ? kept.result : null;
+  if (again) s.setPreview({ playing: false, timeS: 0 });
+  go({ ...CLOSED, phase: again ? 'result' : 'before', target: key, settings: loadMemory(s.location).settings, result: again });
+}
+
+/** The panel closes with a result that nobody answered: keeps it, and says where it is. */
+function keepResult() {
+  const { phase, target, result } = useOptimizer.getState();
+  if (phase !== 'result' || !result || !target) return;
+  kept = { target, result, files: useAutoBuilder.getState() };
+  say(`The faster route is not used. Open Optimize on “${parseFileKey(target).name}” to see it again.`, 'info');
 }
 
 export function closeOptimizer() {
   if (!optimizerOpen()) return;
+  keepResult();
   stopRun();
   go({ ...CLOSED });
   const to = opener;
@@ -108,8 +125,8 @@ export function setPose(id: string, patch: Partial<PoseChoice>) {
 // ------------------------------------------------------------------------------------------------ the search
 
 function docs(s: Pick<AutoBuilderState, 'files'>): { paths: Record<string, KPath>; autos: Record<string, KAuto> } {
-  const paths: Record<string, KPath> = {};
-  const autos: Record<string, KAuto> = {};
+  const paths = nameMap<KPath>();
+  const autos = nameMap<KAuto>();
   for (const e of Object.values(s.files) as DocEntry[]) {
     if (e.kind === 'path') paths[e.name] = e.doc as KPath;
     else autos[e.name] = e.doc as KAuto;
@@ -120,7 +137,7 @@ function docs(s: Pick<AutoBuilderState, 'files'>): { paths: Record<string, KPath
 /** The search counts tries, not time: a slow computer takes up to twice as long. */
 function budgetMs(target: FileKey, autos: Record<string, KAuto>): number {
   const { kind, name } = parseFileKey(target);
-  const n = kind === 'auto' && autos[name] ? new Set(pathNamesOf(autos[name])).size : 1;
+  const n = kind === 'auto' && own(autos, name) ? new Set(pathNamesOf(autos[name])).size : 1;
   return Math.min(30000, 5000 * Math.max(1, n));
 }
 
@@ -144,6 +161,7 @@ export function startSearch(groups: PoseGroup[]) {
     budgetMs: budgetMs(target, autos),
   };
   s.setPreview({ playing: false });
+  kept = null;
   go({ phase: 'running', progress: null, finishing: false, result: null, notice: null });
   const failed = (e: unknown) => ({ status: 'error', message: `The search failed: ${e instanceof Error ? e.message : String(e)}` }) as OptimizeResult;
   let mine: OptimizeRun;
@@ -175,6 +193,7 @@ export function finishSearch() {
 /** Back to the settings: Cancel, Discard, and Change settings. */
 export function backToSettings(notice: string | null = null) {
   if (!notice && !settled()) return;
+  kept = null;
   stopRun();
   go({ phase: 'before', progress: null, finishing: false, result: null, notice });
 }
@@ -186,15 +205,16 @@ export function applyResult() {
   const s = useAutoBuilder.getState();
   const old = docs(s).paths;
   const head = headline(result, target);
+  useOptimizer.setState({ result: null }); // answered: nothing to keep
   closeOptimizer(); // first: the edit below is not a change by somebody else
   s.applyBatch({ target, paths: Object.fromEntries(result.paths.map((c) => [c.name, c.path])), autos: result.autos, project: result.project });
   rememberDone(
     s.location,
     result.project ?? s.project,
-    result.paths.filter((c) => old[c.name]).map((c) => ({ before: old[c.name], after: c.path, timeS: c.after })),
+    result.paths.filter((c) => own(old, c.name)).map((c) => ({ before: old[c.name], after: c.path, timeS: c.after })),
   );
   const n = result.paths.length;
-  notify(`${parseFileKey(target).name} now takes ${head.after.toFixed(2)} s, was ${head.before.toFixed(2)} s. Undo brings the old ${n === 1 ? 'route' : 'routes'} back.`, 'ok');
+  say(`${parseFileKey(target).name} now takes ${head.after.toFixed(2)} s, was ${head.before.toFixed(2)} s. Undo brings the old ${n === 1 ? 'route' : 'routes'} back.`, 'ok');
 }
 
 /** The old and the new time of the target: an auto's whole length, or the path's. */
@@ -216,7 +236,7 @@ export function comparison(): OptimizeResult | null {
 
 /** Save and Send to robot take the files as they are: says so while a new route waits. */
 export function sayRouteWaits(did: 'save' | 'send') {
-  if (comparison()) notify(`The new route is not ${did === 'save' ? 'saved' : 'sent'}: it is not in your files yet. Click Use this route first.`, 'info');
+  if (comparison()) say(`The new route is not ${did === 'save' ? 'saved' : 'sent'}: it is not in your files yet. Click Use this route first.`, 'info');
 }
 
 /** The editor's state with the waiting result in place of the files (the same state when there is none). */
@@ -250,8 +270,7 @@ useAutoBuilder.subscribe((s, prev) => {
   if (s.location !== prev.location) useOptimizer.setState({ settings: loadMemory(s.location).settings });
   if (s.active !== target || !s.files[target]) {
     closeOptimizer();
-    if (phase === 'running') notify('The search for a faster route stopped, because another file is open.', 'info');
-    if (phase === 'result') notify('The faster route was discarded, because another file is open.', 'info');
+    if (phase === 'running') say('The search for a faster route stopped, because another file is open.', 'info');
     return;
   }
   if (sameDocs(s, prev)) return;
@@ -260,10 +279,15 @@ useAutoBuilder.subscribe((s, prev) => {
 });
 
 const nameOf = (key: HistoryKey) => (key === 'project' ? 'the project settings' : `“${parseFileKey(key).name}”`);
-onBatchSplit(({ key, which, moved, edited, kept }) => {
+const quoted = (keys: HistoryKey[]) => listText(keys.map(nameOf));
+onBatchStep(({ key, which, moved, edited, kept, later }) => {
   const word = which === 'undo' ? 'Undo' : 'Redo';
+  if (!edited.length) {
+    if (moved.length > 1) say(`${word} changed ${quoted(moved)} together.`, 'info');
+    return;
+  }
   const were = edited.length === 1 && edited[0] !== 'project' ? 'was' : 'were';
-  const first = moved ? `${word} changed only ${nameOf(key)}, because` : `${word} changed no route, because`;
-  const then = kept.length === 1 ? `To change it too, use ${word} there.` : `These stay as they are: ${listText(kept.map(nameOf))}. Use ${word} in each one to change it too.`;
-  notify(`${first} ${listText(edited.map(nameOf))} ${were} edited since the optimizer changed them together. ${then}`, 'warn');
+  const why = `${quoted(edited)} ${were} edited since the optimizer changed them together`;
+  if (moved.length) say(`${word} changed only ${nameOf(key)}: ${why}, too often to go back. ${kept.length === 1 ? 'It stays' : `These stay as they are: ${quoted(kept)}. They stay`} with the new route, so check where the routes meet.`, 'warn');
+  else say(`${word} changed ${parseFileKey(key as FileKey).kind === 'auto' ? 'no route' : 'nothing'}: ${why}. ${later ? `Use ${word} in ${quoted(edited)} first.` : 'Optimize again for a faster route.'}`, 'warn');
 });

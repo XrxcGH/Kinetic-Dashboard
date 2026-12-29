@@ -4,12 +4,13 @@
 import { create } from 'zustand';
 import { autoFileHash, type AllianceColor, type KAuto, type KPath, type KProject, type RobotAutoList } from '@shared/protocol';
 import type { Rotation } from '../field/fieldView';
+import { own } from '../lib/own';
 import { renamePathRefs } from './commandTree';
 import type { DocOriginKind, LoadError, RobotSyncState } from './ioCore';
-import { closeGesture, emptyHistory, record, redo as historyRedo, undo as historyUndo, type History } from './history';
+import { closeGesture, emptyHistory, mapHistory, record, redo as historyRedo, undo as historyUndo, type History } from './history';
 import { defaultProject, newAuto, newPath, parseRelPath, type FileKind } from './model';
-import { isSampledPath } from './modelParse';
-import { serializeAuto, serializeDoc, serializePath, serializeProject } from './modelSerialize';
+import { define, isSampledPath } from './modelParse';
+import { serializeDoc, serializePath, serializeProject } from './modelSerialize';
 
 export type { FileKind } from './model';
 
@@ -213,23 +214,54 @@ interface BatchItem {
   same: boolean;
 }
 
-/** Undo or Redo of a batch that another edit took apart: what moved, and the files that keep their state. */
-export interface BatchSplit {
+/** What an Undo or Redo of a batch did, to tell the person (optimize/ui/state.ts). */
+export interface BatchStep {
   key: HistoryKey;
   which: 'undo' | 'redo';
-  /** False when the file has nothing of its own in the batch, so nothing changed. */
-  moved: boolean;
-  /** The files edited since, which is why the batch came apart. */
+  /** The files that changed. */
+  moved: HistoryKey[];
+  /** The files edited since, which hold the batch back. */
   edited: HistoryKey[];
   /** Every other file that keeps its state, the edited ones included. */
   kept: HistoryKey[];
+  /** Whether the same step works again after an Undo (or a Redo) in the edited files. */
+  later: boolean;
 }
-let batchSplitListener: ((e: BatchSplit) => void) | null = null;
-/** Hears about every split batch, to tell the person (optimize/ui/state.ts). */
-export function onBatchSplit(fn: ((e: BatchSplit) => void) | null): void {
-  batchSplitListener = fn;
+let batchListener: ((e: BatchStep) => void) | null = null;
+/** Hears about every step of a batch. */
+export function onBatchStep(fn: ((e: BatchStep) => void) | null): void {
+  batchListener = fn;
 }
 
+/** `doc` with the linked waypoints that differ between `from` and `to` as they are in `to`. */
+function withLinks(doc: KProject, from: KProject, to: KProject): KProject {
+  const [a, b] = [from.linkedWaypoints, to.linkedWaypoints];
+  const linkedWaypoints = { ...doc.linkedWaypoints };
+  for (const n of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const at = own(b, n);
+    if (JSON.stringify(own(a, n)) === JSON.stringify(at)) continue;
+    if (at) define(linkedWaypoints, n, at);
+    else delete linkedWaypoints[n];
+  }
+  return { ...doc, linkedWaypoints };
+}
+
+/**
+ * The project's part of a batch, when the project was edited since (its settings, or another linked waypoint): only the
+ * linked waypoints of the batch go back or forth, in the project and in its steps since, so the later edits stay and no
+ * later Undo brings a waypoint back without its routes.
+ */
+function stepLinks(h: History<KProject>, cur: KProject, { before, after }: { before: KProject; after: KProject }, which: 'undo' | 'redo'): [KProject, History<KProject>] {
+  const turn = (d: KProject) => (which === 'undo' ? withLinks(d, after, before) : withLinks(d, before, after));
+  const future = h.future.map(turn);
+  if (which === 'undo') {
+    const i = h.past.lastIndexOf(after);
+    return [turn(cur), { past: i < 0 ? h.past.map(turn) : [...h.past.slice(0, i), ...h.past.slice(i + 1).map(turn)], future, gesture: null }];
+  }
+  if (cur === before) return [after, { past: [...h.past, before], future, gesture: null }];
+  const i = h.past.lastIndexOf(before);
+  return [turn(cur), { past: i < 0 ? h.past.map(turn) : [...h.past.slice(0, i + 1), after, ...h.past.slice(i + 1).map(turn)], future, gesture: null }];
+}
 /** A document differs from its saved text (or was never saved). */
 const isDirty = (serialized: string, savedJson: string | null) => savedJson === null || serialized !== savedJson;
 
@@ -309,11 +341,16 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
   let batches: BatchItem[][] = [];
   const docOf = (s: AutoBuilderState, key: HistoryKey): object | undefined => (key === 'project' ? s.project : s.files[key]?.doc);
 
+  /**
+   * Undo or Redo.  A step of a batch takes all of its files or none: a part would leave routes that do not meet.  Only a
+   * file whose part is out of reach (its old steps are gone) lets the others go alone, so that they are not stuck.
+   */
   function applyHistory(key: HistoryKey, which: 'undo' | 'redo') {
     const s = get();
+    const histOf = (i: BatchItem) => (i.key === 'project' ? s.projectEntry.history : s.files[i.key]?.history);
     /** The next Undo (or Redo) of this document takes back (or repeats) its part of the batch. */
     const isNext = (i: BatchItem) => {
-      const h = i.key === 'project' ? s.projectEntry.history : s.files[i.key]?.history;
+      const h = histOf(i);
       if (!h) return false;
       return which === 'undo'
         ? docOf(s, i.key) === i.after && h.past[h.past.length - 1] === i.before
@@ -324,18 +361,28 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
       stepKeys([key], which);
       return;
     }
-    const own = batch.find((i) => i.key === key)!;
-    // Already on the other side (undone or redone alone before), or deleted since: nothing to keep or to name.
+    const mine = batch.find((i) => i.key === key)!;
+    // Already on the other side, or deleted since: nothing to keep or to name.
     const goal = (i: BatchItem) => (which === 'undo' ? i.before : i.after);
-    const kept = batch.filter((i) => !i.same && i !== own && docOf(s, i.key) && docOf(s, i.key) !== goal(i));
+    const kept = batch.filter((i) => !i.same && i !== mine && i.key !== 'project' && docOf(s, i.key) && docOf(s, i.key) !== goal(i));
     const edited = kept.filter((i) => !isNext(i));
-    if (!edited.length) stepKeys(batch.filter(isNext).map((i) => i.key), which);
-    else {
-      stepKeys([key], which);
-      batchSplitListener?.({ key, which, moved: !own.same, edited: edited.map((i) => i.key), kept: kept.map((i) => i.key) });
+    const project = batch.find((i) => i.key === 'project');
+    let moved = batch.filter(isNext);
+    let later = true;
+    if (edited.length) {
+      const inReach = (i: BatchItem) => (((which === 'undo' ? histOf(i)?.past : histOf(i)?.future) ?? []) as object[]).includes(goal(i));
+      later = edited.every(inReach);
+      moved = mine.same || (which === 'undo' && !later) ? [mine] : [];
     }
+    stepKeys(moved.map((i) => i.key), which);
+    if (!edited.length && project && !moved.includes(project) && s.project !== goal(project)) {
+      const { before, after } = project as unknown as { before: KProject; after: KProject };
+      const [doc, history] = stepLinks(s.projectEntry.history, s.project, { before, after }, which);
+      set({ project: doc, projectEntry: { ...s.projectEntry, history, dirty: isDirty(serializeProject(doc), s.projectEntry.savedJson) } });
+      moved.push(project);
+    }
+    batchListener?.({ key, which, moved: moved.filter((i) => !i.same).map((i) => i.key), edited: edited.map((i) => i.key), kept: edited.length ? kept.map((i) => i.key) : [], later });
   }
-
   /** One history step of each document, as one change of the store. */
   function stepKeys(keys: HistoryKey[], which: 'undo' | 'redo') {
     const s = get();
@@ -454,21 +501,38 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
       const to = fileKey(e.kind, newName);
       if (to === key) return key;
       if (nameTakenBy(s, e.kind, newName, e.name)) return null;
+      // The new name goes into every step of the history too, and into the batches: a rename is no undo step, so an Undo
+      // that brought the old name back would leave autos with a missing path, and a batch without one of its files.
+      const seen = new Map<object, KPath | KAuto>();
+      const renamed = (kind: FileKind, mine: boolean) => (d: KPath | KAuto) => {
+        const known = seen.get(d);
+        if (known) return known;
+        let out = d;
+        if (mine) out = { ...d, name: newName } as KPath | KAuto;
+        else if (e.kind === 'path' && kind === 'auto') {
+          const a = d as KAuto;
+          const command = renamePathRefs(a.command, e.name, newName);
+          if (command !== a.command) out = { ...a, command };
+        }
+        seen.set(d, out);
+        return out;
+      };
       const files: Record<FileKey, DocEntry> = {};
       for (const [k, v] of Object.entries(s.files) as [FileKey, DocEntry][]) {
-        if (k === key) {
-          const doc = { ...v.doc, name: newName } as KPath | KAuto;
-          files[to] = { ...v, name: newName, doc, dirty: true, robotSync: 'unknown' };
-        } else if (e.kind === 'path' && v.kind === 'auto') {
-          const a = v.doc as KAuto;
-          const command = renamePathRefs(a.command, e.name, newName);
-          if (command !== a.command) {
-            const doc: KAuto = { ...a, command };
-            files[k] = { ...v, doc, history: record(v.history, v.doc), dirty: isDirty(serializeAuto(doc), v.savedJson) };
-          } else files[k] = v;
-        } else files[k] = v;
+        const change = renamed(v.kind, k === key);
+        const doc = change(v.doc);
+        if (k === key) files[to] = { ...v, name: newName, doc, history: mapHistory(v.history as History<KPath | KAuto>, change), dirty: true, robotSync: 'unknown' };
+        else if (e.kind === 'path' && v.kind === 'auto') files[k] = { ...v, doc, history: mapHistory(v.history as History<KPath | KAuto>, change), dirty: doc === v.doc ? v.dirty : isDirty(serializeDoc(v.kind, doc), v.savedJson) };
+        else files[k] = v;
       }
-      // The renamed file is not stored under its new name yet (files/fileActions.ts writes it and calls markSaved).
+      batches = batches.map((b) =>
+        b.flatMap((i) => {
+          if (i.key === 'project') return i;
+          if (i.key === to) return []; // of a deleted file that had this name
+          const change = renamed(parseFileKey(i.key).kind, i.key === key) as (d: object) => object;
+          return { ...i, key: i.key === key ? to : i.key, before: change(i.before), after: change(i.after) };
+        }),
+      );      // The renamed file is not stored under its new name yet (files/fileActions.ts writes it and calls markSaved).
       set({ files, active: s.active === key ? to : s.active, savedHashes: withoutKey(s.savedHashes, key) });
       return to;
     },
