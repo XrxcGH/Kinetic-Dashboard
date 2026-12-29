@@ -12,6 +12,7 @@ import { formatClock } from '../../lib/format';
 import { OPMODE_PICK_KEY, usePersistentState } from '../../lib/storage';
 import { listText, plural } from '../../lib/text';
 import { initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../../robot/initGuard';
+import { UseInit } from '../../components/UseInit';
 import { isIdleOpMode, matchTimerTotal, OFF_NOT_RESPONDING, opModeButtonTitles } from '../../robot/opMode';
 import { OPMODE } from '../../robot/contact';
 import { useLastOpMode } from '../../robot/lastOpMode';
@@ -408,6 +409,7 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
     [opModes],
   );
   const run = async (action: 'init' | 'start' | 'stop') => {
+    if (action === 'init') pickOpMode(choice);
     setBusy(action);
     try {
       const r = await useRobot.getState().opMode(action, action === 'init' ? choice : action === 'start' ? active?.name ?? undefined : undefined);
@@ -533,16 +535,16 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
   );
   // In the place of the list or the name, away from START: another OpMode took the place of the one initialized here.
   const confirmBtn = swap && (
-    <button
+    <UseInit
       key={swap.to}
-      type="button"
-      className="btn small bw-opmode-confirm"
+      name={swap.to}
+      className="bw-opmode-confirm"
       style={{ height: micro ? clamp(height, 22, 28) : compact ? undefined : 36 }}
-      onClick={() => confirm(swap.to)}
+      onUse={() => confirm(swap.to)}
       title={initSwapText(swap)}
     >
-      <span className="truncate">Use {swap.to}? {swap.replaced ? 'It replaced' : 'You chose'} {swap.from}</span>
-    </button>
+      Use {swap.to}? {swap.replaced ? 'It replaced' : 'You chose'} {swap.from}
+    </UseInit>
   );
   // Disabled buttons keep their identity (op-keep: outlined in their own color, the label still readable).
   const initBtn = (

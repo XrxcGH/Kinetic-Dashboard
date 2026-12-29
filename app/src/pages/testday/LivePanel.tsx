@@ -11,7 +11,8 @@ import { TELEMETRY } from '../../robot/contact';
 import { BATTERY_TEXT, useBatteryStatus, useOldSince } from '../../robot/selectors';
 import { useUnknownOpMode } from '../../robot/lastOpMode';
 import { useEscStops } from '../../robot/autoStop';
-import { confirmInit, initSwapText, useAskedInit, useConfirmInit, useInitSwap } from '../../robot/initGuard';
+import { confirmInit, initSwapBrief, initSwapText, useAskedInit, useConfirmInit, useInitSwap } from '../../robot/initGuard';
+import { UseInit } from '../../components/UseInit';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
 import { Icon } from '../../components/icons';
@@ -106,37 +107,39 @@ export function LiveValues({ phrases }: { phrases: string[] }) {
 /** After a click on Use, the bar stays this long, so that a second click does not reach the step behind it. */
 const SWAP_BAR_LINGER_MS = 700;
 
+/** The group with START and STOP in the panel. */
+const opModeControls = () => document.querySelector<HTMLElement>('.td-side-actions');
+
 /** In a narrow window, where the panel can be out of view above the steps: the confirmation at the lower edge. */
 export function SwapBar() {
   const swap = useInitSwap();
-  const [used, setUsed] = useState<{ name: string; keyboard: boolean } | null>(null);
+  const [used, setUsed] = useState<string | null>(null);
   useEffect(() => {
     if (!used) return;
     const h = setTimeout(() => {
       setUsed(null);
-      // The focus went away with the button: it goes to START's group in the panel, which only the keyboard scrolls to.
+      // The focus went away with the button.  Only the keyboard scrolls to START's group.
       const lost = !document.activeElement || document.activeElement === document.body;
-      if (lost) document.querySelector<HTMLElement>('.td-side-actions')?.focus({ preventScroll: !used.keyboard });
+      if (lost) opModeControls()?.focus({ preventScroll: true });
     }, SWAP_BAR_LINGER_MS);
     return () => clearTimeout(h);
   }, [used]);
   if (!swap && !used) return null;
   return (
     <div className="td-swap-bar" role="status">
-      <span title={swap ? initSwapText(swap) : undefined}>{swap ? initSwapText(swap) : `START now starts ${used!.name}.`}</span>
+      <span title={swap ? initSwapText(swap) : undefined}>{swap ? initSwapBrief(swap) : `START now starts ${used}.`}</span>
       {swap && (
-        <button
+        <UseInit
           key={swap.to}
-          type="button"
-          className="btn small"
+          name={swap.to}
           title={`Use ${swap.to}`}
-          onClick={(e) => {
-            setUsed({ name: swap.to, keyboard: e.detail === 0 });
+          onUse={(e) => {
+            setUsed(swap.to);
+            // By keyboard: at once, so that the next Tab goes on from there.
+            if (e.detail === 0) opModeControls()?.focus();
             confirmInit(swap.to);
           }}
-        >
-          <span className="truncate">Use {swap.to}</span>
-        </button>
+        />
       )}
     </div>
   );
@@ -221,9 +224,8 @@ export function LivePanel() {
                   </span>
                 </button>
               )}
-              {active && activeInfo && <StartIn5 op={activeInfo} off={running || !!swap} />}
               {!active && (
-                <button className="btn" onClick={() => navigate('driver')}>
+                <button className="btn td-choose" onClick={() => navigate('driver')}>
                   Choose an OpMode…
                 </button>
               )}
@@ -231,13 +233,13 @@ export function LivePanel() {
               <button className={`btn stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !canStop} onClick={() => act('stop')}>
                 {busy !== 'stop' && <Icon name="stop" size={14} />} STOP
               </button>
+              {/* Last, on a line of its own: it comes and goes, and STOP stays in place. */}
+              {active && activeInfo && <StartIn5 op={activeInfo} off={running || !!swap} />}
             </div>
             {swap && (
               <Callout kind="warn" role="status" className="td-side-swap">
                 <p style={{ margin: '0 0 8px', overflowWrap: 'anywhere' }}>{initSwapText(swap)}</p>
-                <button key={swap.to} type="button" className="btn small" style={{ maxWidth: '100%' }} onClick={() => confirm(swap.to)}>
-                  <span className="truncate">Use {swap.to}</span>
-                </button>
+                <UseInit key={swap.to} name={swap.to} style={{ maxWidth: '100%' }} onUse={() => confirm(swap.to)} />
               </Callout>
             )}
             <AutoNoticeCallout />

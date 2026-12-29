@@ -20,6 +20,7 @@ import { readLS, writeLS } from '../lib/storage';
 import { OPMODE, TELEMETRY } from '../robot/contact';
 import { activeOpModeName, useOldSince } from '../robot/selectors';
 import { initSwapShort, initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../robot/initGuard';
+import { UseInit } from '../components/UseInit';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
 import { autoNoticeText, useAutoNotice } from '../robot/autoNotice';
 import { NOT_RESPONDING, useNotResponding } from '../robot/reach';
@@ -179,6 +180,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
 
   const doInit = async (name = selected) => {
     if (!name || busy) return;
+    pickOpMode(name);
     setBusy('init');
     try {
       const r = await useRobot.getState().opMode('init', name);
@@ -277,9 +279,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
                 <span className="ds-swap-text" title={initSwapText(swap)}>
                   {initSwapShort(swap)}. Confirm it to START.
                 </span>
-                <button key={swap.to} type="button" className="btn small" onClick={() => confirm(swap.to)}>
-                  <span className="truncate">Use {swap.to}</span>
-                </button>
+                <UseInit key={swap.to} name={swap.to} onUse={() => confirm(swap.to)} />
               </div>
             )}
             <ol className="ds-steps" aria-label="Steps to run an OpMode">

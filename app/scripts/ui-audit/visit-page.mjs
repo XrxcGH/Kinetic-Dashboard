@@ -30,6 +30,7 @@ import { visitWpilog } from './visits/wpilog.mjs';
 import { visitVision, visitVisionCards } from './visits/vision.mjs';
 import { visitCameraOverlays } from './visits/camera-overlays.mjs';
 import { visitTestDayGone, visitTestDaySuggestions } from './visits/test-day.mjs';
+import { visitOpModeButtons } from './visits/opmode-buttons.mjs';
 import { FIELD3D_PLAIN, visitField3d } from './visits/field3d.mjs';
 
 export async function auditCombo(browser, combo, allPages) {
@@ -151,6 +152,7 @@ async function visitPage(page, combo, p, holder) {
       await visitViewSwitches(page, combo, p);
     }
     await visitPopups(page, combo, p);
+    if (p.id !== 'testday') await visitOpModeButtons(page, combo, p); // Test Day: with its checklist open, below
     if (p.id === 'dashboard') await visitDashboard(page, combo, p);
     if (p.id === 'dashboard') await visitFieldExport(page, combo, p);
     if (p.id === 'autos') await visitAutosExport(page, combo, p);

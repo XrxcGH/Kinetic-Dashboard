@@ -32,6 +32,13 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Saved data**: after **Start without it** at two or more starts in a row, the older data counts again as soon as it can be read, as after one. The robot address and a checklist stayed the new ones.
 - **Saved data**: while another program has Kinetic's copy open, the message says that it is still `page-storage.json` and which name it gets later. It named a file that was not there yet.
 - **Settings**: the message about a damaged settings file also names the UI scale and the mode when they are at their defaults.
+- **START** stays off for an OpMode that somebody initialized elsewhere as long as you picked another one of its kind here, also after your OpMode ran. After one run, a single click started the other one, while the list still showed your pick.
+- An Autonomous you picked no longer holds **START** when the Driver Station initializes the TeleOp.
+- **Use** takes no click in the first 0.7 s after it appears or its name changes. In **Test Day**, a click meant for a step could press it.
+- **Test Day** in a narrow window: the bar with **Use** no longer covers the button that has the focus or the step you select with **J** and **K**. It starts with "START is off", the **Live robot** panel has the full reason, too, and after **Enter** on **Use**, **Tab** goes on from **START**.
+- **Autos & Field**: **Use** is right above the buttons, so it is in view together with **START** in a small window.
+- **Connection bar** on a phone: **STOP** is whole down to 320 px, also while Kinetic records, and **Robot details** no longer lies under **Red**, where a click set the alliance.
+- **INIT**, **START**, and **STOP** stay in place from INIT to stop in a narrow window. On **Autos & Field**, on **OpMode Control**, and in the **Live robot** panel of **Test Day**, a second click could land on another button. In the panel, **Start in 5 s** is now under **START** and **STOP**.
 
 ## 1.9.36
 

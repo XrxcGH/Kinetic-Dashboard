@@ -122,6 +122,8 @@
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   font-size: clamp(34px, 5.2cqw, 60px);
+  /* As wide as 10:00.0 in every state: a clock that grows would wrap under the pill and move the buttons. */
+  min-width: 7ch;
   line-height: 1;
   color: var(--muted);
   transition: color var(--dur, 180ms) var(--ease, ease-out);
