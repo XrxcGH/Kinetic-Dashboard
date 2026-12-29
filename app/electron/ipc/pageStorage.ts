@@ -27,7 +27,7 @@ function copy() {
         title: 'Kinetic',
         message: 'Kinetic cannot read its saved data.',
         detail:
-          'Another program, such as antivirus or a backup, is using page-storage.json in the Kinetic data folder. Close it, then click Try again.\n\nIf you start without it, Kinetic starts with no layouts, Test Day results, or measured tags. The file is kept under another name.',
+          'Another program, such as antivirus or a backup, is using page-storage.json in the Kinetic data folder. Close it, then click Try again.\n\nIf you start without it, Kinetic starts with no layouts, Test Day results, or measured tags. It does not write over the file.',
       }) === 0,
   }));
 }

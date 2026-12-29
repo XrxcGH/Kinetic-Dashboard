@@ -351,6 +351,15 @@ test('a setting that the page saved before it gave its copy back is not called l
   assert.match(S.settingsProblem(), /back to their defaults: Mode, UI scale\./, 'by their names in Settings');
 });
 
+test('a setting that the page saved with its default is called lost', async () => {
+  fs.writeFileSync(file(), '{"theme":5,"uiScale":"big"}');
+  S.getSettings();
+  await S.setSettings({ theme: 'light', uiScale: 1 }); // the page had no scale of its own
+  S.restoreSettings({});
+  assert.match(S.settingsProblem(), /back to their defaults: UI scale\./);
+  await S.flushSettings();
+});
+
 test('Kinetic ends right after it set the damaged file aside: the next start still says so', () => {
   fs.writeFileSync(file(), '{"theme":"dark","upd');
   S.getSettings(); // nothing is saved before the end
