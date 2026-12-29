@@ -22,14 +22,16 @@ const RESULT_BUTTONS: { status: DoneStatus; label: string; key: string }[] = [
 
 /** The last mouse click that marked a step.  A mark can move the list, so a second click at the same place soon after it
  *  could mark another step, or take the mark back.  It does nothing. */
-const lastMark = { at: -Infinity, x: 0, y: 0 };
+const lastMark = { id: '', at: -Infinity, x: 0, y: 0 };
 const REPEAT_MS = 700;
+/** On another step: the next step comes under a still pointer, and a person can pass one step after the other fast. */
+const REPEAT_NEXT_MS = 400;
 const REPEAT_PX = 8;
-function marked(e: React.MouseEvent) {
-  if (e.detail > 0) Object.assign(lastMark, { at: performance.now(), x: e.clientX, y: e.clientY });
+function marked(e: React.MouseEvent, id: string) {
+  if (e.detail > 0) Object.assign(lastMark, { id, at: performance.now(), x: e.clientX, y: e.clientY });
 }
-function isRepeat(e: React.MouseEvent): boolean {
-  if (performance.now() - lastMark.at > REPEAT_MS || Math.hypot(e.clientX - lastMark.x, e.clientY - lastMark.y) > REPEAT_PX) return false;
+function isRepeat(e: React.MouseEvent, id: string): boolean {
+  if (performance.now() - lastMark.at > (id === lastMark.id ? REPEAT_MS : REPEAT_NEXT_MS) || Math.hypot(e.clientX - lastMark.x, e.clientY - lastMark.y) > REPEAT_PX) return false;
   return !(e.target as Element).closest('.op-stop'); // STOP always counts
 }
 
@@ -126,7 +128,7 @@ function SuggestionChip({ item, suggestion: s, status, offerRead, reading, onAcc
                 type="button"
                 className={`btn small td-suggest-accept ${accept}`}
                 onClick={(e) => {
-                  marked(e);
+                  marked(e, item.id);
                   keepFocus.current = true;
                   onAccept?.(item.id, s);
                 }}
@@ -257,12 +259,12 @@ export const ItemCard = memo(function ItemCard({
       id={`td-${item.id}`}
       className={`testday-item slide-up status-${status} ${selected ? 'selected' : ''} ${isNext ? 'next' : ''}`}
       onMouseDownCapture={(e) => {
-        if (isRepeat(e)) e.preventDefault(); // the focus stays, too
+        if (isRepeat(e, item.id)) e.preventDefault(); // the focus stays, too
         pressing.current = true;
         setTimeout(() => (pressing.current = false));
       }}
       onClickCapture={(e) => {
-        if (e.detail > 0 && isRepeat(e)) {
+        if (e.detail > 0 && isRepeat(e, item.id)) {
           e.preventDefault();
           e.stopPropagation();
         } else onSelect(item.id);
@@ -301,7 +303,7 @@ export const ItemCard = memo(function ItemCard({
               className={`tick ${b.status} ${status === b.status ? 'on' : ''}`}
               onClick={(e) => {
                 e.stopPropagation();
-                marked(e);
+                marked(e, item.id);
                 onStatus(item.id, status === b.status ? 'todo' : b.status);
               }}
               title={status === b.status ? `${STATUS_LABEL[b.status]}. Press again to undo (U)` : `${b.label} (${b.key})`}
