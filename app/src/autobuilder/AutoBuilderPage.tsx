@@ -19,6 +19,7 @@ import { refreshRobot } from './files/robotSync';
 import { robotLinkKey } from './files/robotFiles';
 import { saveAll } from './files/saveFiles';
 import { startDraftKeeper } from './files/drafts';
+import { startFollowingDisk } from './files/followDisk';
 import { useExportRequest } from './files/exportFiles';
 import { useImportRequest } from './files/importFiles';
 import { closeOptimizer, optimizerOpen, sayRouteWaits } from './optimize/ui/state';
@@ -352,6 +353,7 @@ export function AutoBuilderPage() {
   useRestoreLocation();
   useRobotMarks();
   useEffect(() => startDraftKeeper(), []);
+  useEffect(() => startFollowingDisk(), []);
 
   // Path-only tools make no sense on an auto.
   useEffect(

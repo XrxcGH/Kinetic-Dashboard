@@ -269,7 +269,7 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
           { id: 'delete', label: 'Delete', danger: true },
         ],
       });
-      if (pick === 'load') disk.load();
+      if (pick === 'load') await disk.load();
       if (pick !== 'delete') return false;
     } else if (!(await askConfirm({ title, message: message(), okLabel: 'Delete', danger: true }))) return false;
     if (!folder) break;

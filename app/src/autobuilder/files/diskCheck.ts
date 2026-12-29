@@ -6,16 +6,17 @@ import { askChoice, askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
 import { native } from '../../lib/ipc';
 import { listText } from '../../lib/text';
-import { parseDocText, parseProjectText } from '../modelParse';
-import { serializeDoc, serializeProject } from '../modelSerialize';
-import { parseFileKey, type FileKey, type HistoryKey, type StorageLocation } from '../store';
+import { pathNamesOf } from '../commandTree';
+import { parseLoaded, type LoadResult } from '../ioCore';
+import { isValidName } from '../model';
+import { fileKey, nameTakenBy, parseFileKey, useAutoBuilder, type FileKey, type HistoryKey, type StorageLocation } from '../store';
 import { errText, st, withBusy } from './steps';
 import { relOf, textOf } from './fileText';
 import { clearDrafts } from './drafts';
 import { writeKeys } from './saveFiles';
 import { backendFor, rememberLocation } from './storageLocation';
 
-interface Found {
+export interface Found {
   key: HistoryKey;
   /**
    * 'there' = the folder has the file, and Kinetic never read it; 'unknown' = a restored draft that does not say which
@@ -54,19 +55,20 @@ async function isGone(root: string, key: HistoryKey): Promise<boolean> {
   }
 }
 
-async function look(root: string, keys: HistoryKey[]): Promise<Found[]> {
-  const now = new Map((await native.autos.list(root)).map((f) => [f.path, f.hash]));
+/** `skipped`: takes the keys that cannot be read now; without it, one such file is an error. */
+export async function look(root: string, keys: HistoryKey[], listed?: { path: string; hash: string }[], skipped?: HistoryKey[]): Promise<Found[]> {
+  const now = new Map((listed ?? (await native.autos.list(root))).map((f) => [f.path, f.hash]));
   const spelledOtherwise = (rel: string) => [...now.keys()].some((r) => r.toLowerCase() === rel.toLowerCase());
   const out: Found[] = [];
-  for (const key of keys) {
+  const lookAt = async (key: HistoryKey) => {
     const rel = relOf(key);
     const known = st().savedHashes[key];
     let hash = now.get(rel);
     if (hash === undefined) {
-      if (!known) continue;
+      if (!known) return;
       if (spelledOtherwise(rel) || (await isGone(root, key))) {
         out.push({ key, kind: 'deleted', text: '', hash: '' });
-        continue;
+        return;
       }
       hash = ''; // it is back, or readable again
     }
@@ -75,41 +77,97 @@ async function look(root: string, keys: HistoryKey[]): Promise<Found[]> {
       const kind = !known ? 'there' : known === UNKNOWN_BASE ? 'unknown' : 'changed';
       if (!sameContent(key, text, known)) out.push({ key, kind, text, hash: hash || autoFileHash(text) });
     }
+  };
+  for (const key of keys) {
+    try {
+      await lookAt(key);
+    } catch (e) {
+      if (!skipped) throw e;
+      skipped.push(key);
+    }
   }
   return out;
 }
 
 const lookBusy = (root: string, keys: HistoryKey[]) => withBusy('Checking the folder…', 'Could not check the folder, so nothing changed', () => look(root, keys));
 
-const named = (key: HistoryKey) => (key === 'project' ? 'the project settings' : `“${parseFileKey(key).name}”`);
+export const named = (key: HistoryKey) => (key === 'project' ? 'the project settings' : `“${parseFileKey(key).name}”`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Puts the files on disk in place of the open ones, each as one undoable edit.  False when one cannot be read. */
-function load(found: Found[]): boolean {
+/** What puts a file on disk in place of the open one, as one undoable edit; or why it cannot be read. */
+export function reader({ key, text, hash }: Found): { put(): void; paths: string[] } | { error: string } {
+  const r = parseLoaded([{ path: relOf(key), text }], 'project');
+  if (r.errors.length) return { error: r.errors[0].error };
+  const project = r.project;
+  if (project) {
+    const put = () => {
+      st().replaceProject(project);
+      st().markSaved(key, r.projectSavedJson!, hash);
+    };
+    return { put, paths: [] };
+  }
+  const { kind, name, doc, savedJson } = r.entries[0];
+  const put = () => {
+    // The selection is one of the open file.
+    const select = st().active === key ? { select: { kind: 'none' as const } } : {};
+    if (kind === 'path') st().editPath(name, () => doc as KPath, { ...select, replace: true });
+    else st().editAuto(name, () => doc as KAuto, select);
+    st().markSaved(key, savedJson, hash);
+  };
+  return { put, paths: kind === 'auto' ? pathNamesOf(doc as KAuto) : [] };
+}
+
+/** Reads files that are not open here.  One that cannot be read now, or is not whole yet, is left out. */
+export async function readNew(root: string, rels: string[]): Promise<LoadResult['entries']> {
+  const texts: { path: string; text: string }[] = [];
+  for (const path of rels) {
+    try {
+      texts.push({ path, text: await native.autos.read(root, path) });
+    } catch {
+      /* gone, or held by another program */
+    }
+  }
+  return parseLoaded(texts, 'project').entries;
+}
+
+/** Adds them, saved as they are on disk.  Returns the names that were free. */
+export function addNew(entries: LoadResult['entries']): string[] {
+  const added: string[] = [];
+  for (const { hash, ...e } of entries) {
+    const rel = relOf(fileKey(e.kind, e.name));
+    readable(rel);
+    if (!nameTakenBy(st(), e.kind, e.name) && st().addFile(e, { hash })) added.push(`“${e.name}”`);
+  }
+  return added;
+}
+
+/** The file list no longer says that this file could not be read. */
+export function readable(rel: string): void {
+  const { loadErrors } = st();
+  if (loadErrors.some((e) => e.path === rel)) useAutoBuilder.setState({ loadErrors: loadErrors.filter((e) => e.path !== rel) });
+}
+
+/**
+ * Puts the files on disk in place of the open ones, and adds the new paths that a loaded auto uses.  False when one
+ * cannot be read.
+ */
+async function load(root: string, found: Found[]): Promise<boolean> {
   const steps: (() => void)[] = [];
-  for (const { key, text, hash } of found) {
-    const at = key === 'project' ? null : parseFileKey(key);
-    const r = at ? parseDocText(at.kind, text, at.name) : parseProjectText(text);
-    if (!r.ok) {
-      notify(`${capital(named(key))} on disk could not be read, so nothing changed: ${r.error}`, 'err');
+  const paths = new Set<string>();
+  for (const f of found) {
+    const r = reader(f);
+    if ('error' in r) {
+      notify(`${capital(named(f.key))} on disk could not be read, so nothing changed: ${r.error}`, 'err');
       return false;
     }
-    steps.push(() => {
-      if (!at) {
-        const p = parseProjectText(text);
-        if (!p.ok) return;
-        st().replaceProject(p.value);
-        st().markSaved(key, serializeProject(p.value), hash);
-        return;
-      }
-      const doc = r.value as KPath | KAuto;
-      if (at.kind === 'path') st().editPath(at.name, () => doc as KPath, { select: { kind: 'none' }, replace: true });
-      else st().editAuto(at.name, () => doc as KAuto, { select: { kind: 'none' } });
-      st().markSaved(key, serializeDoc(at.kind, doc), hash);
-    });
+    steps.push(r.put);
+    for (const name of r.paths) if (isValidName(name) && !st().files[fileKey('path', name)]) paths.add(relOf(fileKey('path', name)));
   }
+  const entries = paths.size ? await withBusy('Reading the folder…', 'Could not read the folder', () => readNew(root, [...paths])) : [];
+  if (!entries) return false;
+  const added = addNew(entries);
   for (const s of steps) s();
-  notify(`Loaded ${listText(found.map((f) => named(f.key)))} from disk. Undo brings your version back.`, 'ok');
+  notify(`Loaded ${listText(found.map((f) => named(f.key)))} from disk${added.length ? `, with the new ${listText(added)}` : ''}. Undo brings your version back.`, 'ok');
   return true;
 }
 
@@ -117,6 +175,7 @@ const seen = (found: Found[]) => found.map((f) => `${f.key} ${f.hash}`).join('\n
 
 /** A question is open: a second Ctrl+S must not ask it again behind the first one. */
 let asking = false;
+export const askingDisk = () => asking;
 
 interface DiskAnswer {
   /** The keys to write: the ones asked for, without those loaded from disk. */
@@ -215,7 +274,7 @@ async function askChanges(root: string, keys: HistoryKey[], moved: boolean): Pro
     if (gone.length && !(await askGone(gone))) return null;
     kept = found.filter((f) => !loads.includes(f)).map((f) => f.key);
   }
-  if (loads.length && !load(loads)) return null;
+  if (loads.length && !(await load(root, loads))) return null;
   return { write: keys.filter((k) => !loads.some((f) => f.key === k)), kept, loaded: loads.length > 0 };
 }
 
@@ -261,9 +320,9 @@ function askGone(found: Found[]): Promise<boolean> {
 }
 
 /** What is on disk before a delete: 'same', 'gone', 'changed' with a way to load it, or null when it cannot be checked. */
-export async function diskBeforeDelete(root: string, key: HistoryKey): Promise<{ state: 'same' | 'gone' | 'changed'; hash: string; load(): boolean } | null> {
+export async function diskBeforeDelete(root: string, key: HistoryKey): Promise<{ state: 'same' | 'gone' | 'changed'; hash: string; load(): Promise<boolean> } | null> {
   const found = await lookBusy(root, [key]);
   if (!found) return null;
   const f = found[0];
-  return { state: !f ? 'same' : f.kind === 'deleted' ? 'gone' : 'changed', hash: f?.hash ?? '', load: () => !!f && load([f]) };
+  return { state: !f ? 'same' : f.kind === 'deleted' ? 'gone' : 'changed', hash: f?.hash ?? '', load: async () => !!f && load(root, [f]) };
 }
