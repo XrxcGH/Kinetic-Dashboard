@@ -100,6 +100,27 @@ test('the turn speeds up, stays below the limits, and slows down, and its speed 
   }
 });
 
+test('at a hook inside half an inch the robot turns on its way through it, and is nowhere the curve is not', () => {
+  // the first handle points forward, and the curve turns back within the first samples
+  const path = {
+    ...newPath('Hook', base),
+    waypoints: [
+      { anchor: { x: 83.1, y: 46.7 }, prevControl: null, nextControl: { x: 87.9, y: 47 } },
+      { anchor: { x: 44.7, y: 75.9 }, prevControl: { x: 33.1, y: 85.6 }, nextControl: null },
+    ],
+  };
+  const tr = generateTrajectory(path, tank());
+  const k = tr.sampling.samples.findIndex((s) => s.cusp);
+  const [a, b] = [tr.states[k - 1], tr.states[k]];
+  const turned = Math.abs(shortestDeltaDeg(a.rotationDeg, b.rotationDeg));
+  assert.ok(turned > 90 && a.velIn === 0 && b.velIn === 0);
+  assert.ok(Math.abs(b.timeS - a.timeS - stepped(turned, 270, 540, 540)) < 0.01);
+  // halfway through the turn, it is halfway there: driven first and turned later, it would reach 0.3 in too far
+  const s = sampleAt(tr, (a.timeS + b.timeS) / 2);
+  assert.ok(Math.hypot(s.x - (a.x + b.x) / 2, s.y - (a.y + b.y) / 2) < 1e-6);
+  assert.ok(Math.abs(shortestDeltaDeg(s.rotationDeg, a.rotationDeg + shortestDeltaDeg(a.rotationDeg, b.rotationDeg) / 2)) < 1e-6);
+});
+
 test('a mecanum and a swerve drive keep their times at a corner', () => {
   for (const drivetrain of ['mecanum', 'swerve']) {
     const project = tank({}, { holonomic: true, robot: { ...base.robot, drivetrain } });

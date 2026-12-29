@@ -19,7 +19,8 @@
 //    (2.6) divides by rEff.
 //  - A tank drive stops at a corner, turns on the spot, and drives on (withTurns): the corner has two samples at the same
 //    place, facing in and out, and the time between them is the turn's own (turnTimeS).  A turn spread over the samples
-//    beside the corner took the wrong time: too short for some corners, and too long for others.
+//    beside the corner took the wrong time: too short for some corners, and too long for others.  At a cusp inside a
+//    segment, whose place between two samples is not known, it stops at both and turns on the way from one to the other.
 import type { AutoFrame, KConstraints, KPath, KPoint, KPose, KProject } from '@shared/protocol';
 
 // ------------------------------------------------------------------------------------------------ constants (2.1)
@@ -122,6 +123,8 @@ export interface PathSample {
   corner: boolean;
   /** The travel headings into and out of a corner (deg); none where a segment beside it has no length. */
   turn?: { inDeg: number; outDeg: number };
+  /** The curve turns back on itself between the sample before and this one. */
+  cusp?: boolean;
 }
 
 export interface PathSampling {
@@ -289,14 +292,14 @@ export function samplePath(path: KPath): PathSampling {
   for (let k = 1; k <= N; k++) {
     if (!samples[k - 1].corner && !samples[k].corner && Math.abs(shortestDeltaDeg(samples[k - 1].headingDeg, samples[k].headingDeg)) > CUSP_DEG) {
       samples[k].corner = true;
-      samples[k].turn = { inDeg: samples[k - 1].headingDeg, outDeg: samples[k].headingDeg };
+      samples[k].cusp = true;
     }
   }
 
   return { samples, segStart, tables, lengthIn: L, waypointCount: n, waypointSample, controls };
 }
 
-/** The sampling for a drive that turns on the spot: two samples at each corner, facing in and out. */
+/** The sampling for a drive that turns on the spot: two samples at each corner of a waypoint, facing in and out. */
 function withTurns(s: PathSampling): PathSampling {
   if (!s.samples.some((p) => p.turn)) return s;
   const samples: PathSample[] = [];
@@ -546,7 +549,7 @@ export function generateTrajectory(path: KPath, project: KProject): Trajectory {
   const sf = new Array<number>(N);
   for (let k = 0; k < N; k++) {
     const den = dist[k + 1] - dist[k];
-    sf[k] = den < 1e-9 ? 0 : (theta[k + 1] - theta[k]) / den;
+    sf[k] = den < 1e-9 || (onSpot && samples[k + 1].cusp) ? 0 : (theta[k + 1] - theta[k]) / den;
   }
   const sc = new Array<number>(N + 1);
   const sm2 = new Array<number>(N + 1);
@@ -583,12 +586,13 @@ export function generateTrajectory(path: KPath, project: KProject): Trajectory {
     let v = Math.min(C.maxVel, vPhys / (1 + s * DEG * rEff));
     if (kap > 1e-9) v = Math.min(v, Math.sqrt(C.cent / kap));
     if (s > 1e-9) v = Math.min(v, C.angVel / s);
-    if (samples[k].corner) v = Math.min(v, 0);
+    if (samples[k].corner || (onSpot && k < N && samples[k + 1].cusp)) v = Math.min(v, 0);
     vmax[k] = v;
     aLim[k] = s > 1e-9 ? Math.min(C.acc, C.angAcc / s) : C.acc;
     dLim[k] = s > 1e-9 ? Math.min(C.dec, C.angAcc / s) : C.dec;
-    if (onSpot && k > 0 && dist[k] - dist[k - 1] < 1e-12) {
-      spot[k] = turnTimeS(Math.abs(theta[k] - theta[k - 1]), Math.min(C.angVel, wPhys), C.angAcc);
+    if (onSpot && k > 0 && (samples[k].cusp || dist[k] - dist[k - 1] < 1e-12)) {
+      const way = dist[k] - dist[k - 1];
+      spot[k] = Math.max(turnTimeS(Math.abs(theta[k] - theta[k - 1]), Math.min(C.angVel, wPhys), C.angAcc), 2 * Math.sqrt(way / Math.min(C.acc, C.dec)));
       spotAcc[k] = C.angAcc;
     }
   }
@@ -615,7 +619,7 @@ export function generateTrajectory(path: KPath, project: KProject): Trajectory {
   for (let k = 1; k <= N; k++) {
     const ds = dist[k] - dist[k - 1];
     const vs = v[k - 1] + v[k];
-    const dt = vs > 1e-9 ? (2 * ds) / vs : ds < 1e-12 ? spot[k] : 2 * Math.sqrt(ds / aLim[k - 1]);
+    const dt = vs > 1e-9 ? (2 * ds) / vs : ds < 1e-12 || spot[k] > 0 ? spot[k] : 2 * Math.sqrt(ds / aLim[k - 1]);
     time[k] = time[k - 1] + dt;
   }
   const acc = new Array<number>(N + 1);

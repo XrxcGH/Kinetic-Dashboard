@@ -33,8 +33,9 @@ public final class KineticTrajectoryGenerator {
         if (project == null) project = KineticProject.defaults();
         KineticPathSampler sp = new KineticPathSampler(path);
         boolean holonomic = path.isHolonomic(project);
-        // a tank stops at a corner and turns on the spot; a path that a mecanum or a swerve drive follows with its front
-        // keeps one sample per corner
+        // a tank stops at a corner and turns on the spot; at a cusp inside a segment, whose place between two samples is
+        // not known, it stops at both and turns on the way from one to the other.  A path that a mecanum or a swerve
+        // drive follows with its front keeps one sample per corner.
         boolean onSpot = project.robot.isTank() && !holonomic;
         if (onSpot) sp = sp.withTurns();
         int count = sp.count();
@@ -128,7 +129,7 @@ public final class KineticTrajectoryGenerator {
         double[] sf = new double[Math.max(N, 1)];
         for (int k = 0; k < N; k++) {
             double den = dist[k + 1] - dist[k];
-            sf[k] = den < 1e-9 ? 0 : (theta[k + 1] - theta[k]) / den;
+            sf[k] = den < 1e-9 || (onSpot && sp.cuspAt(k + 1)) ? 0 : (theta[k + 1] - theta[k]) / den;
         }
         double[] sc = new double[count];
         double[] sm = new double[count];
@@ -189,12 +190,14 @@ public final class KineticTrajectoryGenerator {
             v = Math.min(v, vPhys / (1 + s * DEG * rEff));
             v = Math.min(v, kap > 1e-9 ? Math.sqrt(cent / kap) : INF);
             v = Math.min(v, s > 1e-9 ? angVel / s : INF);
-            v = Math.min(v, sp.cornerAt(k) ? 0 : INF);
+            v = Math.min(v, sp.cornerAt(k) || (onSpot && k < N && sp.cuspAt(k + 1)) ? 0 : INF);
             vmax[k] = v;
             aLim[k] = Math.min(acc, s > 1e-9 ? angAcc / s : INF);
             dLim[k] = Math.min(dec, s > 1e-9 ? angAcc / s : INF);
-            if (onSpot && k > 0 && dist[k] - dist[k - 1] < 1e-12) {
-                spot[k] = turnTimeS(Math.abs(theta[k] - theta[k - 1]), Math.min(angVel, wPhys), angAcc);
+            if (onSpot && k > 0 && (sp.cuspAt(k) || dist[k] - dist[k - 1] < 1e-12)) {
+                double way = dist[k] - dist[k - 1];
+                spot[k] = Math.max(turnTimeS(Math.abs(theta[k] - theta[k - 1]), Math.min(angVel, wPhys), angAcc),
+                        2 * Math.sqrt(way / Math.min(acc, dec)));
                 spotAcc[k] = angAcc;
             }
         }
@@ -219,7 +222,7 @@ public final class KineticTrajectoryGenerator {
         for (int k = 1; k < count; k++) {
             double ds = dist[k] - dist[k - 1];
             double vs = v[k - 1] + v[k];
-            double dt = vs > 1e-9 ? 2 * ds / vs : (ds < 1e-12 ? spot[k] : 2 * Math.sqrt(ds / aLim[k - 1]));
+            double dt = vs > 1e-9 ? 2 * ds / vs : (ds < 1e-12 || spot[k] > 0 ? spot[k] : 2 * Math.sqrt(ds / aLim[k - 1]));
             time[k] = time[k - 1] + dt;
         }
         double[] acc = new double[count];
