@@ -12,6 +12,15 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Optimize**: when an event marker without an end starts a command, **Check these** says how far the route moved while the command can run. An intake could be steered away from its game pieces without a word. To keep the route there, turn on **Zoned** for the marker.
 - **Guide**: [Optimize a path or an auto](auto-builder.md#optimize-a-path-or-an-auto) says what a marker's command holds, and that a new route can be as close to an obstacle at another spot as yours was.
 
+- **Send to robot** in the **Auto Builder** checks every file that it sends against the project folder. After a `git pull` with Kinetic open, it sent the old version of a file that you had not edited, and reported success.
+- **Auto Builder**: **Ctrl+S** on the start page does nothing. It offered **Keep mine**, which replaced the real project settings with the defaults: the robot size, no-go areas, and linked waypoints were gone. Settings that Kinetic has not read yet can now only be loaded, and **Create a project here** opens a project that arrived in the folder since.
+- **Auto Builder**: after **Restore** of unsaved changes, **Save** asks when the file changed while Kinetic was closed, for example with a `git pull`. It replaced the newer version without a question. This also holds for files on the robot.
+- **Auto Builder**: a file that another program holds open is no longer called deleted. Kinetic says that it is open there, and writes nothing.
+- **Auto Builder**: renaming a path no longer asks about autos that do not use it.
+- **Dialogs** that replace your tabs, your project settings, or a season pack start on **Cancel**, too. The question about a season pack names the pack that you would lose.
+- **Dashboard**: a layout that you open from a file, from the project, or from the robot has its own OpMode picks on its **OpMode control** cards.
+- **Auto Builder**: number fields no longer show "-0.0 mm" in the tooltip of the unit.
+
 ## 1.9.37
 
 - **START** runs only the OpMode that you pressed it for. When somebody else's **INIT**, from another laptop or from the Driver Station, reached the robot just before it, their OpMode started. Now the robot ignores that **START** and says why. **STOP** always works, as before.
