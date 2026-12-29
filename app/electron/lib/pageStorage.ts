@@ -265,7 +265,8 @@ export function pageStorage({ dir, ask, usedBefore, olderRan, moved = null, log 
         without = wins ? at : null;
         waits = wins ? name : undefined;
       }
-    }    if (mark && whole) learn(mark);
+    }
+    if (mark && whole) learn(mark);
     const lost = empty && 'why' in copy && (copy.why === 'damaged' || (copy.why === 'none' && usedBefore));
     if (items !== here) log(`page storage: ${Object.keys(items).filter((k) => items[k] !== here[k]).length} entries put back from the copy`);
     now = { id: `s${randomUUID().slice(0, 13)}`, seq: 0, seen: Object.fromEntries(Object.entries(seen).slice(-MAX_SEEN)), savedAt: Date.now(), items: { ...items }, saidEmpty: empty && (back || lost || !('why' in copy)), ...(waits ? { before: waits } : {}) };
