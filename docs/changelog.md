@@ -9,6 +9,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Optimize** keeps a legal start legal: when the start of an auto may move, the new start gets no new start warning (G304 this season) on either alliance. It could move the robot away from the wall without a word. A start that already had a warning can still move, and when an auto gets any new rule warning, the result names it under **Check these**.
 - **Save** no longer replaces a path, an auto, or the project settings that another program, such as Git, changed on disk while they were open. It writes nothing and asks: **Load from disk** (**Undo** brings your version back) or **Keep mine**. A file that was deleted comes back only when you click **Save again**. Other line endings alone are no change.
 - **Send to robot** (when it saves first), **Rename**, and **Delete** in the **Auto Builder** check the files on disk the same way. After **Load from disk**, nothing is sent, renamed, or deleted, so you can look at the loaded version first.
+- **Saved data**: layouts, Test Day results, measured tags, and everything else Kinetic remembers are no longer lost when another program, such as antivirus, has one of Kinetic's storage files open while Kinetic starts. Kinetic keeps its own copy, puts the data back, and says so. Older versions started empty without a word, and the data was gone. See [Troubleshooting](troubleshooting.md#kinetic-says-saved-data-restored).
 
 ## 1.9.35
 

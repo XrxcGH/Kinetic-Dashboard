@@ -431,6 +431,12 @@ If a Kinetic that is already open does not answer, starting Kinetic again shows 
 - **Could not be read**: another program has the file open, or access is denied. Kinetic does not write over it. Close that program, then restart Kinetic.
 - **Settings are not saved**: Kinetic could not write `settings.json`, because it is read-only, another program has it open, or the disk is full. Kinetic tries again by itself, and the message goes away once a save works. Until then, closing Kinetic loses the settings you changed. If it stays, open the folder with **Settings > Developer > Open the app data folder**, right-click `settings.json`, choose **Properties**, and clear **Read-only**.
 
+## Kinetic says "Saved data restored"
+
+Kinetic keeps layouts, Test Day results, measured tags, and other data in the storage of its window. When another program, such as antivirus or a backup, has one of those files open while Kinetic starts, that storage starts empty. Kinetic then puts everything back from its own copy, `page-storage.json` in the app data folder, and says so. You do not have to do anything. If it happens often, exclude the Kinetic data folder in that program. **Settings > Developer > Open the app data folder** shows it.
+
+If Kinetic says that it **cannot read its saved data**, the copy is in use, too. Close the other program, then click **Try again**. If you click **Start without it**, Kinetic keeps the file as `page-storage.before-<date and time>.json`.
+
 ## The title bar or window buttons look wrong
 
 Kinetic draws its own title bar (the top row of the window) with the Windows window buttons at its right end. If the window buttons are missing or drawn over the menus, the window will not drag, or Snap Layouts does not open, turn on **Use the Windows title bar** in **Settings > Appearance > Window** and click **Restart now**. Kinetic then uses the standard Windows frame, and its menus sit in their own row under it. While a Windows high-contrast theme is on, Kinetic uses the Windows title bar by itself. See [Window](settings.md#window).

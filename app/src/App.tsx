@@ -28,6 +28,7 @@ import { guardRecordings } from './robot/recordingGuard';
 import { navigate, useNav } from './lib/nav';
 import { isElectron, native } from './lib/ipc';
 import { saySettingsProblem, watchSettingsSave } from './lib/settingsSave';
+import { sayStorageCopy } from './lib/storageCopyNotice';
 import { loadAppSettings } from './lib/appSettings';
 import { ensureLayoutLoaded } from './dashboard/layoutStore';
 import { makeDefaultLayout } from './dashboard/widgetFactory';
@@ -82,6 +83,7 @@ function Shell() {
     if (isElectron)
       // after the settings: a damaged file got back what this window still had
       void loadAppSettings().then(saySettingsProblem);
+    sayStorageCopy();
     watchSettingsSave();
     // Connect on start-up (auto-reconnects until the user presses Disconnect), once the competition mode setting is
     // known: while it is on, connect() makes no robot connection.

@@ -11,6 +11,7 @@ export type { FrameMode, WindowKeyAction } from './titlebar';
 export type { DsSide } from './windowFit';
 
 export * from './ipc/api.ts';
+export * from './ipc/pageStorage.ts';
 export * from './ipc/project.ts';
 export * from './ipc/usb.ts';
 export * from './ipc/source.ts';
