@@ -5,14 +5,17 @@ import { logLine } from '../lib/pageRecovery';
 import { pageStorage } from '../lib/pageStorage';
 import { isSmokeRun } from '../smoke';
 import { getMainWindow } from '../windowRef';
+import { getSettings } from './settings';
 import type { Handler } from './util';
 
+let usedBefore = false;
 let kept: ReturnType<typeof pageStorage> | null = null;
 /** Null in a development build, whose page has another storage in the same data folder, and in the smoke check. */
 function copy() {
   if (isSmokeRun() || !app.isPackaged) return null;
   return (kept ??= pageStorage({
     dir: app.getPath('userData'),
+    usedBefore,
     log: (line) => logLine(app.getPath('userData'), line),
     ask: () =>
       dialog.showMessageBoxSync({
@@ -31,8 +34,9 @@ function copy() {
 
 /** The page asks with sendSync, before it reads its storage. */
 export function registerPageStorage(): void {
-  ipcMain.on('pageStorage.load', (e, marked) => {
-    e.returnValue = e.sender === getMainWindow()?.webContents ? (copy()?.load(marked === true) ?? null) : null;
+  usedBefore = typeof getSettings().lastRunVersion === 'string'; // before the updater sets it
+  ipcMain.on('pageStorage.load', (e, mark, items) => {
+    e.returnValue = e.sender === getMainWindow()?.webContents ? (copy()?.load(mark, items) ?? null) : null;
   });
 }
 

@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pageStorage } from '../electron/lib/pageStorage.ts';
 import { COPY_MARK, startStorageCopy } from '../src/lib/storageCopy.ts';
+import { storageNotice } from '../src/lib/storageCopyText.ts';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-storagecopy-'));
 const read = fs.readFileSync;
@@ -25,99 +26,162 @@ class FakeStorage {
   removeItem(k) { this.#m.delete(k); }
   clear() { this.#m.clear(); }
 }
-const real = { ...Object.fromEntries(['setItem', 'removeItem', 'clear'].map((k) => [k, FakeStorage.prototype[k]])) };
+const real = Object.fromEntries(['setItem', 'removeItem', 'clear'].map((k) => [k, FakeStorage.prototype[k]]));
 const all = (s) => Object.fromEntries(Array.from({ length: s.length }, (_, i) => s.key(i)).filter((k) => k !== COPY_MARK).sort().map((k) => [k, s.getItem(k)]));
+/** The storage as Chromium has it on the disk now. */
+const snap = (s) => new FakeStorage(Object.fromEntries(Array.from({ length: s.length }, (_, i) => [s.key(i), s.getItem(s.key(i))])));
 
 let dir;
 let n = 0;
 let asked;
 beforeEach(() => {
   fs.readFileSync = read;
+  Object.assign(FakeStorage.prototype, real);
   dir = path.join(tmp, `u${++n}`);
   fs.mkdirSync(dir);
   asked = 0;
 });
 const file = () => path.join(dir, 'page-storage.json');
 const onDisk = () => JSON.parse(read(file(), 'utf8')).items;
-/** One run of Kinetic on this storage. */
-function run(store, ask = () => (asked++, false)) {
-  Object.assign(FakeStorage.prototype, real);
-  const main = pageStorage({ dir, ask, log: () => {} });
-  const said = startStorageCopy(store, { load: (marked) => main.load(marked), save: (c) => main.save(c) });
-  return { main, said, end: async () => (said.flush(), await main.flush()) };
+const kept = (why = 'before') => fs.readdirSync(dir).filter((f) => f.startsWith(`page-storage.${why}-`)).sort();
+const keptItems = () => kept().map((f) => JSON.parse(read(path.join(dir, f), 'utf8')).items);
+/** Another program has the copy open.  `rename`: it cannot be renamed or replaced either. */
+const rename = fs.promises.rename;
+function hold(renameToo = false) {
+  fs.readFileSync = (f, ...a) => {
+    if (String(f) === file()) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+    return read(f, ...a);
+  };
+  if (renameToo)
+    fs.promises.rename = async (a, b) => {
+      if (a === file() || b === file()) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+      return rename(a, b);
+    };
 }
-const data = { 'kinetic.testday.session.a': '{"done":2}', 'kinetic.layouts': '[1]', 'kinetic.tagMap.teamTags': '{}' };
+const free = () => {
+  fs.readFileSync = read;
+  fs.promises.rename = rename;
+};
+/** One run of Kinetic on this storage. */
+function run(store, { ask = () => (asked++, false), usedBefore = true } = {}) {
+  Object.assign(FakeStorage.prototype, real);
+  const main = pageStorage({ dir, ask, usedBefore, log: () => {} });
+  const said = startStorageCopy(store, { load: (m, items) => main.load(m, structuredClone(items)), save: (c) => main.save(structuredClone(c)) });
+  return { main, said, title: storageNotice(said)?.title ?? null, text: storageNotice(said)?.text ?? '', end: async () => (said.flush(), await main.flush()) };
+}
+/** A run of a version that keeps no copy. */
+const older = (store, change) => (Object.assign(FakeStorage.prototype, real), change(store));
+const T = 'kinetic.testday.session.a';
+const data = { 'kinetic.layouts': '[1]', 'kinetic.tagMap.teamTags': '{}', [T]: '{"done":2}' };
+const RESTORED = 'Saved data restored';
+const TWO = 'Two versions of saved data';
+const UNREAD = 'Copy of saved data not read';
+const MISSING = 'Saved data is missing';
 
-test('a storage that Chromium emptied gets everything back before the app reads it, and it is said', async () => {
-  await run(new FakeStorage(data)).end();
-  assert.deepEqual(onDisk(), data);
-  const empty = new FakeStorage();
-  const b = run(empty);
-  assert.deepEqual(all(empty), data);
-  assert.equal(b.said.restored, 3);
-  assert.ok(b.said.savedAt > 0);
-  empty.setItem('kinetic.testday.session.a', '{"done":3}');
-  await b.end();
-  assert.deepEqual(onDisk(), { ...data, 'kinetic.testday.session.a': '{"done":3}' });
-  const c = run(empty);
-  assert.equal(c.said.restored, 0, 'said once');
-  await c.end();
-});
+// Every state at a start, from the first row that fits:
+//
+//  storage                                  | copy                         | storage and copy then hold      | another file        | said
+//  empty                                    | none, never used before      | nothing                         |                     |
+//  empty                                    | none, used before            | nothing                         |                     | missing
+//  empty                                    | damaged                      | nothing                         | damaged-: the copy  | missing
+//  empty                                    | in use, "Try again"          | (the row for the free copy)     |                     |
+//  empty                                    | in use, "Start without it"   | nothing                         | before-: the copy   | not read
+//  has data                                 | none                         | the storage                     |                     |
+//  has data                                 | in use or damaged            | the storage                     | before-, damaged-   | not read
+//  has the copy's last change               | any                          | the storage                     |                     |
+//  empty                                    | any                          | the copy                        |                     | restored, once
+//  as Kinetic left it, all of it in the copy| any                          | the copy                        |                     |
+//  anything else                            | no other value for a key     | both                            |                     | restored
+//  anything else                            | another value for some key   | both, those from the storage    | before-: the copy   | two versions
+//
+// "In use" while the copy cannot even be renamed: it keeps its name, and the next start is one of the last rows.
+const ROWS = [
+  { name: 'new install', usedBefore: false, want: {}, title: null },
+  { name: 'emptied before there was a copy', want: {}, title: MISSING },
+  { name: 'empty, damaged copy', copy: '{"seq":3,"ite', want: {}, damaged: 1, title: MISSING },
+  { name: 'empty, copy in use, try again', before: (s) => s, storage: () => new FakeStorage(), held: true, again: true, want: data, title: RESTORED },
+  { name: 'empty, copy in use, start without it', before: (s) => s, storage: () => new FakeStorage(), held: true, want: {}, kept: [data], title: UNREAD },
+  { name: 'update from a version without the copy', storage: () => new FakeStorage(data), want: data, title: null },
+  { name: 'data, damaged copy', storage: () => new FakeStorage(data), copy: '[]', want: data, damaged: 1, title: UNREAD },
+  { name: 'data, copy in use', before: (s) => s, held: true, want: data, kept: [data], title: UNREAD },
+  { name: 'the last change was not copied, or an older Kinetic changed it', before: (s) => s, then: (s) => (s.setItem('kinetic.layouts', '[7]'), s.removeItem(T)), want: { 'kinetic.layouts': '[7]', 'kinetic.tagMap.teamTags': '{}' }, title: null },
+  { name: 'emptied', before: (s) => s, storage: () => new FakeStorage(), want: data, title: RESTORED },
+  { name: 'behind the copy', before: (s) => s, storage: (s) => snap(s), after: (s) => (s.setItem('kinetic.layouts', '[2]'), s.removeItem(T)), want: { 'kinetic.layouts': '[2]', 'kinetic.tagMap.teamTags': '{}' }, title: null },
+  { name: 'emptied, then an older Kinetic wrote other keys', before: (s) => s, storage: () => new FakeStorage({ 'kinetic.new': '1' }), want: { ...data, 'kinetic.new': '1' }, title: RESTORED },
+  { name: 'emptied, then an older Kinetic wrote the same key', before: (s) => s, storage: () => new FakeStorage({ [T]: '{"done":1}' }), want: { ...data, [T]: '{"done":1}' }, kept: [data], title: TWO },
+  { name: 'behind the copy, then an older Kinetic changed it', before: (s) => s, storage: (s) => snap(s), after: (s) => s.setItem(T, '{"done":3}'), then: (s) => s.setItem(T, '{"done":9}'), want: { ...data, [T]: '{"done":9}' }, kept: [{ ...data, [T]: '{"done":3}' }], title: TWO },
+];
+for (const r of ROWS)
+  test(`the table: ${r.name}`, async () => {
+    let s = new FakeStorage(r.before ? data : {});
+    if (r.before) {
+      const first = run(s);
+      await first.end();
+      const disk = r.storage?.(s) ?? s; // what Chromium has at the next start
+      if (r.after) (r.after(s), await first.end());
+      s = disk;
+    } else if (r.storage) s = r.storage();
+    if (r.then) older(s, r.then);
+    if (r.copy) fs.writeFileSync(file(), r.copy);
+    if (r.held) hold();
+    const b = run(s, { usedBefore: r.usedBefore, ask: () => (asked++, r.again ? (free(), true) : false) });
+    assert.deepEqual(all(s), r.want);
+    assert.equal(b.title, r.title);
+    await b.end();
+    free();
+    assert.deepEqual(onDisk(), r.want);
+    assert.deepEqual(keptItems(), r.kept ?? []);
+    assert.equal(kept('damaged').length, r.damaged ?? 0);
+    for (const f of [...kept(), ...kept('damaged')]) assert.ok(b.text.includes(f), b.text);
+    assert.equal(asked, r.held && !s.length ? 1 : asked);
+    const c = run(s);
+    assert.deepEqual([all(s), c.title], [r.want, null], 'nothing more at the next start');
+    await c.end();
+    assert.equal(COPY_MARK.startsWith('kinetic.'), false, 'lib/firstRun.ts takes any kinetic. key for an earlier run');
+  });
 
-test('a storage that kept only in memory what was saved in it is behind at the next start: the newer copy counts, removals too', async () => {
-  const disk = new FakeStorage(data);
-  await run(disk).end();
-  const memory = new FakeStorage();
-  const b = run(memory);
-  memory.setItem('kinetic.layouts', '[2]');
-  memory.setItem('kinetic.new', '1');
-  memory.removeItem('kinetic.tagMap.teamTags');
-  await b.end();
-  const c = run(disk);
-  assert.deepEqual(all(disk), { 'kinetic.testday.session.a': '{"done":2}', 'kinetic.layouts': '[2]', 'kinetic.new': '1' });
-  assert.equal(c.said.restored, 0, 'the storage was read, so nothing is said');
-  await c.end();
-});
-
-test('a storage that is as new as the copy, or newer, is never changed', async () => {
-  const s = new FakeStorage(data);
-  await run(s).end();
-  s.setItem('kinetic.layouts', '[7]'); // an older Kinetic, or the last moment before a crash
-  s.removeItem('kinetic.tagMap.teamTags');
-  const now = all(s);
-  const b = run(s);
-  assert.deepEqual(all(s), now);
-  await b.end();
-  assert.deepEqual(onDisk(), now);
-});
-
-test('an older Kinetic wrote into the emptied storage: what is missing comes back, and the copy it had is kept', async () => {
-  await run(new FakeStorage(data)).end();
-  const s = new FakeStorage({ 'kinetic.testday.session.a': '{"done":1}' });
-  const b = run(s);
-  assert.deepEqual(all(s), { ...data, 'kinetic.testday.session.a': '{"done":1}' });
-  assert.equal(b.said.restored, 2);
-  await b.end();
-  const kept = fs.readdirSync(dir).filter((f) => f.startsWith('page-storage.before-'));
-  assert.equal(kept.length, 1);
-  assert.deepEqual(JSON.parse(read(path.join(dir, kept[0]), 'utf8')).items, data);
-});
-
-test('a first start and an update from a version without the copy say nothing and lose nothing', async () => {
-  for (const o of [{}, data]) {
-    fs.rmSync(file(), { force: true });
-    const s = new FakeStorage(o);
-    const r = run(s);
-    assert.deepEqual(all(s), o);
-    assert.deepEqual([r.said.restored, r.said.lost, asked], [0, false, 0]);
-    await r.end();
-    assert.deepEqual(onDisk(), o);
+test('"Start without it" while the copy cannot even be renamed: nothing is lost, whichever side has more changes', async () => {
+  for (const changes of [0, 20]) {
+    fs.rmSync(dir, { recursive: true });
+    fs.mkdirSync(dir);
+    const old = new FakeStorage(data);
+    const a = run(old);
+    for (let i = 0; i < changes; i++) old.setItem('kinetic.page', String(i));
+    await a.end();
+    const was = onDisk();
+    hold(true);
+    const s = new FakeStorage();
+    const b = run(s);
+    s.setItem(T, '{"done":7}');
+    await b.end(); // the write fails, and Kinetic ends
+    free();
+    const c = run(s);
+    assert.deepEqual(all(s), { ...was, [T]: '{"done":7}' });
+    assert.equal(c.title, TWO);
+    await c.end();
+    assert.deepEqual(keptItems(), [was]);
   }
-  assert.equal(COPY_MARK.startsWith('kinetic.'), false, 'lib/firstRun.ts takes any kinetic. key for an earlier run');
+});
+
+test('an emptied storage that is empty again at the next start comes back without a second message', async () => {
+  await run(new FakeStorage(data)).end();
+  for (const title of [RESTORED, null, null]) {
+    const s = new FakeStorage();
+    const r = run(s);
+    assert.deepEqual([all(s), r.title], [data, title]);
+    await r.end();
+  }
+  fs.rmSync(file()); // the same when nothing could come back
+  for (const title of [MISSING, null, null]) {
+    const s = new FakeStorage();
+    const r = run(s);
+    assert.equal(r.title, title);
+    s.setItem('kinetic.page', 'x');
+    await r.end();
+  }
 });
 
 test('without the desktop app nothing happens', () => {
-  Object.assign(FakeStorage.prototype, real);
   const s = new FakeStorage();
   assert.equal(startStorageCopy(s, null), null);
   assert.equal(startStorageCopy(s, { load: () => null, save() {} }), null, 'a development build');
@@ -125,95 +189,108 @@ test('without the desktop app nothing happens', () => {
   assert.equal(FakeStorage.prototype.setItem, real.setItem);
 });
 
-test('a copy that cannot be read asks only when the storage is empty too, and is never written over', async () => {
-  await run(new FakeStorage(data)).end();
-  const block = () => {
-    fs.readFileSync = (f, ...a) => {
-      if (String(f) === file()) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
-      return read(f, ...a);
-    };
-  };
-  block();
-  let s = new FakeStorage();
-  let r = run(s, () => (asked++, (fs.readFileSync = read), true)); // the program lets go, then Try again
-  assert.equal(asked, 1);
-  assert.deepEqual(all(s), data);
-  await r.end();
-  const marked = s;
-  block();
-  asked = 0;
-  r = run(marked);
-  assert.equal(asked, 0, 'the storage has everything');
-  await r.end();
-  block();
-  s = new FakeStorage();
-  r = run(s); // Start without it
-  assert.equal(asked, 1);
-  s.setItem('kinetic.page', 'x');
-  await r.end();
-  const kept = fs.readdirSync(dir).filter((f) => f.startsWith('page-storage.before-'));
-  assert.deepEqual(JSON.parse(read(path.join(dir, kept.at(-1)), 'utf8')).items, data);
-  assert.deepEqual(onDisk(), { 'kinetic.page': 'x' });
-});
-
-test('a copy that cannot be read is kept when the storage has data too, because the copy may be newer', async () => {
-  const disk = new FakeStorage(data);
-  await run(disk).end();
-  const memory = new FakeStorage(); // this session was only in memory
-  const b = run(memory);
-  memory.setItem('kinetic.testday.session.a', '{"done":5}');
-  await b.end();
-  fs.readFileSync = (p, ...a) => {
-    if (String(p) === file()) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
-    return read(p, ...a);
-  };
-  await run(disk).end();
-  assert.equal(asked, 0);
-  const kept = fs.readdirSync(dir).filter((x) => x.startsWith('page-storage.before-'));
-  assert.equal(kept.length, 1);
-  assert.equal(JSON.parse(read(path.join(dir, kept[0]), 'utf8')).items['kinetic.testday.session.a'], '{"done":5}');
-});
-
-test('a damaged copy is kept under another name, and is said only when the storage is empty too', async () => {
-  for (const [o, lost] of [[data, false], [{}, true]]) {
-    for (const text of ['{"seq":3,"ite', '', '[]', '{"seq":3,"savedAt":1,"items":{"a":5}}']) {
-      fs.writeFileSync(file(), text);
-      const r = run(new FakeStorage(o));
-      assert.equal(r.said.lost, lost, text);
-      await r.end();
-      assert.deepEqual(onDisk(), o);
-    }
-  }
-  assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('page-storage.damaged-')));
-});
-
 test('a change is in the file soon, a failed write is tried again, and a refused change is not copied', async () => {
   const s = new FakeStorage(data);
   const r = run(s);
   await r.main.flush();
-  const rename = fs.promises.rename;
   let failed = 0;
   fs.promises.rename = async () => (failed++, Promise.reject(Object.assign(new Error('full'), { code: 'ENOSPC' })));
   s.setItem('kinetic.page', 'logs');
   r.said.flush();
   await r.main.flush();
-  fs.promises.rename = rename;
+  free();
   assert.ok(failed);
   await r.main.flush();
   assert.equal(onDisk()['kinetic.page'], 'logs');
+  s.clear();
+  s.setItem('kinetic.page', 'logs');
   await r.end();
+  assert.deepEqual(onDisk(), { 'kinetic.page': 'logs' });
 
-  Object.assign(FakeStorage.prototype, real, { setItem() { throw new Error('QuotaExceededError'); } });
-  const main = pageStorage({ dir, ask: () => false, log() {} });
+  const refuse = { ...real, setItem() { throw new Error('QuotaExceededError'); } };
+  Object.assign(FakeStorage.prototype, refuse);
+  const main = pageStorage({ dir, ask: () => false, usedBefore: true, log() {} });
   const full = new FakeStorage();
-  const said = startStorageCopy(full, { load: (m) => main.load(m), save: (c) => main.save(c) });
+  const said = startStorageCopy(full, { load: (m, items) => main.load(m, items), save: (c) => main.save(c) });
   assert.throws(() => full.setItem('kinetic.new', '1'), /Quota/);
   said.flush();
   await main.flush();
-  assert.equal(onDisk()['kinetic.new'], undefined);
-  assert.equal(onDisk()['kinetic.page'], 'logs', 'and what could not be put back stays in the copy');
+  assert.deepEqual(onDisk(), { 'kinetic.page': 'logs' }, 'what could not be put back stays in the copy');
+  const again = new FakeStorage({ 'kinetic.small': '1' }); // some room, still no mark
+  await run(again).end();
+  assert.deepEqual(all(again), { 'kinetic.page': 'logs', 'kinetic.small': '1' });
 });
 
+test('a reload of the page keeps the changes that main has not heard of yet', async () => {
+  const s = new FakeStorage(data);
+  const main = pageStorage({ dir, ask: () => false, usedBefore: true, log() {} });
+  const start = () => (Object.assign(FakeStorage.prototype, real), startStorageCopy(s, { load: (m, i) => main.load(m, i), save: (c) => main.save(c) }));
+  const first = start();
+  s.setItem('kinetic.layouts', '[8]');
+  const second = start();
+  assert.equal(storageNotice(second), null);
+  first.flush(); // late
+  await main.flush();
+  assert.deepEqual(onDisk(), { ...data, 'kinetic.layouts': '[8]' });
+  assert.deepEqual(kept(), []);
+});
+
+// Many starts of both versions, with held files, kills, emptied and memory-only storages, and "Start without it".  Each
+// write has its own value.  A value may go only once the app itself wrote over it or removed it.
+test('at random, no value ever disappears from the storage, the copy, and the kept files together', { timeout: 120000 }, async (t) => {
+  // A killed Kinetic runs no timers; the others are asked to write at once.
+  const timer = globalThis.setTimeout;
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => (ms >= 300 ? { unref() {} } : timer(fn, 0)));
+  const texts = (items) => Object.entries(items).map((e) => e.join('='));
+  const seen = {};
+  for (let seed = 1; seed <= 60; seed++) {
+    let x = seed * 7919;
+    const rnd = (m) => ((x = (Math.imul(x, 1103515245) + 12345) >>> 0), (x >>> 8) % m);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir);
+    let disk = new FakeStorage(); // what Chromium has on the disk
+    let v = 0;
+    const log = [];
+    const replaced = new Set();
+    const inCopy = () => (fs.existsSync(file()) ? texts(onDisk()) : []);
+    const everywhere = () => new Set([...texts(all(disk)), ...inCopy(), ...keptItems().flatMap(texts)]);
+    for (let start = 0; start < 14; start++) {
+      const oldVersion = !rnd(4);
+      const storage = ['ok', 'ok', 'ok', 'emptied', 'memory'][rnd(5)];
+      const held = [0, 0, 0, 1, 2][rnd(5)];
+      const killed = !rnd(3);
+      log.push(`${oldVersion ? 'old' : 'new'} ${storage} held${held}${killed ? ' killed' : ''}`);
+      if (storage === 'emptied') disk = new FakeStorage(); // Chromium did that, so only what else there is counts
+      const before = everywhere();
+      const page = storage === 'memory' ? new FakeStorage() : snap(disk);
+      const commit = () => void (storage !== 'memory' && (disk = snap(page)));
+      Object.assign(FakeStorage.prototype, real);
+      if (held) hold(held === 2);
+      const r = oldVersion ? null : run(page);
+      if (r?.title) seen[r.title] = (seen[r.title] ?? 0) + 1;
+      if (rnd(2)) commit();
+      for (let i = rnd(6); i > 0; i--) {
+        const k = `kinetic.${rnd(4)}`;
+        if (page.getItem(k) !== null) replaced.add(`${k}=${page.getItem(k)}`);
+        if (rnd(4)) page.setItem(k, `v${++v}`);
+        else page.removeItem(k);
+        if (!rnd(3)) commit();
+        if (rnd(2)) r?.said.flush();
+        if (!rnd(3)) await r?.main.flush();
+      }
+      if (!killed) (commit(), await r?.end());
+      free();
+      const left = everywhere();
+      for (const e of before) assert.ok(replaced.has(e) || left.has(e), `seed ${seed}: ${e} after ${log.join(', ')}`);
+      if (!killed && storage !== 'memory') for (const e of texts(all(page))) assert.ok(left.has(e), `seed ${seed}: ${e} at the end of ${log.join(', ')}`);
+      if (r && !killed && held < 2) assert.deepEqual(onDisk(), all(page), `seed ${seed}: ${log.join(', ')}`);
+      // Written over in a run that left no trace: it still counts.
+      const copy = inCopy();
+      for (const e of texts(all(disk))) if (copy.includes(e)) replaced.delete(e);
+    }
+  }
+  for (const title of [RESTORED, TWO, UNREAD, MISSING]) assert.ok(seen[title] > 5, `${title}: ${seen[title]}`);
+});
 test('main.tsx puts the storage back before any other part of the app reads it', () => {
   const main = read(path.join(import.meta.dirname, '../src/main.tsx'), 'utf8');
   assert.match(main.match(/^import .*$/m)[0], /'\.\/lib\/storageCopyStart'/);
