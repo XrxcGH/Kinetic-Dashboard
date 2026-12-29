@@ -221,7 +221,7 @@ public class TesterSnapshotSimTest {
         Map<String, Object> servo = snapshot(wrist);
         assertEquals("Servo", servo.get("type"));
         assertNotNull("the wrist's port has PWM control", servo.get("pwm"));
-        ops.start();
+        ops.start(KineticCore.DEVICE_TESTER_OPMODE);
         m.step(tick++);
         assertEquals("while running too", "Reading the settings of " + right, m.tester.command(right, "snapshot", 1));
     }

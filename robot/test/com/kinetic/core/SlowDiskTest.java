@@ -52,7 +52,8 @@ public class SlowDiskTest {
             }
 
             @Override
-            public void start() {
+            public String start(String name) {
+                return null;
             }
 
             @Override

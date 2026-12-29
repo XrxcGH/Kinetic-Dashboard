@@ -548,17 +548,22 @@ public final class KineticSim {
         }
 
         @Override
-        public void start() {
+        public String start(final String name) {
             commands.add(new Runnable() {
                 @Override
                 public void run() {
                     if (!"INIT".equals(state)) return;
+                    if (!name.equals(active)) {
+                        core.logInternal("warn", "START of " + name + " ignored: " + active + " is in INIT");
+                        return;
+                    }
                     state = "RUNNING";
                     stateT0 = t();
                     core.setOpModeState(active, "RUNNING");
                     onStart();
                 }
             });
+            return null;
         }
 
         @Override

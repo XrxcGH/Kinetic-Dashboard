@@ -56,6 +56,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * FTC implementation of the Kinetic platform hooks, bound to one event loop's OpModeManagerImpl. Also the OpMode
@@ -225,9 +226,58 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         manager.initOpMode(name);
     }
 
+    /**
+     * The SDK's START has no name: it starts the OpMode of an INIT that is queued or under way, also one from the Driver
+     * Station that no listener has heard of yet.
+     */
     @Override
-    public void start() {
+    public String start(String name) {
+        String next = nextOpMode();
+        if (!name.equals(next)) return next;
         manager.startActiveOpMode();
+        next = nextOpMode();
+        if (name.equals(next)) return null;
+        dropQueuedStart(); // an INIT from the Driver Station came between the check and START
+        return next;
+    }
+
+    private static Object sdkField(Object o, Class<?> c, String field) throws Exception {
+        Field f = c.getDeclaredField(field);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+
+    private Object queued() throws Exception {
+        return ((AtomicReference<?>) sdkField(manager, OpModeManagerImpl.class, "nextOpModeState")).get();
+    }
+
+    /** The OpMode that START would start now (SDK 12.0.0). */
+    private String nextOpMode() {
+        try {
+            Object queued = queued();
+            Object meta = queued == null ? null : sdkField(queued, queued.getClass(), "queuedOpModeMetadata");
+            if (meta == null && Boolean.TRUE.equals(sdkField(manager, OpModeManagerImpl.class, "opModeSwapNeeded"))) {
+                meta = sdkField(manager, OpModeManagerImpl.class, "queuedOpModeMetadata");
+            }
+            if (meta != null) return ((OpModeMeta) meta).name;
+        } catch (Throwable t) {
+            core.logInternal("warn", "With this FTC SDK, START cannot see an INIT that is still under way: " + t);
+        }
+        String active = manager.getActiveOpModeName();
+        return active == null ? OpModeManagerImpl.DEFAULT_OP_MODE_NAME : active;
+    }
+
+    /** Takes only START out of the queue: a STOP or an INIT that came meanwhile stays. */
+    private void dropQueuedStart() {
+        try {
+            Object queued = queued();
+            if (queued == null) return;
+            Field f = queued.getClass().getDeclaredField("callToStartNeeded");
+            f.setAccessible(true);
+            f.set(queued, Boolean.FALSE);
+        } catch (Throwable t) {
+            core.logInternal("warn", "START could not be taken back: " + t);
+        }
     }
 
     @Override

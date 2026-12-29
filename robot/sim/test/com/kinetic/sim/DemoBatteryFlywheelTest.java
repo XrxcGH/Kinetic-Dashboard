@@ -36,7 +36,7 @@ public class DemoBatteryFlywheelTest {
         KineticSim.SimOpModeControl ops = s.new SimOpModeControl();
         ops.init(KineticSim.ROUTE_AUTO);
         s.loopOnce(0);
-        ops.start();
+        ops.start(KineticSim.ROUTE_AUTO);
         double lowest = Double.POSITIVE_INFINITY, fastest = 0;
         for (int tick = 1; tick < 600; tick++) {
             s.loopOnce(tick);

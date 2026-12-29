@@ -166,7 +166,7 @@ public class MechanismTurretTest {
         KineticSim.SimOpModeControl ops = mech.new SimOpModeControl();
         ops.init(KineticSim.TELEOP);
         mech.step(0);
-        ops.start();
+        ops.start(KineticSim.TELEOP);
         for (int tick = 1; tick < 100; tick++) mech.step(tick);
         // the target number defaults to 0: the turret holds forward, and its readings reach the device map
         assertEquals(0, mech.mechRig.turretPlant.angleDeg(), 2.5);

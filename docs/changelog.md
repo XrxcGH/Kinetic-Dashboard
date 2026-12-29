@@ -4,6 +4,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.37
 
+- **START** runs only the OpMode that you pressed it for. When somebody else's **INIT**, from another laptop or from the Driver Station, reached the robot just before it, their OpMode started. Now the robot ignores that **START** and says why. **STOP** always works, as before.
 - **Undo after Optimize** in the **Auto Builder** takes back all of the changed files or none. After one of the paths was renamed, or another file was edited, it took back only a part, and **Save** could store paths that no longer meet. It now names the file to undo first. Later changes to the project settings stay.
 - **Undo after a rename** in the **Auto Builder** no longer brings the old name back. The auto then had a step with a missing path.
 - **Optimize** shows how many things there are to check right above **Use this route**. In a small or scaled window, the whole panel scrolls, so the time and the notes have room.

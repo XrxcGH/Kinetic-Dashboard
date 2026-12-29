@@ -77,7 +77,7 @@ public class SeasonSimTest {
         KineticSim.SimOpModeControl ops = s.new SimOpModeControl();
         ops.init(KineticSim.ROUTE_AUTO);
         s.loopOnce(0);
-        ops.start();
+        ops.start(KineticSim.ROUTE_AUTO);
         for (int tick = 1; tick < 1000; tick++) {
             s.loopOnce(tick);
             out.add(tick + " " + s.shots + " " + s.cellModel.tips + " " + s.cellModel.cellCount() + " "

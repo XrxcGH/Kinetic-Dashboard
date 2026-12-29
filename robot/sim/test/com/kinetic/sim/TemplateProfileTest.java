@@ -211,7 +211,7 @@ public class TemplateProfileTest {
         ops.init(TemplateRobot.TELEOP);
         steps(1);
         sim.driveRig.plant.place(TemplateRobot.START_X, TemplateRobot.START_Y, TemplateRobot.START_H);
-        ops.start();
+        ops.start(TemplateRobot.TELEOP);
         steps(100); // 2 s
         // the app's hardware monitor samples the devices (HW/<motor>/power and the rest)
         sim.devices.sample(KineticCore.get(), false);
@@ -247,7 +247,7 @@ public class TemplateProfileTest {
     public void everyBindOfTheLayoutFindsItsRole() throws Exception {
         ops.init(TemplateRobot.TELEOP);
         steps(1);
-        ops.start();
+        ops.start(TemplateRobot.TELEOP);
         steps(100);
         Map<String, Topic> topics = published();
         Set<String> missing = new TreeSet<String>();
@@ -314,7 +314,7 @@ public class TemplateProfileTest {
             KineticCore.get().topics().setValue(chooser, auto, KineticCore.now());
             steps(5); // init_loop loads the auto and puts the robot on its start pose
             assertEquals(auto, KineticAuto.loadedAuto());
-            ops.start();
+            ops.start(TemplateRobot.AUTO);
             int wallStops = robot.wallStops;
             DrivePlant p = sim.driveRig.plant;
             double minX = p.x(), maxX = p.x(), minY = p.y(), maxY = p.y();
@@ -349,7 +349,7 @@ public class TemplateProfileTest {
         steps(1);
         DrivePlant p = sim.driveRig.plant;
         p.place(TemplateRobot.START_X, KineticSim.FIELD - 30, TemplateRobot.START_H); // facing the far wall
-        ops.start();
+        ops.start(TemplateRobot.TELEOP);
         int wallStops = robot.wallStops;
         GamepadState g = new GamepadState();
         g.left_stick_y = -1; // full forward
@@ -485,7 +485,7 @@ public class TemplateProfileTest {
         try {
             ops.init(TemplateRobot.TELEOP);
             steps(1);
-            ops.start();
+            ops.start(TemplateRobot.TELEOP);
             steps(1);
             assertEquals(537.7, ((Number) topic("Setup/Drive.TICKS_PER_REV")).doubleValue(), 1e-9);
             f.set("Drive.TICKS_PER_REV", 600.0);
@@ -581,7 +581,7 @@ public class TemplateProfileTest {
             }
             // a START in the same step as INIT never runs the OpMode
             ops.init(TemplateRobot.TELEOP);
-            ops.start();
+            ops.start(TemplateRobot.TELEOP);
             steps(5);
             assertEquals("STOPPED", sim.state);
             assertEquals(0, sim.driveRig.plant.power(0), 1e-9);
@@ -699,7 +699,7 @@ public class TemplateProfileTest {
             ops.init(KineticCore.DEVICE_TESTER_OPMODE);
             steps(1);
             p.place(TemplateRobot.START_X, KineticSim.FIELD / 2, TemplateRobot.START_H);
-            ops.start();
+            ops.start(KineticCore.DEVICE_TESTER_OPMODE);
             steps(1);
             double before = sim.motors.get("frontLeft")[1];
             sim.tester.command("frontLeft", "power", 0.3);
