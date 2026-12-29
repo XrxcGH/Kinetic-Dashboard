@@ -8,6 +8,7 @@ import { useStyleVersion } from '../../lib/canvas';
 import { shortcutLabel } from '../../lib/platform';
 import { plural } from '../../lib/text';
 import { pathIssues, pathTrajectory, autoTimeline } from '../derived';
+import { shownState, useOptimizer } from '../optimize/ui/state';
 import { activeEntry, allPaths, useAutoBuilder, type AutoBuilderState } from '../store';
 import { describeSelection } from './editCommands';
 import { FieldEditorController, FIELD_EDITOR_HELP } from './editorController';
@@ -69,13 +70,13 @@ function summarize(s: AutoBuilderState): Summary {
 
 /** The summary, recomputed at most about four times a second (drags change the store every frame). */
 function useSummary(): Summary {
-  const [sum, setSum] = useState<Summary>(() => summarize(useAutoBuilder.getState()));
+  const [sum, setSum] = useState<Summary>(() => summarize(shownState(useAutoBuilder.getState())));
   useEffect(() => {
     let timer = 0;
     let last = JSON.stringify(sum);
     const run = () => {
       timer = 0;
-      const next = summarize(useAutoBuilder.getState());
+      const next = summarize(shownState(useAutoBuilder.getState()));
       const text = JSON.stringify(next);
       if (text !== last) {
         last = text;
@@ -86,9 +87,13 @@ function useSummary(): Summary {
       if (s.files === prev.files && s.active === prev.active && s.selection === prev.selection && s.project === prev.project && s.view === prev.view) return;
       if (!timer) timer = window.setTimeout(run, 250);
     });
+    const unsubOptimizer = useOptimizer.subscribe((o, prev) => {
+      if (o.result !== prev.result && !timer) timer = window.setTimeout(run, 250);
+    });
     run();
     return () => {
       unsub();
+      unsubOptimizer();
       if (timer) clearTimeout(timer);
     };
     // Runs once: `sum` only seeds the last summary, and the subscription reads the store itself.

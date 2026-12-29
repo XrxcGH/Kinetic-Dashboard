@@ -25,6 +25,8 @@ import { cssVar } from '../../lib/theme';
 import { collidingObstacleIds } from '../math/collision';
 import { routePlanFor, type AutoTimeline } from '../math/timeline';
 import { round3 } from '../model';
+import { closeOptimizer, optimizerOpen, useOptimizer } from '../optimize/ui/state';
+import { drawComparison } from '../optimize/ui/comparisonLayer';
 import { addWaypointAtEnd, insertWaypoint } from '../pathEdit';
 import { fileKey, undoTarget, useAutoBuilder, type HistoryKey, type Selection } from '../store';
 import { drawAuto, type DrawnAuto } from './autoLayer';
@@ -108,6 +110,7 @@ export class FieldEditorController implements EditHost {
         this.schedule();
       }),
     );
+    this.unsub.push(useOptimizer.subscribe(this.schedule));
     this.unsub.push(
       useRobot.subscribe((s, prev) => {
         if (s.values === prev.values && s.status === prev.status && s.topics === prev.topics && s.opModeState === prev.opModeState) return;
@@ -236,8 +239,10 @@ export class FieldEditorController implements EditHost {
 
     if (s.view.showKeepOuts) drawKeepOutHandles(ctx, m, C, scene, this.hover);
     let auto: DrawnAuto | null = null;
+    const drawMoves = drawComparison(ctx, m, C);
     if (m.pm) drawPath(ctx, m, m.pm, C, scene, placer, this.hover);
     else if (m.am) auto = drawAuto(ctx, m, m.am, C, scene, placer, route, this.hover);
+    drawMoves?.();
 
     drawDrafts(ctx, m, C, { drag: this.drag?.d ?? null, polygon: this.polygon, measure: this.measure, marks: this.marks, pointer: this.hoverPt });
     drawLive(ctx, m, C);
@@ -257,6 +262,10 @@ export class FieldEditorController implements EditHost {
   private onDown = (e: PointerEvent) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (this.drag) return; // one pointer at a time
+    if (optimizerOpen()) {
+      this.announce('Close Optimize to edit on the field');
+      return;
+    }
     // (the canvas takes focus natively on press, without the keyboard focus ring)
     this.touch = e.pointerType === 'touch' || e.pointerType === 'pen';
     this.flush();
@@ -362,7 +371,7 @@ export class FieldEditorController implements EditHost {
       return;
     }
     this.touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-    const hit = pickAt(this.scene, pt.x, pt.y, this.touch);
+    const hit = optimizerOpen() ? null : pickAt(this.scene, pt.x, pt.y, this.touch);
     const item = hit?.item ?? null;
     // redraw when the hovered item changes, while a readout follows the pointer near a curve, and for the polygon
     // rubber band; otherwise moving the pointer costs nothing
@@ -408,7 +417,7 @@ export class FieldEditorController implements EditHost {
     e.preventDefault();
     this.flush();
     const m = this.model;
-    if (!m || this.drag) return;
+    if (!m || this.drag || optimizerOpen()) return;
     const pt = this.local(e);
     const hit = pickAt(this.scene, pt.x, pt.y, false);
     if (!hit) return;
@@ -545,6 +554,12 @@ export class FieldEditorController implements EditHost {
     if (e.ctrlKey || e.metaKey) return; // Ctrl+S, Ctrl+D, ... belong to the shell (Control alone on a Mac does nothing)
     if (key === 'Alt') {
       e.preventDefault(); // keeps the window menu from taking focus during Alt-drags
+      return;
+    }
+    if (optimizerOpen()) {
+      if (key !== 'Escape') return;
+      e.preventDefault();
+      closeOptimizer();
       return;
     }
     if (key === 'Escape') {

@@ -1,0 +1,96 @@
+// What a new route changes, in words: the few words per path, and what the person should check (R13).
+import type { KAuto, KPath, KProject } from '@shared/protocol';
+import { listText } from '../../lib/text.ts';
+import { walkCommands } from '../commandTree.ts';
+import { distanceAtT, isHolonomic, sampleAt, shortestDeltaDeg, timeAtT, type Trajectory } from '../math/trajectory.ts';
+import { movedPose } from './moves.ts';
+import type { Move } from './params.ts';
+import type { PoseGroupInfo } from './poses.ts';
+
+const MARKER_MOVE_IN = 2;
+const MARKER_LESS_S = 0.1;
+const MARKER_TURN_DEG = 10;
+
+const len = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+export function whatChanged(was: KPath, now: KPath, project: KProject): string[] {
+  const out: string[] = [];
+  const last = was.waypoints.length - 1;
+  let inner = 0;
+  let curves = false;
+  const from = (c: { x: number; y: number } | null, a: { x: number; y: number }) => (c ? { x: c.x - a.x, y: c.y - a.y } : { x: 0, y: 0 });
+  was.waypoints.forEach((w, j) => {
+    const v = now.waypoints[j];
+    const d = len(w.anchor, v.anchor);
+    if (d > 0.005) {
+      if (j === 0) out.push(`Start moved ${d.toFixed(1)} in`);
+      else if (j === last) out.push(`End moved ${d.toFixed(1)} in`);
+      else inner++;
+    }
+    if (len(from(w.prevControl, w.anchor), from(v.prevControl, v.anchor)) > 0.05 || len(from(w.nextControl, w.anchor), from(v.nextControl, v.anchor)) > 0.05) curves = true;
+  });
+  if (curves) out.push('Curves');
+  if (inner) out.push(inner === 1 ? '1 middle waypoint moved' : `${inner} middle waypoints moved`);
+  if (isHolonomic(was, project)) {
+    const timing = was.rotationTargets.filter((r, i) => Math.abs(r.t - now.rotationTargets[i].t) > 1e-3).length;
+    if (timing) out.push(timing === 1 ? '1 turn timed anew' : `${timing} turns timed anew`);
+  }
+  for (const [what, a, b] of [
+    ['Start', was.idealStartingState, now.idealStartingState],
+    ['End', was.goalEndState, now.goalEndState],
+  ] as const) {
+    const turn = Math.abs(shortestDeltaDeg(a.rotationDeg, b.rotationDeg));
+    if (turn > 0.05) out.push(`${what} turned ${Math.round(turn * 10) / 10}°`);
+  }
+  return out;
+}
+
+/** The path an auto starts with, or null when it does not start by driving one. */
+function firstPath(auto: KAuto): string | null {
+  let first: string | null | undefined;
+  walkCommands(auto.command, (n) => {
+    if (first === undefined && (n.type === 'path' || n.type === 'pathfind')) first = n.type === 'path' ? n.path : null;
+  });
+  return first ?? null;
+}
+
+/** Where the robot must now stand before the match, for the autos whose start moved. */
+export function startNotes(groups: { group: PoseGroupInfo; move: Move }[], autos: Record<string, KAuto>, project: KProject): string[] {
+  const other = project.defaultAlliance === 'red' ? 'blue' : 'red';
+  const side = project.allianceFlip === 'none' ? '' : ` on the ${project.defaultAlliance} alliance, and at the matching place on the ${other} alliance`;
+  return groups.flatMap(({ group, move }) => {
+    const names = Object.keys(autos).filter((a) => group.startOf.includes(a) || group.members.some((m) => m.end === 'start' && m.path === firstPath(autos[a])));
+    if (!names.length) return [];
+    const p = movedPose(group.at, move);
+    const one = (v: number) => (Math.round(v * 10) / 10 || 0).toFixed(1);
+    return [
+      `${listText(names.map((n) => `“${n}”`))} now ${names.length > 1 ? 'start' : 'starts'} at (${one(p.x)}, ${one(p.y)}) facing ${one(p.rotationDeg)}°${side}. Put the robot there before the match. Old start marks on the field are wrong.`,
+    ];
+  });
+}
+
+/** The markers of a path that now happen elsewhere, with less time before the end, or with the robot facing another way. */
+export function markerNotes(name: string, was: Trajectory, now: Trajectory): string[] {
+  const out: string[] = [];
+  was.path.eventMarkers.forEach((m, i) => {
+    const after = now.path.eventMarkers[i];
+    const t0 = timeAtT(was, m.t);
+    const t1 = timeAtT(now, after.t);
+    const a = sampleAt(was, t0);
+    const b = sampleAt(now, t1);
+    const parts: string[] = [];
+    const moved = len(a, b);
+    if (moved > MARKER_MOVE_IN) parts.push(`${moved.toFixed(1)} in away from its old place`);
+    const less = was.totalTimeS - t0 - (now.totalTimeS - t1);
+    if (less > MARKER_LESS_S) parts.push(`${less.toFixed(2)} s less before the end of the path`);
+    const turn = Math.abs(shortestDeltaDeg(a.rotationDeg, b.rotationDeg));
+    if (turn > MARKER_TURN_DEG) parts.push(`the robot turned ${Math.round(turn)}° from before`);
+    if (parts.length) out.push(`Marker “${m.name}” on “${name}”: ${parts.join(', ')}. Check that the robot still has the time and place it needs.`);
+    if (typeof m.endT === 'number') {
+      const l0 = distanceAtT(was.sampling, m.endT) - distanceAtT(was.sampling, m.t);
+      const l1 = distanceAtT(now.sampling, m.endT) - distanceAtT(now.sampling, m.t);
+      if (Math.abs(l1 - l0) > MARKER_MOVE_IN) out.push(`“${m.name}” on “${name}” now runs over ${l1.toFixed(0)} in, before ${l0.toFixed(0)} in.`);
+    }
+  });
+  return out;
+}

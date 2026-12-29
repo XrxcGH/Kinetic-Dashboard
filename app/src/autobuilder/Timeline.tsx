@@ -19,6 +19,7 @@ import { formatClockSeconds, laneRows } from './ioCore';
 import { secondsLabel, useSeasonTiming } from '../lib/season';
 import { timeAtT } from './math/trajectory';
 import { formatSeconds } from './panels/logic';
+import { shownState } from './optimize/ui/state';
 import { parseFileKey, useAutoBuilder, type PreviewState } from './store';
 import { heldAt, type HeldLine } from './useAutoEstimate';
 
@@ -50,7 +51,7 @@ function useActiveSchedule(): { total: number; marks: Mark[]; error: string | nu
   const autoName = parsed?.kind === 'auto' ? parsed.name : null;
   const traj = usePathTrajectory(pathName);
   const tl = useAutoTimeline(autoName);
-  const path = useAutoBuilder((s) => (pathName ? (s.files[active!]?.doc as KPath | undefined) : undefined));
+  const path = useAutoBuilder((s) => (pathName ? (shownState(s).files[active!]?.doc as KPath | undefined) : undefined));
   return useMemo(() => {
     if (pathName) {
       if (!traj) return null;

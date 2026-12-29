@@ -182,6 +182,7 @@ public final class KineticTestGuard {
     private int exempt;
     private double ownMax = Double.NaN;
     private boolean exemptFromDefault;
+    private boolean fullDrivePower;
     private double timeLimitS = DEFAULT_TIME_LIMIT_S;
     private boolean stallAfterMotion;
 
@@ -259,10 +260,23 @@ public final class KineticTestGuard {
      * Skips Kinetic's default output cap (0.6) for this mechanism guard, for a check that spins a flywheel or roller in
      * place and needs full power, such as a top-speed measurement. A cap your code sets with
      * {@code Kinetic.tuning.maxPower} still applies, and so does this guard's {@link #maxPower(double)}. Off by
-     * default; a drive guard ignores it (a drive test moves the robot).
+     * default; a drive guard ignores it (see {@link #allowFullDrivePower(boolean)}).
      */
     public KineticTestGuard exemptFromDefaultCap(boolean on) {
         exemptFromDefault = on;
+        return this;
+    }
+
+    /**
+     * Skips Kinetic's default output cap (0.6) for this drive guard, for a test that needs full power, such as following
+     * a path at match speed. The robot then drives as fast as in a match: keep the whole route clear. It counts only for
+     * {@link Tier#STAND} and {@link Tier#HOLD}, never while hands may be near the robot. A cap your code sets with
+     * {@code Kinetic.tuning.maxPower} still applies, and so do this guard's {@link #maxPower(double)} and every other
+     * stop. Off by default; a mechanism guard ignores it. Example:
+     * {@code KineticTestGuard.drive(KineticTestGuard.Tier.HOLD).allowFullDrivePower(true)}
+     */
+    public KineticTestGuard allowFullDrivePower(boolean on) {
+        fullDrivePower = on;
         return this;
     }
 
@@ -300,7 +314,8 @@ public final class KineticTestGuard {
     /** The cap in effect: this guard's {@link #maxPower(double)} or its tier's default, and never above the team's. */
     public double maxPower() {
         double base = Double.isNaN(ownMax) ? tier.defaultMaxPower : ownMax;
-        return Math.min(base, TuneLimits.teamMax(exemptFromDefault && mechanism));
+        boolean noDefault = mechanism ? exemptFromDefault : fullDrivePower && (tier == Tier.STAND || tier == Tier.HOLD);
+        return Math.min(base, TuneLimits.teamMax(noDefault));
     }
 
     /** The time limit in seconds. */

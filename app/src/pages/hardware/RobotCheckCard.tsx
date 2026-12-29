@@ -440,6 +440,8 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
   const watched = useMemo(() => watchTargets(picked ?? defaultWatched(sensors), sensors), [picked, sensors]);
   const watchKey = watched.join('\n');
   const [refused, setRefused] = useState<Record<string, string>>({});
+  const refusedRef = useRef(refused);
+  refusedRef.current = refused;
 
   // ---- the watch: resent every TESTER_WATCH_RESEND_MS while allowed (robot/robotCheck.ts watchTick)
   const watchRef = useRef<WatchState>(NO_WATCH);
@@ -452,8 +454,8 @@ export function RobotCheckCard({ devices }: { devices: DeviceInfo[] }) {
       const { send, state: next } = watchTick(watchRef.current, names, ok, performance.now());
       watchRef.current = next;
       for (const m of send) {
-        if (m.value === 1 && !before.includes(m.name)) {
-          // a new watch: a checked request, so a refusal shows on the sensor's card
+        if (m.value === 1 && (!before.includes(m.name) || m.name in refusedRef.current)) {
+          // a new watch, or a refused one: a checked request, so a refusal shows on the sensor's card until one is accepted
           s.request({ t: 'hwSet', name: m.name, prop: 'watch', value: 1 }, 2000).then(
             (r) =>
               setRefused((p) => {

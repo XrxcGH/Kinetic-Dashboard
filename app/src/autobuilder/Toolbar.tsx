@@ -23,6 +23,8 @@ import { saveAll } from './files/saveFiles';
 import { sendActiveToRobot } from './files/sendToRobot';
 import { locationLabel } from './files/storageLocation';
 import { openFileSource, openRouteSources } from './exportRoutes';
+import { OptimizeToolbarButton } from './optimize/ui/OptimizeButton';
+import { sayRouteWaits, useOptimizer } from './optimize/ui/state';
 import { activeEntry, anyDirty, undoTarget, useAutoBuilder, type EditorTool, type RobotSync, type ViewState } from './store';
 
 const TOOLS: { id: EditorTool; label: string; icon: AbIconName; pathOnly: boolean; hint: string }[] = [
@@ -132,7 +134,8 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
   const drawn: AllianceColor = s.defaultAlliance;
   const shown: AllianceColor = s.view.alliance ?? drawn;
   const flips = s.allianceFlip !== 'none';
-  const toolEnabled = (t: (typeof TOOLS)[number]) => !!entry && !(t.pathOnly && !isPath);
+  const optimizing = useOptimizer((o) => o.phase !== 'closed');
+  const toolEnabled = (t: (typeof TOOLS)[number]) => !!entry && !optimizing && !(t.pathOnly && !isPath);
   const focusTool: EditorTool = TOOLS.some((t) => t.id === s.tool && toolEnabled(t)) ? s.tool : 'select';
 
   const loc = s.location;
@@ -252,7 +255,7 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
               role="radio"
               aria-checked={on}
               aria-label={t.label}
-              title={t.hint}
+              title={optimizing ? 'Close Optimize to edit' : t.hint}
               disabled={disabled}
               tabIndex={t.id === focusTool ? 0 : -1}
               className={`ab-tool${on ? ' active' : ''}`}
@@ -277,6 +280,7 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
       </div>
 
       <div className="ab-tb-group ab-tb-view">
+        <OptimizeToolbarButton />
         {flips && (
           <div className="seg ab-alliance" role="group" aria-label="Preview alliance" title={`Files are drawn for ${drawn}; the other alliance is flipped (${s.allianceFlip})`}>
             {(['red', 'blue'] as const).map((a) => (
@@ -313,7 +317,10 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           type="button"
           className={`btn small${dirtyAny ? ' primary' : ''}${busy ? ' busy' : ''}`}
           onClick={() => {
-            if (!busy) void saveAll();
+            if (!busy) {
+              sayRouteWaits('save');
+              void saveAll();
+            }
           }}
           // Not `disabled` while busy: the button keeps the keyboard focus, also for the dialog that a send or save opens.
           aria-disabled={!!busy || undefined}
@@ -327,7 +334,10 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           type="button"
           className="btn small"
           onClick={() => {
-            if (!busy) void sendActiveToRobot();
+            if (!busy) {
+              sayRouteWaits('send');
+              void sendActiveToRobot();
+            }
           }}
           disabled={!entry}
           aria-disabled={!!busy || undefined}

@@ -19,5 +19,5 @@ function hiddenUpTo(sel) {
 test('Save and Send to robot keep their words in a 1366 px window (a 1118 px toolbar beside the open side menu)', () => {
   assert.ok(hiddenUpTo('.ab-tb-actions .ab-btn-label') < 1118);
   assert.ok(hiddenUpTo('.ab-tb-actions .ab-btn-label') >= 960, 'a 1024 px window still shows the icons');
-  assert.equal(hiddenUpTo('.ab-view-btn .ab-btn-label'), 1279);
+  assert.equal(hiddenUpTo('.ab-view-btn .ab-btn-label'), 1359);
 });

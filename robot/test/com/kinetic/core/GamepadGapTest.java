@@ -197,6 +197,7 @@ public class GamepadGapTest {
         frame(first, HELD); // refused: the second one drives
         assertEquals(second, core.gamepads.slots[0].owner);
         off(second);
+        waitForStick(0); // the gamepad thread lets go in its next cycle
         ignored(first, HELD);
         frame(first, REST);
         assertFalse("refused until it is turned off", driving());
@@ -209,6 +210,7 @@ public class GamepadGapTest {
         timeOut(first);
         frame(second, REST);
         off(second);
+        waitForStick(0); // the gamepad thread lets go in its next cycle
         ignored(first, HELD);
         frame(first, REST);
         drives(first);
@@ -297,6 +299,7 @@ public class GamepadGapTest {
     public void anotherLaptopsOffDoesNotEndTheWait() throws Exception {
         timeOut(first);
         off(second);
+        waitForStick(0); // the gamepad thread lets go in its next cycle
         ignored(first, HELD);
     }
 }

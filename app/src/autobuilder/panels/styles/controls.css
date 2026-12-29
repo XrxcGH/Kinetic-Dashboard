@@ -59,6 +59,11 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+.ab-num-box .ab-num-input:focus,
+.ab-num-box .ab-num-input:focus-visible {
+  outline: none;
+  box-shadow: none; /* the box shows the ring */
+}
 .ab-num-input::placeholder {
   color: var(--muted);
   opacity: 1;

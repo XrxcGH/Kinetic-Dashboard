@@ -1,0 +1,242 @@
+/* The optimizer panel (OptimizePanel.tsx): the inspector column with its buttons fixed at the bottom. */
+
+.ab-opt {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  outline: none;
+  animation: ab-in var(--dur) var(--ease) both;
+}
+.ab-inspector.ab-optimizing {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.ab-inspector.ab-optimizing > .ab-opt {
+  flex: 1 1 0;
+}
+.ab-opt-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.ab-opt-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  scroll-padding-block: 48px; /* Tab shows a field with its help */
+}
+.ab-opt-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-3) 0 var(--space-4);
+}
+.ab-opt-block:last-child {
+  padding-bottom: var(--space-4);
+}
+.ab-opt-block > .ab-sub,
+.ab-opt-options > .ab-sub {
+  margin: 0;
+  padding: 0;
+}
+.ab-opt-body > .ab-sec {
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.ab-opt-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.ab-opt-foot > .btn:first-of-type {
+  flex: 1 1 auto;
+}
+.ab-opt-foot > .btn {
+  gap: 6px;
+}
+.ab-opt-foot > .ab-msg {
+  flex-basis: 100%;
+}
+.ab-opt .btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ab-opt-lead,
+.ab-opt-state,
+.ab-opt-note {
+  margin: 0;
+  line-height: 1.45;
+}
+.ab-opt-note {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.ab-opt-state {
+  font-weight: 600;
+}
+
+/* What may change */
+.ab-opt-options {
+  margin: 0;
+  padding-top: var(--space-2);
+  border: 0;
+}
+.ab-opt-options > legend {
+  float: left; /* a legend ignores the padding above it otherwise */
+  width: 100%;
+}
+.ab-opt-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: 24px;
+  cursor: pointer;
+}
+.ab-opt-check > input {
+  flex: none;
+  margin-top: 1px;
+}
+.ab-opt-check-name,
+.ab-opt-check-hint {
+  display: block;
+  line-height: 1.4;
+}
+.ab-opt-check-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Poses */
+.ab-opt-poses,
+.ab-opt-list,
+.ab-opt-changes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ab-opt-poses {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ab-opt-pose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0 var(--space-1);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--border-strong);
+}
+
+/* The search and its result */
+.ab-opt-bar {
+  position: relative;
+  height: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-pill);
+  background: var(--bg-2);
+}
+.ab-opt-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transition: transform var(--dur-slow) linear;
+}
+/* The search can stay at one number for a while on a slow computer: this keeps moving. */
+.ab-opt-bar::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 35%, transparent), transparent) no-repeat -45% 0 / 30% 100%;
+  content: '';
+  animation: ab-opt-sweep 1.6s linear infinite;
+}
+@keyframes ab-opt-sweep {
+  from {
+    background-position: -45% 0;
+  }
+  to {
+    background-position: 145% 0;
+  }
+}
+.ab-opt-sofar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  margin: 0;
+}
+.ab-opt-headline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ab-opt-headline > div {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+/* Short, so that two notes show above the buttons in the smallest window. */
+.ab-opt-notes {
+  gap: 6px;
+  font-size: 12px;
+}
+.ab-opt-notes > .ab-msg {
+  font-size: inherit;
+  line-height: 1.35;
+}
+.ab-opt-big {
+  font-size: 26px;
+  font-weight: 700;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.ab-opt-was {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.ab-opt-changes {
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.ab-opt-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--space-2);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ab-opt-list > li:last-child {
+  border-bottom: 0;
+}
+.ab-opt-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ab-opt-times {
+  font-size: 12px;
+}
+.ab-opt-what {
+  color: var(--text-2);
+  font-size: 12px;
+}
+.ab-opt-times + .ab-opt-what {
+  flex-basis: 100%;
+}

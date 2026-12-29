@@ -33,7 +33,15 @@ export interface OptimizeOptions {
   turnTiming: boolean;
   /** Also change stretches with a point-towards zone or a command that runs over a stretch (never a constraint zone). */
   heldStretches: boolean;
+  /**
+   * Room (in) to keep beside every obstacle and the wall, on top of their margins.  Where the drawn route is closer than
+   * that, the new one may be as close.
+   */
+  extraRoomIn: number;
 }
+
+export const EXTRA_ROOM_IN = 2;
+export const MAX_EXTRA_ROOM_IN = 12;
 
 export interface OptimizeRequest {
   project: KProject;
