@@ -13,6 +13,7 @@ No checklist yet? Click **Create a starter checklist**. Kinetic writes a generic
 
 - [ ] **1.1** Battery above 12.6 V. Battery: ____ V
 - [ ] **1.2** Wires, wheels, and mechanisms checked by hand.
+- [ ] **1.3** The robot is on blocks, and everyone knows how to stop it.
 
 ## 2. On the robot
 
@@ -39,10 +40,10 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 ## Work through it
 
 1. Click a step (or press **J** / **K** to move). The selected step has a purple outline; the next open step has a **next** badge.
-2. When a step names an OpMode in quotes or bold (for example **"Driver TeleOp"**), the step shows **INIT**, **START**, and **STOP** buttons for it. An Autonomous OpMode in INIT also gets [Start in 5 s](#start-in-5-s).
+2. When a step names an OpMode in quotes or bold (for example **"Driver TeleOp"**), the step shows **INIT**, **START**, and **STOP** buttons for it. While another OpMode is on, the step says which one **INIT** ends. An Autonomous OpMode in INIT also gets [Start in 5 s](#start-in-5-s).
 3. When a step quotes a telemetry caption (for example "IMU yaw / pitch / roll (deg)"), the selected step shows its **live value**.
 4. Click **Capture values** to save the matching telemetry (or the whole telemetry screen) inside the step, with the time.
-5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected and scrolled into view (the next one below, or else the first one left above). After a fail, the failed step stays selected so its fix-it note stays in view; **Next open step** moves on when you are ready.
+5. Mark the result: **P** pass, **F** fail, **S** skip, **U** undo. After a pass or skip, the next open step is selected and scrolled into view (the next one below, or else the first one left above). After a fail, the failed step stays selected so its fix-it note stays in view; **Next open step** moves on when you are ready. With the filter **Not done** or **Failed**, a step that you mark stays in the list until you click a filter again, and the keys work only on the steps that show.
 6. Click **Add a note** for anything worth writing down.
 
 The right-hand panel always shows the robot connection, battery voltage, the active OpMode with **START** and **STOP**, and the full telemetry. On narrow windows it moves above the list.

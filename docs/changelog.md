@@ -18,7 +18,6 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Test Day**: Kinetic no longer keeps a copy of results from before version 1.9.33, which nobody could open. **New session** deletes a copy that is already there.
 - **Test Day**: in a narrow window, **without a step** takes you to a title that is in view.
 - **Test Day**: while an OpMode is on, the steps of other OpModes say which one **INIT** ends.
-- **Pre-match self-check**: the step for the **Robot check** says to put the robot on blocks first.
 
 ## 1.9.35
 
