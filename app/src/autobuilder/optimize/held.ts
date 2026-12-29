@@ -2,9 +2,10 @@
 // command collects what lies under the drawn curve), and the travel directions at a waypoint as the planner sees them.
 import type { KPath, KPoint } from '@shared/protocol';
 import { CUSP_DEG, CORNER_DEG, EPS_DERIV, RAD2DEG, shortestDeltaDeg, segmentControls } from '../math/trajectory.ts';
+import type { Beside } from './beside.ts';
 
-/** Per segment: why its shape is held (for the person), or null when it may change. */
-export function heldSegments(path: KPath, heldStretches: boolean): (string | null)[] {
+/** Per segment: why its shape is held (for the person), or null when it may change.  `beside`: commands of the autos. */
+export function heldSegments(path: KPath, heldStretches: boolean, beside: Beside[] = []): (string | null)[] {
   const out: (string | null)[] = new Array(Math.max(0, path.waypoints.length - 1)).fill(null);
   const hold = (a: number, b: number, why: string) => {
     const lo = Math.min(a, b);
@@ -16,6 +17,7 @@ export function heldSegments(path: KPath, heldStretches: boolean): (string | nul
   if (!heldStretches) {
     for (const z of path.pointTowardsZones) hold(z.minT, z.maxT, `the point-towards zone “${z.name}”`);
     for (const m of path.eventMarkers) if (typeof m.endT === 'number') hold(m.t, m.endT, `the running command “${m.name}”`);
+    for (const b of beside) hold(0, b.untilT, `the command “${b.command}” beside it in “${b.auto}”`);
   }
   return out;
 }

@@ -221,7 +221,8 @@ test('extra room is kept beside an area and the wall, or as much of it as the dr
     const now = roomOf(faster(r, p, near), near);
     now.forEach((d, i) => assert.ok(d >= Math.min(extra, drawn[i]) - 0.03, `${extra} in, ${i}: ${drawn[i]} -> ${d}`));
     assert.ok(r.paths[0].after >= none.paths[0].after - 0.005);
-    assert.deepEqual(r.notes, []);
+    // half the drawn room or less is worth a note, however much was asked for
+    assert.deepEqual(r.notes.map((n) => /with (\d\.\d) in to spare/.exec(n)?.[1]), extra === 2 ? ['2.0'] : []);
   }
   // left out, as in an older request: 2 in
   const { extraRoomIn: _, ...old } = ALL;

@@ -3,6 +3,7 @@
 import type { KPath, KPoint, KProject, KWaypoint } from '@shared/protocol';
 import { DEG, isHolonomic, wrapDeg } from '../math/trajectory.ts';
 import { round3 } from '../model.ts';
+import type { Beside } from './beside.ts';
 import { rollsAt } from './check.ts';
 import { heldSegments, joinKind, travelAngle } from './held.ts';
 import type { OptimizeOptions } from './types.ts';
@@ -13,6 +14,8 @@ export interface Var {
   step: number;
   lo: number;
   hi: number;
+  /** Of a path: the waypoint it changes, or for a rotation target its place (waypoint units). */
+  at?: number;
 }
 
 /** How a pose moves (path frame). */
@@ -30,6 +33,13 @@ export interface PathPlan {
   straight: number[];
   /** The same with the free middle waypoints on the straight way between the fixed ones. */
   direct: number[];
+  /**
+   * The waypoints (path frame), those that may move and that `inside` allows averaged with their neighbors this many
+   * times (Infinity = on the straight way between the fixed ones).
+   */
+  averaged(times: number, inside?: (j: number) => boolean): KPoint[];
+  /** The numbers for middle waypoints at `at`, with handles without a jump in the bend from one curve to the next. */
+  through(at: KPoint[], inside?: (j: number) => boolean): number[];
   /** The path for the numbers x (from index `at` on) with the moved waypoints; rounded like every edit. */
   build(x: ArrayLike<number>, at: number, moves?: ReadonlyMap<number, Move>): KPath;
 }
@@ -43,6 +53,8 @@ const MARKER_GAP = 0.05;
 
 interface Side {
   /** Drawn direction (rad, of travel) and length. */
+  drawn: number;
+  /** The direction to start from: drawn, or in between at a smoothed corner. */
   angle: number;
   length: number;
   dirVar: number;
@@ -57,17 +69,19 @@ interface Spot {
 const dist = (a: KPoint, b: KPoint) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** The free numbers of a path.  `smoothCorners` makes every corner that is not a cusp a smooth join. */
-export function planPath(name: string, path: KPath, project: KProject, options: OptimizeOptions, smoothCorners = false): PathPlan {
+/** The free numbers of a path.  `smoothed` corners become smooth joins, unless they are cusps. */
+export function planPath(name: string, path: KPath, project: KProject, options: OptimizeOptions, beside: Beside[] = [], smoothed: (j: number) => boolean = () => false): PathPlan {
   const w = path.waypoints;
   const n = w.length;
   const vars: Var[] = [];
-  const free = (start: number, step: number, lo: number, hi: number) => vars.push({ start: clamp(start, lo, hi), step, lo, hi }) - 1;
+  let place = 0;
+  const free = (start: number, step: number, lo: number, hi: number) => vars.push({ start: clamp(start, lo, hi), step, lo, hi, at: place }) - 1;
   const holonomic = isHolonomic(path, project);
-  const held = heldSegments(path, options.heldStretches).map((h) => h !== null);
+  const held = heldSegments(path, options.heldStretches, beside).map((h) => h !== null);
   const chord = (i: number) => dist(w[i].anchor, w[i + 1].anchor);
 
   const spots = w.map((p, j): Spot => {
+    place = j;
     const spot: Spot = { anchorVar: -1, prev: null, next: null };
     if (p.locked) return spot;
     const inner = j > 0 && j < n - 1;
@@ -86,7 +100,8 @@ export function planPath(name: string, path: KPath, project: KProject, options: 
       const drawn = c ? dist(c, p.anchor) : 0;
       const lo = Math.min(MIN_HANDLE_IN, Math.max(0.05, seg / 6));
       const hi = Math.max(drawn, 1.5 * seg, 6);
-      return { angle: travelAngle(path, j, which), length: drawn, dirVar: -1, lenVar: free(drawn, clamp(0.15 * seg, 0.5, 10), lo, hi) };
+      const angle = travelAngle(path, j, which);
+      return { drawn: angle, angle, length: drawn, dirVar: -1, lenVar: free(drawn, clamp(0.15 * seg, 0.5, 10), lo, hi) };
     };
     if (j > 0 && !heldPrev) spot.prev = side('prev');
     if (j < n - 1 && !heldNext) spot.next = side('next');
@@ -98,7 +113,7 @@ export function planPath(name: string, path: KPath, project: KProject, options: 
     } else if (spot.prev && spot.next) {
       const kind = joinKind(path, j);
       if (kind === 'smooth') spot.prev.dirVar = spot.next.dirVar = turn();
-      else if (kind === 'corner' && smoothCorners) {
+      else if (kind === 'corner' && smoothed(j)) {
         const a = spot.prev.angle;
         const b = spot.next.angle;
         spot.prev.angle = spot.next.angle = Math.atan2(Math.sin(a) + Math.sin(b), Math.cos(a) + Math.cos(b));
@@ -112,7 +127,11 @@ export function planPath(name: string, path: KPath, project: KProject, options: 
   });
 
   const targets = holonomic && options.turnTiming ? freeTargets(path, held) : [];
-  for (const t of targets) if (t.free) t.at = free(path.rotationTargets[t.index].t, 0.15, t.lo, t.hi);
+  for (const t of targets) {
+    if (!t.free) continue;
+    place = path.rotationTargets[t.index].t;
+    t.at = free(place, 0.15, t.lo, t.hi);
+  }
 
   const build = (x: ArrayLike<number>, at: number, moves?: ReadonlyMap<number, Move>): KPath => {
     const waypoints = w.map((p, j): KWaypoint => {
@@ -129,6 +148,8 @@ export function planPath(name: string, path: KPath, project: KProject, options: 
         if (h) {
           const a = h.angle + spin + (h.dirVar >= 0 ? x[at + h.dirVar] : 0);
           const l = sign * x[at + h.lenVar];
+          // an unchanged handle stays as it is: rounding it anew could make a tight join a little tighter
+          if (!moved && a === h.drawn && x[at + h.lenVar] === vars[h.lenVar].start) return c;
           return { x: round3(anchor.x + l * Math.cos(a)), y: round3(anchor.y + l * Math.sin(a)) };
         }
         if (!c || (!moved && !spin)) return c;
@@ -198,7 +219,68 @@ export function planPath(name: string, path: KPath, project: KProject, options: 
   });
   const straight = along(anchors);
   const direct = spots.some((s) => s.anchorVar >= 0) ? along(line) : straight;
-  return { name, path, vars, straight, direct, build };
+  const averaged = (times: number, inside: (j: number) => boolean = () => true): KPoint[] => {
+    const free = (j: number) => spots[j].anchorVar >= 0 && inside(j);
+    let at = anchors.map((p, j) => (times === Infinity && free(j) ? line[j] : p));
+    for (let k = 0; k < Math.min(times, 1000) && times !== Infinity; k++) {
+      at = at.map((p, j) => (free(j) ? { x: (at[j - 1].x + 2 * p.x + at[j + 1].x) / 4, y: (at[j - 1].y + 2 * p.y + at[j + 1].y) / 4 } : p));
+    }
+    return at;
+  };
+  const through = (to: KPoint[], inside: (j: number) => boolean = () => true): number[] => {
+    const at = to.map((p, j) => (spots[j].anchorVar >= 0 && inside(j) ? p : anchors[j]));
+    const fixed = spots.map((s, j) => {
+      const h = s.prev ?? s.next;
+      if (inside(j) && h && h.dirVar >= 0) return null;
+      const a = h?.drawn ?? travelAngle(path, j, j ? 'prev' : 'next');
+      return { x: Math.cos(a), y: Math.sin(a) };
+    });
+    const x = vars.map((v) => v.start);
+    const set = (i: number, v: number) => (x[i] = clamp(v, vars[i].lo, vars[i].hi));
+    splineTangents(at, fixed).forEach((d, j) => {
+      const s = spots[j];
+      if (!inside(j)) return;
+      if (s.anchorVar >= 0) {
+        set(s.anchorVar, at[j].x - anchors[j].x);
+        set(s.anchorVar + 1, at[j].y - anchors[j].y);
+      }
+      for (const h of [s.prev, s.next]) {
+        if (!h) continue;
+        set(h.lenVar, (Math.hypot(d.x, d.y) * dist(at[j], at[h === s.prev ? j - 1 : j + 1])) / 3);
+        if (h.dirVar >= 0) set(h.dirVar, wrapDeg((Math.atan2(d.y, d.x) - h.angle) / DEG) * DEG);
+      }
+    });
+    return x;
+  };
+  return { name, path, vars, straight, direct, averaged, through, build };
+}
+
+/** The derivative (per in of chord) at each point of the cubic spline through `at`; `fixed` ones are given. */
+function splineTangents(at: KPoint[], fixed: (KPoint | null)[]): KPoint[] {
+  const last = at.length - 1;
+  const h = at.slice(1).map((p, i) => Math.max(1e-6, dist(p, at[i])));
+  const slope = (i: number, k: 'x' | 'y') => (at[i + 1][k] - at[i][k]) / h[i];
+  const solve = (k: 'x' | 'y'): number[] => {
+    // each row: before, own, after, right side; solved from the front, then back
+    const rows = at.map((_, j): [number, number, number, number] => {
+      const f = fixed[j];
+      if (f) return [0, 1, 0, f[k]];
+      if (j === 0) return [0, 2, 1, 3 * slope(0, k)];
+      if (j === last) return [1, 2, 0, 3 * slope(last - 1, k)];
+      return [h[j], 2 * (h[j - 1] + h[j]), h[j - 1], 3 * (h[j] * slope(j - 1, k) + h[j - 1] * slope(j, k))];
+    });
+    for (let j = 1; j <= last; j++) {
+      const f = rows[j][0] / rows[j - 1][1];
+      rows[j][1] -= f * rows[j - 1][2];
+      rows[j][3] -= f * rows[j - 1][3];
+    }
+    const out = new Array<number>(at.length).fill(0);
+    for (let j = last; j >= 0; j--) out[j] = (rows[j][3] - (j < last ? rows[j][2] * out[j + 1] : 0)) / rows[j][1];
+    return out;
+  };
+  const x = solve('x');
+  const y = solve('y');
+  return x.map((v, j) => ({ x: v, y: y[j] }));
 }
 
 interface Target {

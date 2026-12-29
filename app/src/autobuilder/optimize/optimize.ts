@@ -9,36 +9,26 @@ import { own } from '../../lib/own.ts';
 import { pathNamesOf } from '../commandTree.ts';
 import { isSampledPath } from '../modelParse.ts';
 import { tryGenerateTrajectory } from '../math/trajectory.ts';
-import { baseline, collidesLonger, excess, makeChecker, measure, type Baseline, type Checker } from './check.ts';
+import { besidePaths, type Beside } from './beside.ts';
+import { Block, type Control, type Item, type Poses } from './block.ts';
+import { baseline, makeChecker, type Checker } from './check.ts';
 import { clearanceNotes } from './clearance.ts';
-import { applyMoves, isStill, moveInFrame, movedPose, moveOf, poseMove, type PoseMove } from './moves.ts';
-import { planPath, type Move, type PathPlan, type Var } from './params.ts';
+import { applyMoves, isStill, movedPose, moveOf, poseMove, type PoseMove } from './moves.ts';
+import { planPath, type Move } from './params.ts';
+import { LONG_PATH, MORE_STARTS, isCorner, searchLongPath, searchPath } from './pathSearch.ts';
 import { drivingRank, poseGroupInfos, type PoseGroupInfo } from './poses.ts';
-import { markerNotes, startNotes, whatChanged } from './report.ts';
-import { evolve, gauss, seeded, type Rng } from './search.ts';
-import { newRuleNotes, startGuards, timelineOf, type StartExcess } from './startRules.ts';
+import { besideNotes, markerNotes, startNotes, whatChanged } from './report.ts';
+import { seeded } from './search.ts';
+import { newRuleNotes, startGuards, timelineOf } from './startRules.ts';
 import { EXTRA_ROOM_IN, MAX_EXTRA_ROOM_IN, type OptimizeProgress, type OptimizeRequest, type OptimizeResult } from './types.ts';
 
 /** A result is offered from this gain on (s). */
 export const MIN_GAIN_S = 0.02;
 /** One path of an auto changes, or a pose moves, only for this much (s). */
 const MIN_PART_S = 0.005;
-/**
- * What a broken rule costs the search (s): a small step, then steeper than any gain.  A high step would make the search
- * settle wherever it first meets a limit.  Whatever it costs, a candidate that breaks a rule is never kept.
- */
-const BROKEN_S = 0.02;
-const BROKEN_SLOPE = 4;
-/** Of this many tries, one in ten must break no rule; the price of a broken one doubles until it is so. */
-const PRICE_TRIES = 60;
-const PRICE_MAX = 64;
 /** The budget in timed paths, and how far the clock may go over it on a slow computer. */
 const TRIES_PER_MS = 3;
 const CLOCK_FACTOR = 2;
-/** Further starts of one path; four in a row without a gain end the search. */
-const MORE_STARTS = 12;
-const MAX_IDLE = 4;
-const TRIES_PER_VAR = 70;
 const POSE_ROUNDS = 3;
 
 export interface OptimizeHooks {
@@ -56,34 +46,6 @@ export function emptyResult(status: OptimizeResult['status'], message: string): 
   return { status, message, paths: [], project: null, autos: {}, autoTimes: [], poses: [], notes: [] };
 }
 const NONE = 'No faster route was found.';
-
-/** One path in the search. */
-interface Item {
-  name: string;
-  base: Baseline;
-  /** How often the target drives it; 0 = it only moves along with a pose. */
-  uses: number;
-  /** Another plan when corners could be smoothed. */
-  plans: PathPlan[];
-  plan: PathPlan;
-  /** The best so far: null = as drawn (apart from moved poses). */
-  x: number[] | null;
-  path: KPath;
-  timeS: number;
-  /** Poses that may move, and the waypoint they move. */
-  poses: { pose: PoseMove; index: number }[];
-}
-
-type Poses = Map<PoseMove, number[]>;
-
-interface Control {
-  evals: number;
-  seed: number;
-  starts: number;
-  over(): boolean;
-  /** Share of the budget used, 0 to 1. */
-  used(): number;
-}
 
 export function optimize(req: OptimizeRequest, hooks: OptimizeHooks = {}): OptimizeResult {
   try {
@@ -141,25 +103,28 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
   const names = auto ? [...new Set(pathNamesOf(auto))] : [target.name];
   const room = Number.isFinite(options.extraRoomIn) ? Math.min(MAX_EXTRA_ROOM_IN, Math.max(0, options.extraRoomIn)) : EXTRA_ROOM_IN;
   const checker = makeChecker(project, options.heldStretches, room);
+  const beside = besidePaths(project, paths, autos);
   const notes: string[] = [];
   const items = new Map<string, Item>();
   const why: string[] = [];
   for (const name of names) {
     const path = own(paths, name)!;
     const error = !path ? `“${name}” does not exist.` : isSampledPath(path) ? `“${name}” is an imported path, which stays as it is. Make it editable first.` : undefined;
-    const base = error === undefined ? baseline(path, checker) : null;
+    const runs = beside.get(name) ?? [];
+    const base = error === undefined ? baseline(path, checker, runs) : null;
     if (!base) {
       why.push(error ?? `“${name}” cannot be driven: ${tryGenerateTrajectory(path, project).error ?? 'its time is not a number'}.`);
       continue;
     }
-    const plans = [planPath(name, path, project, options)];
-    if (options.curves && base.turns.some((t, j) => t > 2 && t <= 90 && !path.waypoints[j].locked)) plans.push(planPath(name, path, project, options, true));
-    items.set(name, { name, base, uses: auto ? pathNamesOf(auto).filter((n) => n === name).length : 1, plans, plan: plans[0], x: null, path, timeS: base.m.timeS, poses: [] });
+    const plans = [planPath(name, path, project, options, runs)];
+    if (options.curves && base.turns.some((t, j) => isCorner(t) && !path.waypoints[j].locked)) plans.push(planPath(name, path, project, options, runs, () => true));
+    items.set(name, { name, base, beside: runs, uses: auto ? pathNamesOf(auto).filter((n) => n === name).length : 1, plans, plan: plans[0], x: null, path, timeS: base.m.timeS, poses: [] });
   }
   if (!items.size) return emptyResult('error', why[0] ?? `“${target.name}” drives no path.`);
   notes.push(...why);
+  if (!options.heldStretches) for (const i of items.values()) notes.push(...besideNotes(i.name, i.beside));
 
-  const moves = movablePoses(req, items, checker, notes);
+  const moves = movablePoses(req, items, checker, notes, beside);
   const guards = startGuards(moves, req.season ?? null, project, paths, autos);
   const targets = [...items.values()].filter((i) => i.uses > 0);
   if (!moves.length && targets.every((i) => i.plan.vars.length === 0)) {
@@ -180,10 +145,12 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
 
   for (const item of targets) {
     const block = new Block([item], [], poses, checker, ctl, guards);
-    yield* searchPath(block, item, ctl, ctl.used() + (1 - ctl.used()) / (parts - done), progress);
+    const until = ctl.used() + (1 - ctl.used()) / (parts - done);
+    if (item.base.path.waypoints.length >= LONG_PATH) yield* searchLongPath(block, item, req, ctl, until, progress);
+    else yield* searchPath(block, item, ctl, until, progress);
     done++;
     // not worth a change to the file
-    if (item.base.m.timeS - item.timeS < MIN_PART_S) Object.assign(item, { x: null, path: item.base.path, timeS: item.base.m.timeS });
+    if (item.base.m.timeS - item.timeS < MIN_PART_S) Object.assign(item, { x: null, path: item.base.path, timeS: item.base.m.timeS, plan: item.plans[0] });
   }
 
   const plain = new Map([...items].map(([k, i]) => [k, { ...i }]));
@@ -205,7 +172,7 @@ function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<Optimize
 }
 
 /** The allowed poses that touch the target; the other paths that meet there join `items`. */
-function movablePoses(req: OptimizeRequest, items: Map<string, Item>, checker: Checker, notes: string[]): PoseMove[] {
+function movablePoses(req: OptimizeRequest, items: Map<string, Item>, checker: Checker, notes: string[], beside: Map<string, Beside[]>): PoseMove[] {
   const { project, paths } = req;
   if (!req.poses.length) return [];
   const out: PoseMove[] = [];
@@ -215,7 +182,7 @@ function movablePoses(req: OptimizeRequest, items: Map<string, Item>, checker: C
     if (!allowance || !group.paths.some((n) => targets.has(n))) continue;
     const pose = poseMove(group, allowance);
     if (!pose) continue;
-    const others = group.paths.filter((n) => !items.has(n)).map((n) => ({ n, base: isSampledPath(paths[n]) ? null : baseline(paths[n], checker) }));
+    const others = group.paths.filter((n) => !items.has(n)).map((n) => ({ n, base: isSampledPath(paths[n]) ? null : baseline(paths[n], checker, beside.get(n)) }));
     const broken = others.find((o) => !o.base);
     const reason = group.fixedReason ?? (broken ? `“${broken.n}” cannot be driven` : null);
     if (reason) {
@@ -224,8 +191,9 @@ function movablePoses(req: OptimizeRequest, items: Map<string, Item>, checker: C
     }
     const still = { ...req.options, curves: false, waypoints: false, turnTiming: false };
     for (const { n, base } of others) {
-      const plan = planPath(n, paths[n], project, still);
-      items.set(n, { name: n, base: base!, uses: 0, plans: [plan], plan, x: null, path: paths[n], timeS: base!.m.timeS, poses: [] });
+      const runs = beside.get(n) ?? [];
+      const plan = planPath(n, paths[n], project, still, runs);
+      items.set(n, { name: n, base: base!, beside: runs, uses: 0, plans: [plan], plan, x: null, path: paths[n], timeS: base!.m.timeS, poses: [] });
     }
     for (const m of group.members) {
       const n = paths[m.path].waypoints.length;
@@ -234,141 +202,6 @@ function movablePoses(req: OptimizeRequest, items: Map<string, Item>, checker: C
     out.push(pose);
   }
   return out;
-}
-
-/** Paths, and at most one pose, that change together. */
-class Block {
-  /** Drawn or found so far, the number a candidate has to beat. */
-  best: number;
-  items: Item[];
-  moving: PoseMove[];
-  private price = 1;
-  private tries = 0;
-  private sound = 0;
-  private poses: Poses;
-  private checker: Checker;
-  private ctl: Control;
-  private guards: Map<PoseMove, StartExcess>;
-
-  constructor(items: Item[], moving: PoseMove[], poses: Poses, checker: Checker, ctl: Control, guards: Map<PoseMove, StartExcess>) {
-    this.items = items;
-    this.moving = moving;
-    this.poses = poses;
-    this.checker = checker;
-    this.ctl = ctl;
-    this.guards = guards;
-    this.best = items.reduce((s, i) => s + this.share(i, i.timeS), 0);
-  }
-
-  /** A path of the target counts each time it is driven; another one only when it gets slower. */
-  private share(i: Item, timeS: number): number {
-    return i.uses ? i.uses * timeS : Math.max(0, timeS - i.base.m.timeS);
-  }
-
-  vars(): Var[] {
-    return [...this.moving.flatMap((p) => p.vars), ...this.items.flatMap((i) => i.plan.vars)];
-  }
-
-  /** The best so far as numbers. */
-  now(): number[] {
-    return [...this.moving.flatMap((p) => this.poses.get(p)!), ...this.items.flatMap((i) => i.x ?? i.plan.vars.map((v) => v.start))];
-  }
-
-  straight(): number[] {
-    return [...this.moving.flatMap((p) => this.poses.get(p)!), ...this.items.flatMap((i) => i.plan.straight)];
-  }
-
-  /** Time (s) plus what broken rules cost.  Keeps the candidate when it is the best that breaks none. */
-  cost(x: ArrayLike<number>): number {
-    this.ctl.evals += this.items.length;
-    const { project } = this.checker;
-    let at = 0;
-    let broken = 0;
-    const moved = new Map<PoseMove, Move>();
-    for (const p of this.moving) {
-      const m = moveOf(p, x, at);
-      moved.set(p, m);
-      const off = isStill(m) ? 0 : (this.guards.get(p)?.(m) ?? 0);
-      if (off > 0) broken += BROKEN_S + BROKEN_SLOPE * 0.05 * off;
-      at += p.vars.length;
-    }
-    let sum = 0;
-    const made: { item: Item; x: number[] | null; path: KPath; m: NonNullable<ReturnType<typeof measure>> }[] = [];
-    for (const item of this.items) {
-      const moves = new Map<number, Move>();
-      for (const { pose, index } of item.poses) {
-        const m = moved.get(pose) ?? moveOf(pose, this.poses.get(pose)!, 0);
-        if (!isStill(m)) moves.set(index, moveInFrame(m, item.base.path.frame, project));
-      }
-      const n = item.plan.vars.length;
-      const path = item.plan.build(x, at, moves);
-      const m = measure(path, this.checker);
-      if (!m) return 1000;
-      sum += this.share(item, m.timeS);
-      const e = excess(item.base, path, m, this.checker);
-      if (e > 0) broken += BROKEN_S + BROKEN_SLOPE * e;
-      made.push({ item, x: Array.from({ length: n }, (_, i) => x[at + i]), path, m });
-      at += n;
-    }
-    if (!broken) this.sound++;
-    if (++this.tries === PRICE_TRIES) {
-      if (this.sound < PRICE_TRIES / 10) this.price = Math.min(PRICE_MAX, this.price * 2);
-      else if (this.sound > PRICE_TRIES / 2) this.price = Math.max(1, this.price / 2);
-      this.tries = this.sound = 0;
-    }
-    if (broken) return sum + broken * this.price;
-    if (sum < this.best - 1e-6) {
-      if (made.some((c) => collidesLonger(c.item.base, c.path, c.m, this.checker))) return sum + BROKEN_S;
-      this.best = sum;
-      for (const c of made) Object.assign(c.item, { x: c.x, path: c.path, timeS: c.m.timeS });
-      at = 0;
-      for (const p of this.moving) {
-        this.poses.set(p, Array.from({ length: p.vars.length }, (_, i) => x[at + i]));
-        at += p.vars.length;
-      }
-    }
-    return sum;
-  }
-
-  *evolve(from: number[], sigma: number, maxEvals: number, rng: Rng, until: number, progress: () => OptimizeProgress): Generator<OptimizeProgress> {
-    this.price = 1;
-    this.tries = this.sound = 0;
-    for (const _ of evolve(this.vars(), from, (x) => this.cost(x), rng, { sigma, maxEvals, tol: 5e-4 })) {
-      yield progress();
-      if (this.ctl.over() || this.ctl.used() >= until) return;
-    }
-  }
-}
-
-function* searchPath(block: Block, item: Item, ctl: Control, until: number, progress: () => OptimizeProgress): Generator<OptimizeProgress> {
-  if (!item.plan.vars.length) return;
-  const rng = seeded(ctl.seed);
-  let idle = 0;
-  let bestPlan = item.plan;
-  // both versions of the corners from the drawn, the straightened, and the most direct route; then the better one goes on
-  const first = [
-    ...item.plans.map((plan) => ({ plan, from: plan.vars.map((v) => v.start), sigma: 0.5 })),
-    ...item.plans.map((plan) => ({ plan, from: plan.straight, sigma: 1 })),
-    ...item.plans.filter((plan) => plan.direct !== plan.straight).map((plan) => ({ plan, from: plan.direct, sigma: 1 })),
-  ];
-  for (let s = 0; s < first.length + ctl.starts && (idle < MAX_IDLE || ctl.starts > MORE_STARTS) && !ctl.over() && ctl.used() < until; s++) {
-    const was = block.best;
-    const { plan, from, sigma } = first[s] ?? next(s - first.length);
-    item.plan = plan;
-    yield* block.evolve(from, sigma, 200 + TRIES_PER_VAR * plan.vars.length, rng, until, progress);
-    if (block.best < was) bestPlan = plan;
-    idle = s >= first.length && was - block.best < 0.002 ? idle + 1 : 0;
-  }
-
-  /** In turn: near the best, and from somewhere else. */
-  function next(k: number): (typeof first)[number] {
-    const plan = bestPlan;
-    if (k % 2 === 0 && item.x) return { plan, from: item.x, sigma: 0.3 };
-    const from = k % 4 === 1 ? plan.direct : plan.straight;
-    return { plan, from: from.map((v, i) => v + gauss(rng) * 1.5 * plan.vars[i].step), sigma: 1 };
-  }
-  item.plan = bestPlan;
-  if (item.x && !ctl.over()) yield* block.evolve(item.x, 0.1, 100 + 60 * item.plan.vars.length, rng, until, progress);
 }
 
 function* searchPose(block: Block, ctl: Control, round: number, until: number, progress: () => OptimizeProgress): Generator<OptimizeProgress> {
@@ -416,6 +249,7 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
 
   const notes = [...ruleNotes, ...extra, ...startNotes(groups, autos, project)];
   for (const i of changed) notes.push(...markerNotes(i.name, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!));
+  if (req.options.heldStretches) for (const i of changed) notes.push(...besideNotes(i.name, i.beside, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!));
   notes.push(...clearanceNotes(changed.map((i) => ({ name: i.name, was: i.base.path, now: i.path })), project));
   return {
     status: 'faster',

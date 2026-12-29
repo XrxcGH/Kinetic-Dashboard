@@ -532,7 +532,8 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
           const change = renamed(parseFileKey(i.key).kind, i.key === key) as (d: object) => object;
           return { ...i, key: i.key === key ? to : i.key, before: change(i.before), after: change(i.after) };
         }),
-      );      // The renamed file is not stored under its new name yet (files/fileActions.ts writes it and calls markSaved).
+      );
+      // The renamed file is not stored under its new name yet (files/fileActions.ts writes it and calls markSaved).
       set({ files, active: s.active === key ? to : s.active, savedHashes: withoutKey(s.savedHashes, key) });
       return to;
     },

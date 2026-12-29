@@ -32,6 +32,9 @@ export function alsoChanges(g: PoseGroup, target: Target): string | null {
   return parts.length ? `Also changes ${parts.join('; ')}.` : null;
 }
 
+/** The seconds saved, as the difference of the two times that the panel shows beside it (two decimals). */
+export const shownGain = (before: number, after: number): number => Number(before.toFixed(2)) - Number(after.toFixed(2));
+
 export interface AimPoint extends KPoint {
   label: string;
 }

@@ -277,6 +277,9 @@ test('closing the panel or opening another file keeps the result until a file ch
 
 test('the result says before the buttons how many things to check', () => {
   const html = (notes) => mod.panel({ ...faster(['A']), notes });
+  // the seconds saved are the difference of the two times beside them
+  const times = { ...faster(['A']).paths[0], before: 7.344, after: 5.137 };
+  assert.match(mod.panel({ ...faster(['A']), paths: [times] }), /5\.14.*was 7\.34 s.*2\.20 s faster/);
   const foot = (h) => h.slice(h.indexOf('ab-opt-foot'));
   assert.match(foot(html(['One.', 'Two.'])), /2 things to check[\s\S]*Use this route/);
   assert.match(foot(html(['One.'])), /1 thing to check/);

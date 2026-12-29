@@ -12,6 +12,10 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Optimize**: **Start** no longer drops a number that is out of range without a word. It shows which one to correct.
 - **Save** in the **Auto Builder** no longer makes a new folder with only the changed files when the project folder was moved, renamed, or deleted. It asks where to save, and then saves all of your files.
 - **Auto Builder**: a step with a name such as `__proto__` or `constructor` in a file shows as missing. It stopped the page, or the inspector of every file.
+- **Optimize** keeps the shape of a path while a named command runs beside it in a parallel, race, or deadline group, as the panel promised. It could move the route away from the game pieces while the intake ran, up to 4 in in our example auto. A command without a preview time holds the whole path, so some autos now gain less time. The result names these commands. See the [guide](auto-builder.md#optimize-a-path-or-an-auto).
+- **Optimize** finds faster routes for paths with many waypoints. From about 8 on, it mostly found nothing.
+- **Optimize** keeps the extra room beside obstacles at every place of the route. When your route was close to an obstacle at one place, the new one could be as close to it anywhere, for example at a corner. A route that crosses a no-go area no longer gets deeper into it.
+- **Optimize** says under **Check these** also when the new route has 4 in or less beside an obstacle and that is at most half of the room before, and when it still touches something, how deep, and how much longer. The seconds saved are now the difference of the two times beside them.
 
 ## 1.9.36
 

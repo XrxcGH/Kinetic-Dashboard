@@ -1,7 +1,7 @@
 // Moving a shared pose: the numbers the search may change, what they do to each path that meets there, and to the project
 // and the autos.
 import type { KAuto, KCommandNode, KPoint, KPose, KProject } from '@shared/protocol';
-import { own } from '../../lib/own.ts';
+import { nameMap, own } from '../../lib/own.ts';
 import { isGroupNode } from '../commandTree.ts';
 import { convertPoint } from '../math/frames.ts';
 import { RAD2DEG, shortestDeltaDeg, wrapDeg } from '../math/trajectory.ts';
@@ -82,7 +82,7 @@ export const movedPose = (p: KPose, m: Move): KPose => ({
 export function applyMoves(moves: { group: PoseGroupInfo; move: Move }[], project: KProject, autos: Record<string, KAuto>): { project: KProject | null; autos: Record<string, KAuto> } {
   const linked: Record<string, KPoint> = { ...project.linkedWaypoints };
   let linksChanged = false;
-  const out: Record<string, KAuto> = {};
+  const out = nameMap<KAuto>();
   for (const { group, move } of moves) {
     for (const l of group.links) {
       const at = own(linked, l);
@@ -101,7 +101,7 @@ export function applyMoves(moves: { group: PoseGroupInfo; move: Move }[], projec
       if (command !== auto.command) out[a] = { ...auto, command };
     }
   }
-  return { project: linksChanged ? { ...project, linkedWaypoints: linked } : null, autos: out };
+  return { project: linksChanged ? { ...project, linkedWaypoints: linked } : null, autos: { ...out } };
 }
 
 function turnGoals(n: KCommandNode, links: string[], deg: number): KCommandNode {

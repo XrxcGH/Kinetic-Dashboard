@@ -12,7 +12,7 @@ import { fileKey, parseFileKey, useAutoBuilder, type FileKey } from '../../store
 import { poseGroups } from '../poses';
 import { MAX_EXTRA_ROOM_IN, type OptimizeOptions, type OptimizeProgress, type OptimizeResult, type PoseGroup } from '../types';
 import { PoseList } from './PoseList';
-import { aimPoints, posesOf } from './panelLogic';
+import { aimPoints, posesOf, shownGain } from './panelLogic';
 import { applyResult, backToSettings, closeOptimizer, finishSearch, headline, setOption, startSearch, useOptimizer } from './state';
 import './optimize.css';
 
@@ -159,7 +159,7 @@ function Before({ target, groups, startRef }: { target: FileKey; groups: PoseGro
           ))}
           <Check
             label="Stretches with zones and running commands"
-            hint="Off, each one keeps its exact shape. A constraint zone always does"
+            hint="Off, each one keeps its exact shape. So does a path with a command beside it in a group. A constraint zone always does"
             checked={o.heldStretches}
             onChange={(v) => setOption('heldStretches', v)}
           />
@@ -279,7 +279,7 @@ export function Result({ result, target }: { result: OptimizeResult; target: Fil
             <div>
               <span className="ab-opt-was">was {sec(head.before)}</span>
               <Msg kind="ok">
-                <b>{sec(head.before - head.after)} faster</b>
+                <b>{sec(shownGain(head.before, head.after))} faster</b>
               </Msg>
             </div>
           </div>
@@ -399,6 +399,7 @@ function None({ result }: { result: OptimizeResult }) {
             <>
               <p className="ab-opt-state">{result.message || 'No faster route found.'}</p>
               <p className="ab-opt-note">To let the search change more, unlock waypoints, let poses move, or lower the extra room beside obstacles.</p>
+              <p className="ab-opt-note">A command beside a path in a group holds the path’s shape. If the command is short, give it a preview time in the project settings.</p>
             </>
           )}
         </div>
