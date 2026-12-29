@@ -1,6 +1,7 @@
 import { errors } from '../run.mjs';
 import { readPages } from '../combos.mjs';
 import { capture, closeDialogs, dismissToasts, goPage, settle, step } from '../screen.mjs';
+import { visitOpModeButtons } from './opmode-buttons.mjs';
 
 /**
  * Test Day suggestion chips: opens a made-up "Pre-match self-check"
@@ -100,6 +101,7 @@ export async function visitTestDaySuggestions(page, combo, p) {
       await settle(page, 250);
       await capture(page, combo, p, 'Accept all suggestions: accepted steps');
     });
+    await visitOpModeButtons(page, combo, p); // the Live robot panel shows only with a checklist
   } finally {
     await seed('reset').catch(() => {});
     await page

@@ -1,0 +1,111 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { results, SHOTS } from '../run.mjs';
+import { slug } from '../util.mjs';
+import { closeDialogs, dismissToasts, settle, step } from '../screen.mjs';
+
+/** The group with INIT, START, and STOP on each page that has one (the Dashboard card has a fixed size). */
+const GROUPS = { autos: '.sp-steps', driver: '.ds-actions', testday: '.td-side-actions' };
+/** Phones, and a little more: narrower than Kinetic's own window can be, but a browser can. */
+const WIDTHS = [320, 360, 400, 480];
+const LONG = 'Extremely Long Autonomous Name For The Left Side With Five Samples And A Park At The End';
+
+/**
+ * INIT, START, and STOP on a phone (deep combos at the m size).  A second press must land on the same button, so none
+ * of them may move by a pixel between stopped, INIT, and running, with a short and a long name, and with "Use" for an
+ * OpMode from elsewhere (`opmode-buttons-move`).  In the connection bar, STOP is whole and nothing lies over a button,
+ * also with a recording (`connbar-cut`).  The states are set in this page only: the simulator runs nothing.
+ */
+export async function visitOpModeButtons(page, combo, p) {
+  const group = GROUPS[p.id];
+  if (!group || !combo.deep || combo.size !== 'm' || combo.scale !== 1 || combo.conn !== 'connected' || combo.run) return;
+  const state = 'INIT, START, and STOP on a phone';
+  await step(combo, p, state, async () => {
+    const size = { width: combo.vw, height: combo.vh, deviceScaleFactor: 1 };
+    const findings = [];
+    let shot = null;
+    await closeDialogs(page);
+    await dismissToasts(page);
+    await page.evaluate(async () => {
+      const [{ useRobot }, { useRecorder }, guard] = await Promise.all([import('/src/robot/store.ts'), import('/src/robot/recorder.ts'), import('/src/robot/initGuard.ts')]);
+      const was = { robot: { opModes: useRobot.getState().opModes, opModeState: useRobot.getState().opModeState }, rec: { recording: useRecorder.getState().recording, startedAt: useRecorder.getState().startedAt } };
+      let ts = was.robot.opModeState?.ts ?? 0;
+      window.__auditOpMode = {
+        list: (names) => useRobot.setState({ opModes: names.map((name) => ({ name, flavor: 'AUTONOMOUS', group: '' })) }),
+        set: (st, name) => useRobot.setState({ opModeState: { t: 'opmodeState', name: name ?? '$Stop$Robot$', state: st, ts: ++ts } }),
+        pick: guard.pickOpMode,
+        rec: (on) => useRecorder.setState(on ? { recording: true, startedAt: Date.now() - 600000 } : was.rec),
+        restore: () => {
+          guard.pickOpMode('');
+          useRobot.setState(was.robot);
+          useRecorder.setState(was.rec);
+        },
+      };
+    });
+    const call = (fn, ...args) => page.evaluate((f, a) => window.__auditOpMode[f](...a), fn, args);
+    const look = () =>
+      page.evaluate((sel) => {
+        const g = document.querySelector(sel);
+        const at = {};
+        let y = 0;
+        for (let e = g?.parentElement; e; e = e.parentElement) y += e.scrollTop;
+        for (const b of g?.querySelectorAll('button') ?? []) {
+          const word = /^\W*(INIT|START|STOP)\b/.exec(b.innerText)?.[1];
+          const r = b.getBoundingClientRect();
+          if (word) at[word] = [r.left, r.top + y, r.width, r.height].map((v) => Math.round(v * 10) / 10).join(', ');
+        }
+        const cut = [];
+        for (const b of document.querySelectorAll('.connbar button')) {
+          const r = b.getBoundingClientRect();
+          if (!r.width) continue;
+          const name = (b.getAttribute('aria-label') || b.innerText).trim();
+          const free = [r.left + 2, (r.left + r.right) / 2, r.right - 2].every((x) => b.contains(document.elementFromPoint(x, (r.top + r.bottom) / 2)));
+          if (!free || b.scrollWidth > b.clientWidth + 1) cut.push({ name, rect: { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) } });
+        }
+        return { at, cut };
+      }, group);
+    const add = async (check, sel, text, detail, rect = { x: 0, y: 0, w: 0, h: 0 }) => {
+      if (!shot) {
+        shot = path.join(SHOTS, combo.id, `${p.id}__${slug(state)}.png`);
+        fs.mkdirSync(path.dirname(shot), { recursive: true });
+        await page.screenshot({ path: shot });
+      }
+      findings.push({ check, sev: 3, sel, ctx: state, text, rect, detail, data: {}, shell: sel === '.connbar', shot });
+    };
+    try {
+      await call('list', ['Auto Blue', 'Auto Red', LONG]);
+      for (const width of WIDTHS) {
+        await page.setViewport({ ...size, width, height: 740 });
+        await call('pick', '');
+        const first = {};
+        const cutSeen = new Set();
+        const moved = new Set();
+        for (const [st, name, pick] of [['STOPPED'], ['INIT', 'Auto Blue'], ['RUNNING', 'Auto Blue'], ['INIT', LONG], ['RUNNING', LONG], ['STOPPED'], ['INIT', 'Auto Red', 'Auto Blue'], ['INIT', LONG, 'Auto Blue'], ['STOPPED']]) {
+          await call('rec', !!pick);
+          if (pick) await call('pick', pick);
+          await call('set', st, name);
+          await settle(page, 200);
+          const { at, cut } = await look();
+          if (!at.STOP) throw new Error(`No STOP in ${group}`);
+          const when = `${width} px, ${st}${name ? ` ${name.slice(0, 20)}` : ''}${pick ? ', another one picked, recording' : ''}`;
+          for (const [word, pos] of Object.entries(at)) {
+            first[word] ??= pos;
+            if (first[word] === pos || moved.has(word)) continue;
+            moved.add(word);
+            await add('opmode-buttons-move', group, word, `${word} moves at ${when}: left, top, width, height ${first[word]} -> ${pos}`);
+          }
+          for (const c of cut) {
+            if (cutSeen.has(c.name)) continue;
+            cutSeen.add(c.name);
+            await add('connbar-cut', '.connbar', c.name, `"${c.name}" in the connection bar is cut or covered at ${when}`, c.rect);
+          }
+        }
+      }
+    } finally {
+      await call('restore').catch(() => {});
+      await page.setViewport(size);
+      await settle(page, 300);
+    }
+    results.push({ combo: combo.label, comboId: combo.id, page: p.id, pageLabel: p.label, state, findings, stats: { ms: 0 }, shot, shotFlagged: shot });
+  });
+}
