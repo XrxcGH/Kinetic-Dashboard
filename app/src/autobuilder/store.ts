@@ -95,6 +95,15 @@ export interface EditOpts {
   replace?: boolean;
 }
 
+/** Documents that change together as one undo step (the path optimizer). */
+export interface BatchEdit {
+  /** The file it was made for: it takes part in the undo step also when its own document stays the same. */
+  target: FileKey;
+  paths: Record<string, KPath>;
+  autos: Record<string, KAuto>;
+  project: KProject | null;
+}
+
 export interface LoadEntry {
   kind: FileKind;
   name: string;
@@ -159,6 +168,8 @@ export interface AutoBuilderState {
   editPath(name: string, recipe: (p: KPath) => KPath, opts?: EditOpts): void;
   editAuto(name: string, recipe: (a: KAuto) => KAuto, opts?: EditOpts): void;
   editProject(recipe: (p: KProject) => KProject, opts?: EditOpts): void;
+  /** Replaces several documents as one undo step: Undo or Redo in any of them takes all of them. */
+  applyBatch(edit: BatchEdit): void;
   /** Ends the open gesture of a document (e.g. on pointer-up or input blur). */
   endGesture(key: HistoryKey): void;
   undo(key: HistoryKey): void;
@@ -193,6 +204,31 @@ export function parseFileKey(key: FileKey): { kind: FileKind; name: string } {
 }
 
 const NONE: Selection = { kind: 'none' };
+
+/** One document of a batch, compared by identity.  `same` = the target of the batch, whose own content did not change. */
+interface BatchItem {
+  key: HistoryKey;
+  before: object;
+  after: object;
+  same: boolean;
+}
+
+/** Undo or Redo of a batch that another edit took apart: what moved, and the files that keep their state. */
+export interface BatchSplit {
+  key: HistoryKey;
+  which: 'undo' | 'redo';
+  /** False when the file has nothing of its own in the batch, so nothing changed. */
+  moved: boolean;
+  /** The files edited since, which is why the batch came apart. */
+  edited: HistoryKey[];
+  /** Every other file that keeps its state, the edited ones included. */
+  kept: HistoryKey[];
+}
+let batchSplitListener: ((e: BatchSplit) => void) | null = null;
+/** Hears about every split batch, to tell the person (optimize/ui/state.ts). */
+export function onBatchSplit(fn: ((e: BatchSplit) => void) | null): void {
+  batchSplitListener = fn;
+}
 
 /** A document differs from its saved text (or was never saved). */
 const isDirty = (serialized: string, savedJson: string | null) => savedJson === null || serialized !== savedJson;
@@ -269,24 +305,62 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
     set((s) => ({ files: { ...s.files, [key]: entry as DocEntry }, ...(opts?.select ? { selection: opts.select } : {}) }));
   }
 
+  /** The batches of this session's documents, oldest first. */
+  let batches: BatchItem[][] = [];
+  const docOf = (s: AutoBuilderState, key: HistoryKey): object | undefined => (key === 'project' ? s.project : s.files[key]?.doc);
+
   function applyHistory(key: HistoryKey, which: 'undo' | 'redo') {
     const s = get();
-    const step = which === 'undo' ? historyUndo : historyRedo;
-    if (key === 'project') {
-      const r = step(s.projectEntry.history, s.project);
-      if (!r) return;
-      const [doc, history] = r;
-      const pe = s.projectEntry;
-      set({ project: doc, projectEntry: { ...pe, history, dirty: isDirty(serializeProject(doc), pe.savedJson) } });
+    /** The next Undo (or Redo) of this document takes back (or repeats) its part of the batch. */
+    const isNext = (i: BatchItem) => {
+      const h = i.key === 'project' ? s.projectEntry.history : s.files[i.key]?.history;
+      if (!h) return false;
+      return which === 'undo'
+        ? docOf(s, i.key) === i.after && h.past[h.past.length - 1] === i.before
+        : docOf(s, i.key) === i.before && h.future[0] === i.after;
+    };
+    const batch = batches.find((b) => b.some((i) => i.key === key && isNext(i)));
+    if (!batch) {
+      stepKeys([key], which);
       return;
     }
-    const e = s.files[key];
-    if (!e) return;
-    const r = step(e.history as History<KPath | KAuto>, e.doc);
-    if (!r) return;
-    const [doc, history] = r;
-    const entry: DocEntry = { ...e, doc, history, dirty: isDirty(serializeDoc(e.kind, doc), e.savedJson) };
-    set({ files: { ...s.files, [key]: entry }, selection: NONE });
+    const own = batch.find((i) => i.key === key)!;
+    // Already on the other side (undone or redone alone before), or deleted since: nothing to keep or to name.
+    const goal = (i: BatchItem) => (which === 'undo' ? i.before : i.after);
+    const kept = batch.filter((i) => !i.same && i !== own && docOf(s, i.key) && docOf(s, i.key) !== goal(i));
+    const edited = kept.filter((i) => !isNext(i));
+    if (!edited.length) stepKeys(batch.filter(isNext).map((i) => i.key), which);
+    else {
+      stepKeys([key], which);
+      batchSplitListener?.({ key, which, moved: !own.same, edited: edited.map((i) => i.key), kept: kept.map((i) => i.key) });
+    }
+  }
+
+  /** One history step of each document, as one change of the store. */
+  function stepKeys(keys: HistoryKey[], which: 'undo' | 'redo') {
+    const s = get();
+    const step = which === 'undo' ? historyUndo : historyRedo;
+    const patch: Partial<AutoBuilderState> = {};
+    for (const key of keys) {
+      if (key === 'project') {
+        const r = step(s.projectEntry.history, s.project);
+        if (!r) continue;
+        const [doc, history] = r;
+        const pe = s.projectEntry;
+        patch.project = doc;
+        patch.projectEntry = { ...pe, history, dirty: isDirty(serializeProject(doc), pe.savedJson) };
+        continue;
+      }
+      const e = s.files[key];
+      if (!e) continue;
+      const r = step(e.history as History<KPath | KAuto>, e.doc);
+      if (!r) continue;
+      const [doc, history] = r;
+      const entry: DocEntry = { ...e, doc, history, dirty: isDirty(serializeDoc(e.kind, doc), e.savedJson) };
+      patch.files = { ...(patch.files ?? s.files), [key]: entry };
+      patch.selection = NONE;
+    }
+    set(patch);
   }
 
   function addEntry(kind: FileKind, name: string, doc: KPath | KAuto): FileKey {
@@ -431,6 +505,41 @@ export const useAutoBuilder = create<AutoBuilderState>((set, get) => {
           dirty: isDirty(serializeProject(next), pe.savedJson),
         },
         ...(opts?.select ? { selection: opts.select } : {}),
+      });
+    },
+
+    applyBatch({ target, paths, autos, project }) {
+      const s = get();
+      const items: BatchItem[] = [];
+      const files = { ...s.files };
+      const put = (key: FileKey, doc: KPath | KAuto, same = false) => {
+        const e = files[key];
+        if (!e || (!same && doc === e.doc)) return;
+        items.push({ key, before: e.doc, after: doc, same });
+        files[key] = { ...e, doc, history: record(e.history as History<KPath | KAuto>, e.doc), dirty: isDirty(serializeDoc(e.kind, doc), e.savedJson) };
+      };
+      for (const [name, doc] of Object.entries(paths)) put(fileKey('path', name), doc);
+      for (const [name, doc] of Object.entries(autos)) put(fileKey('auto', name), doc);
+      const next = project && project !== s.project ? project : null;
+      if (next) items.push({ key: 'project', before: s.project, after: next, same: false });
+      if (!items.length) return;
+      // An auto whose paths changed gets a step too, so Undo works right where the person clicked.
+      if (files[target] && !items.some((i) => i.key === target)) put(target, { ...files[target].doc }, true);
+      // Keep only the batches that some history still holds.
+      const held = (i: BatchItem) => {
+        const h = i.key === 'project' ? s.projectEntry.history : s.files[i.key]?.history;
+        return !!h && ((h.past as object[]).includes(i.before) || (h.future as object[]).includes(i.after));
+      };
+      batches = [...batches.filter((b) => b.some(held)), items];
+      set({
+        files,
+        selection: NONE,
+        ...(next
+          ? {
+              project: next,
+              projectEntry: { ...s.projectEntry, history: record(s.projectEntry.history, s.project), dirty: isDirty(serializeProject(next), s.projectEntry.savedJson) },
+            }
+          : {}),
       });
     },
 
