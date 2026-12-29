@@ -86,7 +86,9 @@ export interface OptimizeResult {
   /** Every affected auto (buildTimeline totalS). */
   autoTimes: { name: string; before: number; after: number }[];
   poses: { id: string; label: string; from: KPose; to: KPose }[];
-  /** Commands of the autos that no longer run, or not as long, a sentence each.  The person has to accept them. */
+  /** With 'none': a faster route was left out for the reason in `message`, so other settings may not help. */
+  blocked?: true;
+  /** Points that the autos no longer get, and commands that no longer run, or not as long, a sentence each.  The person has to accept them. */
   lost?: string[];
   /** What the person should check, for example a marker with less time before the end of the path. */
   notes: string[];

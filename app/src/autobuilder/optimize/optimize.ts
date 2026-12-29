@@ -9,8 +9,9 @@ import { own } from '../../lib/own.ts';
 import { pathNamesOf } from '../commandTree.ts';
 import { isSampledPath } from '../modelParse.ts';
 import { tryGenerateTrajectory } from '../math/trajectory.ts';
+import { Affected } from './affected.ts';
 import { besidePaths, type Beside } from './beside.ts';
-import { Block, MIN_GAIN_S, type Control, type Item, type Poses } from './block.ts';
+import { Block, MIN_GAIN_S, type Autos, type Control, type Item, type Poses } from './block.ts';
 import { baseline, makeChecker, type Checker } from './check.ts';
 import { clearanceNotes } from './clearance.ts';
 import { Keep, lostRuns, meets, movedRuns, runsIn, stoppable, type AutoFiles, type Meets } from './commandRuns.ts';
@@ -47,6 +48,7 @@ export function emptyResult(status: OptimizeResult['status'], message: string): 
 }
 const NONE = 'No faster route was found.';
 const NONE_KEEPS = 'A faster route was left out, because a command of an auto would not run any more, or not as long.';
+const NONE_POINTS = 'A faster route was left out, because an auto would get fewer points for where the robot ends.';
 
 export function optimize(req: OptimizeRequest, hooks: OptimizeHooks = {}): OptimizeResult {
   try {
@@ -85,27 +87,30 @@ export async function optimizeInSlices(req: OptimizeRequest, hooks: OptimizeHook
 const failed = (e: unknown) => `The search stopped because of an error: ${e instanceof Error ? e.message : String(e)}`;
 
 /**
- * The fastest route that takes nothing from a command of an auto.  Only when there is none, the search runs again without
- * that rule, and the result says what is lost (`lost`).
+ * The fastest route that takes no command and no points from an auto.  Only when there is none, the search runs again
+ * without that rule, and the result says what is lost (`lost`).
  */
 function* search(req: OptimizeRequest, hooks: OptimizeHooks): Generator<OptimizeProgress, OptimizeResult> {
   const auto = req.target.kind === 'auto' ? own(req.autos, req.target.name) : null;
   const names = auto ? pathNamesOf(auto) : [req.target.name];
   // a pose that moves can change the paths of any auto
   const autos = stoppable(req.autos, req.poses.length ? null : names);
-  if (!autos.length) return yield* searchOnce(req, hooks, null);
+  if (!autos.length && !req.season) return yield* searchOnce(req, hooks, null);
   const keep = new Keep(req.project, req.paths, autos);
-  const half = function* (run: ReturnType<typeof searchOnce>, from: number) {
+  const refused = () => keep.hit || keep.points;
+  let shown = 0;
+  const told = function* (run: ReturnType<typeof searchOnce>, fraction: (p: OptimizeProgress) => number) {
     for (;;) {
       const r = run.next();
       if (r.done) return r.value;
-      yield { ...r.value, fraction: from + r.value.fraction / 2 };
+      yield { ...r.value, fraction: (shown = Math.max(shown, fraction(r.value))) };
     }
   };
-  const kept = yield* half(searchOnce(req, hooks, keep), 0);
-  if (kept.status !== 'none' || !keep.hit) return kept;
-  const free = yield* half(searchOnce(req, hooks, null), 0.5);
-  return free.status === 'faster' ? free : { ...kept, notes: [NONE_KEEPS, ...kept.notes] };
+  // a second run is likely as long as only a refused route is faster
+  const kept = yield* told(searchOnce(req, hooks, keep), (p) => (refused() && p.before - p.best < MIN_GAIN_S ? p.fraction / 2 : p.fraction));
+  if (kept.status !== 'none' || !refused()) return kept;
+  const free = yield* told(searchOnce(req, hooks, null), (p) => 0.5 + p.fraction / 2);
+  return free.status === 'faster' ? free : { ...kept, notes: [...(keep.hit ? [NONE_KEEPS] : []), ...(keep.points ? [NONE_POINTS] : []), ...kept.notes] };
 }
 
 function* searchOnce(req: OptimizeRequest, hooks: OptimizeHooks, keep: Keep | null): Generator<OptimizeProgress, OptimizeResult> {
@@ -156,6 +161,7 @@ function* searchOnce(req: OptimizeRequest, hooks: OptimizeHooks, keep: Keep | nu
   };
 
   const moves = movablePoses(req, items, checker, notes, beside);
+  const affected = new Affected(req, req.season ?? null, auto ? target.name : null, moves);
   const guards = startGuards(moves, req.season ?? null, project, paths, autos);
   const targets = [...items.values()].filter((i) => i.uses > 0);
   if (!moves.length && targets.every((i) => i.plan.vars.length === 0)) {
@@ -174,9 +180,9 @@ function* searchOnce(req: OptimizeRequest, hooks: OptimizeHooks, keep: Keep | nu
   const poses: Poses = new Map(moves.map((m) => [m, m.vars.map((v) => v.start)]));
   yield progress();
 
-  const keeps = keep && { runs: keep, now: (n: string) => items.get(n)?.path };
+  const around: Autos = { affected, keep, now: (n) => items.get(n)?.path };
   for (const item of targets) {
-    const block = new Block([item], [], poses, checker, ctl, guards, keeps);
+    const block = new Block([item], [], poses, checker, ctl, guards, around);
     const until = ctl.used() + (1 - ctl.used()) / (parts - done);
     if (item.base.path.waypoints.length >= LONG_PATH) yield* searchLongPath(block, item, req, ctl, until, progress);
     else yield* searchPath(block, item, ctl, until, progress);
@@ -190,7 +196,7 @@ function* searchOnce(req: OptimizeRequest, hooks: OptimizeHooks, keep: Keep | nu
     const was = total();
     for (const [i, pose] of moves.entries()) {
       const blocksLeft = moves.length * Math.max(1, 2 - round) - i;
-      const block = new Block([...items.values()].filter((it) => it.poses.some((p) => p.pose === pose)), [pose], poses, checker, ctl, guards, keeps);
+      const block = new Block([...items.values()].filter((it) => it.poses.some((p) => p.pose === pose)), [pose], poses, checker, ctl, guards, around);
       yield* searchPose(block, ctl, round, ctl.used() + (1 - ctl.used()) / Math.max(1, blocksLeft), progress);
       done = Math.min(parts, done + 1);
     }
@@ -199,8 +205,11 @@ function* searchOnce(req: OptimizeRequest, hooks: OptimizeHooks, keep: Keep | nu
 
   if (late) notes.push('The search ran out of time on this computer, so another run may find a slightly different route.');
   const groups = moves.map((m) => ({ group: m.group, move: moveOf(m, poses.get(m)!, 0) })).filter((g) => !isStill(g.move));
-  const full = groups.length ? finish(req, items, groups, notes, held, keep) : null;
-  return full ?? finish(req, plain, [], notes, held, keep) ?? { ...emptyResult('none', NONE), notes: [...notes, ...held()] };
+  const full = groups.length ? finish(req, items, groups, notes, held, keep, affected) : null;
+  const best = full ?? finish(req, plain, [], notes, held, keep, affected);
+  if (best) return best;
+  const left = affected.why();
+  return { ...emptyResult('none', [NONE, ...left].join(' ')), ...(left.length ? { blocked: true } : {}), notes: [...notes, ...held()] };
 }
 
 type Files = Pick<OptimizeRequest, 'project' | 'paths' | 'autos'>;
@@ -265,7 +274,7 @@ function* searchPose(block: Block, ctl: Control, round: number, until: number, p
 }
 
 /** The result for the found paths, checked as a whole; null when it is not worth it, or an auto would lose by it. */
-function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group: PoseGroupInfo; move: Move }[], extra: string[], held: (now: Files) => string[], keep: Keep | null): OptimizeResult | null {
+function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group: PoseGroupInfo; move: Move }[], extra: string[], held: (now: Files) => string[], keep: Keep | null, affected: Affected): OptimizeResult | null {
   const { project, paths, autos, target } = req;
   const changed = [...items.values()].filter((i) => i.path !== i.base.path && (i.poses.length > 0 || i.base.m.timeS - i.timeS >= MIN_PART_S));
   const gain = changed.reduce((s, i) => s + (i.uses ? i.uses * (i.base.m.timeS - i.timeS) : Math.min(0, i.base.m.timeS - i.timeS)), 0);
@@ -279,26 +288,33 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
   const autoTimes: OptimizeResult['autoTimes'] = [];
   const ruleNotes: string[] = [];
   const lost: string[] = [];
+  const points: string[] = [];
   const runNotes: string[] = [];
+  const files: Files = { project: newProject, paths: after, autos: { ...autos, ...applied.autos } };
   for (const [name, auto] of Object.entries(autos)) {
     const now = own(applied.autos, name) ?? auto;
     if (now === auto && !pathNamesOf(auto).some((n) => names.has(n)) && !groups.some((g) => g.group.autos.includes(name))) continue;
     const a = timelineOf(auto, paths, project);
     const b = timelineOf(now, after, newProject);
     ruleNotes.push(...newRuleNotes(name, { auto, paths, project }, { auto: now, paths: after, project: newProject }, req.season ?? null));
-    const mine = target.kind === 'auto' && target.name === name;
-    if (mine ? a.totalS - b.totalS < MIN_GAIN_S : groups.length > 0 && b.totalS > a.totalS + MIN_GAIN_S) return null;
-    // a pathfind step that worked before must still find its way
-    if (b.issues.length > a.issues.length) return null;
+    const harm = affected.whole(name, files, groups.length > 0);
+    if (harm.blocked.length) {
+      affected.because(harm.blocked, groups.map((g) => g.group.label));
+      return null;
+    }
+    if (target.kind === 'auto' && target.name === name && a.totalS - b.totalS < MIN_GAIN_S) return null;
+    points.push(...harm.lost);
     autoTimes.push({ name, before: a.totalS, after: b.totalS });
     const [was, is] = [{ auto, paths, project }, { auto: now, paths: after, project: newProject }];
     lost.push(...lostRuns(name, was, is));
     runNotes.push(...movedRuns(name, was, is, a, b));
   }
-  if (keep && lost.length) {
-    keep.hit = true;
+  if (keep && lost.length + points.length) {
+    keep.hit ||= lost.length > 0;
+    keep.points ||= points.length > 0;
     return null;
   }
+  lost.unshift(...points);
   const first = (n: string) => (n === target.name ? 0 : 1);
   autoTimes.sort((a, b) => first(a.name) - first(b.name));
   changed.sort((a, b) => Number(b.uses > 0) - Number(a.uses > 0));
@@ -306,7 +322,6 @@ function finish(req: OptimizeRequest, items: Map<string, Item>, groups: { group:
   const order = target.kind === 'auto' ? pathNamesOf(autos[target.name]) : [target.name];
   groups.sort((a, b) => drivingRank(a.group, order) - drivingRank(b.group, order));
 
-  const files: Files = { project: newProject, paths: after, autos: { ...autos, ...applied.autos } };
   const at = meetings(req, files);
   const notes = [...ruleNotes, ...runNotes, ...extra, ...held(files), ...startNotes(groups, autos, project)];
   for (const i of changed) notes.push(...markerNotes(i.name, i.base.m.traj, tryGenerateTrajectory(i.path, newProject).traj!, project));

@@ -3,7 +3,8 @@
 import type { KPath, KProject } from '@shared/protocol';
 import { listText } from '../../lib/text.ts';
 import { tryGenerateTrajectory } from '../math/trajectory.ts';
-import { contactsOf, makeChecker, type Contact, type NearPoint } from './contacts.ts';
+import { poseMoves } from './check.ts';
+import { SAME_PLACE_IN, alongWith, contactsOf, makeChecker, type Contact, type NearPoint } from './contacts.ts';
 
 /** How far around the margins to look (in). */
 const LOOK_IN = 48;
@@ -23,8 +24,25 @@ const FINER = 5;
 
 const roomAt = (p: NearPoint) => LOOK_IN - p.depthIn;
 
-/** The tightest place of the new route beside one obstacle that is worth a note (room in in, below 0 = touching). */
-function tightest(was: NearPoint[], now: NearPoint[], lengthIn: number, touched?: Contact, touching?: Contact): { now: number; was: number; longer: string } | null {
+/** The drawn room at the place next to `p`. */
+function roomBy(p: NearPoint, places: NearPoint[]): { near: number; room: number } {
+  let near = Infinity;
+  let room = LOOK_IN;
+  for (const q of places) {
+    const d = Math.hypot(p.x - q.x, p.y - q.y);
+    if (d < near) {
+      near = d;
+      room = roomAt(q);
+    }
+  }
+  return { near, room };
+}
+
+/**
+ * The tightest place of the new route beside one obstacle that is worth a note (room in in, below 0 = touching).
+ * `along`: the drawn places around a moved pose, moved with it: a start that slid along the wall is as close as it was.
+ */
+function tightest(was: NearPoint[], along: NearPoint[], now: NearPoint[], lengthIn: number, touched?: Contact, touching?: Contact): { now: number; was: number; longer: string } | null {
   let touches = false;
   let least = 0;
   let most: { now: number; was: number } | null = null;
@@ -33,15 +51,9 @@ function tightest(was: NearPoint[], now: NearPoint[], lengthIn: number, touched?
     least = Math.min(least, room);
     touches ||= room < -0.05 && p.at > AT_POSE_IN && p.at < lengthIn - AT_POSE_IN;
     if (room >= NARROW_IN || (most && room >= most.now)) continue;
-    let near = Infinity;
-    let drawn = LOOK_IN;
-    for (const q of was) {
-      const d = Math.hypot(p.x - q.x, p.y - q.y);
-      if (d < near) {
-        near = d;
-        drawn = roomAt(q);
-      }
-    }
+    const there = roomBy(p, was);
+    const pose = roomBy(p, along);
+    const drawn = pose.near <= Math.max(SAME_PLACE_IN, there.near) ? Math.min(there.room, pose.room) : there.room;
     if ((room < TIGHT_IN && drawn - room >= LESS_IN) || (room <= drawn / 2 && drawn - room >= MUCH_LESS_IN)) most = { now: Math.max(0, room), was: Math.max(0, drawn) };
   }
   const s = (touching?.timeS ?? 0) - (touched?.timeS ?? 0);
@@ -63,10 +75,12 @@ export function clearanceNotes(paths: { name: string; was: KPath; now: KPath }[]
     if (!was || !now) continue;
     const before = contactsOf(was, c, FINER);
     const after = contactsOf(now, c, FINER);
+    const moves = poseMoves(p.was, was, p.now, project);
     // the drawn alliance first
     const rows = [...after.near].sort(([a], [b]) => Number(!a.startsWith(drawnSide)) - Number(!b.startsWith(drawnSide)));
     for (const [key, points] of rows) {
-      const found = tightest(before.near.get(key) ?? [], points, now.lengthIn, before.contacts.get(key), after.contacts.get(key));
+      const drawn = before.near.get(key) ?? [];
+      const found = tightest(drawn, alongWith(drawn, moves), points, now.lengthIn, before.contacts.get(key), after.contacts.get(key));
       if (!found) continue;
       const what = called.get(key) ?? 'the wall';
       const t = tight.get(what);

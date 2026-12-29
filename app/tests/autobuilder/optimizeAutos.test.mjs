@@ -1,10 +1,13 @@
-// The path optimizer on autos with groups, waits, markers, and shared poses: no command stops running without a word, no
-// new collision, and no sentence that is false for the route shown.  The random part checks each result against the
-// preview timeline and the drawn files, not against the optimizer's own schedule.
+// The path optimizer on autos with groups, waits, markers, shared poses, and pathfind steps: no command stops running and
+// no points go without a word, no new collision, and no sentence that is false for the route shown.  The random part checks
+// each result against the preview timeline and the drawn files, not against the optimizer's own schedule.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkTrajectory } from '../../src/autobuilder/math/collision.ts';
+import { readFileSync } from 'node:fs';
+import { validateSeason } from '../../shared/season.ts';
+import { checkTrajectory, footprintCorners } from '../../src/autobuilder/math/collision.ts';
 import { flipPath } from '../../src/autobuilder/math/frames.ts';
+import { autoEstimate } from '../../src/autobuilder/math/score.ts';
 import { buildTimeline, poseAtTime } from '../../src/autobuilder/math/timeline.ts';
 import { generateTrajectory, timeAtT } from '../../src/autobuilder/math/trajectory.ts';
 import { defaultProject, newPath } from '../../src/autobuilder/model.ts';
@@ -18,7 +21,10 @@ const run = (name) => ({ type: 'named', name });
 const wait = (seconds) => ({ type: 'wait', seconds });
 const group = (type, ...children) => ({ type, children });
 const autoOf = (name, command, startingPose = null) => ({ version: 1, name, startingPose, command });
-const timeline = (auto, paths, project) => buildTimeline(auto, (n) => (paths[n] ? generateTrajectory(paths[n], project) : null), project, project.defaultAlliance);
+const season = validateSeason(JSON.parse(readFileSync(new URL('../../shared/seasons/ftc-2026-biobuzz.season.json', import.meta.url), 'utf8'))).pack;
+const sides = (p) => (p.allianceFlip === 'none' ? [p.defaultAlliance] : ['red', 'blue']);
+const timeline = (auto, paths, project, alliance = project.defaultAlliance) =>
+  buildTimeline(auto, (n) => (paths[n] ? generateTrajectory(alliance === project.defaultAlliance ? paths[n] : flipPath(paths[n], project), project) : null), project, alliance);
 
 /** pts: [x, y, handle x, handle y], the handle out of the waypoint; the one into it is its mirror. */
 function route(name, project, pts, over = {}) {
@@ -110,6 +116,14 @@ export function randomAuto(seed) {
   };
   const n = 2 + int(3);
   const joints = Array.from({ length: n + 1 }, () => ({ x: R(18, 126), y: R(18, 126), r: R(-180, 180) }));
+  // half of them with a season: from the wall, to the loading zone, and another auto that finds its own way to the end
+  const Q = numbers(seed + 7919);
+  const half = Math.max(p.robot.lengthIn, p.robot.widthIn) / 2 + p.robot.bumperIn;
+  if (Q(0, 1) < 0.4) Object.assign(joints[0], { x: p.robot.lengthIn / 2 + p.robot.bumperIn + p.wallMarginIn + Q(0, 0.3), r: 0 });
+  if (Q(0, 1) < 0.5) Object.assign(joints[n], { x: Q(half + 1, half + 10), y: Q(90, 118), r: Q(0, 1) < 0.5 ? 90 : 0 });
+  const goal = Q(0, 1) < 0.5 ? joints[n] : null;
+  if (goal) p.linkedWaypoints = { Goal: { x: goal.x, y: goal.y } };
+  if (goal && Q(0, 1) < 0.5) p.keepOut.push({ id: 'g', name: 'Beside', shape: { type: 'rect', cx: goal.x + Q(half, half + 6) * (Q(0, 1) < 0.5 ? 1 : -1), cy: goal.y + Q(-14, 14), w: 4, h: 8, rotationDeg: 0 }, marginIn: 0, alliance: pick(['both', 'red', 'blue']), autoOnly: false, enabled: true });
   const paths = {};
   const names = joints.slice(1).map((_, i) => `P${i + 1}`);
   names.forEach((name, i) => {
@@ -122,6 +136,7 @@ export function randomAuto(seed) {
       eventMarkers: R(0, 1) < 0.4 ? [{ name: 'drop', t: R(0, last), command: R(0, 1) < 0.5 ? null : run('shoot') }] : [],
     });
   });
+  if (goal) paths[names[n - 1]].waypoints.at(-1).linkedName = 'Goal';
   const secs = names.map((k) => generateTrajectory(paths[k], p).totalTimeS);
   const command = () => run(pick(['intake', 'shoot', 'spin', 'arm']));
   const around = (inner, s, depth = 0) => {
@@ -142,9 +157,14 @@ export function randomAuto(seed) {
   }
   const autos = { Main: autoOf('Main', group('sequential', ...steps), R(0, 1) < 0.5 ? { x: joints[0].x, y: joints[0].y, rotationDeg: joints[0].r } : null) };
   if (R(0, 1) < 0.4) autos.Other = autoOf('Other', around(group('sequential', drive(names[0]), drive(names[1])), secs[0] + secs[1]));
-  const files = { project: p, paths, autos };
+  if (goal) {
+    const steps = [{ type: 'pathfind', waypoint: 'Goal', rotationDeg: Q(0, 1) < 0.3 ? goal.r : Q(-180, 180) }, ...(Q(0, 1) < 0.3 ? [command()] : [])];
+    autos.Find = autoOf('Find', Q(0, 1) < 0.2 ? group('race', group('sequential', ...steps), wait(Q(0.5, 4))) : group('sequential', ...steps), { x: Q(18, 126), y: Q(18, 126), rotationDeg: Q(-180, 180) });
+  }
+  const files = { project: p, paths, autos, season: Q(0, 1) < 0.7 ? season : null };
   const options = { ...ALL, heldStretches: R(0, 1) < 0.25, extraRoomIn: R(0, 1) < 0.5 ? 0 : 2 };
-  const poses = R(0, 1) < 0.6 ? poseGroups({ ...files, options }).filter(() => R(0, 1) < 0.7).map((g) => ({ poseId: g.id, radiusIn: R(2, 12), heading: pick([{ kind: 'keep' }, { kind: 'turn', maxDeg: 30 }]) })) : [];
+  const far = Q(0, 1) < 0.6;
+  const poses = far || R(0, 1) < 0.6 ? poseGroups({ ...files, options }).filter(() => R(0, 1) < 0.7).map((g) => ({ poseId: g.id, radiusIn: far ? Q(6, 24) : R(2, 12), heading: pick([{ kind: 'keep' }, { kind: 'turn', maxDeg: 30 }]) })) : [];
   return { ...files, options, poses, target: R(0, 1) < 0.8 ? { kind: 'auto', name: 'Main' } : { kind: 'path', name: names[0] }, budgetMs: 1e9 };
 }
 
@@ -154,6 +174,50 @@ const kept = (was, now, segments) => {
   for (let k = 0; k < segments; k++) for (const [i, c] of [[k, 'anchor'], [k, 'nextControl'], [k + 1, 'anchor'], [k + 1, 'prevControl']]) if (at(was.waypoints[i], c) !== at(now.waypoints[i], c)) return false;
   return true;
 };
+
+/** The least room (in) between the robot and the wall at the start and the end, and more than 1 in from both. */
+function wallRoom(path, p) {
+  const { states } = generateTrajectory(path, p);
+  const room = (s) => Math.min(...footprintCorners(p.robot, s.x, s.y, s.rotationDeg).map((c) => Math.min(c.x, c.y, p.fieldSizeIn - c.x, p.fieldSizeIn - c.y))) - p.wallMarginIn;
+  const end = states.at(-1);
+  return { ends: [room(states[0]), room(end)], between: Math.min(...states.filter((s) => s.distIn > 1 && s.distIn < end.distIn - 1).map(room)) };
+}
+
+/** Points, pathfind steps, slower autos, and what is said about the wall. */
+function wrongAround(req, r, p, paths, autos, said) {
+  const out = [];
+  for (const [name, auto] of Object.entries(req.autos)) {
+    for (const alliance of sides(p)) {
+      const [a, b] = [timeline(auto, req.paths, req.project, alliance), timeline(autos[name], paths, p, alliance)];
+      if (r.poses.length && !(req.target.kind === 'auto' && req.target.name === name) && b.totalS > a.totalS + 0.0201) out.push(`${name} on ${alliance} gets slower: ${a.totalS} -> ${b.totalS}`);
+      const time = (tl, project) => {
+        const t = {};
+        for (const d of tl.drives) if (d.pathfind) for (const i of checkTrajectory(d.traj, d.path, project, alliance)) t[`${d.node}|${i.obstacleId}`] = (t[`${d.node}|${i.obstacleId}`] ?? 0) + i.durationS;
+        return t;
+      };
+      const before = time(a, req.project);
+      for (const [id, s] of Object.entries(time(b, p))) if (s > (before[id] ?? 0) + 1e-9) out.push(`the pathfind step of ${name} on ${alliance} touches ${id}: ${before[id] ?? 0} -> ${s} s`);
+      if (!req.season) continue;
+      const parts = (tl, project) => autoEstimate({ pack: req.season, project, timeline: tl, alliance }).parts.filter((x) => x.kind === 'pose');
+      const is = parts(b, p);
+      for (const x of parts(a, req.project)) {
+        const words = `“${name}” no longer gets ${x.label}, `;
+        const mine = (s) => s.includes(words) && (!s.startsWith('On the ') || s.startsWith(`On the ${alliance}`));
+        const gone = is.find((y) => y.id === x.id).points < x.points;
+        if (gone !== (r.lost ?? []).some(mine)) out.push(`${x.label} of ${name} on ${alliance}: ${gone ? 'lost without a word' : 'not lost'}`);
+        if (gone) for (const s of said.filter(mine)) said.splice(said.indexOf(s), 1);
+      }
+    }
+  }
+  for (const n of r.notes) {
+    const m = /“(P\d)”.* now pass(?:es)? the wall with ([\d.]+) in/.exec(n);
+    if (!m || n.includes('” and “')) continue;
+    const [was, is] = [wallRoom(req.paths[m[1]], req.project), wallRoom(paths[m[1]], p)];
+    const said = Number(m[2]) + 0.06;
+    if (is.between > said && is.ends.every((x, i) => x > said || x > was.ends[i] - 0.05)) out.push(`no less room: ${JSON.stringify([was, is])}: ${n}`);
+  }
+  return out;
+}
 
 /** Everything that is wrong with a result, in words. */
 export function wrong(req, r) {
@@ -204,6 +268,8 @@ export function wrong(req, r) {
       for (const [, c] of m[3].matchAll(/“(.*?)”/g)) if (!b.items.some((i) => i.label === c && b.drives.some((d) => d.path === m[1] && i.t0 < d.t1 && i.t1 >= d.t0))) out.push(`${c} does not run beside: ${n}`);
     }
   }
+  if (r.status === 'faster') out.push(...wrongAround(req, r, p, paths, autos, said));
+  for (const m of r.message.matchAll(/“([^”]*)” would get slower/g)) if (!req.autos[m[1]] || m[1] === req.target.name) out.push(`not another auto: ${r.message}`);
   if (r.status === 'faster') for (const s of said) out.push(`not lost: ${s}`);
   for (const c of r.paths) {
     for (const alliance of p.allianceFlip === 'none' ? ['red'] : ['red', 'blue']) {
@@ -223,14 +289,17 @@ export function wrong(req, r) {
 }
 
 test('random autos: nothing is lost without a word, nothing new is touched, and no sentence is false', () => {
-  const [from, to, evals] = (process.env.KINETIC_RANDOM_AUTOS ?? '1,24,500').split(',').map(Number);
-  const seen = { faster: 0, none: 0, lost: 0, moved: 0, grouped: 0 };
+  const [from, to, evals] = (process.env.KINETIC_RANDOM_AUTOS ?? '1,60,500').split(',').map(Number);
+  const seen = { faster: 0, none: 0, lost: 0, points: 0, blocked: 0, moved: 0, grouped: 0 };
   const bad = [];
   for (let seed = from; seed <= to; seed++) {
     const req = randomAuto(seed);
     const r = optimize(req, { maxEvals: evals });
     seen[r.status]++;
     if (r.lost) seen.lost++;
+    if (r.lost?.some((s) => s.includes('no longer gets'))) seen.points++;
+    if (r.blocked) seen.blocked++;
+    if (process.env.KINETIC_RANDOM_AUTOS && r.status === 'none' && r.message.includes('would get slower')) console.log(seed, r.message);
     if (r.poses.length) seen.moved++;
     if (r.notes.some((n) => n.includes('keeps its shape'))) seen.grouped++;
     bad.push(...wrong(req, r).map((w) => `${seed}: ${w}`));

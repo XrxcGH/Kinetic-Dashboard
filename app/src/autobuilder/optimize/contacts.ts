@@ -162,7 +162,7 @@ function otherTurns(traj: Trajectory, c: Checker): number[] | null {
 }
 
 /** Drawn places up to this far away (in) say how much room there is; further on, an inch of way must give an inch more. */
-const SAME_PLACE_IN = 3;
+export const SAME_PLACE_IN = 3;
 /** Rounding. */
 const ROOM_SLACK_IN = 0.02;
 /** A moved pose takes this much of the drawn route along (in): a start at the wall may move along the wall. */
@@ -183,10 +183,13 @@ export function thinned(near: Map<string, NearPoint[]>): Map<string, NearPoint[]
   return out;
 }
 
+/** The drawn places around each moved pose, moved along with it. */
+export const alongWith = (drawn: NearPoint[], moves: { at: number; dx: number; dy: number }[]): NearPoint[] =>
+  moves.flatMap((m) => drawn.filter((p) => Math.abs(p.at - m.at) <= WITH_POSE_IN).map((p) => ({ ...p, x: p.x + m.dx, y: p.y + m.dy })));
+
 /** Over what length (in), and by how much at most, a new route has less room beside one obstacle than the drawn one there. */
 export function closerBy(drawn: NearPoint[], now: NearPoint[], moves: { at: number; dx: number; dy: number }[]): { lenIn: number; mostIn: number } {
-  const old = drawn.slice();
-  for (const m of moves) for (const p of drawn) if (Math.abs(p.at - m.at) <= WITH_POSE_IN) old.push({ ...p, x: p.x + m.dx, y: p.y + m.dy });
+  const old = [...drawn, ...alongWith(drawn, moves)];
   let lenIn = 0;
   let mostIn = 0;
   let from = 0;

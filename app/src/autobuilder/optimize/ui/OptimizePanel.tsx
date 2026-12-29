@@ -299,7 +299,7 @@ export function Result({ result, target }: { result: OptimizeResult; target: Fil
                 {n}
               </Msg>
             ))}
-            <p className="ab-opt-note">No faster route was found that keeps every command as it runs now.</p>
+            <p className="ab-opt-note">No faster route was found that keeps this.</p>
             <label className="ab-opt-check">
               <input ref={yes} type="checkbox" checked={accepted} onChange={(e) => acceptLosses(e.target.checked)} />
               <span className="ab-opt-check-name">Use the route anyway</span>
@@ -431,8 +431,12 @@ function None({ result }: { result: OptimizeResult }) {
           ) : (
             <>
               <p className="ab-opt-state">{result.message || 'No faster route found.'}</p>
-              <p className="ab-opt-note">To let the search change more, unlock waypoints, let poses move, or lower the extra room beside obstacles.</p>
-              <p className="ab-opt-note">A command beside a path in a group holds the path’s shape. If the command is short, give it a preview time in the project settings.</p>
+              {!result.blocked && (
+                <>
+                  <p className="ab-opt-note">To let the search change more, unlock waypoints, let poses move, or lower the extra room beside obstacles.</p>
+                  <p className="ab-opt-note">A command beside a path in a group holds the path’s shape. If the command is short, give it a preview time in the project settings.</p>
+                </>
+              )}
             </>
           )}
         </div>
