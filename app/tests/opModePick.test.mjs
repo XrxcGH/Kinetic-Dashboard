@@ -598,6 +598,23 @@ test('what comes and goes with an OpMode is under INIT, START, and STOP on Autos
   assert.deepEqual(seen, [1, 1, 1, 1]);
 });
 
+test('nothing above INIT, START, and STOP changes its height with the battery, the OpMode, or the link', async () => {
+  const css = (f) => fs.readFileSync(new URL(`../src/pages/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const head = /\n\.td-side-head\.live \{([^}]*)\}/.exec(css('testday/styles/live-robot.css'))?.[1] ?? '';
+  assert.match(head, /[^-]height: /, 'the head of the Live robot panel has one height');
+  for (const f of ['AutosPage.tsx', 'TestDayPage.tsx']) assert.match(css(f), /<LastValues since=\{oldAt\} className="sp-note lv-gap" \/>/, `${f}: "Last values" takes no row`);
+  assert.match(css('../components/styles/states.css'), /\.lv-gap \{\n\s+position: absolute;/);
+  await open('live');
+  assert.ok(page.host.querySelector('.td-side-head.live'), 'while the panel has the buttons');
+  await page.unmount();
+  await open('driver');
+  await say('RUNNING', 'Auto Blue');
+  await M.act(async () => sock.onclose());
+  const name = page.host.querySelector('.ds-active-name');
+  assert.match(name.textContent, /^Unknown, last seen: Auto Blue \(running\)$/);
+  assert.ok(name.classList.contains('truncate'), 'one line');
+  assert.match(page.host.querySelector('.ds-why').textContent, /last seen: Auto Blue \(running\)/, 'the whole text is under the buttons');
+});
 test('Autos & Field: no card stands over the one with START and STOP in its column', () => {
   const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const side = read('pages/AutosPage.tsx').split('<div className="sp-autos-side">')[1];

@@ -255,7 +255,7 @@ export default function AutosPage() {
     <div className="sp-page" style={{ height: '100%' }}>
       <div className="page-header" style={{ marginBottom: 0 }}>
         <h1>Autos &amp; Field</h1>
-        <LastValues since={oldAt} />
+        <LastValues since={oldAt} className="sp-note lv-gap" />
         <span className="page-sub">Pick a route, run the auto, and watch the robot on the field.</span>
         <div className="toolbar">
           <button type="button" className="btn small ghost" onClick={() => void openDoc('autos-field.md', 'how-autos-fit-together')}>

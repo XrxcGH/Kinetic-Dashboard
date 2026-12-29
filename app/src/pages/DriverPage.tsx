@@ -150,6 +150,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
   });
 
   const notice = useAutoNotice();
+  const unknownOp = useUnknownOpMode();
   const why = !connected
     ? competition === 'local'
       ? `Competition mode is on, so ${PRODUCT} does not connect to the robot. Turn it off in ${COMPETITION_SETTINGS_PLACE} to run OpModes from here.`
@@ -157,7 +158,7 @@ function OpModeControl({ stopPing }: { stopPing: number }) {
         ? 'The robot has competition mode on, so run OpModes from the Driver Station.'
         : noLibrary
           ? `The robot's code has no ${PRODUCT} library, so run OpModes from the Driver Station for now.`
-          : 'Connect to the robot to run OpModes.'
+          : `Connect to the robot to run OpModes.${unknownOp?.includes('last seen') ? ` OpMode: ${unknownOp}.` : ''}`
     : quiet
       ? `${OFF_NOT_RESPONDING}, so INIT and START are off until it answers.`
     : controlOn === false
@@ -432,7 +433,7 @@ const RunStatus = memo(function RunStatus({
           </div>
           <div className="ds-active">
             <span className="ds-active-kind">{active ? (FLAVOR_LABEL[flavor ?? ''] ?? 'OpMode') : 'OpMode'}</span>
-            <span className={`ds-active-name${active ? ' truncate' : ''}`} title={active ?? unknownOp ?? undefined}>
+            <span className="ds-active-name truncate" title={active ?? unknownOp ?? undefined}>
               {connected ? active ?? unknownOp ?? 'None running' : competition ? 'Competition mode is on' : unknownOp}
             </span>
           </div>

@@ -6,20 +6,21 @@ import { closeDialogs, dismissToasts, settle, step } from '../screen.mjs';
 
 /** The group with INIT, START, and STOP on each page that has one (the Dashboard card has a fixed size). */
 const GROUPS = { autos: '.sp-steps', driver: '.ds-actions', testday: '.td-side-actions' };
-/** Phones, and a little more: narrower than Kinetic's own window can be, but a browser can. */
-const WIDTHS = [320, 360, 400, 480];
+/** Phones, narrower than Kinetic's own window can be, but a browser can; then narrow and wide windows. */
+const WIDTHS = [320, 360, 400, 480, 640, 1000, 1100, 1366];
 const LONG = 'Extremely Long Autonomous Name For The Left Side With Five Samples And A Park At The End';
 
 /**
- * INIT, START, and STOP on a phone (deep combos at the m size).  A second press must land on the same button, so none
+ * INIT, START, and STOP from a phone to a laptop (deep combos at the m size).  A second press must land on the same button, so none
  * of them may move by a pixel between stopped, INIT, and running, with a short and a long name, and with "Use" for an
  * OpMode from elsewhere (`opmode-buttons-move`).  In the connection bar, STOP is whole and nothing lies over a button,
- * also with a recording (`connbar-cut`).  The states are set in this page only: the simulator runs nothing.
+ * also with a recording (`connbar-cut`).  The states are set in this page only: the simulator runs nothing.  A robot that
+ * sends no battery gets a made-up one, because its words change with the state ("under load").
  */
 export async function visitOpModeButtons(page, combo, p) {
   const group = GROUPS[p.id];
   if (!group || !combo.deep || combo.size !== 'm' || combo.scale !== 1 || combo.conn !== 'connected' || combo.run) return;
-  const state = 'INIT, START, and STOP on a phone';
+  const state = 'INIT, START, and STOP at every width';
   await step(combo, p, state, async () => {
     const size = { width: combo.vw, height: combo.vh, deviceScaleFactor: 1 };
     const findings = [];
@@ -30,6 +31,13 @@ export async function visitOpModeButtons(page, combo, p) {
       const [{ useRobot }, { useRecorder }, guard] = await Promise.all([import('/src/robot/store.ts'), import('/src/robot/recorder.ts'), import('/src/robot/initGuard.ts')]);
       const was = { robot: { opModes: useRobot.getState().opModes, opModeState: useRobot.getState().opModeState }, rec: { recording: useRecorder.getState().recording, startedAt: useRecorder.getState().startedAt } };
       let ts = was.robot.opModeState?.ts ?? 0;
+      const { topics, values } = useRobot.getState();
+      const battery = 'Robot/Battery';
+      const madeUp = !Object.values(topics).some((t) => t.name === battery || t.meta?.role === 'batteryVolts');
+      if (madeUp) {
+        Object.assign(was.robot, { topics, values });
+        useRobot.setState({ topics: { ...topics, [battery]: { name: battery, type: 'double', writable: false } }, values: { ...values, [battery]: 12.9 } });
+      }
       window.__auditOpMode = {
         list: (names) => useRobot.setState({ opModes: names.map((name) => ({ name, flavor: 'AUTONOMOUS', group: '' })) }),
         set: (st, name) => useRobot.setState({ opModeState: { t: 'opmodeState', name: name ?? '$Stop$Robot$', state: st, ts: ++ts } }),

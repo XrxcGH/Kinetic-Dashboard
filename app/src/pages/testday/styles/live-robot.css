@@ -31,6 +31,21 @@
   line-height: 1.2;
   color: inherit;
 }
+/* With START and STOP under it: one height for every text in it ("under load", "Not responding"), so they never move.
+   The battery has a row of its own; without one, the title is in the middle. */
+.td-side-head.live {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-content: center;
+  height: calc(var(--card-head-h, 36px) + 26px);
+}
+.td-side-head.live > .spacer {
+  display: none;
+}
+.td-side-head.live > .badge + .badge {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
 .td-side-head .badge {
   background: var(--panel);
   border-color: transparent;
@@ -52,6 +67,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  height: 22px;
   min-width: 0;
 }
 .td-side-op > .badge {
