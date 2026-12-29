@@ -18,7 +18,7 @@ export function headerActiveOpMode(state: { name?: string | null; state?: string
   return state.name;
 }
 
-/** Where the open menu lines up with its button: its right edge, unless that would push it off the left of the window. */
-export function menuAlign(buttonRight: number, menuWidth: number, margin = 16): 'right' | 'left' {
-  return buttonRight - menuWidth >= margin ? 'right' : 'left';
+/** The open menu's left edge: where it was wanted, moved into the page area (the side bar covers what is left of it). */
+export function menuLeft(want: number, menuWidth: number, area: { left: number; right: number }, margin = 16): number {
+  return Math.max(area.left + margin, Math.min(want, area.right - margin - menuWidth));
 }

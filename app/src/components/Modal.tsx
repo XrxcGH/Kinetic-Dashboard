@@ -235,7 +235,7 @@ export function askConfirm(opts: { title: string; message?: ReactNode; okLabel?:
 /**
  * A question with several answers plus Cancel, e.g. Save all / Discard / Cancel.  Resolves to the chosen id, or null
  * for Cancel, Escape, or the close button, so dismissing never picks a destructive answer.  The focus starts on the
- * first answer that is not `danger`, or on Cancel when there is none.
+ * first answer that is not `danger`, or on Cancel when there is none, or when the dialog itself is `danger`.
  */
 export function askChoice<T extends string>(opts: { title: string; message?: ReactNode; choices: Choice<T>[]; danger?: boolean }): Promise<T | null> {
   return new Promise((resolve) =>
@@ -362,6 +362,7 @@ function ChoiceDialog({ req }: { req: ChoiceReq }) {
   const firstRef = useRef<HTMLButtonElement>(null);
   const descId = useId();
   const safeIndex = req.choices.findIndex((c) => !c.danger);
+  const onCancel = req.danger || safeIndex < 0;
   useEffect(() => firstRef.current?.focus(), []);
   const done = (v: string | null) => {
     req.resolve(v);
@@ -376,13 +377,13 @@ function ChoiceDialog({ req }: { req: ChoiceReq }) {
       describedBy={req.message ? descId : undefined}
       actions={
         <>
-          <button ref={safeIndex < 0 ? firstRef : undefined} className="btn" onClick={() => done(null)}>
+          <button ref={onCancel ? firstRef : undefined} className="btn" onClick={() => done(null)}>
             Cancel
           </button>
           {req.choices.map((c, i) => (
             <button
               key={c.id}
-              ref={i === safeIndex ? firstRef : undefined}
+              ref={!onCancel && i === safeIndex ? firstRef : undefined}
               className={`btn ${c.danger ? 'stop' : i === safeIndex ? 'primary' : ''}`}
               onClick={() => done(c.id)}
             >
