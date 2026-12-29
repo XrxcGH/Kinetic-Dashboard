@@ -57,6 +57,11 @@ public class DriveSoloRulesTest {
         }
 
         @Override
+        public double linkAgeS() {
+            return Double.NaN; // no Driver Station link here
+        }
+
+        @Override
         public boolean cue(Object pad, GamepadFeedback.Cue cue) {
             cues.add((pad == g1 ? "1:" : "2:") + cue.name());
             return true;

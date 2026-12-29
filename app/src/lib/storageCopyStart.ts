@@ -4,7 +4,7 @@ import { startStorageCopy, type StorageStart } from './storageCopy';
 
 interface Bridge {
   invoke(channel: string, ...args: unknown[]): Promise<unknown>;
-  loadPageStorage?(marked: boolean): PageStorageStart | null;
+  loadPageStorage?(mark: string | null, items: Record<string, string>): PageStorageStart | null;
 }
 
 function start(): StorageStart | null {
