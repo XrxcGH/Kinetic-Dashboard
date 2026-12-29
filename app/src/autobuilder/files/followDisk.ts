@@ -1,33 +1,21 @@
 // Takes over what another program (a git pull) did in the project folder, when the window gets the focus and when the
 // page opens.  A file without edits here is read again, a new one appears, and one with edits is only marked: Save asks
 // about it (diskCheck.ts).  Nothing is written, no question is asked, and it never starts in the middle of something else.
-import { create } from 'zustand';
 import { notify } from '../../components/toast';
 import { isTextTarget } from '../../lib/dom';
 import { native } from '../../lib/ipc';
 import { parseRelPath } from '../model';
 import { comparison, useOptimizer } from '../optimize/ui/state';
 import { capped } from '../sendCheck';
-import { fileKey, useAutoBuilder, type FileKey, type HistoryKey } from '../store';
-import { addNew, askDisk, askingDisk, look, named, readable, reader, readNew } from './diskCheck';
-import { hasUnsavedProject, relOf } from './fileText';
+import { fileKey, type FileKey, type HistoryKey } from '../store';
+import { addNew, askDisk, askingDisk, hasEdits, look, named, readable, reader, readNew, useDiskMarks } from './diskCheck';
+import { relOf } from './fileText';
 import { markFromList } from './robotSync';
 import { writeKeys } from './saveFiles';
 import { st, withBusy } from './steps';
 import { backendFor } from './storageLocation';
 
-type Marks = Partial<Record<HistoryKey, 'changed' | 'gone'>>;
-
-/** Files that are not in the folder as they were opened here: another version is there, or none. */
-export const useDiskMarks = create<{ marks: Marks }>(() => ({ marks: {} }));
-
-/** A file that was saved or loaded since is not marked any more. */
-useAutoBuilder.subscribe((s, prev) => {
-  const { marks } = useDiskMarks.getState();
-  if (s.savedHashes === prev.savedHashes || !Object.keys(marks).length) return;
-  const left = s.location === prev.location ? Object.entries(marks).filter(([k]) => s.savedHashes[k] === prev.savedHashes[k]) : [];
-  useDiskMarks.setState({ marks: Object.fromEntries(left) });
-});
+export { useDiskMarks };
 
 /** The mark was clicked: the question that Save asks, for this file alone. */
 export async function askAboutMark(key: HistoryKey): Promise<void> {
@@ -37,13 +25,6 @@ export async function askAboutMark(key: HistoryKey): Promise<void> {
   if (disk?.kept.includes(key)) await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(loc)!, [key]));
 }
 
-/** Work here that a newer file must not replace: unsaved edits, and undone ones that Redo can still bring back. */
-function hasEdits(key: HistoryKey): boolean {
-  const s = st();
-  if (key === 'project') return hasUnsavedProject(s) || s.projectEntry.history.future.length > 0;
-  const e = s.files[key];
-  return !!e && (e.dirty || e.history.future.length > 0);
-}
 
 /**
  * One look at the folder.  'again' = something else began in the meantime; 'result' = an Optimize result is open, and no
@@ -73,7 +54,7 @@ async function follow(quiet: () => boolean): Promise<'done' | 'again' | 'result'
   if (comparison() && !loads.length) return 'result';
 
   const old = useDiskMarks.getState().marks;
-  const marks: Marks = {};
+  const marks: typeof old = {};
   for (const k of skipped) if (old[k]) marks[k] = old[k];
   for (const f of found) if (f.kind === 'deleted') marks[f.key] = 'gone';
     else if (hasEdits(f.key)) marks[f.key] = 'changed';
@@ -92,7 +73,7 @@ async function follow(quiet: () => boolean): Promise<'done' | 'again' | 'result'
   const said = [
     loads.length && `Loaded ${names(loads)} from disk. Undo brings your version back.`,
     added.length && `New in the folder: ${capped(added)}.`,
-    gone.length && `${names(gone).replace(/^the/, 'The')} ${one ? 'was' : 'were'} deleted from the folder. ${one ? 'It stays' : 'They stay'} open here, and Save does not write ${one ? 'it' : 'them'} back.`,
+    gone.length && `${names(gone).replace(/^the/, 'The')} ${one ? 'was' : 'were'} deleted from the folder. ${one ? 'It stays' : 'They stay'} open here, and Save asks before it writes ${one ? 'it' : 'them'} back.`,
   ].filter(Boolean);
   if (said.length) notify(said.join(' '), gone.length ? 'warn' : 'info');
   return 'done';

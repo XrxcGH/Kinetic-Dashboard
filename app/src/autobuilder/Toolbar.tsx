@@ -328,11 +328,11 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           }}
           // Not `disabled` while busy: the button keeps the keyboard focus, also for the dialog that a send or save opens.
           aria-disabled={!!busy || undefined}
-          title={shortcutLabel(saveAsks ? 'Save every unsaved file (Ctrl+S). One of them changed in the folder, so Kinetic asks first' : dirtyAny ? 'Save every unsaved file (Ctrl+S)' : 'Everything is saved (Ctrl+S)')}
+          title={shortcutLabel(saveAsks ? 'Save every unsaved file (Ctrl+S). One of them changed in the folder, so Kinetic asks first' : dirtyAny ? 'Save every unsaved file (Ctrl+S)' : Object.keys(diskMarks).length ? 'No unsaved changes, but the folder does not have every file as it is here (Ctrl+S)' : 'Everything is saved (Ctrl+S)')}
           aria-keyshortcuts={ariaShortcut('Ctrl+S')}
         >
           <AbIcon name={saveAsks ? 'warn' : 'save'} />
-          <span className="ab-btn-label">{dirtyAny ? 'Save' : 'Saved'}</span>
+          <span className="ab-btn-label">{dirtyAny || Object.keys(diskMarks).length ? 'Save' : 'Saved'}</span>
         </button>
         <button
           type="button"

@@ -36,7 +36,7 @@ const status = (key) => ['1.1', '1.2'].map((n) => stored(key).results[`i-${n}`]?
 const shown = () => ['1.1', '1.2'].map((n) => /status-(\w+)/.exec(document.getElementById(`td-i-${n}`)?.className ?? '')?.[1]).join(' ');
 const wait = () => M.act(() => new Promise((r) => setTimeout(r, 60)));
 const dialog = () => document.querySelector('[aria-modal="true"]');
-const button = (name, root = document) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === name);
+const button = (name, root = document) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === name || b.getAttribute('aria-label') === name);
 const click = async (el) => {
   await M.act(async () => void el.click());
   await wait();
@@ -119,7 +119,9 @@ test('with several robots, each one can be continued, the same title first', asy
   save('TEST_DAY.md.txt', 'Other');
   await mount();
   await openFile('TEST_DAY.md', md('Robot TWO'));
-  assert.deepEqual([...dialog().querySelectorAll('.modal-actions button')].map((b) => b.textContent), ['Cancel', 'Continue Robot TWO (2)', 'Continue Robot ONE', 'Start a separate checklist']);
+  assert.deepEqual([...dialog().querySelectorAll('.modal-actions button')].map((b) => b.textContent), ['Cancel', 'Start a separate checklist']);
+  assert.deepEqual([...dialog().querySelectorAll('.td-saved button')].map((b) => b.getAttribute('aria-label')), ['Continue Robot TWO (2)', 'Delete Robot TWO (2)', 'Continue Robot ONE', 'Delete Robot ONE']);
+  assert.equal(document.activeElement.getAttribute('aria-label'), 'Continue Robot TWO (2)');
   await click(button('Continue Robot TWO (2)'));
   assert.equal(shown(), 'pass todo');
   assert.equal(status('TEST_DAY.md'), 'fail todo');
@@ -167,10 +169,67 @@ test('an opened file is still open after a visit to another page, with its resul
   assert.equal(status('TEST_DAY.md'), 'pass todo');
 });
 
+test('the checklist that is open here cannot be deleted from the question', async () => {
+  await mount();
+  await openFile('TEST_DAY.md', md('Robot ONE'));
+  await openFile('TEST_DAY.md', md('Robot ONE'));
+  assert.equal(button('Delete Robot ONE') === undefined, true);
+  assert.match(dialog().textContent, /open here/);
+  await click(button('Continue Robot ONE'));
+});
+
+test('with a full storage, two robots with the same file name never get one name', () => {
+  const set = D.win.Storage.prototype.setItem;
+  const keys = new Set();
+  D.win.Storage.prototype.setItem = () => {
+    throw new Error('QuotaExceededError');
+  };
+  try {
+    for (let i = 0; i < 5; i++) keys.add(M.newKey('TEST_DAY.md', 'Robot'));
+  } finally {
+    D.win.Storage.prototype.setItem = set;
+  }
+  assert.ok(keys.size > 1 && !keys.has('TEST_DAY.md') && !keys.has('TEST_DAY.md (2)'), [...keys].join());
+  for (const k of keys) assert.match(k, /^TEST_DAY\.md \(\d+\)$/);
+  // With room, the name is taken at once, also for another window that asks right after.
+  assert.equal(M.newKey('TEST_DAY.md', 'Robot'), 'TEST_DAY.md');
+  assert.equal(M.newKey('TEST_DAY.md', 'Robot'), 'TEST_DAY.md (2)');
+});
+
 test('a stored text that cannot be read is not written over', async () => {
   localStorage.setItem(`${KEY}TEST_DAY.md`, '{"results');
   await mount();
   await openFile('TEST_DAY.md', md('Robot ONE'));
   assert.equal(localStorage.getItem(`${KEY}TEST_DAY.md`), '{"results');
   assert.equal(status('TEST_DAY.md (2)'), 'todo todo');
+});
+
+// Last: a deleted name is not used again while the window is open.
+test('saved checklists can be deleted, with a question only when there are results; an open one comes back', async () => {
+  save('TEST_DAY.md', 'Robot ONE');
+  save('TEST_DAY.md (2)', 'Robot TWO', 'todo');
+  await mount();
+  await openFile('TEST_DAY.md', md('Robot THREE'));
+  await click(button('Delete Robot TWO (2)'));
+  assert.equal(localStorage.getItem(`${KEY}TEST_DAY.md (2)`), null);
+  await click(button('Delete Robot ONE'));
+  assert.ok(stored('TEST_DAY.md'), 'asked first');
+  assert.match(dialog().textContent, /1 step with results/);
+  await click(button('Keep Robot ONE'));
+  assert.equal(document.activeElement.getAttribute('aria-label'), 'Delete Robot ONE');
+  assert.ok(stored('TEST_DAY.md'));
+  await click(button('Delete Robot ONE'));
+  await click(button('Delete the results of Robot ONE'));
+  assert.equal(localStorage.getItem(`${KEY}TEST_DAY.md`), null);
+  assert.match(dialog().textContent, /No saved results are left/);
+  // Another window can still have a deleted one open: its name is not used again.
+  await click(button('Start a separate checklist'));
+  assert.ok(stored('TEST_DAY.md (3)'));
+  // This one is open here, and another window deletes it.
+  localStorage.removeItem(`${KEY}TEST_DAY.md (3)`);
+  await M.act(async () => {
+    D.win.dispatchEvent(new D.win.StorageEvent('storage', { key: `${KEY}TEST_DAY.md (3)` }));
+    await new Promise((r) => setTimeout(r, 1200));
+  });
+  assert.equal(status('TEST_DAY.md (3)'), 'todo todo');
 });

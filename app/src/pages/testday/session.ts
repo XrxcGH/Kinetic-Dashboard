@@ -483,13 +483,61 @@ export function savedSessions(name: string): SavedSession[] {
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
-/** A key for a name that no stored session has. */
-export function freeKey(name: string): string {
-  const used = keysOf(name);
+/** Deleted here: another window can still have one open, and stores it again, so its name is not used for another one. */
+const deleted = new Set<string>();
+export function deleteSaved(key: string) {
+  deleted.add(key);
+  clearSession(key);
+}
+
+/**
+ * A key for a name that no stored session has, stored at once so that no other window takes it, too.  With a full
+ * storage no window can see it: it then gets a random number, and two robots never share one.
+ */
+export function newKey(name: string, title: string): string {
+  const used = [...keysOf(name), ...deleted];
   for (let n = 1; ; n++) {
     const key = n === 1 ? name : `${name} (${n})`;
-    if (!used.includes(key)) return key;
+    if (used.includes(key)) continue;
+    try {
+      store(key, { file: key, title, startedAt: new Date().toISOString(), format: 2, results: {} });
+      return key;
+    } catch {
+      return `${name} (${1000 + Math.floor(Math.random() * 999_000)})`;
+    }
   }
+}
+
+/** Whether another window deleted this session, or cleared the storage. */
+export function isRemoved(file: string): boolean {
+  try {
+    return !unstored.has(file) && localStorage.getItem(KEY + file) === null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * New session: stores the checklist without results.  It counts for every window, also for one whose last save this
+ * window has not heard of yet.
+ */
+export function resetSession(file: string, list: Checklist): Session {
+  let raw: string | null = null;
+  let there = stampOf(null);
+  try {
+    raw = localStorage.getItem(KEY + file);
+    there = stampOf(JSON.parse(raw || 'null'));
+  } catch {
+    /* damaged, or no storage */
+  }
+  const own = synced.get(file)?.stamp ?? stampOf(null);
+  const s = onList({ file, title: list.title, startedAt: new Date().toISOString(), results: {} }, list);
+  synced.set(file, { raw, s, at: Date.now(), stamp: { id: there.id || own.id, seen: [...own.seen, own.id, raw === null ? '' : idOf(raw), ...there.seen].filter(Boolean) } });
+  if (!saveSession(s)) {
+    clearSession(file); // room for the empty one
+    saveSession(s);
+  }
+  return s;
 }
 
 export function clearSession(file: string) {
