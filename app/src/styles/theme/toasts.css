@@ -17,8 +17,9 @@
   display: grid;
   grid-template-rows: 0fr;
   min-width: 0;
+  min-height: 0;
   pointer-events: none;
-  transition: grid-template-rows var(--dur-slow) var(--ease);
+  transition: grid-template-rows var(--dur-slow) var(--ease), min-height var(--dur-slow) var(--ease);
 }
 .toast-lane .toast {
   pointer-events: auto;
@@ -158,8 +159,8 @@
 }
 .one-line .toast-lane-clip {
   position: absolute;
-  /* under the status bar's top line */
-  top: 1px;
+  /* under the lane, which can keep its height, and the status bar's top line */
+  top: calc(100% + 1px);
   right: 0;
   display: flex;
   align-items: center;

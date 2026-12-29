@@ -528,7 +528,7 @@ test('setting: off in either old local copy means off, and nothing saved means t
 
 test('static: App.tsx owns Esc and the auto-stop; no page keeps an untimed STOP of its own', () => {
   const app = read('src/App.tsx');
-  assert.match(app, /import \{ onEscKeyUp, onEscStop, resetEscKey \} from '\.\/robot\/autoStop';/, 'App.tsx loads the auto-stop module');
+  assert.match(app, /import \{ onEscKeyUp, onEscStop, resetEscKey, useStartPending \} from '\.\/robot\/autoStop';/, 'App.tsx loads the auto-stop module');
   assert.match(app, /window\.addEventListener\('keydown', onEscStop, true\)/, 'one capture-phase Esc listener');
   assert.match(app, /useLayoutEffect\(\(\) => \{\s+window\.addEventListener\('keydown', onEscStop, true\)/, 'before any page adds its own');
   assert.match(app, /window\.removeEventListener\('keydown', onEscStop, true\)/);
