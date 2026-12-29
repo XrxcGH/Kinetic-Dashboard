@@ -1,7 +1,7 @@
 // The accuracy test's results per mark, and the estimator std devs and distance scale they suggest.
 import { useId } from 'react';
 import { Icon } from '../../components/icons';
-import { ESTIMATOR_KD_IN2, FIT_MIN_SPAN_IN, MIN_SAMPLES, distanceFactor, expectedError, suggestStdDevs, type DistanceScaleFit, type Mark, type MarkStats } from '../../tuning/visionAccuracy';
+import { ESTIMATOR_KD_IN2, FIT_MIN_SPAN_IN, MEGATAG2_HEADING_STD, MIN_SAMPLES, distanceFactor, expectedError, suggestStdDevs, type DistanceScaleFit, type Mark, type MarkStats } from '../../tuning/visionAccuracy';
 import { deg } from '../../lib/num';
 import { markFloorWords } from './accuracyFlow';
 import { fmt } from './AccuracyParts';
@@ -108,6 +108,7 @@ export function AccuracySuggestion({
           <p className="vp-acc-note">
             x {suggestion.xIn} in, y {suggestion.yIn} in, heading {suggestion.headingRad} rad, from {suggestion.marks} mark
             {suggestion.marks === 1 ? '' : 's'}.
+            {suggestion.headingRad === MEGATAG2_HEADING_STD && ' MegaTag 2 only returns the heading that your robot sent, so 999 keeps it out of the fused heading.'}
           </p>
           <p className="vp-acc-note" data-vp="accuracy-fit">
             {fitWords(fit)}

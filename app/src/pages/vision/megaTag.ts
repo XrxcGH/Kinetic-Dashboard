@@ -125,6 +125,17 @@ export function megaTagTopics(topics: TopicMap): MegaTagTopics {
   };
 }
 
+/**
+ * Whether a camera's pose topic is its MegaTag 2 pose: by its own name, or because the camera's other pose, the one that
+ * arrived last, is MegaTag 1.
+ */
+export function isMegaTag2(st: Pick<MegaTagState, 'topics' | 'valueTs'>, topic: string): boolean {
+  const own = megaTagOfName(topic);
+  if (own != null) return own === 2;
+  if (!st.topics[`${topic} MT1`]) return false;
+  return !st.topics[`${topic} MT2`] || (st.valueTs[`${topic} MT1`] ?? -Infinity) >= (st.valueTs[`${topic} MT2`] ?? -Infinity);
+}
+
 /** A pose value [x, y, heading] (inches, radians), or null. */
 export function poseOf(v: unknown): [number, number, number] | null {
   if (!Array.isArray(v) && !ArrayBuffer.isView(v)) return null;
