@@ -28,6 +28,8 @@ export interface PathPlan {
   vars: Var[];
   /** The numbers of the straightened route: handles that point along the way to the neighbor waypoints. */
   straight: number[];
+  /** The same with the free middle waypoints on the straight way between the fixed ones. */
+  direct: number[];
   /** The path for the numbers x (from index `at` on) with the moved waypoints; rounded like every edit. */
   build(x: ArrayLike<number>, at: number, moves?: ReadonlyMap<number, Move>): KPath;
 }
@@ -166,18 +168,37 @@ export function planPath(name: string, path: KPath, project: KProject, options: 
     }
     return out;
   };
-  const straight = vars.map((v) => v.start);
-  spots.forEach((s, j) => {
-    const a = w[Math.max(0, j - 1)].anchor;
-    const b = w[Math.min(n - 1, j + 1)].anchor;
-    const along = Math.atan2(b.y - a.y, b.x - a.x);
-    for (const h of [s.prev, s.next]) {
-      if (!h) continue;
-      straight[h.lenVar] = clamp(chord(h === s.prev ? j - 1 : j) / 3, vars[h.lenVar].lo, vars[h.lenVar].hi);
-      if (h.dirVar >= 0) straight[h.dirVar] = wrapDeg((along - h.angle) / DEG) * DEG;
-    }
+  /** The numbers for middle waypoints at `at`, with handles that point along the way to the neighbors. */
+  const along = (at: KPoint[]): number[] => {
+    const x = vars.map((v) => v.start);
+    const set = (i: number, v: number) => (x[i] = clamp(v, vars[i].lo, vars[i].hi));
+    spots.forEach((s, j) => {
+      const a = at[Math.max(0, j - 1)];
+      const b = at[Math.min(n - 1, j + 1)];
+      if (s.anchorVar >= 0) {
+        set(s.anchorVar, at[j].x - w[j].anchor.x);
+        set(s.anchorVar + 1, at[j].y - w[j].anchor.y);
+      }
+      for (const h of [s.prev, s.next]) {
+        if (!h) continue;
+        set(h.lenVar, dist(at[j], h === s.prev ? a : b) / 3);
+        if (h.dirVar >= 0) set(h.dirVar, wrapDeg((Math.atan2(b.y - a.y, b.x - a.x) - h.angle) / DEG) * DEG);
+      }
+    });
+    return x;
+  };
+  const anchors = w.map((p) => p.anchor);
+  const line = anchors.map((p, j) => {
+    let a = j;
+    let b = j;
+    while (spots[a].anchorVar >= 0) a--;
+    while (spots[b].anchorVar >= 0) b++;
+    const f = a === b ? 0 : (j - a) / (b - a);
+    return f ? { x: anchors[a].x + f * (anchors[b].x - anchors[a].x), y: anchors[a].y + f * (anchors[b].y - anchors[a].y) } : p;
   });
-  return { name, path, vars, straight, build };
+  const straight = along(anchors);
+  const direct = spots.some((s) => s.anchorVar >= 0) ? along(line) : straight;
+  return { name, path, vars, straight, direct, build };
 }
 
 interface Target {
