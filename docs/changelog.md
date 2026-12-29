@@ -2,6 +2,11 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.39
+
+- **Test Day** in two browser windows: marks that you cleared, or a whole old session after **New session**, no longer come back from a tab that the browser had put to sleep, or that you left and opened again with **Back**. It happened after 40 or more saves in the other window, and each letter of a note is one save. Such a tab now also shows the current results at once. Reload every open Kinetic tab after the update.
+- **Test Day** in two browser windows: when both changed the same note, the words they share stay once, and a word that one of them deleted stays deleted.
+
 ## 1.9.38
 
 - **Menus** no longer open over the button that opened them. A double click on the **...** button of a card near the lower edge removed the card. A menu now goes above or beside its button where there is no room below, and the second click of a double click runs nothing.

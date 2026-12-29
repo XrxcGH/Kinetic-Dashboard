@@ -64,6 +64,19 @@ test('a Fail of the other window shows here, and stays when this one passes anot
   sessionStorage.removeItem('kinetic.testday.unsaved');
 });
 
+test('a window that comes back from the Back history, or was frozen, shows what the other one saved', async () => {
+  sessionStorage.setItem('kinetic.testday.unsaved', MD);
+  const p = await D.mount(M.createElement(M.TestDayPage));
+  await M.act(() => new Promise((r) => setTimeout(r, 60)));
+  for (const [target, type, id] of [[D.win, 'pageshow', '1.1'], [document, 'resume', '1.3']]) {
+    await other(fail(`i-${id}`), false);
+    await M.act(async () => void target.dispatchEvent(new D.win.Event(type)));
+    assert.match(document.getElementById(`td-i-${id}`).className, /status-fail/, type);
+  }
+  await p.unmount();
+  sessionStorage.removeItem('kinetic.testday.unsaved');
+});
+
 test('New session also clears the results of a window whose last save was not seen here yet', async () => {
   localStorage.clear();
   const s = M.loadSession('Checks', M.parseChecklist(MD));
