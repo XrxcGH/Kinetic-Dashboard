@@ -10,7 +10,8 @@ import { NOT_RESPONDING, useNotResponding, useUnreachable } from '../../robot/re
 import { TELEMETRY } from '../../robot/contact';
 import { BATTERY_TEXT, useBatteryStatus, useOldSince } from '../../robot/selectors';
 import { useUnknownOpMode } from '../../robot/lastOpMode';
-import { confirmInit, initSwapText, useConfirmInit, useInitSwap } from '../../robot/initGuard';
+import { useEscStops } from '../../robot/autoStop';
+import { confirmInit, initSwapText, useAskedInit, useConfirmInit, useInitSwap } from '../../robot/initGuard';
 import { formatVolts } from '../../robot/format';
 import { navigate } from '../../lib/nav';
 import { Icon } from '../../components/icons';
@@ -41,11 +42,14 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
   const state = useRobot((s) => s.opModeState);
   const connected = useRobot((s) => s.status === 'connected');
   const quiet = useNotResponding();
-  // The command waiting for its answer.  STOP stays on while an INIT or START waits (a busy button takes no clicks).
+  // The command waiting for its answer (a busy button takes no clicks).
   const [busy, setBusy] = useState<'' | 'init' | 'start' | 'stop'>('');
   const active = state?.name === op.name && state.state !== 'STOPPED';
   const running = active && state?.state === 'RUNNING';
   const inInit = active && !running;
+  // STOP also takes back an INIT of this step that the robot has not reported yet.
+  const asked = useAskedInit() === op.name;
+  const canStop = useEscStops() && asked;
   const swap = useInitSwap(); // LivePanel has its confirmation, in view beside or under the steps
   const run = async (action: 'init' | 'start' | 'stop') => {
     setBusy(action);
@@ -71,7 +75,7 @@ export function OpModeButtons({ op }: { op: OpModeInfo }) {
         {busy !== 'start' && <Icon name="play" size={12} />} START
       </button>
       <StartIn5 op={op} small off={!inInit || !!swap} />
-      <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active} onClick={() => run('stop')}>
+      <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !canStop} onClick={() => run('stop')}>
         {busy !== 'stop' && <Icon name="stop" size={12} />} STOP
       </button>
       <span className={`badge ${running ? 'ok' : active ? 'warn' : 'off'} ${quiet ? 'is-old' : ''}`}>{running ? '● Running' : active ? '◐ INIT' : state ? '○ Stopped' : '? Unknown'}</span>
@@ -150,6 +154,7 @@ export function LivePanel() {
   const unknownOp = useUnknownOpMode();
   const swap = useInitSwap();
   const { focusRef, confirm } = useConfirmInit<HTMLDivElement>();
+  const canStop = useEscStops();
   const [busy, setBusy] = useState<'' | 'start' | 'stop'>('');
   const act = async (action: 'start' | 'stop') => {
     setBusy(action);
@@ -214,16 +219,15 @@ export function LivePanel() {
                 </button>
               )}
               {active && activeInfo && <StartIn5 op={activeInfo} off={running || !!swap} />}
-              {active && (
-                <button className={`btn stop op-stop ${busy === 'stop' ? 'busy' : ''}`} onClick={() => act('stop')}>
-                  {busy !== 'stop' && <Icon name="stop" size={14} />} STOP
-                </button>
-              )}
               {!active && (
                 <button className="btn" onClick={() => navigate('driver')}>
                   Choose an OpMode…
                 </button>
               )}
+              {/* Always there: another INIT during a press on it does not draw it again. */}
+              <button className={`btn stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!active && !canStop} onClick={() => act('stop')}>
+                {busy !== 'stop' && <Icon name="stop" size={14} />} STOP
+              </button>
             </div>
             {swap && (
               <Callout kind="warn" role="status" className="td-side-swap">
