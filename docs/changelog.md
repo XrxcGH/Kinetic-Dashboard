@@ -2,6 +2,8 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.34
+
 ## 1.9.33
 
 - **Test Day**: a changed checklist never deletes a result, note, fill-in value, or capture. When two steps had the same words and one was edited or removed, versions 1.9.31 and 1.9.32 deleted the result and notes of one of them, also at the first start after an update. Notes that these versions already deleted cannot be brought back.
