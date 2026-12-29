@@ -224,7 +224,7 @@ export async function renameFile(key: FileKey): Promise<FileKey | null> {
   if (wasStored) {
     const disk = await askDisk(s.location, [key, ...cleanAutos.map((a) => fileKey('auto', a))]);
     // A loaded file is looked at first, before anything is written.
-    if (!disk || disk.loaded) return null;
+    if (!disk || disk.loaded || disk.allSaved) return null;
   }
   let to: FileKey | null = null;
   const here = () => {
@@ -260,6 +260,7 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
       const pick = await askChoice<'load' | 'delete'>({
         title,
         message: `Another program, such as Git or another editor, changed it on disk while it was open here. ${message()}`,
+        danger: true,
         choices: [
           { id: 'load', label: 'Load from disk' },
           { id: 'delete', label: 'Delete', danger: true },

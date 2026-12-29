@@ -10,6 +10,7 @@
   animation: ab-in var(--dur) var(--ease) both;
 }
 .ab-inspector.ab-optimizing {
+  container: ab-opt / size;
   overflow: hidden;
   scrollbar-gutter: auto;
 }
@@ -60,8 +61,19 @@
   border-top: 1px solid var(--border);
   background: var(--panel-2);
 }
-.ab-opt-foot > .btn:first-of-type {
+.ab-opt-foot > .btn:first-of-type,
+.ab-opt-foot > .btn.primary {
   flex: 1 1 auto;
+}
+/* Above the button it is about, so nobody uses a route without seeing that there is something to check. */
+.ab-opt-foot > .btn.ab-opt-tocheck {
+  flex: 1 1 100%;
+  justify-content: flex-start;
+  min-height: 24px;
+  padding-block: 0;
+  color: var(--warn);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .ab-opt-foot > .btn {
   gap: 6px;
@@ -72,6 +84,41 @@
 .ab-opt .btn[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* A small or scaled window: the whole panel scrolls and only the buttons stay, or a line or two is all that shows. */
+@container ab-opt (max-height: 330px) {
+  .ab-opt {
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+    scroll-padding-bottom: 96px;
+  }
+  .ab-opt-head {
+    align-items: center;
+    padding-block: var(--space-1);
+  }
+  .ab-opt-head .label {
+    display: none;
+  }
+  .ab-opt-body {
+    flex: 1 0 auto;
+    overflow: visible;
+  }
+  .ab-opt-block:first-child {
+    padding-top: var(--space-1);
+  }
+  .ab-opt-foot {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    padding-block: var(--space-2);
+  }
+}
+/* No room for the buttons and one note: the buttons come after what to check. */
+@container ab-opt (max-height: 160px) {
+  .ab-opt-foot {
+    position: static;
+  }
 }
 
 .ab-opt-lead,
@@ -193,7 +240,11 @@
 /* Short, so that two notes show above the buttons in the smallest window. */
 .ab-opt-notes {
   gap: 6px;
+  outline: none;
   font-size: 12px;
+}
+.ab-opt-notes:focus-visible {
+  box-shadow: inset 2px 0 var(--accent);
 }
 .ab-opt-notes > .ab-msg {
   font-size: inherit;

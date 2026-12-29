@@ -14,6 +14,7 @@
 import type {
   AllianceScope, AutoFrame, KCommandNode, KConstraints, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig,
 } from '@shared/protocol';
+import { define } from '../modelParse.ts';
 import { convertPoint, convertRotation, fromPedro } from '../math/frames.ts';
 import { wrapDeg } from '../math/trajectory.ts';
 import { flipShape } from '../canvas/geometry.ts';
@@ -391,7 +392,7 @@ export function changeProjectFrame(project: KProject, frame: AutoFrame): KProjec
   const linkedWaypoints: Record<string, KPoint> = {};
   for (const [k, v] of Object.entries(project.linkedWaypoints)) {
     const q = convertPoint(from, frame, S, v.x, v.y);
-    linkedWaypoints[k] = { x: round3(q.x), y: round3(q.y) };
+    define(linkedWaypoints, k, { x: round3(q.x), y: round3(q.y) });
   }
   return {
     ...project,

@@ -20,6 +20,7 @@
 //    waypoint for this step", "Waypoint “X” does not exist", and for markers "Marker “X” cannot drive a path"
 //    (a pathfind leaf drives too).
 import type { AllianceColor, AutoFrame, KAuto, KCommandNode, KPath, KPose, KProject, RoutePlan, RouteStep, RouteStepKind } from '@shared/protocol';
+import { own } from '../../lib/own.ts';
 import type { Trajectory } from './trajectory';
 import { DEG, sampleAt, timeAtT, trajectoryPolyline, tryGenerateTrajectory } from './trajectory.ts';
 import { findPath, pathFromResult, PATHFIND_ERRORS } from './pathfind.ts';
@@ -90,7 +91,7 @@ export const pathfindLabel = (waypoint: string): string => `Pathfind to ${waypoi
  * like the paths; null when the waypoint does not exist.  Java: KineticAutoPlan.linkedGoal.
  */
 export function linkedGoal(project: KProject, waypoint: string, rotationDeg: number, alliance?: AllianceColor | null): KPose | null {
-  const pt = waypoint ? project.linkedWaypoints?.[waypoint] : undefined;
+  const pt = waypoint ? own(project.linkedWaypoints, waypoint) : undefined;
   if (!pt) return null;
   const g: KPose = { x: pt.x, y: pt.y, rotationDeg };
   return flipsFor(project, alliance ?? null) ? flipPose(project.allianceFlip, project.frame, project.fieldSizeIn, g) : g;
@@ -151,7 +152,7 @@ export function validateMarkers(path: KPath, knownNamed: Set<string> | null): Co
 
 /** Preview duration of a named command (project hint, else 0). */
 export function namedSeconds(project: KProject, name: string): number {
-  const s = project.namedCommands?.[name]?.previewSeconds;
+  const s = own(project.namedCommands, name)?.previewSeconds;
   return typeof s === 'number' && Number.isFinite(s) && s > 0 ? s : 0;
 }
 

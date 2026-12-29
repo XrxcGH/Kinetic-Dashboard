@@ -1,6 +1,7 @@
 // The poses of an auto that several files share: ends with the same linked name, and the end of one drive with the start
 // of the next.  They move together or not at all, or the robot would have to jump between two paths.
 import type { KAuto, KPath, KPose, KProject } from '@shared/protocol';
+import { own } from '../../lib/own.ts';
 import { listText } from '../../lib/text.ts';
 import { walkCommands } from '../commandTree.ts';
 import { isSampledPath } from '../modelParse.ts';
@@ -101,7 +102,7 @@ export function poseGroupInfos(req: PoseRequest): PoseGroupInfo[] {
     if (start) before = { key: add({ key: `a:${auto}`, startOf: auto }), pose: start, what: `the starting pose of “${auto}”` };
     walkCommands(autos[auto].command, (n) => {
       if (n.type === 'path') {
-        const p = paths[n.path];
+        const p = own(paths, n.path);
         if (!usable(p)) {
           before = null;
           return;
@@ -109,7 +110,7 @@ export function poseGroupInfos(req: PoseRequest): PoseGroupInfo[] {
         if (before) meet(before.key, before.pose, endKey(n.path, 'start'), endPose(p, 'start', project), `“${n.path}” does not start exactly at ${before.what}`);
         before = { key: endKey(n.path, 'end'), pose: endPose(p, 'end', project), what: `the end of “${n.path}”` };
       } else if (n.type === 'pathfind') {
-        const at = project.linkedWaypoints?.[n.waypoint];
+        const at = own(project.linkedWaypoints, n.waypoint);
         before = at ? { key: linkKey(n.waypoint), pose: { ...at, rotationDeg: n.rotationDeg }, what: `“${n.waypoint}”` } : null;
       }
     });

@@ -39,6 +39,11 @@ export function redo<T>(h: History<T>, current: T): [T, History<T>] | null {
   return [next, { past: [...h.past, current], future, gesture: null }];
 }
 
+/** The same steps with every document changed by `change` (a renamed file keeps its new name in all of them). */
+export function mapHistory<T>(h: History<T>, change: (doc: T) => T): History<T> {
+  return { ...h, past: h.past.map(change), future: h.future.map(change) };
+}
+
 /** Closes the open gesture so the next edit becomes its own undo step. */
 export function closeGesture<T>(h: History<T>): History<T> {
   return h.gesture === null ? h : { ...h, gesture: null };

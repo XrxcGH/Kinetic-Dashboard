@@ -1,6 +1,7 @@
 // Moving a shared pose: the numbers the search may change, what they do to each path that meets there, and to the project
 // and the autos.
 import type { KAuto, KCommandNode, KPoint, KPose, KProject } from '@shared/protocol';
+import { nameMap, own } from '../../lib/own.ts';
 import { isGroupNode } from '../commandTree.ts';
 import { convertPoint } from '../math/frames.ts';
 import { RAD2DEG, shortestDeltaDeg, wrapDeg } from '../math/trajectory.ts';
@@ -81,25 +82,26 @@ export const movedPose = (p: KPose, m: Move): KPose => ({
 export function applyMoves(moves: { group: PoseGroupInfo; move: Move }[], project: KProject, autos: Record<string, KAuto>): { project: KProject | null; autos: Record<string, KAuto> } {
   const linked: Record<string, KPoint> = { ...project.linkedWaypoints };
   let linksChanged = false;
-  const out: Record<string, KAuto> = {};
+  const out = nameMap<KAuto>();
   for (const { group, move } of moves) {
     for (const l of group.links) {
-      if (!linked[l] || (!move.dx && !move.dy)) continue;
-      linked[l] = { ...linked[l], x: round3(linked[l].x + move.dx), y: round3(linked[l].y + move.dy) };
+      const at = own(linked, l);
+      if (!at || (!move.dx && !move.dy)) continue;
+      linked[l] = { ...at, x: round3(at.x + move.dx), y: round3(at.y + move.dy) };
       linksChanged = true;
     }
     for (const a of group.startOf) {
-      const auto = out[a] ?? autos[a];
+      const auto = own(out, a) ?? autos[a];
       if (auto.startingPose) out[a] = { ...auto, startingPose: { ...auto.startingPose, ...movedPose(auto.startingPose, move) } };
     }
     if (!move.turnDeg || !group.links.length) continue;
     for (const [a, drawn] of Object.entries(autos)) {
-      const auto = out[a] ?? drawn;
+      const auto = own(out, a) ?? drawn;
       const command = turnGoals(auto.command, group.links, move.turnDeg);
       if (command !== auto.command) out[a] = { ...auto, command };
     }
   }
-  return { project: linksChanged ? { ...project, linkedWaypoints: linked } : null, autos: out };
+  return { project: linksChanged ? { ...project, linkedWaypoints: linked } : null, autos: { ...out } };
 }
 
 function turnGoals(n: KCommandNode, links: string[], deg: number): KCommandNode {

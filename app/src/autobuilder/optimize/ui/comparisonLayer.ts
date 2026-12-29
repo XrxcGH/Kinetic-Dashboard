@@ -1,11 +1,16 @@
 // While an optimizer result waits for an answer: the old route under the new one, and a square with an arrow at each
 // place that moved.  The old route is dashed on an open path and dotted on an open auto, whose own route has dashes where
-// it drives a path twice.  Line styles and squares tell them apart without color.
-import type { KPath, KPoint } from '@shared/protocol';
+// it drives a path twice.  Line styles and squares tell them apart without color.  An open auto marks only its poses, or
+// a long one would be all squares.  The old start has its name, because the robot is put down there by hand.
+import type { KAuto, KPath, KPoint } from '@shared/protocol';
+import { chipBox, drawChipText, LABEL_MIN_PX } from '../../../field/fieldText';
 import { toScreen } from '../../../field/fieldView';
+import { aroundCands } from '../../../field/labelCands';
+import type { Placer } from '../../../field/placer';
+import { uiFont } from '../../../lib/canvas';
 import { pathOf, type EditorColors } from '../../canvas/draw';
 import { curveOf, displayPath, type Model } from '../../canvas/editorModel';
-import { toPedro } from '../../math/frames';
+import { flipPose, toPedro } from '../../math/frames';
 import { useAutoBuilder } from '../../store';
 import type { OptimizeResult } from '../types';
 import { comparison } from './state';
@@ -14,8 +19,8 @@ import { comparison } from './state';
 const MOVED_IN = 0.25;
 
 const movedCache = new WeakMap<OptimizeResult, boolean>();
-/** Whether a waypoint of the waiting result moved, so the field shows squares. */
-export function anyMoved(): boolean {
+/** Whether a waypoint (`posesOnly`: a start or an end) of the waiting result moved, so the field shows squares. */
+export function anyMoved(posesOnly: boolean): boolean {
   const r = comparison();
   if (!r) return false;
   let v = movedCache.get(r);
@@ -23,20 +28,38 @@ export function anyMoved(): boolean {
     const files = useAutoBuilder.getState().files;
     v = r.paths.some((c) => {
       const old = (files[`path:${c.name}`]?.doc as KPath | undefined)?.waypoints ?? [];
-      return old.some((w, i) => c.path.waypoints[i] && Math.hypot(c.path.waypoints[i].anchor.x - w.anchor.x, c.path.waypoints[i].anchor.y - w.anchor.y) >= MOVED_IN);
+      return old.some((w, i) => marked(i, old.length, posesOnly) && c.path.waypoints[i] && Math.hypot(c.path.waypoints[i].anchor.x - w.anchor.x, c.path.waypoints[i].anchor.y - w.anchor.y) >= MOVED_IN);
     });
     movedCache.set(r, v);
   }
   return v;
 }
+const marked = (i: number, n: number, posesOnly: boolean) => !posesOnly || i === 0 || i === n - 1;
 
-/** Draws the old routes; returns what draws the moved places, over the new route (null = nothing to compare). */
-export function drawComparison(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors): (() => void) | null {
+interface Moved {
+  from: [number, number];
+  to: [number, number];
+  start: boolean;
+}
+
+/** Draws the old routes and the marks of what moved, all under the new route.  The labels keep off the marks. */
+export function drawComparison(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, placer: Placer): void {
   const result = comparison();
-  if (!result) return null;
+  if (!result) return;
   const drives = m.am ? new Set(m.am.tl.drives.map((d) => d.path)) : null;
   const files = useAutoBuilder.getState().files;
-  const moves: [number, number, number, number][] = [];
+  const moves: Moved[] = [];
+  // The start of an auto is its own starting pose, else where its first drive starts.
+  const oldStart = m.am ? (files[`auto:${m.am.name}`]?.doc as KAuto | undefined)?.startingPose : null;
+  const newStart = m.am?.doc.startingPose;
+  const first = m.am?.tl.drives.length ? m.am.tl.drives.reduce((a, d) => (d.t0 < a.t0 ? d : a)).path : null;
+  if (oldStart && newStart && Math.hypot(newStart.x - oldStart.x, newStart.y - oldStart.y) >= MOVED_IN) {
+    const at = (p: typeof oldStart) => {
+      const q = m.flipping ? flipPose(m.project.allianceFlip, m.project.frame, m.S, p) : p;
+      return m.pscr(q.x, q.y);
+    };
+    moves.push({ from: at(oldStart), to: at(newStart), start: true });
+  }
   for (const c of result.paths) {
     if (drives ? !drives.has(c.name) : c.name !== m.pm?.name) continue;
     const doc = files[`path:${c.name}`]?.doc as KPath | undefined;
@@ -66,32 +89,50 @@ export function drawComparison(ctx: CanvasRenderingContext2D, m: Model, C: Edito
     ctx.restore();
     old.waypoints.forEach((w, i) => {
       const to = now.waypoints[i]?.anchor;
-      if (to && Math.hypot(to.x - w.anchor.x, to.y - w.anchor.y) >= MOVED_IN) moves.push([...scr(old.frame, w.anchor), ...scr(now.frame, to)]);
+      if (!to || !marked(i, old.waypoints.length, !!drives) || Math.hypot(to.x - w.anchor.x, to.y - w.anchor.y) < MOVED_IN) return;
+      moves.push({ from: scr(old.frame, w.anchor), to: scr(now.frame, to), start: i === 0 && (drives ? !oldStart && c.name === first : true) });
     });
   }
-  return () => {
-    // Two paths that meet in a moved pose give the same mark twice.
-    const seen = new Set<string>();
-    for (const [x0, y0, x1, y1] of moves) {
-      const id = [x0, y0, x1, y1].map(Math.round).join();
-      if (!seen.has(id)) drawMove(ctx, x0, y0, x1, y1, C);
-      seen.add(id);
-    }
-  };
+  // Two paths that meet in a moved pose give the same mark twice; the start is the one that keeps its name.
+  const seen = new Set<string>();
+  for (const v of moves.sort((a, b) => Number(b.start) - Number(a.start))) {
+    const id = [...v.from, ...v.to].map(Math.round).join();
+    if (!seen.has(id)) drawMove(ctx, v, C, placer);
+    seen.add(id);
+  }
 }
 
-function drawMove(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, C: EditorColors) {
+function drawMove(ctx: CanvasRenderingContext2D, { from: [x0, y0], to: [x1, y1], start }: Moved, C: EditorColors, placer: Placer) {
   const len = Math.hypot(x1 - x0, y1 - y0);
+  const half = start ? 7 : 5;
+  placer.box({ x: x0 - half, y: y0 - half, w: 2 * half, h: 2 * half }, 1);
+  if (start) {
+    const font = uiFont(LABEL_MIN_PX, 700);
+    const chip = chipBox(ctx, font, 'Old start', 4, 1);
+    placer.label({
+      prio: 70, // before the step numbers, which have more places to go
+      w: chip.w,
+      h: chip.h,
+      em: LABEL_MIN_PX,
+      group: 'ab:oldStart',
+      cands: aroundCands(x0, y0, half, chip.w, chip.h, 3, placer),
+      keep: true,
+      draw: (box) => drawChipText(ctx, 'Old start', box, { font, color: C.P.text, bg: C.P.panel, border: C.ink, padX: 4, padY: 1, radius: 4, src: 'ab:oldStart' }),
+    });
+  }
   const ux = (x1 - x0) / (len || 1);
   const uy = (y1 - y0) / (len || 1);
   ctx.save();
   ctx.lineJoin = 'round';
-  // The arrow stops at the edge of the waypoint's disc; a short move has room for the square only.
-  if (len > 26) {
-    const [tx, ty] = [x1 - ux * 12, y1 - uy * 12];
+  // The arrow stops at the edge of the waypoint's disc; a short move has room for the square only, but a start always
+  // gets one that shows.
+  if (len > (start ? 14 : 26)) {
+    const stop = start ? Math.max(0, Math.min(12, len - half - 12)) : 12;
+    const [tx, ty] = [x1 - ux * stop, y1 - uy * stop];
+    placer.line(x0, y0, tx, ty);
     const line = () => {
       ctx.beginPath();
-      ctx.moveTo(x0 + ux * 6, y0 + uy * 6);
+      ctx.moveTo(x0 + ux * (half + 1), y0 + uy * (half + 1));
       ctx.lineTo(tx, ty);
       ctx.moveTo(tx - ux * 6 - uy * 4, ty - uy * 6 + ux * 4);
       ctx.lineTo(tx, ty);
@@ -109,8 +150,12 @@ function drawMove(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: num
   ctx.strokeStyle = C.ink;
   ctx.lineWidth = 1.75;
   ctx.beginPath();
-  ctx.rect(x0 - 5, y0 - 5, 10, 10);
+  ctx.rect(x0 - half, y0 - half, 2 * half, 2 * half);
   ctx.fill();
   ctx.stroke();
+  if (start) {
+    ctx.fillStyle = C.ink;
+    ctx.fillRect(x0 - 3, y0 - 3, 6, 6);
+  }
   ctx.restore();
 }

@@ -263,6 +263,7 @@ missing is skipped (with a note in the report where it says so), never reported 
 |---|---|---|---|---|
 | `capture` (the page itself, then "Toasts closed") | every page | every combo | | shared (connected, idle) |
 | `visitTabs`, `visitViewSwitches` | every page | deep | a tab list; a row of 2 to 5 `aria-pressed` buttons | shared |
+| `visitPopups` | every page | deep | a button with `aria-haspopup` that opens a menu or a popover (on the Dashboard also those of the connection bar), the first 10 by name | shared |
 | `visitDashboard` (side panel, Widgets, Topics, `visitMenus`, `visitEditMenu`, shortcuts, About, widget settings) | Dashboard | deep | the title bar's menus; a widget with a settings button | shared |
 | `visitMenus` | each page | `shellMenus` (level-4 run) | the title bar's menu bar | shared |
 | `visitSidePanel` | Dashboard | `sidePanel` (plain-browser run, theme sweep) | | shared |
@@ -320,6 +321,7 @@ afterwards (an OpMode that was already running is left alone).
 | `toast-covers` | high | A toast or tip (`.toast`, or `[data-toast]`) is drawn over a card (`.wf`), a panel (`.panel`), a canvas (the field, a graph), or a dialog (`[aria-modal="true"]`). Toasts belong in the toast lane above the status bar (`components/toast.tsx`), which makes the page area shorter while a toast shows, so nothing is ever under one; the lane is layered above a dialog's backdrop, so a dialog keeps clear of it (`--toast-clear`, `.modal-backdrop` in theme.css). A toast container counts through the toasts in it; a canvas inside a covered card or dialog is not repeated |
 | `toast-lane-tall` | medium | The open toast lane is taller than the page area it leaves (measured at the lane's final height, so a lane still opening counts). The lane pushes the page up, so in a short window two wide toasts stacked on top of each other can hide most of the dashboard. Toasts share a row when there are two or more (`.toast-stack` in `theme.css`), and a short window keeps at most 2 (`maxToasts()` in `components/toast.tsx`) |
 | `chip-overlap` | high | Badges, chips, or buttons that run into each other |
+| `popover-cut` | high | An open menu or popover (not a dialog over the page) that the page area's edge, the side bar, or the window hides in part. Give it a place inside the page area |
 | `page-hscroll` | high | The window or the page area scrolls sideways (not a canvas of placed items; see `hscroll`) |
 | `viewport-overflow` | high | Something runs past the right edge of the window |
 | `card-overflow` / `clip-element` | medium | An element sticks out of its card or panel (or is cut by it) |

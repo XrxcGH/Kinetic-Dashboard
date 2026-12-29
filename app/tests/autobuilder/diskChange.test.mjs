@@ -10,6 +10,7 @@ import { serializeAuto, serializePath, serializeProject } from '../../src/autobu
 
 const disk = new Map();
 let writes = [];
+let folder = 'C:/other';
 const robot = new Map();
 const info = (path, text) => ({ path, size: text.length, mtime: 0, hash: autoFileHash(text) });
 const put = (rel, text) => (writes.push(rel), disk.set(rel, text), info(rel, text));
@@ -27,7 +28,7 @@ const native = {
     disk.delete(from);
     return put(to, t);
   },
-  'autos.chooseFolder': () => 'C:/other',
+  'autos.chooseFolder': () => folder,
   'settings.get': () => undefined,
 };
 globalThis.window = {
@@ -253,4 +254,59 @@ test('Delete of a file that is already gone says so', async () => {
   assert.equal(await io.deleteFile('path:B'), true);
   assert.match(questions()[0].message, /already gone/);
   assert.equal(st().files['path:B'], undefined);
+});
+
+test('when the folder is gone, Save makes no new one by itself: Cancel, or no folder chosen, writes nothing', async () => {
+  move('A', 40);
+  disk.clear();
+  ui.answers = [null, 'other'];
+  assert.equal(await io.saveAll(), false);
+  folder = null;
+  assert.equal(await io.saveAll(), false);
+  folder = 'C:/other';
+  assert.deepEqual(writes, []);
+  assert.ok(st().files['path:A'].dirty);
+  assert.equal(st().location.root, 'C:/p');
+  assert.match(questions()[0].title, /folder is gone/);
+  assert.ok(!questions()[0].choices[0].danger);
+});
+
+test('it saves every file, not only the changed ones, to the folder the student chooses', async () => {
+  move('A', 40);
+  disk.clear();
+  ui.answers = ['other'];
+  assert.equal(await io.saveAll(), true);
+  assert.deepEqual([...disk.keys()].sort(), [A, B, M, P].sort());
+  assert.equal(xOf(disk.get(A)), 40);
+  assert.equal(st().location.root, 'C:/other');
+  assert.ok(!st().files['path:B'].dirty);
+  assert.equal(toasts().length, 1);
+  move('B', 41);
+  assert.equal(await io.saveAll(), true);
+  assert.equal(questions().length, 1, 'the next Save is an ordinary one');
+});
+
+test('when the student chooses the moved folder, only what differs is written', async () => {
+  const kept = new Map(disk);
+  move('A', 40);
+  disk.clear();
+  ui.answers = ['other'];
+  native['autos.chooseFolder'] = () => (kept.forEach((t, k) => disk.set(k, t)), 'C:/other');
+  assert.equal(await io.saveAll(), true);
+  native['autos.chooseFolder'] = () => folder;
+  assert.deepEqual(writes, [A]);
+  assert.equal(st().location.root, 'C:/other');
+});
+
+test('Rename and Send stop at a folder that is gone, too', async () => {
+  disk.clear();
+  ui.answers = ['C', null];
+  assert.equal(await io.renameFile('path:A'), null);
+  move('A', 40);
+  ui.answers = [null];
+  assert.equal(await io.saveOne('path:A'), false);
+  ui.answers = ['here'];
+  assert.equal(await io.saveOne('path:A'), true);
+  assert.deepEqual([...disk.keys()].sort(), [A, B, M, P].sort());
+  assert.equal(st().location.root, 'C:/p');
 });

@@ -329,6 +329,33 @@ test('after a damaged file the page gives back what it still has, once, and the 
     if (i === 2) S.restoreSettings({ projectDir: 'C:/robot' });
     assert.equal(copies(), 1);
   }
-  assert.match(S.settingsProblem(), /are back to their defaults: Competition mode, ui scale, Beta updates\. Check them in Settings\. The damaged file is kept as settings\.damaged-/);
+  assert.match(S.settingsProblem(), /are back to their defaults: Competition mode, UI scale, Beta updates\. Check them in Settings\. The damaged file is kept as settings\.damaged-/);
   await S.flushSettings();
+});
+
+test('a setting that the page saved before it gave its copy back is not called lost', async () => {
+  const start = async (page) => {
+    restart();
+    S.getSettings();
+    await S.setSettings({ theme: 'light', uiScale: 1.25 }); // the page mirrors these two by itself
+    S.restoreSettings(page);
+    await S.flushSettings();
+    return S.settingsProblem();
+  };
+  fs.writeFileSync(file(), '{"theme":5,"uiScale":"big","updateBeta":"on"}');
+  assert.match(await start({}), /are back to their defaults: Beta updates\. Check them/);
+  fs.writeFileSync(file(), '{"theme":5,"uiScale":"big","updateBeta":"on"}');
+  assert.match(await start({ updateBeta: true }), /^The settings file was damaged\. The damaged file is kept as settings\.damaged-/, 'nothing is lost');
+  restart();
+  fs.writeFileSync(file(), '{"theme":5,"uiScale":"big"}');
+  assert.match(S.settingsProblem(), /back to their defaults: Mode, UI scale\./, 'by their names in Settings');
+});
+
+test('Kinetic ends right after it set the damaged file aside: the next start still says so', () => {
+  fs.writeFileSync(file(), '{"theme":"dark","upd');
+  S.getSettings(); // nothing is saved before the end
+  restart();
+  assert.deepEqual(S.restoreSettings({ theme: 'light' }), { theme: 'light' });
+  assert.match(S.settingsProblem() ?? '', /kept as settings\.damaged-/);
+  assert.equal(fs.readdirSync(dir).filter((f) => f.startsWith('settings.damaged-')).length, 1);
 });

@@ -1,6 +1,7 @@
 // Commands of an auto that run while the robot drives a path: beside it in a parallel, race, or deadline group.  An intake
 // there collects what lies under the drawn curve, so the path keeps its shape as long as such a command can run.
 import type { KAuto, KCommandNode, KPath, KProject } from '@shared/protocol';
+import { own } from '../../lib/own.ts';
 import { isGroupNode } from '../commandTree.ts';
 import { namedSeconds } from '../math/timeline.ts';
 import { sampleAt, tryGenerateTrajectory, type Trajectory } from '../math/trajectory.ts';
@@ -37,7 +38,8 @@ export function besidePaths(project: KProject, paths: Record<string, KPath>, aut
   const out = new Map<string, Beside[]>();
   const trajs = new Map<string, Trajectory | null>();
   const trajOf = (name: string) => {
-    if (!trajs.has(name)) trajs.set(name, Object.hasOwn(paths, name) ? tryGenerateTrajectory(paths[name], project).traj : null);
+    const path = own(paths, name);
+    if (!trajs.has(name)) trajs.set(name, path ? tryGenerateTrajectory(path, project).traj : null);
     return trajs.get(name)!;
   };
   for (const auto of Object.keys(autos).sort()) if (hasGroup(autos[auto].command)) walk(autos[auto].command, auto);
@@ -78,7 +80,7 @@ export function besidePaths(project: KProject, paths: Record<string, KPath>, aut
 
   function meet(p: Leaf, c: Leaf, auto: string) {
     if (!(c.start.lo < p.end.hi && c.end.hi > p.start.lo)) return;
-    const path = Object.hasOwn(paths, p.name) ? paths[p.name] : null;
+    const path = own(paths, p.name);
     if (!path) return;
     const traj = trajOf(p.name);
     // up to the end of the command from the start of the path on: a faster way there would change where the command runs

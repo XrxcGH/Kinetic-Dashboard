@@ -4,6 +4,7 @@
 // included: the Auto Builder menu) or from the project folder on disk (Settings > Project folder: the Autos & Field
 // "All routes…" dialog), read through projectRootInfo, native.autos.list, and native.autos.read.
 import type { AllianceColor, KAuto, KPath, KProject } from '@shared/protocol';
+import { own } from '../lib/own';
 import type { RouteSheetSource } from '../components/export/routeSheetAdapter';
 import type { RouteSheetField } from '../field/fieldSheet';
 import type { Rotation } from '../field/fieldView';
@@ -31,7 +32,7 @@ export function planForAuto(auto: KAuto, paths: Record<string, KPath>, project: 
   try {
     const flip = flipsFor(project, alliance);
     const trajectory = (name: string) => {
-      const p = paths[name];
+      const p = own(paths, name);
       return p ? tryGenerateTrajectory(flip ? flipPath(p, project) : p, project).traj : null;
     };
     const tl = buildTimeline(auto, trajectory, project, alliance);

@@ -59,6 +59,21 @@ test('a path keeps its shape while a command without a time can run beside it', 
   }
 });
 
+test('commands and paths may have names that JavaScript objects have', () => {
+  for (const name of ['__proto__', 'constructor']) {
+    const path = { ...LEGS, name };
+    const command = group('sequential', group('deadline', { type: 'path', path: name }, run(name)), group('parallel', { type: 'path', path: 'toString' }, run('valueOf')));
+    const files = { paths: Object.fromEntries([[name, path]]), autos: Object.fromEntries([[name, auto(command)]]) };
+    const go = (target, options) => optimize(request(command, { ...files, target }, options), { maxEvals: 300 });
+    for (const kind of ['path', 'auto']) {
+      const r = go({ kind, name });
+      assert.equal(r.status, 'none', r.message);
+      assert.ok(r.notes.some((n) => n.startsWith(`“${name}” keeps its shape while “${name}” runs beside it`)), r.notes.join('\n'));
+      assert.equal(go({ kind, name }, { heldStretches: true }).status, 'faster');
+    }
+  }
+});
+
 test('a command with a time holds only the part of the path that it can run beside', () => {
   const T = generateTrajectory(LEGS, project);
   const spin = optimize(request(group('parallel', drive, run('spinUp'))), { maxEvals: 1500 });
@@ -141,7 +156,14 @@ test('a route that crosses a thin area gets no deeper into it, and a note says t
   const b = baseline(along(56), c);
   const deeper = along(53);
   assert.ok(excess(b, deeper, measure(deeper, c), c) > 0);
-  const [note, ...more] = clearanceNotes([{ name: 'Route', was: along(55), now: along(56) }], thin);
+  const notes = (was, now, p = thin) => clearanceNotes([{ name: 'Route', was, now }], p);
+  assert.match(notes(along(56), along(54))[0], /still touches “Thin bar”: .* before \d\.\d in, and \d\.\d\d s longer\.$/);
+  // what the route touches only at its start is no news, until it does so for longer
+  const wall = { ...project, wallMarginIn: 1 };
+  const leave = (dy) => draw([[half + 0.5, 60, 0, 0, 20, dy], [80, 100, -20, 0, 0, 0]]);
+  assert.deepEqual(notes(leave(0), leave(0), wall), []);
+  assert.match(notes(leave(0), leave(30), wall)[0], /still touches the wall: up to 0\.5 in deep with the margin, before 0\.5 in, and \d\.\d\d s longer\.$/);
+  const [note, ...more] = notes(along(55), along(56));
   assert.deepEqual(more, []);
   assert.match(note, /^“Route” still touches “Thin bar”: up to \d\.\d in deep with the margin, before \d\.\d in\.$/);
 });

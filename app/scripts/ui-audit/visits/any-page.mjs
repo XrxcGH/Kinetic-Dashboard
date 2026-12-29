@@ -105,3 +105,41 @@ export async function visitMenus(page, combo, p) {
     });
   }
 }
+
+/** The buttons that open a menu or a popover, not a dialog over the page (those have no aria-expanded). */
+const POPUP_BUTTONS = ':is(main.page, .connbar) :is(button[aria-haspopup="menu"], button[aria-haspopup="dialog"][aria-expanded])';
+
+/** Each menu and popover that a button on the page (or, on the Dashboard, in the connection bar) opens, once per name. */
+export async function visitPopups(page, combo, p) {
+  const names = await page
+    .evaluate(
+      (sel, bar) => {
+        const out = [];
+        for (const b of document.querySelectorAll(sel)) {
+          if (b.disabled || !b.getBoundingClientRect().width || (!bar && b.closest('.connbar'))) continue;
+          const name = (b.getAttribute('aria-label') || b.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+          if (out.includes(name)) continue;
+          b.setAttribute('data-audit-popup', String(out.length));
+          out.push(name);
+        }
+        return out;
+      },
+      POPUP_BUTTONS,
+      p.id === 'dashboard',
+    )
+    .catch(() => []);
+  const click = (i) => page.evaluate((n) => document.querySelector(`[data-audit-popup="${n}"]`)?.click(), i);
+  const popover = () => page.evaluate(() => !!document.querySelector('[data-audit-popup][aria-haspopup="dialog"][aria-expanded="true"]'));
+  for (const [i, name] of names.slice(0, 10).entries()) {
+    const state = `Popup: ${name || i + 1}`;
+    await step(combo, p, state, async () => {
+      await page.evaluate((n) => document.querySelector(`[data-audit-popup="${n}"]`)?.scrollIntoView({ block: 'nearest' }), i);
+      await click(i);
+      await settle(page, 250);
+      if ((await popover()) || (await page.evaluate(() => !!document.querySelector('[role="menu"]')))) await capture(page, combo, p, state);
+      // A popover closes with its own button: while an OpMode runs, Escape would also stop the OpMode.
+      if (await popover()) await click(i);
+      await closeDialogs(page);
+    });
+  }
+}

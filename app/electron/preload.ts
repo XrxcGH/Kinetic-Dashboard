@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('kineticNative', {
     return () => ipcRenderer.removeListener(channel, listener);
   },
   /** The copy of localStorage, before the page reads it (src/lib/storageCopy.ts). */
-  loadPageStorage: (marked: boolean) => ipcRenderer.sendSync('pageStorage.load', marked),
+  loadPageStorage: (mark: string | null, items: Record<string, string>) => ipcRenderer.sendSync('pageStorage.load', mark, items),
   /** UI scale as Chromium page zoom (lib/uiScale.ts), so media queries and pointer math stay in one unit. */
   setZoomFactor: (factor: number) => {
     if (typeof factor === 'number' && Number.isFinite(factor) && factor >= 0.5 && factor <= 3) webFrame.setZoomFactor(factor);
