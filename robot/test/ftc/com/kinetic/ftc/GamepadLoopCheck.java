@@ -22,12 +22,16 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.nio.file.Files;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Run by compile-ftc.ps1 against the real SDK: how many loops of an OpMode see the laptop gamepad. The SDK copies the
  * Driver Station's gamepads into gamepad1 and gamepad2 before each loop() of an iterative OpMode, and at each gamepad
- * packet in a LinearOpMode. The packets, that copy, and the OpMode threads are the SDK's own code here.
+ * packet in a LinearOpMode. The packets, that copy, and the OpMode threads are the SDK's own code here. Time is
+ * {@link LoopClock}'s, so a slow computer changes nothing.
  *
  * <p>Arguments: milliseconds per case (default 300), and "report" to print the shares without failing on them.
  */
@@ -43,6 +47,8 @@ public final class GamepadLoopCheck {
     /** What the OpMode's loops saw. Written by the OpMode thread only. */
     static final class Seen {
         volatile int loopMs;
+        volatile Thread thread;
+        volatile boolean ended;
         volatile boolean counting;
         volatile int loops, laptop, driver, mixed, presses, laptopLate;
         volatile float stick, otherStick;
@@ -58,15 +64,22 @@ public final class GamepadLoopCheck {
                 if (y == DRIVER) driver++;
                 if (pressed) presses++;
             }
-            Thread.sleep(loopMs);
+            rest();
             if (counting && g1.left_stick_y == LAPTOP) laptopLate++;
             if (counting && g1.left_stick_y != y) mixed++;
         }
 
-        void count(int ms) throws InterruptedException {
+        /** The rest of a loop. The SDK adds 1 ms; so the loops do not stay in step with the packets. */
+        void rest() throws InterruptedException {
+            thread = Thread.currentThread();
+            if (ended) Thread.sleep(1);
+            else LoopClock.sleep(loopMs + 1);
+        }
+
+        void count(int ms) throws Exception {
             loops = laptop = driver = mixed = presses = laptopLate = 0;
             counting = true;
-            Thread.sleep(ms);
+            LoopClock.pass(ms);
             counting = false;
         }
     }
@@ -81,8 +94,24 @@ public final class GamepadLoopCheck {
         public void init() {
             first = gamepad1;
             second = gamepad2;
-            long end = System.nanoTime() + 2000000000L;
-            while (menu && !picked && System.nanoTime() < end) picked = gamepad1.a;
+            long end = LoopClock.ms() + 2000;
+            try {
+                while (menu && !picked && !seen.ended && LoopClock.ms() < end) {
+                    seen.rest();
+                    picked = gamepad1.a;
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+
+        @Override
+        public void init_loop() {
+            try {
+                seen.rest();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
 
         @Override
@@ -106,7 +135,14 @@ public final class GamepadLoopCheck {
         }
     }
 
-    /** The robot app's event loop, a Driver Station that sends packets, and a laptop: each on its own thread. */
+    private static Seen seenOf(OpMode op) {
+        return op instanceof Iterative ? ((Iterative) op).seen : op instanceof Linear ? ((Linear) op).seen : null;
+    }
+
+    /**
+     * The robot app's event loop, a Driver Station that sends packets, and a laptop: each on its own thread, or as steps
+     * of {@link LoopClock}.
+     */
     static final class Rig {
         final EventLoopManager events = GamepadReleaseCheck.make(EventLoopManager.class);
         final OpModeManagerImpl manager = GamepadReleaseCheck.make(OpModeManagerImpl.class);
@@ -115,9 +151,16 @@ public final class GamepadLoopCheck {
         volatile GamepadState laptop;
         volatile boolean on = true;
         volatile Throwable failed;
+        private final boolean stepped;
         OpMode op;
 
         Rig() throws Exception {
+            this(false);
+        }
+
+        Rig(boolean stepped) throws Exception {
+            this.stepped = stepped;
+            if (stepped) LoopClock.step();
             GamepadReleaseCheck.set(EventLoopManager.class, events, "opModeGamepads",
                     new Gamepad[] {new Gamepad(), new Gamepad()});
             GamepadReleaseCheck.set(EventLoopManager.class, events, "latestGamepad1Data", new Gamepad());
@@ -188,16 +231,16 @@ public final class GamepadLoopCheck {
         /** The driver lets go of both gamepads, and the Driver Station falls silent. */
         void rest() throws Exception {
             station = Station.NONE;
-            Thread.sleep(2 * PACKET_MS);
+            LoopClock.pass(2 * PACKET_MS);
             packet(GamepadUser.ONE, 1, 0f, false);
             packet(GamepadUser.TWO, 2, 0f, false);
-            Thread.sleep(GIVE_BACK_MS + 4 * EVENT_LOOP_MS);
+            LoopClock.pass(GIVE_BACK_MS + 4 * EVENT_LOOP_MS);
         }
 
         /** The packet the SDK calls synthetic: the Driver Station sends it when a gamepad is unplugged. */
         void unplug() throws Exception {
             station = Station.UNPLUGGED;
-            Thread.sleep(2 * PACKET_MS);
+            LoopClock.pass(2 * PACKET_MS);
             packet(GamepadUser.ONE, Gamepad.ID_SYNTHETIC, 0f, false);
         }
 
@@ -215,17 +258,38 @@ public final class GamepadLoopCheck {
 
         void run(OpMode next, String name) throws Exception {
             init(next, name);
+            start(next);
+        }
+
+        void start(OpMode next) throws Exception {
             OpModeRunner.start(next);
+            if (stepped) awaitLoop(next);
+        }
+
+        /** Until the OpMode's thread waits for the clock. */
+        void awaitLoop(OpMode next) throws InterruptedException {
+            final Seen seen = seenOf(next);
+            LoopClock.await("the OpMode's first loop", new LoopClock.Condition() {
+                @Override
+                public boolean met() {
+                    return seen.thread != null && LoopClock.asleep(seen.thread);
+                }
+            });
         }
 
         void stop() {
+            Seen seen = seenOf(op);
+            if (seen != null) {
+                seen.ended = true; // from here on in real time: the SDK waits for the OpMode's thread
+                LoopClock.wake(seen.thread);
+            }
             OpModeRunner.stop(op);
             if (failed != null) throw new AssertionError("a thread of the check failed", failed);
         }
 
         /** Ends a check that hangs: an OpMode thread that dies would leave the SDK waiting for it. */
         void limit(final int seconds) {
-            thread(seconds * 1000, new Step() {
+            realThread(seconds * 1000, new Step() {
                 private boolean over;
 
                 @Override
@@ -243,7 +307,12 @@ public final class GamepadLoopCheck {
             void run() throws Exception;
         }
 
-        void thread(final int ms, final Step step) {
+        void thread(int ms, Step step) {
+            if (stepped) LoopClock.every(ms, step);
+            else realThread(ms, step);
+        }
+
+        private void realThread(final int ms, final Step step) {
             Thread t = new Thread(new Runnable() {
                 @Override
                 public void run() {
@@ -267,8 +336,12 @@ public final class GamepadLoopCheck {
     public static void main(String[] args) throws Exception {
         int ms = args.length > 0 ? Integer.parseInt(args[0]) : 300;
         boolean report = args.length > 1;
-        Rig rig = new Rig();
-        rig.limit(report ? 300 : 90);
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> { // the socket's threads would keep a failed check alive
+            e.printStackTrace();
+            System.exit(1);
+        });
+        Rig rig = new Rig(true);
+        rig.limit(300);
         for (int kind = 0; kind < 2; kind++) {
             for (Station station : Station.values()) {
                 for (int loopMs : report ? new int[] {5, 10, 20, 50} : new int[] {5, 20}) {
@@ -280,6 +353,7 @@ public final class GamepadLoopCheck {
             release(rig, kind == 0);
             edges(rig, kind == 0);
             handBack(rig, kind == 0);
+            stall(rig, kind == 0);
         }
         gaps(rig);
         fields(rig);
@@ -303,9 +377,9 @@ public final class GamepadLoopCheck {
         rig.station = station == Station.UNPLUGGED ? Station.MOVING : station;
         Seen seen = make(rig, iterative, loopMs);
         rig.laptop = stick(false);
-        Thread.sleep(100);
+        LoopClock.pass(100);
         if (station == Station.UNPLUGGED) rig.unplug();
-        Thread.sleep(station == Station.UNPLUGGED ? GIVE_BACK_MS + 150 : 150);
+        LoopClock.pass(station == Station.UNPLUGGED ? GIVE_BACK_MS + 150 : 150);
         seen.count(ms);
         rig.laptop = null;
         rig.platform.apply(1, null);
@@ -337,41 +411,41 @@ public final class GamepadLoopCheck {
         rig.station = Station.NONE;
         Seen seen = make(rig, iterative, 5);
         rig.laptop = stick(false);
-        Thread.sleep(200);
+        LoopClock.pass(200);
         rig.laptop = null;
-        Thread.sleep(30);
+        LoopClock.pass(30);
         rig.platform.apply(1, null);
-        Thread.sleep(100);
+        LoopClock.pass(100);
         check(seen.stick == 0f, kind + ": off means zero at once");
 
         rig.laptop = stick(false);
         rig.station = Station.MOVING;
-        Thread.sleep(200);
+        LoopClock.pass(200);
         rig.laptop = null;
-        Thread.sleep(30);
+        LoopClock.pass(30);
         rig.platform.apply(1, null);
-        Thread.sleep(100);
+        LoopClock.pass(100);
         check(seen.stick == DRIVER, kind + ": off gives the driver's stick back at once");
         rig.packet(GamepadUser.ONE, 1, 0f, false);
         rig.station = Station.AT_REST;
 
         rig.laptop = stick(false);
-        Thread.sleep(200);
+        LoopClock.pass(200);
         rig.laptop = null;
-        Thread.sleep(500);
+        LoopClock.pass(500);
         check(seen.stick == 0f, kind + ": a laptop thread that went silent lets go by itself");
 
         rig.laptop = stick(false);
-        Thread.sleep(200);
+        LoopClock.pass(200);
         rig.laptop = null;
-        Thread.sleep(30);
-        OpModeRunner.stop(rig.op);
+        LoopClock.pass(30);
+        rig.stop();
         OpMode next = iterative ? new Iterative() : new Linear();
         seen = iterative ? ((Iterative) next).seen : ((Linear) next).seen;
         seen.loopMs = 5;
         rig.init(next, "Next");
         rig.platform.apply(1, null);
-        OpModeRunner.start(next);
+        rig.start(next);
         seen.count(200);
         check(seen.loops > 0 && seen.laptop == 0, kind + ": the next OpMode never sees the old stick");
         rig.stop();
@@ -382,13 +456,13 @@ public final class GamepadLoopCheck {
         rig.station = Station.AT_REST;
         Seen seen = make(rig, iterative, 5);
         rig.laptop = stick(false);
-        Thread.sleep(200);
+        LoopClock.pass(200);
         seen.counting = true;
         for (int i = 0; i < 3; i++) {
             rig.laptop = stick(true);
-            Thread.sleep(150);
+            LoopClock.pass(150);
             rig.laptop = stick(false);
-            Thread.sleep(150);
+            LoopClock.pass(150);
         }
         seen.counting = false;
         rig.laptop = null;
@@ -405,27 +479,62 @@ public final class GamepadLoopCheck {
         GamepadState hold = stick(true);
         hold.right_trigger = 1;
         rig.laptop = hold;
-        Thread.sleep(200);
+        LoopClock.pass(200);
         check(rig.op.gamepad1.a && rig.op.gamepad1.right_trigger == 1, kind + ": A and the trigger reach the OpMode");
         seen.counting = true;
         for (int i = 0; i < 3; i++) {
             rig.station = Station.MOVING;
-            Thread.sleep(150);
+            LoopClock.pass(150);
             check(seen.stick == DRIVER, kind + ": the driver's stick wins at once");
             rig.station = Station.AT_REST;
-            Thread.sleep(150);
+            LoopClock.pass(150);
             check(seen.stick == 0f, kind + ": the laptop waits after the driver let go, not " + seen.stick);
-            Thread.sleep(GIVE_BACK_MS + 50);
+            LoopClock.pass(GIVE_BACK_MS + 50);
             check(seen.stick == LAPTOP, kind + ": the laptop drives again, not " + seen.stick);
             check(!rig.op.gamepad1.a && rig.op.gamepad1.right_trigger == 0, kind + ": what is still held is ignored");
         }
         check(seen.presses == 0, kind + ": a held button is no new press, not " + seen.presses);
         rig.laptop = stick(false);
-        Thread.sleep(100);
+        LoopClock.pass(100);
         rig.laptop = hold;
-        Thread.sleep(100);
+        LoopClock.pass(100);
         seen.counting = false;
         check(seen.presses == 1 && rig.op.gamepad1.right_trigger == 1, kind + ": released and pressed again counts");
+        rig.laptop = null;
+        rig.platform.apply(1, null);
+        rig.stop();
+    }
+
+    /** Kinetic's gamepad thread stalls: the robot stops meanwhile, and what is held all the time is no second press. */
+    private static void stall(Rig rig, boolean iterative) throws Exception {
+        String kind = iterative ? "iterative" : "linear";
+        rig.station = Station.AT_REST;
+        Seen seen = make(rig, iterative, 5);
+        GamepadState hold = stick(true);
+        rig.laptop = hold;
+        seen.counting = true;
+        LoopClock.pass(200);
+        rig.laptop = null;
+        LoopClock.pass(150);
+        check(seen.stick == LAPTOP, kind + ": a stall of 150 ms changes nothing");
+        LoopClock.pass(150);
+        check(seen.stick == 0f, kind + ": a stick held through a longer stall stops, not " + seen.stick);
+        rig.laptop = hold;
+        LoopClock.pass(100);
+        check(seen.stick == LAPTOP, kind + ": the stick drives after the stall, not " + seen.stick);
+        check(seen.presses == 1, kind + ": a button held through a stall is one press, not " + seen.presses);
+        rig.laptop = stick(false);
+        LoopClock.pass(100);
+        rig.laptop = hold;
+        LoopClock.pass(100);
+        check(seen.presses == 2, kind + ": released and pressed again after a stall counts, not " + seen.presses);
+        rig.laptop = null;
+        LoopClock.pass(300);
+        rig.platform.apply(1, stick(false)); // let go before the SDK's next copy
+        rig.laptop = hold;
+        LoopClock.pass(100);
+        seen.counting = false;
+        check(seen.presses == 3, kind + ": let go right after a stall and pressed again counts, not " + seen.presses);
         rig.laptop = null;
         rig.platform.apply(1, null);
         rig.stop();
@@ -440,16 +549,38 @@ public final class GamepadLoopCheck {
         core.setGamepadSink(rig.platform);
         File dir = Files.createTempDirectory("kinetic-gaps").toFile();
         core.start(0, dir);
+        LoopClock.await("Kinetic's gamepad thread", new LoopClock.Condition() {
+            @Override
+            public boolean met() {
+                return LoopClock.sleeping() == 1;
+            }
+        });
+        final Semaphore answers = new Semaphore(0);
         final WebSocket ws = HttpClient.newHttpClient().newWebSocketBuilder()
-                .buildAsync(URI.create("ws://localhost:" + core.port() + "/ws"), new WebSocket.Listener() { }).get();
+                .buildAsync(URI.create("ws://localhost:" + core.port() + "/ws"), new WebSocket.Listener() {
+                    private final StringBuilder message = new StringBuilder(); // one message can come in parts
+
+                    @Override
+                    public CompletionStage<?> onText(WebSocket from, CharSequence text, boolean last) {
+                        message.append(text);
+                        if (last) {
+                            if (message.indexOf("\"re\":7") >= 0) answers.release();
+                            message.setLength(0);
+                        }
+                        from.request(1);
+                        return null;
+                    }
+                }).get();
         rig.thread(30, new Rig.Step() {
             @Override
             public void run() throws Exception {
                 String f = frame;
-                if (f != null) ws.sendText(f, true).get();
+                if (f == null) return;
+                ws.sendText(f, true).get();
+                if (!answers.tryAcquire(30, TimeUnit.SECONDS)) throw new AssertionError("no answer to a gamepad message");
             }
         });
-        String head = "{\"t\":\"gamepad\",\"slot\":1,\"enabled\":";
+        String head = "{\"t\":\"gamepad\",\"req\":7,\"slot\":1,\"enabled\":";
         String held = head + "true,\"state\":{\"left_stick_y\":" + LAPTOP + ",\"a\":true}}";
         String rest = head + "true,\"state\":{}}";
         for (int i = 0; i < 2; i++) {
@@ -457,38 +588,39 @@ public final class GamepadLoopCheck {
             rig.station = Station.AT_REST;
             Seen seen = make(rig, i == 0, 5);
             frame = held;
-            Thread.sleep(300);
+            LoopClock.pass(300);
             check(seen.stick == LAPTOP, kind + ": the laptop drives, not " + seen.stick);
             seen.counting = true;
             frame = null;
-            Thread.sleep(300);
+            LoopClock.pass(300);
             frame = held;
-            Thread.sleep(200);
+            LoopClock.pass(200);
             check(seen.stick == LAPTOP && seen.presses == 0, kind + ": a short gap changes nothing");
             frame = null;
-            Thread.sleep(700);
+            LoopClock.pass(700);
             frame = held;
-            Thread.sleep(200);
+            LoopClock.pass(200);
             check(seen.stick == 0f, kind + ": a stick held through a gap does not drive, not " + seen.stick);
             rig.station = Station.MOVING;
-            Thread.sleep(150);
+            LoopClock.pass(150);
             check(seen.stick == DRIVER, kind + ": the driver has the robot while the laptop waits");
             rig.station = Station.AT_REST;
-            Thread.sleep(GIVE_BACK_MS + 200);
+            LoopClock.pass(GIVE_BACK_MS + 200);
             check(seen.stick == 0f && seen.presses == 0, kind + ": the driver letting go does not end the wait");
             frame = rest;
-            Thread.sleep(150);
+            LoopClock.pass(150);
             frame = held;
-            Thread.sleep(200);
+            LoopClock.pass(200);
             check(seen.stick == LAPTOP && seen.presses == 1, kind + ": let go and pressed again drives");
             seen.counting = false;
             frame = head + "false}";
-            Thread.sleep(150);
+            LoopClock.pass(150);
             frame = null;
             rig.stop();
         }
         ws.abort();
         core.stop();
+        LoopClock.pass(100); // Kinetic's gamepad thread ends
         core.setGamepadSink(null);
         File[] files = dir.listFiles();
         if (files != null) for (File f : files) f.delete();
@@ -502,11 +634,12 @@ public final class GamepadLoopCheck {
         op.menu = true;
         op.seen.loopMs = 5;
         rig.init(op, "Menu");
+        rig.awaitLoop(op);
         rig.laptop = stick(true);
-        Thread.sleep(500);
+        LoopClock.pass(500);
         check(op.picked, "a menu that waits in init() sees the laptop's button");
-        OpModeRunner.start(op);
-        Thread.sleep(100);
+        rig.start(op);
+        LoopClock.pass(100);
         check(!op.other, "gamepad1 and gamepad2 are the same objects from init() to loop()");
         rig.laptop = null;
         rig.platform.apply(1, null);
@@ -526,7 +659,7 @@ public final class GamepadLoopCheck {
         Iterative op = new Iterative();
         op.seen.loopMs = 5;
         rig.run(op, "Match");
-        Thread.sleep(200);
+        LoopClock.pass(200);
         Gamepad[] shared = rig.events.getOpModeGamepads();
         check(op.gamepad1.getClass() == Gamepad.class && op.gamepad2.getClass() == Gamepad.class,
                 "competition mode: the SDK's own gamepads");
@@ -543,7 +676,7 @@ public final class GamepadLoopCheck {
         rig.run(op, "Practice");
         rig.station = Station.AT_REST;
         rig.laptop = stick(false);
-        Thread.sleep(200);
+        LoopClock.pass(200);
         check(op.seen.stick == LAPTOP, "after competition mode: the laptop drives again");
         check(op.gamepad1.getGamepadId() == 1, "the id is the Driver Station gamepad's while the laptop drives");
         rig.laptop = null;
