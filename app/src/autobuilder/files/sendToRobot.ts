@@ -16,6 +16,7 @@ import { robotWrite } from './robotFiles';
 import { backendFor } from './storageLocation';
 import { refreshRobot } from './robotSync';
 import { confirmSend } from './robotConfirm';
+import { askDisk } from './diskCheck';
 import { saveOne, writeKeys } from './saveFiles';
 
 /** Conflict action: sends this file as it is now (saving it first when the location is a folder). */
@@ -24,6 +25,8 @@ export async function sendThisCopy(key: HistoryKey): Promise<boolean> {
   if (current === null || !(await confirmSend('', [{ rel: relOf(key), text: current }]))) return false;
   if (key !== 'project' && st().location.kind === 'project' && st().files[key]?.dirty) if (!(await saveOne(key))) return false;
   if (key === 'project' && st().location.kind === 'project' && st().projectEntry.dirty) {
+    const disk = await askDisk(st().location, ['project']);
+    if (!disk || disk.loaded) return false;
     const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(st().location)!, ['project']));
     if (n === null) return false;
   }
@@ -87,6 +90,13 @@ export async function sendActiveToRobot(): Promise<boolean> {
   if (s.location.kind === 'project') {
     const unsaved = keys.filter((k) => (k === 'project' ? st().projectEntry.dirty : st().files[k]?.dirty));
     if (unsaved.length) {
+      // One loaded from disk is not what the student checked and confirmed: send nothing.
+      const disk = await askDisk(st().location, unsaved);
+      if (!disk) return false;
+      if (disk.loaded) {
+        notify('Nothing was sent. Check the loaded version, then send it.', 'info');
+        return false;
+      }
       const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(st().location)!, unsaved));
       if (n === null) return false;
     }
