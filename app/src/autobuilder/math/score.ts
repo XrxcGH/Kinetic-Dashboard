@@ -29,6 +29,7 @@ import type {
   AllianceColor, KAuto, KKeepOutShape, KNamedCommandInfo, KNamedCommandScores, KPoint, KProject,
 } from '@shared/protocol';
 import type { Achievement, Rule, RuleCheck, SeasonPack, SeasonParam } from '@shared/season';
+import { own } from '../../lib/own.ts';
 import type { NodePath } from '../commandTree';
 import type { Selection } from '../store';
 import type { AutoTimeline } from './timeline';
@@ -65,7 +66,7 @@ const hasOwn = (o: object | undefined, k: string): boolean => !!o && Object.prot
 /** A project's named-command info (own keys only, so a name such as "__proto__" never reads the prototype). */
 function namedInfo(project: KProject, name: string): KNamedCommandInfo | null {
   const all = project.namedCommands;
-  return all && hasOwn(all, name) ? all[name] : null;
+  return own(all, name) ?? null;
 }
 
 /** The pack's rules with a check of `kind`, in pack order. */

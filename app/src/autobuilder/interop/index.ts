@@ -18,6 +18,7 @@
 // Autos are not exported.  A read-only sampled path (a Choreo trajectory's samples) is
 // refused with a plain sentence: its samples are not a path to edit in PathPlanner.
 import type { KAuto, KCommandNode, KKeepOut, KPath, KProject } from '@shared/protocol';
+import { nameMap, own } from '../../lib/own.ts';
 import type { CatalogMotor } from '../../../shared/motorCatalog.ts';
 import { baseName } from '../../lib/paths.ts';
 import { listText } from '../../lib/text.ts';
@@ -246,11 +247,11 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
     return (ia < 0 ? KIND_ORDER.length : ia) - (ib < 0 ? KIND_ORDER.length : ib);
   });
   // PathPlanner path name (the file stem) to the Kinetic path name it is imported as.
-  const pathNames: Record<string, string> = {};
+  const pathNames = nameMap<string>();
   // Choreo trajectory names as PathPlanner's Choreo autos write them: "<name>" (a split one: a marker that expands to
   // its parts) and "<name>.<k>" for split k, to the Kinetic path names.
-  const choreoNames: Record<string, string> = {};
-  const choreoParts: Record<string, string[]> = {};
+  const choreoNames = nameMap<string>();
+  const choreoParts = nameMap<string[]>();
 
   for (const s of ordered) {
     const o = outcome(s);
@@ -295,7 +296,7 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
           mode: choice.choreoMode === 'refit' ? 'refit' : 'sampled',
           drivetrain: project.robot.drivetrain,
         });
-        const renamed: Record<string, string> = {};
+        const renamed = nameMap<string>();
         r.kpaths.forEach((k, i) => {
           const name = unique('path', k.name);
           if (name !== k.name) o.notes.push(renamedNote('path', k.name, name));
@@ -332,7 +333,7 @@ export function planPathPlannerImport(sources: readonly ImportSource[], choice: 
         const elsewhere = new Set<string>();
         for (const w of kpath.waypoints) {
           if (!w.linkedName) continue;
-          const at = linked[w.linkedName];
+          const at = own(linked, w.linkedName);
           if (!at) {
             linked[w.linkedName] = { ...w.anchor };
             added++;

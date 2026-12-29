@@ -2,6 +2,7 @@
 // can call these every render.
 import { useMemo } from 'react';
 import { AUTO_TOPICS, type AllianceColor, type KAuto, type KPath, type KProject } from '@shared/protocol';
+import { own } from '../lib/own';
 import { useRobot } from '../robot/store';
 import { walkCommands } from './commandTree';
 import { checkTrajectory, type CollisionIssue } from './math/collision';
@@ -84,13 +85,17 @@ export function autoTimeline(auto: KAuto, paths: Record<string, KPath>, project:
   const names = pathNamesOf(auto);
   const cached = memo(timelineMemo, auto, project, key, () => ({ paths, tl: build() }));
   // Reuse only while every referenced path is the same object.
-  if (names.every((n) => cached.paths[n] === paths[n])) return cached.tl;
+  if (names.every((n) => own(cached.paths, n) === own(paths, n))) return cached.tl;
   const fresh = { paths, tl: build() };
   timelineMemo.get(auto)?.get(project)?.set(key, fresh);
   return fresh.tl;
 
   function build(): AutoTimeline {
-    return buildTimeline(auto, (n) => (paths[n] ? pathTrajectory(paths[n], project, alliance).traj : null), project, alliance);
+    const trajectory = (n: string) => {
+      const p = own(paths, n);
+      return p ? pathTrajectory(p, project, alliance).traj : null;
+    };
+    return buildTimeline(auto, trajectory, project, alliance);
   }
 }
 
@@ -98,9 +103,10 @@ export function autoIssues(auto: KAuto, paths: Record<string, KPath>, project: K
   const collisions: CollisionIssue[] = [];
   const seen = new Set<string>();
   for (const n of pathNamesOf(auto)) {
-    if (seen.has(n) || !paths[n]) continue;
+    const p = own(paths, n);
+    if (seen.has(n) || !p) continue;
     seen.add(n);
-    collisions.push(...pathIssues(paths[n], project));
+    collisions.push(...pathIssues(p, project));
   }
   return { collisions, commands: validateCommandTree(auto.command, new Set(Object.keys(paths)), knownNamed, new Set(Object.keys(project.linkedWaypoints ?? {}))) };
 }

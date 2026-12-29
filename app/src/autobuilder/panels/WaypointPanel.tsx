@@ -1,6 +1,7 @@
 // Inspector for one waypoint: position, travel heading, control lengths, lock, linked name, and waypoint actions
 // (insert after, route around to the next one, delete).  Linked waypoints move together in every path.
 import type { KPath, KPoint } from '@shared/protocol';
+import { own } from '../../lib/own';
 import { askText } from '../../components/Modal';
 import { notify } from '../../components/toast';
 import { convertPoint } from '../math/frames';
@@ -84,7 +85,7 @@ export function WaypointPanel({ pathName, index, handle }: { pathName: string; i
       label: 'Name',
       placeholder: 'Score spot',
       okLabel: 'Link',
-      validate: (t) => (!t.trim() ? 'Enter a name' : useAutoBuilder.getState().project.linkedWaypoints[t.trim()] ? 'That name is already used' : null),
+      validate: (t) => (!t.trim() ? 'Enter a name' : own(useAutoBuilder.getState().project.linkedWaypoints, t.trim()) ? 'That name is already used' : null),
     });
     if (!name) return;
     const st = useAutoBuilder.getState();

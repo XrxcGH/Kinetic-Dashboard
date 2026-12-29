@@ -1,6 +1,7 @@
 // Project settings, Controller and commands: the controller's defaults, the named commands, and the extensions.
 import { useId, useState } from 'react';
 import type { KNamedCommandInfo, KPid } from '@shared/protocol';
+import { own } from '../../../lib/own';
 import { useActiveSeason } from '../../../lib/season';
 import { useAutoBuilder } from '../../store';
 import { NumberField, newGesture } from '../controls';
@@ -42,7 +43,7 @@ export function ControllerTab() {
       else delete next[name];
       return { ...p, namedCommands: next };
     }, g);
-  const draftError = !draft.trim() ? null : named[draft.trim()] ? 'That command is already listed' : !/^[\w .:/-]{1,64}$/.test(draft.trim()) ? 'Use letters, digits, spaces, and _ . : / -' : null;
+  const draftError = !draft.trim() ? null : own(named, draft.trim()) ? 'That command is already listed' : !/^[\w .:/-]{1,64}$/.test(draft.trim()) ? 'Use letters, digits, spaces, and _ . : / -' : null;
   return (
     <>
       <div className="ab-ps-cols">

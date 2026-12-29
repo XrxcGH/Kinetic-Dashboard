@@ -1,6 +1,7 @@
 // What the optimizer panel remembers on this laptop, per location (project folder, robot, or not saved yet): its
 // settings, and the time each optimized path had, for the "slower than optimized" line of the path panel.
 import { autoFileHash, type KPath, type KProject } from '@shared/protocol';
+import { own } from '../../../lib/own';
 import { serializePath } from '../../modelSerialize';
 import type { StorageLocation } from '../../store';
 import { EXTRA_ROOM_IN, MAX_EXTRA_ROOM_IN, type HeadingRule, type OptimizeOptions } from '../types';
@@ -105,7 +106,7 @@ export function rememberDone(loc: StorageLocation, project: KProject, changes: {
 
 /** Seconds this path now takes more than when it was optimized, or null when there is nothing to say. */
 export function slowerThanOptimized(loc: StorageLocation, path: KPath, project: KProject, timeS: number): number | null {
-  const d = loadMemory(loc).done[path.name];
+  const d = own(loadMemory(loc).done, path.name);
   if (!d) return null;
   const more = timeS - d.timeS;
   return more >= SLOWER_S && d.limits === limitsHash(path, project) && d.was !== shapeHash(path) ? more : null;
