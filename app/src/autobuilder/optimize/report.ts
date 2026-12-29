@@ -2,6 +2,7 @@
 import type { KAuto, KPath, KProject } from '@shared/protocol';
 import { listText } from '../../lib/text.ts';
 import { walkCommands } from '../commandTree.ts';
+import { namedSeconds } from '../math/timeline.ts';
 import type { Beside } from './beside.ts';
 import { distanceAtT, isHolonomic, sampleAt, shortestDeltaDeg, timeAtT, type Trajectory } from '../math/trajectory.ts';
 import { movedPose } from './moves.ts';
@@ -11,6 +12,8 @@ import type { PoseGroupInfo } from './poses.ts';
 const MARKER_MOVE_IN = 2;
 const MARKER_LESS_S = 0.1;
 const MARKER_TURN_DEG = 10;
+/** A route that moved less than this (in) under a running command is as good as the drawn one. */
+const RUN_MOVE_IN = 0.5;
 
 const len = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
@@ -86,14 +89,32 @@ export function besideNotes(name: string, beside: Beside[], was?: Trajectory, no
     const some = unknown && new Set(beside.filter((b) => !b.timed).map((b) => b.command)).size > 1;
     return [`“${name}” keeps its shape while ${run} beside it ${where}.${unknown ? ` ${unknown} ${some ? 'have' : 'has'} no preview time in the project, so ${some ? 'they' : 'it'} can run for the whole path.` : ''}`];
   }
-  const until = distanceAtT(now.sampling, Math.max(...beside.map((b) => b.untilT)));
-  let moved = 0;
-  for (const s of now.states) if (s.distIn <= until) moved = Math.max(moved, Math.min(...was.states.map((q) => len(s, q))));
-  return moved > 0.5 ? [`${run} beside “${name}” ${where}, and the route there moved by up to ${moved.toFixed(1)} in. Check that the robot still gets there what it needs.`] : [];
+  const moved = movedBy(was, now, 0, distanceAtT(now.sampling, Math.max(...beside.map((b) => b.untilT))));
+  return moved > RUN_MOVE_IN ? [`${run} beside “${name}” ${where}, and the route there moved by up to ${moved.toFixed(1)} in. Check that the robot still gets there what it needs.`] : [];
 }
 
-/** The markers of a path that now happen elsewhere, with less time before the end, or with the robot facing another way. */
-export function markerNotes(name: string, was: Trajectory, now: Trajectory): string[] {
+/** How far (in) the new route is from the drawn one, at most, between two distances along it. */
+function movedBy(was: Trajectory, now: Trajectory, from: number, until: number): number {
+  let moved = 0;
+  for (const s of now.states) if (s.distIn >= from && s.distIn <= until) moved = Math.max(moved, Math.min(...was.states.map((q) => len(s, q))));
+  return moved;
+}
+
+/** Seconds that a marker without an end can run a named command: 0 for none, Infinity (to the path's end) when nobody knows. */
+function markerSeconds(m: KPath['eventMarkers'][number], project: KProject): number {
+  if (!m.command) return namedSeconds(project, m.name) || Infinity;
+  if (m.command.type === 'named') return namedSeconds(project, m.command.name) || Infinity;
+  let any = false;
+  walkCommands(m.command, (n) => (any ||= n.type === 'named'));
+  return any ? Infinity : 0;
+}
+
+/**
+ * The markers of a path that now happen elsewhere, with less time before the end, or with the robot facing another way,
+ * and those whose command runs on where the route moved.  Such a command holds no shape: most of them (a flywheel, an arm)
+ * do not need the drawn way, and holding it took four of five savings.  An end on the marker holds it.
+ */
+export function markerNotes(name: string, was: Trajectory, now: Trajectory, project: KProject): string[] {
   const out: string[] = [];
   was.path.eventMarkers.forEach((m, i) => {
     const after = now.path.eventMarkers[i];
@@ -108,7 +129,10 @@ export function markerNotes(name: string, was: Trajectory, now: Trajectory): str
     if (less > MARKER_LESS_S) parts.push(`${less.toFixed(2)} s less before the end of the path`);
     const turn = Math.abs(shortestDeltaDeg(a.rotationDeg, b.rotationDeg));
     if (turn > MARKER_TURN_DEG) parts.push(`the robot turned ${Math.round(turn)}° from before`);
-    if (parts.length) out.push(`Marker “${m.name}” on “${name}”: ${parts.join(', ')}. Check that the robot still has the time and place it needs.`);
+    const runs = typeof m.endT === 'number' ? 0 : markerSeconds(m, project);
+    const route = runs ? movedBy(was, now, b.distIn, sampleAt(now, t1 + runs).distIn) : 0;
+    if (route > RUN_MOVE_IN) parts.push(`while its command can run, the route moved by up to ${route.toFixed(1)} in`);
+    if (parts.length) out.push(`Marker “${m.name}” on “${name}”: ${parts.join(', ')}. Check that the robot still has the time and place it needs.${route > RUN_MOVE_IN ? ' To keep the route as drawn there, turn on Zoned for the marker.' : ''}`);
     if (typeof m.endT === 'number') {
       const l0 = distanceAtT(was.sampling, m.endT) - distanceAtT(was.sampling, m.t);
       const l1 = distanceAtT(now.sampling, m.endT) - distanceAtT(now.sampling, m.t);

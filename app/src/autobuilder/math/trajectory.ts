@@ -17,6 +17,10 @@
 //  - The robot block is checked before the constraints: vPhys must be positive ("The robot's max wheel speed must be a
 //    positive number") and rEff must be positive ("The robot's wheel spacing must be a positive number"), since wPhys
 //    (2.6) divides by rEff.
+//  - A tank drive stops at a corner, turns on the spot, and drives on (withTurns): the corner has two samples at the same
+//    place, facing in and out, and the time between them is the turn's own (turnTimeS).  A turn spread over the samples
+//    beside the corner took the wrong time: too short for some corners, and too long for others.  At a cusp inside a
+//    segment, whose place between two samples is not known, it stops at both and turns on the way from one to the other.
 import type { AutoFrame, KConstraints, KPath, KPoint, KPose, KProject } from '@shared/protocol';
 
 // ------------------------------------------------------------------------------------------------ constants (2.1)
@@ -117,6 +121,10 @@ export interface PathSample {
   curvature: number;
   /** A tangent break above CORNER_DEG at this waypoint: velocity cap 0. */
   corner: boolean;
+  /** The travel headings into and out of a corner (deg); none where a segment beside it has no length. */
+  turn?: { inDeg: number; outDeg: number };
+  /** The curve turns back on itself between the sample before and this one. */
+  cusp?: boolean;
 }
 
 export interface PathSampling {
@@ -271,17 +279,36 @@ export function samplePath(path: KPath): PathSampling {
       tox = b[3].x - b[0].x;
       toy = b[3].y - b[0].y;
     }
-    if (Math.abs(shortestDeltaDeg(angleDeg(tix, tiy), angleDeg(tox, toy))) > CORNER_DEG) samples[waypointSample[j]].corner = true;
+    const inDeg = angleDeg(tix, tiy);
+    const outDeg = angleDeg(tox, toy);
+    if (Math.abs(shortestDeltaDeg(inDeg, outDeg)) > CORNER_DEG) {
+      const c = samples[waypointSample[j]];
+      c.corner = true;
+      if (vlen(tix, tiy) >= EPS_DERIV && vlen(tox, toy) >= EPS_DERIV) c.turn = { inDeg, outDeg };
+    }
   }
   // cusps inside a segment (controls that make the curve turn back on itself, e.g. collinear controls past the other
   // anchor): the curvature there can read 0, so without a stop the robot would reverse at full speed
   for (let k = 1; k <= N; k++) {
     if (!samples[k - 1].corner && !samples[k].corner && Math.abs(shortestDeltaDeg(samples[k - 1].headingDeg, samples[k].headingDeg)) > CUSP_DEG) {
       samples[k].corner = true;
+      samples[k].cusp = true;
     }
   }
 
   return { samples, segStart, tables, lengthIn: L, waypointCount: n, waypointSample, controls };
+}
+
+/** The sampling for a drive that turns on the spot: two samples at each corner of a waypoint, facing in and out. */
+function withTurns(s: PathSampling): PathSampling {
+  if (!s.samples.some((p) => p.turn)) return s;
+  const samples: PathSample[] = [];
+  const at = s.samples.map((p) => {
+    if (p.turn) samples.push({ ...p, headingDeg: wrapDeg(p.turn.inDeg) }, { ...p, headingDeg: wrapDeg(p.turn.outDeg) });
+    else samples.push(p);
+    return samples.length - 1;
+  });
+  return { ...s, samples, waypointSample: s.waypointSample.map((k) => at[k]) };
 }
 
 /** Arc length at parameter t. */
@@ -367,6 +394,8 @@ export interface Trajectory {
   startPose: KPose;
   /** Per-sample velocity cap (in/s) after all constraints (for drawing and tests). */
   vmax: number[];
+  /** The turn acceleration (deg/s²) of a turn on the spot that ends at this sample; 0 elsewhere. */
+  spotAcc: number[];
 }
 
 export interface TrajectoryResult {
@@ -484,9 +513,25 @@ export function rotationTrack(path: KPath, project: KProject, sm: PathSampling):
   return theta;
 }
 
+/** How far a turn on the spot of `T` seconds is after `tau` (0 to 1), and its speed then (deg/s): up, steady, and down. */
+function turnAt(deg: number, T: number, acc: number, tau: number): { f: number; vel: number } {
+  const ramp = (T - Math.sqrt(Math.max(0, T * T - (4 * deg) / acc))) / 2;
+  const left = T - tau;
+  const done = tau < ramp ? (acc * tau * tau) / 2 : left < ramp ? deg - (acc * left * left) / 2 : acc * ramp * (tau - ramp / 2);
+  return { f: clamp(done / deg, 0, 1), vel: acc * Math.max(0, Math.min(tau, ramp, left)) };
+}
+
+/** Seconds to turn `deg` on the spot from rest to rest. */
+function turnTimeS(deg: number, angVel: number, angAcc: number): number {
+  return deg <= (angVel * angVel) / angAcc ? 2 * Math.sqrt(deg / angAcc) : deg / angVel + angVel / angAcc;
+}
+
 /** Generates the time-parameterized trajectory of a path.  Throws Error with a user-facing message for invalid paths or constraints. */
 export function generateTrajectory(path: KPath, project: KProject): Trajectory {
-  const sm = samplePath(path);
+  // a path that a mecanum or a swerve drive follows with its front keeps one sample per corner
+  const onSpot = project.robot.drivetrain === 'tank' && !isHolonomic(path, project);
+  const plain = samplePath(path);
+  const sm = onSpot ? withTurns(plain) : plain;
   const samples = sm.samples;
   const N = samples.length - 1;
   const { vPhys, wPhys, rEff } = physicalCaps(project);
@@ -504,7 +549,7 @@ export function generateTrajectory(path: KPath, project: KProject): Trajectory {
   const sf = new Array<number>(N);
   for (let k = 0; k < N; k++) {
     const den = dist[k + 1] - dist[k];
-    sf[k] = den < 1e-9 ? 0 : (theta[k + 1] - theta[k]) / den;
+    sf[k] = den < 1e-9 || (onSpot && samples[k + 1].cusp) ? 0 : (theta[k + 1] - theta[k]) / den;
   }
   const sc = new Array<number>(N + 1);
   const sm2 = new Array<number>(N + 1);
@@ -524,6 +569,8 @@ export function generateTrajectory(path: KPath, project: KProject): Trajectory {
   const vmax = new Array<number>(N + 1);
   const aLim = new Array<number>(N + 1);
   const dLim = new Array<number>(N + 1);
+  const spot = new Array<number>(N + 1).fill(0);
+  const spotAcc = new Array<number>(N + 1).fill(0);
   for (let k = 0; k <= N; k++) {
     const t = samples[k].t;
     let C = gLim;
@@ -539,10 +586,15 @@ export function generateTrajectory(path: KPath, project: KProject): Trajectory {
     let v = Math.min(C.maxVel, vPhys / (1 + s * DEG * rEff));
     if (kap > 1e-9) v = Math.min(v, Math.sqrt(C.cent / kap));
     if (s > 1e-9) v = Math.min(v, C.angVel / s);
-    if (samples[k].corner) v = Math.min(v, 0);
+    if (samples[k].corner || (onSpot && k < N && samples[k + 1].cusp)) v = Math.min(v, 0);
     vmax[k] = v;
     aLim[k] = s > 1e-9 ? Math.min(C.acc, C.angAcc / s) : C.acc;
     dLim[k] = s > 1e-9 ? Math.min(C.dec, C.angAcc / s) : C.dec;
+    if (onSpot && k > 0 && (samples[k].cusp || dist[k] - dist[k - 1] < 1e-12)) {
+      const way = dist[k] - dist[k - 1];
+      spot[k] = Math.max(turnTimeS(Math.abs(theta[k] - theta[k - 1]), Math.min(C.angVel, wPhys), C.angAcc), 2 * Math.sqrt(way / Math.min(C.acc, C.dec)));
+      spotAcc[k] = C.angAcc;
+    }
   }
 
   // velocity profile (2.10)
@@ -567,7 +619,7 @@ export function generateTrajectory(path: KPath, project: KProject): Trajectory {
   for (let k = 1; k <= N; k++) {
     const ds = dist[k] - dist[k - 1];
     const vs = v[k - 1] + v[k];
-    const dt = vs > 1e-9 ? (2 * ds) / vs : ds < 1e-12 ? 0 : 2 * Math.sqrt(ds / aLim[k - 1]);
+    const dt = vs > 1e-9 ? (2 * ds) / vs : ds < 1e-12 || spot[k] > 0 ? spot[k] : 2 * Math.sqrt(ds / aLim[k - 1]);
     time[k] = time[k - 1] + dt;
   }
   const acc = new Array<number>(N + 1);
@@ -599,7 +651,7 @@ export function generateTrajectory(path: KPath, project: KProject): Trajectory {
     y: states[0].y,
     rotationDeg: holonomic ? path.idealStartingState.rotationDeg : states[0].rotationDeg,
   };
-  return { states, totalTimeS: time[N], lengthIn: sm.lengthIn, sampling: sm, holonomic, path, frame: path.frame, startPose, vmax };
+  return { states, totalTimeS: time[N], lengthIn: sm.lengthIn, sampling: sm, holonomic, path, frame: path.frame, startPose, vmax, spotAcc };
 }
 
 /** generateTrajectory without throwing. */
@@ -638,17 +690,24 @@ export function sampleAt(traj: Trajectory, timeS: number): TrajState {
   const a = dt > 1e-12 ? (B.velIn - A.velIn) / dt : 0;
   const s = A.velIn * tau + 0.5 * a * tau * tau;
   const ds = B.distIn - A.distIn;
-  const f = ds > 1e-12 ? clamp(s / ds, 0, 1) : dt > 1e-12 ? tau / dt : 0;
+  let f = ds > 1e-12 ? clamp(s / ds, 0, 1) : dt > 1e-12 ? tau / dt : 0;
+  let spin: number | null = null;
+  const turn = shortestDeltaDeg(A.rotationDeg, B.rotationDeg);
+  if (traj.spotAcc[k + 1] > 0 && dt > 1e-12 && turn !== 0) {
+    const now = turnAt(Math.abs(turn), dt, traj.spotAcc[k + 1], tau);
+    f = now.f;
+    spin = turn > 0 ? now.vel : -now.vel;
+  }
   const lin = (p: number, q: number) => p + f * (q - p);
   return {
     timeS: time,
     x: lin(A.x, B.x),
     y: lin(A.y, B.y),
     headingDeg: wrapDeg(A.headingDeg + f * shortestDeltaDeg(A.headingDeg, B.headingDeg)),
-    rotationDeg: wrapDeg(A.rotationDeg + f * shortestDeltaDeg(A.rotationDeg, B.rotationDeg)),
+    rotationDeg: wrapDeg(A.rotationDeg + f * turn),
     velIn: A.velIn + a * tau,
     accIn: a,
-    angVelDeg: lin(A.angVelDeg, B.angVelDeg),
+    angVelDeg: spin ?? lin(A.angVelDeg, B.angVelDeg),
     curvature: lin(A.curvature, B.curvature),
     distIn: lin(A.distIn, B.distIn),
     t: lin(A.t, B.t),

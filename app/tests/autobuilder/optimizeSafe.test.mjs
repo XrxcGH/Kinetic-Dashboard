@@ -101,6 +101,30 @@ test('the person can let a path change beside a running command, and a note says
   assert.ok(r.notes.some((n) => /^“intake” runs beside “Route” in “Auto”, and the route there moved by up to \d+\.\d in\./.test(n)), r.notes.join('\n'));
 });
 
+test('a command that a marker starts, without an end, holds nothing, and a note says how far the route moved while it can run', () => {
+  const notesFor = (marker, over = {}) => {
+    const path = { ...LEGS, eventMarkers: [marker] };
+    const r = optimize(request(wait(1), { paths: { Route: path }, ...over }), { maxEvals: 1500 });
+    assert.equal(r.status, 'faster', r.message);
+    return r.notes.join('\n');
+  };
+  const moved = (notes) => Number(/while its command can run, the route moved by up to (\d+\.\d) in/.exec(notes)?.[1] ?? 0);
+  // nobody knows how long the intake runs: up to the end of the path
+  const all = notesFor({ name: 'intake', t: 0, command: null });
+  assert.match(all, /^Marker “intake” on “Route”: .*\. To keep the route as drawn there, turn on Zoned for the marker\.$/m);
+  assert.ok(moved(all) > 2, all);
+  // with a time, only that far
+  const short = notesFor({ name: 'spinUp', t: 0, command: null });
+  assert.ok(moved(short) < moved(all), short);
+  // its own steps: the names in them count, and a wait alone moves nothing
+  assert.ok(moved(notesFor({ name: 'm', t: 0, command: group('sequential', wait(0.1), run('intake')) })) > 2);
+  assert.equal(moved(notesFor({ name: 'm', t: 0, command: wait(5) })), 0);
+  assert.equal(moved(notesFor({ name: 'intake', t: 3, command: null })), 0);
+  // an end holds the route
+  const zoned = { ...LEGS, eventMarkers: [{ name: 'intake', t: 0, endT: 3, command: null }] };
+  assert.equal(optimize(request(wait(1), { paths: { Route: zoned } }), { maxEvals: 300 }).status, 'none');
+});
+
 test('in the example auto, the way to the pickup stays as drawn while the intake runs', () => {
   const p = { ...defaultProject(), namedCommands: EXAMPLE_COMMANDS };
   const { paths, autos } = examplePathsAndAutos(p);

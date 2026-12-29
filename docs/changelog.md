@@ -7,6 +7,10 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Test Day**: when Kinetic's storage is full, closing the desktop app, **Restart now**, and **Restart and update** ask first. The last results are only in memory then, and they were lost without a word.
 - **Alliance in robot code**: the warning about a misspelled alliance, such as `rde`, now says what to write: "red" or "blue".
 - **OpMode Control**, **Practice Match**, and **Test Day**: the gaps in the run card, the match clock, and the start card are even in a small window. The switch of **PARK** stands on the same line as the counter beside it.
+- **Auto Builder**, tank drives: the time of a turn on the spot at a corner of a path is now the time that the turn takes within your turn limits. Before, it was wrong both ways: with straight handles at a 90° corner, the path showed 4.87 s where 4.55 s is right, and other corners took less time than the robot needs. The time of such a path and its autos changes in the editor, the preview, and **Optimize**, which counted too much time saved for a corner it made smooth. The robot stands still at the corner while it turns, also in the preview. Your files stay as they are. Mecanum and swerve times do not change.
+- **Robot library**, tank drives: the robot plans that turn the same way, and its target heading speeds up and slows down within your turn limits. Update the library, so that the robot drives the times that the app shows.
+- **Optimize**: when an event marker without an end starts a command, **Check these** says how far the route moved while the command can run. An intake could be steered away from its game pieces without a word. To keep the route there, turn on **Zoned** for the marker.
+- **Guide**: [Optimize a path or an auto](auto-builder.md#optimize-a-path-or-an-auto) says what a marker's command holds, and that a new route can be as close to an obstacle at another spot as yours was.
 
 ## 1.9.37
 

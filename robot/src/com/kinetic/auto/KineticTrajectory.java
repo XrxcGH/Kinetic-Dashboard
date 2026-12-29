@@ -55,6 +55,8 @@ public final class KineticTrajectory {
     }
 
     private final double[] time, xs, ys, heading, rot, vel, acc, angVel, curv, dist, ts;
+    /** The turn acceleration (deg/s²) of a turn on the spot that ends at this state; 0 elsewhere. */
+    private final double[] spotAcc;
     private final double totalTime;
     private final double length;
     private final KineticPathSampler sampler;
@@ -63,8 +65,8 @@ public final class KineticTrajectory {
     private List<State> stateList;
 
     KineticTrajectory(double[] time, double[] xs, double[] ys, double[] heading, double[] rot, double[] vel,
-            double[] acc, double[] angVel, double[] curv, double[] dist, double[] ts, KineticPathSampler sampler,
-            String frame, boolean holonomic) {
+            double[] acc, double[] angVel, double[] curv, double[] dist, double[] ts, double[] spotAcc,
+            KineticPathSampler sampler, String frame, boolean holonomic) {
         this.time = time;
         this.xs = xs;
         this.ys = ys;
@@ -76,6 +78,7 @@ public final class KineticTrajectory {
         this.curv = curv;
         this.dist = dist;
         this.ts = ts;
+        this.spotAcc = spotAcc;
         this.sampler = sampler;
         this.frame = frame;
         this.holonomic = holonomic;
@@ -182,17 +185,30 @@ public final class KineticTrajectory {
         double s = vel[k] * tau + 0.5 * a * tau * tau;
         double ds = dist[k + 1] - dist[k];
         double f = ds > 1e-12 ? KineticAutoMath.clamp(s / ds, 0, 1) : (dt > 1e-12 ? tau / dt : 0);
+        double turn = KineticAutoMath.shortestDeltaDeg(rot[k], rot[k + 1]);
+        double spin = Double.NaN;
+        if (spotAcc[k + 1] > 0 && dt > 1e-12 && turn != 0) {
+            // a turn on the spot: up, steady, and down (TS trajectory.ts turnAt)
+            double deg = Math.abs(turn);
+            double w = spotAcc[k + 1];
+            double ramp = (dt - Math.sqrt(Math.max(0, dt * dt - 4 * deg / w))) / 2;
+            double left = dt - tau;
+            double done = tau < ramp ? w * tau * tau / 2
+                    : left < ramp ? deg - w * left * left / 2 : w * ramp * (tau - ramp / 2);
+            f = KineticAutoMath.clamp(done / deg, 0, 1);
+            spin = Math.signum(turn) * w * Math.max(0, Math.min(tau, Math.min(ramp, left)));
+        }
         out[TIME] = tm;
         out[X] = lerp(xs[k], xs[k + 1], f);
         out[Y] = lerp(ys[k], ys[k + 1], f);
         out[DIST] = lerp(dist[k], dist[k + 1], f);
         out[T] = lerp(ts[k], ts[k + 1], f);
         out[CURVATURE] = lerp(curv[k], curv[k + 1], f);
-        out[ANG_VEL] = lerp(angVel[k], angVel[k + 1], f);
+        out[ANG_VEL] = Double.isNaN(spin) ? lerp(angVel[k], angVel[k + 1], f) : spin;
         out[VEL] = vel[k] + a * tau;
         out[ACC] = a;
         out[HEADING] = KineticAutoMath.wrapDeg(heading[k] + f * KineticAutoMath.shortestDeltaDeg(heading[k], heading[k + 1]));
-        out[ROTATION] = KineticAutoMath.wrapDeg(rot[k] + f * KineticAutoMath.shortestDeltaDeg(rot[k], rot[k + 1]));
+        out[ROTATION] = KineticAutoMath.wrapDeg(rot[k] + f * turn);
     }
 
     /** a + f·(b − a). */
