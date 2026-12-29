@@ -317,9 +317,10 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           type="button"
           className={`btn small${dirtyAny ? ' primary' : ''}${busy ? ' busy' : ''}`}
           onClick={() => {
-            if (busy) return;
-            sayRouteWaits('save');
-            void saveAll();
+            if (!busy) {
+              sayRouteWaits('save');
+              void saveAll();
+            }
           }}
           // Not `disabled` while busy: the button keeps the keyboard focus, also for the dialog that a send or save opens.
           aria-disabled={!!busy || undefined}
@@ -333,9 +334,10 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           type="button"
           className="btn small"
           onClick={() => {
-            if (busy) return;
-            sayRouteWaits('send');
-            void sendActiveToRobot();
+            if (!busy) {
+              sayRouteWaits('send');
+              void sendActiveToRobot();
+            }
           }}
           disabled={!entry}
           aria-disabled={!!busy || undefined}
