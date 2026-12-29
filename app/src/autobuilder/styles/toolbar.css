@@ -226,7 +226,7 @@
 /* Narrow toolbars: icon-only buttons (the words stay as accessible names and tooltips).  The location, the chips, and
    View give up their words first; Save and Send to robot keep theirs down to 1118 px, below which they would squeeze
    the open file's name. */
-@container abtb (max-width: 1279px) {
+@container abtb (max-width: 1359px) {
   /* Narrow enough that the whole toolbar stays on one row in a 1024 px window (960 px toolbar). */
   .ab-tb-file {
     flex-basis: 200px;
