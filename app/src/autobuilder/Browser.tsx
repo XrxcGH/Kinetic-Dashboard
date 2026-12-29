@@ -192,9 +192,8 @@ export function Browser({ id }: { id?: string }) {
           <AbIcon name="warn" size={14} />
         </button>
       ) : (
-        <span className="ab-sync-mark ab-sync-local" title={SYNC_TEXT[sync]}>
+        <span className="ab-sync-mark ab-sync-local" role="img" title={SYNC_TEXT[sync]} aria-label={SYNC_TEXT[sync]}>
           <AbIcon name="robot" size={14} />
-          <span className="sr-only">{SYNC_TEXT[sync]}</span>
         </span>
       )
     ) : null;
