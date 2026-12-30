@@ -26,7 +26,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - The message that the robot did not answer **INIT** or **START** goes away when the answer comes, and it says to press **INIT** again when **START** cannot help.
 - **Dashboard**: after **START** changes the tab, a click where a **STOP** was scrolled out of view no longer sends STOP.
 - **Show all** with no OpMode on: messages get up to about half of the window. In small windows their last lines were cut.
-- **OpMode Control** in narrow windows: the step names and **Esc** no longer stick out of their boxes. In low windows the line under the title gives way, so the name of the running OpMode stays above the buttons.
+- **OpMode Control** in narrow windows: the step names and **Esc** no longer stick out of their boxes, and the page no longer scrolls sideways. In low windows the line under the title gives way, so the name of the running OpMode stays above the buttons.
 - **Test Day**: the name of the OpMode above **START** has two lines.
 - Windows contrast themes: the narrow side bar shows lines between its groups, not titles cut in half.
 - Corrections to the notes of 1.9.38: at 1366 x 768, **START** still cuts OpMode names of 30 or more characters, so read the name above it. What you change while another program holds Kinetic's saved data comes back by itself only when that program lets Kinetic read the data. Otherwise it is kept in a file of its own, and a message says so. The **Accuracy test** writes 999 only when Kinetic can tell that the pose is **MegaTag 2**. For a topic with a name of your own, check the number yourself. **New session** does not clear a browser tab that still runs Kinetic 1.9.36: reload that tab first.
