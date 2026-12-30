@@ -926,7 +926,7 @@ export function Grid({ tab, locked, onSettings, onContextMenu, transformScale, o
       <div className="grid-fit" style={fitBox ?? { display: 'contents' }}>
         {wrap}
       </div>
-      {pick && <PopupMenu x={pick.x} y={pick.y} items={pickItems} onClose={() => setPick(null)} label="Choose a card" minWidth={280} />}
+      {pick && <PopupMenu {...pick} items={pickItems} onClose={() => setPick(null)} label="Choose a card" minWidth={280} />}
       <div className="sr-only" role="status" aria-live="polite">
         {announce}
       </div>

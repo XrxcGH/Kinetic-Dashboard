@@ -1,6 +1,6 @@
 // One STOP path for the whole app (OpMode Control button, its Esc key and Autonomous auto-stop, and the STOP in the
 // connection bar), so the failure wording cannot drift apart.
-import type { OpModeRun } from '@shared/protocol';
+import type { OpModeRun, ResultMsg } from '@shared/protocol';
 import { useRobot } from './store';
 import { notify } from '../components/toast';
 import { showStopNotice, showStopOffline } from './stopNotice';
@@ -25,7 +25,21 @@ export function notifyStopFailed(e: unknown): void {
 export function notifyOpModeFailed(action: 'init' | 'start' | 'stop', e: unknown): void {
   if (action === 'stop') notifyStopFailed(e);
   else if (typeof e === 'string') notify(`${action.toUpperCase()} failed: ${e || 'the robot refused'}`, 'err');
+  else if (e === NO_ANSWER) notify(`The robot did not answer ${action.toUpperCase()}. Press ${action.toUpperCase()} again.`, 'err');
   else notify(`The robot did not confirm ${action.toUpperCase()}: ${e instanceof Error && e.message ? e.message : 'no answer'}`, 'err');
+}
+
+/** An INIT or START without an answer for this long did not work: its button waits no longer. */
+export const ANSWER_MS = 3000;
+const NO_ANSWER = new Error('no answer');
+
+/** Sends the command of a button.  Without an answer to INIT or START it throws after ANSWER_MS; the store itself waits on. */
+export function pressOpMode(action: 'init' | 'start' | 'stop', name?: string, run?: OpModeRun): Promise<ResultMsg> {
+  const answer = useRobot.getState().opMode(action, name, run);
+  if (action === 'stop') return answer;
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(NO_ANSWER), ANSWER_MS)));
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
 }
 
 /**

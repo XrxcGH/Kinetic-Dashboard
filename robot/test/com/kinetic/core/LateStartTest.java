@@ -42,6 +42,11 @@ public class LateStartTest {
             }
 
             @Override
+            public String nextOpMode() {
+                return null;
+            }
+
+            @Override
             public String start(String name) {
                 calls.add("start");
                 return null;

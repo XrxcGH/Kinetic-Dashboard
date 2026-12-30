@@ -135,6 +135,15 @@ const synced = new Map<string, { raw: string | null; s: Session; stamp: Stamp; a
 const unstored = new Map<string, Session>();
 export const isUnstored = (file: string): boolean => unstored.has(file);
 export const anyUnstored = (): boolean => unstored.size > 0;
+let onUnstored = (_any: boolean) => {};
+/** `tell`: called when the first session is only in memory, and when none is any more. */
+export const watchUnstored = (tell: (any: boolean) => void) => void (onUnstored = tell);
+function setUnstored(file: string, s: Session | null) {
+  const was = anyUnstored();
+  if (s) unstored.set(file, s);
+  else unstored.delete(file);
+  if (anyUnstored() !== was) onUnstored(!was);
+}
 
 /**
  * The session of a checklist, with every result matched to the steps the list has now (match.ts).  `open` is the
@@ -197,10 +206,10 @@ function store(file: string, s: StoredSession): { raw: string; stamp: Stamp } {
 export function saveSession(s: Session): boolean {
   try {
     synced.set(s.file, { ...store(s.file, { ...s, copies: copiesOf(s) }), s, at: Date.now() });
-    unstored.delete(s.file);
+    setUnstored(s.file, null);
     return true;
   } catch {
-    unstored.set(s.file, s);
+    setUnstored(s.file, s);
     return false;
   }
 }
@@ -385,7 +394,7 @@ export function appendCapture(file: string, itemId: string, text: string, at: st
   s = { ...s, results: { ...s.results, [itemId]: r } };
   try {
     store(file, s);
-    unstored.delete(file);
+    setUnstored(file, null);
     return true;
   } catch {
     return false;
@@ -474,17 +483,65 @@ export function savedSessions(name: string): SavedSession[] {
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
-/** A key for a name that no stored session has. */
-export function freeKey(name: string): string {
-  const used = keysOf(name);
+/** Deleted here: another window can still have one open, and stores it again, so its name is not used for another one. */
+const deleted = new Set<string>();
+export function deleteSaved(key: string) {
+  deleted.add(key);
+  clearSession(key);
+}
+
+/**
+ * A key for a name that no stored session has, stored at once so that no other window takes it, too.  With a full
+ * storage no window can see it: it then gets a random number, and two robots never share one.
+ */
+export function newKey(name: string, title: string): string {
+  const used = [...keysOf(name), ...deleted];
   for (let n = 1; ; n++) {
     const key = n === 1 ? name : `${name} (${n})`;
-    if (!used.includes(key)) return key;
+    if (used.includes(key)) continue;
+    try {
+      store(key, { file: key, title, startedAt: new Date().toISOString(), format: 2, results: {} });
+      return key;
+    } catch {
+      return `${name} (${1000 + Math.floor(Math.random() * 999_000)})`;
+    }
   }
 }
 
+/** Whether another window deleted this session, or cleared the storage. */
+export function isRemoved(file: string): boolean {
+  try {
+    return !unstored.has(file) && localStorage.getItem(KEY + file) === null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * New session: stores the checklist without results.  It counts for every window, also for one whose last save this
+ * window has not heard of yet.
+ */
+export function resetSession(file: string, list: Checklist): Session {
+  let raw: string | null = null;
+  let there = stampOf(null);
+  try {
+    raw = localStorage.getItem(KEY + file);
+    there = stampOf(JSON.parse(raw || 'null'));
+  } catch {
+    /* damaged, or no storage */
+  }
+  const own = synced.get(file)?.stamp ?? stampOf(null);
+  const s = onList({ file, title: list.title, startedAt: new Date().toISOString(), results: {} }, list);
+  synced.set(file, { raw, s, at: Date.now(), stamp: { id: there.id || own.id, seen: [...own.seen, own.id, raw === null ? '' : idOf(raw), ...there.seen].filter(Boolean) } });
+  if (!saveSession(s)) {
+    clearSession(file); // room for the empty one
+    saveSession(s);
+  }
+  return s;
+}
+
 export function clearSession(file: string) {
-  unstored.delete(file);
+  setUnstored(file, null);
   try {
     localStorage.removeItem(KEY + file);
     localStorage.removeItem(OLDER_KEY + file);

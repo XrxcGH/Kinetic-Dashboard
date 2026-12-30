@@ -57,6 +57,7 @@ export async function openLayoutFile() {
         `It has ${plural(layout.tabs.length, 'tab')} (${layout.tabs.map((t) => t.name).join(', ')}). It replaces the tabs you have now. Ctrl+Z undoes it.`,
       ),
       okLabel: 'Replace my tabs',
+      focusCancel: true,
     });
     if (ok) {
       replaceLayout(layout);
@@ -97,6 +98,7 @@ export async function openProjectLayout(dir: string, layout?: DashboardLayout | 
         `It has ${plural(next.tabs.length, 'tab')} (${listText(next.tabs.map((t) => t.name))}). It replaces the tabs you have now. Ctrl+Z undoes it.`,
       ),
       okLabel: 'Replace my tabs',
+      focusCancel: true,
     });
     if (!ok) return false;
     replaceLayout(next);

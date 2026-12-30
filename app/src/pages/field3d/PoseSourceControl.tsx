@@ -19,7 +19,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import { create } from 'zustand';
 import type { TopicInfo } from '../../../shared/protocol';
-import { PopupMenu, type MenuEntry } from '../../components/Menu';
+import { menuBelow, PopupMenu, type MenuEntry, type MenuPlace } from '../../components/Menu';
 import { Icon } from '../../components/icons';
 import {
   AUTO_POSE_SOURCE, autoBind, autoBindObjects, bindNote, hiddenStagedKinds, poseWord, POSE_SOURCE_SETTING_KEY, readPoseSource, resolvePoseSource,
@@ -237,12 +237,9 @@ export default function PoseSourceControl({ scene }: { scene: Field3dScene | nul
   const [dismissed, setDismissed] = useState('');
   const showNote = !!note && dismissed !== noteKey;
 
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<MenuPlace | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const openMenu = (e: ReactMouseEvent<HTMLButtonElement>) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    setMenu({ x: r.left, y: r.bottom + 4 });
-  };
+  const openMenu = (e: ReactMouseEvent<HTMLButtonElement>) => setMenu(menuBelow(e.currentTarget));
   const choose = (next: PoseSourceChoice) => {
     void setAppSetting(POSE_SOURCE_SETTING_KEY, writePoseSource(peekAppSetting<unknown>(POSE_SOURCE_SETTING_KEY), dir, next));
   };
@@ -310,7 +307,7 @@ export default function PoseSourceControl({ scene }: { scene: Field3dScene | nul
         </div>
       )}
       {overlay}
-      {menu && <PopupMenu x={menu.x} y={menu.y} items={items} label={POSE_SOURCE_TEXT.menuLabel} onClose={() => setMenu(null)} returnFocus={() => buttonRef.current} />}
+      {menu && <PopupMenu {...menu} items={items} label={POSE_SOURCE_TEXT.menuLabel} onClose={() => setMenu(null)} returnFocus={() => buttonRef.current} />}
     </>
   );
 }
@@ -337,7 +334,7 @@ const AUDIT_BIND: AutoBinding = {
 };
 
 /** The UI audit's states: the legend and the note shown, the pose source menu open, and back to idle. */
-function usePoseAuditStates(buttonRef: RefObject<HTMLButtonElement | null>, setMenu: (m: { x: number; y: number } | null) => void): void {
+function usePoseAuditStates(buttonRef: RefObject<HTMLButtonElement | null>, setMenu: (m: MenuPlace | null) => void): void {
   const live = useRef({ buttonRef, setMenu });
   live.current = { buttonRef, setMenu };
   useEffect(() => {
@@ -345,8 +342,7 @@ function usePoseAuditStates(buttonRef: RefObject<HTMLButtonElement | null>, setM
     const set = async (audit: { legend?: boolean; note?: boolean; menu?: boolean } | null) => {
       usePoseAudit.setState({ audit });
       const { buttonRef: b, setMenu: open } = live.current;
-      const r = audit?.menu ? b.current?.getBoundingClientRect() : null;
-      open(r ? { x: r.left, y: r.bottom + 4 } : null);
+      open(audit?.menu && b.current ? menuBelow(b.current) : null);
       await frames();
     };
     return addField3dAuditStates('r3-posesrc', [

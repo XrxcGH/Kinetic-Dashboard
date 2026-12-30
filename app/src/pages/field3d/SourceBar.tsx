@@ -26,7 +26,7 @@ import { useActiveSeason } from '../../lib/season';
 import { readJSON, writeJSON } from '../../lib/storage';
 import { notify, notifyError } from '../../components/toast';
 import { askConfirm } from '../../components/Modal';
-import { PopupMenu, type MenuEntry } from '../../components/Menu';
+import { menuBelow, PopupMenu, type MenuEntry, type MenuPlace } from '../../components/Menu';
 import { Callout } from '../../components/pageKit';
 import { Icon } from '../../components/icons';
 import { VIEW_PRESET_KEYS, viewPresetKeyOf, type ViewPresetKey } from '../../field/3d/views';
@@ -128,7 +128,7 @@ export function SourceBar() {
   const [simRaw] = useAppSetting<unknown>(SIM_SETTING_KEY, undefined);
   const plan = simPlan(dir, readSimSetting(simRaw, dir));
   const running = shownRun?.state === 'running';
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<MenuPlace | null>(null);
   useSimWatch();
 
   const robot: ChipState = competition ? { tone: 'off', word: 'Competition mode' } : robotChip(link);
@@ -142,8 +142,7 @@ export function SourceBar() {
       void pickAndOpen();
       return;
     }
-    const r = e.currentTarget.getBoundingClientRect();
-    setMenu({ x: r.left, y: r.bottom + 4 });
+    setMenu(menuBelow(e.currentTarget));
   };
   const menuItems: MenuEntry[] = lastLog
     ? [
@@ -202,7 +201,7 @@ export function SourceBar() {
       ) : (
         <span className="hint f3-run-none">Run sim needs the desktop app.</span>
       )}
-      {menu && <PopupMenu x={menu.x} y={menu.y} items={menuItems} label="Open a log" onClose={() => setMenu(null)} />}
+      {menu && <PopupMenu {...menu} items={menuItems} label="Open a log" onClose={() => setMenu(null)} />}
     </div>
   );
 }

@@ -19,6 +19,7 @@ import { getAppSetting } from '../lib/appSettings';
 import { navigate } from '../lib/nav';
 import type { TabMode } from './types';
 import { selectTab, useLayout } from './layoutStore';
+import { keepStopPlaces } from '../robot/StopButton';
 import { scheduleLayoutAdaptation } from './widgetFactory';
 
 // ------------------------------------------------------------------------------------------------ testing patterns
@@ -128,7 +129,9 @@ function applyAutoSwitch(force: boolean) {
   const mode = autoTabMode(r);
   if (mode == null) return;
   const tab = l.layout.tabs.find((t) => t.mode === mode);
-  if (tab && tab.id !== l.activeTabId) selectTab(tab.id, false);
+  if (!tab || tab.id === l.activeTabId) return;
+  keepStopPlaces();
+  selectTab(tab.id, false);
 }
 
 // ------------------------------------------------------------------------------------------------ notifications

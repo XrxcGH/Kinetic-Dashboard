@@ -19,7 +19,7 @@
   min-width: 0;
   min-height: 0;
   pointer-events: none;
-  transition: grid-template-rows var(--dur-slow) var(--ease), min-height var(--dur-slow) var(--ease);
+  transition: grid-template-rows var(--dur-slow) var(--ease);
 }
 .toast-lane .toast {
   pointer-events: auto;
@@ -144,8 +144,8 @@
   color: var(--text);
 }
 
-/* While an OpMode is in INIT or running (components/toast.tsx `oneLine`): the lane keeps 0 px, so no card and no field
-   moves, and one message lies on one line over the right part of the status bar.  The bar keeps clear of it with its end
+/* While an OpMode is in INIT or running, and on a page with INIT, START, or STOP (components/toast.tsx `oneLine`): the
+   lane keeps 0 px, so no card and no field moves, and one message lies on one line over the right part of the status bar.  The bar keeps clear of it with its end
    padding, so it shortens its own texts (useFitLevel) and a fault chip stays in view. */
 .main {
   /* on a phone the whole bar, or nothing of the message is left */
@@ -159,7 +159,7 @@
 }
 .one-line .toast-lane-clip {
   position: absolute;
-  /* under the lane, which can keep its height, and the status bar's top line */
+  /* under the lane and the status bar's top line */
   top: calc(100% + 1px);
   right: 0;
   display: flex;

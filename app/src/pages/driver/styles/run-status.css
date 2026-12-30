@@ -138,8 +138,10 @@
 .ds-clock.low {
   color: var(--stop);
 }
+/* Close under the clock, so the place it keeps while hidden is no hole in the card. */
 .ds-auto-bar {
-  height: 10px;
+  height: 8px;
+  margin-block: -9px -2px;
   border-radius: var(--radius-pill, 999px);
   background: var(--panel-2);
   border: 1px solid var(--border);

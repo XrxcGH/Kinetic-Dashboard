@@ -66,8 +66,10 @@
 .td-side-op {
   display: flex;
   align-items: center;
+  flex: none;
+  justify-content: space-between;
   gap: 8px;
-  height: 22px;
+  height: 28px;
   min-width: 0;
 }
 .td-side-op > .badge {
@@ -85,12 +87,6 @@
 .td-side-actions > [data-testday-start-in] {
   grid-column: 1 / -1;
 }
-.td-side-actions .btn.td-choose {
-  height: auto;
-  padding: 0 8px;
-  line-height: 1.2;
-  white-space: normal;
-}
 .td-side-actions .btn {
   min-width: 0;
   min-height: 44px;
@@ -100,6 +96,12 @@
   min-height: 44px;
   font-size: 15px;
 }
+/* Room for two lines of the OpMode's name in START, always: a longer name does not move STOP. */
+.td-side-actions > .btn.go,
+.td-side-actions > .btn.stop {
+  height: 56px;
+  padding: 4px 10px;
+}
 .td-start-label {
   display: flex;
   flex-direction: column;
@@ -107,6 +109,11 @@
   line-height: 1.2;
 }
 .td-start-label > small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  white-space: normal;
   font-size: 11px;
   font-weight: 600;
 }

@@ -1,7 +1,7 @@
 import { errors, runNotes } from '../run.mjs';
 import { sleep } from '../util.mjs';
 import { CHECKS, ensureConnection } from '../browser.mjs';
-import { capture, captureHere, clickMenuItem, closeDialogs, dismissToasts, goPage, settle, step } from '../screen.mjs';
+import { capture, captureHere, clickMenuItem, closeDialogs, dismissToasts, goPage, reload, settle, step } from '../screen.mjs';
 import { visitMenus } from './any-page.mjs';
 
 /** Dashboard extras: side panel closed / Widgets / Topics, menus, Shortcuts, About, three widget settings dialogs. */
@@ -221,7 +221,7 @@ export async function visitTextInput(page, combo, p) {
   const ok = await step(combo, p, state, async () => {
     await closeDialogs(page);
     await page.evaluate((tab) => sessionStorage.setItem('kinetic.__auditAddTab', JSON.stringify(tab)), TEXT_INPUT_TAB);
-    await page.reload({ waitUntil: 'load' });
+    await reload(page, combo, p, state);
     await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
     await page.evaluate(CHECKS);
     await ensureConnection(page, combo);
@@ -271,7 +271,7 @@ export async function visitWheelVectors(page, combo, p) {
   await step(combo, p, state, async () => {
     await closeDialogs(page);
     await page.evaluate((tab) => sessionStorage.setItem('kinetic.__auditAddTab', JSON.stringify(tab)), WHEEL_VECTORS_TAB);
-    await page.reload({ waitUntil: 'load' });
+    await reload(page, combo, p, state);
     await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
     await page.evaluate(CHECKS);
     await ensureConnection(page, combo);

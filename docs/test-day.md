@@ -42,7 +42,8 @@ A good place to set up and tune each mechanism before test day is the [Mechanism
 In the desktop app, results belong to the file in its folder, so two robots with a `docs/TEST_DAY.md` each never share them. A web browser tells Kinetic only the name of a file, not its folder, and a checklist that is not saved as a file has only its title. When results are saved for that name, Kinetic therefore asks before it shows them:
 
 - **Continue**, with the title of the checklist, opens those results. Choose it only for the same checklist of the same robot. Results from before an update are there, too.
-- **Start a separate checklist** begins without results. The saved ones stay, and the new checklist gets a number, such as **TEST_DAY.md (2)**, beside its title.
+- **Start a separate checklist** begins without results. The saved ones stay, and the new checklist gets a number, such as **TEST_DAY.md (2)**, beside its title. When the browser's storage is full, it gets a large random number, so that two robots never share one.
+- **Delete** removes a saved checklist that you no longer need. It asks first when there are results. A checklist that is open in another window is stored again from there.
 - **Cancel** opens nothing.
 
 The question also comes when you open an edited file again in the browser: choose **Continue** to keep its results. A different file name for each robot, such as `TEST_DAY_PRACTICE_BOT.md`, avoids most of these questions.
@@ -161,12 +162,12 @@ Commit the report with your code so the whole team sees what was tested.
 | Another step with the same words was added, removed, or moved, and one result is left for this step | The step keeps its notes and captures and is to do again. Check that they belong to it. |
 | The step is gone, has other words, or is under a heading with another number (**Match 30** instead of **Match 12**) | Its result is in **Results whose step is gone**. |
 
-**Results whose step is gone** is at the end of the page and of the report, and **without a step** at the top of the page takes you there. For each result, choose a step and click **Put on this step**, or click **Delete…**. Kinetic chooses a step for you only when its words, its heading, and its indented lines fit. Nothing that is on the step already is replaced, and the step has **Undo** until you change it. When you restore the file, also after you copied a step and removed the copy, a result comes back to its step by itself, unless a step with the same or similar words got a newer result in the meantime. Then the step is to do again, and both results stay in sight.
+**Results whose step is gone** is at the end of the page and of the report, and **without a step** at the top of the page takes you there. For each result, choose a step and click **Put on this step**, or click **Delete…**. Kinetic chooses a step for you only when its words, its heading, and its indented lines fit. Nothing that is on the step already is replaced, and the step has **Undo** until you change it or close Kinetic. When you restore the file, also after you copied a step and removed the copy, a result comes back to its step by itself, unless a step with the same or similar words got a newer result in the meantime. Then the step is to do again, and both results stay in sight.
 
 Results from Kinetic 1.9.28 or older do not say which step they belong to, so they are all in that group. The same goes for results from 1.9.29 and 1.9.30 for steps with the same words, and for notes on steps that 1.9.31 or 1.9.32 marked to do again. Results from 1.9.28 or older show only the number that their step had.
 
 When a checklist had steps with the same words and you edited it, Kinetic 1.9.29 to 1.9.32 could delete the result of one of them and show the result of the other in its place. Kinetic cannot see that afterwards, so check the steps with the same words after the update.
 
-When Kinetic's storage is full, a line at the top of the page says that the last results are not saved. They stay on every page while Kinetic is open. Export the report before you close it.
+When Kinetic's storage is full, a line at the top of the page says that the last results are not saved. They stay on every page while Kinetic is open. Export the report before you close it. If you close Kinetic first, it asks, and **Cancel** keeps it open.
 
 **New session** clears every result of this checklist after asking. Export the report first if you need it.

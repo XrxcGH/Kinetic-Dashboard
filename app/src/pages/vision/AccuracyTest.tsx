@@ -50,6 +50,7 @@ import {
   markOnField,
   markStats,
   parseNumberList,
+  forMegaTag2,
   stdDevSnippet,
   suggestStdDevs,
   suggestionKd,
@@ -88,6 +89,7 @@ import {
   type Flow,
   type PoseObs,
 } from './accuracyFlow';
+import { isMegaTag2 } from './megaTag';
 import { liveKey, type LiveReading, readLive, visionPoseTopics } from './accuracyLive';
 import { fmt, liveStatus, StatusBadge, type StatusView } from './AccuracyParts';
 import { AccuracyResults, AccuracySuggestion } from './AccuracyResults';
@@ -445,7 +447,15 @@ function AccuracyTest({ onClose }: { onClose(): void }) {
   const results = useMemo(() => marks.filter((m) => stats[m.id]).map((m) => ({ mark: m, stats: stats[m.id] })), [marks, stats]);
   const fit = useMemo(() => fitDistanceScale(results), [results]);
   const kd = suggestionKd(fit);
-  const suggestion = useMemo(() => suggestStdDevs(results, kd), [results, kd]);
+  // Kept while the topic is gone, so that the results of a robot that is off keep their line.
+  const nowMegaTag2 = useRobot((s) => (topic && s.topics[topic] ? isMegaTag2(s, topic) : null));
+  const megaTag2 = useRef(false);
+  if (nowMegaTag2 != null) megaTag2.current = nowMegaTag2;
+  const mt2 = megaTag2.current;
+  const suggestion = useMemo(() => {
+    const s = suggestStdDevs(results, kd);
+    return s && mt2 ? forMegaTag2(s) : s;
+  }, [results, kd, mt2]);
   const byMarkRef = useRef(byMark);
   byMarkRef.current = byMark;
   const allDone = marks.length > 0 && marks.every((m) => stats[m.id]?.enough);

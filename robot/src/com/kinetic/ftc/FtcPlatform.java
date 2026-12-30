@@ -232,10 +232,10 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
      */
     @Override
     public String start(String name) {
-        String next = nextOpMode();
+        String next = nextOrActive();
         if (!name.equals(next)) return next;
         manager.startActiveOpMode();
-        next = nextOpMode();
+        next = nextOrActive();
         if (name.equals(next)) return null;
         dropQueuedStart(); // an INIT from the Driver Station came between the check and START
         return next;
@@ -251,18 +251,28 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
         return ((AtomicReference<?>) sdkField(manager, OpModeManagerImpl.class, "nextOpModeState")).get();
     }
 
-    /** The OpMode that START would start now (SDK 12.0.0). */
-    private String nextOpMode() {
+    /** Reads the fields of SDK 12.0.0; null when this SDK has others. */
+    @Override
+    public String nextOpMode() {
         try {
             Object queued = queued();
             Object meta = queued == null ? null : sdkField(queued, queued.getClass(), "queuedOpModeMetadata");
             if (meta == null && Boolean.TRUE.equals(sdkField(manager, OpModeManagerImpl.class, "opModeSwapNeeded"))) {
                 meta = sdkField(manager, OpModeManagerImpl.class, "queuedOpModeMetadata");
             }
-            if (meta != null) return ((OpModeMeta) meta).name;
+            return meta != null ? ((OpModeMeta) meta).name : activeOrStop();
         } catch (Throwable t) {
             core.logInternal("warn", "With this FTC SDK, START cannot see an INIT that is still under way: " + t);
+            return null;
         }
+    }
+
+    private String nextOrActive() {
+        String next = nextOpMode();
+        return next == null ? activeOrStop() : next;
+    }
+
+    private String activeOrStop() {
         String active = manager.getActiveOpModeName();
         return active == null ? OpModeManagerImpl.DEFAULT_OP_MODE_NAME : active;
     }
@@ -791,7 +801,9 @@ final class FtcPlatform implements OpModeControl, DeviceProvider, HardwareMonito
             }
             Object events = linkEvents.get(manager);
             Object timer = events == null ? null : linkTimer.get(events);
-            return timer == null ? Double.NaN : ((ElapsedTime) timer).seconds();
+            if (timer == null) return Double.NaN;
+            ElapsedTime t = (ElapsedTime) timer;
+            return t.startTime() == 0 ? Double.POSITIVE_INFINITY : t.seconds(); // 0 is the SDK's own "no heartbeat"
         } catch (Throwable t) {
             linkFailed = true;
             core.logInternal("warn", "With this FTC SDK a test guard cannot see that the Driver Station link was lost: " + t);

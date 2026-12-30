@@ -2,12 +2,17 @@ package com.kinetic.adapt;
 
 import com.kinetic.Kinetic;
 import com.kinetic.adapt.fakes.sdk.Limelight3A;
+import com.kinetic.core.KineticCore;
+import com.kinetic.core.LogSink;
+import com.kinetic.core.Topic;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
 import java.lang.management.ManagementFactory;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 
 import static org.junit.Assert.assertEquals;
@@ -17,6 +22,9 @@ import static org.junit.Assert.assertTrue;
 public class LimelightHeadingTest {
     private final Limelight3A camera = new Limelight3A();
 
+    private static final String AGE = "Limelight/headingAgeMs";
+    private final List<String> warnings = new CopyOnWriteArrayList<String>();
+
     private interface Check {
         boolean ok();
     }
@@ -24,12 +32,20 @@ public class LimelightHeadingTest {
     @Before
     public void setUp() throws Exception {
         KineticAdapters.resetForTests();
+        KineticCore.get().topics().remove(AGE);
+        KineticCore.get().setLogSink(new LogSink() {
+            @Override
+            public void log(String level, String src, String msg) {
+                if (msg.contains("accepted no robot heading")) warnings.add(msg);
+            }
+        });
         noThreadLeft();
     }
 
     @After
     public void tearDown() throws Exception {
         Kinetic.competitionMode(false);
+        KineticCore.get().setLogSink(null);
         CountDownLatch h = camera.hang;
         if (h != null) h.countDown();
         noThreadLeft();
@@ -144,6 +160,51 @@ public class LimelightHeadingTest {
         awaitAnswers(2);
         assertEquals(3, camera.headings.get(1), 0);
         assertEquals(1, threads());
+    }
+
+    /** A robot loop of 10 ms that sends the heading and publishes the camera; the age it published last. */
+    private double loop(int ms) throws InterruptedException {
+        for (long end = System.nanoTime() + ms * 1000000L; System.nanoTime() < end; Thread.sleep(10)) {
+            KineticAdapters.limelightHeading(camera, 1);
+            KineticAdapters.limelight(camera, "Limelight", true);
+        }
+        return age();
+    }
+
+    private static double age() {
+        Topic t = KineticCore.get().topics().get(AGE);
+        return t == null ? -1 : (Double) t.value();
+    }
+
+    @Test(timeout = 20000)
+    public void aCameraThatTakesNoHeadingIsSaidOnce() throws Exception {
+        KineticAdapters.limelight(camera, "Limelight", true);
+        assertEquals("nothing before the first heading", -1, age(), 0);
+        assertTrue("fresh", loop(900) < 400);
+        assertEquals(warnings.toString(), 0, warnings.size());
+
+        camera.refuse = true; // it answers with an error
+        assertTrue("old", loop(900) > 500);
+        assertEquals(warnings.toString(), 1, warnings.size());
+        camera.refuse = false;
+        assertTrue("fresh again", loop(300) < 300);
+
+        camera.hang = new CountDownLatch(1); // it does not answer
+        assertTrue("old", loop(900) > 500);
+        assertEquals(warnings.toString(), 2, warnings.size());
+
+        Thread.sleep(600); // the next OpMode sends none
+        KineticAdapters.limelight(camera, "Limelight", true);
+        assertTrue(Double.isNaN(age()));
+    }
+
+    @Test(timeout = 20000)
+    public void aCameraThatIsNotConnectedYetGetsNoWarning() throws Exception {
+        camera.connected = false;
+        assertTrue(loop(900) > 500);
+        camera.connected = true;
+        assertTrue(loop(300) < 300);
+        assertEquals(warnings.toString(), 0, warnings.size());
     }
 
     @Test(timeout = 20000)

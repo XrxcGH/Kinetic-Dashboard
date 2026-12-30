@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { SETTLE_MS, STATE_TIMEOUT_MS } from './options.mjs';
-import { errors, results, SHOTS } from './run.mjs';
+import { errors, log, results, runNotes, SHOTS } from './run.mjs';
+import { reloadPage } from './reload.mjs';
 import { sleep, slug, withTimeout } from './util.mjs';
 import { CHECKS } from './browser.mjs';
 
@@ -123,6 +124,13 @@ export async function step(combo, pageDef, state, fn) {
     return false;
   }
 }
+
+/** Reloads the app in a step; a load that needed a second try is in the log and in the report's notes. */
+export const reload = (page, combo, pageDef, state) =>
+  reloadPage(page, `${pageDef.label} › ${state} (${combo.label})`, (text) => {
+    log(text);
+    runNotes.add(text);
+  });
 
 export async function goPage(page, p) {
   const ok = await page.evaluate((label) => {

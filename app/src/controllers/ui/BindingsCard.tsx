@@ -194,7 +194,7 @@ export function BindingsCard(p: BindingsCardProps) {
           <Icon name="robot" size={14} />
           Import from robot
         </button>
-        {robotMenu.at && <PopupMenu x={robotMenu.at.x} y={robotMenu.at.y} items={robotItems} onClose={robotMenu.close} label="Labels on the robot" minWidth={240} />}
+        {robotMenu.at && <PopupMenu {...robotMenu.at} items={robotItems} onClose={robotMenu.close} label="Labels on the robot" minWidth={240} />}
         <button type="button" className="btn small" disabled={busy} onClick={() => void onSuggest()} title="Guesses from gamepad-button tunables">
           <Icon name="filter" size={14} />
           Suggest from tunables
@@ -208,7 +208,7 @@ export function BindingsCard(p: BindingsCardProps) {
           Export
           <Icon name="chevron" size={13} className="ctl-chevron" />
         </button>
-        {exportMenu.at && <PopupMenu x={exportMenu.at.x} y={exportMenu.at.y} items={exportItems} onClose={exportMenu.close} label="Export labels" minWidth={240} />}
+        {exportMenu.at && <PopupMenu {...exportMenu.at} items={exportItems} onClose={exportMenu.close} label="Export labels" minWidth={240} />}
       </div>
       {scanReason && (
         <p className="hint ctl-bind-hint">

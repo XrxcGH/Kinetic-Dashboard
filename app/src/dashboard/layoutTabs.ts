@@ -6,15 +6,21 @@ import { ACTIVE_TAB_KEY } from './layoutSettings';
 import { uid, validateLayout } from './layoutPersistence';
 import { get, LS_AUTOSWITCH, set } from './layoutState';
 import { commit, noteGrown } from './layoutSaving';
-import { cloneTab, mapTab, markFresh, tabById } from './layoutParts';
+import { cloneTab, copyPicks, mapTab, markFresh, tabById, withNewIds } from './layoutParts';
 import { markSettingUp } from './layoutLock';
 
-/** Replaces every tab (undoable).  Widgets below today's minimum size are enlarged, with a note. */
+/**
+ * Replaces every tab (undoable).  Widgets below today's minimum size are enlarged, with a note.  The cards get ids of
+ * their own: another layout may have been saved from the same file, and an OpMode pick belongs to one card.
+ */
 export function replaceLayout(layout: DashboardLayout) {
-  const fit = fitLayout(validateLayout(layout));
+  const ids = new Map<string, string>();
+  const fit = fitLayout(withNewIds(validateLayout(layout), ids));
+  copyPicks(ids);
   commit(() => fit.layout);
   const tabs = get().layout.tabs;
-  if (!tabs.some((t) => t.id === get().activeTabId)) selectTab(tabs[0]?.id ?? '', false);
+  const open = ids.get(get().activeTabId);
+  selectTab(tabs.some((t) => t.id === open) ? open! : (tabs[0]?.id ?? ''), false);
   noteGrown(fit.grown, fit.moved, false);
 }
 

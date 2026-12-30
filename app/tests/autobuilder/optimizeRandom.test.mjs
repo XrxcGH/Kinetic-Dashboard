@@ -9,7 +9,6 @@ import { flipPath } from '../../src/autobuilder/math/frames.ts';
 import { lintJoins } from '../../src/autobuilder/math/joinLint.ts';
 import { generateTrajectory } from '../../src/autobuilder/math/trajectory.ts';
 import { wheelOverload } from '../../src/autobuilder/math/wheelLoad.ts';
-import { joinTurnDeg } from '../../src/autobuilder/optimize/held.ts';
 import { optimize } from '../../src/autobuilder/optimize/optimize.ts';
 
 const base = defaultProject();
@@ -105,9 +104,7 @@ test('40 random routes: every offer is faster, has no new problem, and holds at 
     const now = r.paths[0].path;
     const time = assertSound(path, now, project, `route ${seed}`);
     const fine = fineTime(now, project);
-    // a tank turns on the spot at a corner, which the planner times by its samples for a drawn path as well
-    const spins = project.holonomic ? 0 : now.waypoints.filter((_, j) => j > 0 && j < now.waypoints.length - 1 && joinTurnDeg(now, j) > 2).length;
-    assert.ok(fine < time * 1.02 + 0.03 + 0.15 * spins, `route ${seed}: ${time} s, but ${fine} s when looked at closely`);
+    assert.ok(fine < time * 1.02 + 0.03, `route ${seed}: ${time} s, but ${fine} s when looked at closely`);
   }
   assert.ok(offers > 20, `${offers} offers`);
 });

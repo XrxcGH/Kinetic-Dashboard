@@ -596,7 +596,7 @@ public final class KineticAuto {
     /** A misspelled alliance is not silently none: the auto would run for the alliance of the OpMode before it. */
     private static void warnUnknownAlliance(String option, String value) {
         if (value == null || value.trim().isEmpty() || normAlliance(value) != null) return;
-        warn("Options." + option + " is “" + value + "”, which is not red or blue, so it is not used");
+        warn("Options." + option + " is “" + value + "”, which is not red or blue, so it is not used: write \"red\" or \"blue\"");
     }
 
     /**

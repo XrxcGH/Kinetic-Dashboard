@@ -7,8 +7,9 @@ import { setupDom } from './solo/dom.mjs';
 let D;
 let M;
 const told = [];
+const results = [];
 before(async () => {
-  const bridge = { invoke: async (channel, ...args) => (channel === 'recorder.setUnsaved' && told.push(args[0]), null), on: () => () => {} };
+  const bridge = { invoke: async (channel, ...args) => (channel === 'recorder.setUnsaved' && told.push(args[0]), channel === 'window.setUnsavedResults' && results.push(args[0]), null), on: () => () => {} };
   // setupDom makes the window and loads the app at once, so the bridge goes in as the window is installed.
   let win;
   Object.defineProperty(globalThis, 'window', {
@@ -34,6 +35,7 @@ const blocked = () => !D.win.dispatchEvent(new D.win.Event('beforeunload', { can
 test('closing asks while a recording is only in memory, and Restart now asks once, in the app', async () => {
   const host = await D.mount(M.createElement(M.DialogHost));
   M.guardRecordings();
+  assert.deepEqual(results, [false], 'the page before a reload may have said true');
   assert.deepEqual([told, blocked()], [[false], false]);
   const memory = [{ name: 'run', text: 'x', size: 1, modified: 1, messages: 1 }];
   await M.act(async () => M.useRecorder.setState({ memory }));

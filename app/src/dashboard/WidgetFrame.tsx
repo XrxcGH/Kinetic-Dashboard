@@ -38,6 +38,7 @@ import { pointCardAt } from './topicAlias';
 import { cardOldSince, colorIsData } from './staleCard';
 import { widgetTopics } from './widgetFactory';
 import { watchMoreBelow } from './moreBelow';
+import { menuBelow, type MenuPlace } from '../components/Menu';
 import { notify } from '../components/toast';
 import { Age } from '../components/Age';
 
@@ -63,6 +64,8 @@ export const DEFAULT_BODY_PADDING = 12;
 export interface MenuAnchor {
   clientX: number;
   clientY: number;
+  /** The button that opened it: the menu stays clear of it. */
+  anchor?: MenuPlace['anchor'];
 }
 
 // ------------------------------------------------------------------------------------------------ error boundary
@@ -604,8 +607,8 @@ function WidgetFrameImpl({
             title="More actions"
             menu
             onClick={(e) => {
-              const r = e.currentTarget.getBoundingClientRect();
-              onContextMenu({ clientX: r.left, clientY: r.bottom + 4 }, inst);
+              const { x, y, anchor } = menuBelow(e.currentTarget);
+              onContextMenu({ clientX: x, clientY: y, anchor }, inst);
             }}
           />
           {editing && <TitleButton className="wf-btn wf-nodrag danger" icon="close" label={`Remove ${title}`} title="Remove card (Delete)" onClick={remove} />}

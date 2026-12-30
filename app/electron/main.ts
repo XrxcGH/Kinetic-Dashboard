@@ -15,7 +15,7 @@ import { claimSingleInstance } from './lib/singleInstance';
 import { copyGate, isRobotPageUrl, mayAttachWebview, newWindows, restrictPermissions } from './lib/webPermissions';
 import { removeTempRoot } from './lib/tempFiles';
 import { flushSettingsAtQuit, getSettings, setSettings } from './ipc/settings';
-import { flushPageStorage } from './ipc/pageStorage';
+import { beginStart, flushPageStorage, startDone } from './ipc/pageStorage';
 import { shutdownRecorder } from './ipc/storage';
 import { broadcast } from './ipc/events';
 import { applyOverlay, broadcastWindowState, guestBlur, guestMouseInput, handleInput, pageMessages, startupFitBounds, unload } from './ipc/window';
@@ -46,6 +46,7 @@ const mayRun = claimSingleInstance(app, {
     ),
 });
 if (mayRun && !manyCopies) answer.stop(); // a promise that a crash left
+if (mayRun) beginStart();
 
 /*
  * <LOCAL_FILE_SCHEME>://local/<absolute path>: serves local IMAGES (docs pictures) to the renderer in dev (http origin)
@@ -468,6 +469,7 @@ holdQuitFor(
   app,
   () => {
     if (mayRun && !manyCopies) answer.stop(); // closing is not frozen
+    startDone();
     killAll(); // builds, installs, clones
     killSimulator();
     removeTempRoot(app.getPath('userData')); // fs.writeTemp files (a .wpilog sent to AdvantageScope)

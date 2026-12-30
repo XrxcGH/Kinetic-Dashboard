@@ -2,6 +2,9 @@
 package com.kinetic.adapt;
 
 import java.lang.reflect.Method;
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -12,6 +15,8 @@ import java.util.concurrent.ConcurrentHashMap;
 final class LimelightHeading implements Runnable {
     /** With no new heading for this long, the OpMode has ended (or stopped sending): the thread ends. */
     static final long IDLE_NS = 500000000L;
+    /** A heading this old makes the MegaTag 2 pose of a turning robot wrong: one warning in the log. */
+    static final long OLD_NS = 500000000L;
     static final String THREAD_NAME = "kinetic-limelight-heading";
     private static final String KEY = "Kinetic.limelightHeading";
 
@@ -32,16 +37,63 @@ final class LimelightHeading implements Runnable {
     /** The Limelights whose thread runs now. */
     private static final ConcurrentHashMap<Object, LimelightHeading> SENDERS = new ConcurrentHashMap<Object, LimelightHeading>();
 
+    /** How well the headings reach one Limelight. It outlives the thread, which ends with every OpMode. */
+    private static final class Health {
+        private long offeredNs, takenNs, quietNs;
+        private boolean offered, warned;
+
+        /** A new heading from the loop. True once in each time without an answer: then a warning is due. */
+        synchronized boolean offer(long now) {
+            if (!offered || now - offeredNs > IDLE_NS) { // the first heading, or the first one of the next OpMode
+                offered = true;
+                takenNs = quietNs = now;
+                warned = false;
+            }
+            offeredNs = now;
+            if (warned || now - quietNs <= OLD_NS) return false;
+            return warned = true;
+        }
+
+        /** The camera accepted a heading that was sent at {@code sentNs}. */
+        synchronized void taken(long sentNs) {
+            if (sentNs - takenNs > 0) takenNs = sentNs;
+            if (sentNs - quietNs > 0) quietNs = sentNs;
+            warned = false;
+        }
+
+        /** Not connected: the status says so, and a camera that is starting is no reason for a warning. */
+        synchronized void notConnected(long now) {
+            quietNs = now;
+        }
+
+        synchronized double ageMs(long now) {
+            return now - offeredNs > IDLE_NS ? Double.NaN : Math.max(0, now - takenNs) / 1000000L;
+        }
+    }
+
+    private static final Map<Object, Health> HEALTH = Collections.synchronizedMap(new WeakHashMap<Object, Health>());
+
+    /**
+     * How long ago the Limelight last accepted a heading (or since the first one was offered), in milliseconds; NaN
+     * while no heading is offered.
+     */
+    static double ageMs(Object limelight3A) {
+        Health h = HEALTH.get(limelight3A);
+        return h == null ? Double.NaN : h.ageMs(System.nanoTime());
+    }
+
     private final Object camera;
     private final Access access;
+    private final Health health;
     /** Guarded by this; the lock is never held during a request. */
     private double yawDeg;
     private long offeredNs;
     private boolean pending, ended;
 
-    private LimelightHeading(Object camera, Access access) {
+    private LimelightHeading(Object camera, Access access, Health health) {
         this.camera = camera;
         this.access = access;
+        this.health = health;
     }
 
     /** See {@link KineticAdapters#limelightHeading(Object, double)}. */
@@ -69,7 +121,12 @@ final class LimelightHeading implements Runnable {
         if (a.send == null) return;
         LimelightHeading s = SENDERS.get(camera);
         if (s != null && s.put(yawDeg)) return; // another thread was first
-        s = new LimelightHeading(camera, a);
+        Health h = HEALTH.get(camera);
+        if (h == null) {
+            h = new Health();
+            HEALTH.put(camera, h);
+        }
+        s = new LimelightHeading(camera, a, h);
         s.put(yawDeg);
         Thread t = new Thread(s, THREAD_NAME);
         t.setDaemon(true);
@@ -78,12 +135,20 @@ final class LimelightHeading implements Runnable {
     }
 
     /** Stores the newest heading and wakes the thread; false when the thread has ended. */
-    private synchronized boolean put(double yaw) {
-        if (ended) return false;
-        yawDeg = yaw;
-        offeredNs = System.nanoTime();
-        pending = true;
-        notifyAll();
+    private boolean put(double yaw) {
+        boolean warn;
+        synchronized (this) {
+            if (ended) return false;
+            yawDeg = yaw;
+            offeredNs = System.nanoTime();
+            pending = true;
+            notifyAll();
+            warn = health.offer(offeredNs);
+        }
+        if (warn) {
+            Reflect.warn("The Limelight has accepted no robot heading for 0.5 s, so its MegaTag 2 pose can be wrong. Check"
+                    + " the camera's cable and power. After a request that hangs, it can take up to 15 s to go on.");
+        }
         return true;
     }
 
@@ -105,8 +170,11 @@ final class LimelightHeading implements Runnable {
                     pending = false;
                     args[0] = yawDeg;
                 }
-                if (access.connected == null || Reflect.invokeBool(camera, access.connected, KEY, false)) {
-                    Reflect.invoke(camera, access.send, args, KEY);
+                long now = System.nanoTime();
+                if (access.connected != null && !Reflect.invokeBool(camera, access.connected, KEY, false)) {
+                    health.notConnected(now);
+                } else if (Boolean.TRUE.equals(Reflect.invoke(camera, access.send, args, KEY))) {
+                    health.taken(now); // false: the camera did not answer, or not with "OK"
                 }
             }
         } catch (InterruptedException e) {

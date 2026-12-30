@@ -183,7 +183,7 @@ The card asks the Limelight through the robot, so its title says which step fail
 | **The robot did not answer** or **in time** | The robot is slow or disconnected. | Check the connection. **Try again** reads it once more. |
 | Pipeline list or results say **try again in a moment** | Another request to the same path was still running (another Kinetic window on the same robot, for example). | Wait a moment: the card keeps its last good answer. |
 
-**MegaTag 2 is missing**: the Limelight's MegaTag 2 pose needs the robot heading every loop. Call `KineticAdapters.limelightHeading(limelight, yawDegrees)` each loop before you read the result (see [MegaTag 1 and MegaTag 2](vision.md#megatag-1-and-megatag-2)).
+**MegaTag 2 is missing**: the Limelight's MegaTag 2 pose needs the robot heading every loop. Call `KineticAdapters.limelightHeading(limelight, yawDegrees)` each loop before you read the result (see [MegaTag 1 and MegaTag 2](vision.md#megatag-1-and-megatag-2)). This call needs robot library 1.9.36 or newer: [update the library](robot-setup.md#update-the-library) first.
 
 **The Detections card is empty or says Not current**: the robot code must send per-tag values (`KineticAdapters.aprilTags`, or `Kinetic.vision(name).detection(...)`), and the camera must see a target. The values stay on the card for a second after the camera loses it.
 
@@ -437,12 +437,14 @@ Kinetic keeps layouts, Test Day results, measured tags, and other data in the st
 
 Other messages about saved data:
 
-- **Kinetic cannot read its saved data**: the copy is in use, too. Close the other program, then click **Try again**. If you click **Start without it**, Kinetic starts empty. It renames the copy to `page-storage.before-<date and time>.json` as soon as the other program lets go of it. If that did not happen before you closed Kinetic, the next start that can read the copy puts it back, also where you changed something in between, such as the results of a checklist. What you had changed is then in the `page-storage.before-...json` file that the message names.
+- **Kinetic cannot read its saved data**: the copy is in use, too. Close the other program, then click **Try again**. If you click **Start without it**, Kinetic starts empty. The next start that can read the copy puts it back, also where you changed something in between, such as the results of a checklist. What you had changed is then in the `page-storage.before-...json` file that the message names.
+- **Saved data restored**, and part of it was damaged: a storage file was changed or lost, for example when the laptop lost power. Kinetic uses its copy. What the damaged storage had is in the file that the message names. A change from the last second before can be missing.
+- **Saved data restored**, and the start before did not finish: some damage in the storage files ends Kinetic before its window can show anything. Start Kinetic again. It moves the files to a folder `Local Storage.damaged-<date and time>` in the app data folder, and uses its copy. Without a copy that it can use, it does so at the fourth start, and its saved data is then only in that folder.
 - **Copy of saved data not read**: Kinetic's storage was fine or empty, and only the copy was in use or damaged. Kinetic keeps the copy: the message says where, and which name it gets once the other program lets go of it. If nothing is missing, you do not need it.
 - **Two versions of saved data**: the storage and the copy each had their own changes, for example after you used an older version of Kinetic. Kinetic puts back what was missing. Where both had a value, such as the results of one checklist, the robot address, or the list of layouts, it uses the one from its storage. The other version is kept under the name in the message.
 - **Saved data is missing**: the storage was empty, and there is no copy that Kinetic can use, for example because the files were already lost when you updated from an older version. Kinetic cannot bring this data back.
 
-To get everything from a kept copy back: close Kinetic, move `page-storage.json` and the `Local Storage` folder out of the app data folder, rename the kept copy to `page-storage.json`, and start Kinetic. What you saved after that copy is then only in the files you moved.
+To get everything from a kept copy back: close Kinetic, move `page-storage.json`, `page-storage-2.json` if there is one, and the `Local Storage` folder out of the app data folder, rename the kept copy to `page-storage.json`, and start Kinetic. What you saved after that copy is then only in the files you moved.
 
 ## The title bar or window buttons look wrong
 

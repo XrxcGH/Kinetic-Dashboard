@@ -80,7 +80,7 @@ test('the shot log reaches the scorer, and the sounds switch, Set up match, and 
 test('the STOPs go through the connection bar STOP path; Kinetic never sends INIT or START', () => {
   const runtime = read('src/practice/matchRuntime.ts');
   assert.match(runtime, /import \{ sendStop \} from '\.\.\/robot\/stopOpMode';/);
-  assert.match(read('src/shell/ConnectionBar.tsx'), /<StopButton className="connbar-stop" \/>/);
+  assert.match(read('src/shell/ConnectionBar.tsx'), /<StopButton className="connbar-stop" off=\{stopOff\} \/>/);
   assert.match(read('src/robot/StopButton.tsx'), /await sendStop\(\);/);
   for (const f of ['src/practice/matchRuntime.ts', 'src/practice/clockStore.ts', 'src/practice/enforcement.ts', 'src/practice/ClockPanel.tsx']) {
     assert.doesNotMatch(read(f), /opMode\(\s*'(init|start)'/, `${f} never sends INIT or START`);

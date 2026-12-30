@@ -65,7 +65,7 @@ import { FirstRunCard } from '../dashboard/FirstRunCard';
 import { useDashShortcuts, type DashShortcutActions } from '../dashboard/useDashShortcuts';
 import { useSidePanelState } from '../dashboard/useSidePanelState';
 import { removeKeepingFocus } from '../dashboard/removeCards';
-import { PopupMenu, type MenuEntry } from '../components/Menu';
+import { PopupMenu, type MenuEntry, type MenuPlace } from '../components/Menu';
 import { Switch } from '../components/Switch';
 import { askConfirm } from '../components/Modal';
 import { closePageToasts, dismissToast, notify, notifyError } from '../components/toast';
@@ -269,7 +269,7 @@ export default function DashboardPage() {
   const { panelOpen, panelClosing, panelShown, panelTab, panelWidth, focusKey, setPanelTab, setPanelWidth, openPanel, closePanel, togglePanelTab } =
     useSidePanelState();
   const [settingsFor, setSettingsFor] = useState<{ tabId: string; id: string; added?: boolean } | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuEntry[]; label: string } | null>(null);
+  const [menu, setMenu] = useState<MenuPlace & { items: MenuEntry[]; label: string } | null>(null);
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [loadRobot, setLoadRobot] = useState(false);
 
@@ -410,7 +410,7 @@ export default function DashboardPage() {
               },
             ]),
       ];
-      setMenu({ x: at.clientX, y: at.clientY, items, label: 'Card actions' });
+      setMenu({ x: at.clientX, y: at.clientY, anchor: at.anchor, items, label: 'Card actions' });
     },
     [openSettings],
   );
@@ -677,7 +677,7 @@ export default function DashboardPage() {
       {settingsFor && (
         <WidgetSettingsModal tabId={settingsFor.tabId} widgetId={settingsFor.id} onClose={() => setSettingsFor(null)} onCancel={cancelSettings} />
       )}
-      {menu && <PopupMenu x={menu.x} y={menu.y} items={menu.items} label={menu.label} onClose={() => setMenu(null)} minWidth={250} />}
+      {menu && <PopupMenu {...menu} items={menu.items} label={menu.label} onClose={() => setMenu(null)} minWidth={250} />}
       {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
       {loadRobot && <LoadFromRobotModal onClose={() => setLoadRobot(false)} />}
     </div>

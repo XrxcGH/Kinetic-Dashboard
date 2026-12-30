@@ -240,6 +240,8 @@ public final class KineticAdapters {
      *   {@code yawDeg} (the tag pose's yaw in robot space);</li>
      *   <li>{@code latencyMs} = capture + targeting latency + staleness; {@code fps} = distinct
      *   {@code getControlHubTimeStamp()} values per second (counted here);</li>
+     *   <li>{@code headingAgeMs}, once your code calls {@link #limelightHeading}: how long ago the camera last accepted a
+     *   heading (NaN while you send none). Above 500, do not trust MegaTag 2 while the robot turns;</li>
      *   <li>{@code status}: {@code OK}, {@code STALE} (no new result for 1 s), {@code NO_RESULT}, {@code DISCONNECTED}
      *   ({@code isConnected()} false), or {@code STOPPED} ({@code isRunning()} false);</li>
      *   <li>when {@code getBotposeTagCount() > 0}: the robot pose {@code getBotpose()} (or {@code getBotpose_MT2()} with
@@ -284,7 +286,8 @@ public final class KineticAdapters {
      * first, and nothing once your loop has stopped calling: the thread ends half a second after the last call
      * (when a request still waits for a camera that hangs, as soon as that request ends). It works in competition
      * mode, too, and allocates nothing in your loop. The other adapters only read; this one only
-     * sends the heading.
+     * sends the heading. When the camera accepts none for 0.5 s, the log says so once, and {@link #limelight} publishes
+     * the age as {@code <name>/headingAgeMs}. One request that hangs can hold the headings back for up to 15 seconds.
      *
      * @param limelight3A the Limelight; null logs once and returns
      * @param yawDeg      the robot heading in degrees, counterclockwise, in the field frame of the Limelight's robot pose; a

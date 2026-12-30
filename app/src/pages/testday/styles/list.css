@@ -204,6 +204,22 @@
 
 /* The question which saved results belong to a checklist. */
 .td-saved {
+  display: grid;
+  gap: var(--space-2);
   margin: 0;
-  padding-left: var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+.td-saved li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.td-saved-text {
+  flex: 1 1 200px;
+  min-width: 0;
 }

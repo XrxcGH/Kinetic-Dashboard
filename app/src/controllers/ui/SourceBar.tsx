@@ -124,7 +124,7 @@ export function SourceBar(p: SourceBarProps) {
         {following && !p.activeOpMode && p.robotOpModes.length > 1 && (
           <span className="hint ctl-map-hint">The robot labels {p.robotOpModes.length} OpModes. Pick one to see its buttons.</span>
         )}
-        {menu.at && <PopupMenu x={menu.at.x} y={menu.at.y} items={items} onClose={menu.close} label="Labels to show" minWidth={260} />}
+        {menu.at && <PopupMenu {...menu.at} items={items} onClose={menu.close} label="Labels to show" minWidth={260} />}
         <span className="ctl-sourcebar-spacer" />
         <Switch checked={p.announce} onChange={p.onAnnounce} label="Announce presses" title="Screen readers read the pressed buttons (at most 4 times a second)" />
       </div>

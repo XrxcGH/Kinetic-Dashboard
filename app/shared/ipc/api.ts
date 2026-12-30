@@ -298,6 +298,8 @@ export interface KineticNativeApi {
     projectRoot(projectDir: string): Promise<AutoRootInfo>;
     /** Folder dialog; the chosen folder becomes an allowed root (saved in the app setting autoBuilderFolders). */
     chooseFolder(defaultPath?: string): Promise<string | null>;
+    /** The folder inside `dir` where the Auto Builder files belong, when `dir` is another part of a robot project or has a kinetic folder with files.  Null: `dir` itself is fine. */
+    folderInside(dir: string): Promise<string | null>;
     /** kinetic.project.json, paths/*.kpath, autos/*.kauto with valid names; [] when the folder does not exist. */
     list(root: string): Promise<AutoFileEntry[]>;
     read(root: string, relPath: string): Promise<string>;
@@ -373,6 +375,8 @@ export interface KineticNativeApi {
     reload(): Promise<void>;
     /** Running builds, installs, and clones, as plain labels ("Gradle build"); nothing is stopped. */
     busy(): Promise<{ jobs: string[] }>;
+    /** Test Day results are only in memory (or no longer): what the question before closing is about. */
+    setUnsavedResults(on: boolean): Promise<void>;
     /** The question of 'window.unloadAsk' shows.  Without this soon, main asks with a system dialog. */
     unloadShown(): Promise<void>;
     /** Its answer.  True continues the close, quit, reload, or restart that was started. */

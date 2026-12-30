@@ -67,7 +67,6 @@
   max-width: 100%;
 }
 .td-welcome p.td-welcome-note {
-  margin-top: calc(-1 * var(--space-2, 8px));
   font-size: 13px;
   line-height: 1.5;
   color: var(--muted);

@@ -33,6 +33,8 @@ public class Limelight3A {
 
     /** While set, updateRobotOrientation waits for it, as the real one waits for a camera that hangs. */
     public volatile java.util.concurrent.CountDownLatch hang;
+    /** While true, the camera answers with an error, and updateRobotOrientation returns false. */
+    public volatile boolean refuse;
     /** Requests begun, and the headings of the ones that were answered. */
     public final java.util.concurrent.atomic.AtomicInteger orientationCalls = new java.util.concurrent.atomic.AtomicInteger();
     public final java.util.List<Double> headings = new java.util.concurrent.CopyOnWriteArrayList<Double>();
@@ -45,6 +47,7 @@ public class Limelight3A {
         } catch (InterruptedException e) {
             return false;
         }
+        if (refuse) return false;
         headings.add(yaw);
         return true;
     }

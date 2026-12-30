@@ -6,7 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { flushSync } from 'react-dom';
 import { checklistText, parseChecklist, type Checklist, type ChecklistItem } from './testday/parse';
 import {
-  acceptSuggestion, appendCapture, anyUnstored, clearSession, emptyResult, freeKey, isStored, isUnstored, loadSession, mergeSessions, moveSession, putOnStep, reportMarkdown, savedSessions, saveSession, stepKeys, suggestionCaptureText, withOthers, withoutGone, type ItemResult,
+  acceptSuggestion, appendCapture, clearSession, emptyResult, isRemoved, isStored, isUnstored, loadSession, mergeSessions, moveSession, newKey, putOnStep, reportMarkdown, resetSession, savedSessions, saveSession, stepKeys, suggestionCaptureText, withOthers, withoutGone, type ItemResult,
   type ItemStatus,
   type GoneResult,
   type Session,
@@ -39,8 +39,10 @@ import { COMPETITION_STEP_RE, selfCheckChecklist } from './testday/selfCheck';
 import { MechanismChecks, checksBlankIndexes, checksBlankPatches, newChecksReports, setUpMechanisms } from './testday/MechanismChecks';
 import { useMechCards } from './mechanisms/TestCard';
 import { GoneResults, goneName } from './testday/GoneResults';
+import { SavedLists } from './testday/SavedLists';
 import { ItemCard } from './testday/ItemCard';
 import { LivePanel, SwapBar, matchTelemetry, telemetryText } from './testday/LivePanel';
+import './testday/unstoredGuard';
 import './testday/testday.css';
 
 const TD_FILTERS = ['all', 'todo', 'fail'] as const;
@@ -79,48 +81,31 @@ function forgetOpen() {
  * The key for the results of a checklist without a path.  Kinetic sees only its name, which the checklist of another
  * robot can have, too: when results are stored for that name, the person says whether they belong to this one.  Null: Cancel.
  */
-async function chooseSlot(name: string, title: string): Promise<string | null> {
+async function chooseSlot(name: string, title: string, open?: string): Promise<string | null> {
   // The same title first: that one is the more likely answer.
   const saved = savedSessions(name).sort((a, b) => Number(b.title === title) - Number(a.title === title));
-  if (!saved.length) return freeKey(name);
-  // Short in a button, which does not wrap: the list above has all of it.
-  const label = (s: (typeof saved)[number], max = Infinity) => (s.title.length > max ? `${s.title.slice(0, max - 1).trimEnd()}…` : s.title) + (s.key === name ? '' : s.key.slice(name.length));
-  const apart = { id: '', label: 'Start a separate checklist' };
-  const go = saved.map((s) => ({ id: s.key, label: `Continue ${label(s, 24)}` }));
-  const pick = await askChoice({
+  if (!saved.length) return newKey(name, title);
+  const pick = await askChoice<string>({
     title: 'Continue with saved results?',
-    message: (
-      <div className="col">
-        <span>
-          Results are saved for a checklist with the name "{name}". Kinetic cannot tell here whether it is this one or the checklist of another robot. Continue
-          only when it is the same checklist of the same robot.
-        </span>
-        <ul className="td-saved">
-          {saved.map((s) => (
-            <li key={s.key}>
-              <strong>{label(s)}</strong>: {s.results ? plural(s.results, 'step') + ' with results' : 'no results yet'}
-              {startedText(s.startedAt)}
-            </li>
-          ))}
-        </ul>
-        <span>A separate checklist begins without results, and Kinetic keeps the saved ones.</span>
-      </div>
-    ),
-    // The focus is on the first one, so that Enter never continues with a list of another title.
-    choices: saved[0].title === title ? [...go, apart] : [apart, ...go],
+    message: (go) => <SavedLists name={name} saved={saved} same={saved[0].title === title} open={open} go={go} />,
+    choices: [{ id: '', label: 'Start a separate checklist' }],
   });
-  return pick === '' ? freeKey(name) : pick;
+  return pick === '' ? newKey(name, title) : pick;
 }
-const startedText = (at: string) => (Number.isNaN(Date.parse(at)) ? '' : `, started ${new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`);
-
-// A browser asks before it closes or reloads the page while results are only in memory.
-if (!isElectron)
-  window.addEventListener('beforeunload', (e) => {
-    if (anyUnstored()) e.preventDefault();
-  });
 
 const fileName = (path: string) => path.split(/[\\/]/).slice(-2).join('/');
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A result that was put on a step, for Undo; kept while Kinetic runs, also after a look at another page. */
+interface Put {
+  file: string;
+  id: string;
+  index: number;
+  g: GoneResult;
+  was: ItemResult;
+  now: ItemResult;
+}
+const puts: Put[] = [];
 
 const FEATURES: { icon: IconName; text: string }[] = [
   { icon: 'check', text: 'Pass, Fail, and Skip on every step' },
@@ -276,7 +261,7 @@ export default function TestDayPage() {
     const name = starterFile(kind);
     const openUnsaved = async () => {
       const { title } = parseChecklist(text);
-      const own = await chooseSlot(title, title);
+      const own = await chooseSlot(title, title, session?.file);
       if (own === null) return;
       openText(text, own, name);
       notify(
@@ -343,14 +328,21 @@ export default function TestDayPage() {
   // windows never answer each other.
   useEffect(() => {
     if (!session || !list) return;
+    let later: ReturnType<typeof setTimeout> | undefined;
     const sync = () => {
+      // Deleted in another window: it is open here, so it is stored again.  Later, since versions before 1.9.38 also
+      // delete it for a moment when they start a new session.
+      if (isRemoved(session.file) && !later) later = setTimeout(() => isRemoved(session.file) && setSession((s) => s && { ...s }), 1000);
       const now = withOthers(session, list);
       if (now === session) return;
       if (!notSaved.current && isStored(now)) adopted.current = now;
       flushSync(() => setSession((s) => s && mergeSessions(s, session, now)));
     };
     window.addEventListener('storage', sync);
-    return () => window.removeEventListener('storage', sync);
+    return () => {
+      clearTimeout(later);
+      window.removeEventListener('storage', sync);
+    };
   }, [session, list]);
 
   // Battery at the start of the session (first reading).
@@ -377,7 +369,7 @@ export default function TestDayPage() {
       if (!f) return;
       try {
         const text = checklistText(await f.text());
-        const own = await chooseSlot(f.name, parseChecklist(text).title);
+        const own = await chooseSlot(f.name, parseChecklist(text).title, session?.file);
         if (own !== null) openText(text, own, f.name);
       } catch (e) {
         cannotOpen(f.name, `cannot be read. ${(e as Error).message}`);
@@ -638,24 +630,26 @@ export default function TestDayPage() {
     group?.scrollIntoView({ block: 'start', behavior: scrollBehavior() });
     group?.focus({ preventScroll: true });
   };
-  // The last result that was put on a step.  Undo is there until that step changes, so it takes nothing else away.
-  const [put, setPut] = useState<{ list: Checklist; id: string; index: number; g: GoneResult; was: ItemResult; now: ItemResult } | null>(null);
-  const canUndoPut = !!put && put.list === list && same(session?.results[put.id], put.now);
+  // Undo is there until that step changes, so it takes nothing else away.
+  const putOn = (id: string) => session && puts.filter((x) => x.file === session.file && x.id === id && same(session.results[id], x.now)).at(-1);
+  const undoOf = (id: string) => {
+    const put = putOn(id);
+    return put ? () => undoPut(put) : undefined;
+  };
   const putGone = (index: number, stepId: string) => {
     const item = items.find((it) => it.id === stepId);
     const g = session?.gone?.[index];
     if (!item || !g || !list) return;
     const was = session.results[stepId];
     const now = putOnStep(was, g, item);
-    setPut({ list, id: stepId, index, g, was, now });
+    puts.push({ file: session.file, id: stepId, index, g, was, now });
     setSession((s) => s && { ...s, results: { ...s.results, [stepId]: now }, gone: withoutGone(s.gone, g) });
     reveal(item);
     goTo(stepId, 'center');
   };
-  const undoPut = () => {
-    if (!put) return;
+  const undoPut = (put: Put) => {
     setSession((s) => s && { ...s, results: { ...s.results, [put.id]: put.was }, gone: [...(s.gone ?? []).slice(0, put.index), put.g, ...(s.gone ?? []).slice(put.index)] });
-    setPut(null);
+    puts.splice(puts.indexOf(put), 1);
     requestAnimationFrame(showGone);
   };
   const latest = useRef(session);
@@ -724,8 +718,7 @@ export default function TestDayPage() {
     });
     if (!ok) return;
     const key = session?.file || list.title;
-    clearSession(key);
-    setSession(loadSession(key, list));
+    setSession(resetSession(key, list));
     setFilterPick((n) => n + 1);
     setSelected(list.items[0]?.id ?? null);
   };
@@ -1115,7 +1108,7 @@ export default function TestDayPage() {
                   onAccept={acceptOne}
                   onReadNow={checkState.readNow}
                   away={away}
-                  onUndoPut={canUndoPut && put?.id === block.id ? undoPut : undefined}
+                  onUndoPut={undoOf(block.id)}
                 />
               );
             })}

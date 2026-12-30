@@ -13,8 +13,11 @@ export interface StoragePoint {
 /** What the page keeps in localStorage itself.  `sum`: of all entries (sumOf), so a change by an older Kinetic shows. */
 export interface StorageMark extends StoragePoint {
   sum: number;
-  /** The history began empty because the copy could not be read, and no start since then could read it either. */
-  without?: boolean;
+  /**
+   * The history began empty because the copy could not be read, and what that copy had did not come back since then.  The
+   * name that the copy got, or gets once it is free (true: from before 1.9.38).
+   */
+  without?: string | boolean;
 }
 
 /** What main says at the start of the page. */
@@ -22,7 +25,7 @@ export interface PageStorageStart {
   id: string;
   seen: Record<string, number>;
   /** For the mark (StorageMark). */
-  without: boolean;
+  without: string | null;
   /** What the storage must hold, or null when it stays as it is. */
   items: Record<string, string> | null;
   /** Entries that the storage did not have came back from the copy of this time (ms). */
@@ -32,12 +35,14 @@ export interface PageStorageStart {
   /** It does not have that name yet: another program has it open. */
   later: boolean;
   /**
-   * Why: both had their own changes, and it is the copy; the copy was in use or damaged; or it is what the storage had
-   * from the sessions without the copy.
+   * Why: both had their own changes, and it is the copy; the copy was in use or damaged; it is what the storage had
+   * from the sessions without the copy; or it is what a damaged storage had.
    */
-  keptWhy: 'differs' | 'unread' | 'session' | null;
+  keptWhy: 'differs' | 'unread' | 'session' | 'damaged' | null;
   /** The storage was empty, but Kinetic was used before, and there is no copy that can be used. */
   lost: boolean;
+  /** The storage files stopped the start before this one, and are now in this folder (electron/lib/startGuard.ts). */
+  moved: string | null;
 }
 
 export interface PageStorageChange {

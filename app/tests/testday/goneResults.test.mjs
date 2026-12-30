@@ -25,7 +25,8 @@ const r = (step, status, notes) => ({ step, section: 'One', status, notes, blank
 test('a result without a step goes on a step, or away after a question', async () => {
   sessionStorage.setItem('kinetic.testday.unsaved', '# Checks\n\n## One\n\n- [ ] **1.1** Charge\n- [ ] **1.2** Press STOP\n');
   localStorage.setItem(KEY, JSON.stringify({ file: 'Checks', title: 'Checks', startedAt: '2026-12-27T09:00:00.000Z', results: { 'i-1.1': r('Charge', 'pass', ''), 'i-1.2': r('Press STOP', 'pass', 'stop ok'), 'i-1.3': r('Press STOP', 'fail', 'stop late') } }));
-  const p = await D.mount(M.createElement('div', null, M.createElement(M.TestDayPage), M.createElement(M.DialogHost)));
+  const all = () => M.createElement('div', null, M.createElement(M.TestDayPage), M.createElement(M.DialogHost));
+  let p = await D.mount(all());
   const wait = () => M.act(() => new Promise((ok) => setTimeout(ok, 60)));
   await wait();
   const cards = () => [...p.host.querySelectorAll('.td-gone')];
@@ -45,6 +46,14 @@ test('a result without a step goes on a step, or away after a question', async (
   assert.match(stepCard().className, /status-fail/);
   assert.equal(stepCard().querySelector('textarea').value, 'stop late');
   assert.equal(document.activeElement, stepCard());
+  // Undo is still there after a look at another page, takes the result back, and another put has its own.
+  await p.unmount();
+  p = await D.mount(all());
+  await wait();
+  await click(button(stepCard(), 'Undo'));
+  assert.equal(cards().length, 2);
+  assert.doesNotMatch(stepCard().textContent, /You put an earlier result/);
+  await click(button(cards()[1], 'Put on this step'));
   await click(button(cards()[0], 'Delete…'));
   assert.equal(cards().length, 1, 'not before the answer');
   await click(button(document.querySelector('[aria-modal="true"]'), 'Delete'));

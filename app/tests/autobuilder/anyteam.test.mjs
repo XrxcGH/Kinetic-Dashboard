@@ -41,6 +41,8 @@ test('number fields show the metric reading', () => {
   assert.equal(metricText('in/s', 50), '1.27 m/s');
   assert.equal(metricText('lb', 22.046226218), '10.00 kg');
   assert.equal(metricText('°', 90), null);
+  assert.equal(metricText('in', -0.001), '0.0 mm');
+  assert.equal(metricText('in/s', -0.1), '0.00 m/s');
   assert.equal(metricText('in', null), null);
   assert.match(metricHint('in/s', 50), /^1\.27 m\/s\. You can also type metric units, for example “1\.2 m\/s”\.$/);
   assert.equal(metricHint('s', 2), null);

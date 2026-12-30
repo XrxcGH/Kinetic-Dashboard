@@ -23,6 +23,8 @@ interface OptimizerState {
   /** "Stop and show the best" was clicked. */
   finishing: boolean;
   result: OptimizeResult | null;
+  /** The person accepts what the result takes from the commands (`lost`). */
+  accepted: boolean;
   /** Why the last result is gone. */
   notice: string | null;
 }
@@ -31,7 +33,7 @@ interface OptimizerState {
 export const optimizerDeps = { start: startOptimize, notify };
 const say = (text: string, kind: ToastKind) => void optimizerDeps.notify(text, kind);
 
-const CLOSED = { phase: 'closed' as const, target: null, progress: null, finishing: false, result: null, notice: null };
+const CLOSED = { phase: 'closed' as const, target: null, progress: null, finishing: false, result: null, accepted: false, notice: null };
 
 export const useOptimizer = create<OptimizerState>(() => ({ ...CLOSED, settings: defaultSettings() }));
 
@@ -46,8 +48,12 @@ const settled = () => Date.now() - phaseAt >= SETTLE_MS;
 
 function go(patch: Partial<OptimizerState>) {
   if (patch.phase) phaseAt = Date.now();
-  useOptimizer.setState(patch);
+  useOptimizer.setState(patch.phase ? { accepted: false, ...patch } : patch);
 }
+
+/** A result that takes something from a command needs a yes of its own. */
+const needsYes = (o: Pick<OptimizerState, 'result' | 'accepted'>): boolean => !!o.result?.lost?.length && !o.accepted;
+export const acceptLosses = (accepted: boolean) => useOptimizer.setState({ accepted });
 
 function stopRun() {
   run?.cancel();
@@ -200,8 +206,9 @@ export function backToSettings(notice: string | null = null) {
 
 /** "Use this route": one undo step for every file. */
 export function applyResult() {
-  const { phase, result, target } = useOptimizer.getState();
-  if (phase !== 'result' || !result || !target || !settled()) return;
+  const o = useOptimizer.getState();
+  const { phase, result, target } = o;
+  if (phase !== 'result' || !result || !target || !settled() || needsYes(o)) return;
   const s = useAutoBuilder.getState();
   const old = docs(s).paths;
   const head = headline(result, target);

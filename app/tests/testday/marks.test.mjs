@@ -8,6 +8,7 @@ const FILE = 'C:/robot/docs/TEST_DAY.md';
 const KEY = 'kinetic.testday.session.' + FILE;
 const files = new Map();
 const settings = {};
+const told = [];
 let D;
 let M;
 let p;
@@ -19,6 +20,7 @@ before(async () => {
     `export { setAppSetting } from './src/lib/appSettings.ts';`,
     `export { OpModeButtons } from './src/pages/testday/LivePanel.tsx';`,
     `export * as S from './src/pages/testday/session.ts';`,
+    `export { confirmUnsavedBeforeQuit, keepUnsavedGuard } from './src/pages/editor/unsavedGuard.ts';`,
     `export { parseChecklist } from './src/pages/testday/parse.ts';`,
   ], {
     beforeLoad: (win) => {
@@ -29,6 +31,7 @@ before(async () => {
       win.kineticNative = {
         on: () => () => {},
         invoke: async (channel, ...a) => {
+          if (channel === 'window.setUnsavedResults') return void told.push(a[0]);
           if (channel === 'fs.exists') return files.has(a[0].replace(/\\/g, '/'));
           if (channel === 'fs.readText') {
             const t = files.get(a[0].replace(/\\/g, '/'));
@@ -119,6 +122,33 @@ for (const [name, filter, before] of [['Not done', 'Not done', 'todo'], ['Failed
     assert.deepEqual(all(), filter === 'All' ? ['todo', 'pass', 'pass', 'todo'] : [before, 'not shown', 'not shown', before]);
   });
 }
+
+test('one step after the other can be passed fast, with the pointer in one place, once its button no longer looks off', async () => {
+  store({});
+  await page();
+  const wait1 = () => ['1.1', '1.2'].map((n) => card(n).querySelector('.testday-status').classList.contains('wait'));
+  const pass = button(card('1.1'), 'Pass');
+  await mouse(pass, 500, 300);
+  assert.deepEqual(wait1(), [true, true]);
+  assert.equal(pass.disabled, false, 'it keeps the focus');
+  await mouse(button(card('1.2'), 'Pass'), 500, 300, 2);
+  assert.equal(status('1.2'), 'todo', 'a double click');
+  await wait(540);
+  assert.deepEqual(wait1(), [true, false], 'the next step is ready first');
+  await wait(220);
+  assert.deepEqual(wait1(), [false, false]);
+  await mouse(pass, 500, 300);
+  assert.deepEqual(wait1(), [true, true]);
+  await M.act(async () => D.win.dispatchEvent(new D.win.MouseEvent('mousemove', { clientX: 504, clientY: 300 })));
+  assert.deepEqual(wait1(), [true, true], 'a hand shakes');
+  await M.act(async () => D.win.dispatchEvent(new D.win.MouseEvent('mousemove', { clientX: 500, clientY: 340 })));
+  assert.deepEqual(wait1(), [false, false], 'the pointer went elsewhere');
+  for (const n of ['1.1', '1.2', '1.3']) {
+    await mouse(button(card(n), 'Pass'), 500, 300, 2);
+    await wait(560);
+  }
+  assert.deepEqual(all(), ['pass', 'pass', 'pass', 'todo']);
+});
 
 test('P-0: keys mark only a step that shows, and a key that is held down marks one', async () => {
   store({ 'i-1.1': r('Charge', 'fail', 'a'), 'i-1.2': r('Wheels', 'todo'), 'i-1.3': r('Arm', 'fail', 'c'), 'i-1.4': r('Claw', 'todo') });
@@ -257,6 +287,39 @@ test('P-2: with a full storage, results stay after a visit to another page, and 
   assert.deepEqual([status('1.2'), saved().results['i-1.1'].captures.length], ['fail', 1]);
 });
 
+test('with a full storage, closing the desktop app and Restart now ask first, once', async () => {
+  const blocked = () => !D.win.dispatchEvent(new D.win.Event('beforeunload', { cancelable: true }));
+  const set = D.win.Storage.prototype.setItem;
+  const answer = async (label) => {
+    let done;
+    await M.act(async () => void (done = M.confirmUnsavedBeforeQuit('restarting to update')));
+    assert.match(D.win.document.querySelector('[role=alertdialog], [role=dialog]').textContent, /Export report/);
+    assert.equal(D.win.document.activeElement.textContent.trim(), 'Cancel');
+    await click([...D.win.document.querySelectorAll('button')].find((b) => b.textContent.trim() === label));
+    return done;
+  };
+  await page();
+  assert.equal(blocked(), false);
+  assert.equal(await M.confirmUnsavedBeforeQuit('restarting'), true, 'nothing to ask');
+  told.length = 0;
+  try {
+    D.win.Storage.prototype.setItem = () => { throw new Error('full'); };
+    await click(button(card('1.2'), 'Fail'));
+    await click(button(card('1.3'), 'Pass'));
+    assert.deepEqual([told, blocked()], [[true], true]);
+    assert.equal(await answer('Cancel'), false);
+    assert.equal(blocked(), true);
+    assert.equal(await answer('Lose the results'), true);
+    assert.equal(blocked(), false, 'not asked twice');
+    M.keepUnsavedGuard();
+    assert.equal(blocked(), true, 'the restart did not happen');
+  } finally {
+    D.win.Storage.prototype.setItem = set;
+  }
+  await click(button(card('1.4'), 'Pass'));
+  assert.deepEqual([told, blocked()], [[true, false], false], 'there is room again');
+});
+
 // ---------------------------------------------------------------- P-7, P-8, and P-10
 test('P-7: Reload says when the file is gone or cannot be read, and keeps the list and the results', async () => {
   await page();
@@ -317,7 +380,9 @@ test('P-17: INIT says which OpMode it ends', async () => {
   const init = button(u.host, 'INIT');
   assert.equal(init.disabled, false);
   assert.match(init.title, /ends Drive/);
-  assert.match(u.host.querySelector('.badge').textContent, /INIT ends Drive/);
+  // a longer badge made the step taller, and STOP moved away from under the pointer
+  assert.match(u.host.querySelector('.badge').textContent, /Stopped/);
+  assert.match(u.host.querySelector('.badge').title, /INIT ends Drive/);
   await M.act(async () => sock.deliver({ t: 'opmodeState', name: 'Drive', state: 'STOPPED', ts: 3000 }));
   assert.match(u.host.querySelector('.badge').textContent, /Stopped/);
   await u.unmount();

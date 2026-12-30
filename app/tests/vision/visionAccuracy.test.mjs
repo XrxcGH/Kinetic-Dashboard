@@ -30,6 +30,7 @@ import {
   markStats,
   parseNumberList,
   positionErrorIn,
+  forMegaTag2,
   stdDevSnippet,
   suggestStdDevs,
   suggestionKd,
@@ -225,6 +226,8 @@ test('the std dev suggestion divides out the distance factor at 60 in', () => {
   assert.equal(perfect.headingRad, STD_FLOOR.headingRad);
   assert.equal(suggestStdDevs([{ mark, stats: { ...stats(0, 1, 0, 1), enough: false } }]), null);
   assert.equal(stdDevSnippet({ xIn: 2, yIn: 2.5, headingRad: 0.03 }), 'estimator.visionStdDevs(2, 2.5, 0.03);');
+  // MegaTag 2 returns the robot's own heading, so what a robot at rest measures is never suggested
+  assert.equal(stdDevSnippet(forMegaTag2(s)), 'estimator.visionStdDevs(2, 2, 999);');
 });
 
 test('the CSV has the columns with units, one row per mark, and the suggestion block', () => {

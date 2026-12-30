@@ -9,6 +9,7 @@ import { activeSeason, loadImportedSeasons } from '../../lib/season';
 import { freshProject, parseLoaded, type LoadedText } from '../ioCore';
 import { serializeProject } from '../modelSerialize';
 import { fileKey, type StorageLocation } from '../store';
+import { chooseFolder } from './chooseFolder';
 import { errText, st, withBusy } from './steps';
 import { hasUnsavedWork } from './fileText';
 import { robotConnected } from './robotFiles';
@@ -100,7 +101,7 @@ export async function openOtherFolder(): Promise<boolean> {
     return false;
   }
   const cur = st().location;
-  const dir = await native.autos.chooseFolder(cur.kind === 'project' ? cur.root : undefined).catch((e) => {
+  const dir = await chooseFolder(cur.kind === 'project' ? cur.root : undefined).catch((e) => {
     notify(`Could not open the folder dialog: ${errText(e)}`, 'err');
     return null;
   });
@@ -115,6 +116,10 @@ export function openRobot(): Promise<boolean> {
 /** First run: a new project (kinetic.project.json with the field's default no-go areas) saved in a folder. */
 export async function createProjectAt(root: string): Promise<boolean> {
   if (!(await confirmDiscard('Creating a project'))) return false;
+  // The settings may have arrived since the page looked, for example with a git pull: open them, never replace them.
+  const there = await withBusy('Checking the folder…', 'Could not check the folder', () => native.autos.list(root));
+  if (!there) return false;
+  if (there.length) return openLocation({ kind: 'project', root }, { skipConfirm: true });
   const project = await newProjectFromAppDefaults();
   const text = serializeProject(project);
   const ok = await withBusy('Creating the project…', 'Could not create the project', async () => {

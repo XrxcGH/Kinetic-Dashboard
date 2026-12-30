@@ -15,6 +15,8 @@ import { useAutoBuilder } from '../../store';
 import type { OptimizeResult } from '../types';
 import { comparison } from './state';
 
+/** The label of the old start gets a line to its mark from this distance on (px). */
+const LEADER_GAP = 5;
 /** A place that moved less than this (in) gets no mark. */
 const MOVED_IN = 0.25;
 
@@ -42,10 +44,14 @@ interface Moved {
   start: boolean;
 }
 
-/** Draws the old routes and the marks of what moved, all under the new route.  The labels keep off the marks. */
-export function drawComparison(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, placer: Placer): void {
+/**
+ * Draws the old routes and the marks of what moved, all under the new route.  The labels keep off the marks.  Returns
+ * what draws the mark of the old start, which the robot at the new start would hide.
+ */
+export function drawComparison(ctx: CanvasRenderingContext2D, m: Model, C: EditorColors, placer: Placer): () => void {
   const result = comparison();
-  if (!result) return;
+  const onTop: (() => void)[] = [];
+  if (!result) return () => {};
   const drives = m.am ? new Set(m.am.tl.drives.map((d) => d.path)) : null;
   const files = useAutoBuilder.getState().files;
   const moves: Moved[] = [];
@@ -97,15 +103,43 @@ export function drawComparison(ctx: CanvasRenderingContext2D, m: Model, C: Edito
   const seen = new Set<string>();
   for (const v of moves.sort((a, b) => Number(b.start) - Number(a.start))) {
     const id = [...v.from, ...v.to].map(Math.round).join();
-    if (!seen.has(id)) drawMove(ctx, v, C, placer);
+    if (!seen.has(id)) {
+      const mark = drawMove(ctx, v, C, placer);
+      if (v.start) onTop.push(mark);
+      else mark();
+    }
     seen.add(id);
   }
+  return () => onTop.forEach((mark) => mark());
 }
 
-function drawMove(ctx: CanvasRenderingContext2D, { from: [x0, y0], to: [x1, y1], start }: Moved, C: EditorColors, placer: Placer) {
+/** Reserves the room of a mark, and queues the label of a start.  Returns what draws the mark. */
+function drawMove(ctx: CanvasRenderingContext2D, { from: [x0, y0], to: [x1, y1], start }: Moved, C: EditorColors, placer: Placer): () => void {
   const len = Math.hypot(x1 - x0, y1 - y0);
   const half = start ? 7 : 5;
   placer.box({ x: x0 - half, y: y0 - half, w: 2 * half, h: 2 * half }, 1);
+  let label: { x: number; y: number; w: number; h: number } | null = null;
+  let marked = false;
+  // from the label to the square; the label and the mark are drawn at different times
+  const leader = () => {
+    if (!label || !marked) return;
+    const tx = Math.max(label.x, Math.min(x0, label.x + label.w));
+    const ty = Math.max(label.y, Math.min(y0, label.y + label.h));
+    const far = Math.hypot(tx - x0, ty - y0);
+    if (far <= half + LEADER_GAP) return;
+    const at = half / Math.max(Math.abs(tx - x0), Math.abs(ty - y0));
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x0 + (tx - x0) * at, y0 + (ty - y0) * at);
+    ctx.lineTo(tx, ty);
+    ctx.strokeStyle = C.halo;
+    ctx.lineWidth = 3.5;
+    ctx.stroke();
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+    ctx.restore();
+  };
   if (start) {
     const font = uiFont(LABEL_MIN_PX, 700);
     const chip = chipBox(ctx, font, 'Old start', 4, 1);
@@ -116,46 +150,57 @@ function drawMove(ctx: CanvasRenderingContext2D, { from: [x0, y0], to: [x1, y1],
       em: LABEL_MIN_PX,
       group: 'ab:oldStart',
       cands: aroundCands(x0, y0, half, chip.w, chip.h, 3, placer),
+      leader: [x0, y0],
+      leaderFrom: half + LEADER_GAP,
       keep: true,
-      draw: (box) => drawChipText(ctx, 'Old start', box, { font, color: C.P.text, bg: C.P.panel, border: C.ink, padX: 4, padY: 1, radius: 4, src: 'ab:oldStart' }),
+      draw: (box) => {
+        label = { x: box.x, y: box.y, w: chip.w, h: chip.h };
+        leader();
+        drawChipText(ctx, 'Old start', box, { font, color: C.P.text, bg: C.P.panel, border: C.ink, padX: 4, padY: 1, radius: 4, src: 'ab:oldStart' });
+      },
     });
   }
+  const arrow = len > (start ? 14 : 26);
+  const stop = start ? Math.max(0, Math.min(12, len - half - 12)) : 12;
   const ux = (x1 - x0) / (len || 1);
   const uy = (y1 - y0) / (len || 1);
-  ctx.save();
-  ctx.lineJoin = 'round';
   // The arrow stops at the edge of the waypoint's disc; a short move has room for the square only, but a start always
   // gets one that shows.
-  if (len > (start ? 14 : 26)) {
-    const stop = start ? Math.max(0, Math.min(12, len - half - 12)) : 12;
-    const [tx, ty] = [x1 - ux * stop, y1 - uy * stop];
-    placer.line(x0, y0, tx, ty);
-    const line = () => {
-      ctx.beginPath();
-      ctx.moveTo(x0 + ux * (half + 1), y0 + uy * (half + 1));
-      ctx.lineTo(tx, ty);
-      ctx.moveTo(tx - ux * 6 - uy * 4, ty - uy * 6 + ux * 4);
-      ctx.lineTo(tx, ty);
-      ctx.lineTo(tx - ux * 6 + uy * 4, ty - uy * 6 - ux * 4);
-      ctx.stroke();
-    };
-    ctx.strokeStyle = C.halo;
-    ctx.lineWidth = 4.5;
-    line();
+  const [tx, ty] = [x1 - ux * stop, y1 - uy * stop];
+  if (arrow) placer.line(x0, y0, tx, ty);
+  return () => {
+    marked = true;
+    leader();
+    ctx.save();
+    ctx.lineJoin = 'round';
+    if (arrow) {
+      const line = () => {
+        ctx.beginPath();
+        ctx.moveTo(x0 + ux * (half + 1), y0 + uy * (half + 1));
+        ctx.lineTo(tx, ty);
+        ctx.moveTo(tx - ux * 6 - uy * 4, ty - uy * 6 + ux * 4);
+        ctx.lineTo(tx, ty);
+        ctx.lineTo(tx - ux * 6 + uy * 4, ty - uy * 6 - ux * 4);
+        ctx.stroke();
+      };
+      ctx.strokeStyle = C.halo;
+      ctx.lineWidth = 4.5;
+      line();
+      ctx.strokeStyle = C.ink;
+      ctx.lineWidth = 1.5;
+      line();
+    }
+    ctx.fillStyle = C.halo;
     ctx.strokeStyle = C.ink;
-    ctx.lineWidth = 1.5;
-    line();
-  }
-  ctx.fillStyle = C.halo;
-  ctx.strokeStyle = C.ink;
-  ctx.lineWidth = 1.75;
-  ctx.beginPath();
-  ctx.rect(x0 - half, y0 - half, 2 * half, 2 * half);
-  ctx.fill();
-  ctx.stroke();
-  if (start) {
-    ctx.fillStyle = C.ink;
-    ctx.fillRect(x0 - 3, y0 - 3, 6, 6);
-  }
-  ctx.restore();
+    ctx.lineWidth = 1.75;
+    ctx.beginPath();
+    ctx.rect(x0 - half, y0 - half, 2 * half, 2 * half);
+    ctx.fill();
+    ctx.stroke();
+    if (start) {
+      ctx.fillStyle = C.ink;
+      ctx.fillRect(x0 - 3, y0 - 3, 6, 6);
+    }
+    ctx.restore();
+  };
 }

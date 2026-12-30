@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import type { KAuto, KPath } from '@shared/protocol';
 import { askText } from '../components/Modal';
-import { PopupMenu, useMenu, type MenuEntry } from '../components/Menu';
+import { menuBelow, PopupMenu, useMenu, type MenuEntry, type MenuPlace } from '../components/Menu';
 import { openConflict } from './ConflictDialog';
 import { AbIcon } from './icons';
 import { deleteFile, duplicateFile, newFile, renameFile } from './files/fileActions';
@@ -11,6 +11,7 @@ import { exportFile } from './files/exportFiles';
 import { getFromRobot, robotOnlyFiles, takeRobotCopy } from './files/robotSync';
 import { importFile } from './files/importFiles';
 import { sendThisCopy } from './files/sendToRobot';
+import { askAboutMark, useDiskMarks } from './files/followDisk';
 import { folderFor, folderNameError, groupByFolder, type BrowserItem } from './ioCore';
 import { otherFolders } from './panels/hooks';
 import { SYNC_TEXT } from './Toolbar';
@@ -79,6 +80,7 @@ export function Browser({ id }: { id?: string }) {
   const loadErrors = useAutoBuilder((s) => s.loadErrors);
   const projectDirty = useAutoBuilder((s) => s.projectEntry.dirty);
   const projectSync = useAutoBuilder((s) => s.projectRobotSync);
+  const diskMarks = useDiskMarks((s) => s.marks);
   const setDialog = useAutoBuilder((s) => s.setDialog);
   const [tab, setTabState] = useState<FileKind>(readTab);
   const [query, setQuery] = useState('');
@@ -159,10 +161,10 @@ export function Browser({ id }: { id?: string }) {
     ];
   };
 
-  const openMenu = (items: MenuEntry[], label: string, x: number, y: number) => {
+  const openMenu = (items: MenuEntry[], label: string, at: MenuPlace) => {
     setMenuItems(items);
     setMenuLabel(label);
-    menu.openAt(x, y);
+    menu.openAt(at);
   };
 
   const onRowKey = (e: ReactKeyboardEvent<HTMLButtonElement>, it: Item) => {
@@ -180,8 +182,7 @@ export function Browser({ id }: { id?: string }) {
       rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
     } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
       e.preventDefault();
-      const r = e.currentTarget.getBoundingClientRect();
-      openMenu(fileMenu(it), it.name, r.left + 24, r.bottom);
+      openMenu(fileMenu(it), it.name, menuBelow(e.currentTarget, 0));
     }
   };
 
@@ -197,6 +198,18 @@ export function Browser({ id }: { id?: string }) {
         </span>
       )
     ) : null;
+
+  /** The project folder has another version, or none any more: click to choose. */
+  const diskMark = (key: FileKey | 'project') => {
+    const mark = diskMarks[key];
+    if (!mark) return null;
+    const text = mark === 'gone' ? 'Deleted from the folder: save it again?' : 'Another version is in the folder: choose';
+    return (
+      <button type="button" className="ab-sync-mark ab-sync-differs" title={text} aria-label={text} onClick={() => void askAboutMark(key)}>
+        <AbIcon name="folder" size={14} />
+      </button>
+    );
+  };
 
   const kindWord = tab === 'path' ? 'path' : 'auto';
   const kindPlural = tab === 'path' ? 'paths' : 'autos';
@@ -271,6 +284,7 @@ export function Browser({ id }: { id?: string }) {
               </span>
             )}
           </button>
+          {diskMark('project')}
           {syncMark(projectSync, 'project')}
         </div>
         {projectError && (
@@ -325,15 +339,14 @@ export function Browser({ id }: { id?: string }) {
                     className="ab-row-more"
                     aria-label={`Folder ${g.folder} actions`}
                     onClick={(e) => {
-                      const r = e.currentTarget.getBoundingClientRect();
+                      const el = e.currentTarget;
                       openMenu(
                         [
                           { label: `New ${kindWord} here…`, onSelect: () => void newFile(tab, g.folder) },
                           { label: 'Rename the folder…', onSelect: () => void renameFolder(tab, g.folder!) },
                         ],
                         `Folder ${g.folder}`,
-                        r.left,
-                        r.bottom + 2,
+                        menuBelow(el, 2),
                       );
                     }}
                   >
@@ -349,7 +362,7 @@ export function Browser({ id }: { id?: string }) {
                       className={`ab-row${it.key === active ? ' active' : ''}`}
                       onContextMenu={(e: ReactMouseEvent) => {
                         e.preventDefault();
-                        openMenu(fileMenu(it), it.name, e.clientX, e.clientY);
+                        openMenu(fileMenu(it), it.name, { x: e.clientX, y: e.clientY });
                       }}
                     >
                       <button
@@ -370,16 +383,14 @@ export function Browser({ id }: { id?: string }) {
                           </span>
                         )}
                       </button>
+                      {diskMark(it.key)}
                       {syncMark(it.sync, it.key)}
                       <button
                         type="button"
                         className="ab-row-more"
                         aria-label={`${it.name} actions`}
                         aria-haspopup="menu"
-                        onClick={(e) => {
-                          const r = e.currentTarget.getBoundingClientRect();
-                          openMenu(fileMenu(it), it.name, r.left, r.bottom + 2);
-                        }}
+                        onClick={(e) => openMenu(fileMenu(it), it.name, menuBelow(e.currentTarget, 2))}
                       >
                         <AbIcon name="more" />
                       </button>
@@ -434,7 +445,7 @@ export function Browser({ id }: { id?: string }) {
         )}
       </div>
 
-      {menu.at && <PopupMenu x={menu.at.x} y={menu.at.y} items={menuItems} onClose={menu.close} label={menuLabel} minWidth={220} />}
+      {menu.at && <PopupMenu {...menu.at} items={menuItems} onClose={menu.close} label={menuLabel} minWidth={220} />}
     </nav>
   );
 }

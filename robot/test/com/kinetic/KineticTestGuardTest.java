@@ -290,9 +290,29 @@ public class KineticTestGuardTest {
     }
 
     @Test
+    public void aLinkThatWasLostBeforeArmStopsEveryTierWithoutConfirmed() {
+        Link link = new Link();
+        GamepadFeedback.setPlatform(link);
+        for (KineticTestGuard.Tier tier : KineticTestGuard.Tier.values()) {
+            KineticTestGuard g = KineticTestGuard.drive(tier).clock(clock);
+            g1.a = tier == KineticTestGuard.Tier.HOLD;
+            for (int run = 0; run < 2; run++) { // the second one after disarm()
+                link.ageS = 0.1;
+                assertTrue(g.arm());
+                assertFalse(tier + " " + g.reason(), g.mustStop(g1, g2, 0, 40));
+                g.disarm();
+            }
+            link.ageS = 0.7;
+            assertTrue(g.arm());
+            assertTrue(tier.name(), g.mustStop(g1, g2, 0, 40));
+            assertEquals(KineticTestGuard.STOP_LINK, g.reason());
+        }
+    }
+
+    @Test
     public void aRunThatNeverHadALinkGoesOnUnlessAMustBeHeld() {
         Link link = new Link();
-        link.ageS = 1e6; // no Driver Station since the robot started
+        link.ageS = Double.POSITIVE_INFINITY; // no Driver Station since the robot started
         GamepadFeedback.setPlatform(link);
         KineticTestGuard g = stand();
         assertFalse(g.mustStop(g1, g2, 0.3, 40));
@@ -302,7 +322,7 @@ public class KineticTestGuardTest {
         assertTrue(g.mustStop(g1, g2, 0.3, 40));
         assertEquals(KineticTestGuard.STOP_LINK, g.reason());
 
-        link.ageS = 1e6;
+        link.ageS = Double.POSITIVE_INFINITY;
         g1.a = true;
         KineticTestGuard h = armed(KineticTestGuard.drive(KineticTestGuard.Tier.HOLD));
         assertTrue(h.mustStop(g1, g2, 0.3, 40));

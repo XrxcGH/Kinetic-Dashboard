@@ -138,6 +138,9 @@
   flex: none;
   font-variant-numeric: tabular-nums;
 }
+.connbar-stop-off {
+  flex: none;
+}
 .connbar-stop {
   flex: none;
   animation: kf-pop-in var(--dur) var(--ease-spring) both;

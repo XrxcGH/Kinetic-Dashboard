@@ -104,12 +104,15 @@ async function writeChecked(backend: Backend, rel: string, text: string): Promis
 
 /**
  * Renames a stored file; `here` renames it in the editor and returns its new key.  At every moment the location holds a
- * full copy.  An error says what is there.
+ * full copy.  An error says what is there.  Unsaved changes stay unsaved, since other files can belong to them (a new
+ * route from Optimize), unless `mine`: the student chose to replace the stored file.
  */
-async function renameStored(backend: Backend, e: DocEntry, newName: string, cleanAutos: string[], here: () => FileKey): Promise<void> {
+async function renameStored(backend: Backend, e: DocEntry, newName: string, cleanAutos: string[], here: () => FileKey, mine: boolean): Promise<void> {
   const from = relPathFor(e.kind, e.name);
   const rel = relPathFor(e.kind, newName);
-  const textAs = (name: string) => serializeDoc(e.kind, { ...e.doc, name });
+  const saved = e.dirty && !mine && e.savedJson ? parseDocText(e.kind, e.savedJson, e.name) : null;
+  const stored = saved?.ok ? saved.value : e.doc;
+  const textAs = (name: string) => serializeDoc(e.kind, { ...stored, name });
   const text = textAs(newName);
   let left = '';
   const discard = async (name: string) => {
@@ -192,9 +195,12 @@ export async function renameFile(key: FileKey): Promise<FileKey | null> {
   // Autos that use the path and were saved before: saved again with the new reference.
   const cleanAutos =
     e.kind === 'path'
-      ? (Object.values(s.files) as DocEntry[])
-          .filter((a) => a.kind === 'auto' && !a.dirty && !!s.savedHashes[fileKey('auto', a.name)])
-          .map((a) => a.name)
+      ? autosUsingPath(
+          (Object.values(s.files) as DocEntry[])
+            .filter((a) => a.kind === 'auto' && !a.dirty && !!s.savedHashes[fileKey('auto', a.name)])
+            .map((a) => ({ name: a.name, doc: a.doc as KAuto })),
+          e.name,
+        )
       : [];
   if (wasStored && s.location.kind === 'robot') {
     const robot = await robotUses(e.kind, e.name);
@@ -221,10 +227,12 @@ export async function renameFile(key: FileKey): Promise<FileKey | null> {
       if (!ok) return null;
     }
   }
+  let mine = false;
   if (wasStored) {
     const disk = await askDisk(s.location, [key, ...cleanAutos.map((a) => fileKey('auto', a))]);
     // A loaded file is looked at first, before anything is written.
     if (!disk || disk.loaded || disk.allSaved) return null;
+    mine = disk.kept.includes(key);
   }
   let to: FileKey | null = null;
   const here = () => {
@@ -233,7 +241,7 @@ export async function renameFile(key: FileKey): Promise<FileKey | null> {
     return to;
   };
   const backend = backendFor(s.location);
-  await withBusy('Renaming…', `Could not finish renaming ${e.name}`, async () => (backend && wasStored ? renameStored(backend, st().files[key] ?? e, newName, cleanAutos, here) : void here()));
+  await withBusy('Renaming…', `Could not finish renaming ${e.name}`, async () => (backend && wasStored ? renameStored(backend, st().files[key] ?? e, newName, cleanAutos, here, mine) : void here()));
   return to;
 }
 
@@ -259,14 +267,14 @@ export async function deleteFile(key: FileKey): Promise<boolean> {
     if (disk?.state === 'changed') {
       const pick = await askChoice<'load' | 'delete'>({
         title,
-        message: `Another program, such as Git or another editor, changed it on disk while it was open here. ${message()}`,
+        message: `Another program, such as Git or another editor, changed it on disk after you opened it here. ${message()}`,
         danger: true,
         choices: [
           { id: 'load', label: 'Load from disk' },
           { id: 'delete', label: 'Delete', danger: true },
         ],
       });
-      if (pick === 'load') disk.load();
+      if (pick === 'load') await disk.load();
       if (pick !== 'delete') return false;
     } else if (!(await askConfirm({ title, message: message(), okLabel: 'Delete', danger: true }))) return false;
     if (!folder) break;

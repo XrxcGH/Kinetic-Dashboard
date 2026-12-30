@@ -1,6 +1,7 @@
 // One checklist step of Test Day: its result buttons, notes, fill-in blanks, OpMode buttons, live values, captures, and
 // for a step with auto-checks, Kinetic's suggestion chip with Accept (never marked without a click).
-import { Fragment, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { create } from 'zustand';
 import { quotedPhrases, type ChecklistItem } from './parse';
 import { changeText, type Capture, type ItemResult, type ItemStatus } from './session';
 import { useRobot } from '../../robot/store';
@@ -21,16 +22,46 @@ const RESULT_BUTTONS: { status: DoneStatus; label: string; key: string }[] = [
 ];
 
 /** The last mouse click that marked a step.  A mark can move the list, so a second click at the same place soon after it
- *  could mark another step, or take the mark back.  It does nothing. */
-const lastMark = { at: -Infinity, x: 0, y: 0 };
+ *  could mark another step, or take the mark back.  It does nothing, and the button under the pointer looks off until
+ *  clicks count again: `same` on the marked step, `next` on the others.  Moving the pointer away ends it, too. */
+const useLastMark = create(() => ({ id: '', x: 0, y: 0, same: false, next: false }));
 const REPEAT_MS = 700;
+/** On another step: Windows takes two clicks up to 0.5 s apart as a double click. */
+const REPEAT_NEXT_MS = 500;
 const REPEAT_PX = 8;
-function marked(e: React.MouseEvent) {
-  if (e.detail > 0) Object.assign(lastMark, { at: performance.now(), x: e.clientX, y: e.clientY });
+const waits = (m: ReturnType<typeof useLastMark.getState>, id: string) => (id === m.id ? m.same : m.next);
+const leftPlace = (m: ReturnType<typeof useLastMark.getState>, e: { clientX: number; clientY: number }) => Math.hypot(e.clientX - m.x, e.clientY - m.y) > REPEAT_PX;
+let endWait = () => {};
+function marked(e: React.MouseEvent, id: string) {
+  if (e.detail === 0) return;
+  endWait();
+  useLastMark.setState({ id, x: e.clientX, y: e.clientY, same: true, next: true });
+  const next = setTimeout(() => useLastMark.setState({ next: false }), REPEAT_NEXT_MS);
+  const same = setTimeout(() => endWait(), REPEAT_MS);
+  const move = (ev: MouseEvent) => void (leftPlace(useLastMark.getState(), ev) && endWait());
+  window.addEventListener('mousemove', move);
+  endWait = () => {
+    clearTimeout(next);
+    clearTimeout(same);
+    window.removeEventListener('mousemove', move);
+    endWait = () => {};
+    useLastMark.setState({ same: false, next: false });
+  };
 }
-function isRepeat(e: React.MouseEvent): boolean {
-  if (performance.now() - lastMark.at > REPEAT_MS || Math.hypot(e.clientX - lastMark.x, e.clientY - lastMark.y) > REPEAT_PX) return false;
+function isRepeat(e: React.MouseEvent, id: string): boolean {
+  const m = useLastMark.getState();
+  if (!waits(m, id) || leftPlace(m, e)) return false;
   return !(e.target as Element).closest('.op-stop'); // STOP always counts
+}
+
+/** The group of result buttons (a component of its own, so that a mark draws no card again). */
+function ResultGroup({ id, children }: { id: string; children: ReactNode }) {
+  const wait = useLastMark((m) => waits(m, id));
+  return (
+    <div className={`testday-status ${wait ? 'wait' : ''}`} role="group" aria-label="Result">
+      {children}
+    </div>
+  );
 }
 
 interface ItemCardProps {
@@ -126,7 +157,7 @@ function SuggestionChip({ item, suggestion: s, status, offerRead, reading, onAcc
                 type="button"
                 className={`btn small td-suggest-accept ${accept}`}
                 onClick={(e) => {
-                  marked(e);
+                  marked(e, item.id);
                   keepFocus.current = true;
                   onAccept?.(item.id, s);
                 }}
@@ -257,12 +288,12 @@ export const ItemCard = memo(function ItemCard({
       id={`td-${item.id}`}
       className={`testday-item slide-up status-${status} ${selected ? 'selected' : ''} ${isNext ? 'next' : ''}`}
       onMouseDownCapture={(e) => {
-        if (isRepeat(e)) e.preventDefault(); // the focus stays, too
+        if (isRepeat(e, item.id)) e.preventDefault(); // the focus stays, too
         pressing.current = true;
         setTimeout(() => (pressing.current = false));
       }}
       onClickCapture={(e) => {
-        if (e.detail > 0 && isRepeat(e)) {
+        if (e.detail > 0 && isRepeat(e, item.id)) {
           e.preventDefault();
           e.stopPropagation();
         } else onSelect(item.id);
@@ -294,14 +325,14 @@ export const ItemCard = memo(function ItemCard({
             </span>
           )}
         </div>
-        <div className="testday-status" role="group" aria-label="Result">
+        <ResultGroup id={item.id}>
           {RESULT_BUTTONS.map((b) => (
             <button
               key={b.status}
               className={`tick ${b.status} ${status === b.status ? 'on' : ''}`}
               onClick={(e) => {
                 e.stopPropagation();
-                marked(e);
+                marked(e, item.id);
                 onStatus(item.id, status === b.status ? 'todo' : b.status);
               }}
               title={status === b.status ? `${STATUS_LABEL[b.status]}. Press again to undo (U)` : `${b.label} (${b.key})`}
@@ -311,7 +342,7 @@ export const ItemCard = memo(function ItemCard({
               {b.label}
             </button>
           ))}
-        </div>
+        </ResultGroup>
       </div>
 
       {change && (

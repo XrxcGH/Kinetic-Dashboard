@@ -56,6 +56,7 @@ async function importKineticText(fileName: string, text: string): Promise<void> 
       title: 'Replace the project settings?',
       message: 'The robot, constraints, field, controller, and no-go area settings are replaced by the imported ones. Undo brings them back.',
       okLabel: 'Replace',
+      focusCancel: true,
     });
     if (ok) st().replaceProject(r.doc as KProject);
     return;

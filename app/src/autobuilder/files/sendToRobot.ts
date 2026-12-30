@@ -17,19 +17,32 @@ import { backendFor } from './storageLocation';
 import { refreshRobot } from './robotSync';
 import { confirmSend } from './robotConfirm';
 import { askDisk } from './diskCheck';
-import { saveOne, writeKeys } from './saveFiles';
+import { toWrite, writeKeys } from './saveFiles';
+
+/**
+ * Before a send from a folder: asks about each file that is not on disk as it is here, also one without edits, then
+ * saves what is unsaved or kept, so the folder and the robot get the same version.  False = send nothing.
+ */
+async function savedForSend(keys: HistoryKey[]): Promise<boolean> {
+  if (st().location.kind !== 'project') return true;
+  const disk = await askDisk(st().location, keys);
+  if (!disk) return false;
+  if (disk.loaded) {
+    // One loaded from disk is not what the student checked and confirmed.
+    notify('Nothing was sent. Check the loaded version, then send it.', 'info');
+    return false;
+  }
+  const write = toWrite(disk.write, disk.kept);
+  return !write.length || (await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(st().location)!, write))) !== null;
+}
 
 /** Conflict action: sends this file as it is now (saving it first when the location is a folder). */
 export async function sendThisCopy(key: HistoryKey): Promise<boolean> {
   const current = textOf(key);
   if (current === null || !(await confirmSend('', [{ rel: relOf(key), text: current }]))) return false;
-  if (key !== 'project' && st().location.kind === 'project' && st().files[key]?.dirty) if (!(await saveOne(key))) return false;
-  if (key === 'project' && st().location.kind === 'project' && st().projectEntry.dirty) {
-    const disk = await askDisk(st().location, ['project']);
-    if (!disk || disk.loaded) return false;
-    const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(st().location)!, ['project']));
-    if (n === null) return false;
-  }
+  // An unsaved file is saved with the project settings it was made with.
+  const withProject = key !== 'project' && !!st().files[key]?.dirty && st().projectEntry.dirty;
+  if (!(await savedForSend(withProject ? ['project', key] : [key]))) return false;
   const text = textOf(key);
   if (text === null) return false;
   const ok = await withBusy('Sending to the robot…', 'Could not send', () => robotWrite(relOf(key), text));
@@ -86,21 +99,7 @@ export async function sendActiveToRobot(): Promise<boolean> {
   if (!answer) return false;
   if (answer.keepProject) files = files.filter((f) => f.key !== 'project');
   // Save the files being sent first when the location is a folder (folder and robot stay the same).
-  const keys = files.map((f) => f.key);
-  if (s.location.kind === 'project') {
-    const unsaved = keys.filter((k) => (k === 'project' ? st().projectEntry.dirty : st().files[k]?.dirty));
-    if (unsaved.length) {
-      // One loaded from disk is not what the student checked and confirmed: send nothing.
-      const disk = await askDisk(st().location, unsaved);
-      if (!disk) return false;
-      if (disk.loaded) {
-        notify('Nothing was sent. Check the loaded version, then send it.', 'info');
-        return false;
-      }
-      const n = await withBusy('Saving…', 'Could not save', () => writeKeys(backendFor(st().location)!, unsaved));
-      if (n === null) return false;
-    }
-  }
+  if (!(await savedForSend(files.map((f) => f.key)))) return false;
   let sent = 0;
   st().setBusy('Sending to the robot…');
   try {

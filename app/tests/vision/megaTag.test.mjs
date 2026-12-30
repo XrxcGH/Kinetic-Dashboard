@@ -8,6 +8,8 @@ import {
   MEGATAG_STALE_MS,
   SAME_SPOT_IN,
   cameraPoseStale,
+  headingNotTaken,
+  isMegaTag2,
   combinedMapLabel,
   isZeroPose,
   megaTagEmptyState,
@@ -42,6 +44,33 @@ const SIM = topics([
   ['Field/Limelight', 'pose', { role: 'visionPose', group: 'Limelight', frame: 'ftc' }],
   ['Field/Limelight MT1', 'pose', { role: 'visionPoseAlt', group: 'Limelight', frame: 'ftc' }],
 ]);
+
+test('a pose is MegaTag 2 by its name, or when the newest other pose beside it is MegaTag 1', () => {
+  const T = (...names) => topics(names.map((n) => [n, 'pose']));
+  const is = (t, topic, valueTs = {}) => isMegaTag2({ topics: t, valueTs }, topic);
+  assert.equal(is(SIM, 'Field/Limelight'), true);
+  assert.equal(is(SIM, 'Field/Limelight MT1'), false);
+  assert.equal(is(T('Field/Limelight', 'Field/Limelight MT2'), 'Field/Limelight'), false);
+  assert.equal(is(T('Field/Limelight', 'Field/Limelight MT2'), 'Field/Limelight MT2'), true);
+  assert.equal(is(T('Field/Limelight'), 'Field/Limelight'), false, 'unknown');
+  assert.equal(is(T('Field/Front', 'Field/Limelight MT1'), 'Field/Front'), false, 'another camera');
+  const both = T('Field/Limelight', 'Field/Limelight MT1', 'Field/Limelight MT2');
+  assert.equal(is(both, 'Field/Limelight', { 'Field/Limelight MT1': 10, 'Field/Limelight MT2': 5 }), true);
+  assert.equal(is(both, 'Field/Limelight', { 'Field/Limelight MT1': 5, 'Field/Limelight MT2': 10 }), false);
+});
+
+test('a warning only while a Limelight accepts no heading that the robot code sends now', () => {
+  const T = topics([['Front/headingAgeMs', 'double', { group: 'Front' }], ['Front/status', 'string', { group: 'Front' }]]);
+  const st = (age, status = 'OK', ts = NOW - 20, state = 'RUNNING') => ({ topics: T, values: { 'Front/headingAgeMs': age, 'Front/status': status }, valueTs: { 'Front/headingAgeMs': ts }, opModeState: { state } });
+  assert.equal(headingNotTaken(st(900), NOW), true);
+  assert.equal(headingNotTaken(st(900, 'OK', NOW - 20, 'INIT'), NOW), true);
+  assert.equal(headingNotTaken(st(200), NOW), false);
+  assert.equal(headingNotTaken(st(null), NOW), false, 'the robot code sends none now');
+  assert.equal(headingNotTaken(st(900, 'DISCONNECTED'), NOW), false, 'the status says it');
+  assert.equal(headingNotTaken(st(900, 'OK', NOW - 5000), NOW), false, 'an old value');
+  assert.equal(headingNotTaken(st(900, 'OK', NOW - 20, 'STOPPED'), NOW), false);
+  assert.equal(headingNotTaken({ ...st(900), topics: SIM }, NOW), false, 'limelightHeading was never called');
+});
 
 /** Pedro (72, 72) heading 0 is FTC (0, 0) heading pi/2. */
 function simState(over = {}) {

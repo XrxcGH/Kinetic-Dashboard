@@ -10,11 +10,10 @@
 // a dialog keeps clear of it instead: while toasts show, the host sets --toast-clear on <html> (the CSS px from the
 // lane's top to the bottom of the window), and .modal-backdrop keeps its dialog above that line (theme.css).
 //
-// While an OpMode is in INIT or running (the `oneLine` prop), a message must not move what the drivers look at.  The lane
-// then takes no height: it shows one message, on one line, in the right part of the status bar, which makes room for it.
-// "Show all" opens the usual lane, so only a click moves the page then.  A lane that was open when INIT, START, or STOP on
-// the page was pressed, or the OpMode came, keeps its height as an empty strip until the OpMode ended or another page
-// opens: a taller page would move those buttons.  Which one is on the line (lineToasts):
+// While an OpMode is in INIT or running (the `oneLine` prop), and on a page with INIT, START, or STOP all the time, a
+// message must not move what the drivers look at.  The lane then takes no height: it shows one message, on one line, in the
+// right part of the status bar, which makes room for it.  "Show all" opens the usual lane, so only a click moves the page
+// then.  Which one is on the line (lineToasts):
 //
 //   place  message
 //   1      a STOP that did not work (NotifyOptions.stop), the newest, all the time: until it closes, whatever else comes
@@ -39,7 +38,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { create } from 'zustand';
 import { restoreFocus } from '../lib/focus';
-import { useNav } from '../lib/nav';
 import { cssZoomFactor } from '../lib/uiScale';
 import { errorText } from '../lib/text';
 import { Age } from './Age';
@@ -116,13 +114,19 @@ const TURN_MS = 5500;
 const OLD_MS = 10000;
 /** A line under this width (CSS px) has room for one message. */
 const NARROW_PX = 500;
+/** Under this width, a message that says what to do shows that without its name. */
+const TINY_PX = 290;
 /** The lowest open lane: one message. */
 const LANE_MIN_PX = 96;
+/** A warning that comes and goes (a loose cable) is read out again after this long. */
+const SAY_AGAIN_MS = 30000;
+/** When each warning was last read out, by its title and text. */
+const warnedAt = new Map<string, number>();
 /** How long a message stays in its live region, at most. */
 const SPOKEN_MS = 10000;
-/** The page's INIT, START, and STOP: no message moves them during a press, nor while an OpMode is on. */
+/** The page's INIT, START, and STOP: no message ever moves them. */
 const OP_BUTTONS = '.page-wrap :is(.op-keep, .ds-btn, .btn.stop)';
-/** The one line stays this long: a press sends its request, or another INIT takes the place of an OpMode that stopped. */
+/** The one line stays this long after an OpMode: another INIT can take its place. */
 const LINE_END_MS = 1000;
 /** Notes that are kept while an OpMode is on. */
 const LINE_NOTES = 8;
@@ -213,7 +217,7 @@ export function doFirst(text: string): [string, string] {
   return [sentences.filter((s) => DO.test(s)).join(' '), sentences.filter((s) => !DO.test(s)).join(' ')];
 }
 
-/** An OpMode is on (the host's `oneLine`). */
+/** Messages go on the one line. */
 let lineOn = false;
 
 export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptions = {}): number {
@@ -236,6 +240,9 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
   const same = useToasts.getState().toasts.filter((t) => !t.leaving && t.kind === kind && t.title === opts.title && t.text === text).at(-1);
   // One that has the keyboard focus stays, so the focus is not lost.
   const older = opts.action || opts.closeWhen || same?.action || (same && timers.get(same.id)?.focused) ? undefined : same;
+  const said = `${opts.title ?? ''}\n${text}`;
+  const quiet = kind === 'warn' && performance.now() - (warnedAt.get(said) ?? -Infinity) < SAY_AGAIN_MS;
+  if (kind === 'warn' && !quiet) warnedAt.set(said, performance.now());
   const toast: Toast = { id, kind, text, title: opts.title, action: opts.action, onClose: opts.onClose, keep: timeout <= 0, page: opts.page, stop: opts.stop, seen: same?.seen, first: same?.first ?? id, at: performance.now() };
   useToasts.setState((s) => {
     // Over the cap, a new note takes the place of the oldest note that would go away by itself, else of the oldest Undo.
@@ -250,7 +257,7 @@ export function notify(text: string, kind: ToastKind = 'info', opts: NotifyOptio
     for (const t of s.toasts) if (!kept.includes(t)) dropTimer(t.id);
     const words = [opts.title && (/[.!?]$/.test(opts.title) ? opts.title : `${opts.title}.`), text, opts.action && `Button: ${opts.action.label}`];
     const say = { id, urgent: kind === 'err', text: `${TOAST_WORD[kind]}: ${words.filter(Boolean).join(' ')}` };
-    return { toasts: [...kept, toast], spoken: [...s.spoken.filter((x) => x.id !== older?.id), say] };
+    return { toasts: [...kept, toast], spoken: quiet ? s.spoken : [...s.spoken.filter((x) => x.id !== older?.id), say] };
   });
   window.setTimeout(() => useToasts.setState((s) => ({ spoken: s.spoken.filter((x) => x.id !== id) })), SPOKEN_MS);
   if (timeout > 0) {
@@ -299,34 +306,19 @@ function Old({ toast }: { toast: Toast }) {
 }
 
 /** A message on the one line: two small rows, with its name and what to do first, since the end may be cut off. */
-function LineWords({ toast }: { toast: Toast }) {
+function LineWords({ toast, tiny }: { toast: Toast; tiny: boolean }) {
   const [act, rest] = doFirst(toast.text);
   return (
     <div className="toast-words" title={[toast.title, toast.text].filter(Boolean).join('\n')} data-audit-allow-truncate="">
-      {toast.title && <strong className="toast-title">{toast.title}</strong>} {act && <span className="toast-do">{act}</span>} <Old toast={toast} />{' '}
+      {toast.title && !(tiny && act) && <strong className="toast-title">{toast.title}</strong>} {act && <span className="toast-do">{act}</span>} <Old toast={toast} />{' '}
       {rest && <span className="toast-text">{rest}</span>}
     </div>
   );
 }
 
-/** true while an OpMode is on or a press on INIT, START, or STOP on the page goes on, and for LINE_END_MS after that. */
-function useOneLine(opModeOn: boolean): boolean {
-  const [pressed, setPressed] = useState(false);
+/** true while an OpMode is on, and for LINE_END_MS after that. */
+function useOpModeLine(on: boolean): boolean {
   const [late, setLate] = useState(false);
-  const on = opModeOn || pressed;
-  useEffect(() => {
-    const down = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest(OP_BUTTONS)) setPressed(true);
-    };
-    const up = () => setPressed(false);
-    const ends = ['pointerup', 'pointercancel', 'blur'];
-    window.addEventListener('pointerdown', down, true);
-    for (const type of ends) window.addEventListener(type, up, true);
-    return () => {
-      window.removeEventListener('pointerdown', down, true);
-      for (const type of ends) window.removeEventListener(type, up, true);
-    };
-  }, []);
   useEffect(() => {
     if (on) {
       setLate(true);
@@ -338,14 +330,25 @@ function useOneLine(opModeOn: boolean): boolean {
   return on || late;
 }
 
+/** Whether the page has INIT, START, or STOP.  Looked up only while there is a message (`watch`): a page can draw them later. */
+function useOpButtons(watch: boolean): boolean {
+  const [has, setHas] = useState(false);
+  useLayoutEffect(() => {
+    if (!watch) return;
+    const check = () => setHas(!!document.querySelector(OP_BUTTONS));
+    check();
+    const mo = new MutationObserver(check);
+    mo.observe(document.querySelector('.page-wrap') ?? document.body, { childList: true, subtree: true });
+    return () => mo.disconnect();
+  }, [watch]);
+  return has;
+}
 export function ToastHost({ oneLine: opModeOn = false }: { oneLine?: boolean }) {
-  const oneLine = useOneLine(opModeOn);
-  const page = useNav((s) => s.page);
-  /** The height (CSS px) that the lane had when the one line began, for as long as it lasts on this page. */
-  const [kept, setKept] = useState({ oneLine: false, page, px: 0 });
+  const opModeLine = useOpModeLine(opModeOn);
   const all = useToasts((s) => s.toasts);
+  const oneLine = useOpButtons(all.length > 0) || opModeLine;
   const spoken = useToasts((s) => s.spoken);
-  /** "Show all" was pressed: the usual lane, until "Show less", the last message, or the end of the OpMode. */
+  /** "Show all" was pressed: the usual lane, until "Show less", the last message, or the end of the one line. */
   const [expanded, setExpanded] = useState(false);
   const [moreFocused, setMoreFocused] = useState(false);
   const [focusedId, setFocusedId] = useState<number | null>(null);
@@ -357,10 +360,6 @@ export function ToastHost({ oneLine: opModeOn = false }: { oneLine?: boolean }) 
   const [width, setWidth] = useState(0);
   /** The height that the open lane may take during an OpMode (openAll), CSS px. */
   const [room, setRoom] = useState(0);
-  if (kept.oneLine !== oneLine || kept.page !== page) {
-    const begins = oneLine && !kept.oneLine && kept.page === page && !!document.querySelector(OP_BUTTONS);
-    setKept({ oneLine, page, px: begins ? (laneRef.current?.getBoundingClientRect().height ?? 0) / cssZoomFactor() : 0 });
-  }
   const line = oneLine && !expanded;
   const narrow = width < NARROW_PX;
   const toasts = line ? lineToasts(all, focusedId, !narrow) : oneLine ? [...all].sort(byRank) : shownToasts(all);
@@ -371,6 +370,7 @@ export function ToastHost({ oneLine: opModeOn = false }: { oneLine?: boolean }) 
   const count = all.filter((t) => !t.leaving).length;
   const more = count - toasts.length;
   const showMore = oneLine && count > 0 && (expanded || cut || more > 0);
+  const tiny = width > 0 && width < TINY_PX;
   const small = line && (narrow || toasts.length > 1);
   // Where the focus was before it entered the toast stack, to give it back when a focused toast closes.
   const cameFrom = useRef<HTMLElement | null>(null);
@@ -508,7 +508,7 @@ export function ToastHost({ oneLine: opModeOn = false }: { oneLine?: boolean }) 
   }, [open, line]);
 
   return (
-    <div ref={laneRef} className={`toast-lane ${open ? 'open' : ''} ${line ? 'one-line' : ''}`} style={kept.px ? { minHeight: kept.px, transition: 'none' } : undefined}>
+    <div ref={laneRef} className={`toast-lane ${open ? 'open' : ''} ${line ? 'one-line' : ''}`}>
       {/* Always there, so the first message is announced too. */}
       {(['status', 'alert'] as const).map((role) => (
         <div key={role} className="sr-only" role={role} aria-atomic={false}>
@@ -562,7 +562,7 @@ export function ToastHost({ oneLine: opModeOn = false }: { oneLine?: boolean }) 
               <div className="toast-body">
                 <span className="sr-only">{TOAST_WORD[t.kind]}: </span>
                 {line ? (
-                  <LineWords toast={t} />
+                  <LineWords toast={t} tiny={tiny} />
                 ) : (
                   <>
                     {t.title && <div className="toast-title">{t.title}</div>}

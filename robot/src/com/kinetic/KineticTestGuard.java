@@ -147,7 +147,7 @@ public final class KineticTestGuard {
 
     /**
      * The Driver Station link counts as lost after this long without a heartbeat (s). The Driver Station sends one about
-     * every 0.1 s; the SDK itself ends the OpMode only after 2 s.
+     * every 0.1 s; the SDK itself ends the OpMode only after 2 s. A run that is armed after that stops in its first loop.
      */
     public static final double LINK_LOST_S = 0.5;
 
@@ -376,7 +376,7 @@ public final class KineticTestGuard {
             }
             runConfirmed = personConfirmed;
             personConfirmed = false;
-            linkAlive(); // a link that is there now, and is lost before the first loop, stops the run, too
+            linkAlive(); // a link that is there now counts from here on; one that is lost stops the run in the first loop
             stalling = false;
             clearing = false;
             movedOnce = false;
@@ -555,12 +555,12 @@ public final class KineticTestGuard {
 
     /**
      * False when the Driver Station link is lost: no heartbeat for {@link #LINK_LOST_S} s, though the link was there before,
-     * or A must be held. True when the platform cannot tell, and for a run that never had a Driver Station.
+     * now or earlier, or A must be held. True when the platform cannot tell, and for a robot without a Driver Station.
      */
     private boolean linkAlive() {
         double age = GamepadFeedback.linkAgeS();
         if (age <= LINK_LOST_S) linkSeen = true;
-        return !(age > LINK_LOST_S && (linkSeen || tier == Tier.HOLD));
+        return !(age > LINK_LOST_S && (linkSeen || tier == Tier.HOLD || age < Double.POSITIVE_INFINITY));
     }
 
     private boolean trip(String why) {

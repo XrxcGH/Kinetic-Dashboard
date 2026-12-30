@@ -21,7 +21,7 @@ import { useNotResponding } from '../../robot/reach';
 import { useOldSince } from '../../robot/selectors';
 import { useCompetitionOffKind } from '../../components/notConnected';
 import { opModeGroups } from '../../lib/opModeOrder';
-import { notifyOpModeFailed } from '../../robot/stopOpMode';
+import { notifyOpModeFailed, pressOpMode } from '../../robot/stopOpMode';
 import { useEscStops } from '../../robot/autoStop';
 import { matchTimerEndgame, secondsLabel, useSeasonTiming } from '../../lib/season';
 import type { SeasonTiming } from '@shared/season';
@@ -412,7 +412,7 @@ function OpModeControl({ id, width, height, editing }: WidgetProps<Record<string
     if (action === 'init') pickOpMode(choice);
     setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action, action === 'init' ? choice : action === 'start' ? active?.name ?? undefined : undefined);
+      const r = await pressOpMode(action, action === 'init' ? choice : action === 'start' ? active?.name ?? undefined : undefined);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
     } catch (e) {
       notifyOpModeFailed(action, e);

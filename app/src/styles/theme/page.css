@@ -29,6 +29,12 @@
 .page:has(.op-stop, .ds-btn-stop) {
   overflow-anchor: none;
 }
+/* Free room at the end of a page that got shorter under the pointer (shell/keepScroll.ts). */
+.page:not(.fill)::after {
+  content: '';
+  display: block;
+  height: var(--page-keep, 0px);
+}
 .page.fill {
   scrollbar-gutter: auto;
   padding: 0;

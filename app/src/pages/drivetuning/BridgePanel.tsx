@@ -196,7 +196,7 @@ export function BridgePanel({ gate, testActive }: { gate: DriveGate; testActive:
 
           {live && (
             <div className="dt-bridge-stop" data-bridge-stop-bar>
-              <button type="button" className="btn stop" onClick={stop} disabled={!!blocked} data-bridge-stop>
+              <button type="button" className="btn stop" onClick={stop} disabled={!!blocked} data-bridge-stop data-own-stop="bridge">
                 <LineIcon className="dt-ic" d={LINE_ICONS.stop} size={16} />
                 STOP
               </button>

@@ -34,7 +34,9 @@ function cancelPendingRelaunch() {
 
 // ---------------------------------------------------------------------------------------------- unsaved work
 
-const question = () => unloadQuestion(hasUnsavedRecording(), process.platform === 'darwin');
+/** Test Day results are only in the page's memory. */
+let unsavedResults = false;
+const question = () => unloadQuestion(hasUnsavedRecording(), unsavedResults, process.platform === 'darwin');
 
 /** The question before the window closes or reloads while something is not saved (main.ts feeds it the events). */
 export const unload = unloadAsk({
@@ -301,6 +303,9 @@ export const windowHandlers = {
   'window.reload': () => {
     if (app.isPackaged) throw new Error('Reload is only available in a development build');
     getMainWindow()?.webContents.reload();
+  },
+  'window.setUnsavedResults': (on) => {
+    unsavedResults = on === true;
   },
   'window.unloadShown': () => unload.shown(),
   'window.unloadAnswer': (leave) => unload.answer(leave === true),

@@ -20,12 +20,13 @@ import { importFile } from './files/importFiles';
 import { openOtherFolder, openProjectFolder, openRobot } from './files/openLocation';
 import { refreshRobot } from './files/robotSync';
 import { saveAll } from './files/saveFiles';
+import { useDiskMarks } from './files/followDisk';
 import { sendActiveToRobot } from './files/sendToRobot';
 import { locationLabel } from './files/storageLocation';
 import { openFileSource, openRouteSources } from './exportRoutes';
 import { OptimizeToolbarButton } from './optimize/ui/OptimizeButton';
 import { sayRouteWaits, useOptimizer } from './optimize/ui/state';
-import { activeEntry, anyDirty, undoTarget, useAutoBuilder, type EditorTool, type RobotSync, type ViewState } from './store';
+import { activeEntry, anyDirty, undoTarget, useAutoBuilder, type EditorTool, type HistoryKey, type RobotSync, type ViewState } from './store';
 
 const TOOLS: { id: EditorTool; label: string; icon: AbIconName; pathOnly: boolean; hint: string }[] = [
   { id: 'select', label: 'Select', icon: 'cursor', pathOnly: false, hint: 'Select and drag (V)' },
@@ -101,6 +102,9 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
     }),
   );
   const dirtyAny = useAutoBuilder(anyDirty);
+  const diskMarks = useDiskMarks((d) => d.marks);
+  /** Save asks first: an unsaved file changed in the folder, or is gone there. */
+  const saveAsks = useAutoBuilder((st) => (Object.keys(diskMarks) as HistoryKey[]).some((k) => (k === 'project' ? st.projectEntry.dirty : st.files[k]?.dirty)));
   const history = useAutoBuilder(useShallow((st) => ({ undo: undoTarget(st, false) !== null, redo: undoTarget(st, true) !== null })));
   const undoRedo = (redo: boolean) => {
     const st = useAutoBuilder.getState();
@@ -324,11 +328,11 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
           }}
           // Not `disabled` while busy: the button keeps the keyboard focus, also for the dialog that a send or save opens.
           aria-disabled={!!busy || undefined}
-          title={shortcutLabel(dirtyAny ? 'Save every unsaved file (Ctrl+S)' : 'Everything is saved (Ctrl+S)')}
+          title={shortcutLabel(saveAsks ? 'Save every unsaved file (Ctrl+S). One of them changed in the folder, so Kinetic asks first' : dirtyAny ? 'Save every unsaved file (Ctrl+S)' : Object.keys(diskMarks).length ? 'No unsaved changes, but the folder does not have every file as it is here (Ctrl+S)' : 'Everything is saved (Ctrl+S)')}
           aria-keyshortcuts={ariaShortcut('Ctrl+S')}
         >
-          <AbIcon name="save" />
-          <span className="ab-btn-label">{dirtyAny ? 'Save' : 'Saved'}</span>
+          <AbIcon name={saveAsks ? 'warn' : 'save'} />
+          <span className="ab-btn-label">{dirtyAny || Object.keys(diskMarks).length ? 'Save' : 'Saved'}</span>
         </button>
         <button
           type="button"
@@ -360,8 +364,8 @@ export function Toolbar({ onToggleBrowser, browserOpen, browserCollapsible }: { 
         </span>
       )}
 
-      {locMenu.at && <PopupMenu x={locMenu.at.x} y={locMenu.at.y} items={locItems} onClose={locMenu.close} label="Location" minWidth={280} />}
-      {viewMenu.at && <PopupMenu x={viewMenu.at.x} y={viewMenu.at.y} items={viewItems} onClose={viewMenu.close} label="View" minWidth={240} />}
+      {locMenu.at && <PopupMenu {...locMenu.at} items={locItems} onClose={locMenu.close} label="Location" minWidth={280} />}
+      {viewMenu.at && <PopupMenu {...viewMenu.at} items={viewItems} onClose={viewMenu.close} label="View" minWidth={240} />}
       <ExportPngDialog adapter={fileSheet} open={exportOne && !!entry} onClose={() => setExportOne(false)} />
       {exportAll && (
         <ExportAllDialog

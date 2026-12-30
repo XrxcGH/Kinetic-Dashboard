@@ -2,6 +2,7 @@
 package com.kinetic.auto;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -63,6 +64,11 @@ public final class KineticPathSampler {
     private final double[] heading;
     private final double[] curv;
     private final boolean[] corner;
+    /** The travel headings into and out of a corner (deg); NaN elsewhere, and where a segment beside it has no length. */
+    private final double[] turnIn;
+    private final double[] turnOut;
+    /** The curve turns back on itself between the sample before and this one. */
+    private final boolean[] cusp;
 
     private List<Sample> sampleList;
 
@@ -131,6 +137,11 @@ public final class KineticPathSampler {
         heading = new double[count];
         curv = new double[count];
         corner = new boolean[count];
+        turnIn = new double[count];
+        turnOut = new double[count];
+        cusp = new boolean[count];
+        Arrays.fill(turnIn, Double.NaN);
+        Arrays.fill(turnOut, Double.NaN);
         double[] d1 = new double[count * 2];
         double[] d2 = new double[2];
         double[] der = new double[2];
@@ -211,7 +222,14 @@ public final class KineticPathSampler {
             }
             double hin = Math.atan2(tiy, tix) * RAD2DEG;
             double hout = Math.atan2(toy, tox) * RAD2DEG;
-            if (Math.abs(KineticAutoMath.shortestDeltaDeg(hin, hout)) > CORNER_DEG) corner[waypointSample[j]] = true;
+            if (Math.abs(KineticAutoMath.shortestDeltaDeg(hin, hout)) > CORNER_DEG) {
+                int c = waypointSample[j];
+                corner[c] = true;
+                if (Math.sqrt(tix * tix + tiy * tiy) >= EPS_DERIV && Math.sqrt(tox * tox + toy * toy) >= EPS_DERIV) {
+                    turnIn[c] = hin;
+                    turnOut[c] = hout;
+                }
+            }
         }
         // cusps inside a segment (controls that make the curve turn back on itself, e.g. collinear controls past the
         // other anchor): the curvature there can read 0, so without a stop the robot would reverse at full speed
@@ -219,8 +237,57 @@ public final class KineticPathSampler {
             if (!corner[q - 1] && !corner[q]
                     && Math.abs(KineticAutoMath.shortestDeltaDeg(heading[q - 1], heading[q])) > CUSP_DEG) {
                 corner[q] = true;
+                cusp[q] = true;
             }
         }
+    }
+
+    /** The samples of s with two at each corner that has turn headings, facing in and out. */
+    private KineticPathSampler(KineticPathSampler s, int turns) {
+        n = s.n;
+        ctrl = s.ctrl;
+        tables = s.tables;
+        segStart = s.segStart;
+        length = s.length;
+        int from = s.xs.length;
+        int count = from + turns;
+        waypointSample = new int[n];
+        xs = new double[count];
+        ys = new double[count];
+        dist = new double[count];
+        ts = new double[count];
+        heading = new double[count];
+        curv = new double[count];
+        corner = new boolean[count];
+        turnIn = new double[count];
+        turnOut = new double[count];
+        cusp = new boolean[count];
+        int k = 0;
+        int j = 0;
+        for (int q = 0; q < from; q++) {
+            boolean turn = !Double.isNaN(s.turnIn[q]);
+            for (int m = turn ? 0 : 1; m < 2; m++) {
+                xs[k] = s.xs[q];
+                ys[k] = s.ys[q];
+                dist[k] = s.dist[q];
+                ts[k] = s.ts[q];
+                heading[k] = turn ? KineticAutoMath.wrapDeg(m == 0 ? s.turnIn[q] : s.turnOut[q]) : s.heading[q];
+                curv[k] = s.curv[q];
+                corner[k] = s.corner[q];
+                turnIn[k] = s.turnIn[q];
+                turnOut[k] = s.turnOut[q];
+                cusp[k] = s.cusp[q];
+                k++;
+            }
+            while (j < n && s.waypointSample[j] == q) waypointSample[j++] = k - 1;
+        }
+    }
+
+    /** The sampling for a drive that turns on the spot: two samples at each corner of a waypoint, facing in and out. */
+    KineticPathSampler withTurns() {
+        int turns = 0;
+        for (double h : turnIn) if (!Double.isNaN(h)) turns++;
+        return turns == 0 ? this : new KineticPathSampler(this, turns);
     }
 
     // ------------------------------------------------------------------------------------------------ Bezier (2.3)
@@ -335,6 +402,11 @@ public final class KineticPathSampler {
 
     public boolean cornerAt(int k) {
         return corner[k];
+    }
+
+    /** True when the curve turns back on itself between sample k - 1 and k. */
+    boolean cuspAt(int k) {
+        return cusp[k];
     }
 
     /** Global sample index of waypoint j. */

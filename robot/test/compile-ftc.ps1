@@ -60,13 +60,18 @@ try {
         $cp = (@($checks, (Get-JavaPath (Join-Path $out 'classes'))) + $jars[1..($jars.Count - 1)] + $jars[0]) -join ';'
         $checkSources = @(Get-ChildItem (Join-Path $robot 'test\ftc') -Filter *.java -File -Recurse | ForEach-Object { Get-JavaPath $_.FullName })
         # The checks run with a wall clock they can set: every class that reads it is compiled again with theirs.
+        # The laptop gamepad's code gets a clock that a check can step (LoopClock).
         $wall = Join-Path $out 'wall'
         foreach ($s in $sources) {
             $text = [IO.File]::ReadAllText($s.FullName)
-            if (-not $text.Contains('System.currentTimeMillis()')) { continue }
+            $new = $text.Replace('System.currentTimeMillis()', 'com.kinetic.ftc.WallClock.now()')
+            if ($s.Name -in 'LaptopPad.java', 'FtcPlatform.java', 'GamepadInjector.java') {
+                $new = $new.Replace('System.nanoTime()', 'com.kinetic.ftc.LoopClock.nanoTime()').Replace('KineticCore.monoMs()', 'com.kinetic.ftc.LoopClock.ms()').Replace('Thread.sleep(', 'com.kinetic.ftc.LoopClock.sleep(')
+            }
+            if ($new -ceq $text) { continue }
             $copy = Join-Path $wall $s.FullName.Substring((Join-Path $robot 'src').Length + 1)
             New-Item -ItemType Directory -Force (Split-Path -Parent $copy) | Out-Null
-            [IO.File]::WriteAllText($copy, $text.Replace('System.currentTimeMillis()', 'com.kinetic.ftc.WallClock.now()'))
+            [IO.File]::WriteAllText($copy, $new)
             $checkSources += Get-JavaPath $copy
         }
         & $javac -encoding UTF-8 -proc:none -nowarn '-XDignore.symbol.file' -cp $cp -d $checks $checkSources

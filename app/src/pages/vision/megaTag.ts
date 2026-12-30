@@ -125,6 +125,17 @@ export function megaTagTopics(topics: TopicMap): MegaTagTopics {
   };
 }
 
+/**
+ * Whether a camera's pose topic is its MegaTag 2 pose: by its own name, or because the camera's other pose, the one that
+ * arrived last, is MegaTag 1.
+ */
+export function isMegaTag2(st: Pick<MegaTagState, 'topics' | 'valueTs'>, topic: string): boolean {
+  const own = megaTagOfName(topic);
+  if (own != null) return own === 2;
+  if (!st.topics[`${topic} MT1`]) return false;
+  return !st.topics[`${topic} MT2`] || (st.valueTs[`${topic} MT1`] ?? -Infinity) >= (st.valueTs[`${topic} MT2`] ?? -Infinity);
+}
+
 /** A pose value [x, y, heading] (inches, radians), or null. */
 export function poseOf(v: unknown): [number, number, number] | null {
   if (!Array.isArray(v) && !ArrayBuffer.isView(v)) return null;
@@ -285,6 +296,24 @@ export function readMegaTag(st: MegaTagState, found: MegaTagTopics, now: number,
   const mt2 = live.find((p) => p.slot === 'mt2');
   const mt2Missing = !!mt1 && mt1.state === 'fresh' && (!mt2 || mt2.state !== 'fresh');
   return { odometry, poses, mt2Missing };
+}
+
+/** A heading this old (ms) makes the MegaTag 2 pose of a turning robot wrong (the robot library's own limit). */
+export const HEADING_OLD_MS = 500;
+
+/**
+ * Whether a Limelight has accepted no robot heading for HEADING_OLD_MS while the robot code sends some: any
+ * "<camera>/headingAgeMs" (the Limelight adapter, only after the first limelightHeading call). Never for an old value, a
+ * stopped OpMode, or a camera whose status already says that it is stopped or disconnected.
+ */
+export function headingNotTaken(st: MegaTagState & { opModeState?: { state: string } | null }, now: number): boolean {
+  if (st.opModeState?.state !== 'INIT' && st.opModeState?.state !== 'RUNNING') return false;
+  return Object.keys(st.topics).some((name) => {
+    if (!name.endsWith('/headingAgeMs')) return false;
+    const age = st.values[name];
+    const status = st.values[name.replace(/headingAgeMs$/, 'status')];
+    return typeof age === 'number' && age > HEADING_OLD_MS && now - (st.valueTs[name] ?? -Infinity) < MEGATAG_STALE_MS && status !== 'DISCONNECTED' && status !== 'STOPPED';
+  });
 }
 
 /** One error sample to add to robot/history.ts. */

@@ -3,7 +3,7 @@ import { sleep } from '../util.mjs';
 import { activeName, simOp, simState } from '../sim.mjs';
 import { withOpModeLock } from '../opmode-lock.mjs';
 import { CHECKS, ensureConnection } from '../browser.mjs';
-import { capture, captureHere, closeDialogs, goPage, scrollToEl, settle, step } from '../screen.mjs';
+import { capture, captureHere, closeDialogs, goPage, reload, scrollToEl, settle, step } from '../screen.mjs';
 
 /**
  * The Mechanism view card, in the deep combos.  Dashboard: a "Mechanism
@@ -82,7 +82,7 @@ export async function visitMechanismView(page, combo, p) {
     const ok = await step(combo, p, 'Mechanism view tab', async () => {
       await closeDialogs(page);
       await page.evaluate((tab) => sessionStorage.setItem('kinetic.__auditAddTab', JSON.stringify(tab)), MECH_VIEW_TAB);
-      await page.reload({ waitUntil: 'load' });
+      await reload(page, combo, p, 'Mechanism view tab');
       await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
       await page.evaluate(CHECKS);
       await ensureConnection(page, combo);

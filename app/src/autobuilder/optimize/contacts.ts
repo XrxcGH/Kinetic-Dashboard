@@ -136,7 +136,8 @@ export function contactsOf(traj: Trajectory, c: Checker, finer = 1): Contacts {
       const turn = shortestDeltaDeg(rot[k], rot[k + 1]);
       // a quick turn on the spot sweeps the corners far between two samples
       const parts = Math.max(finer, Math.ceil(Math.abs(turn) / 5));
-      const ds = b.distIn - a.distIn;
+      // a tank that turns on the spot goes no way
+      const ds = Math.max(b.distIn - a.distIn, 0.001);
       for (let i = 0; i < parts; i++) {
         const f = i / parts;
         look(side, a.x + f * (b.x - a.x), a.y + f * (b.y - a.y), rot[k] + f * turn, a.distIn + f * ds, ds / parts, (b.timeS - a.timeS) / parts);

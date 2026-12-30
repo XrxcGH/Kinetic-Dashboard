@@ -84,6 +84,13 @@ public final class GuardLinkCheck {
                 rig.stop();
             }
         }
+        // the link is lost now: a run without confirmed() stops at once, and one that never had a Driver Station goes on
+        KineticTestGuard late = KineticTestGuard.drive(KineticTestGuard.Tier.STAND);
+        check(late.arm() && late.mustStop(null, null, 0.3, 40) && KineticTestGuard.STOP_LINK.equals(late.reason()),
+                "a run armed after the link was lost stops, not " + late.reason());
+        GamepadReleaseCheck.set(EventLoopManager.class, rig.events, "lastHeartbeatReceived", new ElapsedTime(0));
+        KineticTestGuard alone = KineticTestGuard.drive(KineticTestGuard.Tier.STAND);
+        check(alone.arm() && !alone.mustStop(null, null, 0.3, 40), "a run without a Driver Station goes on: " + alone.reason());
         check(best >= 0.5 && worst < 0.7, "it stops 0.5 to 0.7 s after the last heartbeat");
         rig.on = false;
         System.out.printf(java.util.Locale.US, "GuardLinkCheck: passed (stopped %.2f to %.2f s after the last heartbeat)%n",

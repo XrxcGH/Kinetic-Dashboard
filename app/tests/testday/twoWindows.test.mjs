@@ -64,6 +64,18 @@ test('a Fail of the other window shows here, and stays when this one passes anot
   sessionStorage.removeItem('kinetic.testday.unsaved');
 });
 
+test('New session also clears the results of a window whose last save was not seen here yet', async () => {
+  localStorage.clear();
+  const s = M.loadSession('Checks', M.parseChecklist(MD));
+  M.saveSession(s);
+  await other(fail('i-1.1'), false);
+  const theirs = stored();
+  M.resetSession('Checks', M.parseChecklist(MD));
+  const now = stored();
+  assert.equal(now.results['i-1.1'].status, 'todo');
+  assert.ok(now.stamp.seen.includes(theirs.stamp.id), 'the other window takes the empty results, and does not bring its own back');
+});
+
 const list = () => M.parseChecklist(MD);
 const open = () => {
   const s = M.loadSession('Checks', list());

@@ -25,7 +25,7 @@ import {
 import { currentOpModeKey } from './robotEvents';
 import { prefersReducedMotion, scrollBehavior } from '../lib/a11y';
 import { DashIcon } from './icons';
-import { PopupMenu, type MenuEntry } from '../components/Menu';
+import { menuBelow, PopupMenu, type MenuEntry, type MenuPlace } from '../components/Menu';
 import { askConfirm, askText } from '../components/Modal';
 import { notify, notifyError } from '../components/toast';
 import { IS_MAC, shortcutLabel } from '../lib/platform';
@@ -82,7 +82,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
   // Locked: no editing controls on the strip (no menu buttons, no + button) and no renaming, reordering, or deleting.
   const locked = useLayout((s) => s.locked);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; tab: DashboardTab } | null>(null);
+  const [menu, setMenu] = useState<MenuPlace & { tab: DashboardTab } | null>(null);
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropIdx, setDropIdx] = useState<number | null>(null);
   // When the tabs do not fit: menu buttons are left out (compact), and the strip fades and shows scroll arrows.
@@ -260,8 +260,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
       return;
     } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
       e.preventDefault();
-      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-      setMenu({ x: r.left, y: r.bottom + 4, tab: tabs[i] });
+      setMenu({ ...menuBelow(e.currentTarget as HTMLElement), tab: tabs[i] });
       return;
     }
     if (next >= 0) {
@@ -404,8 +403,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
                   title="Tab options"
                   onClick={(e) => {
                     e.stopPropagation();
-                    const r = e.currentTarget.getBoundingClientRect();
-                    setMenu({ x: r.left, y: r.bottom + 4, tab: t });
+                    setMenu({ ...menuBelow(e.currentTarget), tab: t });
                   }}
                   onDoubleClick={(e) => e.stopPropagation()}
                 >
@@ -431,7 +429,7 @@ export function TabBar({ tools, toolsKey = '' }: { tools?: ReactNode; toolsKey?:
           <DashToolsLevel.Provider value={toolsLevel}>{tools}</DashToolsLevel.Provider>
         </div>
       )}
-      {menu && <PopupMenu x={menu.x} y={menu.y} items={menuItems(menu.tab)} onClose={() => setMenu(null)} label={`Tab ${menu.tab.name}`} minWidth={270} returnFocus={() => document.querySelector<HTMLElement>('.dash-tab.active') ?? document.querySelector<HTMLElement>('.dash-tab')} />}
+      {menu && <PopupMenu {...menu} items={menuItems(menu.tab)} onClose={() => setMenu(null)} label={`Tab ${menu.tab.name}`} minWidth={270} returnFocus={() => document.querySelector<HTMLElement>('.dash-tab.active') ?? document.querySelector<HTMLElement>('.dash-tab')} />}
     </div>
   );
 }

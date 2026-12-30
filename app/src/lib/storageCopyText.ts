@@ -3,7 +3,12 @@ import type { PageStorageStart } from '../../shared/ipc/pageStorage.ts';
 const WHERE = 'in the app data folder: Settings > Developer opens it.';
 
 /** What to say about the storage at this start, or null. */
-export function storageNotice({ back, kept, later, keptWhy, lost }: Pick<PageStorageStart, 'back' | 'kept' | 'later' | 'keptWhy' | 'lost'>): { title: string; text: string } | null {
+export function storageNotice(start: Pick<PageStorageStart, 'back' | 'kept' | 'later' | 'keptWhy' | 'lost' | 'moved'>): { title: string; text: string } | null {
+  const said = notice(start);
+  return said && start.moved ? { ...said, text: `${said.text} The start before this one did not finish, so Kinetic moved its storage files to the folder ${start.moved} ${WHERE}` } : said;
+}
+
+function notice({ back, kept, later, keptWhy, lost }: Pick<PageStorageStart, 'back' | 'kept' | 'later' | 'keptWhy' | 'lost'>): { title: string; text: string } | null {
   const at = later ? `is still page-storage.json. Kinetic renames it to ${kept} as soon as it can. Settings > Developer opens the app data folder.` : `is kept as ${kept} ${WHERE}`;
   if (lost)
     return {
@@ -19,6 +24,11 @@ export function storageNotice({ back, kept, later, keptWhy, lost }: Pick<PageSto
     return {
       title: 'Saved data restored',
       text: `Kinetic started without its saved data before. That data is back, also where you changed something since then, such as the results of a checklist or the robot address. What Kinetic had in between ${at}`,
+    };
+  if (keptWhy === 'damaged')
+    return {
+      title: 'Saved data restored',
+      text: `Part of Kinetic's saved data was damaged. It is back from Kinetic's copy, so a change from the last second before may be missing. What the damaged storage had ${at}`,
     };
   const when = back ? ` from ${new Date(back).toLocaleString()}` : '';
   if (kept)

@@ -23,9 +23,9 @@ import { usePersistentState } from '../lib/storage';
 import { useAutoStopAuto } from '../lib/appSettings';
 import { AUTO_STOP_RESEND_MS, claimAutoStop, oweStop, useEscStops } from '../robot/autoStop';
 import { opModeGroups } from '../lib/opModeOrder';
-import { notifyOpModeFailed, sendStop } from '../robot/stopOpMode';
+import { notifyOpModeFailed, pressOpMode, sendStop } from '../robot/stopOpMode';
 import { OFF_NOT_RESPONDING, opModeButtonTitles } from '../robot/opMode';
-import { initSwapText, pickOpMode, useAskedInit, useConfirmInit, useInitSwap } from '../robot/initGuard';
+import { initSwapText, pickOpMode, useConfirmInit, useInitSwap } from '../robot/initGuard';
 import { UseInit } from './UseInit';
 import { useNotResponding } from '../robot/reach';
 import { useUnknownOpMode } from '../robot/lastOpMode';
@@ -91,7 +91,7 @@ export function useOpModeActions() {
   async function act(action: 'init' | 'start' | 'stop', name?: string, run?: OpModeRun) {
     if (!run) setBusy(action);
     try {
-      const r = await useRobot.getState().opMode(action, name, run);
+      const r = await pressOpMode(action, name, run);
       if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
       return r.ok;
     } catch (e) {
@@ -680,6 +680,15 @@ export function OpModeRunner({
   );
 }
 
+/** The state of one OpMode in a row with its INIT, START, and STOP: always there and one width, so it moves none of them. */
+export function OpModeBadge({ on, running }: { on: boolean; running: boolean }) {
+  return (
+    <span className={`badge ${!on ? 'off' : running ? 'ok' : 'info'}`} style={{ width: 92, justifyContent: 'center', flex: 'none' }}>
+      {!on ? '■ Stopped' : running ? '▶ Running' : '◐ INIT'}
+    </span>
+  );
+}
+
 /** Compact INIT / START / STOP for one named OpMode (e.g. "Flywheel Tuner"), shown only if the robot has it. */
 export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const exists = useRobot((s) => s.opModes.some((o) => o.name === name));
@@ -689,9 +698,8 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
   const controlOn = useRobot((s) => s.hello?.features.opmodeControl);
   const competition = !!useCompetitionOffKind();
   const { busy, act } = useOpModeActions();
-  // STOP also takes back an INIT that the robot has not reported yet.
+  // STOP is for whatever runs, also an INIT that the robot has not reported yet.
   const canStop = useEscStops();
-  const asked = useAskedInit() === name;
   if (!exists) return null;
   const mine = state?.name === name && state.state !== 'STOPPED';
   const running = mine && state?.state === 'RUNNING';
@@ -709,7 +717,7 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
       <span className="sp-ellipsis" style={{ fontWeight: 600, maxWidth: 200 }} title={name}>
         {label ?? name}
       </span>
-      {mine ? <span className={`badge ${running ? 'ok' : 'info'}`}>{running ? '▶ Running' : '◐ INIT'}</span> : null}
+      <OpModeBadge on={mine} running={running} />
       <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
         <button className={`btn small primary op-keep ${busy === 'init' ? 'busy' : ''}`} disabled={quiet || !!busy || running} onClick={() => act('init', name)} title={titles.init}>
           INIT
@@ -717,7 +725,7 @@ export function OpModeQuick({ name, label }: { name: string; label?: string }) {
         <button className={`btn small go op-keep ${busy === 'start' ? 'busy' : ''}`} disabled={quiet || !!busy || !mine || running} onClick={() => act('start', name)} title={titles.start}>
           <Icon name="play" size={13} /> START
         </button>
-        <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!mine && !busy && !(canStop && asked)} onClick={() => act('stop')} title="Stop the OpMode now">
+        <button className={`btn small stop op-stop op-keep ${busy === 'stop' ? 'busy' : ''}`} disabled={!mine && !busy && !canStop} onClick={() => act('stop')} title="Stop the OpMode now">
           <Icon name="stop" size={13} /> STOP
         </button>
       </span>

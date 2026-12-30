@@ -48,6 +48,7 @@ import {
 import { convertPose, frameLabel, posePartsText, rawPoseText } from '../../widgets/special/limelightPose';
 import { useDisplayFrame } from '../../widgets/special/useDisplayFrame';
 import { fixed } from '../../lib/num';
+import { HeadingWarning, useHeadingNotTaken } from './HeadingWarning';
 import './vision.css';
 
 /** How often the card reads the status and the results while it is on screen, milliseconds. */
@@ -148,6 +149,7 @@ function LimelightPose({ pose }: { pose: { xIn: number; yIn: number; headingDeg:
 }
 
 export default function LimelightCard() {
+  const headingOld = useHeadingNotTaken();
   const connected = useRobot((s) => s.status === 'connected' && s.source === 'live');
   const blocked = useRobot(robotRequestsBlocked);
   const on = connected && !blocked;
@@ -480,7 +482,11 @@ export default function LimelightCard() {
       className="vp-card"
       actions={on ? <HeadButton icon="rotate" label="Read the Limelight again" onClick={refreshAll} /> : undefined}
     >
-      {body}
+      <div className="vp-ll">
+        {/* in every state: a camera that hangs does not answer this card either */}
+        {on && headingOld && <HeadingWarning />}
+        {body}
+      </div>
     </PanelCard>
   );
 }
