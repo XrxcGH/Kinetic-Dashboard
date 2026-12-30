@@ -111,6 +111,9 @@ export function useModalKeyboard(
 
   // Keep Tab inside the dialog.
   return (e) => {
+    // A held Enter presses one button once: the focus moves on, and the repeats would press whatever it lands on.  STOP
+    // takes every one.
+    if (e.key === 'Enter' && e.repeat && (e.target as Element).closest('button:not(.op-stop)')) e.preventDefault();
     if (e.key !== 'Tab' || e.defaultPrevented) return;
     const el = dialogRef.current;
     if (!el || !el.contains(e.target as Node)) return; // from a portal child such as a popup menu
