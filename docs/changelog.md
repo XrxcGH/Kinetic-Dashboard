@@ -21,6 +21,15 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Test Day** and the **OpModes** menu of **Shooter & Vision**: **INIT**, **START**, and **STOP** no longer move down when the link is lost and **Last values** appears, at 1920 px on Test Day and at phone widths in the menu.
 - **Optimize** says when a command may lose time because it comes after a race with a command that has no preview time. The race counted as 0 s there, so nothing was said. The times shown for your autos do not change.
 - **Saved data**: after a start that did not finish, the message no longer says that your saved data could not be read. It says that the data is back from Kinetic's copy.
+- **Test Day**, "Continue with saved results?": after **Delete**, the focus is on **Keep**, and a held **Enter** presses nothing more in a window that asks. A second or a held **Enter** could delete the results for good.
+- **STOP** on Drive Tuning, Mechanisms, and Test Day beside the tuning tests: with no test running, it now stops the OpMode, as **Esc** does, also one that the page did not start. It did nothing to it. Drive Tuning and Mechanism Tuning end too: press their **INIT** to go on.
+- The message that the robot did not answer **INIT** or **START** goes away when the answer comes, and it says to press **INIT** again when **START** cannot help.
+- **Dashboard**: after **START** changes the tab, a click where a **STOP** was scrolled out of view no longer sends STOP.
+- **Show all** with no OpMode on: messages get up to about half of the window. In small windows their last lines were cut.
+- **OpMode Control** in narrow windows: the step names and **Esc** no longer stick out of their boxes. In low windows the line under the title gives way, so the name of the running OpMode stays above the buttons.
+- **Test Day**: the name of the OpMode above **START** has two lines.
+- Windows contrast themes: the narrow side bar shows lines between its groups, not titles cut in half.
+- Corrections to the notes of 1.9.38: at 1366 x 768, **START** still cuts OpMode names of 30 or more characters, so read the name above it. What you change while another program holds Kinetic's saved data comes back by itself only when that program lets Kinetic read the data. Otherwise it is kept in a file of its own, and a message says so. The **Accuracy test** writes 999 only when Kinetic can tell that the pose is **MegaTag 2**. For a topic with a name of your own, check the number yourself. **New session** does not clear a browser tab that still runs Kinetic 1.9.36: reload that tab first.
 
 ## 1.9.38
 

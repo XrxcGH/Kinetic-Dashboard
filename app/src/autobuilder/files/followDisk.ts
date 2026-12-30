@@ -1,6 +1,7 @@
 // Takes over what another program (a git pull) did in the project folder, when the window gets the focus and when the
 // page opens.  A file without edits here is read again, a new one appears, and one with edits is only marked: Save asks
-// about it (diskCheck.ts).  One that cannot be read is marked and said.  Nothing is written, no question is asked, and it never starts in the middle of something else.
+// about it (diskCheck.ts).  One that cannot be read is marked and said.  Nothing is written, no question is asked, and it
+// never starts in the middle of something else.
 import { notify } from '../../components/toast';
 import { isTextTarget } from '../../lib/dom';
 import { native } from '../../lib/ipc';

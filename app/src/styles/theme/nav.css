@@ -69,6 +69,15 @@
 .nav-collapsed .nav-section-title::after {
   opacity: 1;
 }
+/* Contrast themes paint over the transparent color (the titles then show cut in half) and drop the line's fill. */
+@media (forced-colors: active) {
+  .nav-collapsed .nav-section-title {
+    font-size: 0;
+  }
+  .nav-section-title::after {
+    background: CanvasText;
+  }
+}
 .nav-item {
   position: relative;
   display: flex;
@@ -187,6 +196,11 @@
   }
   .nav-section-title::after {
     opacity: 1;
+  }
+}
+@media (max-height: 764px) and (forced-colors: active) {
+  .nav-section-title {
+    font-size: 0;
   }
 }
 @media (max-height: 700px) {

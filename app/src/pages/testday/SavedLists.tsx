@@ -64,7 +64,8 @@ export function SavedLists({ name, saved, same, open, go }: {
                 {s.key === open && ', open here'}
               </span>
               {asked === s.key ? (
-                <span className="row">
+                // Its own key: React would otherwise reuse the two buttons, and the focus would stay on the second one.
+                <span className="row" key="ask">
                   <button type="button" autoFocus className="btn small" aria-label={`Keep ${label}`} onClick={press(() => keep(label))}>
                     Keep
                   </button>
@@ -73,7 +74,7 @@ export function SavedLists({ name, saved, same, open, go }: {
                   </button>
                 </span>
               ) : (
-                <span className="row">
+                <span className="row" key="row">
                   <button type="button" autoFocus={same && s === saved[0]} className="btn small" aria-label={`Continue ${label}`} onClick={press(() => go(s.key))}>
                     Continue
                   </button>

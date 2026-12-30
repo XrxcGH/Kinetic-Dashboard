@@ -466,7 +466,8 @@ export function ToastHost({ oneLine: opModeOn = false }: { oneLine?: boolean }) 
     ro.observe(clip);
     return () => ro.disconnect();
   }, [line, lineKey]);
-  // The open lane leaves the lowest STOP that is in view on the page in view; in a low window the page scrolls to it.
+  // During an OpMode the open lane leaves the lowest STOP that is in view on the page in view; in a low window the page
+  // scrolls to it.
   const openAll = () => {
     const bottom = laneRef.current!.getBoundingClientRect().bottom;
     const top = document.querySelector('.page-wrap')?.getBoundingClientRect().top ?? 0;
@@ -523,7 +524,7 @@ export function ToastHost({ oneLine: opModeOn = false }: { oneLine?: boolean }) 
             type="button"
             className="btn small toast-more"
             aria-expanded={expanded}
-            title={expanded ? 'Back to one line, so the page has its full height' : 'Show every message in full. The page gets shorter while they are open.'}
+            title={expanded ? 'Back to one line, so the page has its full height' : 'Show every message. The page gets shorter while they are open.'}
             aria-label={small ? (more > 0 ? `+${more} more, show all messages` : 'Show all') : undefined}
             onClick={() => (expanded ? setExpanded(false) : openAll())}
             // Not after a click: the messages would stand still until the next click elsewhere.
@@ -533,7 +534,7 @@ export function ToastHost({ oneLine: opModeOn = false }: { oneLine?: boolean }) 
             {expanded ? 'Show less' : small ? (more > 0 ? `+${more}` : '…') : count > 1 ? `Show all (${count})` : 'Show all'}
           </button>
         )}
-        <div ref={stackRef} className="toast-stack" style={expanded ? { maxHeight: room === Infinity ? '45vh' : `min(45vh, ${room}px)` } : undefined} onFocus={onStackFocus}>
+        <div ref={stackRef} className="toast-stack" style={expanded ? { maxHeight: room === Infinity || !opModeLine ? '45vh' : `min(45vh, ${room}px)` } : undefined} onFocus={onStackFocus}>
           {toasts.map((t) => (
             <div
               key={t.id}

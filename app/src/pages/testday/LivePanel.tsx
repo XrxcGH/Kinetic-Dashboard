@@ -200,7 +200,7 @@ export function LivePanel() {
             {active ? `${active.state === 'RUNNING' ? '● RUNNING' : '◐ INIT'}` : unknownOp ? '? OpMode unknown' : '○ No OpMode'}
           </span>
           {active ? (
-            <b className="truncate" title={active.name ?? ''}>
+            <b title={active.name ?? ''}>
               {active.name}
             </b>
           ) : (
