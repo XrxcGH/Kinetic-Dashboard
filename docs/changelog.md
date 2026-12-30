@@ -15,6 +15,14 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Auto Builder** and robot library, every drivetrain: a piece of a path of 0.5 in or less between two stops, such as a corner just before the end, is now driven, and so is a whole path that short. The target stood still there and then jumped, and a path could end up to 0.5 in before its last waypoint. When the robot also turns a lot in such a piece, its time gets longer, because the piece now keeps to your turn limits. The times of other mecanum and swerve paths do not change. Update the robot library too, so that the robot drives the times that the app shows.
 - **Auto Builder** and robot library, tank drives: when a curve turns back on itself within 0.5 in of a corner, for example because a control handle points the wrong way, the robot stops and turns there within your turn limits. The path showed too little or too much time for it. Update the robot library too.
 - **Limelight**: a camera that needs longer than about 0.25 s for each answer, but accepts every heading, no longer fills the log with the warning that it accepted no robot heading for 0.5 s. A camera that needs longer than 0.5 s gets the warning once. Update the robot library.
+- **Test Day**, "Continue with saved results?": after **Delete**, the focus is on **Keep**, and a held **Enter** presses nothing more in a window that asks. A second or a held **Enter** could delete the results for good.
+- **STOP** on Drive Tuning, Mechanisms, and Test Day beside the tuning tests: with no test running, it now stops an OpMode that the page did not start. It did nothing to it.
+- The message that the robot did not answer **INIT** or **START** goes away when the answer comes, and it says to press **INIT** again when **START** cannot help.
+- **Dashboard**: after **START** changes the tab, a click where a **STOP** was scrolled out of view no longer sends STOP.
+- **Show all** with no OpMode on: messages get up to about half of the window. In small windows their last lines were cut.
+- **OpMode Control** in narrow windows: the step names and **Esc** no longer stick out of their boxes. In low windows the line under the title gives way, so the name of the running OpMode stays above the buttons.
+- **Test Day**: the name of the OpMode above **START** has two lines.
+- Windows contrast themes: the narrow side bar shows lines between its groups, not titles cut in half.
 
 ## 1.9.38
 
