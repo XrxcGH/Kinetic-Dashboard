@@ -69,7 +69,8 @@
   flex: none;
   justify-content: space-between;
   gap: 8px;
-  height: 28px;
+  /* Room for two lines of the name, always: two autos that begin alike can be told apart, and STOP does not move. */
+  height: 40px;
   min-width: 0;
 }
 .td-side-op > .badge {
@@ -78,6 +79,13 @@
 .td-side-op > b {
   flex: 1 1 0;
   min-width: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 20px;
 }
 .td-side-actions {
   display: grid;

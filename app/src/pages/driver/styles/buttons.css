@@ -203,6 +203,23 @@
   .ds-step:not(:last-child)::after {
     width: var(--space-2, 8px);
   }
+  /* The number over its word, and Esc inside STOP: nothing sticks out of its box. */
+  .ds-step {
+    flex-direction: column;
+    gap: 2px;
+    padding-inline: 2px;
+    text-align: center;
+  }
+  .btn.ds-btn {
+    padding-inline: 2px;
+  }
+  .ds-btn-sub {
+    font-size: 11px;
+  }
+  .ds-btn-key {
+    margin-left: 0;
+    padding-inline: 2px;
+  }
 }
 /* A window of 320 px: the words are whole. */
 @container ds (max-width: 280px) {
@@ -216,9 +233,20 @@
     font-size: 15px;
     letter-spacing: 0;
   }
+  .ds-step-label {
+    font-size: 11px;
+  }
+  /* No room for "Press Esc": the line under the buttons and the title keep it. */
+  .ds-btn-stop .ds-btn-sub {
+    visibility: hidden;
+  }
 }
 /* Short windows (1024 x 640): slightly lower buttons so the run card and the telemetry both stay in view. */
 @media (max-height: 720px) {
+  /* The heading gives way, so the name of the running OpMode stays above the buttons (150 percent). */
+  .ds-page .page-sub {
+    display: none;
+  }
   .btn.ds-btn {
     min-height: 92px;
     padding: 10px 10px 8px;
