@@ -288,3 +288,49 @@ test('Load from disk also reads the new paths that the loaded auto uses', async 
   assert.equal(st().files['path:Other'], undefined);
   assert.match(toasts()[0], /Loaded “Main” from disk, with the new “N”/);
 });
+
+const CONFLICT = '<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> other\n';
+const warnings = () => ui.log.filter((x) => x.title?.includes('cannot be read'));
+
+test('a merge conflict in an open file is said once, marked, and not written over; the message goes when it is fixed', async () => {
+  const was = disk.get('paths/A.kpath');
+  disk.set('paths/A.kpath', CONFLICT);
+  put('B', 50);
+  await focus(40 + RETRY);
+  assert.deepEqual([hereX('A'), hereX('B')], [30, 50]);
+  assert.deepEqual(marks(), { 'path:A': 'unreadable' });
+  assert.equal(warnings().length, 1);
+  assert.equal(warnings()[0].title, 'A file in the folder cannot be read');
+  assert.equal(warnings()[0].text, '“A” cannot be read, for example because of a merge conflict. Kinetic still shows the version that was open and does not write over the file without asking. Fix the file in your editor or Git program, then come back to Kinetic.');
+  assert.equal(warnings()[0].keep, true);
+  await focus();
+  ui.dismissed = [];
+  assert.equal(await io.saveAll(), true);
+  assert.doesNotMatch(toasts().at(-1), /Everything is saved/);
+  assert.match(toasts().at(-1), /“A” in the folder cannot be read/);
+  assert.equal(warnings().length, 1, 'said once');
+  assert.deepEqual([writes, ui.dismissed, disk.get('paths/A.kpath')], [[], [], CONFLICT]);
+  // Solved as it was before: nothing to load, and no message any more.
+  disk.set('paths/A.kpath', was);
+  await focus();
+  assert.deepEqual(marks(), {});
+  assert.equal(ui.dismissed.length, 1);
+});
+
+test('a conflicted file that is solved with another version is loaded, and the message goes away', async () => {
+  disk.set('paths/A.kpath', CONFLICT);
+  await focus(40 + RETRY);
+  ui.dismissed = [];
+  put('A', 70);
+  await focus();
+  assert.equal(hereX('A'), 70);
+  assert.deepEqual([marks(), ui.dismissed.length], [{}, 1]);
+});
+
+test('Save of everything finds a conflict that the window did not see yet, and does not call it saved', async () => {
+  disk.set('paths/A.kpath', CONFLICT);
+  assert.equal(await io.saveAll(), true);
+  assert.deepEqual(marks(), { 'path:A': 'unreadable' });
+  assert.equal(warnings().length, 1);
+  assert.deepEqual(writes, []);
+});

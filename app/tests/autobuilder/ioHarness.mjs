@@ -4,7 +4,7 @@ import { registerHooks } from 'node:module';
 import '../practice/seasonHooks.mjs';
 
 /** answers: what the next dialogs return, in order (an unexpected dialog throws). */
-export const ui = { answers: [], log: [] };
+export const ui = { answers: [], log: [], dismissed: [] };
 globalThis.__sendUi = {
   ask(kind, opts) {
     ui.log.push({ kind, ...opts });
@@ -13,11 +13,12 @@ globalThis.__sendUi = {
     return Promise.resolve(typeof a === 'function' ? a() : a);
   },
   notify: (text, kind, opts) => ui.log.push({ kind: 'toast', level: kind, text, ...opts }),
+  dismiss: (id) => ui.dismissed.push(id),
 };
 const js = (src) => `data:text/javascript,${encodeURIComponent(`const ui = globalThis.__sendUi; ${src}`)}`;
 const STUBS = {
   '/components/Modal': js(`export const askConfirm = (o) => ui.ask('confirm', o); export const askChoice = (o) => ui.ask('choice', o); export const askText = (o) => ui.ask('text', o);`),
-  '/components/toast': js('export const notify = (t, k, o) => ui.notify(t, k, o); export const dismissToast = () => {};'),
+  '/components/toast': js('export const notify = (t, k, o) => ui.notify(t, k, o); export const dismissToast = (id) => ui.dismiss(id);'),
   './SendDialog': js(`export const askSend = (review, save) => ui.ask('send', { review, save });`),
 };
 registerHooks({

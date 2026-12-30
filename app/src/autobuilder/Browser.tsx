@@ -199,11 +199,11 @@ export function Browser({ id }: { id?: string }) {
       )
     ) : null;
 
-  /** The project folder has another version, or none any more: click to choose. */
+  /** The project folder has another version, none any more, or one that cannot be read: click to choose. */
   const diskMark = (key: FileKey | 'project') => {
     const mark = diskMarks[key];
     if (!mark) return null;
-    const text = mark === 'gone' ? 'Deleted from the folder: save it again?' : 'Another version is in the folder: choose';
+    const text = mark === 'gone' ? 'Deleted from the folder: save it again?' : mark === 'unreadable' ? 'The file in the folder cannot be read' : 'Another version is in the folder: choose';
     return (
       <button type="button" className="ab-sync-mark ab-sync-differs" title={text} aria-label={text} onClick={() => void askAboutMark(key)}>
         <AbIcon name="folder" size={14} />

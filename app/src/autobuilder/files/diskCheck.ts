@@ -4,7 +4,7 @@
 import { create } from 'zustand';
 import { autoFileHash, type KAuto, type KPath } from '@shared/protocol';
 import { askChoice, askConfirm } from '../../components/Modal';
-import { notify } from '../../components/toast';
+import { dismissToast, notify } from '../../components/toast';
 import { native } from '../../lib/ipc';
 import { listText } from '../../lib/text';
 import { pathNamesOf } from '../commandTree';
@@ -252,10 +252,12 @@ async function askEverything(root: string, keys: HistoryKey[], others: HistoryKe
     if (pick === 'again') again = asked.map((f) => f.key);
     else for (const f of asked) leftOut.add(leftId(root, f.key));
   }
-  const r = keys.length ? await askChanges(root, keys, false, agreed) : { write: [], kept: [], loaded: false };
+  // The ones to save again are looked at once more: one can be back, with another version, since the question.
+  const write = [...keys, ...again];
+  const r = write.length ? await askChanges(root, write, false, [...agreed, ...again]) : { write, kept: [], loaded: false };
   if (!r) return null;
   const left = missing.filter((f) => isOther(f) && !again.includes(f.key)).map((f) => f.key);
-  return { ...r, write: [...r.write, ...again], rest: { left, newer: all.filter((f) => isOther(f) && f.kind !== 'deleted'), unread: unread.filter((k) => others.includes(k)) } };
+  return { ...r, rest: { left, newer: all.filter((f) => isOther(f) && f.kind !== 'deleted'), unread: unread.filter((k) => others.includes(k)) } };
 }
 
 /** Files that Kinetic opened from the folder or saved there are missing, the unedited ones too. */
@@ -283,9 +285,9 @@ export function hasEdits(key: HistoryKey): boolean {
   return !!e && (e.dirty || e.history.future.length > 0);
 }
 
-type Marks = Partial<Record<HistoryKey, 'changed' | 'gone'>>;
+type Marks = Partial<Record<HistoryKey, 'changed' | 'gone' | 'unreadable'>>;
 
-/** Files that are not in the folder as they were opened here: another version is there, or none. */
+/** Files that are not in the folder as they were opened here: another version is there, none, or one that cannot be read. */
 export const useDiskMarks = create<{ marks: Marks }>(() => ({ marks: {} }));
 
 /** A file that was saved or loaded since is not marked any more. */
@@ -296,6 +298,23 @@ useAutoBuilder.subscribe((s, prev) => {
   useDiskMarks.setState({ marks: Object.fromEntries(left) });
 });
 
+/** One message for as long as a file cannot be read, said again only when the list of them changes. */
+let warning: number | null = null;
+let warned = '';
+useDiskMarks.subscribe(({ marks }) => {
+  const keys = (Object.keys(marks) as HistoryKey[]).filter((k) => marks[k] === 'unreadable').sort();
+  if (keys.join('\n') === warned) return;
+  warned = keys.join('\n');
+  if (warning !== null) dismissToast(warning);
+  warning = keys.length
+    ? notify(
+        `${capital(capped(keys.map(named)))} cannot be read, for example because of a merge conflict. Kinetic still shows the version that was open and does not write over the file without asking. Fix the file in your editor or Git program, then come back to Kinetic.`,
+        'warn',
+        { title: `${keys.length === 1 ? 'A file' : 'Files'} in the folder cannot be read`, keep: true },
+      )
+    : null;
+});
+
 /**
  * After a Save of everything: loads the newer versions of files without edits, as when the window gets the focus
  * (followDisk.ts), marks the others, and says which files are not in the folder as they are here ('' = none).
@@ -303,12 +322,12 @@ useAutoBuilder.subscribe((s, prev) => {
 export async function settleRest(root: string, rest: DiskRest): Promise<{ loaded: boolean; text: string }> {
   const marks: Marks = { ...useDiskMarks.getState().marks };
   for (const k of rest.left) marks[k] = 'gone';
-  const other = rest.newer.filter((f) => hasEdits(f.key));
+  const damaged = rest.newer.filter((f) => 'error' in reader(f));
+  for (const f of damaged) marks[f.key] = 'unreadable';
+  const other = rest.newer.filter((f) => !damaged.includes(f) && hasEdits(f.key));
   for (const f of other) marks[f.key] = 'changed';
   useDiskMarks.setState({ marks });
-  const clean = rest.newer.filter((f) => !other.includes(f));
-  const damaged = clean.filter((f) => 'error' in reader(f));
-  const whole = clean.filter((f) => !damaged.includes(f));
+  const whole = rest.newer.filter((f) => !damaged.includes(f) && !other.includes(f));
   const loaded = whole.length > 0 && (await load(root, whole));
   const say = (keys: HistoryKey[], one: string, many: string) => (keys.length ? `${capital(capped(keys.map(named)))} ${keys.length === 1 && keys[0] !== 'project' ? one : many}.` : '');
   const keysOf = (found: Found[]) => found.map((f) => f.key);

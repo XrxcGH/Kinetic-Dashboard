@@ -1,6 +1,6 @@
 // Takes over what another program (a git pull) did in the project folder, when the window gets the focus and when the
 // page opens.  A file without edits here is read again, a new one appears, and one with edits is only marked: Save asks
-// about it (diskCheck.ts).  Nothing is written, no question is asked, and it never starts in the middle of something else.
+// about it (diskCheck.ts).  One that cannot be read is marked and said.  Nothing is written, no question is asked, and it never starts in the middle of something else.
 import { notify } from '../../components/toast';
 import { isTextTarget } from '../../lib/dom';
 import { native } from '../../lib/ipc';
@@ -26,6 +26,9 @@ export async function askAboutMark(key: HistoryKey): Promise<void> {
 }
 
 
+/** The unreadable files of the last look: one can be half written, so it is said only when a second look finds it too. */
+let doubted = '';
+
 /**
  * One look at the folder.  'again' = something else began in the meantime; 'result' = an Optimize result is open, and no
  * file that it was made from changed.
@@ -45,18 +48,28 @@ async function follow(quiet: () => boolean): Promise<'done' | 'again' | 'result'
   const entries = await readNew(root, listed.map((f) => f.path).filter(isNew));
 
   if (!quiet() || st().location !== location || st().savedHashes !== savedHashes) return 'again';
+  const old = useDiskMarks.getState().marks;
+  const broken = found.filter((f) => f.kind !== 'deleted' && 'error' in reader(f));
+  const fresh = broken.filter((f) => old[f.key] !== 'unreadable').map((f) => `${f.key} ${f.hash}`).join('\n');
+  if (fresh && fresh !== doubted) {
+    doubted = fresh;
+    return 'again';
+  }
   const loads = found.flatMap((f) => {
     if (f.kind === 'deleted' || hasEdits(f.key)) return [];
     const r = reader(f);
-    return 'error' in r ? [] : [{ key: f.key, put: r.put }]; // half written: the next look
+    return 'error' in r ? [] : [{ key: f.key, put: r.put }];
   });
   // A change of any file discards the result (optimize/ui/state.ts), as it must; a new file can wait.
-  if (comparison() && !loads.length) return 'result';
+  if (comparison() && !loads.length) {
+    if (broken.length) useDiskMarks.setState({ marks: { ...old, ...Object.fromEntries(broken.map((f) => [f.key, 'unreadable' as const])) } });
+    return 'result';
+  }
 
-  const old = useDiskMarks.getState().marks;
   const marks: typeof old = {};
   for (const k of skipped) if (old[k]) marks[k] = old[k];
   for (const f of found) if (f.kind === 'deleted') marks[f.key] = 'gone';
+    else if (broken.includes(f)) marks[f.key] = 'unreadable';
     else if (hasEdits(f.key)) marks[f.key] = 'changed';
   const gone = found.filter((f) => f.kind === 'deleted' && !hasEdits(f.key) && old[f.key] !== 'gone');
 
