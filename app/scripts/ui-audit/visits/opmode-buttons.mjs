@@ -194,6 +194,7 @@ async function visitSize(page, combo, p, group, [width, height, scale = 1]) {
     try {
       await call('list', NAMES);
       await page.setViewport({ ...size, width, height });
+      await page.mouse.move(0, 0); // a button lifts by a pixel under the pointer, and that is no move
       await call('scale', scale);
       if (p.id === 'shooter') {
         await settle(page, 200);
