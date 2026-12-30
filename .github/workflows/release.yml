@@ -364,6 +364,13 @@ jobs:
           name: kinetic-${{ env.VERSION }}-windows
           path: installer
 
+      - name: Make a small disk for the full disk check
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP 'small.vhd'
+          "create vdisk file=`"$vhd`" maximum=400", "select vdisk file=`"$vhd`"", 'attach vdisk', 'create partition primary', 'format fs=ntfs quick', 'assign letter=K' | Set-Content small.txt
+          diskpart /s small.txt
+          if (-not (Test-Path K:\)) { throw 'The small disk did not appear.' }
+          'KINETIC_SMALL_DISK=K:\' >> $env:GITHUB_ENV
       - name: Install and test the app
         run: |
           $to = Join-Path $env:RUNNER_TEMP 'kinetic-new'

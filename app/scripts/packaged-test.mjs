@@ -53,8 +53,8 @@ function killTree(child) {
 }
 
 /** A data folder with its settings file.  The update download stays off: an older release would replace itself. */
-function profile(settings = {}) {
-  const dir = path.join(WORK, `p${++count}`);
+function profile(settings = {}, root = WORK) {
+  const dir = path.join(root, `p${++count}`);
   for (const d of ['data', 'appdata', 'localappdata']) fs.mkdirSync(path.join(dir, d), { recursive: true });
   fs.writeFileSync(path.join(dir, 'data', 'settings.json'), JSON.stringify({ updateAutoDownload: false, ...settings }));
   return dir;
@@ -516,6 +516,44 @@ async function closeBlocked() {
   must(Object.values(await stored(app.page)).some(hasResults), 'the Test Day result is gone');
 }
 
+/** The disk with the data folder is full, so the page's own storage cannot be written either. */
+async function fullDisk() {
+  const disk = process.env.KINETIC_SMALL_DISK;
+  must(disk && fs.existsSync(disk), 'could not be set up: KINETIC_SMALL_DISK names no small disk');
+  const app = await start(profile({ projectDir: checklistProject() }, disk));
+  const p = app.page;
+  await nav(p, 'Test Day');
+  await until(() => find(p, '.testday-status button', /Pass/), 15000, 'checklist step');
+  await until(() => fs.existsSync(path.join(app.data, COPIES[0])), 10000, 'first copy of the saved data');
+  const filler = path.join(disk, 'filler');
+  const fd = fs.openSync(filler, 'w');
+  const fill = () => {
+    for (let size = 1 << 20; size >= 1; size >>= 1) {
+      try {
+        while (fs.writeSync(fd, Buffer.alloc(size)) === size);
+      } catch {
+        /* no room for this size */
+      }
+    }
+  };
+  fill();
+  const again = setInterval(fill, 500); // what the app frees meanwhile
+  try {
+    await click(p, '.testday-status button', /Pass/);
+    await until(() => saysCannot(p), 40000, 'message that the data cannot be saved');
+    must((await toasts(p)).some((t) => /close Kinetic/.test(t)), 'the message does not say what closing Kinetic does');
+    must(!copyHasPass(app), 'could not be set up: a copy was written to the full disk');
+  } finally {
+    clearInterval(again);
+    fs.closeSync(fd);
+    fs.rmSync(filler);
+  }
+  await until(() => copyHasPass(app), 30000, 'result in the copy once there is room');
+  await until(async () => !(await saysCannot(p)), 10000, 'end of the message');
+  const next = await restart(app);
+  must(Object.values(await stored(next.page)).some(hasResults), 'the Test Day result is gone after a restart');
+}
+
 // ------------------------------------------------------------------------------------------------ STOP
 /** A second client of the simulator, as another laptop would be. */
 async function driver(port) {
@@ -730,6 +768,7 @@ const checks = [
   ],
   ['saved data: writable again, the change is saved and the message goes', savedAgain],
   ['saved data: closed while unwritable, the change is there after a restart', closeBlocked],
+  ['saved data: full disk, the message says what closing does, and room saves the change', fullDisk],
   [
     'saved data: after a restart, what was saved is there',
     async () => {
