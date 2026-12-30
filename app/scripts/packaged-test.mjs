@@ -76,7 +76,14 @@ async function start(dir, { inspect = false, init } = {}) {
   apps.push(app);
   child.on('error', (e) => (app.out += e.message));
   for (const s of [child.stdout, child.stderr]) s.on('data', (b) => (app.out = (app.out + b).slice(-20000)));
-  const port = await until(() => fs.existsSync(portFile) && fs.readFileSync(portFile, 'utf8').split('\n')[0], 40000, 'debugging port');
+  const readPort = () => {
+    try {
+      return fs.readFileSync(portFile, 'utf8').split('\n')[0];
+    } catch {
+      return ''; // not there yet, or the app is still writing it
+    }
+  };
+  const port = await until(readPort, 40000, 'debugging port');
   app.browser = await puppeteer.connect({ browserURL: `http://127.0.0.1:${port}`, defaultViewport: null, protocolTimeout: 30000 });
   app.page = await until(async () => (await app.browser.pages()).find((p) => p.url().startsWith('file:')), 30000, 'app page');
   app.page.setDefaultTimeout(15000);
@@ -499,11 +506,14 @@ async function savedAgain() {
   await until(async () => !(await saysCannot(app.page)), 10000, 'end of the message');
   return app;
 }
+/** The page's own storage still has the change; only the two copies of it do not. */
 async function closeBlocked() {
-  const app = await blockedChange();
-  await until(() => saysCannot(app.page), 25000, 'message that the data cannot be saved');
-  // A native question cannot be read from here.  It, or one in the page, keeps the app open.
-  must(!(await quit(app, 10000)), 'the app closed without a question');
+  const blocked = await blockedChange();
+  await until(() => saysCannot(blocked.page), 25000, 'message that the data cannot be saved');
+  await sleep(3000);
+  must(await saysCannot(blocked.page), 'the message went while the data could still not be saved');
+  const app = await restart(blocked);
+  must(Object.values(await stored(app.page)).some(hasResults), 'the Test Day result is gone');
 }
 
 // ------------------------------------------------------------------------------------------------ STOP
@@ -554,6 +564,8 @@ async function stopsOn(label) {
     await d.until('RUNNING');
   } else await d.run();
   await sleep(1500);
+  // A running OpMode brings up the TeleOp tab, which has no OpMode card.
+  if (label === 'Dashboard') await click(p, 'main [role="tab"]', /^Setup/);
   await click(p, PAGE_STOP, /STOP/, `STOP on ${label}`);
   await d.until('STOPPED');
 }
@@ -717,7 +729,7 @@ const checks = [
     },
   ],
   ['saved data: writable again, the change is saved and the message goes', savedAgain],
-  ['saved data: closing while unwritable says so first', closeBlocked],
+  ['saved data: closed while unwritable, the change is there after a restart', closeBlocked],
   [
     'saved data: after a restart, what was saved is there',
     async () => {
