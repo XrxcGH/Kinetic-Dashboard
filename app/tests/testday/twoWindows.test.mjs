@@ -257,6 +257,48 @@ test('the storage was full here, and the other window saved: what it saved stays
   assert.equal(statuses(), 'pass fail todo');
 });
 
+test('the storage was full for both windows: a Fail from that time stays, whoever saves last', () => {
+  let s = open();
+  const theirs = stored();
+  const now = Date.now();
+  s = set(s, 'i-1.1', done('pass', now - 20000));
+  M.saveSession(s);
+  // The other window saves in the same moment, without this save: its Fail is from 30 s ago, and was never stored.
+  Object.assign(theirs.results['i-1.2'], done('fail', now - 30000, { notes: 'left' }));
+  const save = (late) => localStorage.setItem(KEY, JSON.stringify({ ...theirs, stamp: { ...next(theirs.stamp), ...(late ? { late } : {}) } }));
+  save([now - 30000, now]);
+  const both = M.withOthers(s, list());
+  assert.deepEqual(['1.1', '1.2'].map((n) => both.results[`i-${n}`].status), ['pass', 'fail']);
+  assert.equal(both.results['i-1.2'].notes, 'left');
+  // Without a full storage, this window has seen such an old mark, and undid it.
+  s = M.withOthers(s, list());
+  save(null);
+  assert.equal(M.withOthers(s, list()).results['i-1.2'].status, 'todo');
+});
+
+test('a save after a full storage says from when to when nothing could be saved', () => {
+  let s = open();
+  const proto = Object.getPrototypeOf(localStorage);
+  const { setItem } = proto;
+  proto.setItem = () => {
+    throw new Error('full');
+  };
+  const from = Date.now();
+  s = set(s, 'i-1.1', done('fail'));
+  try {
+    assert.equal(M.saveSession(s), false);
+    assert.equal(M.saveSession(s), false);
+  } finally {
+    proto.setItem = setItem;
+  }
+  assert.equal(M.saveSession(s), true);
+  const { late } = stored().stamp;
+  assert.ok(late[0] >= from && late[1] >= late[0] && late[1] <= Date.now(), String(late));
+  // The next save says it, too: the other window may see only that one.
+  M.saveSession(s);
+  assert.deepEqual(stored().stamp.late, late);
+});
+
 // ------------------------------------------------------------------ a question that is open meanwhile
 test('Delete works when the other window saved while the question was open, and says so when the result is gone', async () => {
   const lost = { id: 'i-9', step: 'Winch', section: 'One', lines: '', status: 'fail', notes: 'slips', blanks: [], captures: [], doneAt: '2026-12-27T10:00:00.000Z' };

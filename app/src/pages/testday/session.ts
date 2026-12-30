@@ -125,7 +125,11 @@ interface Stamp {
 }
 const MAX_SEEN = 40;
 const MAX_WINDOWS = 50;
-type StoredSession = Session & { copies?: SavedCopy[]; stamp?: Partial<Stamp> };
+/** From when to when the window that saved could not save: its marks from that time were seen by no other window. */
+type Late = [number, number];
+type StoredSession = Session & { copies?: SavedCopy[]; stamp?: Partial<Stamp> & { late?: Late } };
+/** Per file, for this window.  The end is missing while the storage is full. */
+const late = new Map<string, [number, number?]>();
 
 /** This window: another one at each start of the page. */
 const WINDOW = Math.random().toString(36).slice(2, 10);
@@ -246,8 +250,10 @@ function onList(s: StoredSession, list: Checklist): Session {
 function store(file: string, s: StoredSession): { raw: string; stamp: Stamp } {
   // A session as it was stored brings its own stamp.  The open one is of this window.
   const stamp = nextStamp(s.stamp ? stampOf(s) : (synced.get(file)?.stamp ?? stampOf(null)));
-  const raw = JSON.stringify({ ...s, stamp });
+  const [from, to = Date.now()] = late.get(file) ?? [];
+  const raw = JSON.stringify({ ...s, stamp: from === undefined ? stamp : { ...stamp, late: [from, to] } });
   localStorage.setItem(KEY + file, raw);
+  if (from !== undefined) late.set(file, [from, to]);
   return { raw, stamp };
 }
 
@@ -258,6 +264,8 @@ export function saveSession(s: Session): boolean {
     setUnstored(s.file, null);
     return true;
   } catch {
+    const was = late.get(s.file);
+    if (!was || was[1] !== undefined) late.set(s.file, [Date.now()]);
     setUnstored(s.file, s);
     return false;
   }
@@ -272,6 +280,7 @@ export function withOthers(s: Session, list: Checklist): Session {
   if (!last) return s;
   let stamp: Stamp;
   let raw: string | null;
+  let theirLate: unknown;
   try {
     raw = localStorage.getItem(KEY + s.file);
     // Nothing there, or a damaged text: this window has the results.
@@ -279,6 +288,7 @@ export function withOthers(s: Session, list: Checklist): Session {
     const stored: StoredSession = JSON.parse(raw);
     if (!stored?.results) return s;
     stamp = stampOf(stored);
+    theirLate = stored.stamp?.late;
   } catch {
     return s;
   }
@@ -298,7 +308,7 @@ export function withOthers(s: Session, list: Checklist): Session {
   const knewLast = !!mine.id && (forgot || knows(stamp, mine.id, mine.last[mine.id]));
   // A new session was started after this one: only what is not saved here yet goes with it.
   const isNew = Date.parse(theirs.startedAt) > Date.parse(s.startedAt);
-  return knewLast || isNew ? mergeSessions(s, last.s, theirs) : keepBoth(s, last.s, theirs, last.at);
+  return knewLast || isNew ? mergeSessions(s, last.s, theirs) : keepBoth(s, last.s, theirs, last.at, Array.isArray(theirLate) ? (theirLate as Late) : undefined);
 }
 
 /** The storage holds exactly this session, as this window last read or wrote it. */
@@ -364,15 +374,19 @@ function mergeResult(mine: ItemResult, base: ItemResult, theirs: ItemResult): It
 /**
  * The open session with that of a window that did not know its last results, such as a tab that still has an older
  * version: what is missing there was not removed there, so nothing here goes.  A mark that was in
- * `base`, or is from before `at`, when this window last looked, is not new.
+ * `base`, or is from before `at`, when this window last looked, is not new.  One from `theirLate` was stored only at its end.
  */
-function keepBoth(mine: Session, base: Session, theirs: Session, at: number): Session {
+function keepBoth(mine: Session, base: Session, theirs: Session, at: number, theirLate?: Late): Session {
+  const storedAt = (doneAt: string) => {
+    const t = Date.parse(doneAt);
+    return theirLate && t >= theirLate[0] - 2000 && t <= theirLate[1] ? theirLate[1] : t;
+  };
   const results = { ...theirs.results };
   for (const [id, m] of Object.entries(mine.results)) {
     const t = results[id];
     if (!t || !isWritten(t) || same(m, t)) results[id] = m;
     else {
-      const isNew = !!t.doneAt && t.doneAt > (m.doneAt ?? '') && t.doneAt !== base.results[id]?.doneAt && Date.parse(t.doneAt) > at - 2000;
+      const isNew = !!t.doneAt && t.doneAt > (m.doneAt ?? '') && t.doneAt !== base.results[id]?.doneAt && storedAt(t.doneAt) > at - 2000;
       // Undone here, or never seen: the mark does not count, and the notes keep it.
       const was = !isNew && t.status !== 'todo' && t.doneAt && !m.doneAt ? `Earlier result: ${resultText(t)}.` : '';
       const none = { ...m, notes: '', blanks: m.blanks.map(() => ''), captures: [] };
