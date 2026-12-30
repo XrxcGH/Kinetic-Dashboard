@@ -683,6 +683,9 @@ async function pictureNarrow() {
   await nav(p, 'OpMode Control');
   for (const width of [320, 360, 400]) {
     await p.setViewport({ width, height: 700 });
+    await sleep(500);
+    const wide = await p.evaluate(() => [...document.querySelectorAll('main, main *')].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowX) && e.querySelector('.ds-page') && e.scrollWidth > e.clientWidth).map((e) => `${e.scrollWidth} in ${e.clientWidth} px`));
+    must(!wide.length, `OpMode Control scrolls sideways at ${width} px: ${wide.join(', ')}`);
     await shoot(p, `OpMode Control ${width} px wide`);
   }
 }
