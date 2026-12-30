@@ -8,7 +8,7 @@ export function storageNotice(start: Pick<PageStorageStart, 'back' | 'kept' | 'l
   return said && start.moved ? { ...said, text: `${said.text} The start before this one did not finish, so Kinetic moved its storage files to the folder ${start.moved} ${WHERE}` } : said;
 }
 
-function notice({ back, kept, later, keptWhy, lost }: Pick<PageStorageStart, 'back' | 'kept' | 'later' | 'keptWhy' | 'lost'>): { title: string; text: string } | null {
+function notice({ back, kept, later, keptWhy, lost, moved }: Pick<PageStorageStart, 'back' | 'kept' | 'later' | 'keptWhy' | 'lost' | 'moved'>): { title: string; text: string } | null {
   const at = later ? `is still page-storage.json. Kinetic renames it to ${kept} as soon as it can. Settings > Developer opens the app data folder.` : `is kept as ${kept} ${WHERE}`;
   if (lost)
     return {
@@ -36,10 +36,13 @@ function notice({ back, kept, later, keptWhy, lost }: Pick<PageStorageStart, 'ba
       title: 'Two versions of saved data',
       text: `Kinetic's storage and its copy did not match. ${back ? `What was missing is back${when}. ` : ''}Where both had a value, such as the results of one checklist, Kinetic uses the one from its storage. The other version ${at}`,
     };
+  // after a start that did not finish, nobody knows whether anything was damaged (electron/lib/startGuard.ts)
   if (back)
     return {
       title: 'Saved data restored',
-      text: `Some of Kinetic's saved data could not be read. The missing layouts, Test Day results, measured tags, and other data are back${when}.`,
+      text: moved
+        ? `Layouts, Test Day results, measured tags, and other data are back from Kinetic's copy${when}.`
+        : `Some of Kinetic's saved data could not be read. The missing layouts, Test Day results, measured tags, and other data are back${when}.`,
     };
   return null;
 }

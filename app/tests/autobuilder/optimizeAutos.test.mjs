@@ -11,6 +11,7 @@ import { autoEstimate } from '../../src/autobuilder/math/score.ts';
 import { buildTimeline, poseAtTime } from '../../src/autobuilder/math/timeline.ts';
 import { generateTrajectory, timeAtT } from '../../src/autobuilder/math/trajectory.ts';
 import { defaultProject, newPath } from '../../src/autobuilder/model.ts';
+import { lostRuns, runsIn } from '../../src/autobuilder/optimize/commandRuns.ts';
 import { optimize } from '../../src/autobuilder/optimize/optimize.ts';
 import { poseGroups } from '../../src/autobuilder/optimize/poses.ts';
 
@@ -307,4 +308,19 @@ test('random autos: nothing is lost without a word, nothing new is touched, and 
   if (process.env.KINETIC_RANDOM_AUTOS) console.log(JSON.stringify(seen));
   assert.deepEqual(bad, []);
   assert.ok(seen.faster > (to - from) / 3 && seen.moved > 0, JSON.stringify(seen));
+});
+test('a race with a command of unknown time may take as long as its other step: what runs after it may lose time', () => {
+  // spin has no preview time, so the race shows as 0 s, and it can take as long as the wait
+  const short = route('Go', project, [[20, 20, 15, 0], [90, 20, 15, 0]]);
+  const wasS = generateTrajectory(GO, project).totalTimeS;
+  const nowS = generateTrajectory(short, project).totalTimeS;
+  assert.ok(nowS > 1.5 && wasS > nowS, `${wasS} then ${nowS}`);
+  // the new drive is long enough for intake from the start, but not after the wait
+  const lateS = nowS - 1.2;
+  const command = group('deadline', drive('Go'), group('sequential', group('race', run('spin'), wait(lateS)), run('intake')));
+  const files = (paths) => ({ auto: autoOf('A', command), paths, project });
+  const [was, now] = [files({ Go: GO }), files({ Go: short })];
+  assert.deepEqual(lostRuns('A', was, now), [`“intake” in “A” may be cut off earlier: it can get as little as ${(nowS - lateS).toFixed(2)} s, and needs 1.50 s. A command before it has no preview time.`]);
+  // the preview's own times stay
+  assert.equal(runsIn(was).find((r) => r.name === 'intake').from, 0);
 });
