@@ -87,6 +87,8 @@ import type { StartFn } from './runSequence';
 import { padReal, padStale, pressSimButton, remoteLastAt, useRemote, useRemoteStatus } from './useGamepadRemote';
 import { createPauseClock, promptKeys, promptLine, promptPauses, robotRulesOn, runParamsFor, soloPrompt, soloRunLevel } from './soloRun';
 import { withEscNote } from './escStop';
+import { escStopsNow } from '../robot/autoStop';
+import { sendStop } from '../robot/stopOpMode';
 import { useCountdown, type CancelInput } from './useCountdown';
 import { RunOverlay } from './RunOverlay';
 import { RunOptions } from './RunOptions';
@@ -705,11 +707,15 @@ export function TestControls({
     }, PRACTICE_PASS_LINGER_MS);
   };
 
-  /** The page STOP: cancels a countdown; otherwise stops (and never sends a stop for a countdown it just canceled). */
+  /**
+   * The page STOP: cancels a countdown; otherwise stops the test (never for a countdown it just canceled).  With no test
+   * running it is also the ordinary STOP, for an OpMode that this page did not start.
+   */
   const onPageStop = () => {
+    const testing = isTestActive(testSession.getState()) || testSession.getState().held;
     if (countdown.state === 'counting') countdown.cancel();
-    else if (countdown.state === 'cancelled' && !isTestActive(testSession.getState()) && !testSession.getState().held) return;
-    else testSession.stop();
+    else if (testing || countdown.state !== 'cancelled') testSession.stop();
+    if (!testing && escStopsNow()) void sendStop();
   };
 
   const onStartClick = (e: MouseEvent<HTMLButtonElement>) => {
