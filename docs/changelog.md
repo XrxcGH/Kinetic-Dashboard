@@ -15,6 +15,9 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Auto Builder** and robot library, every drivetrain: a piece of a path of 0.5 in or less between two stops, such as a corner just before the end, is now driven, and so is a whole path that short. The target stood still there and then jumped, and a path could end up to 0.5 in before its last waypoint. When the robot also turns a lot in such a piece, its time gets longer, because the piece now keeps to your turn limits. The times of other mecanum and swerve paths do not change. Update the robot library too, so that the robot drives the times that the app shows.
 - **Auto Builder** and robot library, tank drives: when a curve turns back on itself within 0.5 in of a corner, for example because a control handle points the wrong way, the robot stops and turns there within your turn limits. The path showed too little or too much time for it. Update the robot library too.
 - **Limelight**: a camera that needs longer than about 0.25 s for each answer, but accepts every heading, no longer fills the log with the warning that it accepted no robot heading for 0.5 s. A camera that needs longer than 0.5 s gets the warning once. Update the robot library.
+- **Test Day** and the **OpModes** menu of **Shooter & Vision**: **INIT**, **START**, and **STOP** no longer move down when the link is lost and **Last values** appears, at 1920 px on Test Day and at phone widths in the menu.
+- **Optimize** says when a command may lose time because it comes after a race with a command that has no preview time. The race counted as 0 s there, so nothing was said. The times shown for your autos do not change.
+- **Saved data**: after a start that did not finish, the message no longer says that your saved data could not be read. It says that the data is back from Kinetic's copy.
 
 ## 1.9.38
 
