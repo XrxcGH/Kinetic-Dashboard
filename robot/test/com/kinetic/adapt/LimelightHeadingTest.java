@@ -199,6 +199,26 @@ public class LimelightHeadingTest {
     }
 
     @Test(timeout = 20000)
+    public void aSlowCameraThatTakesEveryHeadingIsNotReported() throws Exception {
+        camera.answerMs = 300; // so a heading is up to 0.6 s old before the next one is accepted
+        loop(2000);
+        assertTrue(camera.headings.size() + " answers", camera.headings.size() >= 4);
+        assertEquals(warnings.toString(), 0, warnings.size());
+
+        camera.hang = new CountDownLatch(1); // a real outage still is, once
+        loop(1500);
+        assertEquals(warnings.toString(), 1, warnings.size());
+    }
+
+    @Test(timeout = 20000)
+    public void aCameraThatNeedsLongerThanTheLimitIsSaidOnce() throws Exception {
+        camera.answerMs = 650;
+        loop(3000);
+        assertTrue(camera.headings.size() + " answers", camera.headings.size() >= 3);
+        assertEquals(warnings.toString(), 1, warnings.size());
+    }
+
+    @Test(timeout = 20000)
     public void aCameraThatIsNotConnectedYetGetsNoWarning() throws Exception {
         camera.connected = false;
         assertTrue(loop(900) > 500);

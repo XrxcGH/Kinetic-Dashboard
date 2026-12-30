@@ -629,3 +629,58 @@ test('Rename and Send stop at a folder that is gone, too', async () => {
   assert.deepEqual([...disk.keys()].sort(), [A, B, M, P].sort());
   assert.equal(st().location.root, 'C:/p');
 });
+/** An answer that comes after another program changed the folder. */
+const after = (change, answer) => () => (change(), answer);
+const newer = (rel, name) => disk.set(rel, serializePath(lane(name, 60)));
+
+test('Save again looks once more: a newer file that came back during the question is not written over', async () => {
+  for (const [pick, onDisk, here, saved] of [[null, 60, 30, false], ['load', 60, 60, false], ['mine', 30, 30, true]]) {
+    disk.set(A, serializePath(lane('A', 30)));
+    await io.openLocation({ kind: 'project', root: 'C:/p' }, { skipConfirm: true });
+    ui.log = [];
+    writes = [];
+    disk.delete(A);
+    ui.answers = [after(() => newer(A, 'A'), 'again'), pick];
+    assert.equal(await io.saveAll(), saved, String(pick));
+    assert.match(questions()[1].title, /“A” changed on disk/);
+    assert.deepEqual([xOf(disk.get(A)), hereX('A'), writes], [onDisk, here, saved ? [A] : []], String(pick));
+  }
+});
+
+test('Save again: a file that is back as it was, or still missing, is written without a second question', async () => {
+  const was = disk.get(A);
+  for (const change of [() => disk.set(A, was), () => disk.set(A, was.replace(/\n/g, '\r\n')), () => {}]) {
+    disk.delete(A);
+    writes = [];
+    ui.log = [];
+    ui.answers = [after(change, 'again')];
+    assert.equal(await io.saveAll(), true);
+    assert.equal(questions().length, 1);
+    assert.deepEqual(writes, [A]);
+    assert.equal(xOf(disk.get(A)), 30);
+  }
+});
+
+test('Save all again with several files: only the one that came back newer is asked about', async () => {
+  const main = disk.get(M);
+  // Its own folder: a file that an earlier test left out is not asked about again.
+  await io.openLocation({ kind: 'project', root: 'C:/several' }, { skipConfirm: true });
+  ui.log = [];
+  writes = [];
+  move('B', 41);
+  disk.delete(A);
+  disk.delete(M);
+  disk.delete(B);
+  ui.answers = [after(() => (newer(A, 'A'), disk.set(M, main)), 'again'), null];
+  assert.equal(await io.saveAll(), false);
+  assert.deepEqual(writes, [], 'Cancel writes nothing at all');
+  assert.equal(xOf(disk.get(A)), 60);
+  disk.delete(A);
+  disk.delete(M);
+  ui.log = [];
+  ui.answers = [after(() => (newer(A, 'A'), disk.set(M, main)), 'again'), 'mine'];
+  assert.equal(await io.saveAll(), true);
+  assert.match(questions()[1].title, /^“A” changed on disk/);
+  assert.deepEqual([...writes].sort(), [M, A, B]);
+  assert.deepEqual([xOf(disk.get(A)), xOf(disk.get(B))], [30, 41]);
+});

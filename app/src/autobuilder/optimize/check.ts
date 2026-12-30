@@ -173,7 +173,7 @@ export function excess(b: Baseline, path: KPath, m: Measure, c: Checker): number
     over(now.lenIn, was ? was.lenIn + 0.5 : 0, 0.05);
     if (was) over(now.timeS, was.timeS + 1e-6, 1);
   }
-  const moves = poseMoves(b, path, project);
+  const moves = poseMoves(b.path, b.m.traj, path, project);
   for (const [key, points] of m.near) {
     const { lenIn, mostIn } = closerBy(b.near.get(key) ?? [], points, moves);
     if (mostIn) sum += 1e-4 + lenIn * 0.05 + mostIn * 0.1;
@@ -197,12 +197,13 @@ export function excess(b: Baseline, path: KPath, m: Measure, c: Checker): number
     const was = old.sampling.segStart[i + 1] - old.sampling.segStart[i];
     if (!b.held[i]) over(Math.min(MIN_SEG_IN, was - 1e-3), len, 0.1);
     else {
-      // the same curve has the same samples, so they compare one by one
+      // the same curve has the same samples, so they compare one by one (a stop at its end can add one or two)
       const p = now.sampling.waypointSample[i];
+      const end = now.sampling.waypointSample[i + 1];
       const q = old.sampling.waypointSample[i];
       const n = old.sampling.waypointSample[i + 1] - q;
       let turn = 0;
-      for (let k = 0; k <= n; k++) turn = Math.max(turn, Math.abs(shortestDeltaDeg(old.states[q + k].rotationDeg, now.states[p + k].rotationDeg)));
+      for (let k = 0; k <= n; k++) turn = Math.max(turn, Math.abs(shortestDeltaDeg(old.states[q + k].rotationDeg, now.states[Math.min(p + k, end)].rotationDeg)));
       over(turn, HELD_TURN_DEG, 0.02);
     }
   }
@@ -225,13 +226,12 @@ export function excess(b: Baseline, path: KPath, m: Measure, c: Checker): number
   return sum;
 }
 
-/** The poses (ends, and linked waypoints) that this path has elsewhere: where along the drawn path, and how far (pedro). */
-function poseMoves(b: Baseline, path: KPath, project: KProject): { at: number; dx: number; dy: number }[] {
-  const { sampling } = b.m.traj;
+/** The poses (ends, and linked waypoints) that a path has elsewhere: where along the drawn path, and how far (pedro). */
+export function poseMoves(drawn: KPath, { sampling }: Trajectory, path: KPath, project: KProject): { at: number; dx: number; dy: number }[] {
   const last = path.waypoints.length - 1;
   const pedro = (p: KPoint) => toPedro(path.frame, project.fieldSizeIn, p.x, p.y);
   return path.waypoints.flatMap((w, j) => {
-    const was = b.path.waypoints[j];
+    const was = drawn.waypoints[j];
     if ((j > 0 && j < last && !was.linkedName) || (w.anchor.x === was.anchor.x && w.anchor.y === was.anchor.y)) return [];
     const p = pedro(was.anchor);
     const q = pedro(w.anchor);
@@ -252,7 +252,7 @@ function sameShape(a: KPath, b: KPath, i: number): boolean {
 /** The last word on a candidate: no less room between two samples, and the collision times as the Issues list counts them. */
 export function collidesLonger(b: Baseline, path: KPath, m: Measure, c: Checker): boolean {
   if (m.near.size) {
-    const moves = poseMoves(b, path, c.project);
+    const moves = poseMoves(b.path, b.m.traj, path, c.project);
     for (const [key, points] of contactsOf(m.traj, c, FINER).near) if (closerBy(b.nearFine.get(key) ?? [], points, moves).mostIn) return true;
   }
   for (const [key, s] of collisionTimes(path, m.traj, c)) if (s > (b.times.get(key) ?? 0) + 1e-9) return true;

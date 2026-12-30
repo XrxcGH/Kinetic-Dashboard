@@ -78,8 +78,12 @@ export function showStopNotice(text: string, title = 'STOP not confirmed'): void
   say(title, `${text} Press STOP on the Driver Station now.`);
 }
 
+/** Told of every STOP that goes out, and when a paused INIT or START is reported (paused). */
+export const stopListeners = new Set<(paused: boolean) => void>();
+
 /** A pause of the connection ended an INIT or START that somebody just pressed: they see nothing else of it. */
 export function showPausedStart(action: 'init' | 'start'): void {
+  for (const f of stopListeners) f(true);
   notify(`The connection paused after ${action.toUpperCase()}, so Kinetic sent STOP too. Press INIT again.`, 'warn', { timeoutMs: READ_MS, once: true });
 }
 
@@ -99,6 +103,7 @@ export function otherRun(r: ResultMsg): string | null {
  * `active`: the OpMode in INIT or running by the robot's last report, or null.  `run`: what an automatic STOP was for.
  */
 export function watchStop(answer: Promise<ResultMsg>, silent: boolean, active: () => OpModeStateMsg | null, run?: OpModeRun): void {
+  for (const f of stopListeners) f(false);
   const aimed = active();
   // Not in this call: a STOP that could not go out at all is refused first, and its sender says that.
   const timer = setTimeout(

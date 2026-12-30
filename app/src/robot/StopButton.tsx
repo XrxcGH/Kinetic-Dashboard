@@ -49,13 +49,32 @@ function Stop({ className = '', role }: { className?: string; role?: 'menuitem' 
 /** A click on STOP leaves the focus where it is: in the field being typed in, or in the message that Esc closes. */
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
+type Box = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>;
+
 export const visibleBox = (el: Element | null | undefined) => {
   const r = el?.getBoundingClientRect();
   return r && r.width > 0 && r.height > 0 ? r : null;
 };
+
+/** The part of a STOP that no scrolling area cuts off, or null: one that was scrolled away was not there to press. */
+function shownBox(el: Element) {
+  const r = visibleBox(el);
+  if (!r) return null;
+  let { left, top, right, bottom } = r;
+  for (let a: Element | null = el; a; a = a.parentElement) {
+    const s = getComputedStyle(a);
+    if (a !== el && [s.overflow, s.overflowX, s.overflowY].some((v) => v && v !== 'visible')) {
+      const c = a.getBoundingClientRect();
+      [left, top, right, bottom] = [Math.max(left, c.left), Math.max(top, c.top), Math.min(right, c.right), Math.min(bottom, c.bottom)];
+    }
+    if (s.position === 'fixed') break; // no ancestor cuts it
+  }
+  return right > left && bottom > top ? { left, top, right, bottom } : null;
+}
+
 /** A press on a backdrop this close (px) to the bar's STOP was meant for it: nothing else is there to press. */
 const NEAR_PX = 8;
-const inBox = (r: DOMRect, e: { clientX: number; clientY: number }, near = 0) =>
+const inBox = (r: Box, e: { clientX: number; clientY: number }, near = 0) =>
   e.clientX >= r.left - near && e.clientX <= r.right + near && e.clientY >= r.top - near && e.clientY <= r.bottom + near;
 
 /**
@@ -79,7 +98,7 @@ let swallow = false;
 
 /** How long after the page changed by itself a press where its STOP was means STOP. */
 export const STOP_GONE_MS = 2000;
-let gone: { boxes: DOMRect[]; until: number } | null = null;
+let gone: { boxes: Box[]; until: number } | null = null;
 /** The press going on was on such a place, so nothing under it is pressed. */
 let onGone = false;
 /**
@@ -88,7 +107,7 @@ let onGone = false;
  */
 export function keepStopPlaces(): void {
   if (typeof document === 'undefined') return;
-  const boxes = [...document.querySelectorAll('.page-wrap .op-stop:not(:disabled)')].map(visibleBox).filter((r) => r != null);
+  const boxes = [...document.querySelectorAll('.page-wrap .op-stop:not(:disabled)')].map(shownBox).filter((r) => r != null);
   gone = boxes.length ? { boxes, until: performance.now() + STOP_GONE_MS } : null;
 }
 

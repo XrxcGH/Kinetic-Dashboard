@@ -1,6 +1,7 @@
 // When each command of an auto runs, and what a new route takes from it.  A faster path can end a race or a deadline group
 // before a delayed command in it starts, or cut it off.  The times are the preview's (math/timeline.ts, whose schedule this
-// repeats without the items); a command without a preview time counts as 0 s there.
+// repeats without the items); a command without a preview time counts as 0 s there.  For what a command may lose, a race
+// with such a command may also take as long as its other steps (`late`).
 import type { AllianceColor, KAuto, KCommandNode, KPath, KProject } from '@shared/protocol';
 import { own } from '../../lib/own.ts';
 import { isGroupNode, pathNamesOf, walkCommands } from '../commandTree.ts';
@@ -37,9 +38,12 @@ export interface CommandRun {
 
 const timesOf = (t: Trajectory): PathTimes => ({ timeS: t.totalTimeS, markers: t.path.eventMarkers.map((m) => timeAtT(t, m.t)) });
 
-/** Every named command and event marker of an auto, in the order of the tree. */
-export function commandRuns(auto: KAuto, project: KProject, path: (name: string) => PathTimes | null, pathfindS: (node: string) => number): CommandRun[] {
-  const walk = (n: KCommandNode, key: string, from: number): { dur: number; runs: CommandRun[] } => {
+/**
+ * Every named command and event marker of an auto, in the order of the tree.  `late`: a race lasts as long as its shortest
+ * step with a known time (`open`: a step that holds a command without one), not 0 s.
+ */
+export function commandRuns(auto: KAuto, project: KProject, path: (name: string) => PathTimes | null, pathfindS: (node: string) => number, late = false): CommandRun[] {
+  const walk = (n: KCommandNode, key: string, from: number): { dur: number; runs: CommandRun[]; open?: boolean } => {
     if (n.type === 'path') {
       const p = path(n.path);
       if (!p) return { dur: 0, runs: [] };
@@ -47,7 +51,7 @@ export function commandRuns(auto: KAuto, project: KProject, path: (name: string)
     }
     if (n.type === 'named') {
       const seconds = namedSeconds(project, n.name);
-      return { dur: seconds, runs: [{ key, name: n.name, seconds, from, stop: Infinity }] };
+      return { dur: seconds, runs: [{ key, name: n.name, seconds, from, stop: Infinity }], open: !seconds };
     }
     if (n.type === 'wait') return { dur: n.seconds > 0 && Number.isFinite(n.seconds) ? n.seconds : 0, runs: [] };
     if (!isGroupNode(n)) return { dur: pathfindS(key), runs: [] };
@@ -64,8 +68,10 @@ export function commandRuns(auto: KAuto, project: KProject, path: (name: string)
         const end = n.type === 'race' ? Math.min(...durs.filter((_, k) => k !== i)) : i ? durs[0] : Infinity;
         for (const r of s.runs) r.stop = Math.min(r.stop, from + end);
       });
-    const dur = !steps.length ? 0 : n.type === 'sequential' ? at - from : n.type === 'parallel' ? Math.max(...durs) : n.type === 'race' ? Math.min(...durs) : durs[0];
-    return { dur, runs: steps.flatMap((s) => s.runs) };
+    const timed = late ? steps.filter((s) => !s.open).map((s) => s.dur) : [];
+    const dur = !steps.length ? 0 : n.type === 'sequential' ? at - from : n.type === 'parallel' ? Math.max(...durs) : n.type === 'race' ? Math.min(...(timed.length ? timed : durs)) : durs[0];
+    const open = n.type === 'race' ? steps.every((s) => s.open) : n.type === 'deadline' ? steps[0]?.open : steps.some((s) => s.open);
+    return { dur, runs: steps.flatMap((s) => s.runs), open };
   };
   return walk(auto.command, '', 0).runs;
 }
@@ -86,7 +92,9 @@ const canStop = (n: KCommandNode): boolean => isGroupNode(n) && (((n.type === 'r
 export class Keep {
   /** A faster route was left out, because it takes something from a command. */
   hit = false;
-  private autos: { auto: KAuto; was: CommandRun[]; pathfindS: (node: string) => number }[];
+  /** Or because an auto gets fewer points for where the robot ends (affected.ts). */
+  points = false;
+  private autos: { auto: KAuto; was: CommandRun[][]; pathfindS: (node: string) => number }[];
   private project: KProject;
   private paths: Record<string, KPath>;
   private known = new WeakMap<KPath, { times: PathTimes | null }>();
@@ -96,7 +104,7 @@ export class Keep {
     this.paths = paths;
     this.autos = autos.map((auto) => {
       const pathfindS = pathfindSeconds(auto, timelineOf(auto, paths, project));
-      return { auto, was: commandRuns(auto, project, (n) => this.of(own(paths, n)), pathfindS), pathfindS };
+      return { auto, was: [false, true].map((late) => commandRuns(auto, project, (n) => this.of(own(paths, n)), pathfindS, late)), pathfindS };
     });
   }
 
@@ -115,8 +123,8 @@ export class Keep {
     const times = new Map([...tried].map(([n, t]) => [n, timesOf(t)]));
     let sum = 0;
     for (const { auto, was, pathfindS } of this.autos) {
-      const runs = commandRuns(auto, this.project, (n) => times.get(n) ?? this.of(now(n) ?? own(this.paths, n)), pathfindS);
-      was.forEach((w, i) => (sum += shortS(w, runs[i])));
+      const [early, late] = [false, true].map((l) => commandRuns(auto, this.project, (n) => times.get(n) ?? this.of(now(n) ?? own(this.paths, n)), pathfindS, l));
+      early.forEach((r, i) => (sum += Math.max(shortS(was[0][i], r), shortS(was[1][i], late[i]))));
     }
     return sum;
   }
@@ -142,13 +150,13 @@ export interface AutoFiles {
   project: KProject;
 }
 
-export function runsIn({ auto, paths, project }: AutoFiles, alliance: AllianceColor = project.defaultAlliance, tl?: AutoTimeline): CommandRun[] {
+export function runsIn({ auto, paths, project }: AutoFiles, alliance: AllianceColor = project.defaultAlliance, tl?: AutoTimeline, late = false): CommandRun[] {
   const path = (n: string) => {
     const p = own(paths, n);
     const t = p ? tryGenerateTrajectory(p, project).traj : null;
     return t && timesOf(t);
   };
-  return commandRuns(auto, project, path, pathfindSeconds(auto, tl ?? timelineOf(auto, paths, project, alliance)));
+  return commandRuns(auto, project, path, pathfindSeconds(auto, tl ?? timelineOf(auto, paths, project, alliance)), late);
 }
 
 const sec = (s: number) => `${s.toFixed(2)} s`;
@@ -174,12 +182,23 @@ export function lostRuns(name: string, was: AutoFiles, now: AutoFiles): string[]
   for (const side of sides) {
     const a = runsIn(was, side);
     const b = runsIn(now, side);
-    a.forEach((w, i) => {
-      if (!shortS(w, b[i])) return;
-      const left = b[i].stop - b[i].from;
+    const c = runsIn(was, side, undefined, true);
+    const d = runsIn(now, side, undefined, true);
+    a.forEach((early, i) => {
+      // only a race that may take long takes something: said as what can happen
+      const may = !shortS(early, b[i]);
+      const [w, n] = may ? [c[i], d[i]] : [early, b[i]];
+      if (may && !shortS(w, n)) return;
+      const left = n.stop - n.from;
       const what = nameIn(a, i, name, was.paths);
-      const text =
-        w.marker !== undefined
+      const unsure = 'A command before it has no preview time.';
+      const text = may
+        ? w.marker !== undefined
+          ? `${what} may not be reached any more: a group can end the path before it. ${unsure}`
+          : left <= EPS
+            ? `${what} may not run any more: its group can end before it starts. ${unsure}`
+            : `${what} may be cut off earlier: it can get as little as ${sec(left)}, and needs ${sec(needS(w))}. ${unsure}`
+        : w.marker !== undefined
           ? `${what} is not reached any more: a group ends the path before it.`
           : left <= EPS
             ? `${what} does not run any more: its group ends before it starts.`

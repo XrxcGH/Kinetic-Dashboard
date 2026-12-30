@@ -54,11 +54,14 @@ final class LimelightHeading implements Runnable {
             return warned = true;
         }
 
-        /** The camera accepted a heading that was sent at {@code sentNs}. */
-        synchronized void taken(long sentNs) {
+        /**
+         * The camera accepted a heading that was sent at {@code sentNs}. The next warning can come only after two
+         * answers in a row within {@link #OLD_NS}, so a camera that needs longer for each one is not reported each time.
+         */
+        synchronized void taken(long sentNs, long answeredNs) {
             if (sentNs - takenNs > 0) takenNs = sentNs;
-            if (sentNs - quietNs > 0) quietNs = sentNs;
-            warned = false;
+            if (answeredNs - quietNs <= OLD_NS) warned = false;
+            quietNs = answeredNs;
         }
 
         /** Not connected: the status says so, and a camera that is starting is no reason for a warning. */
@@ -174,7 +177,7 @@ final class LimelightHeading implements Runnable {
                 if (access.connected != null && !Reflect.invokeBool(camera, access.connected, KEY, false)) {
                     health.notConnected(now);
                 } else if (Boolean.TRUE.equals(Reflect.invoke(camera, access.send, args, KEY))) {
-                    health.taken(now); // false: the camera did not answer, or not with "OK"
+                    health.taken(now, System.nanoTime()); // false: the camera did not answer, or not with "OK"
                 }
             }
         } catch (InterruptedException e) {

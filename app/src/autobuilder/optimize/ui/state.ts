@@ -23,7 +23,7 @@ interface OptimizerState {
   /** "Stop and show the best" was clicked. */
   finishing: boolean;
   result: OptimizeResult | null;
-  /** The person accepts what the result takes from the commands (`lost`). */
+  /** The person accepts what the result takes from the autos (`lost`). */
   accepted: boolean;
   /** Why the last result is gone. */
   notice: string | null;
@@ -51,7 +51,7 @@ function go(patch: Partial<OptimizerState>) {
   useOptimizer.setState(patch.phase ? { accepted: false, ...patch } : patch);
 }
 
-/** A result that takes something from a command needs a yes of its own. */
+/** A result that takes something from an auto needs a yes of its own. */
 const needsYes = (o: Pick<OptimizerState, 'result' | 'accepted'>): boolean => !!o.result?.lost?.length && !o.accepted;
 export const acceptLosses = (accepted: boolean) => useOptimizer.setState({ accepted });
 

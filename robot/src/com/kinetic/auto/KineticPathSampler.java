@@ -46,6 +46,9 @@ public final class KineticPathSampler {
         }
     }
 
+    /** A shorter piece is no way to drive (each half of it needs 1e-9 for its slopes). */
+    private static final double MIN_PIECE_IN = 2e-9;
+
     private final int n;
     /** Per segment: P0x, P0y, P1x, P1y, P2x, P2y, P3x, P3y. */
     private final double[][] ctrl;
@@ -242,15 +245,18 @@ public final class KineticPathSampler {
         }
     }
 
-    /** The samples of s with two at each corner that has turn headings, facing in and out. */
-    private KineticPathSampler(KineticPathSampler s, int turns) {
+    /**
+     * The samples of s with more of them: without middle, two at each corner that has turn headings, facing in and out;
+     * with it, one halfway before each sample q with middle[q].
+     */
+    private KineticPathSampler(KineticPathSampler s, int more, boolean[] middle) {
         n = s.n;
         ctrl = s.ctrl;
         tables = s.tables;
         segStart = s.segStart;
         length = s.length;
         int from = s.xs.length;
-        int count = from + turns;
+        int count = from + more;
         waypointSample = new int[n];
         xs = new double[count];
         ys = new double[count];
@@ -265,7 +271,8 @@ public final class KineticPathSampler {
         int k = 0;
         int j = 0;
         for (int q = 0; q < from; q++) {
-            boolean turn = !Double.isNaN(s.turnIn[q]);
+            if (middle != null && middle[q]) middle(s, q, k++);
+            boolean turn = middle == null && !Double.isNaN(s.turnIn[q]);
             for (int m = turn ? 0 : 1; m < 2; m++) {
                 xs[k] = s.xs[q];
                 ys[k] = s.ys[q];
@@ -281,13 +288,59 @@ public final class KineticPathSampler {
             }
             while (j < n && s.waypointSample[j] == q) waypointSample[j++] = k - 1;
         }
+        if (middle != null) return;
+        // a curve that turns back on itself right beside a stop: only now does each corner have its heading on that side
+        for (int q = 1; q < count; q++) {
+            if (headed(q - 1) && headed(q) && dist[q] - dist[q - 1] >= 1e-12
+                    && Math.abs(KineticAutoMath.shortestDeltaDeg(heading[q - 1], heading[q])) > CUSP_DEG) {
+                corner[q] = true;
+                cusp[q] = true;
+            }
+        }
+    }
+
+    /** False at a corner without turn headings: its heading can be the one of either side. */
+    private boolean headed(int k) {
+        return !corner[k] || cusp[k] || !Double.isNaN(turnIn[k]);
+    }
+
+    /** Sample k: halfway between the samples q - 1 and q of s, on the straight line that the target takes there. */
+    private void middle(KineticPathSampler s, int q, int k) {
+        xs[k] = (s.xs[q - 1] + s.xs[q]) / 2;
+        ys[k] = (s.ys[q - 1] + s.ys[q]) / 2;
+        dist[k] = (s.dist[q - 1] + s.dist[q]) / 2;
+        ts[k] = (s.ts[q - 1] + s.ts[q]) / 2;
+        heading[k] = KineticAutoMath.wrapDeg(s.heading[q - 1]
+                + KineticAutoMath.shortestDeltaDeg(s.heading[q - 1], s.heading[q]) / 2);
+        curv[k] = (s.curv[q - 1] + s.curv[q]) / 2;
+        turnIn[k] = turnOut[k] = Double.NaN;
     }
 
     /** The sampling for a drive that turns on the spot: two samples at each corner of a waypoint, facing in and out. */
     KineticPathSampler withTurns() {
         int turns = 0;
         for (double h : turnIn) if (!Double.isNaN(h)) turns++;
-        return turns == 0 ? this : new KineticPathSampler(this, turns);
+        return turns == 0 ? this : new KineticPathSampler(this, turns, null);
+    }
+
+    /**
+     * The sampling with one more sample in the middle of each piece that has a stop at both of its ends: with speed 0 at
+     * both, the target would not move. Where the drive turns on its way through a cusp (onSpot), the turn moves it.
+     */
+    KineticPathSampler withMiddles(boolean onSpot, boolean startsAtRest, boolean endsAtRest) {
+        int last = xs.length - 1;
+        boolean[] middle = new boolean[last + 1];
+        int more = 0;
+        boolean rest = startsAtRest || corner[0] || (onSpot && cusp[1]);
+        for (int k = 1; k <= last; k++) {
+            boolean before = rest;
+            rest = corner[k] || (k == last ? endsAtRest : onSpot && cusp[k + 1]);
+            if (before && rest && !(onSpot && cusp[k]) && dist[k] - dist[k - 1] >= MIN_PIECE_IN) {
+                middle[k] = true;
+                more++;
+            }
+        }
+        return more == 0 ? this : new KineticPathSampler(this, more, middle);
     }
 
     // ------------------------------------------------------------------------------------------------ Bezier (2.3)

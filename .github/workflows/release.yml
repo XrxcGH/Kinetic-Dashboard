@@ -43,6 +43,10 @@ on:
         description: Runner label for the Mac build, for example macos-15-intel when Apple Silicon runners are busy (the build is universal either way)
         required: false
         default: macos-latest
+      compare_with:
+        description: Dry run. A published tag whose installed app gets the same test, for example v1.9.38
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -320,6 +324,84 @@ jobs:
             app/release/Kinetic-${{ env.VERSION }}-mac.zip.blockmap
             app/release/latest-mac.yml
           if-no-files-found: error
+
+  packaged-test:
+    name: Installed app test
+    if: ${{ inputs.dry_run }}
+    needs: [test, build-windows]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ needs.test.outputs.version }}
+      COMPARE_WITH: ${{ inputs.compare_with }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # The simulator that ships with the app needs Java 17.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Download the installer
+        uses: actions/download-artifact@v4
+        with:
+          name: kinetic-${{ env.VERSION }}-windows
+          path: installer
+
+      - name: Make a small disk for the full disk check
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP 'small.vhd'
+          "create vdisk file=`"$vhd`" maximum=400", "select vdisk file=`"$vhd`"", 'attach vdisk', 'create partition primary', 'format fs=ntfs quick', 'assign letter=K' | Set-Content small.txt
+          diskpart /s small.txt
+          if (-not (Test-Path K:\)) { throw 'The small disk did not appear.' }
+          'KINETIC_SMALL_DISK=K:\' >> $env:GITHUB_ENV
+      - name: Install and test the app
+        run: |
+          $to = Join-Path $env:RUNNER_TEMP 'kinetic-new'
+          # NSIS: /D comes last and takes no quotes.
+          Start-Process (Resolve-Path "installer/Kinetic-$env:VERSION-setup.exe") -ArgumentList '/S', "/D=$to" -Wait
+          New-Item -ItemType Directory -Force test-output/new | Out-Null
+          node app/scripts/packaged-test.mjs "$to\Kinetic.exe" test-output/new | Tee-Object test-output/new/results.txt
+          exit $LASTEXITCODE
+
+      - name: Run the same test on a published release
+        # To see which checks fail there.  Never fails the job.
+        if: ${{ !cancelled() && env.COMPARE_WITH != '' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:COMPARE_WITH --pattern '*-setup.exe' --dir compare
+          if ($LASTEXITCODE -ne 0) { throw "No installer in release $env:COMPARE_WITH." }
+          $to = Join-Path $env:RUNNER_TEMP 'kinetic-compare'
+          Start-Process (Get-ChildItem compare/*-setup.exe).FullName -ArgumentList '/S', "/D=$to" -Wait
+          New-Item -ItemType Directory -Force test-output/compare | Out-Null
+          node app/scripts/packaged-test.mjs "$to\Kinetic.exe" test-output/compare | Tee-Object test-output/compare/results.txt
+          exit $LASTEXITCODE
+
+      - name: Keep the results, screenshots, and logs
+        # Also after a pass: some pictures are there to be looked at.
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinetic-${{ env.VERSION }}-packaged-test
+          path: test-output
 
   publish:
     name: Draft release

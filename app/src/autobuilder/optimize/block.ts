@@ -1,5 +1,6 @@
 // What the searches share: the paths and the poses that change together, what a candidate costs, and the best one so far.
 import type { KPath } from '@shared/protocol';
+import type { Affected } from './affected.ts';
 import type { Beside } from './beside.ts';
 import { collidesLonger, excess, measure, type Baseline, type Checker } from './check.ts';
 import type { Keep } from './commandRuns.ts';
@@ -51,6 +52,14 @@ export interface Control {
   used(): number;
 }
 
+/** The autos that a candidate changes: what it takes from them, and the paths that the search has found so far. */
+export interface Autos {
+  affected: Affected;
+  /** Set while the search keeps every command and every point. */
+  keep: Keep | null;
+  now(name: string): KPath | undefined;
+}
+
 /** Paths, and at most one pose, that change together. */
 export class Block {
   /** Drawn or found so far, the number a candidate has to beat. */
@@ -64,16 +73,16 @@ export class Block {
   private checker: Checker;
   private ctl: Control;
   private guards: Map<PoseMove, StartExcess>;
-  private keep: { runs: Keep; now(name: string): KPath | undefined } | null;
+  private autos: Autos;
 
-  constructor(items: Item[], moving: PoseMove[], poses: Poses, checker: Checker, ctl: Control, guards: Map<PoseMove, StartExcess>, keep: Block['keep'] = null) {
+  constructor(items: Item[], moving: PoseMove[], poses: Poses, checker: Checker, ctl: Control, guards: Map<PoseMove, StartExcess>, autos: Autos) {
     this.items = items;
     this.moving = moving;
     this.poses = poses;
     this.checker = checker;
     this.ctl = ctl;
     this.guards = guards;
-    this.keep = keep;
+    this.autos = autos;
     this.best = items.reduce((s, i) => s + this.share(i, i.timeS), 0);
   }
 
@@ -127,10 +136,11 @@ export class Block {
       made.push({ item, x: Array.from({ length: n }, (_, i) => x[at + i]), path, m });
       at += n;
     }
-    if (this.keep) {
-      const short = this.keep.runs.short(new Map(made.map((c) => [c.item.name, c.m.traj])), this.keep.now);
+    const { keep, affected, now } = this.autos;
+    if (keep) {
+      const short = keep.short(new Map(made.map((c) => [c.item.name, c.m.traj])), now);
       if (short > 0) {
-        if (!broken && sum < this.best - MIN_GAIN_S) this.keep.runs.hit = true;
+        if (!broken && sum < this.best - MIN_GAIN_S) keep.hit = true;
         broken += BROKEN_S + BROKEN_SLOPE * short;
       }
     }
@@ -143,6 +153,16 @@ export class Block {
     if (broken) return sum + broken * this.price;
     if (sum < this.best - 1e-6) {
       if (made.some((c) => collidesLonger(c.item.base, c.path, c.m, this.checker))) return sum + BROKEN_S;
+      const moves = [...this.poses].map(([pose, v]) => ({ pose, move: moved.get(pose) ?? moveOf(pose, v, 0) }));
+      const harm = affected.harm(new Map(made.map((c) => [c.item.name, { path: c.path, traj: c.m.traj }])), now, moves, (n) => (this.ctl.evals += n));
+      const off = harm.blockedOff + (keep ? harm.lostOff : 0);
+      if (off > 0) {
+        if (sum < this.best - MIN_GAIN_S) {
+          if (harm.blocked.length) affected.because(harm.blocked, this.moving.map((p) => p.group.label));
+          else if (keep) keep.points = true;
+        }
+        return this.best + (BROKEN_S + BROKEN_SLOPE * off) * this.price;
+      }
       this.best = sum;
       for (const c of made) Object.assign(c.item, { x: c.x, path: c.path, timeS: c.m.timeS });
       at = 0;

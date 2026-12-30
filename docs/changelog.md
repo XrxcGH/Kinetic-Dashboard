@@ -2,6 +2,35 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.39
+
+- **Auto Builder**: **Save again** and **Save all again** look at the folder once more after the question. A newer file that came back while the question was open is no longer written over without asking.
+- **Auto Builder**: when an open file in the folder cannot be read, for example after a merge conflict, a message and a mark say so, and the Save button no longer says that everything is saved.
+- **Saved data**, such as layouts and Test Day results: when Kinetic can write neither its copy nor the second copy in its data folder, a message now says so while the app runs.
+- **Test Day** in two browser windows: marks that you cleared, or a whole old session after **New session**, no longer come back from a tab that the browser had put to sleep, or that you left and opened again with **Back**. It happened after 40 or more saves in the other window, and each letter of a note is one save. Such a tab now also shows the current results at once. Reload every open Kinetic tab after the update.
+- **Test Day** in two browser windows: a mark from the time when the browser's storage was full stays when both windows can save again. A **Fail** could turn back into not done, and only its note stayed.
+- **Test Day** in two browser windows: when both changed the same note, the words they share stay once, and a word that one of them deleted stays deleted.
+- **Optimize** keeps the points for where the robot ends: a parking pose that may move stays where **PARK** and **LEAVE** count, on both alliances and in every auto that changes. It could leave the loading zone without a word. When only a route with fewer points is faster, the panel names the auto and the points, and **Use this route** needs your OK.
+- **Estimated AUTO** shows the points of the new route while a result of **Optimize** waits. It showed the old ones.
+- **Optimize**: a pose that moves no longer puts a pathfind step of another auto into a no-go area or the wall. The step is checked with its own heading, on both alliances.
+- **Optimize**: when a faster route would make another auto slower, the panel names that auto. It said only that no faster route was found, and to let more poses move.
+- **Optimize**: a start that slid along the wall no longer gets the note that it now has less room to the wall.
+- **Auto Builder** and robot library, every drivetrain: a piece of a path of 0.5 in or less between two stops, such as a corner just before the end, is now driven, and so is a whole path that short. The target stood still there and then jumped, and a path could end up to 0.5 in before its last waypoint. When the robot also turns a lot in such a piece, its time gets longer, because the piece now keeps to your turn limits. The times of other mecanum and swerve paths do not change. Update the robot library too, so that the robot drives the times that the app shows.
+- **Auto Builder** and robot library, tank drives: when a curve turns back on itself within 0.5 in of a corner, for example because a control handle points the wrong way, the robot stops and turns there within your turn limits. The path showed too little or too much time for it. Update the robot library too.
+- **Limelight**: a camera that needs longer than about 0.25 s for each answer, but accepts every heading, no longer fills the log with the warning that it accepted no robot heading for 0.5 s. A camera that needs longer than 0.5 s gets the warning once. Update the robot library.
+- **Test Day** and the **OpModes** menu of **Shooter & Vision**: **INIT**, **START**, and **STOP** no longer move down when the link is lost and **Last values** appears, at 1920 px on Test Day and at phone widths in the menu.
+- **Optimize** says when a command may lose time because it comes after a race with a command that has no preview time. The race counted as 0 s there, so nothing was said. The times shown for your autos do not change.
+- **Saved data**: after a start that did not finish, the message no longer says that your saved data could not be read. It says that the data is back from Kinetic's copy.
+- **Test Day**, "Continue with saved results?": after **Delete**, the focus is on **Keep**, and a held **Enter** presses nothing more in a window that asks. A second or a held **Enter** could delete the results for good.
+- **STOP** on Drive Tuning, Mechanisms, and Test Day beside the tuning tests: with no test running, it now stops the OpMode, as **Esc** does, also one that the page did not start. It did nothing to it. Drive Tuning and Mechanism Tuning end too: press their **INIT** to go on.
+- The message that the robot did not answer **INIT** or **START** goes away when the answer comes, and it says to press **INIT** again when **START** cannot help.
+- **Dashboard**: after **START** changes the tab, a click where a **STOP** was scrolled out of view no longer sends STOP.
+- **Show all** with no OpMode on: messages get up to about half of the window. In small windows their last lines were cut.
+- **OpMode Control** in narrow windows: the step names and **Esc** no longer stick out of their boxes, and the page no longer scrolls sideways. In low windows the line under the title gives way, so the name of the running OpMode stays above the buttons.
+- **Test Day**: the name of the OpMode above **START** has two lines.
+- Windows contrast themes: the narrow side bar shows lines between its groups, not titles cut in half.
+- Corrections to the notes of 1.9.38: at 1366 x 768, **START** still cuts OpMode names of 30 or more characters, so read the name above it. What you change while another program holds Kinetic's saved data comes back by itself only when that program lets Kinetic read the data. Otherwise it is kept in a file of its own, and a message says so. The **Accuracy test** writes 999 only when Kinetic can tell that the pose is **MegaTag 2**. For a topic with a name of your own, check the number yourself. **New session** does not clear a browser tab that still runs Kinetic 1.9.36: reload that tab first.
+
 ## 1.9.38
 
 - **Menus** no longer open over the button that opened them. A double click on the **...** button of a card near the lower edge removed the card. A menu now goes above or beside its button where there is no room below, and the second click of a double click runs nothing.

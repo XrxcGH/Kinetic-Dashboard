@@ -52,3 +52,14 @@
   flex: 0 1 auto;
   max-width: 100%;
 }
+/* "Last values" in the gap below the header at every width: beside a long title it wraps the toolbar, and every step moves. */
+.testday-main .page-header:has(> .lv-gap) {
+  position: relative;
+}
+.testday-main .lv-gap {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  font-size: var(--t-small);
+  line-height: 16px;
+}

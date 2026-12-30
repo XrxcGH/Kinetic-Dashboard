@@ -62,6 +62,14 @@ test('files that another program holds stay, and the start after that tries agai
   assert.ok(start().moved);
 });
 
+test('after a start that did not finish, the message does not claim damage', () => {
+  const none = { back: 1, kept: null, later: false, keptWhy: null, lost: false, moved: null };
+  const moved = storageNotice({ ...none, moved: 'Local Storage.damaged-1' }).text;
+  assert.doesNotMatch(moved, /could not be read|was damaged/);
+  assert.match(moved, /are back from Kinetic's copy from .+ did not finish/);
+  assert.match(storageNotice(none).text, /^Some of Kinetic's saved data could not be read\./);
+});
+
 test('the message names the folder', () => {
   const none = { back: null, kept: null, later: false, keptWhy: null, lost: false, moved: 'Local Storage.damaged-1' };
   for (const s of [{ ...none, back: 1 }, { ...none, lost: true }]) assert.match(storageNotice(s).text, /Local Storage\.damaged-1/);

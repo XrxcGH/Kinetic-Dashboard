@@ -40,6 +40,8 @@ export interface PageStorageOptions {
   /** PageStorageStart.moved. */
   moved?: string | null;
   log(line: string): void;
+  /** True when changes can be written to neither file, false when a write works again. */
+  failing?(on: boolean): void;
 }
 
 const allOf = (v: unknown, type: string) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every((x) => typeof x === type);
@@ -72,7 +74,7 @@ const BEFORE = /^page-storage(\.before-[\d-]+)?\.json$/;
 /** Every change of `b` is part of `a`. */
 const contains = (a: StoragePoint, b: StoragePoint) => (a.id === b.id ? a.seq : (a.seen[b.id] ?? -1)) >= b.seq;
 
-export function pageStorage({ dir, ask, usedBefore, olderRan, moved = null, log }: PageStorageOptions) {
+export function pageStorage({ dir, ask, usedBefore, olderRan, moved = null, log, failing }: PageStorageOptions) {
   const file = path.join(dir, MAIN);
   const secondFile = path.join(dir, SECOND);
   /** A name that no file has. */
@@ -92,6 +94,13 @@ export function pageStorage({ dir, ask, usedBefore, olderRan, moved = null, log 
   let timer: ReturnType<typeof setTimeout> | null = null;
   let writing: Promise<void> = Promise.resolve();
   let inSecond = '';
+  /** Writes in a row that reached neither file.  One alone can be another program for a moment. */
+  let fails = 0;
+  const count = (saved: boolean) => {
+    const was = fails >= 2;
+    fails = saved ? 0 : fails + 1;
+    if (was !== fails >= 2) failing?.(!was);
+  };
 
   const later = (ms: number) => {
     timer ??= setTimeout(() => void flush(), ms);
@@ -314,11 +323,13 @@ export function pageStorage({ dir, ask, usedBefore, olderRan, moved = null, log 
         renameTo = null;
         await writeAtomic(file, JSON.stringify(now));
         await fs.promises.rm(secondFile, { force: true }).catch(() => undefined); // else it is older than the copy, which shows
+        count(true);
       } catch (e) {
         unsaved = true;
         const text = JSON.stringify(renameTo ? { ...now, before: MAIN } : now);
         if (text !== inSecond) await writeAtomic(secondFile, text).then(() => (inSecond = text), () => undefined);
         log(`page storage: the copy could not be saved (${(e as NodeJS.ErrnoException).code ?? (e as Error).message})`);
+        count(text === inSecond);
         later(RETRY_MS);
       }
     });

@@ -156,6 +156,87 @@ public class KineticTrajectoryTest {
         assertEquals(540 * turn / 2, half.angVelDeg, 1e-3);
     }
 
+    private static KineticProject drive(String drivetrain) {
+        return KineticProject.parse("{\"version\":1,\"frame\":\"pedro\",\"holonomic\":" + !drivetrain.equals("tank")
+                + ",\"robot\":{\"drivetrain\":\"" + drivetrain + "\",\"trackWidthIn\":14,\"wheelbaseIn\":14,"
+                + "\"maxWheelSpeedIn\":80},\"defaultConstraints\":"
+                + "{\"maxVelIn\":40,\"maxAccIn\":40,\"maxAngVelDeg\":270,\"maxAngAccDeg\":540,\"unlimited\":false}}");
+    }
+
+    /** Waypoints of x, y, the control before (x, y), and the control after (x, y); a control at NaN is none. */
+    private static KineticPath points(double[]... rows) {
+        List<KineticPath.Waypoint> w = new ArrayList<KineticPath.Waypoint>();
+        for (double[] r : rows) {
+            w.add(new KineticPath.Waypoint(r[0], r[1], r.length < 3 || Double.isNaN(r[2]) ? null : new double[]{r[2], r[3]},
+                    r.length < 5 ? null : new double[]{r[4], r[5]}, null, false));
+        }
+        return new KineticPath("P", null, "pedro", w, null, null, null, null, null, true, 0, 0, 0, 0, false, null);
+    }
+
+    /** The same paths and times as app/tests/autobuilder/shortPieces.test.mjs. */
+    @Test
+    public void aShortPieceBetweenTwoStopsIsDriven() {
+        double turn = 2 * Math.sqrt(90.0 / 540);
+        for (String drivetrain : new String[]{"mecanum", "swerve", "tank"}) {
+            for (double d : new double[]{0.2, 0.5}) {
+                double way = 2 * Math.sqrt(d / 40);
+                KineticPath[] paths = {
+                        points(new double[]{40, 40}, new double[]{70, 40}, new double[]{70, 40 + d}),
+                        points(new double[]{40, 40}, new double[]{40, 40 + d}, new double[]{70, 40 + d}),
+                        points(new double[]{40, 40}, new double[]{70, 40}, new double[]{70, 40 + d}, new double[]{40, 40 + d}),
+                        points(new double[]{40, 40}, new double[]{40 + d, 40})};
+                double leg = 2 * Math.sqrt(30.0 / 40);
+                double[] times = {leg + way, leg + way, 2 * leg + way, way};
+                int[] corners = {1, 1, 2, 0};
+                for (int i = 0; i < paths.length; i++) {
+                    String name = drivetrain + ", " + d + " in, path " + i;
+                    KineticTrajectory t = KineticTrajectoryGenerator.generate(paths[i], drive(drivetrain));
+                    double T = t.totalTimeS();
+                    assertEquals(name, times[i] + (drivetrain.equals("tank") ? corners[i] * turn : 0), T, 1e-6);
+                    KineticPath.Waypoint end = paths[i].waypoints.get(paths[i].waypoints.size() - 1);
+                    KineticTrajectory.State last = t.sample(0);
+                    for (double tm = 0.001; tm < T + 0.001; tm += 0.001) {
+                        KineticTrajectory.State s = t.sample(tm);
+                        double step = Math.hypot(s.x - last.x, s.y - last.y);
+                        assertTrue(name + ": a jump of " + step + " at " + tm, step <= 0.041);
+                        assertEquals(name + " at " + tm, step, (s.velIn + last.velIn) / 2 * (s.timeS - last.timeS), 1e-4);
+                        last = s;
+                    }
+                    assertEquals(name, end.ax, last.x, 1e-9);
+                    assertEquals(name, end.ay, last.y, 1e-9);
+                    checkInvariants(name, t, 40, 40);
+                }
+            }
+        }
+    }
+
+    /** The same paths and times as app/tests/autobuilder/shortPieces.test.mjs. */
+    @Test
+    public void aTankTurnsOnTheSpotWhereACurveTurnsBackBesideACorner() {
+        double[] before = {70, 60, 72, 60.01, 70, 70};
+        double[] after = {70, 60, 60, 60, 70.01, 58};
+        double[] times = {5.440115327, 5.437516356};
+        double[][] corner = {before, after};
+        for (int i = 0; i < 2; i++) {
+            KineticTrajectory t = KineticTrajectoryGenerator.generate(points(
+                    new double[]{40, 60, Double.NaN, Double.NaN, 50, 60}, corner[i], new double[]{70, 90, 70, 80}),
+                    drive("tank"));
+            assertEquals("path " + i, times[i], t.totalTimeS(), 1e-6);
+            int turns = 0;
+            for (int k = 1; k < t.size(); k++) {
+                KineticTrajectory.State a = t.state(k - 1);
+                KineticTrajectory.State b = t.state(k);
+                double deg = Math.abs(KineticAutoMath.shortestDeltaDeg(a.rotationDeg, b.rotationDeg));
+                if (deg <= 45) continue;
+                turns++;
+                double turn = deg <= 135 ? 2 * Math.sqrt(deg / 540) : deg / 270 + 0.5;
+                assertEquals("path " + i + ", a turn of " + deg, turn, b.timeS - a.timeS, 1e-9);
+                assertEquals(0, a.velIn + b.velIn, 0);
+            }
+            assertEquals("path " + i, 2, turns);
+        }
+    }
+
     @Test
     public void endVelocitiesAndMarkers() throws Exception {
         KineticTrajectory t = gen("end-velocity");
