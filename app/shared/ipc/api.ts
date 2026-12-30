@@ -53,6 +53,8 @@ export interface KineticNativeApi {
   pageStorage: {
     /** Changes of localStorage, for its copy in the app data folder (src/lib/storageCopy.ts). */
     save(change: PageStorageChange): Promise<void>;
+    /** Whether the changes can be written to no file.  Changes come as an event of the same name. */
+    saveProblem(): Promise<boolean>;
   };
   dialog: {
     openFolder(title?: string, defaultPath?: string): Promise<string | null>;
@@ -577,6 +579,8 @@ export interface KineticNativeEvents {
   'update.state': UpdateStatus;
   /** settings.json could not be written (a sentence for the person), or a save worked again (null). */
   'app.settingsSaveProblem': string | null;
+  /** The copy of localStorage can be written to no file (true), or a write worked again. */
+  'pageStorage.saveProblem': boolean;
   'window.state': WindowState;
   /** The window started moving (open popovers close). */
   'window.moved': null;
