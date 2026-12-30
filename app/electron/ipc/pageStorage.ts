@@ -3,6 +3,7 @@ import { app, dialog, ipcMain } from 'electron';
 import type { PageStorageChange } from '../../shared/ipc';
 import { compareVersions } from '../../shared/semver';
 import { logLine } from '../lib/pageRecovery';
+import { broadcast } from './events';
 import { pageStorage } from '../lib/pageStorage';
 import { startGuard } from '../lib/startGuard';
 import { isSmokeRun } from '../smoke';
@@ -16,6 +17,7 @@ const FIRST_WITH_COPY = '1.9.36';
 /** Chromium reads more of its files soon after the page did. */
 const UP_MS = 3000;
 let kept: ReturnType<typeof pageStorage> | null = null;
+let failing = false;
 /** Not in a development build, whose page has another storage in the same data folder, nor in the smoke check. */
 const keepsCopy = () => !isSmokeRun() && app.isPackaged;
 
@@ -38,6 +40,7 @@ function copy() {
     olderRan,
     moved: guard?.moved,
     log: (line) => logLine(app.getPath('userData'), line),
+    failing: (on) => broadcast('pageStorage.saveProblem', (failing = on)),
     ask: () =>
       dialog.showMessageBoxSync({
         type: 'warning',
@@ -65,4 +68,5 @@ export const flushPageStorage = (): Promise<void> => kept?.flush() ?? Promise.re
 
 export const pageStorageHandlers = {
   'pageStorage.save': (change) => copy()?.save(change as PageStorageChange),
+  'pageStorage.saveProblem': () => failing,
 } satisfies Record<string, Handler>;

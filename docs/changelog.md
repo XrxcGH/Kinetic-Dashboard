@@ -4,6 +4,9 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.39
 
+- **Auto Builder**: **Save again** and **Save all again** look at the folder once more after the question. A newer file that came back while the question was open is no longer written over without asking.
+- **Auto Builder**: when an open file in the folder cannot be read, for example after a merge conflict, a message and a mark say so, and the Save button no longer says that everything is saved.
+- **Saved data**, such as layouts and Test Day results: when Kinetic can write neither its copy nor the second copy in its data folder, a message now says so while the app runs.
 - **Test Day** in two browser windows: marks that you cleared, or a whole old session after **New session**, no longer come back from a tab that the browser had put to sleep, or that you left and opened again with **Back**. It happened after 40 or more saves in the other window, and each letter of a note is one save. Such a tab now also shows the current results at once. Reload every open Kinetic tab after the update.
 - **Test Day** in two browser windows: a mark from the time when the browser's storage was full stays when both windows can save again. A **Fail** could turn back into not done, and only its note stayed.
 - **Test Day** in two browser windows: when both changed the same note, the words they share stay once, and a word that one of them deleted stays deleted.
