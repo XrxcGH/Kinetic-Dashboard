@@ -71,7 +71,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
   - In the **Live robot** panel of **Test Day**, **START** and **STOP** are there with nothing running and without a link, too. **Choose…** is above them.
   - On the tool pages and in the **OpModes** menu of **Shooter & Vision**, the state of an OpMode always has its room.
   - A page that gets shorter while you look at its end no longer moves.
-- **STOP** in the connection bar is now the first button, and always there: gray while nothing runs. It moved by up to 109 px when an OpMode was initialized or started.
+- **STOP** in the connection bar is now the first button, and there whenever a robot is connected: gray while nothing runs. When the link is lost, it stays if an OpMode was on. It moved by up to 109 px when an OpMode was initialized or started.
 - **Messages** on pages with **INIT**, **START**, or **STOP** always show on the line in the status bar, also while no OpMode is on. The row that they left free above the status bar could hide **STOP** in a small window. **Show all** opens the full messages.
 - **OpMode Control**: **STOP** is whole in view in small windows and at a UI scale of 150 % in a browser, without scrolling.
 - When the robot does not answer **INIT** or **START** for 3 s, Kinetic says so, and you can press it again. The button waited for 10 s. A **Start in 5 s** run whose **START** gets no answer sends **STOP** after 3 s, too.

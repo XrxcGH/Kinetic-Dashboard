@@ -204,6 +204,25 @@ test('a stored text that cannot be read is not written over', async () => {
   assert.equal(status('TEST_DAY.md (2)'), 'todo todo');
 });
 
+test('the second click of a double click on Delete does not delete the results', async () => {
+  save('DOUBLE.md', 'Robot ONE');
+  await mount();
+  await openFile('DOUBLE.md', md('Robot THREE'));
+  const mouse = async (el, detail) => {
+    await M.act(async () => void el.dispatchEvent(new D.win.MouseEvent('click', { bubbles: true, cancelable: true, detail })));
+    await wait();
+  };
+  await mouse(button('Delete Robot ONE'), 1);
+  // The browser counts it as the second click, or as a first one, because it is on a new button.
+  await mouse(button('Delete the results of Robot ONE'), 2);
+  await mouse(button('Delete the results of Robot ONE'), 1);
+  assert.ok(stored('DOUBLE.md'));
+  await M.act(() => new Promise((r) => setTimeout(r, 350)));
+  await mouse(button('Delete the results of Robot ONE'), 1);
+  assert.equal(localStorage.getItem(`${KEY}DOUBLE.md`), null);
+  await click(button('Cancel', dialog())); // The question does not stay open for the next test.
+});
+
 // Last: a deleted name is not used again while the window is open.
 test('saved checklists can be deleted, with a question only when there are results; an open one comes back', async () => {
   save('TEST_DAY.md', 'Robot ONE');

@@ -335,7 +335,7 @@ export function ConnectionBar() {
   return (
     // A <section>, not a <header>: the title bar is the page's one banner landmark.
     <section ref={barRef} className={`connbar${tight ? ' connbar-tight' : ''}`} aria-label="Robot connection">
-      {/* First, and always there: whatever the bar says, STOP is in one place. */}
+      {/* First, and there with a robot or a lost OpMode: whatever the bar says, STOP is in one place. */}
       {((hasRobot && !replay) || lostOp) && <StopButton className="connbar-stop" off={stopOff} />}
       <div className="connbar-group">
         {showAddr && (

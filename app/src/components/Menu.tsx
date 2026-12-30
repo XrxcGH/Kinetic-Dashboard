@@ -59,6 +59,8 @@ const EDGE = 6;
 const FRESH_MS = 300;
 /** The same for the second click of a double click, which can be slow. */
 const DOUBLE_MS = 1000;
+/** A click that was meant for what was there before `since` (performance.now()).  detail: 0 from code or the keyboard, 2 for the second click of a double click. */
+export const isStrayClick = (e: { detail: number }, since: number) => e.detail > 0 && performance.now() - since < (e.detail > 1 ? DOUBLE_MS : FRESH_MS);
 
 /** The place of a menu of this size, in viewport px.  maxHeight: it scrolls. */
 export function placeMenu({ x, y, anchor, width, height, vw, vh }: MenuPlace & { width: number; height: number; vw: number; vh: number }) {
@@ -303,8 +305,7 @@ export function PopupMenu({ x, y, anchor, items, onClose, label, minWidth, heade
             disabled={it.disabled}
             onMouseEnter={() => setFocus(idx)}
             onClick={(e) => {
-              // detail: 0 from code or the keyboard, 2 for the second click of a double click.
-              if (e.detail > 0 && performance.now() - openedAt < (e.detail > 1 ? DOUBLE_MS : FRESH_MS)) return;
+              if (isStrayClick(e, openedAt)) return;
               activate(idx);
             }}
             tabIndex={-1}

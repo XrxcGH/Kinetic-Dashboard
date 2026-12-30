@@ -1,6 +1,7 @@
 // The saved results of the checklists with one name, in the question which of them a checklist without a path belongs to:
 // each one can be continued or deleted.  Kinetic never deletes one by itself: another window can have it open.
-import { useRef, useState } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
+import { isStrayClick } from '../../components/Menu';
 import { plural } from '../../lib/text';
 import { deleteSaved, type SavedSession } from './session';
 
@@ -18,18 +19,29 @@ export function SavedLists({ name, saved, same, open, go }: {
   const [left, setLeft] = useState(saved);
   const [asked, setAsked] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  /** When the buttons last changed: the second click of a double click on Delete must not land on "Delete the results". */
+  const changedAt = useRef(-Infinity);
+  const press = (run: () => void) => (e: MouseEvent) => {
+    if (!isStrayClick(e, changedAt.current)) run();
+  };
   /** The button that was pressed goes away: the focus stays in the dialog. */
   const focusOn = (find: (modal: Element) => HTMLElement | null | undefined) => {
     const modal = box.current?.closest('.modal');
     requestAnimationFrame(() => modal && find(modal)?.focus());
   };
+  const ask = (key: string) => {
+    changedAt.current = performance.now();
+    setAsked(key);
+  };
   const remove = (key: string) => {
+    changedAt.current = performance.now();
     deleteSaved(key);
     setAsked(null);
     setLeft((l) => l.filter((s) => s.key !== key));
     focusOn((m) => m.querySelector<HTMLElement>('.modal-actions .primary'));
   };
   const keep = (label: string) => {
+    changedAt.current = performance.now();
     setAsked(null);
     focusOn((m) => [...m.querySelectorAll<HTMLElement>('.td-saved button')].find((b) => b.getAttribute('aria-label') === `Delete ${label}`));
   };
@@ -53,20 +65,20 @@ export function SavedLists({ name, saved, same, open, go }: {
               </span>
               {asked === s.key ? (
                 <span className="row">
-                  <button type="button" autoFocus className="btn small" aria-label={`Keep ${label}`} onClick={() => keep(label)}>
+                  <button type="button" autoFocus className="btn small" aria-label={`Keep ${label}`} onClick={press(() => keep(label))}>
                     Keep
                   </button>
-                  <button type="button" className="btn small stop" aria-label={`Delete the results of ${label}`} onClick={() => remove(s.key)}>
+                  <button type="button" className="btn small stop" aria-label={`Delete the results of ${label}`} onClick={press(() => remove(s.key))}>
                     Delete the results
                   </button>
                 </span>
               ) : (
                 <span className="row">
-                  <button type="button" autoFocus={same && s === saved[0]} className="btn small" aria-label={`Continue ${label}`} onClick={() => go(s.key)}>
+                  <button type="button" autoFocus={same && s === saved[0]} className="btn small" aria-label={`Continue ${label}`} onClick={press(() => go(s.key))}>
                     Continue
                   </button>
                   {s.key !== open && (
-                    <button type="button" className="btn small ghost" aria-label={`Delete ${label}`} onClick={() => (s.results ? setAsked(s.key) : remove(s.key))}>
+                    <button type="button" className="btn small ghost" aria-label={`Delete ${label}`} onClick={press(() => (s.results ? ask(s.key) : remove(s.key)))}>
                       Delete
                     </button>
                   )}
