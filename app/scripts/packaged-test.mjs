@@ -261,7 +261,17 @@ async function saveAgain({ names, edited, byGit }) {
   else for (const n of names) fs.writeFileSync(file(root, n), newer[n]);
   await answer(p, names.length > 1 ? /^Save all again$/ : /^Save again$/);
   await sleep(2500);
-  for (const n of names) must(read(root, n) === newer[n], `${n}: the newer file was overwritten (now ${read(root, n).match(/"velocityIn":\s*[\d.]+/)?.[0]}; open question: ${(await dialogs(p))[0] ?? 'none'})`);
+  // A file that a question names while the newer bytes are still there was asked about.  "Keep mine" then goes on, so that
+  // a file that the question leaves out shows whether it gets written all the same.
+  const askedAbout = new Set();
+  for (let i = 0; i < 3 && (await dialogs(p)).length; i++) {
+    const question = (await dialogs(p)).join(' ');
+    for (const n of names) if (question.includes(n) && read(root, n) === newer[n]) askedAbout.add(n);
+    if (!(await find(p, '[role="dialog"] button, [role="alertdialog"] button', /^Keep mine$/))) break;
+    await answer(p, /^Keep mine$/);
+    await sleep(2500);
+  }
+  for (const n of names) must(askedAbout.has(n) || read(root, n) === newer[n], `${n}: the newer file was overwritten without a question about it (now ${read(root, n).match(/"velocityIn":\s*[\d.]+/)?.[0]})`);
 }
 
 async function deletedAgain() {
@@ -570,15 +580,16 @@ async function stopDisconnected() {
   await sleep(1500);
   for (const label of ['OpMode Control', 'Drive Tuning']) {
     await nav(p, label);
-    const stop = await find(p, `${PAGE_STOP}, .connbar-stop, .connbar-stop-off`, /STOP/);
+    // The page's own STOP first; the one in the connection bar where the page has none.
+    const stop = (await find(p, PAGE_STOP, /STOP/)) ?? (await find(p, '.connbar-stop, .connbar-stop-off', /STOP/));
     must(stop, `no STOP on ${label}`);
     if (await stop.evaluate((e) => e.disabled)) continue;
-    const before = (await toasts(p)).join('\n');
     sent.length = 0;
     await stop.click();
     await sleep(1500);
     must(!sent.some((f) => /"(opmode|testStop)"/.test(f)), `${label}: STOP sent ${sent}`);
-    must((await toasts(p)).join('\n') !== before, `${label}: STOP is on, and the click says nothing`);
+    const said = [...(await toasts(p)), ...(await dialogs(p)), ...(await texts(p, '.ds-why, [role="status"], [role="alert"]'))];
+    must(said.some((s) => /not connected|disconnected|Driver Station/i.test(s)), `${label}: STOP is on, and nothing says that it cannot reach the robot`);
   }
   must(!app.errors.length, `page error: ${app.errors[0]}`);
   must(d.state === 'RUNNING', `the OpMode did not stay RUNNING: ${d.state}`);
@@ -761,7 +772,8 @@ async function cleanUp(name, failed) {
     app.browser?.disconnect();
     if (failed) {
       fs.writeFileSync(path.join(OUT, `FAIL-${slug(name)}-${i}.txt`), `${app.out}\n${app.errors.join('\n')}`);
-      fs.cpSync(path.join(app.data, 'logs'), path.join(OUT, `FAIL-${slug(name)}-${i}-logs`), { recursive: true, force: true });
+      const logs = path.join(app.data, 'logs');
+      if (fs.existsSync(logs)) fs.cpSync(logs, path.join(OUT, `FAIL-${slug(name)}-${i}-logs`), { recursive: true, force: true });
     }
   }
   apps = [];
