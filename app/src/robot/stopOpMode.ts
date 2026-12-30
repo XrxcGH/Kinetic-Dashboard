@@ -1,9 +1,10 @@
 // One STOP path for the whole app (OpMode Control button, its Esc key and Autonomous auto-stop, and the STOP in the
 // connection bar), so the failure wording cannot drift apart.
-import type { OpModeRun, ResultMsg } from '@shared/protocol';
+import type { OpModeRun, OpModeStateMsg, ResultMsg } from '@shared/protocol';
 import { useRobot } from './store';
 import { notify } from '../components/toast';
-import { showStopNotice, showStopOffline } from './stopNotice';
+import { isIdleState } from './opMode';
+import { showStopNotice, showStopOffline, stopListeners } from './stopNotice';
 
 /**
  * Tells the student that the robot refused STOP (`e`: its ResultMsg error string) or did not answer it (a thrown
@@ -25,23 +26,94 @@ export function notifyStopFailed(e: unknown): void {
 export function notifyOpModeFailed(action: 'init' | 'start' | 'stop', e: unknown): void {
   if (action === 'stop') notifyStopFailed(e);
   else if (typeof e === 'string') notify(`${action.toUpperCase()} failed: ${e || 'the robot refused'}`, 'err');
-  else if (e === NO_ANSWER) notify(`The robot did not answer ${action.toUpperCase()}. Press ${action.toUpperCase()} again.`, 'err');
+  else if (e instanceof NoAnswer) e.say();
   else notify(`The robot did not confirm ${action.toUpperCase()}: ${e instanceof Error && e.message ? e.message : 'no answer'}`, 'err');
 }
 
 /** An INIT or START without an answer for this long did not work: its button waits no longer. */
 export const ANSWER_MS = 3000;
-const NO_ANSWER = new Error('no answer');
+
+class NoAnswer extends Error {
+  constructor(readonly say: () => void) {
+    super('no answer');
+  }
+}
+
+const activeRun = (s: OpModeStateMsg | null) => (s && !isIdleState(s) ? `${s.state} ${s.ts} ${s.name}` : '');
+
+/**
+ * Follows one INIT or START from its press.  `say` puts up "did not answer" and keeps it true: it goes away once the
+ * answer or the OpMode arrives, or Kinetic reports a paused connection, and it asks for INIT when START cannot help.
+ */
+function followPress(action: 'init' | 'start', answer: Promise<ResultMsg>) {
+  const before = activeRun(useRobot.getState().opModeState);
+  let stopped = false;
+  let done = false;
+  /** Closes the message that is up, and what it says. */
+  let close: (() => void) | null = null;
+  let said = '';
+  let unsubscribe: (() => void) | null = null;
+  const end = () => {
+    done = true;
+    stopListeners.delete(onStop);
+    unsubscribe?.();
+    close?.();
+  };
+  const update = () => {
+    if (done) return;
+    const op = useRobot.getState().opModeState;
+    const run = activeRun(op);
+    if (run && run !== before && (action === 'init' || op?.state === 'RUNNING')) return end();
+    const again = action === 'start' && !stopped && run && op?.state === 'INIT' ? 'START' : 'INIT';
+    const text = `The robot did not answer ${action.toUpperCase()}. Press ${again} again.`;
+    if (text === said) return;
+    close?.();
+    said = text;
+    // It stays while it is true, or until the person closes it.
+    notify(text, 'err', { once: true, timeoutMs: 0, closeWhen: new Promise<void>((resolve) => (close = resolve)), onClose: end });
+  };
+  const onStop = (paused: boolean) => {
+    if (paused) return end(); // its own message says what to press
+    stopped = true;
+    if (close) update();
+  };
+  stopListeners.add(onStop);
+  return {
+    end,
+    say() {
+      if (done) return;
+      unsubscribe = useRobot.subscribe(update);
+      answer.then(
+        (r) => {
+          if (done) return;
+          end();
+          if (!r.ok) notifyOpModeFailed(action, r.error ?? '');
+        },
+        () => undefined,
+      );
+      update();
+    },
+  };
+}
 
 /** Sends the command of a button.  Without an answer to INIT or START it throws after ANSWER_MS; the store itself waits on. */
 export function pressOpMode(action: 'init' | 'start' | 'stop', name?: string, run?: OpModeRun): Promise<ResultMsg> {
   const answer = useRobot.getState().opMode(action, name, run);
   if (action === 'stop') return answer;
+  const follow = followPress(action, answer);
   let timer: ReturnType<typeof setTimeout>;
-  const late = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(NO_ANSWER), ANSWER_MS)));
-  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+  let late = false;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      late = true;
+      reject(new NoAnswer(follow.say));
+    }, ANSWER_MS);
+  });
+  return Promise.race([answer, timeout]).finally(() => {
+    clearTimeout(timer);
+    if (!late) follow.end();
+  });
 }
-
 /**
  * Sends STOP; true once the robot accepted it.  Never throws: a failure or a missing connection is reported with a toast.
  * `run`: only for a STOP that nobody pressed (store.ts opMode).
