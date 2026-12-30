@@ -721,7 +721,12 @@ const checks = [
   [
     'saved data: after a restart, what was saved is there',
     async () => {
-      const app = await restart(await savedAgain());
+      // Without waiting for the message: this one is about what is on disk.
+      const blocked = await blockedChange();
+      await sleep(10000);
+      for (const name of COPIES) fs.rmdirSync(path.join(blocked.data, name));
+      await until(() => copyHasPass(blocked), 20000, 'result in the copy once it can be written');
+      const app = await restart(blocked);
       must(Object.values(await stored(app.page)).some(hasResults), 'the Test Day result is gone');
     },
   ],
