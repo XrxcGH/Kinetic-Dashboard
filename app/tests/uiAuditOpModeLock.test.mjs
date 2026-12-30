@@ -60,7 +60,10 @@ test('OpMode lock: an exclusive section never overlaps another combo’s page vi
 
 test('OpMode lock: the owner keeps its app, and a combo that saw another combo’s OpMode run reloads before its next page', () => {
   const [res] = run('--self-test-lock');
-  assert.equal(res.reloads.C, 0, 'C ran its own exclusive section and finished before the next one');
+  // On a slow computer, A's section can end before C's next page.  C's own section never counts.
+  const order = (who, ev) => res.trace.findIndex((e) => e.who === who && e.ev === ev);
+  const other = order('A', 'exclusive-') < order('C', 'shared+ settings');
+  assert.equal(res.reloads.C, other ? 1 : 0, 'C reloads only for the exclusive section of another combo');
   assert.ok(res.reloads.B >= 1, 'B (no exclusive section) reloaded after another combo’s run');
   // the page visit that asked for the exclusive hold finishes after it (its shared hold came back)
   const shared = intervals(res.trace, 'shared');

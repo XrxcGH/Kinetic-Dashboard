@@ -173,7 +173,10 @@ test('release.yml: both packaged apps run once in smoke mode', () => {
 test('release.yml: a dry run builds the dispatched branch and skips the tag checks and the release', () => {
   assert.match(release, /dry_run:\n\s+description: .+\n\s+type: boolean\n\s+default: false/);
   assert.match(release, /BUILD_REF: \$\{\{ inputs\.dry_run && github\.ref \|\| inputs\.tag \|\| github\.ref \}\}/);
-  assert.equal((release.match(/ref: \$\{\{ env\.BUILD_REF \}\}/g) ?? []).length, 4, 'every job checks out BUILD_REF');
+  const checkouts = release.match(/uses: actions\/checkout@/g).length;
+  assert.equal(checkouts, 5);
+  assert.equal((release.match(/ref: \$\{\{ env\.BUILD_REF \}\}/g) ?? []).length, checkouts, 'every job checks out BUILD_REF');
+  assert.match(job('packaged-test'), /^\s+if: \$\{\{ inputs\.dry_run \}\}/m);
   assert.match(job('test'), /- name: Check that the tag matches the app version\n\s+if: \$\{\{ !inputs\.dry_run \}\}/);
   assert.match(job('publish'), /^\s+if: \$\{\{ !inputs\.dry_run \}\}/m);
 });
