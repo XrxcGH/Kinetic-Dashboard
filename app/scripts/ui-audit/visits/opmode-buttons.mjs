@@ -8,7 +8,7 @@ import { closeDialogs, dismissToasts, goPage, settle, step } from '../screen.mjs
 const GROUPS = { autos: '.sp-steps', driver: '.ds-actions', testday: '.td-side-actions, .testday-opmode', shooter: '[data-shooter-opmodes-menu] [role="group"]' };
 /** Width, height, and UI scale: phones, narrower than Kinetic's own window can be, but a browser can; then windows. */
 const SIZES = [
-  [320, 640], [360, 640], [400, 800], [480, 800], [640, 740], [911, 512], [1000, 640], [1024, 640], [1093, 614], [1152, 720], [1200, 740], [1280, 720], [1366, 768], [1536, 864],
+  [320, 640], [360, 640], [400, 800], [480, 800], [640, 740], [911, 512], [1000, 640], [1024, 640], [1093, 614], [1152, 720], [1200, 740], [1280, 720], [1366, 768], [1536, 864], [1920, 1080],
   [480, 960, 1.5], [1000, 640, 1.5], [1366, 768, 1.5],
 ];
 const LONG = 'Extremely Long Autonomous Name For The Left Side With Five Samples And A Park At The End';

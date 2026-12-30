@@ -28,6 +28,20 @@
   }
 }
 
+/* A phone's width: "Last values" has a line of its own even while there is none, so a lost link moves no INIT, START, or
+   STOP of the OpModes menu.  Above the button, where the open menu does not cover it. */
+.sp-lv-room {
+  display: contents;
+}
+@container (max-width: 600px) {
+  .sp-lv-room {
+    display: flex;
+    flex-basis: 100%;
+    min-height: 1.4em;
+    font-size: var(--t-body);
+  }
+}
+
 /* Shot analytics (ShotAnalytics.tsx): stat tiles, then small rate tables that flow in as many columns as fit. */
 .sa-view {
   gap: 12px;

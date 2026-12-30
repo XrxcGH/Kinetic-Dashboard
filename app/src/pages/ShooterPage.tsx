@@ -276,7 +276,9 @@ export default function ShooterPage() {
       <div className="sp-shooter-wrap">
         <div className="page-header sp-shooter-head" style={{ marginBottom: 0 }}>
           <h1>Shooter &amp; Vision</h1>
-          <LastValues since={oldAt} />
+          <span className="sp-lv-room">
+            <LastValues since={oldAt} />
+          </span>
           <span className="page-sub">Camera and aim readout, shot table, and flywheel tuning, for robots that have them. Changes go live without redeploying.</span>
           <div className="toolbar">
             <HeldReadout pack={seasonPack} />
