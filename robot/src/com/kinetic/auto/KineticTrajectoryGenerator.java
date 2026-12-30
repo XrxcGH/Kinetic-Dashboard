@@ -38,6 +38,7 @@ public final class KineticTrajectoryGenerator {
         // drive follows with its front keeps one sample per corner.
         boolean onSpot = project.robot.isTank() && !holonomic;
         if (onSpot) sp = sp.withTurns();
+        sp = sp.withMiddles(onSpot, path.startVelIn <= 1e-9, path.endVelIn <= 1e-9);
         int count = sp.count();
         int N = count - 1;
         double L = sp.lengthIn();

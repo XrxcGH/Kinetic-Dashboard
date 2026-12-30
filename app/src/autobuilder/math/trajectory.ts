@@ -21,6 +21,9 @@
 //    place, facing in and out, and the time between them is the turn's own (turnTimeS).  A turn spread over the samples
 //    beside the corner took the wrong time: too short for some corners, and too long for others.  At a cusp inside a
 //    segment, whose place between two samples is not known, it stops at both and turns on the way from one to the other.
+//    The same goes for a curve that turns back right beside a corner.
+//  - A piece between two samples where every drive stops gets one more sample in its middle (withMiddles): with speed 0
+//    at both ends, the target would not move.
 import type { AutoFrame, KConstraints, KPath, KPoint, KPose, KProject } from '@shared/protocol';
 
 // ------------------------------------------------------------------------------------------------ constants (2.1)
@@ -33,6 +36,8 @@ export const CORNER_DEG = 2.0;
 /** A travel-heading jump between neighbor samples above this is a cusp (the path turns back): a stop point. */
 export const CUSP_DEG = 90.0;
 export const MIN_PATH_LEN_IN = 0.1;
+/** A shorter piece is no way to drive (each half of it needs 1e-9 for its slopes). */
+const MIN_PIECE_IN = 2e-9;
 /** The app samples no longer path (one point per RES_IN would fill the memory); only the app has this limit. */
 export const MAX_PATH_LEN_IN = 20000;
 export const POINT_BLEND_IN = 6.0;
@@ -308,7 +313,46 @@ function withTurns(s: PathSampling): PathSampling {
     else samples.push(p);
     return samples.length - 1;
   });
+  // a curve that turns back on itself right beside a stop: only now does each corner have its heading on that side (one
+  // without turn headings can have the heading of either side)
+  const headed = (p: PathSample) => !p.corner || p.cusp || !!p.turn;
+  for (let k = 1; k < samples.length; k++) {
+    const [a, b] = [samples[k - 1], samples[k]];
+    if (headed(a) && headed(b) && b.distIn - a.distIn >= 1e-12 && Math.abs(shortestDeltaDeg(a.headingDeg, b.headingDeg)) > CUSP_DEG) {
+      samples[k] = { ...b, corner: true, cusp: true };
+    }
+  }
   return { ...s, samples, waypointSample: s.waypointSample.map((k) => at[k]) };
+}
+
+/** The sampling with one more sample in the middle of each piece that has a stop at both of its ends: with speed 0 at
+ *  both, the target would not move.  Where the drive turns on its way through a cusp (onSpot), the turn moves it. */
+function withMiddles(s: PathSampling, onSpot: boolean, startsAtRest: boolean, endsAtRest: boolean): PathSampling {
+  const last = s.samples.length - 1;
+  const rests = s.samples.map((p, k) => p.corner || (k === 0 && startsAtRest) || (k === last ? endsAtRest : onSpot && !!s.samples[k + 1].cusp));
+  const samples: PathSample[] = [];
+  const at = s.samples.map((p, k) => {
+    const a = s.samples[k - 1];
+    if (k > 0 && rests[k - 1] && rests[k] && !(onSpot && p.cusp) && p.distIn - a.distIn >= MIN_PIECE_IN) samples.push(middle(a, p));
+    samples.push(p);
+    return samples.length - 1;
+  });
+  return samples.length === s.samples.length ? s : { ...s, samples, waypointSample: s.waypointSample.map((k) => at[k]) };
+}
+
+/** Halfway between two neighbor samples, on the straight line that the target takes there. */
+function middle(a: PathSample, b: PathSample): PathSample {
+  return {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+    distIn: (a.distIn + b.distIn) / 2,
+    t: (a.t + b.t) / 2,
+    seg: a.seg,
+    u: (a.t + b.t) / 2 - a.seg,
+    headingDeg: wrapDeg(a.headingDeg + shortestDeltaDeg(a.headingDeg, b.headingDeg) / 2),
+    curvature: (a.curvature + b.curvature) / 2,
+    corner: false,
+  };
 }
 
 /** Arc length at parameter t. */
@@ -531,7 +575,7 @@ export function generateTrajectory(path: KPath, project: KProject): Trajectory {
   // a path that a mecanum or a swerve drive follows with its front keeps one sample per corner
   const onSpot = project.robot.drivetrain === 'tank' && !isHolonomic(path, project);
   const plain = samplePath(path);
-  const sm = onSpot ? withTurns(plain) : plain;
+  const sm = withMiddles(onSpot ? withTurns(plain) : plain, onSpot, path.idealStartingState.velocityIn <= 1e-9, path.goalEndState.velocityIn <= 1e-9);
   const samples = sm.samples;
   const N = samples.length - 1;
   const { vPhys, wPhys, rEff } = physicalCaps(project);

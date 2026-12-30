@@ -197,12 +197,13 @@ export function excess(b: Baseline, path: KPath, m: Measure, c: Checker): number
     const was = old.sampling.segStart[i + 1] - old.sampling.segStart[i];
     if (!b.held[i]) over(Math.min(MIN_SEG_IN, was - 1e-3), len, 0.1);
     else {
-      // the same curve has the same samples, so they compare one by one
+      // the same curve has the same samples, so they compare one by one (a stop at its end can add one or two)
       const p = now.sampling.waypointSample[i];
+      const end = now.sampling.waypointSample[i + 1];
       const q = old.sampling.waypointSample[i];
       const n = old.sampling.waypointSample[i + 1] - q;
       let turn = 0;
-      for (let k = 0; k <= n; k++) turn = Math.max(turn, Math.abs(shortestDeltaDeg(old.states[q + k].rotationDeg, now.states[p + k].rotationDeg)));
+      for (let k = 0; k <= n; k++) turn = Math.max(turn, Math.abs(shortestDeltaDeg(old.states[q + k].rotationDeg, now.states[Math.min(p + k, end)].rotationDeg)));
       over(turn, HELD_TURN_DEG, 0.02);
     }
   }
