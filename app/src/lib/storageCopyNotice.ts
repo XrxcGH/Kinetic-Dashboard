@@ -18,7 +18,7 @@ export function watchStorageSave(): () => void {
   const show = (failing: boolean) => {
     if (failing && shown === null) {
       shown = notify(
-        'Kinetic cannot write to its data folder, so what you change now, such as layouts and Test Day results, may be gone at the next start. Export what you want to keep, such as the Test Day report. Then free some disk space, or close the program that uses the folder. Settings > Developer opens the folder.',
+        'Kinetic cannot write to its data folder. If you close Kinetic before this is fixed, what you changed since then, such as layouts and Test Day results, can be lost. Export what you want to keep, such as the Test Day report. Then free some disk space, or close the program that uses the folder. Settings > Developer opens the folder.',
         'warn',
         { title: 'Your changes may not be saved', keep: true },
       );
