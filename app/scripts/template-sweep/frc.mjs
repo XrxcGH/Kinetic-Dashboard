@@ -383,8 +383,6 @@ export function settings(dir) {
   single('track and wheel base 28 in', { ...frame(28, 28), ...bumpers(0.95, 0.95) });
   single('track 18 in, wheel base 28 in', { ...frame(18, 28), ...bumpers(0.95, 0.7) });
   single('track 28 in, wheel base 18 in', { ...frame(28, 18), ...bumpers(0.7, 0.95) });
-  single('DRIVE_kV x0.6', times('SwerveConstants.DRIVE_kV', 0.6));
-  single('DRIVE_kV x1.5', times('SwerveConstants.DRIVE_kV', 1.5));
   for (const constant of ['DRIVE_SPEED_SCALE', 'ROTATION_SPEED_SCALE']) {
     for (const v of ['0.3', '1.0']) single(`${constant} ${v}`, { [`OperatorConstants.${constant}`]: v });
   }
@@ -493,9 +491,10 @@ export function settings(dir) {
     }
   }
   single('ElevatorConstants.kG 0', elevator({ kG: '0.0' }));
-  for (const constant of ['ElevatorConstants.kG', 'ArmConstants.kG', 'WristConstants.kG', 'IntakeConstants.PIVOT_kG']) {
+  for (const constant of ['ElevatorConstants.kG', 'ArmConstants.kG', 'WristConstants.kG']) {
     single(`${constant} 1`, { [constant]: '1.0' });
   }
+  single('IntakeConstants.PIVOT_kG 0.5', { 'IntakeConstants.PIVOT_kG': '0.5' });
   for (const constant of ['ElevatorConstants.kS', 'ArmConstants.kS', 'WristConstants.kS', 'TurretConstants.kS',
     'ShooterConstants.kS', 'SwerveConstants.DRIVE_kS']) {
     single(`${constant} 0.2`, { [constant]: '0.2' });
@@ -545,6 +544,8 @@ export const leftOut = [
     reason: 'No file in the repository shows for certain what a save writes: the committed files look edited by hand.' },
   { setting: 'The Elastic layout after one save in Elastic', reason: 'Nobody has such a file, and its save format is not known.' },
   { setting: 'AUTO_SECONDS', reason: 'A game rule.' },
+  { setting: 'IntakeConstants.PIVOT_kG 1', reason: 'Four times what holds the simulated intake (SIM_ARM_MASS_KG 3): it stands beside its target, and the test says so. 0.5 runs.' },
+  { setting: 'DRIVE_kV x0.6 and x1.5', reason: 'A test refuses a DRIVE_kV far from the datasheet value on purpose, and says what to type.' },
   { setting: 'The ends of the live ranges of gains, profile speeds, kV, IDLE_RPS (100), and the vision filters that are not listed',
     reason: 'The range accepts them, but no tuned robot has such a number.' },
   { setting: 'Elevator MAX_POSITION 1 and MIN_POSITION 20, climber MAX_POSITION 1 and MIN_POSITION 5, intake pivot maximum 0 and minimum 45',
