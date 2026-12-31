@@ -12,6 +12,7 @@ Var pid
   Delete "${DIR}\d3dcompiler_47.dll"
   Delete "${DIR}\dxcompiler.dll"
   Delete "${DIR}\dxil.dll"
+  Delete "${DIR}\electron_wer.dll"
   Delete "${DIR}\ffmpeg.dll"
   Delete "${DIR}\icudtl.dat"
   Delete "${DIR}\libEGL.dll"
