@@ -169,6 +169,22 @@ public class TestDispatchTest {
     }
 
     @Test
+    public void aLateTestStartIsRefusedAndALateStopStops() {
+        Recorder drive = new Recorder(TestHandler.KIND_DRIVE, "Tuning");
+        core.setTestHandler(drive);
+        core.setOpModeState("Tuning", "INIT");
+        String late = ",\"sentTs\":" + (KineticCore.now() - 2500);
+        Map<String, Object> r = send(start("drive").replace("\"req\":1", "\"req\":1" + late));
+        assertEquals(Boolean.FALSE, r.get("ok"));
+        assertTrue(String.valueOf(r.get("error")).contains("Start the test again."));
+        assertTrue(drive.calls.toString(), drive.calls.isEmpty());
+        send("{\"t\":\"testStop\",\"req\":2" + late + "}");
+        assertEquals(Arrays.asList("testStop"), drive.calls);
+        r = send(start("drive").replace("\"req\":1", "\"req\":3,\"sentTs\":" + (KineticCore.now() - 1300)));
+        assertEquals(Boolean.TRUE, r.get("ok"));
+    }
+
+    @Test
     public void everyTestCommandIsRefusedWithNoHandler() {
         Map<String, Object> r = send(start("drive"));
         assertEquals(Boolean.FALSE, r.get("ok"));

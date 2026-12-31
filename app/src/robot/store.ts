@@ -1088,7 +1088,10 @@ export const useRobot = create<RobotStore>((set, get) => {
       if (get().status !== 'connected' || !ws || ws.readyState !== WebSocket.OPEN) return false;
       if (get().notResponding && refusedWhileSilent(msg)) return false;
       if (gamepadsHeldOff && msg.t === 'gamepad' && msg.enabled) return false;
-      ws.send(JSON.stringify(msg));
+      // When it was sent, on the robot clock: the robot refuses motion that waited in a paused connection (opMode()
+      // stamps INIT and START itself).
+      const stamp = clockOffset != null && (msg.t === 'hwSet' || msg.t === 'testStart');
+      ws.send(JSON.stringify(stamp ? { ...msg, sentTs: robotNowMs() } : msg));
       return true;
     },
 

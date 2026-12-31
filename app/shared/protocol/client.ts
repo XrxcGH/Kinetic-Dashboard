@@ -85,6 +85,8 @@ export interface HwSetCmd {
     | 'power' | 'position' | 'velocity' | 'stop' | 'currentLimit' | 'clearFault' | 'watch'
     | 'signCheck' | 'pairNudge' | 'servoMin' | 'servoMax' | 'pwmLow' | 'pwmHigh' | 'pwmEnable' | 'snapshot';
   value?: number;
+  /** The robot clock when the app sent it: a late command that moves something is refused (stop never is). */
+  sentTs?: number;
   req?: number;
 }
 export interface PingCmd { t: 'ping'; id: number }
