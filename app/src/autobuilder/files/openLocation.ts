@@ -1,4 +1,5 @@
 // Opens a location in the editor, or starts a new project.
+import { FILE_ALLIANCE_FLIP } from '../model';
 import { AUTO_PROJECT_FILE, type KProject } from '@shared/protocol';
 import { askConfirm } from '../../components/Modal';
 import { notify } from '../../components/toast';
@@ -67,7 +68,12 @@ export async function openLocation(loc: StorageLocation, opts: { skipConfirm?: b
     const hashes: Record<string, string> = {};
     if (r.projectHash) hashes.project = r.projectHash;
     for (const e of r.entries) hashes[fileKey(e.kind, e.name)] = e.hash;
-    const project = r.project ?? (await newProjectFromAppDefaults());
+    let project = r.project;
+    if (!project) {
+      project = await newProjectFromAppDefaults();
+      // files without a project file are not a new project: the robot runs them with its own flip
+      if (r.entries.length) project = { ...project, allianceFlip: FILE_ALLIANCE_FLIP };
+    }
     st().loadAll(
       loc,
       project,

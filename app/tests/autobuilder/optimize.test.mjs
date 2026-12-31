@@ -14,7 +14,8 @@ import { startOptimize } from '../../src/autobuilder/optimize/client.ts';
 import { joinTurnDeg, travelAngle } from '../../src/autobuilder/optimize/held.ts';
 import { optimize, optimizeInSlices } from '../../src/autobuilder/optimize/optimize.ts';
 
-const project = defaultProject();
+// the areas and routes below are placed for a left to right mirror
+const project = { ...defaultProject(), allianceFlip: 'mirrorX' };
 const ALL = { curves: true, waypoints: true, turnTiming: true, heldStretches: false, extraRoomIn: 0 };
 const SLOW = { ...project.defaultConstraints, maxVelIn: 12 };
 

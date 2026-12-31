@@ -5,7 +5,7 @@
 // season pack's zone id into a shape in the frame asked for (zone resolution
 // lives here, not in @shared, because @shared is the lowest layer).  Pure: relative runtime imports carry the .ts suffix
 // so node tests can import this file.
-import type { FieldOp, KKeepOutShape, KPoint } from '@shared/protocol';
+import type { AllianceFlip, FieldOp, KKeepOutShape, KPoint } from '@shared/protocol';
 import { parseZoneRef, resolveZoneRef, type AllianceId } from '../../../shared/season.ts';
 import { pedroHeadingToFrame, pedroPointToFrame, type FieldFrame } from '../routePlan.ts';
 import { BIOBUZZ_2026 } from './biobuzz2026.ts';
@@ -32,9 +32,11 @@ export interface FieldPreset {
   zones?: readonly FieldZone[];
   /** The AprilTag layout id for this field (one of TAG_LAYOUT_IDS in field/tagLayouts); absent when none. */
   tagLayout?: string;
+  /** How this field's blue side follows from the red side; absent when Kinetic does not know. */
+  allianceFlip?: AllianceFlip;
 }
 
-const BIOBUZZ: FieldPreset = { ...BIOBUZZ_2026, zones: BIOBUZZ_2026_ZONES, tagLayout: 'biobuzz' };
+const BIOBUZZ: FieldPreset = { ...BIOBUZZ_2026, zones: BIOBUZZ_2026_ZONES, tagLayout: 'biobuzz', allianceFlip: 'rotate180' };
 
 export const FIELD_PRESETS: FieldPreset[] = [BIOBUZZ, { id: 'plain', name: 'Plain tiles', size: 0, tiles: 6, ops: [] }];
 

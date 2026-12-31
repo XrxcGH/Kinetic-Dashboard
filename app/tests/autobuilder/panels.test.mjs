@@ -102,7 +102,7 @@ test('keep-outs: shape type changes keep the center and size', () => {
 });
 
 test('keep-outs: mirror follows the original; removing the original unlinks it', () => {
-  let p = defaultProject();
+  let p = { ...defaultProject(), allianceFlip: 'mirrorX' };
   p = { ...p, keepOut: keepOutsForProject('biobuzz-2026', 'pedro', p.fieldSizeIn) };
   const half = p.keepOut.find((k) => k.id === 'preset-blue-half');
   const m = mirrorKeepOut(p, { ...half, alliance: 'red', shape: { type: 'rect', cx: 20, cy: 30, w: 10, h: 6, rotationDeg: 30 } });
