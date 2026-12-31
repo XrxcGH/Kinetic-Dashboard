@@ -4,7 +4,7 @@
 // Run: npm test
 import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { setupDom } from './solo/dom.mjs';
+import { setupDom, FakeSocket } from './solo/dom.mjs';
 
 let D;
 let M;
@@ -17,6 +17,7 @@ before(async () => {
     `export { ToastHost } from './src/components/toast.tsx';`,
     `export { PracticeStop } from './src/tuning/PracticeStop.tsx';`,
     `export { connectionBarCrash, windowCrash } from './src/shell/CrashGuard.tsx';`,
+    `export { onEscStop } from './src/robot/autoStop.ts';`,
   ], { beforeLoad: (win) => (globalThis.MutationObserver = win.MutationObserver) });
   M = D.M;
 });
@@ -56,6 +57,9 @@ test('before there was a connection, the bar has no STOP', async () => {
   await open();
   assert.equal(bar(), null);
   await M.act(async () => M.useRobot.getState().connect('127.0.0.1', 8099));
+  assert.equal(bar(), null);
+  // A first try that fails lost nothing.
+  await M.act(async () => FakeSocket.all.at(-1).onclose?.({ code: 1006 }));
   assert.equal(bar(), null);
 });
 
@@ -172,5 +176,68 @@ test('STOP in the practice drill, with the link lost while an OpMode runs, says 
   await M.act(async () => void D.click(D.win.document.querySelector('[data-run-stop]')));
   await wait(30);
   assert.match(D.win.document.body.textContent, /Not connected to the robot\. Use the Driver Station to stop the robot\./);
+  // The view covers the messages, so it says it itself.
+  assert.match(D.win.document.querySelector('[data-run-overlay] .ro-stop-note')?.textContent ?? '', /Not connected to the robot\./);
   assert.equal(sock.of('opmode').length, 0);
+});
+
+// A message that was closed takes 200 ms to leave: looked for sooner, the old one answers.
+const LEAVE_MS = 250;
+const NOT_CONNECTED = /Not connected to the robot\. Use the Driver Station to stop the robot\./;
+const said = () => NOT_CONNECTED.test(D.win.document.body.textContent);
+
+test('Esc says that STOP cannot go out after a lost link, also with nothing running at the last report', async () => {
+  await connect();
+  await open();
+  await say('STOPPED');
+  // Long after any START of an earlier test, which alone would make Esc answer.
+  const real = performance.now;
+  performance.now = () => real.call(performance) + 10_000;
+  try {
+    await drop();
+  } finally {
+    performance.now = real;
+  }
+  await wait(LEAVE_MS);
+  assert.equal(said(), false);
+  await M.act(async () => M.onEscStop({ key: 'Escape', repeat: false }));
+  await wait(30);
+  assert.equal(said(), true);
+});
+
+test('a press on a STOP of its own that is gone by the end of the press says that STOP cannot go out', async () => {
+  await connect();
+  await open();
+  await say('RUNNING');
+  const own = D.win.document.createElement('button');
+  own.dataset.ownStop = 'all';
+  own.className = 'op-stop';
+  page.host.appendChild(own);
+  const pointer = (el, type) =>
+    M.act(async () => {
+      const e = new D.win.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, detail: 1 });
+      Object.defineProperty(e, 'pointerType', { value: 'mouse' });
+      el.dispatchEvent(e);
+    });
+  await pointer(own, 'pointerdown');
+  await drop();
+  own.remove();
+  await wait(LEAVE_MS);
+  assert.equal(said(), false);
+  await pointer(D.win.document.body, 'pointerup');
+  await wait(30);
+  assert.equal(said(), true);
+});
+
+test('a replay after a lost link leaves the STOP that says so; another robot address does not', async () => {
+  await connect();
+  await open();
+  await say('STOPPED');
+  await drop();
+  await M.act(async () => M.useRobot.getState().startReplay('run', [{ lt: 0, m: { t: 'opmodeState', name: '$Stop$Robot$', state: 'STOPPED', ts: 1 } }]));
+  assert.equal(bar(), null);
+  await M.act(async () => M.useRobot.getState().exitReplay());
+  assert.deepEqual(bar(), LOST);
+  await M.act(async () => M.useRobot.getState().connect('127.0.0.2', 8099));
+  assert.equal(bar(), null);
 });

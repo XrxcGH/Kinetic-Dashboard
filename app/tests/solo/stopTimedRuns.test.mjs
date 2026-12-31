@@ -558,3 +558,12 @@ test('no STOP button says that STOP failed when the link was lost: it may have a
     await inAct(() => M.useRobot.getState().disconnect());
   }
 });
+
+test('Autos & Field: the run view shows a STOP that was not confirmed, in place of "Stopping."', async () => {
+  await timedRun('Autos & Field');
+  await inAct(() => D.key(' '));
+  const note = () => D.win.document.querySelector('[data-run-overlay] .ro-stop-note')?.textContent ?? '';
+  for (let i = 0; i < 60 && !note(); i++) await inAct(() => wait(100));
+  assert.match(note(), /Press STOP on the Driver Station now\./);
+  assert.doesNotMatch(D.win.document.querySelector('[data-run-overlay]').textContent, /Stopping\./);
+});

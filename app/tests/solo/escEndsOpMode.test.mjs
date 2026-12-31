@@ -49,17 +49,17 @@ test('a run stopped with Esc says that the OpMode ended and how to start it agai
   const sock = D.connect();
   await opMode(sock, 'Kinetic Drive Tuning', 'INIT');
   const esc = await readRun(sock, 'Escape');
-  assert.match(esc, /Stopped with Esc\. Kinetic Drive Tuning ended too: press INIT Drive Tuning to go on\./);
+  assert.match(esc, /Stopped with Esc\. STOP went to Kinetic Drive Tuning too: press INIT Drive Tuning to go on\./);
   assert.equal(sock.of('testStop').at(-1).reason, 'Stopped with Esc.', 'the kept stop reason is unchanged');
   await opMode(sock, 'Kinetic Drive Tuning', 'INIT');
   const space = await readRun(sock, ' ');
   assert.match(space, /Stopped with a key\./);
-  assert.equal(/ended too/.test(space), false);
+  assert.equal(/STOP went to/.test(space), false);
 });
 
 test('a countdown canceled with Esc does not claim that nothing was sent', async () => {
   const sock = D.connect();
-  for (const [key, want] of [['Escape', /Canceled with Esc\. Kinetic Mechanism Tuning ended too: press INIT Mechanism Tuning to go on\./], [' ', /Canceled\. Nothing was sent to the robot\./]]) {
+  for (const [key, want] of [['Escape', /Canceled with Esc\. STOP went to Kinetic Mechanism Tuning too: press INIT Mechanism Tuning to go on\./], [' ', /Canceled\. Nothing was sent to the robot\./]]) {
     await opMode(sock, 'Kinetic Mechanism Tuning', 'INIT');
     const ui = await D.mount(M.createElement(M.TestControls, { spec: SPEC, kind: 'stand' }));
     await M.act(async () => ui.host.querySelector('.tc-start').click());
@@ -80,7 +80,7 @@ test('Practice stop with Esc says what to press while an OpMode ran, and only th
     return ui.host.querySelector('.ps-result').textContent;
   };
   await opMode(sock, 'Kinetic Device Tester', 'RUNNING');
-  assert.equal(await drill('Escape'), 'Stopped with Esc. You are ready. Kinetic Device Tester ended too: press Start Device Tester to go on.');
+  assert.equal(await drill('Escape'), 'Stopped with Esc. You are ready. STOP went to Kinetic Device Tester too: press Start Device Tester to go on.');
   await M.act(async () => document.querySelector('.ro-close')?.click());
   assert.equal(await drill(' '), 'Stopped with Space. You are ready.');
   await M.act(async () => document.querySelector('.ro-close')?.click());

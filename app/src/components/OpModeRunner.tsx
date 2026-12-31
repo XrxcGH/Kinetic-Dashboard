@@ -17,7 +17,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { OpModeFlavor, OpModeInfo, OpModeRun } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
-import { notify } from './toast';
+import { notify, useStopToast } from './toast';
 import { useInterval } from '../lib/hooks';
 import { usePersistentState } from '../lib/storage';
 import { useAutoStopAuto } from '../lib/appSettings';
@@ -236,6 +236,7 @@ export function OpModeRunner({
   const swap = useInitSwap();
   const { focusRef, confirm } = useConfirmInit<HTMLDivElement>();
   const canStop = useEscStops();
+  const stopToast = useStopToast(); // the run view shows it, in place of "Stopping."
   const startReady = !!inInit && !swap;
   const elapsed = useStateElapsed(!!active);
   // The countdown (and the automatic STOP at 0) only applies to an OpMode of this runner's flavor:
@@ -660,7 +661,9 @@ export function OpModeRunner({
                 : timed.stopFailed
                   ? OPMODE_STOP_FAILED
                   : timed.stopReason
-                    ? OPMODE_STOPPING
+                    ? stopToast
+                      ? undefined
+                      : OPMODE_STOPPING
                     : timed.phase === 'starting'
                       ? 'Sending START.'
                       : undefined

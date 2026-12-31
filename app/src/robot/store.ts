@@ -667,7 +667,6 @@ export const useRobot = create<RobotStore>((set, get) => {
       devices: null,
       gamepadStatus: null,
       latencyMs: null,
-      linkWasLost: false,
       ...also,
     });
   }
@@ -721,7 +720,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     const { opModeState: op, competitionRobot } = get();
     // A robot that turned competition mode on closed the link on purpose.
     if (op?.name && !isIdleState(op) && !competitionRobot) showLostNotice(op.name, op.state === 'RUNNING');
-    set({ status: lostStatus(), notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false, linkWasLost: true });
+    set({ status: lostStatus(), notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false, linkWasLost: get().linkWasLost || get().status === 'connected' });
   }
 
   /** Silent for too long: closes the socket, which would stay open for minutes, and goes on as when it closes itself. */
@@ -986,10 +985,12 @@ export const useRobot = create<RobotStore>((set, get) => {
       const ports = portCandidates(typed, rememberedPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h), DEFAULT_PORT, FALLBACK_PORT);
       const p = ports[0];
       const moved = h !== get().host;
+      // A loss belongs to the robot at that address: a replay or a new try at it keeps the STOP that says so.
+      const forget = moved ? { linkWasLost: false } : null;
       // Competition mode (the app setting): no robot connection at all.  The address is kept; no reconnect is scheduled.
       if (get().competitionLocal) {
         saveConnection(h, p, auto);
-        const to = { host: h, port: p, portAuto: auto };
+        const to = { host: h, port: p, portAuto: auto, ...forget };
         if (!moved) set(to);
         else if (replayActive) set({ ...to, noLibrary: false, competitionRobot: null });
         else resetRobotData({ ...to, noLibrary: false, competitionRobot: null });
@@ -1017,7 +1018,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       // Every try clears the robot's competition message: the loop's tries too, since the loop pauses after that message
       // until the user presses Connect.
       const status: ConnStatus = retry ? 'reconnecting' : 'connecting';
-      const next: Partial<RobotStore> = { host: h, port: p, portAuto: auto, status, notResponding: false, autoReconnect: true, topicsListed: false, competitionRobot: null };
+      const next: Partial<RobotStore> = { host: h, port: p, portAuto: auto, status, notResponding: false, autoReconnect: true, topicsListed: false, competitionRobot: null, ...forget };
       // Another robot: nothing the last one said is true of it.  One step, so nobody sees the new address with the old data.
       if (moved) resetRobotData({ ...next, noLibrary: false, lastError: null });
       else set(next);

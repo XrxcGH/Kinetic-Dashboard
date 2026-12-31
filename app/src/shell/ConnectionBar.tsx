@@ -282,7 +282,7 @@ export function ConnectionBar() {
   const showRec = recording && !(showDetails && lv >= LV_NO_REC);
   const tight = lv >= LV_TIGHT;
   // To type another address, disconnect first: then the box is back.
-  const showAddr = !(((connected && !replay && showDetails) || lost) && lv >= LV_NO_ADDR);
+  const showAddr = !(((connected && !replay && showDetails) || (lost && status !== 'disconnected')) && lv >= LV_NO_ADDR);
   const iconDisconnect = (connected || lost) && lv >= LV_ICON_DISCONNECT;
 
   useEffect(() => {

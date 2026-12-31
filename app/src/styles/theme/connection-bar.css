@@ -154,11 +154,13 @@
 }
 /* STOP stays above the open side menu of a small window and its scrim (z 89 and 90, nav.css), and above the title bar
    that full screen shows over this bar (z 120, titlebar.css). */
-.nav-overlay .connbar-stop {
+.nav-overlay .connbar-stop,
+.nav-overlay .connbar-stop-off {
   position: relative;
   z-index: 91;
 }
-.titlebar.fs-reveal ~ .app-body .connbar-stop {
+.titlebar.fs-reveal ~ .app-body .connbar-stop,
+.titlebar.fs-reveal ~ .app-body .connbar-stop-off {
   position: relative;
   z-index: 121;
 }
