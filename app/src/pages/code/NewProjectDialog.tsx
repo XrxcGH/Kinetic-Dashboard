@@ -597,8 +597,8 @@ function ResultView({ result, gitText }: { result: TemplateCreateResult; gitText
         <span>{gitText}</span>
       </Callout>
       <Callout kind="warn">
-        <strong>Before the first START with a lift or an arm turned on, pass Check on the Mechanisms page.</strong>{' '}
-        <span>With a wrong direction constant, it drives up instead of down.</span>
+        <strong>Before the first START with a lift or an arm turned on, pass Check on the Mechanisms page, press Write the values on its Save step, then build and deploy.</strong>{' '}
+        <span>With a wrong direction constant, it drives up instead of down. Passing Check alone does not change the robot code.</span>
       </Callout>
       {result.log.length > 0 && (
         <div className="cd-field">

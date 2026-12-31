@@ -4,6 +4,10 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.40
 
+- **Mechanisms**: in a starter template project, a new Devices list takes the motor directions from `RobotConstants.java`. It set every motor to FORWARD, so Check could pass while a lift or an arm in your code ran the other way. **Check** and **Save** now warn while the code and the list differ.
+- **Mechanisms**: the message about a missing mechanism class now gives the link and the folder to copy it from.
+- **New project** and the guides now say all the steps before the first START with a lift or an arm, and what **The robot's configuration decides** picks when a sensor is missing.
+- **Drive Tuning**: in a template project whose configuration decides the sensor, Setup now starts from the sensor on the robot, not from Pinpoint.
 - **New project** now starts from FTC template 1.1.0, which adds safety fixes for a lift or an arm after a hub loses power. Projects that you already have do not change by themselves.
 - **Mechanisms**: in a project from FTC template 1.1.0 or newer, Kinetic no longer creates a missing mechanism class, because its copy is older. It names the file to copy from the Kinetic FTC Template on GitHub.
 - **STOP** in the connection bar stays in its place, grayed out, whenever the robot connection is lost, also when no OpMode ran at the last report or Kinetic does not know. It could go away, although an OpMode might run. The screen that replaces a connection bar that stopped working, or a whole window, does the same and says to press STOP on the Driver Station.
