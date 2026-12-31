@@ -8,6 +8,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Mechanisms**: in a project from FTC template 1.1.0 or newer, Kinetic no longer creates a missing mechanism class, because its copy is older. It names the file to copy from the Kinetic FTC Template on GitHub.
 - **STOP** in the connection bar stays in its place, grayed out, whenever the robot connection is lost, also when no OpMode ran at the last report or Kinetic does not know. It could go away, although an OpMode might run. The screen that replaces a connection bar that stopped working, or a whole window, does the same and says to press STOP on the Driver Station.
 - **STOP** on **Drive Tuning** and the other tuning pages, and in the **Practice stop** drill, now says that it cannot send when the link was lost. A press did nothing and said nothing. The same goes for a press on any **STOP** during which the link drops.
+- **Setup on Windows**: installing Kinetic on a computer for the first time no longer stops at random. The setup could crash before it installed anything, and trying again helped.
+- **Robot connection**: the package that carries it is updated. Its older version could be crashed by broken data from the network.
 
 ## 1.9.39
 
