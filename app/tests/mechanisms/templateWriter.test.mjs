@@ -11,6 +11,9 @@ import {
   SECTION_FOR_TYPE,
   TEMPLATE_MAP_FILE,
   classPasteLines,
+  codeDirectionsOf,
+  directionProbes,
+  directionWarning,
   enabledProbe,
   formatPathAValue,
   matchSection,
@@ -180,7 +183,7 @@ test('device names: no map, another name or type, a wrist, or no hardware for th
 test('the Devices step offers the map\'s names through the one project loader, as one undoable edit', () => {
   const src = readFileSync(new URL('../../src/pages/mechanisms/DevicesStep.tsx', import.meta.url), 'utf8');
   assert.match(src, /import \{ useTemplateProject \} from '\.\.\/\.\.\/lib\/useTemplateProject';/);
-  assert.match(src, /const fromTemplate = templateDevices\(name, k, template\);/);
+  assert.match(src, /const fromTemplate = templateDevices\(name, k, template, directions\.code \?\? undefined\);/);
   assert.match(src, /\{fromTemplate\?\.patch && \(/, 'shown only while something is left to fill');
   assert.match(src, /onEdit\(fromTemplate\.patch\)/);
   assert.doesNotMatch(src, /useEffect\([^)]*fromTemplate/, 'never filled without a click');
@@ -555,7 +558,10 @@ test('a missing class is created only for the template version its text comes fr
   for (const templateVersion of ['1.0.1', '1.1.0', '2.0.0', null, 'next']) {
     for (const section of ['Lift', 'Arm', 'Flywheel', 'Turret', 'Intake', 'Claw']) {
       const r = planTemplateClass({ ...match, section }, { ...READ, templateVersion });
-      assert.deepEqual(r, { ok: false, error: `${section}.java is missing, and Kinetic cannot create it for this version of the template, so copy that file from the Kinetic FTC Template on GitHub.` }, `${templateVersion} ${section}`);
+      assert.equal(r.ok, false, `${templateVersion} ${section}`);
+      assert.match(r.error, new RegExp(`^${section}\\.java is missing.*https://github\\.com/XrxcGH/Kinetic-FTC-Template \\(folder TeamCode/.*/subsystems/mechanisms\\) into TeamCode/.*/teamcode/subsystems/mechanisms\\.$`));
+      const moved = planTemplateClass({ ...match, section, constantsFile: 'TeamCode/src/main/java/org/example/robot/RobotConstants.java' }, { ...READ, templateVersion });
+      assert.match(moved.error, /into TeamCode\/src\/main\/java\/org\/example\/robot\/subsystems\/mechanisms\. Then change org\.firstinspires\.ftc\.teamcode in its package and import lines to org\.example\.robot\.$/);
     }
   }
 });
@@ -608,4 +614,59 @@ test('the Save step: path A only with a map and a matching section; paths B and 
   assert.match(card, /native\.git\.status\(/);
   assert.match(card, /useState\(false\)/, 'ENABLED starts off');
   assert.doesNotMatch(card, /JSON\.parse|native\.fs\.writeText/);
+});
+
+// The code's directions as the app reads them: the writer's dry run over the project's RobotConstants.java.
+const codeOf = (match, text) => {
+  const probes = directionProbes(match);
+  return codeDirectionsOf(probes, applyTargetEdits(text, RC_FILE, probes).results);
+};
+const PROJECT_READ = parseTemplateProject(MAP_TEXT);
+const fresh = (name, type, text) => {
+  const k = newMechanism(type);
+  return { ...k, ...templateDevices(name, k, PROJECT_READ, codeOf(matchOf(name, k), text)).patch };
+};
+
+test('a new Devices list starts from the directions in the code, and keeps forward when one cannot be read', () => {
+  const lift = fresh('Lift', 'lift', RC);
+  assert.deepEqual(lift.motors.map((m) => m.direction), ['FORWARD', 'REVERSE'], 'the template lift: the right motor is reversed');
+  const odd = RC.replace('RIGHT_DIRECTION = DcMotorSimple.Direction.REVERSE', 'RIGHT_DIRECTION = flip(LEFT_DIRECTION)');
+  assert.notEqual(odd, RC);
+  assert.equal(codeOf(matchOf('Lift', lift), odd).RIGHT_DIRECTION, undefined);
+  assert.equal(fresh('Lift', 'lift', odd).motors[1].direction, 'FORWARD');
+});
+
+test('one warning while the list and the code differ, gone when they are equal', () => {
+  const k = fresh('Lift', 'lift', RC);
+  const match = matchOf('Lift', k);
+  assert.equal(directionWarning(k, match, codeOf(match, RC)), null);
+  // a list made by an older version: every motor forward
+  const old = { ...k, motors: k.motors.map((m) => ({ ...m, direction: 'FORWARD' })) };
+  const text = directionWarning(old, match, codeOf(match, RC));
+  assert.match(text, /liftRight is FORWARD in Kinetic and REVERSE in the code \(RobotConstants\.Mechanisms\.Lift\.RIGHT_DIRECTION\)/);
+  assert.match(text, /drives up instead of down/);
+  assert.match(text, /press Write the values on the Save step \(Starter template\), then build and deploy/);
+  assert.doesNotMatch(text, /You changed it/);
+  // Kinetic wrote REVERSE before and the code was changed since: the writer keeps the code's unless told
+  const output = { path: 'A', file: null, lastWritten: {}, pathA: { section: 'Lift', templateVersion: null, file: RC_FILE, lastWritten: { 'Mechanisms.Lift.RIGHT_DIRECTION': 'REVERSE' } } };
+  const changed = RC.replace('RIGHT_DIRECTION = DcMotorSimple.Direction.REVERSE', 'RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD');
+  assert.match(directionWarning({ ...k, output }, match, codeOf(match, changed)), /check Use Kinetic.s first/);
+});
+
+test('a reversed arm over forward code warns, and an unreadable constant says it could not be compared', () => {
+  const arm = fresh('Arm', 'arm', RC);
+  const match = matchOf('Arm', arm);
+  const reversed = { ...arm, motors: [{ ...arm.motors[0], direction: 'REVERSE' }] };
+  assert.match(directionWarning(reversed, match, codeOf(match, RC)), /arm is REVERSE in Kinetic and FORWARD in the code \(RobotConstants\.Mechanisms\.Arm\.DIRECTION\)/);
+  const text = directionWarning(arm, match, {});
+  assert.match(text, /could not compare the direction with RobotConstants\.Mechanisms\.Arm\.DIRECTION/);
+  assert.match(text, /set RobotConstants\.Mechanisms\.Arm\.DIRECTION to FORWARD in RobotConstants\.java, then build and deploy/);
+});
+
+test('Check and Save show the direction warning, and Devices starts from the code', () => {
+  const src = (f) => readFileSync(new URL(`../../src/pages/mechanisms/${f}`, import.meta.url), 'utf8');
+  assert.match(src('CheckStep.tsx'), /k\.checkedAt && directions\.warning \?/);
+  assert.match(src('CheckStep.tsx'), /done=\{!!k\.checkedAt && !directions\.warning\}/);
+  assert.match(src('SaveStep.tsx'), /\{directions\.warning && \(/);
+  assert.match(src('DevicesStep.tsx'), /templateDevices\(name, k, template, directions\.code \?\? undefined\)/);
 });

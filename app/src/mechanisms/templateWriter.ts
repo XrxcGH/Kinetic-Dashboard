@@ -30,7 +30,7 @@ import { constantValues } from './java/ownedValues.ts';
 import { javaNumber } from './java/javaText.ts';
 import { withHoming } from './ownership.ts';
 import { MECHANISM_TYPE_LABELS, encoderMotor, isPositionType, parentArm, ticksToUnits } from './types.ts';
-import type { AnyKineticMechanism, GainKey, KineticMechanism, MechMotor, MechOutput, MechanismType, MechanismUnits } from './types.ts';
+import type { AnyKineticMechanism, GainKey, KineticMechanism, MechMotor, MechOutput, MechanismType, MechanismUnits, MotorDirection } from './types.ts';
 
 // ------------------------------------------------------------------------------------------------ the map
 
@@ -150,6 +150,85 @@ const DEVICE_ROLES: Record<TemplateSection, { motors: string[]; limit?: string; 
   Claw: { servo: 'servo', motors: [] },
 };
 
+/** The direction constant of each section's motors, in the Devices step's order (the lead motor, then the second). */
+const DIRECTION_MEMBERS: Record<TemplateSection, readonly string[]> = {
+  Lift: ['LEFT_DIRECTION', 'RIGHT_DIRECTION'],
+  Arm: ['DIRECTION'],
+  Turret: ['DIRECTION'],
+  Flywheel: ['DIRECTION', 'FOLLOWER_DIRECTION'],
+  Intake: ['DIRECTION'],
+  Claw: [],
+};
+
+/** The directions the project's code has, by member.  A member that is not there could not be read. */
+export type CodeDirections = Readonly<Record<string, MotorDirection>>;
+
+/** Dry-run-only edits that read the section's direction constants (source.writeTargets; never written). */
+export function directionProbes(match: SectionMatch): TargetEdit[] {
+  const found = match.entries.filter((e) => DIRECTION_MEMBERS[match.section].includes(e.member));
+  return found.map((e) => editOf(e, 'FORWARD', { enable: false, lastWritten: {}, useKinetic: {} }));
+}
+
+/** What the writer read for those probes.  Only a plain FORWARD or REVERSE counts, not a constant or an expression. */
+export function codeDirectionsOf(probes: readonly TargetEdit[], results: readonly TargetEditResult[]): CodeDirections {
+  const out: Record<string, MotorDirection> = {};
+  probes.forEach((p, i) => {
+    const r = results[i];
+    if (r?.status !== 'ok' && r?.status !== 'unchanged') return;
+    const v = /(?:^|\.)(FORWARD|REVERSE)$/.exec(r.current?.trim() ?? '');
+    if (v) out[p.member] = v[1] as MotorDirection;
+  });
+  return out;
+}
+
+/**
+ * One warning while the Devices list and the code's direction constants differ or cannot be compared; null when every
+ * one is equal.  It speaks of the file only: what the robot runs is whatever was deployed last.
+ */
+export function directionWarning(
+  kinetic: Pick<KineticMechanism, 'type' | 'motors' | 'output'>,
+  match: SectionMatch,
+  code: CodeDirections,
+): string | null {
+  const { section } = match;
+  const lead = encoderMotor(kinetic) ?? kinetic.motors.find((x) => !x.follower) ?? kinetic.motors[0];
+  if (!lead) return null;
+  const motors = [lead, ...kinetic.motors.filter((x) => x !== lead)];
+  const saved = pathASavedOf(kinetic.output);
+  const differ: string[] = [];
+  const unread: string[] = [];
+  const byHand: string[] = [];
+  let kept = false;
+  DIRECTION_MEMBERS[section].forEach((member, i) => {
+    const motor = motors[i];
+    if (!motor) return;
+    const constant = `RobotConstants.Mechanisms.${section}.${member}`;
+    const now = code[member];
+    const name = motor.name.trim() || 'the motor';
+    if (now === motor.direction) return;
+    if (!now) unread.push(`${constant} (${name}, ${motor.direction} in Kinetic)`);
+    else {
+      differ.push(`${name} is ${motor.direction} in Kinetic and ${now} in the code (${constant})`);
+      const last = saved?.lastWritten[`Mechanisms.${section}.${member}`];
+      if (last !== undefined && last !== now) kept = true;
+    }
+    // The writer never sets a turret's direction (planValues), and cannot set what it cannot read.
+    if (section === 'Turret' || !now) byHand.push(`${constant} to ${motor.direction}`);
+  });
+  if (!differ.length && !unread.length) return null;
+
+  const out: string[] = [];
+  if (differ.length) out.push(`The motor directions are not in your code yet: ${listText(differ)}.`);
+  if (unread.length) out.push(`Kinetic could not compare the direction with ${listText(unread)}.`);
+  if (section === 'Lift' || section === 'Arm') out.push(`With a wrong direction, the ${section.toLowerCase()} drives up instead of down.`);
+  if (byHand.length) out.push(`Before the first START, set ${listText(byHand)} in RobotConstants.java, then build and deploy.`);
+  else {
+    out.push('Before the first START, press Write the values on the Save step (Starter template), then build and deploy.');
+    if (kept) out.push('If its preview says You changed it, check Use Kinetic’s first.');
+  }
+  return out.join(' ');
+}
+
 export interface TemplateDevices {
   section: TemplateSection;
   /** The configuration names the map gives this mechanism's devices, in the Devices step's order. */
@@ -162,7 +241,7 @@ export interface TemplateDevices {
  * The device names the starter template's map gives a mechanism: its `hardware` roles
  * `<Section>.<device>` (lib/templateProject.ts mechanismHardware), for a mechanism that matches a section the way path A
  * does (the section's name in any case, a type that fits it, not a wrist).  The patch only fills what is empty: no
- * motors yet (the map's motors, directions forward for the Check step to confirm), a motor with no name, no limit
+ * motors yet (the map's motors, with the code's directions, else forward, for the Check step to confirm), a motor with no name, no limit
  * switch, or no servo.  Null when the project has no map, the mechanism matches no section, or the map names none of
  * its devices.
  */
@@ -170,6 +249,7 @@ export function templateDevices(
   name: string,
   k: Pick<KineticMechanism, 'type' | 'mountedOn' | 'motors' | 'limitSwitch' | 'servo' | 'physics'>,
   project: TemplateProject | null | undefined,
+  code: CodeDirections = {},
 ): TemplateDevices | null {
   const section = SECTION_FOR_TYPE[k.type];
   if (!project || parentArm(k) || !same(name.trim(), section)) return null;
@@ -186,7 +266,8 @@ export function templateDevices(
   if (k.type !== 'servo' && motors.length) {
     if (!k.motors.length) {
       next = motors.map((m, i) => {
-        const out: MechMotor = { name: m.name, direction: 'FORWARD' };
+        const member = DIRECTION_MEMBERS[section][roles.motors.indexOf(m.role)];
+        const out: MechMotor = { name: m.name, direction: code[member] ?? 'FORWARD' };
         if (i === 0 && section !== 'Intake') out.encoder = true;
         if (i > 0) out.follower = true;
         return out;
@@ -651,7 +732,14 @@ export function planTemplateClass(match: SectionMatch, read: TemplateMapRead, da
   // A newer template, or one whose version cannot be read, would get a class that lacks its protections or does not compile.
   const version = extractVersion(read.templateVersion);
   if (!version || compareVersions(version, TEMPLATE_CLASS_VERSION) > 0) {
-    return { ok: false, error: `${match.section}.java is missing, and Kinetic cannot create it for this version of the template, so copy that file from the Kinetic FTC Template on GitHub.` };
+    const file = templateClassFile(match);
+    const folder = file.slice(0, file.lastIndexOf('/'));
+    const own = match.constantsFile.replace(/\\/g, '/').replace(/^.*src\/main\/java\//, '').split('/').slice(0, -1).join('.');
+    const rename = own === 'org.firstinspires.ftc.teamcode' ? '' : ` Then change org.firstinspires.ftc.teamcode in its package and import lines to ${own}.`;
+    return {
+      ok: false,
+      error: `${match.section}.java is missing, and Kinetic cannot create it for this version of the template. Copy it from https://github.com/XrxcGH/Kinetic-FTC-Template (folder TeamCode/src/main/java/org/firstinspires/ftc/teamcode/subsystems/mechanisms) into ${folder}.${rename}`,
+    };
   }
   return generateTemplateClass({
     section: match.section,

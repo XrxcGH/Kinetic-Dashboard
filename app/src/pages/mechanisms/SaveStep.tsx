@@ -60,6 +60,7 @@ import { TEMPLATE_MAP_FILE, matchSection, readTemplateMap, templateMapNotice, ty
 import { AfterSave, useSaveSession } from './AfterSave';
 import { HubGuardCard } from './HubGuardCard';
 import { PathACard } from './PathACard';
+import { useCodeDirections } from './useCodeDirections';
 import { PathCCard } from './PathCCard';
 import { CreatePreview, gainsUntuned, HomingCard, ReadBackCard, ReadyCard, SavePathCard, WrittenCard, type CreatePreviewData, type ReadBackRow, type WrittenResult } from './SaveCards';
 import { CATALOG_MOTORS, copyText, fmtDate } from './saveParts';
@@ -143,6 +144,7 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
   const pathA = offerA && (pathPick ?? (update ? 'B' : 'A')) === 'A';
 
   const guard = useHubGuard(name, kinetic, projectDir, output?.file);
+  const directions = useCodeDirections(name, kinetic);
 
   // a different mechanism, or a new setup, starts the step over
   useEffect(() => {
@@ -381,6 +383,13 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
       </div>
 
       <ReadyCard name={name} className={className} kinetic={kinetic} issues={issues} checkedThisSession={checkedThisSession} notRun={notRun} guard={guard} />
+
+      {directions.warning && (
+        <p className="mx-callout mx-callout-warn" role="status" data-mech-direction-warning>
+          <Icon name="alert" size={16} />
+          <span>{directions.warning}</span>
+        </p>
+      )}
 
       {position && <HomingCard kinetic={kinetic} homing={m.homing} onPick={(h) => dispatch({ type: 'edit', name, patch: { homing: h }, at: nowIso() })} />}
 
