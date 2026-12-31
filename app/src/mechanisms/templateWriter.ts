@@ -13,6 +13,8 @@ import type { TargetEdit, TargetEditResult } from '../../shared/ipc.ts';
 import type { CatalogMotor } from '../../shared/motorCatalog.ts';
 import { checkValue, loadTemplateTargetMap } from '../tuning/drive/targetMap.ts';
 import { listText } from '../lib/text.ts';
+import { compareVersions, extractVersion } from '../../shared/semver.ts';
+import { TEMPLATE_CLASS_VERSION } from './templateClasses.ts';
 import { TEMPLATE_MAP_PATH, mechanismHardware, parseTemplateProject, type TemplateProject, type TemplateTarget } from '../lib/templateProject.ts';
 import { isDerivedTicks } from '../lib/templateSetup.ts';
 import { HOMING, homeTimeout } from './java/homeTimeout.ts';
@@ -646,6 +648,11 @@ export function templateClassFile(match: SectionMatch): string {
 
 /** The section's class from the map (java/templateClass.ts generateTemplateClass), or one sentence why Kinetic cannot create it. */
 export function planTemplateClass(match: SectionMatch, read: TemplateMapRead, date?: string): TemplateClassResult {
+  // A newer template, or one whose version cannot be read, would get a class that lacks its protections or does not compile.
+  const version = extractVersion(read.templateVersion);
+  if (!version || compareVersions(version, TEMPLATE_CLASS_VERSION) > 0) {
+    return { ok: false, error: `${match.section}.java is missing, and Kinetic cannot create it for this version of the template, so copy that file from the Kinetic FTC Template on GitHub.` };
+  }
   return generateTemplateClass({
     section: match.section,
     constantsFile: match.constantsFile,

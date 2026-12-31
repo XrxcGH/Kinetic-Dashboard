@@ -171,6 +171,13 @@ test('What Kinetic will do: the target, the template version, placeholders, the 
   assert.equal(other[5].text, 'No Git repository');
 });
 
+test('the success view warns about the first START with a lift or an arm, and does not run the title into the text', () => {
+  assert.match(
+    read('src/pages/code/NewProjectDialog.tsx'),
+    /<strong>Before the first START with a lift or an arm turned on, pass Check on the Mechanisms page\.<\/strong>\{' '\}\s*<span>With a wrong direction constant, it drives up instead of down\.<\/span>/,
+  );
+});
+
 test('the success view: START_HERE.md before README.md, Android Studio only when found, and each git state in words', () => {
   const result = (git) => ({ ok: true, projectDir: 'C:\\Robotics\\Robot-12345', git, log: [] });
   const a = resultActions(result('committed'), { startHere: true, readme: true }, { androidStudio: true });

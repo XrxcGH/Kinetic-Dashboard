@@ -548,6 +548,18 @@ test('a missing class: the template class from the map, against the goldens', ()
   );
 });
 
+test('a missing class is created only for the template version its text comes from', () => {
+  const match = matchOf('Lift', { type: 'lift' });
+  for (const templateVersion of ['1.0.0', '0.9.0']) assert.equal(planTemplateClass(match, { ...READ, templateVersion }).ok, true, templateVersion);
+  // Newer, missing, or unreadable: refused, for every class.
+  for (const templateVersion of ['1.0.1', '1.1.0', '2.0.0', null, 'next']) {
+    for (const section of ['Lift', 'Arm', 'Flywheel', 'Turret', 'Intake', 'Claw']) {
+      const r = planTemplateClass({ ...match, section }, { ...READ, templateVersion });
+      assert.deepEqual(r, { ok: false, error: `${section}.java is missing, and Kinetic cannot create it for this version of the template, so copy that file from the Kinetic FTC Template on GitHub.` }, `${templateVersion} ${section}`);
+    }
+  }
+});
+
 test('a missing class reads only members the map lists, or refuses with one sentence', () => {
   const match = matchOf('Lift', { type: 'lift' });
   const members = match.entries.map((e) => e.member).filter((m) => m !== 'KD');

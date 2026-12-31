@@ -5,6 +5,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 ## 1.9.40
 
 - **New project** now starts from FTC template 1.1.0, which adds safety fixes for a lift or an arm after a hub loses power. Projects that you already have do not change by themselves.
+- **Mechanisms**: in a project from FTC template 1.1.0 or newer, Kinetic no longer creates a missing mechanism class, because its copy is older. It names the file to copy from the Kinetic FTC Template on GitHub.
 
 ## 1.9.39
 

@@ -596,6 +596,10 @@ function ResultView({ result, gitText }: { result: TemplateCreateResult; gitText
         </div>
         <span>{gitText}</span>
       </Callout>
+      <Callout kind="warn">
+        <strong>Before the first START with a lift or an arm turned on, pass Check on the Mechanisms page.</strong>{' '}
+        <span>With a wrong direction constant, it drives up instead of down.</span>
+      </Callout>
       {result.log.length > 0 && (
         <div className="cd-field">
           <span className="cd-field-label">Log</span>

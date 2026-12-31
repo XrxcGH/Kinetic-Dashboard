@@ -31,6 +31,8 @@ On the **Template** tab, **New project…** makes a project from the Kinetic sta
 
 To add a sensor later, mount it, name it in the robot configuration, and change `Localizer.TYPE`. The project's `docs/HARDWARE.md` has the names.
 
+**Before the first START with a lift or an arm turned on, pass Check on the Mechanisms page.** With a wrong direction constant, it drives up instead of down.
+
 **A project made with Kinetic 1.9.39 or earlier** does not notice when a hub loses power for a moment: the encoders count from 0 again, and a lift or an arm can then drive into its end stop. Kinetic does not change the robot code of a project that you already have. The project's `README.md` on GitHub says how to take the newer template code, under [Updating your copy](https://github.com/XrxcGH/Kinetic-FTC-Template#updating-your-copy). Until then, when a hub loses power, press **STOP**, lower the mechanism, and turn the whole robot off and on. **Restart Robot** in the Driver Station menu is not enough. A turret must face forward when you switch the robot on.
 
 ### A kit project from an older Kinetic
