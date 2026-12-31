@@ -76,7 +76,7 @@ test('while an OpMode runs, the big STOP of the drill stops it too, and the dril
   let [before, after, n] = await drill((stop) => D.click(stop));
   assert.match(before, /STOP and Esc also stop the OpMode that runs\./);
   assert.doesNotMatch(before, /Nothing moves/);
-  assert.match(after, /Stopped with STOP\. You are ready\. Drive ended too: INIT it again to go on\./);
+  assert.match(after, /Stopped with STOP\. You are ready\. STOP went to Drive too: INIT it again to go on\./);
   assert.equal(n, 1);
   [, , n] = await drill(() => D.key(' '));
   assert.equal(n, 1, 'Space only ends the drill');

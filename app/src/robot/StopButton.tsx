@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { escActsNow, escStopsNow, useEscStops } from './autoStop';
 import { sendStop } from './stopOpMode';
+import { useRobot } from './store';
 import { notify } from '../components/toast';
 
 /** STOP while an OpMode may be running, else `off` (or nothing).  It also stays until a press on it is over. */
@@ -124,7 +125,8 @@ export function keepStopPlaces(): void {
  * The press on a STOP (class op-stop) that is not over yet.  Another laptop or the Driver Station can initialize or start
  * an OpMode during it, and the browser sends no click when the button was drawn again or moved away under the pointer.
  * Then the end of the press sends STOP.  `clicked`: the click came, so the button itself did it.  `own`: a STOP that ends
- * a test of its own first (data-own-stop, the name of what it ends): the end of the press clicks it, unless it is gone.
+ * a test of its own first (data-own-stop, the name of what it ends): the end of the press clicks it.  If it is gone or
+ * off and the link is down, the end of the press says that STOP cannot go out.
  */
 let press: { clicked: boolean; box: DOMRect | null; own?: string } | null = null;
 const pressWatchers = new Set<() => void>();
@@ -150,8 +152,14 @@ function endPress(waitMs: number): void {
   setTimeout(() => {
     if (press !== p) return;
     setPress(null);
-    if (p.own && !p.clicked) document.querySelector<HTMLButtonElement>(`[data-own-stop="${p.own}"]`)?.click();
-    if (p.own || p.clicked || !escActsNow()) return;
+    if (p.own) {
+      if (p.clicked) return;
+      const own = document.querySelector<HTMLButtonElement>(`[data-own-stop="${p.own}"]`);
+      if (own && !own.disabled) own.click();
+      else if (useRobot.getState().status !== 'connected') void sendStop(); // says that it cannot send
+      return;
+    }
+    if (p.clicked || !escActsNow()) return;
     if (p.box) keepPlace(p.box);
     void sendStop();
   }, waitMs);

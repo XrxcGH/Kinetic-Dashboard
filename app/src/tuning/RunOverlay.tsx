@@ -19,6 +19,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { LINE_ICONS, LineIcon } from '../components/LineIcon';
 import { holdPowerSaveBlocker } from '../lib/ipc';
+import { useStopToast } from '../components/toast';
 import { useRobot } from '../robot/store';
 import { StopButton } from '../robot/StopButton';
 import { legendText, progressText, runStateAnnounce, runStateWord, type LegendKind, type RunViewState } from './runModel';
@@ -148,6 +149,9 @@ export function RunOverlay(p: RunOverlayProps) {
   const robotConnected = useRobot((s) => s.status === 'connected');
   usePowerSaveBlocker(!terminal && robotConnected);
   useInertPage(p.mode === 'full');
+  // The full view covers the messages and makes their live region inert, so it shows and says a STOP message itself.
+  const stopToast = useStopToast();
+  const stopNote = band ? undefined : stopToast;
   // The live region starts empty and is filled after it mounts, so its first state is announced too.
   const [announce, setAnnounce] = useState('');
   const announceText = `${runStateAnnounce(p.state)}${p.reason ? `. ${p.reason}` : ''}`;
@@ -265,6 +269,12 @@ export function RunOverlay(p: RunOverlayProps) {
             )}
             <span className="ro-time">{progressText(p.elapsedS ?? 0, cap)}</span>
           </div>
+        )}
+        {stopNote && (
+          <p className="ro-stop-note" role="alert">
+            {stopNote.title ? `${stopNote.title}. ` : ''}
+            {stopNote.text}
+          </p>
         )}
         <div className="ro-actions">
           {terminal ? (

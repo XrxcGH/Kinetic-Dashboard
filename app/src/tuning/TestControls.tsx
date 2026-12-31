@@ -89,6 +89,7 @@ import { createPauseClock, promptKeys, promptLine, promptPauses, robotRulesOn, r
 import { withEscNote } from './escStop';
 import { escStopsNow } from '../robot/autoStop';
 import { sendStop } from '../robot/stopOpMode';
+import { showStopOffline } from '../robot/stopNotice';
 import { useCountdown, type CancelInput } from './useCountdown';
 import { RunOverlay } from './RunOverlay';
 import { RunOptions } from './RunOptions';
@@ -710,13 +711,16 @@ export function TestControls({
   /**
    * The page STOP: cancels a countdown; otherwise stops the test (never for a countdown it just canceled).  With no test
    * running it is also the ordinary STOP, for an OpMode that this page did not start.  This button is always red, so
-   * without a connection every press says that no STOP went out, as Esc does.
+   * without a connection, also in a replay, every press says that no STOP went out.
    */
   const onPageStop = () => {
     const testing = isTestActive(testSession.getState()) || testSession.getState().held;
     if (countdown.state === 'counting') countdown.cancel();
     else if (testing || countdown.state !== 'cancelled') testSession.stop();
-    if (!testing && (escStopsNow() || useRobot.getState().status !== 'connected')) void sendStop();
+    if (testing) return;
+    const { source, status } = useRobot.getState();
+    if (source === 'replay') showStopOffline();
+    else if (escStopsNow() || status !== 'connected') void sendStop();
   };
 
   const onStartClick = (e: MouseEvent<HTMLButtonElement>) => {

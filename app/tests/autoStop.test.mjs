@@ -234,13 +234,13 @@ test('run time: Esc sends STOP only while an OpMode may run, never prevents the 
   }
 });
 
-test('run time: a link lost while the robot was idle keeps Esc silent', () => {
+test('run time: a link that Kinetic closed while the robot was idle keeps Esc silent', () => {
   const r = liveRobot({ opModeState: { t: 'opmodeState', name: null, state: 'STOPPED', ts: 1 } });
   const pings = [];
   const prevDispatch = globalThis.dispatchEvent;
   globalThis.dispatchEvent = (e) => (pings.push(e.type), true);
   try {
-    // let the 2 s after the last INIT (previous test) pass: lost while idle
+    // let the 2 s after the last INIT (previous test) pass: closed while idle, not lost
     const real = performance.now;
     performance.now = () => real.call(performance) + 10_000;
     try {

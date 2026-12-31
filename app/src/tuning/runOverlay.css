@@ -130,6 +130,16 @@
   font-size: 15px;
 }
 
+/* A STOP that was not confirmed, or could not go out (the messages are under this view). */
+.ro-stop-note {
+  padding-left: var(--space-3);
+  border-left: 4px solid var(--stop);
+  font-size: clamp(18px, 3vh, 28px);
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
 .ro-lines {
   list-style: none;
   padding: 0;

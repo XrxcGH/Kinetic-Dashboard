@@ -47,7 +47,22 @@ test('with the link lost while an OpMode runs, STOP says that it cannot send, as
     await M.act(() => new Promise((r) => setTimeout(r, 30)));
     assert.equal(said(), true);
     await closeAll();
+    // A closed message takes 200 ms to leave: it must not answer for the next press.
+    await M.act(() => new Promise((r) => setTimeout(r, 250)));
+    assert.equal(said(), false);
   }
   assert.equal(sock.of('opmode').length, 0);
+  await page.unmount();
+});
+
+test('in a replay, STOP says that it cannot send', async () => {
+  const page = await D.mount(M.createElement('div', null, M.createElement(M.TestControls), M.createElement(M.ToastHost)));
+  const said = () => /Not connected to the robot\. Use the Driver Station to stop the robot\./.test(D.win.document.body.textContent);
+  await M.act(async () => M.useRobot.getState().startReplay('run', [{ lt: 0, m: { t: 'opmodeState', name: 'Tele Plain', state: 'RUNNING', ts: 1 } }]));
+  assert.equal(said(), false);
+  await press(page);
+  await M.act(() => new Promise((r) => setTimeout(r, 30)));
+  assert.equal(said(), true);
+  await M.act(async () => M.useRobot.getState().disconnect());
   await page.unmount();
 });

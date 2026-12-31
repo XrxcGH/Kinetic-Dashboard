@@ -1,5 +1,5 @@
 // Esc stops the robot's OpMode on every page (robot/autoStop.ts), so a test, a countdown, or Practice stop that ends with
-// Esc says that the OpMode ended too and what to press to go on.  Call these while handling the key: the robot reports
+// Esc says that STOP went to the OpMode too and what to press to go on.  Call these while handling the key: the robot reports
 // the end a moment later, so the OpMode is still the active one then.
 import { DEVICE_TESTER_OPMODE, DRIVE_TUNING_OPMODE, MECHANISM_TUNING_OPMODE } from '@shared/protocol';
 import { sayEscStop } from '../robot/autoStop';
@@ -16,11 +16,11 @@ const AGAIN: Readonly<Record<string, string>> = {
 
 const CANCELLED_ESC = 'Canceled with Esc.';
 
-/** `text` and, while an OpMode is in INIT or running, the sentence that this press ended it and how to go on. */
+/** `text` and, while an OpMode is in INIT or running, the sentence that this press sent STOP to it and how to go on. */
 export function withEndedNote(text: string): string {
   const s = useRobot.getState();
   const name = s.status === 'connected' && s.source === 'live' ? activeOpModeName(s.opModeState) : null;
-  return name ? `${text} ${name} ended too: ${AGAIN[name] ?? 'INIT it again'} to go on.` : text;
+  return name ? `${text} STOP went to ${name} too: ${AGAIN[name] ?? 'INIT it again'} to go on.` : text;
 }
 
 /** The same for Esc, which then shows no notice of its own. */

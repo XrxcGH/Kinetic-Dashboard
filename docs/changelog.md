@@ -18,6 +18,9 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Test Day** in two browser windows: a mark that you cleared no longer replaces a newer result, such as a **Fail** from the other window.
 - **Auto Builder** and robot library: a very short curved piece of a path is no longer planned as a crawl that takes many seconds. Update the robot library too.
 - **Limelight**: the warning about the robot heading on **Shooter & Vision** no longer appears for a camera that answers slowly but accepts every heading. Update the robot library too.
+- **STOP** in the connection bar stays in its place, grayed out, whenever the robot connection is lost, also when no OpMode ran at the last report or Kinetic does not know. It could go away, although an OpMode might run. The screen that replaces a connection bar that stopped working, or a whole window, does the same and says to press STOP on the Driver Station. **Esc** says after any lost link that STOP cannot go out.
+- A full-screen run view, such as that of **Start in 5 s** or **Practice stop**, now shows the message when STOP is not confirmed, fails, or cannot go out. It was hidden under the view. A drill or a test that ends with STOP while an OpMode is active says that STOP went to it, not that it ended.
+- **STOP** on **Drive Tuning** and the other tuning pages, and in the **Practice stop** drill, now says that it cannot send when the link was lost, and on a tuning page also during a replay. A press did nothing and said nothing. The same goes for a press on any **STOP** during which the link drops.
 
 ## 1.9.39
 

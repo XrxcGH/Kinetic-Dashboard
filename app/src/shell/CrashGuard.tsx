@@ -57,7 +57,7 @@ export const windowCrash = () => (
       <WidgetState
         kind="error"
         title="Kinetic stopped working"
-        hint="Esc still sends STOP to the robot. If it runs on, press STOP on the Driver Station."
+        hint="While the robot is connected, Esc still sends STOP. If it runs on, press STOP on the Driver Station."
         action={{ label: 'Reload', icon: 'refresh', onClick: () => window.location.reload() }}
       />
       <div className="crash-stop">
