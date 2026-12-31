@@ -254,11 +254,12 @@ jobs:
         if: env.HAS_MAC_CERT != 'true'
         working-directory: app
         env:
-          # No certificate: never pick up a stray identity.  scripts/mac-sign.cjs signs ad-hoc instead.
+          # No certificate: never pick up a stray identity.  Identity "-" has scripts/mac-sign.cjs sign ad-hoc;
+          # without it, electron-builder 26 leaves the app unsigned.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           echo "::notice title=Mac build signed ad-hoc::There is no CSC_LINK secret, so the Mac app is signed ad-hoc and not notarized. Users press Open Anyway once (docs/getting-started.md)."
-          npx electron-builder --mac --universal --publish never
+          npx electron-builder --mac --universal -c.mac.identity=- --publish never
 
       - name: Offer the update only to Macs that can run it
         # Electron needs macOS 13 (Darwin 22).  electron-updater compares this with the kernel version, so Kinetic on an

@@ -5,7 +5,7 @@
 // signs exactly as electron-builder would without it: hardened runtime, build/entitlements.mac.plist, and a secure
 // timestamp.  electron-builder then notarizes when APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, and APPLE_TEAM_ID are set.
 //
-// Without one (CSC_IDENTITY_AUTO_DISCOVERY=false, no CSC_LINK), electron-builder 25 would skip signing.  Packaging has
+// Without one, the build passes -c.mac.identity=- (electron-builder 26 never calls this hook with no identity).  Packaging has
 // already changed the Electron bundle (name, Info.plist, resources), so its old signature no longer matches, and
 // Apple Silicon refuses to start an app with a broken or missing signature ("Kinetic is damaged").  So this hook signs
 // ad-hoc (identity "-"): every helper, framework, and the app, inside out.  Ad-hoc signing proves nothing about who
@@ -21,10 +21,9 @@ const { sign } = require('app-builder-lib/out/codeSign/macCodeSign');
  *   @electron/osx-sign (app path, identity or undefined, entitlements per file).
  */
 exports.default = async function macSign(opts) {
-  if (opts.identity) return sign(opts);
+  if (opts.identity && opts.identity !== '-') return sign(opts);
 
-  // With build.mac.sign set, electron-builder no longer stops when it finds no identity: it calls this hook with
-  // identity undefined.  A CSC_LINK that holds no valid Developer ID Application certificate (wrong type, expired,
+  // Ad-hoc was asked for or nothing was found.  A CSC_LINK that holds no valid Developer ID Application certificate (wrong type, expired,
   // or revoked) must fail the build, not quietly ship an ad-hoc app.
   if (process.env.CSC_LINK) {
     throw new Error(

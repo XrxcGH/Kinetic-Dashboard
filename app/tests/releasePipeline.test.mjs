@@ -65,15 +65,15 @@ test('Mac build settings: one universal DMG and zip with the release names', () 
   assert.equal(mac.gatekeeperAssess, false);
   assert.equal(mac.entitlements, 'build/entitlements.mac.plist');
   assert.equal(mac.entitlementsInherit, 'build/entitlements.mac.plist');
-  // Notarization only runs when APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, and APPLE_TEAM_ID are set (electron-builder 25).
+  // Notarization only runs when APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, and APPLE_TEAM_ID are set (electron-builder 26).
   assert.equal(mac.notarize, true);
   assert.ok(!('identity' in mac), 'no fixed identity: CSC_LINK decides, scripts/mac-sign.cjs signs ad-hoc without one');
   assert.ok(fs.existsSync(path.resolve(APP, mac.sign)), `${mac.sign} exists`);
   const contents = build.dmg.contents;
   assert.ok(contents.some((c) => c.type === 'file' && !c.path), 'the DMG shows the app');
   assert.ok(contents.some((c) => c.type === 'link' && c.path === '/Applications'), 'the DMG shows an Applications link');
-  assert.match(pkg.scripts['dist:mac'], /electron-builder --mac --universal --publish never$/);
-  assert.match(pkg.scripts['dist:mac:dir'], /electron-builder --mac dir --universal$/);
+  assert.match(pkg.scripts['dist:mac'], /electron-builder --mac --universal -c\.mac\.identity=- --publish never$/);
+  assert.match(pkg.scripts['dist:mac:dir'], /electron-builder --mac dir --universal -c\.mac\.identity=-$/);
 });
 
 test('the Mac icon is at least 512 px (electron-builder refuses a smaller .icns source)', () => {
@@ -137,6 +137,10 @@ test('release.yml: Mac signing only with the secrets, ad-hoc otherwise', () => {
   assert.match(mac, /CSC_IDENTITY_AUTO_DISCOVERY: 'false'/);
   assert.match(mac, /if: env\.HAS_MAC_CERT == 'true'/);
   assert.match(mac, /if: env\.HAS_MAC_CERT != 'true'/);
+  // Without identity "-", electron-builder 26 leaves the app unsigned, and Apple Silicon refuses to start it.
+  const [signed, adHoc] = mac.split("if: env.HAS_MAC_CERT != 'true'");
+  assert.doesNotMatch(signed, /mac\.identity/);
+  assert.match(adHoc, /npx electron-builder --mac --universal -c\.mac\.identity=- --publish never/);
 });
 
 test('release.yml: with the certificate secrets, the Mac check requires a Developer ID signature', () => {
@@ -154,7 +158,7 @@ test('scripts/mac-sign.cjs fails instead of signing ad-hoc when CSC_LINK gave no
   try {
     for (const k of ['APPLE_ID', 'APPLE_API_KEY', 'APPLE_KEYCHAIN_PROFILE']) delete process.env[k];
     process.env.CSC_LINK = 'base64-p12';
-    await assert.rejects(macSign({ app: 'Kinetic.app', identity: undefined }), /CSC_LINK is set.*Developer ID Application/);
+    for (const identity of [undefined, '-']) await assert.rejects(macSign({ app: 'Kinetic.app', identity }), /CSC_LINK is set.*Developer ID Application/);
     delete process.env.CSC_LINK;
     process.env.APPLE_ID = 'someone@example.com';
     await assert.rejects(macSign({ app: 'Kinetic.app', identity: undefined }), /Notarization is configured/);
