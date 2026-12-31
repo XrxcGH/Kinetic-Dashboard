@@ -208,8 +208,8 @@ export function fillNames(setup: DriveSetup, devices: readonly DeviceInfo[] | nu
 
 /** What a template project's `auto` picks on a robot with these devices, in the template's order (HardwareSelection). */
 export function autoLocalizer(devices: readonly DeviceInfo[], hardware: Readonly<Record<string, string>>): DriveLocalizerKind {
-  if (guessLocalizerNames('pinpoint', devices).pinpoint) return 'pinpoint';
-  if (guessLocalizerNames('otos', devices).otos) return 'otos';
+  if (deviceOfKind(devices, 'Pinpoint')) return 'pinpoint';
+  if (deviceOfKind(devices, 'OTOS')) return 'otos';
   const wheel = (role: string) => devices.some((x) => x.type === 'DcMotor' && x.name === hardware[role]);
   if (wheel('parLeft') && wheel('perp')) {
     if (wheel('parRight')) return 'deadWheels3';

@@ -15,7 +15,7 @@ its license file inside the app.
 | @gltf-transform/core | 4.5.1 | MIT | Reads and writes glTF and GLB models |
 | @gltf-transform/functions | 4.5.1 | MIT | Cleans up and simplifies glTF models |
 | @gltf-transform/extensions | 4.5.1 | MIT | glTF extensions (mesh compression and materials) |
-| ws | 8.23.1 | MIT | WebSocket client for the Pedro Pathing AutoTune bridge |
+| ws | 8.23.4 | MIT | WebSocket client for the Pedro Pathing AutoTune bridge |
 
 glTF Transform depends on these MIT-licensed helpers, which are bundled with it: property-graph 4.1.0 and ktx-parse
 1.1.0 (Don McCurdy), ndarray 1.1.1, ndarray-ops 1.2.2, cwise-compiler 1.1.3, iota-array 1.0.0, and uniq 1.0.1 (Mikola
