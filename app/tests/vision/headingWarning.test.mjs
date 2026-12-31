@@ -16,10 +16,10 @@ test('the heading warning comes and goes with the age, and with the OpMode', asy
   const topic = (name, type, meta) => ({ name, type, kind: type === 'pose' ? 'pose' : 'value', writable: false, meta });
   let sock;
   let ts = 1000;
-  const send = async (age) => {
+  const send = async (age, notTaken) => {
     ts += 300;
     await M.act(async () => {
-      sock.deliver({ t: 'values', ts, v: { 'Limelight/headingAgeMs': age, 'Limelight/status': 'OK', 'Field/Limelight': [1, 2, 0], 'Field/Limelight MT1': [1, 2, 0] } });
+      sock.deliver({ t: 'values', ts, v: { 'Limelight/headingAgeMs': age, ...(notTaken === undefined ? {} : { 'Limelight/headingNotTaken': notTaken }), 'Limelight/status': 'OK', 'Field/Limelight': [1, 2, 0], 'Field/Limelight MT1': [1, 2, 0] } });
       await new Promise((r) => setTimeout(r, 300));
     });
   };
@@ -30,6 +30,7 @@ test('the heading warning comes and goes with the age, and with the OpMode', asy
       t: 'topics',
       topics: [
         topic('Limelight/headingAgeMs', 'double', { group: 'Limelight' }),
+        topic('Limelight/headingNotTaken', 'boolean', { group: 'Limelight' }),
         topic('Limelight/status', 'string', { group: 'Limelight' }),
         topic('Field/Limelight', 'pose', { role: 'visionPose', group: 'Limelight', frame: 'ftc' }),
         topic('Field/Limelight MT1', 'pose', { role: 'visionPoseAlt', group: 'Limelight', frame: 'ftc' }),
@@ -50,6 +51,11 @@ test('the heading warning comes and goes with the age, and with the OpMode', asy
   both(assert.doesNotMatch, 'fresh');
   await send(900);
   both(assert.match, 'old');
+  // A library that says it: a camera that answers slowly but accepts every heading passes the limit, too.
+  await send(900, false);
+  both(assert.doesNotMatch, 'slow, and accepted');
+  await send(900, true);
+  both(assert.match, 'not accepted');
   await M.act(async () => {
     sock.deliver({ t: 'opmodeState', name: 'Drive', state: 'STOPPED', ts });
     await new Promise((r) => setTimeout(r, 200));

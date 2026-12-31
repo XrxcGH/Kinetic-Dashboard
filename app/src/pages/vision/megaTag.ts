@@ -303,7 +303,9 @@ export const HEADING_OLD_MS = 500;
 
 /**
  * Whether a Limelight has accepted no robot heading for HEADING_OLD_MS while the robot code sends some: any
- * "<camera>/headingAgeMs" (the Limelight adapter, only after the first limelightHeading call). Never for an old value, a
+ * "<camera>/headingAgeMs" (the Limelight adapter, only after the first limelightHeading call), judged by the library's
+ * "<camera>/headingNotTaken" where it sends one (the age alone also passes the limit with a camera that answers slowly but
+ * accepts every heading). Never for an old value, a
  * stopped OpMode, or a camera whose status already says that it is stopped or disconnected.
  */
 export function headingNotTaken(st: MegaTagState & { opModeState?: { state: string } | null }, now: number): boolean {
@@ -312,7 +314,8 @@ export function headingNotTaken(st: MegaTagState & { opModeState?: { state: stri
     if (!name.endsWith('/headingAgeMs')) return false;
     const age = st.values[name];
     const status = st.values[name.replace(/headingAgeMs$/, 'status')];
-    return typeof age === 'number' && age > HEADING_OLD_MS && now - (st.valueTs[name] ?? -Infinity) < MEGATAG_STALE_MS && status !== 'DISCONNECTED' && status !== 'STOPPED';
+    const said = st.values[name.replace(/headingAgeMs$/, 'headingNotTaken')];
+    return typeof age === 'number' && (typeof said === 'boolean' ? said : age > HEADING_OLD_MS) && now - (st.valueTs[name] ?? -Infinity) < MEGATAG_STALE_MS && status !== 'DISCONNECTED' && status !== 'STOPPED';
   });
 }
 

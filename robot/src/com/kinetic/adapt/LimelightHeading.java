@@ -69,6 +69,11 @@ final class LimelightHeading implements Runnable {
             quietNs = now;
         }
 
+        /** The log's own rule, so a camera that needs a while for each answer but accepts them all is not named. */
+        synchronized boolean notTaken() {
+            return warned;
+        }
+
         synchronized double ageMs(long now) {
             return now - offeredNs > IDLE_NS ? Double.NaN : Math.max(0, now - takenNs) / 1000000L;
         }
@@ -83,6 +88,12 @@ final class LimelightHeading implements Runnable {
     static double ageMs(Object limelight3A) {
         Health h = HEALTH.get(limelight3A);
         return h == null ? Double.NaN : h.ageMs(System.nanoTime());
+    }
+
+    /** Whether the Limelight accepts no heading now: true from the log's warning until it answers in time again. */
+    static boolean notTaken(Object limelight3A) {
+        Health h = HEALTH.get(limelight3A);
+        return h != null && h.notTaken();
     }
 
     private final Object camera;

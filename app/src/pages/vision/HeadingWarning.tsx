@@ -12,7 +12,7 @@ export function useHeadingNotTaken(): boolean {
 export function HeadingWarning() {
   return (
     <Callout kind="warn" role="status">
-      <strong>The Limelight does not accept the robot heading.</strong> Its MegaTag 2 pose can be wrong, so do not aim with it now. Check the Limelight's
+      <strong>The Limelight does not accept the robot heading in time.</strong> Its MegaTag 2 pose can be wrong, so do not aim with it now. Check the Limelight's
       cable and power. It can take up to 15 s to go on. If this message stays, turn the robot off and on.
     </Callout>
   );
