@@ -4,16 +4,16 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.40
 
+- **Uninstalling an older version on Windows deletes its whole folder**, with every file of yours in it. To uninstall safely, update to 1.9.40 first, and then uninstall. Updating keeps your files.
 - **STOP** in the connection bar stays in its place, grayed out, whenever the robot connection is lost, also when no OpMode ran at the last report or Kinetic does not know. It could go away, although an OpMode might run. The screen that replaces a connection bar that stopped working, or a whole window, does the same and says to press STOP on the Driver Station. **Esc** says after any lost link that STOP cannot go out.
 - **STOP** on **Drive Tuning** and the other tuning pages, and in the **Practice stop** drill, now says that it cannot send when the link was lost, and on a tuning page also during a replay. A press did nothing and said nothing. The same goes for a press on any **STOP** during which the link drops.
 - A full-screen run view, such as that of **Start in 5 s** or **Practice stop**, now shows the message when STOP is not confirmed, fails, or cannot go out. It was hidden under the view. A drill or a test that ends with STOP while an OpMode is active says that STOP went to it, not that it ended.
-- **Device Tester** and tuning tests: a command that moves a motor or a servo, or starts a test, and arrives more than 1.5 s late after a silent connection is now refused. It could run many seconds later, also after **STOP ALL**. This needs the new library on the robot too.
+- **Device Tester** and tuning tests: a command that moves a motor or a servo, or starts a test, and arrives more than 1.5 s late after a silent connection is now refused. It could run many seconds later, also after **STOP ALL**. The same holds for a value that you set or tune, because it can move a mechanism; switching something off is never refused. This needs the new library on the robot too.
 - **Mechanisms**: in a starter template project, a new Devices list takes the motor directions from `RobotConstants.java`. It set every motor to FORWARD, so Check could pass while a lift or an arm in your code ran the other way. **Check** and **Save** now warn while the code and the list differ.
 - **New project** and the guides now say all the steps before the first START with a lift or an arm, and what **The robot's configuration decides** picks when a sensor is missing.
 - **New project** now starts from FTC template 1.1.0, which adds safety fixes for a lift or an arm after a hub loses power. Projects that you already have do not change by themselves.
 - **Mechanisms**: in a project from FTC template 1.1.0 or newer, Kinetic no longer creates a missing mechanism class, because its copy is older. It names the file to copy from the Kinetic FTC Template on GitHub.
 - **Mechanisms**: the message about a missing mechanism class now gives the link and the folder to copy it from.
-- **Updating on Windows** keeps your own files in Kinetic's folder. Do not run the uninstaller of an older version if you keep your own files in Kinetic's folder: it removes the whole folder.
 - **Setup and uninstall on Windows** now remove only what Kinetic installed. If you choose a folder that holds other things, Kinetic goes into a **Kinetic** folder inside it.
 - **Setup on Windows**: installing Kinetic on a computer for the first time no longer stops at random. The setup could crash before it installed anything, and trying again helped.
 - **Setup on Windows** closes a running Kinetic also when the setup file is next to the install folder or the folder's name has an apostrophe. It could end itself and install nothing.

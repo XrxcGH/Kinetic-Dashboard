@@ -263,6 +263,11 @@ final class OpModeTracker {
         throw new IllegalStateException(text);
     }
 
+    /** {@link #refuseLate} for a value: a late target or gain can move a mechanism. Switching off is never late. */
+    void refuseLateValue(Map<String, Object> m) {
+        if (!Boolean.FALSE.equals(m.get("value"))) refuseLate("The value", "Set it again.", m);
+    }
+
     /**
      * The OpMode in INIT or running when it is certainly not the run that an automatic STOP is for ({@code name}, and
      * {@code ts}, the opmodeState.ts the app last saw, when it knows one), else null: in doubt, STOP stops.

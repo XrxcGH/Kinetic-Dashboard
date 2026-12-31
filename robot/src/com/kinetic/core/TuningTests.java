@@ -159,6 +159,7 @@ final class TuningTests {
             }
             return activeTestHandler(TestHandler.KIND_DRIVE).handle(t, m);
         }
+        if ("testApply".equals(t)) core.opMode.refuseLateValue(m);
         String kind = Json.str(m, "targetKind");
         if (kind == null) kind = lastTestKind;
         if (kind == null || testHandler(kind) == null) {

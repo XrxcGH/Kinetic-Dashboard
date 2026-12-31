@@ -10,12 +10,13 @@ import type {
 // Client -> server messages.  "req" (optional) is echoed back in a ResultMsg.re.
 // ---------------------------------------------------------------------------------------------------------------
 
-export interface SetCmd { t: 'set'; name: string; value: TopicValue; req?: number }
-export interface TuneCmd { t: 'tune'; id: string; value: unknown; req?: number }
+/** sentTs here and below: the robot clock when the app sent it. A late value is refused; `false` never is. */
+export interface SetCmd { t: 'set'; name: string; value: TopicValue; sentTs?: number; req?: number }
+export interface TuneCmd { t: 'tune'; id: string; value: unknown; sentTs?: number; req?: number }
 /** Persist current values on the robot (/sdcard/FIRST/kinetic/tunables.json); ids absent = every modified field. */
 export interface TuneSaveCmd { t: 'tuneSave'; ids?: string[]; req?: number }
 /** Back to the compiled default and forget any saved override; ids absent = all. */
-export interface TuneRevertCmd { t: 'tuneRevert'; ids?: string[]; req?: number }
+export interface TuneRevertCmd { t: 'tuneRevert'; ids?: string[]; sentTs?: number; req?: number }
 /** The run an automatic STOP is for: its OpMode, and its opmodeState.ts (INIT or RUNNING) when the app knows it. */
 export interface OpModeRun { name: string; ts?: number }
 /**
