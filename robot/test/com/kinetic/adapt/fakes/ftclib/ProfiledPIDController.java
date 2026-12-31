@@ -2,7 +2,7 @@ package com.kinetic.adapt.fakes.ftclib;
 
 /**
  * Synthetic profiled controller with the member names of FTCLib's WPILib-style {@code ProfiledPIDController} (written
- * for these tests, nothing copied): an inner PID controller in the private field {@code m_controller}, a goal and a
+ * for these tests, only the names are the library's): an inner PID controller in the private field {@code m_controller}, a goal and a
  * moving setpoint as {@link State} objects with a public {@code position}, {@code getGoal()}, {@code getSetpoint()},
  * {@code getPositionError()}, {@code atGoal()}, {@code atSetpoint()}, and {@code getP()} to {@code setD(double)}
  * delegating to the inner controller. No {@code getF()}.

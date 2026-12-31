@@ -16,7 +16,7 @@ import com.kinetic.sim.fakes.TrajectoryActionBuilder;
  * classes; no team's real code): a nested Params class reached as MecanumDrive.PARAMS, a Pinpoint localizer, and
  * actionBuilder(Pose2d), whose actions follow the path in time and correct with the six path gains (1/s, robot frame)
  * over their own simple feedforward. The fake HardwareMap's motors move nothing, so the actions drive the simulator
- * through DriveLink.
+ * through DriveLink. Params is the quickstart's: Copyright (c) 2014-2022 FIRST, license in app/tests/fixtures/road-runner-quickstart-LICENSE.txt.
  */
 public final class MecanumDrive {
     public static class Params {

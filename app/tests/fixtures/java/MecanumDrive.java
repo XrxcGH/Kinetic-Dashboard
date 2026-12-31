@@ -5,7 +5,7 @@ import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-// Synthetic test fixture shaped like a Road Runner 1.0 quickstart drive class (no team code).
+// Synthetic test fixture shaped like a Road Runner 1.0 quickstart drive class (no team code). Params is the quickstart's: Copyright (c) 2014-2022 FIRST, license in app/tests/fixtures/road-runner-quickstart-LICENSE.txt.
 @Config
 public final class MecanumDrive {
     public static class Params {

@@ -3,8 +3,10 @@
 Kinetic is licensed under the Apache License 2.0. Its LICENSE and NOTICE files are at the root of the Kinetic source,
 and the installed app ships them next to this file. Kinetic ships with the open-source packages below, which keep their
 own licenses. This file lists the packages added for the Robot 3D viewer and CAD import and for the Pedro Pathing
-AutoTune bridge, the FIRST match sounds, and the fallback voice of the practice match sounds. Every other package keeps
-its license file inside the app.
+AutoTune bridge, the FIRST match sounds, the fallback voice of the practice match sounds, and lazy-val, whose package
+has no license file. Every other package keeps its license file inside the app. The licenses of Electron and Chromium
+are in `LICENSE.electron.txt` and `LICENSES.chromium.html`: next to Kinetic.exe on Windows, and next to this file on a
+Mac.
 
 | Package | Version | License | How Kinetic uses it |
 | --- | --- | --- | --- |
@@ -16,6 +18,7 @@ its license file inside the app.
 | @gltf-transform/functions | 4.5.1 | MIT | Cleans up and simplifies glTF models |
 | @gltf-transform/extensions | 4.5.1 | MIT | glTF extensions (mesh compression and materials) |
 | ws | 8.23.4 | MIT | WebSocket client for the Pedro Pathing AutoTune bridge |
+| lazy-val | 1.0.5 | MIT | A helper of the update check (electron-updater) |
 
 glTF Transform depends on these MIT-licensed helpers, which are bundled with it: property-graph 4.1.0 and ktx-parse
 1.1.0 (Don McCurdy), ndarray 1.1.1, ndarray-ops 1.2.2, cwise-compiler 1.1.3, iota-array 1.0.0, and uniq 1.0.1 (Mikola
@@ -78,6 +81,7 @@ Copyright notices:
 - ndarray: Copyright (c) 2013-2016 Mikola Lysenko
 - ndarray-ops, cwise-compiler, iota-array, and uniq: Copyright (c) 2013 Mikola Lysenko
 - is-buffer: Copyright (c) Feross Aboukhadijeh
+- lazy-val: Vladimir Krivosheev (its package names the author and the MIT License, without a copyright line)
 
 Each of these packages is licensed under the MIT License:
 

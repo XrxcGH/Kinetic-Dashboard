@@ -1,7 +1,7 @@
 package com.kinetic.adapt.fakes.ftclib;
 
 /**
- * Synthetic PIDF controller with the member names FTCLib and SolversLib use (written for these tests, nothing copied):
+ * Synthetic PIDF controller with the member names FTCLib and SolversLib use (written for these tests, only the names are the library's):
  * private gain fields {@code kP}, {@code kI}, {@code kD}, {@code kF}, a private {@code setPoint} and
  * {@code errorVal_p}, per-gain getters and setters that return nothing, {@code setPIDF}, {@code getCoefficients()},
  * {@code getSetPoint()}, {@code getPositionError()}, and {@code atSetPoint()}. {@code calculate} and {@code reset} count
