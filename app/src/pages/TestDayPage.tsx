@@ -391,7 +391,10 @@ export default function TestDayPage() {
       const next = { ...prev, ...patch };
       if (patch.status && patch.status !== 'todo') next.doneAt = new Date().toISOString();
       if (patch.status === 'todo') delete next.doneAt;
+      // Only taking a mark back counts as a clear: another window's mark that this one never had must stay.
+      if (patch.status === 'todo' && prev?.status !== 'todo') next.clearedAt = new Date().toISOString();
       if (patch.status) {
+        if (patch.status !== 'todo') delete next.clearedAt;
         delete next.again;
         delete next.mixed;
       }
@@ -576,7 +579,7 @@ export default function TestDayPage() {
           const results = { ...cur.results };
           for (const k of kept) {
             const r = results[k.id];
-            if (r) results[k.id] = { ...r, status: k.status, doneAt: at, again: undefined, mixed: undefined, captures: [...r.captures.filter((c) => c.at !== at || c.text !== k.text), { at, text: k.text }] };
+            if (r) results[k.id] = { ...r, status: k.status, doneAt: at, clearedAt: undefined, again: undefined, mixed: undefined, captures: [...r.captures.filter((c) => c.at !== at || c.text !== k.text), { at, text: k.text }] };
           }
           return { ...cur, results };
         });

@@ -176,3 +176,34 @@ test('both windows changed one note: the common words stay once, and a deleted w
   B.set('i-1.3', { notes: 'two three\nfour' });
   assert.equal(stored().results['i-1.3'].notes, 'two three\nfour\nfive');
 });
+
+// A clear has its own time, so one that waited in a full storage cannot take back a mark that was made after it.
+for (const [what, offset, end] of [['before', -1000, 'fail'], ['after', 1000, 'todo']]) {
+  test(`a clear made with a full storage, ${what} the other window's Fail, ends as ${end}`, async () => {
+    const [A, B] = [await open(), await open()];
+    A.look();
+    A.set('i-1.1', { status: 'pass', doneAt: at(-5000) });
+    B.look();
+    const write = localStorage.setItem;
+    const full = () => {
+      throw new Error('full');
+    };
+    const change = (w, r) => {
+      w.look();
+      w.s = { ...w.s, results: { ...w.s.results, 'i-1.1': { ...w.s.results['i-1.1'], ...r } } };
+      return w.S.saveSession(w.s);
+    };
+    try {
+      localStorage.setItem = full;
+      assert.equal(change(B, { status: 'todo', doneAt: undefined, clearedAt: at(offset) }), false);
+      assert.equal(change(A, { status: 'fail', doneAt: at() }), false);
+    } finally {
+      localStorage.setItem = write;
+    }
+    A.save();
+    B.save();
+    A.look();
+    B.look();
+    for (const x of [A.s, B.s, stored()]) assert.equal(x.results['i-1.1'].status, end);
+  });
+}
