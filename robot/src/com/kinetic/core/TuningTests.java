@@ -153,6 +153,7 @@ final class TuningTests {
             return null;
         }
         if ("testRebuild".equals(t)) {
+            core.opMode.refuseLate("The build command", "Build it again.", m); // the team's constructor can move a servo
             if (testHandler(TestHandler.KIND_DRIVE) == null && testHandler(TestHandler.KIND_MECHANISM) != null) {
                 throw new IllegalStateException("testRebuild is for drive targets only: mechanism values take effect at"
                         + " once or at the next INIT.");

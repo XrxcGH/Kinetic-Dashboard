@@ -22,7 +22,7 @@ function hwSetGoesOut(m: HwSetCmd): boolean {
 }
 
 /** Sent with the time, because the robot refuses them when they arrive late (INIT and START carry it too). */
-export const TIMED: ReadonlySet<ClientMsg['t']> = new Set(['hwSet', 'testStart', 'testApply', 'set', 'tune', 'tuneRevert'] as const);
+export const TIMED: ReadonlySet<ClientMsg['t']> = new Set(['hwSet', 'testStart', 'testRebuild', 'testApply', 'set', 'tune', 'tuneRevert'] as const);
 
 /** What is refused, as the words of "The robot is not responding, so ... was not sent"; null: `m` always goes out. */
 export function refusedWhileSilent(m: ClientMsg): string | null {

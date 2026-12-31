@@ -199,6 +199,10 @@ public class TestDispatchTest {
             assertEquals(v, Boolean.FALSE, r.get("ok"));
             assertTrue(v + r, String.valueOf(r.get("error")).contains("2.5 s late, so the robot ignored it. Set it again."));
         }
+        Map<String, Object> build = send("{\"t\":\"testRebuild\",\"factory\":\"a.B#c\",\"req\":2,\"sentTs\":"
+                + (KineticCore.now() - 2500) + "}");
+        assertEquals(Boolean.FALSE, build.get("ok"));
+        assertTrue(build.toString(), String.valueOf(build.get("error")).contains("Build it again."));
         assertEquals(0L, core.topics().get("X/n").dashboardSetCount());
         assertEquals(1.0, TunFixtureC.GAIN, 0);
         assertTrue(drive.calls.toString(), drive.calls.isEmpty());

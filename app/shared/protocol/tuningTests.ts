@@ -130,7 +130,7 @@ export interface TestApplyCmd { t: 'testApply'; target: TestValueTarget; value: 
 /** Read a value back; answered like TestApplyCmd (before = after = readBack). */
 export interface TestReadCmd { t: 'testRead'; target: TestValueTarget; req?: number }
 /** Rebuild the team's follower or drive so rebuild values take effect.  Drive targets only; refused while a test runs. */
-export interface TestRebuildCmd { t: 'testRebuild'; factory: string; req?: number }
+export interface TestRebuildCmd { t: 'testRebuild'; factory: string; sentTs?: number; req?: number }
 /** Every TestSamplesMsg chunk up to and including seq arrived (the robot may recycle them). */
 export interface TestAckCmd { t: 'testAck'; seq: number }
 /** Send these chunks again; a recycled chunk answers once with error "samples lost". */

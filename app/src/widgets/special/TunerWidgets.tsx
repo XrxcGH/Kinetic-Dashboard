@@ -368,6 +368,9 @@ export function ControlTuner({ mode, config: base, setConfig }: { mode: 'flywhee
       useRobot
         .getState()
         .setTopic(config.setpointTopic, stepPhase.current ? config.stepB : config.stepA)
+        .then((r) => {
+          if (!r.ok) throw new Error(r.error || 'the robot refused the value.');
+        })
         .catch((e) => {
           setStepOn(false);
           notify(`Step test stopped: ${e instanceof Error ? e.message : e}`, 'err');

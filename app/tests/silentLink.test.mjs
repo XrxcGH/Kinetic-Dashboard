@@ -1388,7 +1388,7 @@ test('Device Tester commands, a test start, and values say when they were sent o
   void st().request({ t: 'testStart', test: 'VMAX', target: { kind: 'drive', group: 'g' }, params: {} }).catch(() => {});
   between(sent('hwSet')[0].sentTs, clock + AHEAD - 100, clock + AHEAD, 'hwSet');
   between(sent('testStart')[0].sentTs, clock + AHEAD - 100, clock + AHEAD, 'testStart');
-  for (const m of [{ t: 'set', name: 'Arm/setpoint', value: 1 }, { t: 'tune', id: 'Arm.target', value: 90 }, { t: 'tuneRevert' }, { t: 'testApply', target: { id: 'kP' }, value: 1 }]) {
+  for (const m of [{ t: 'set', name: 'Arm/setpoint', value: 1 }, { t: 'tune', id: 'Arm.target', value: 90 }, { t: 'tuneRevert' }, { t: 'testApply', target: { id: 'kP' }, value: 1 }, { t: 'testRebuild', factory: 'f' }]) {
     st().send(m);
     between(sent(m.t)[0].sentTs, clock + AHEAD - 100, clock + AHEAD, m.t);
   }
