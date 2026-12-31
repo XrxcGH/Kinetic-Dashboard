@@ -218,6 +218,17 @@ export function notChecked({ list, results, allPages, sizes = [], pages = [], fi
   return want.flatMap((id) => (sizes.length ? sizes : ['']).filter((s) => !seen.has(`${id}|${s}`)).map((s) => (s ? `${id} at ${s} (${SIZES[s].join('x')})` : id)));
 }
 
+/** Why one entry of notChecked has no screen, from the combos of the run and the errors they recorded. */
+export function whyNotChecked(missed, { list, allPages, errors }) {
+  const [page, at] = missed.split(' at ');
+  const size = at?.split(' ')[0];
+  const mine = list.filter((c) => (!size || c.size === size) && comboPages(c, allPages).some((p) => p.id === page));
+  if (!mine.length) return 'no combo of this run visits it';
+  const first = errors.find((e) => mine.some((c) => c.label === e.combo));
+  const n = `${mine.length} ${mine.length === 1 ? 'combo' : 'combos'}`;
+  return first ? `${n} should have, and the first error there is at ${first.where}: ${first.message}` : `${n} should have, and recorded neither a screen nor an error`;
+}
+
 /** --list: the combos of the run, one JSON line each, with their state and pages (the simulator assumed reachable). */
 export async function listCombos() {
   let pages = readPages();

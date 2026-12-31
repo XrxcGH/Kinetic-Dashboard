@@ -36,6 +36,14 @@ test('after Delete the focus is on Keep, a second Enter keeps the results, and a
   await M.act(async () => void doc.activeElement.dispatchEvent(first));
   assert.equal(first.defaultPrevented, false);
 
+  // STOP in a dialog takes every repeat: a held Enter must never be kept from it.
+  const stop = doc.querySelector('[role="dialog"]').appendChild(doc.createElement('button'));
+  stop.className = 'op-stop';
+  const heldStop = new D.win.KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+  await M.act(async () => void stop.dispatchEvent(heldStop));
+  assert.equal(heldStop.defaultPrevented, false);
+  stop.remove();
+
   await M.act(async () => doc.activeElement.click()); // the second Enter
   await M.act(async () => new Promise((r) => setTimeout(r, 50)));
   assert.equal(!!button('Delete Robot 1'), true);

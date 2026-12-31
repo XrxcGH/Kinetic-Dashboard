@@ -11,6 +11,7 @@ before(async () => {
   D = await setupDom('no-answer', [
     `export { pressOpMode, notifyOpModeFailed } from './src/robot/stopOpMode.ts';`,
     `export { ToastHost } from './src/components/toast.tsx';`,
+    `export { showPausedStart, stopListeners } from './src/robot/stopNotice.ts';`,
   ]);
   M = D.M;
   sock = D.connect();
@@ -59,4 +60,49 @@ test('the message follows the answer, the robot state, and STOP', async () => {
   await state('STOPPED', 5000);
   await pass(1000);
   assert.deepEqual(texts().filter((t) => /did not answer START/.test(t)), ['The robot did not answer START. Press INIT again.']);
+});
+const unansweredTexts = () => texts().filter((t) => /did not answer/.test(t));
+const clear = async () => {
+  await state('RUNNING', 9000);
+  await state('STOPPED', 9001);
+  await pass(20_000);
+};
+
+test('only the last press is followed, and it names no other OpMode', async () => {
+  await clear();
+  await state('INIT', 10_000);
+  await unanswered('start');
+  await unanswered('start');
+  assert.deepEqual(unansweredTexts(), ['The robot did not answer START. Press START again.']);
+  await M.act(async () => [...D.win.document.querySelectorAll('.toast:not(.leaving)')].find((t) => /did not answer/.test(t.textContent)).querySelector('.toast-close').click());
+  await state('STOPPED', 11_000);
+  await pass(1000);
+  assert.deepEqual(unansweredTexts(), [], 'the closed message does not come back');
+
+  // The Driver Station initialized another OpMode: START would start that one.
+  await state('INIT', 12_000);
+  await unanswered('start');
+  await M.act(async () => sock.deliver({ t: 'opmodeState', name: 'Other Auto', state: 'INIT', ts: 13_000 }));
+  await pass(1000);
+  assert.deepEqual(unansweredTexts(), []);
+});
+
+test('a paused connection, a late refusal, and an answer in time end the follow', async () => {
+  await clear();
+  await state('INIT', 20_000);
+  await unanswered('start');
+  await M.act(async () => M.showPausedStart('start'));
+  await pass(1000);
+  assert.deepEqual(unansweredTexts(), [], 'its own message says what to press');
+
+  const start = await unanswered('start');
+  await M.act(async () => sock.deliver({ t: 'result', re: start.req, ok: false, error: 'busy' }));
+  await pass(1000);
+  assert.deepEqual(unansweredTexts(), []);
+  assert.equal(texts().includes('START failed: busy'), true);
+
+  await M.act(async () => void M.pressOpMode('start', 'Tele Plain'));
+  await M.act(async () => sock.deliver({ t: 'result', re: sock.of('opmode').at(-1).req, ok: true }));
+  await pass(5000);
+  assert.equal(M.stopListeners.size, 0, 'nothing follows it any more');
 });

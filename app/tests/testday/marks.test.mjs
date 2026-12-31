@@ -417,3 +417,17 @@ test('a key shows a selected step that was scrolled out of view, and only the ne
   await press('u');
   assert.equal(status('1.2'), 'todo', 'one press in a narrow window');
 });
+
+test('taking a mark back keeps the time of it, and only then', async () => {
+  store({ 'i-1.1': r('Charge', 'pass'), 'i-1.2': r('Wheels', 'todo') });
+  await page();
+  await click(button(card('1.1'), 'Pass'));
+  await click(card('1.2'));
+  await press('u');
+  assert.equal(saved().results['i-1.1'].status, 'todo');
+  assert.equal(!!saved().results['i-1.1'].clearedAt, true);
+  assert.equal('clearedAt' in saved().results['i-1.2'], false, 'a step that was never marked');
+  await wait(600);
+  await click(button(card('1.1'), 'Fail'));
+  assert.equal('clearedAt' in saved().results['i-1.1'], false);
+});

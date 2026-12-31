@@ -11,30 +11,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASIC = path.join(APP, 'src/widgets/basic');
-const BASE_COMMIT = 'bb95fa0';
+/** The base commit's files, kept in the tree: a checkout with one commit has no history to read them from. */
+const baseFile = (file) => fs.readFileSync(path.join(APP, 'tests/fixtures/base-chart', `${file}.txt`), 'utf8');
 const require = createRequire(import.meta.url);
 let tmp;
 let M; // today's GraphWidget.tsx and GraphSettings.tsx
-let BASE; // the base commit's graphs.tsx (with its TimeChart), or null when git or the commit is not available
+let BASE; // the base commit's graphs.tsx (with its TimeChart)
 
 const slash = (p) => p.replace(/\\/g, '/');
-const gitShow = (file) => execFileSync('git', ['show', `${BASE_COMMIT}:app/src/widgets/basic/${file}`], { cwd: APP, encoding: 'utf8' });
-
-function baseAvailable() {
-  try {
-    for (const f of ['graphs.tsx', 'TimeChart.tsx']) execFileSync('git', ['cat-file', '-e', `${BASE_COMMIT}:app/src/widgets/basic/${f}`], { cwd: APP, stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 async function bundle(graphsImports, out) {
   await build({
@@ -61,7 +51,7 @@ async function bundle(graphsImports, out) {
     absWorkingDir: APP,
     plugins: [
       {
-        // The base files, read from git and resolved as if they still sat at their place in the tree (the base
+        // The base files, read from tests/fixtures/base-chart and resolved as if they still sat at their place in the tree (the base
         // graphs.tsx gets the base TimeChart; everything else is today's).
         name: 'base-files',
         setup(b) {
@@ -69,7 +59,7 @@ async function bundle(graphsImports, out) {
           b.onResolve({ filter: /^\.\/TimeChart$/ }, (a) => (a.namespace === 'base' ? { path: 'TimeChart.tsx', namespace: 'base' } : undefined));
           // The base chart takes layoutMarkLabels from robot/events, which now has it in markPlot.
           b.onResolve({ filter: /robot\/events$/ }, (a) => (a.namespace === 'base' ? { path: path.join(APP, 'src/robot/markPlot.ts') } : undefined));
-          b.onLoad({ filter: /.*/, namespace: 'base' }, (a) => ({ contents: gitShow(a.path), loader: 'tsx', resolveDir: BASIC }));
+          b.onLoad({ filter: /.*/, namespace: 'base' }, (a) => ({ contents: baseFile(a.path), loader: 'tsx', resolveDir: BASIC }));
         },
       },
     ],
@@ -90,7 +80,7 @@ before(async () => {
     if (!/useLayoutEffect does nothing on the server/.test(String(a[0]))) error(...a);
   };
   M = await bundle(['GraphWidget.tsx', 'GraphSettings.tsx'].map((f) => JSON.stringify(slash(path.join(BASIC, f)))), path.join(tmp, 'now.cjs'));
-  BASE = baseAvailable() ? await bundle([`'base:graphs.tsx'`], path.join(tmp, 'base.cjs')) : null;
+  BASE = await bundle([`'base:graphs.tsx'`], path.join(tmp, 'base.cjs'));
 });
 
 after(() => {
@@ -118,8 +108,7 @@ const LEGACY = [
  */
 const withoutFreeze = (html) => html.replace(/<button type="button" class="btn ghost small (?:icon )?bw-pause [^"]*"[^>]*>[^<]*<\/button>/g, '<button bw-pause/>');
 
-test('saved Graph cards without the new fields render the same markup as the base commit', (t) => {
-  if (!BASE) return t.skip(`git or commit ${BASE_COMMIT} is not available`);
+test('saved Graph cards without the new fields render the same markup as the base commit', () => {
   for (const config of LEGACY) {
     for (const size of [{ width: 400, height: 300 }, { width: 1000, height: 640 }, { width: 200, height: 70 }]) {
       assert.equal(withoutFreeze(render(config, M, size)), withoutFreeze(render(config, BASE, size)), `${JSON.stringify(config)} at ${size.width} x ${size.height}`);

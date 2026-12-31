@@ -295,7 +295,7 @@ final class Out {
     static final class Vision {
         final String name;
         final Slot valid, tx, ty, ta, tags, tagCount, tagId, rangeIn, bearingDeg, yawDeg, latencyMs, fps, status;
-        private final Slot robotPose, headingAgeMs;
+        private final Slot robotPose, headingAgeMs, headingNotTaken;
         private boolean headingSent;
         private final double[] pose = new double[4];
         /** Reused tag-id buffer; grows only when more tags are in view than ever before. */
@@ -326,6 +326,7 @@ final class Out {
             fps = doubleSlot(name + "/fps", meta("role", KineticRoles.FPS, "group", name, "units", "Hz"));
             status = stringSlot(name + "/status", meta("role", KineticRoles.VISION_STATUS, "group", name));
             headingAgeMs = doubleSlot(name + "/headingAgeMs", meta("group", name, "units", "ms"));
+            headingNotTaken = boolSlot(name + "/headingNotTaken", meta("group", name));
             robotPose = arraySlot(FIELD_PREFIX + name, "pose",
                     meta("role", KineticRoles.VISION_POSE, "group", name, "frame", "ftc"));
         }
@@ -337,10 +338,11 @@ final class Out {
         }
 
         /** The age of the heading for MegaTag 2: no topic before the first heading, and NaN while none is sent. */
-        void headingAge(double ms) {
+        void headingAge(double ms, boolean notTaken) {
             if (Double.isNaN(ms) && !headingSent) return;
             headingSent = true;
             headingAgeMs.put(ms);
+            headingNotTaken.put(notTaken);
         }
 
         /** Grows {@link #ids} to hold at least {@code n} entries (rare). */

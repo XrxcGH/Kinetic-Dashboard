@@ -25,6 +25,7 @@ export interface ItemResult {
   blanks: string[];
   captures: Capture[];
   doneAt?: string;
+  clearedAt?: string; // when its mark was taken back (missing in sessions before 1.9.40)
 }
 
 /** What a step was before it changed.  `blanks` are the values that no longer fit it. */
@@ -355,9 +356,11 @@ function mergeNotes(m: string, b: string, t: string): string {
 function mergeResult(mine: ItemResult, base: ItemResult, theirs: ItemResult): ItemResult {
   if (same(mine, base)) return theirs;
   if (same(theirs, base)) return mine;
-  const mark = (r: ItemResult) => [r.status, r.doneAt, r.again, r.mixed, r.before];
+  const mark = (r: ItemResult) => [r.status, r.doneAt, r.again, r.mixed, r.before, r.clearedAt];
+  // A cleared mark has a time too: one made before the other window's newer mark does not take that back.
+  const when = (r: ItemResult) => r.doneAt ?? r.clearedAt;
   const [m, b, t] = [mine.notes, base.notes, theirs.notes];
-  const own = !same(mark(mine), mark(base)) && (same(mark(theirs), mark(base)) || !mine.doneAt || mine.doneAt >= (theirs.doneAt ?? ''));
+  const own = !same(mark(mine), mark(base)) && (same(mark(theirs), mark(base)) || !when(mine) || when(mine)! >= (when(theirs) ?? ''));
   const lost = mine.blanks.map((v, i) => (v !== base.blanks[i] && theirs.blanks[i] !== base.blanks[i] && theirs.blanks[i] !== v ? theirs.blanks[i] ?? '' : ''));
   const { before: was = [], ...rest } = own ? mine : theirs;
   // First: the last one says why a step is to do again.
@@ -386,16 +389,16 @@ function keepBoth(mine: Session, base: Session, theirs: Session, at: number, the
     const t = results[id];
     if (!t || !isWritten(t) || same(m, t)) results[id] = m;
     else {
-      const isNew = !!t.doneAt && t.doneAt > (m.doneAt ?? '') && t.doneAt !== base.results[id]?.doneAt && storedAt(t.doneAt) > at - 2000;
+      const isNew = !!t.doneAt && t.doneAt > (m.doneAt ?? m.clearedAt ?? '') && t.doneAt !== base.results[id]?.doneAt && storedAt(t.doneAt) > at - 2000;
       // Undone here, or never seen: the mark does not count, and the notes keep it.
       const was = !isNew && t.status !== 'todo' && t.doneAt && !m.doneAt ? `Earlier result: ${resultText(t)}.` : '';
       const none = { ...m, notes: '', blanks: m.blanks.map(() => ''), captures: [] };
       const r = mergeResult(m, none, { ...t, notes: !was || m.notes.includes(was) ? t.notes : [t.notes, was].filter((x) => x.trim()).join('\n') });
-      const { status, doneAt, again, mixed } = isNew ? t : m;
+      const { status, doneAt, clearedAt, again, mixed } = isNew ? t : m;
       // Last what belongs to the mark: it says why a step is to do again.
       const last = (isNew ? t : m).before ?? [];
       const before = [...[...(r.before ?? []), ...((isNew ? m : t).before ?? [])].filter((x, i, all) => ![...last, ...all.slice(0, i)].some((y) => same(x, y))), ...last];
-      results[id] = { ...r, status, doneAt, again, mixed, before: before.length ? before : undefined };
+      results[id] = { ...r, status, doneAt, clearedAt, again, mixed, before: before.length ? before : undefined };
     }
   }
   const here = new Set([...Object.values(mine.results), ...(mine.gone ?? [])].map(contentOf));
@@ -519,7 +522,7 @@ export function acceptSuggestion(
     const s = JSON.parse(localStorage.getItem(KEY + file) || 'null') as Session | null;
     const r = s?.results?.[itemId];
     if (!s || !r) return false;
-    s.results = { ...s.results, [itemId]: { ...r, status, doneAt: at, again: undefined, mixed: undefined } };
+    s.results = { ...s.results, [itemId]: { ...r, status, doneAt: at, clearedAt: undefined, again: undefined, mixed: undefined } };
     store(file, s);
     return true;
   } catch {

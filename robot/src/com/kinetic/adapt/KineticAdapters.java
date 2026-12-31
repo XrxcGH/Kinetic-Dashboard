@@ -242,6 +242,8 @@ public final class KineticAdapters {
      *   {@code getControlHubTimeStamp()} values per second (counted here);</li>
      *   <li>{@code headingAgeMs}, once your code calls {@link #limelightHeading}: how long ago the camera last accepted a
      *   heading (NaN while you send none). Above 500, do not trust MegaTag 2 while the robot turns;</li>
+     *   <li>{@code headingNotTaken}, with it: true from the log's warning that the camera accepts no heading until it
+     *   answers within 0.5 s again (a camera that needs 0.3 s for each answer and accepts them all stays false);</li>
      *   <li>{@code status}: {@code OK}, {@code STALE} (no new result for 1 s), {@code NO_RESULT}, {@code DISCONNECTED}
      *   ({@code isConnected()} false), or {@code STOPPED} ({@code isRunning()} false);</li>
      *   <li>when {@code getBotposeTagCount() > 0}: the robot pose {@code getBotpose()} (or {@code getBotpose_MT2()} with
