@@ -22,6 +22,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Auto Builder** and robot library: a very short curved piece of a path is no longer planned as a crawl that takes many seconds. Update the robot library too.
 - **Limelight**: the warning about the robot heading on **Shooter & Vision** no longer appears for a camera that answers slowly but accepts every heading. Update the robot library too.
 - **Drive Tuning**: in a template project whose configuration decides the sensor, Setup now starts from the sensor on the robot, not from Pinpoint.
+- **Odometry** card: a small card shows only the rows that fit. The **Expect** row and the last numbers were cut off at its bottom edge.
 - **Robot connection**: the package that carries it is updated. Its older version could be crashed by broken data from the network.
 
 ## 1.9.39
