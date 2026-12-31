@@ -173,6 +173,12 @@ function uAtLocal(s: number[], d: number): number {
 const angleDeg = (x: number, y: number) => Math.atan2(y, x) * RAD2DEG;
 const vlen = (x: number, y: number) => Math.sqrt(x * x + y * y);
 
+/** Signed curvature from the first and second derivative; 0 where the curve has no direction. */
+function curvatureOf(d1: KPoint, d2: KPoint): number {
+  const m = vlen(d1.x, d1.y);
+  return m >= EPS_DERIV ? (d1.x * d2.y - d1.y * d2.x) / (m * m * m) : 0;
+}
+
 /** Samples the path.  Throws Error with a user-facing message when the path is invalid. */
 export function samplePath(path: KPath): PathSampling {
   const w = path.waypoints;
@@ -257,7 +263,7 @@ export function samplePath(path: KPath): PathSampling {
       else h = k > 0 ? samples[k - 1].headingDeg : 0;
     }
     samples[k].headingDeg = wrapDeg(h);
-    samples[k].curvature = m >= EPS_DERIV ? (d1.x * d2.y - d1.y * d2.x) / (m * m * m) : 0;
+    samples[k].curvature = curvatureOf(d1, d2);
   }
 
   // corners at interior waypoints
@@ -333,24 +339,31 @@ function withMiddles(s: PathSampling, onSpot: boolean, startsAtRest: boolean, en
   const samples: PathSample[] = [];
   const at = s.samples.map((p, k) => {
     const a = s.samples[k - 1];
-    if (k > 0 && rests[k - 1] && rests[k] && !(onSpot && p.cusp) && p.distIn - a.distIn >= MIN_PIECE_IN) samples.push(middle(a, p));
+    if (k > 0 && rests[k - 1] && rests[k] && !(onSpot && p.cusp) && p.distIn - a.distIn >= MIN_PIECE_IN) samples.push(middle(a, p, s.controls[a.seg]));
     samples.push(p);
     return samples.length - 1;
   });
   return samples.length === s.samples.length ? s : { ...s, samples, waypointSample: s.waypointSample.map((k) => at[k]) };
 }
 
-/** Halfway between two neighbor samples, on the straight line that the target takes there. */
-function middle(a: PathSample, b: PathSample): PathSample {
+/** Halfway between two neighbor samples, on the straight line that the target takes there.  Its curvature is the
+ *  curve's own at that place where this is less than the average of the two ends: a very short handle gives an end a
+ *  huge one, where the robot stands, and the average would slow the middle to a creep. */
+function middle(a: PathSample, b: PathSample, c: BezierControls): PathSample {
+  const u = (a.t + b.t) / 2 - a.seg;
+  const d1 = bezierDeriv(c, u);
+  const own = curvatureOf(d1, bezierDeriv2(c, u));
+  const mean = (a.curvature + b.curvature) / 2;
   return {
     x: (a.x + b.x) / 2,
     y: (a.y + b.y) / 2,
     distIn: (a.distIn + b.distIn) / 2,
     t: (a.t + b.t) / 2,
     seg: a.seg,
-    u: (a.t + b.t) / 2 - a.seg,
+    u,
     headingDeg: wrapDeg(a.headingDeg + shortestDeltaDeg(a.headingDeg, b.headingDeg) / 2),
-    curvature: (a.curvature + b.curvature) / 2,
+    // a middle without a direction says nothing about how the curve bends: the average stays
+    curvature: vlen(d1.x, d1.y) >= EPS_DERIV && Math.abs(own) < Math.abs(mean) ? own : mean,
     corner: false,
   };
 }
