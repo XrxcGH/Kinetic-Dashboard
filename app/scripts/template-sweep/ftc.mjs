@@ -328,6 +328,8 @@ export function settings(dir) {
   skip('the shipped two autos', 'every run has them');
   file('both autos deleted', autos());
   file('an auto that only drives', autos(['Only drive', [followPath('Drive forward')]]));
+  for (const flip of ['mirrorX', 'mirrorY', 'none']) file(`other alliance: ${flip}`, saveProject((raw) => { raw.allianceFlip = flip; }));
+  for (const name of ['Square test', 'Drive forward and park']) single(`default auto ${name}`, { 'Auto.DEFAULT_AUTO': str(name) });
   file('an auto without a path', autos(['Only wait', [{ type: 'wait', seconds: 2 }]]));
   file('an auto without steps', autos(['Still empty', []]));
   file('an auto with every named command', autos(['Every command', [named('stow'), named('intake'), followPath('Drive forward'), named('score'), named('eject')]]));
