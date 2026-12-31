@@ -18,7 +18,7 @@ const lock = JSON.parse(fs.readFileSync(path.join(APP, 'package-lock.json'), 'ut
 const LICENSES = path.join(APP, 'build', 'licenses');
 const OCCT_WASM_GLOB = 'node_modules/occt-import-js/dist/*.wasm';
 
-const RUNTIME = { 'occt-import-js': '0.0.23', ws: '8.23.1' };
+const RUNTIME = { 'occt-import-js': '0.0.23', ws: '8.23.4' };
 const BUNDLED = {
   three: null, // exact current version at install time; @types/three must match it
   '@types/three': null,

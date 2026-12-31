@@ -101,13 +101,20 @@ test('extraResources (robot library, docs, robot template, simulator, license no
   assert.ok(!build.mac.extraResources && !build.win.extraResources);
 });
 
-test('release.yml: test, both builds, then one publish job that needs both', () => {
+test('release.yml: tests and builds side by side, then one publish job that needs them all', () => {
   for (const id of ['test', 'build-windows', 'build-mac', 'publish']) job(id);
   assert.match(job('build-windows'), /runs-on: windows-latest/);
   // The Mac runner can be overridden on a manual run (for example macos-15-intel when Apple Silicon runners are busy).
   assert.match(job('build-mac'), /runs-on: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}/);
   assert.match(release, /mac_runner:\n(\s+[^\n]*\n)*?\s+default: macos-latest\n/, 'the Mac runner input defaults to macos-latest');
-  assert.match(job('publish'), /needs: \[test, build-windows, build-mac\]/);
+  assert.match(job('publish'), /needs: \[test, build-windows, build-mac, packaged-test\]/);
+  assert.doesNotMatch(job('publish'), /always\(\)/);
+  for (const id of ['build-windows', 'build-mac']) assert.doesNotMatch(job(id), /^ {4}needs:/m, `${id} runs beside the tests`);
+  assert.match(job('packaged-test'), /^ {4}needs: build-windows$/m);
+  for (const id of ['build-windows', 'build-mac', 'packaged-test']) {
+    assert.match(job(id), /ref: \$\{\{ env\.BUILD_REF \}\}\n\n {6}- name: Read the app version\n {8}shell: bash\n {8}run: \|\n {10}v=\$\(node /, id);
+  }
+  assert.match(job('publish'), /pattern: kinetic-\$\{\{ env\.VERSION \}\}-\{windows,mac\}\n/, 'only the builds become release files');
   assert.doesNotMatch(release, /--publish always/, 'electron-builder never creates the release');
   assert.match(job('build-windows'), /npx electron-builder --win nsis --publish never/);
   assert.match(job('build-mac'), /npx electron-builder --mac --universal --publish never/);
@@ -180,9 +187,15 @@ test('release.yml: a dry run builds the dispatched branch and skips the tag chec
   const checkouts = release.match(/uses: actions\/checkout@/g).length;
   assert.equal(checkouts, 5);
   assert.equal((release.match(/ref: \$\{\{ env\.BUILD_REF \}\}/g) ?? []).length, checkouts, 'every job checks out BUILD_REF');
-  assert.match(job('packaged-test'), /^\s+if: \$\{\{ inputs\.dry_run \}\}/m);
+  assert.doesNotMatch(job('packaged-test'), /^ {4}if:/m, 'a real release tests its own setup');
   assert.match(job('test'), /- name: Check that the tag matches the app version\n\s+if: \$\{\{ !inputs\.dry_run \}\}/);
   assert.match(job('publish'), /^\s+if: \$\{\{ !inputs\.dry_run \}\}/m);
+});
+
+test('release.yml: the setup is tested, and a comparison never blocks a release', () => {
+  const t = job('packaged-test');
+  assert.match(t, /continue-on-error: \$\{\{ matrix\.which == 'compare' \}\}/);
+  assert.match(t, /node app\/scripts\/setup-safety-test\.mjs/);
 });
 
 test('release.yml: a release stops when its Electron is out of support', () => {
