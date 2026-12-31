@@ -85,6 +85,7 @@ export function ConnectionBar() {
   const lastError = useRobot((s) => s.lastError);
   const noLibrary = useRobot((s) => s.noLibrary);
   const source = useRobot((s) => s.source);
+  const linkWasLost = useRobot((s) => s.linkWasLost);
   const link = useRobot((s) => s.link);
   const batteryNow = useBatteryStatus();
   const battery = batteryNow?.volts;
@@ -168,6 +169,8 @@ export function ConnectionBar() {
   // Not connected, and an OpMode was in INIT or running at the last report: it may still run.
   const lostOp = !hasRobot && !compOff && lastOp && lastOp.state !== 'STOPPED' && !isIdleOpMode(lastOp.name) ? lastOp : null;
   const lostWord = lostOp?.state === 'RUNNING' ? 'running' : 'in INIT';
+  // A lost robot keeps STOP on the bar, whatever it last reported: it may run an OpMode that Kinetic never heard of.
+  const lost = !!lostOp || (!hasRobot && !compOff && (linkWasLost || (connecting && !!hello)));
   const robotName = `${hello?.robot.name ?? 'Robot'}${hello?.robot.sim ? ' (simulator)' : ''}`;
   const latencyText = quiet ? 'No answer' : `${latencyMs != null ? Math.round(latencyMs) : '–'} ms`;
   // Over a USB cable (Settings > Network > Connect over): a "USB" chip in the address well, the device in its tooltip.
@@ -199,6 +202,7 @@ export function ConnectionBar() {
     opModeState?.state ?? 'unknown',
     canStop,
     lostOp ? `${lostWord} ${lostOp.name}` : '',
+    lost,
     typeof battery === 'number',
     underLoad,
     build ?? '',
@@ -210,7 +214,7 @@ export function ConnectionBar() {
   // does during a press on STOP.
   const level = useFitLevel(barRef, LV_NO_REC, fitKey, detailsOpen || stopHeld);
   // The fit only applies while the robot group is on the bar; without it the bar is short.
-  const lv = hasRobot || lostOp ? level : Math.min(level, LV_COMPACT_ADDR);
+  const lv = hasRobot || lost ? level : Math.min(level, LV_COMPACT_ADDR);
 
   const fullStatus = replay
     ? 'Replaying a recording (not connected)'
@@ -273,7 +277,7 @@ export function ConnectionBar() {
       {noAnswer && lv < LV_NO_LATENCY && <span className="connbar-reach-checks">{checks}</span>}
     </span>
   );
-  const robotGroup = hasRobot || !!lostOp;
+  const robotGroup = hasRobot || lost;
   const iconOnly = robotGroup && lv >= LV_ICON_STATUS;
   const showDetails = hasRobot && lv >= LV_DETAILS;
   const showBuild = !!build && lv < LV_DETAILS;
@@ -284,8 +288,8 @@ export function ConnectionBar() {
   const showRec = recording && !(showDetails && lv >= LV_NO_REC);
   const tight = lv >= LV_TIGHT;
   // To type another address, disconnect first: then the box is back.
-  const showAddr = !(((connected && !replay && showDetails) || lostOp) && lv >= LV_NO_ADDR);
-  const iconDisconnect = (connected || !!lostOp) && lv >= LV_ICON_DISCONNECT;
+  const showAddr = !(((connected && !replay && showDetails) || lost) && lv >= LV_NO_ADDR);
+  const iconDisconnect = (connected || lost) && lv >= LV_ICON_DISCONNECT;
 
   useEffect(() => {
     if (!showDetails) setDetailsOpen(false);
@@ -311,7 +315,7 @@ export function ConnectionBar() {
     ? comp.long
     : [portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus, noAnswer ? `${checks} Kinetic keeps trying.` : quiet ? `Nothing arrives from the robot. ${checks}` : '', usbTip].filter(Boolean).join('\n');
   const stopOff = (
-    <button type="button" className="btn stop small connbar-stop-off" disabled title={lostOp ? 'Not connected: use the Driver Station to stop the robot' : 'No OpMode is running'}>
+    <button type="button" className="btn stop small connbar-stop-off" disabled title={hasRobot ? 'No OpMode is running' : 'Not connected: use the Driver Station to stop the robot'}>
       <span aria-hidden>■</span> STOP
     </button>
   );
@@ -335,8 +339,8 @@ export function ConnectionBar() {
   return (
     // A <section>, not a <header>: the title bar is the page's one banner landmark.
     <section ref={barRef} className={`connbar${tight ? ' connbar-tight' : ''}`} aria-label="Robot connection">
-      {/* First, and there with a robot or a lost OpMode: whatever the bar says, STOP is in one place. */}
-      {((hasRobot && !replay) || lostOp) && <StopButton className="connbar-stop" off={stopOff} />}
+      {/* First, and there with a robot or a lost one: whatever the bar says, STOP is in one place. */}
+      {((hasRobot && !replay) || lost) && <StopButton className="connbar-stop" off={stopOff} />}
       <div className="connbar-group">
         {showAddr && (
           <div className="connbar-addr" ref={addrRef}>

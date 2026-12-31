@@ -6,6 +6,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 - **New project** now starts from FTC template 1.1.0, which adds safety fixes for a lift or an arm after a hub loses power. Projects that you already have do not change by themselves.
 - **Mechanisms**: in a project from FTC template 1.1.0 or newer, Kinetic no longer creates a missing mechanism class, because its copy is older. It names the file to copy from the Kinetic FTC Template on GitHub.
+- **STOP** in the connection bar stays in its place, grayed out, whenever the robot connection is lost, also when no OpMode ran at the last report or Kinetic does not know. It could go away, although an OpMode might run.
+- **STOP** on **Drive Tuning** and the other tuning pages, and in the **Practice stop** drill, now says that it cannot send when the link was lost. A press did nothing and said nothing. The same goes for a press on any **STOP** during which the link drops.
 
 ## 1.9.39
 

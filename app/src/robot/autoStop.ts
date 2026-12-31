@@ -325,6 +325,9 @@ function escAction(): 'stop' | 'notice' | 'none' {
 /** Whether Esc sends STOP now, for text on a canvas. */
 export const escStopsNow = (): boolean => escAction() === 'stop';
 
+/** Whether Esc answers now: it sends STOP, or says that the lost link lets none out.  For a STOP that was pressed. */
+export const escActsNow = (): boolean => escAction() !== 'none';
+
 /** Whether Esc sends STOP now (hook), for the STOP buttons and the hint of a field that Esc also clears. */
 export function useEscStops(): boolean {
   return useRobot(escStopsNow);

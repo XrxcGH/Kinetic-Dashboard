@@ -709,13 +709,14 @@ export function TestControls({
 
   /**
    * The page STOP: cancels a countdown; otherwise stops the test (never for a countdown it just canceled).  With no test
-   * running it is also the ordinary STOP, for an OpMode that this page did not start.
+   * running it is also the ordinary STOP, for an OpMode that this page did not start.  This button is always red, so
+   * without a connection every press says that no STOP went out, as Esc does.
    */
   const onPageStop = () => {
     const testing = isTestActive(testSession.getState()) || testSession.getState().held;
     if (countdown.state === 'counting') countdown.cancel();
     else if (testing || countdown.state !== 'cancelled') testSession.stop();
-    if (!testing && escStopsNow()) void sendStop();
+    if (!testing && (escStopsNow() || useRobot.getState().status !== 'connected')) void sendStop();
   };
 
   const onStartClick = (e: MouseEvent<HTMLButtonElement>) => {

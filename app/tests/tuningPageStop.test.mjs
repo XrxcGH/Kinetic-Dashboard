@@ -7,7 +7,7 @@ import { setupDom } from './solo/dom.mjs';
 let D;
 let M;
 before(async () => {
-  D = await setupDom('page-stop', [`export { TestControls } from './src/tuning/TestControls.tsx';`]);
+  D = await setupDom('page-stop', [`export { TestControls } from './src/tuning/TestControls.tsx';`, `export { ToastHost } from './src/components/toast.tsx';`]);
   M = D.M;
 });
 after(() => D?.cleanup());
@@ -28,5 +28,26 @@ test('with no test running, STOP sends the OpMode STOP too; during a test it sen
   await press(page);
   assert.equal(stops(), 1);
   assert.equal(sock.of('testStop').length, 2);
+  await page.unmount();
+});
+
+test('with the link lost while an OpMode runs, STOP says that it cannot send, as Esc does, on every press', async () => {
+  const sock = D.connect();
+  const page = await D.mount(M.createElement('div', null, M.createElement(M.TestControls), M.createElement(M.ToastHost)));
+  await M.act(async () => sock.deliver({ t: 'opmodeState', name: 'Tele Plain', state: 'RUNNING', ts: 2000 }));
+  await M.act(async () => {
+    sock.close();
+    sock.onclose?.({ code: 1006 });
+  });
+  const said = () => /Not connected to the robot\. Use the Driver Station to stop the robot\./.test(D.win.document.body.textContent);
+  const closeAll = () => M.act(async () => D.win.document.querySelectorAll('.toast button[aria-label^="Dismiss"], .toast-close').forEach((b) => b.click()));
+  assert.equal(said(), false);
+  for (let i = 0; i < 2; i++) {
+    await press(page);
+    await M.act(() => new Promise((r) => setTimeout(r, 30)));
+    assert.equal(said(), true);
+    await closeAll();
+  }
+  assert.equal(sock.of('opmode').length, 0);
   await page.unmount();
 });

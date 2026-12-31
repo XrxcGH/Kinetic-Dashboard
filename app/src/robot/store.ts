@@ -667,6 +667,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       devices: null,
       gamepadStatus: null,
       latencyMs: null,
+      linkWasLost: false,
       ...also,
     });
   }
@@ -678,7 +679,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     // Kinetic answers again: the robot left competition mode.
     const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
     if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
-    set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
+    set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now(), linkWasLost: false });
     clearLostNotice();
     if (pausedStart) {
       const now = performance.now();
@@ -720,7 +721,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     const { opModeState: op, competitionRobot } = get();
     // A robot that turned competition mode on closed the link on purpose.
     if (op?.name && !isIdleState(op) && !competitionRobot) showLostNotice(op.name, op.state === 'RUNNING');
-    set({ status: lostStatus(), notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
+    set({ status: lostStatus(), notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false, linkWasLost: true });
   }
 
   /** Silent for too long: closes the socket, which would stay open for minutes, and goes on as when it closes itself. */
@@ -948,6 +949,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     noLibrary: false,
     latencyMs: null,
     connectedSince: null,
+    linkWasLost: false,
     hello: null,
     topics: {},
     topicsListed: false,

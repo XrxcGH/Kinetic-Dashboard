@@ -2,7 +2,7 @@
 // It shows while Esc sends STOP (autoStop.ts useEscStops), so the two never disagree.  It goes away as soon as the robot
 // has stopped, so for a moment its place takes no clicks: the second click of a double click presses nothing else.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
-import { escStopsNow, useEscStops } from './autoStop';
+import { escActsNow, escStopsNow, useEscStops } from './autoStop';
 import { sendStop } from './stopOpMode';
 import { notify } from '../components/toast';
 
@@ -26,7 +26,7 @@ function Stop({ className = '', role }: { className?: string; role?: 'menuitem' 
     };
   }, []);
   const stop = async () => {
-    if (!escStopsNow()) return; // the OpMode ended during the press
+    if (!escActsNow()) return; // the OpMode ended during the press
     setBusy(true);
     await sendStop(); // never throws
     setBusy(false);
@@ -142,7 +142,7 @@ function endPress(waitMs: number): void {
     if (press !== p) return;
     setPress(null);
     if (p.own && !p.clicked) document.querySelector<HTMLButtonElement>(`[data-own-stop="${p.own}"]`)?.click();
-    if (p.own || p.clicked || !escStopsNow()) return;
+    if (p.own || p.clicked || !escActsNow()) return;
     if (p.box) keepPlace(p.box);
     void sendStop();
   }, waitMs);
