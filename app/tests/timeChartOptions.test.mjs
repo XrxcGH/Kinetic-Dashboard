@@ -11,13 +11,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BASE_COMMIT = 'bb95fa0';
+/** The base commit's files, kept in the tree: a checkout with one commit has no history to read them from. */
+const baseFile = (file) => fs.readFileSync(path.join(APP, 'tests/fixtures/base-chart', `${file}.txt`), 'utf8');
 const CHART = 'src/widgets/basic/TimeChart.tsx';
 
 const REACT_STUB = `
@@ -52,7 +52,7 @@ const TOKENS = {
 
 let tmp;
 let NOW; // today's TimeChart
-let BASE; // the base commit's TimeChart, or null when git or the commit is not available
+let BASE; // the base commit's TimeChart
 let rafFn = null;
 
 async function bundle(entrySource, out) {
@@ -82,7 +82,7 @@ async function bundle(entrySource, out) {
           // The base chart takes layoutMarkLabels from robot/events, which now has it in markPlot.
           b.onResolve({ filter: /robot\/events$/ }, (a) => (a.namespace === 'base' ? { path: path.join(APP, 'src/robot/markPlot.ts') } : undefined));
           b.onLoad({ filter: /.*/, namespace: 'base' }, () => ({
-            contents: patchBase(execFileSync('git', ['show', `${BASE_COMMIT}:app/${CHART}`], { cwd: APP, encoding: 'utf8' })),
+            contents: patchBase(baseFile('TimeChart.tsx')),
             loader: 'tsx',
             resolveDir: path.join(APP, 'src/widgets/basic'),
           }));
@@ -113,15 +113,6 @@ function patchBase(src) {
   return src;
 }
 
-function baseAvailable() {
-  try {
-    execFileSync('git', ['cat-file', '-e', `${BASE_COMMIT}:app/${CHART}`], { cwd: APP, stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** The same robot history in a bundle: a sine-ish value, a setpoint that jumps, and a voltage on another scale. */
 function fill(M) {
   M.clearHistory();
@@ -141,7 +132,7 @@ before(async () => {
   const src = (p) => JSON.stringify(path.join(APP, p).replace(/\\/g, '/'));
   const tail = [`export { pushSample, clearHistory } from ${src('src/robot/history.ts')};`, `export { __flushEffects } from 'react';`];
   NOW = await bundle([`export { TimeChart, chartAriaLabel } from ${src(CHART)};`, `export { staircase, dashFor, xTicks } from ${src('src/widgets/basic/chartScale.ts')};`, `export { GUIDE_LABEL_MIN_PLOT_H } from ${src('src/widgets/basic/chartOverlays.ts')};`, ...tail].join('\n'), path.join(tmp, 'now.cjs'));
-  BASE = baseAvailable() ? await bundle([`export { TimeChart } from 'base-chart';`, ...tail].join('\n'), path.join(tmp, 'base.cjs')) : null;
+  BASE = await bundle([`export { TimeChart } from 'base-chart';`, ...tail].join('\n'), path.join(tmp, 'base.cjs'));
   globalThis.window ??= globalThis;
   globalThis.devicePixelRatio = 1;
   globalThis.document ??= { documentElement: {} };
@@ -152,7 +143,7 @@ before(async () => {
   };
   globalThis.cancelAnimationFrame = () => {};
   fill(NOW);
-  if (BASE) fill(BASE);
+  fill(BASE);
 });
 
 after(() => {
@@ -212,8 +203,7 @@ const LEGACY = [
   { series: [{ topic: 'X/missing' }] },
 ];
 
-test('saved layouts without the new options draw exactly as the base commit drew them', (t) => {
-  if (!BASE) return t.skip(`git or commit ${BASE_COMMIT} is not available`);
+test('saved layouts without the new options draw exactly as the base commit drew them', () => {
   for (const props of LEGACY) {
     // The base commit labeled the right edge "now"; the lowercase pass (2026-12-18) made it "Now".
     const before = JSON.parse(JSON.stringify(draw(props, BASE)).replaceAll('"now"', '"Now"'));
