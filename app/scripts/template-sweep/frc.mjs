@@ -126,7 +126,7 @@ function removeClimber(dir) {
 
   const leaving = `${TEST}/LeavingAStateTest.java`;
   swap(dir, leaving, 'import frc.robot.subsystems.climber.Climber;\n', '');
-  cut(leaving, '    @Test\n    void startStopsTheClimberOnItsWay', '"it stays where Start found it");\n    }\n');
+  cut(leaving, '    @Test\n    void startStopsTheClimberOnItsWay', '"it stays where Start found it. Its target is " + climber.getTargetRotations());\n    }\n');
 
   swap(dir, `${TEST}/PresetsWaitForDisableTest.java`,
     ',\n        "Climber/RetractedPosition", "Climber/ExtendedPosition", "Climber/ClimbedPosition");', ');');
