@@ -6,8 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
 import { pageStorage } from '../electron/lib/pageStorage.ts';
-import { setupDom } from './solo/dom.mjs';
+import { APP, setupDom } from './solo/dom.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kinetic-storagenotsaved-'));
 const listeners = {};
@@ -74,6 +76,62 @@ const tell = async (failing) => {
   await M.act(async () => listeners['pageStorage.saveProblem'](failing));
   await wait(600);
 };
+
+// The two places that connect the parts above: main sends the news to the page, and the app listens for it.
+test('main sends it to every window, and the app starts to listen', async () => {
+  const bundle = path.join(tmp, 'ipc.cjs');
+  const src = (p) => JSON.stringify(path.resolve(APP, p).replace(/\\/g, '/'));
+  await build({
+    stdin: {
+      contents: `export * from ${src('electron/ipc/pageStorage.ts')}; export { setMainWindow } from ${src('electron/windowRef.ts')};`,
+      resolveDir: APP,
+      loader: 'ts',
+    },
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    outfile: bundle,
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'electron-stub',
+        setup(b) {
+          b.onResolve({ filter: /^electron$/ }, () => ({ path: 'electron', namespace: 'electron-stub' }));
+          b.onLoad({ filter: /.*/, namespace: 'electron-stub' }, () => ({
+            contents: 'module.exports = globalThis.__kineticElectron;',
+            loader: 'js',
+          }));
+        },
+      },
+    ],
+  });
+  const dir = fs.mkdtempSync(path.join(tmp, 'ipc-'));
+  const sent = [];
+  let load;
+  const win = { isDestroyed: () => false, webContents: { send: (...a) => sent.push(a) } };
+  globalThis.__kineticElectron = {
+    app: { isPackaged: true, getPath: () => dir },
+    ipcMain: { on: (_channel, fn) => (load = fn) },
+    BrowserWindow: { getAllWindows: () => [win] },
+  };
+  const main = createRequire(import.meta.url)(bundle);
+  main.setMainWindow(win);
+  main.registerPageStorage();
+  const e = { sender: win.webContents };
+  load(e, null, {});
+  const id = e.returnValue.id;
+  for (const f of ['page-storage.json', 'page-storage-2.json']) fs.mkdirSync(path.join(dir, f), { recursive: true });
+  for (let seq = 1; seq <= 2; seq++) {
+    main.pageStorageHandlers['pageStorage.save']({ id, seq, changed: { 'kinetic.page': `p${seq}` } });
+    await main.flushPageStorage();
+  }
+  assert.deepEqual(sent, [['pageStorage.saveProblem', true]]);
+  assert.equal(main.pageStorageHandlers['pageStorage.saveProblem'](), true);
+  delete globalThis.__kineticElectron;
+
+  // App cannot run here: its start-up effect is read.
+  assert.match(fs.readFileSync(path.resolve(APP, 'src/App.tsx'), 'utf8'), /^ {4}watchStorageSave\(\);$/m);
+});
 
 test('the page shows one message that stays until a write works', async () => {
   failingNow = true; // it failed before this page listened
