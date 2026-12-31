@@ -16,7 +16,7 @@ import { errors, log, OUT, results, runNotes } from './run.mjs';
 import { pool, sleep } from './util.mjs';
 import { activeName, simOp, simState, stopDemoGamepad } from './sim.mjs';
 import { selfTestLock } from './opmode-lock.mjs';
-import { APP_SETTINGS, comboPages, combos, COMPETITION_PAGES, DESKTOP_QUERY, listCombos, notChecked, ONLY_SIZES, presetList, readPages, SIZES, wantState } from './combos.mjs';
+import { APP_SETTINGS, comboPages, combos, COMPETITION_PAGES, DESKTOP_QUERY, listCombos, notChecked, ONLY_SIZES, presetList, readPages, SIZES, wantState, whyNotChecked } from './combos.mjs';
 import { launch } from './browser.mjs';
 import { aggregate, writeReport } from './report.mjs';
 import { auditCombo } from './visit-page.mjs';
@@ -118,13 +118,14 @@ async function main() {
   }
   notes.push(...runNotes);
   const missed = notChecked({ list, results, allPages: pages, sizes: ONLY_SIZES, pages: ONLY_PAGES, filtered: ONLY_STATES.length > 0 || COLORED });
-  for (const m of missed) errors.push({ combo: '-', where: m, message: 'No screen was checked, so this run says nothing about it' });
+  const why = missed.map((m) => whyNotChecked(m, { list, allPages: pages, errors }));
+  missed.forEach((m, i) => errors.push({ combo: '-', where: m, message: `No screen was checked, so this run says nothing about it: ${why[i]}` }));
   const groups = aggregate();
   writeReport({ combos: list.map((c) => ({ id: c.id, label: c.label, deep: c.deep, pages: c.pages, query: c.query, appSettings: c.appSettings })), simOk, exe, running, notes }, groups, pages);
   const bySev = [3, 2, 1].map((s) => groups.filter((g) => g.sev === s).length);
   log(`${groups.length} unique findings (high ${bySev[0]}, medium ${bySev[1]}, low ${bySev[2]}), ${errors.length} errors`);
   log(`report: ${path.join(OUT, 'report.md')}`);
-  if (missed.length) console.error(`[ui-audit] failed: no screen was checked for ${missed.join(', ')}.`);
+  missed.forEach((m, i) => console.error(`[ui-audit] failed: no screen was checked for ${m}: ${why[i]}.`));
   return missed.length ? 1 : 0;
 }
 
