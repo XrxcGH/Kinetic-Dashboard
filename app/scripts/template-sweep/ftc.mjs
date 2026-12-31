@@ -329,6 +329,10 @@ export function settings(dir) {
   file('both autos deleted', autos());
   file('an auto that only drives', autos(['Only drive', [followPath('Drive forward')]]));
   for (const flip of ['mirrorX', 'mirrorY', 'none']) file(`other alliance: ${flip}`, saveProject((raw) => { raw.allianceFlip = flip; }));
+  file('the center origin (ftc frame)', saveProject((raw) => { raw.frame = 'ftc'; }));
+  file('the BIOBUZZ field', saveProject((raw) => Object.assign(raw, { fieldPreset: 'biobuzz-2026', fieldSizeIn: 141.348 })));
+  file('other wheel distances', saveProject((raw) => Object.assign(raw.robot, { trackWidthIn: 11.5, wheelbaseIn: 10 })));
+  file('other follower gains', saveProject((raw) => { raw.controller.translation.kP = 5; raw.controller.rotation.kP = 3.5; }));
   for (const name of ['Square test', 'Drive forward and park']) single(`default auto ${name}`, { 'Auto.DEFAULT_AUTO': str(name) });
   file('an auto without a path', autos(['Only wait', [{ type: 'wait', seconds: 2 }]]));
   file('an auto without steps', autos(['Still empty', []]));
