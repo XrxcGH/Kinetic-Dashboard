@@ -2,6 +2,10 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.40
+
+- **New project** now starts from FTC template 1.1.0, which adds safety fixes for a lift or an arm after a hub loses power. Projects that you already have do not change by themselves.
+
 ## 1.9.39
 
 - **Auto Builder**: **Save again** and **Save all again** look at the folder once more after the question. A newer file that came back while the question was open is no longer written over without asking.
@@ -9,7 +13,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Saved data**, such as layouts and Test Day results: when Kinetic can write neither its copy nor the second copy in its data folder, a message now says so while the app runs.
 - **Test Day** in two browser windows: marks that you cleared, or a whole old session after **New session**, no longer come back from a tab that the browser had put to sleep, or that you left and opened again with **Back**. It happened after 40 or more saves in the other window, and each letter of a note is one save. Such a tab now also shows the current results at once. Reload every open Kinetic tab after the update.
 - **Test Day** in two browser windows: a mark from the time when the browser's storage was full stays when both windows can save again. A **Fail** could turn back into not done, and only its note stayed.
-- **Test Day** in two browser windows: when both changed the same note, the words they share stay once, and a word that one of them deleted stays deleted.
+- **Test Day** in two browser windows: when both changed the same note and one of them only added words at the end, the words they share stay once, and a word that the other one deleted stays deleted. Otherwise both texts are kept.
 - **Optimize** keeps the points for where the robot ends: a parking pose that may move stays where **PARK** and **LEAVE** count, on both alliances and in every auto that changes. It could leave the loading zone without a word. When only a route with fewer points is faster, the panel names the auto and the points, and **Use this route** needs your OK.
 - **Estimated AUTO** shows the points of the new route while a result of **Optimize** waits. It showed the old ones.
 - **Optimize**: a pose that moves no longer puts a pathfind step of another auto into a no-go area or the wall. The step is checked with its own heading, on both alliances.

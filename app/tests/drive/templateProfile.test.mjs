@@ -15,7 +15,7 @@ import {
 } from '../../src/lib/templateProject.ts';
 import { parseCurrent, previewValue, targetEdit } from '../../src/pages/drivetuning/applyModel.ts';
 import {
-  blankSetup, fillNames, hardwareCheck, LOCALIZER_KINDS, profileTargets, setupProblem, templateLocalizerKind, withoutUnusedBackMotors, withTemplateNames,
+  blankSetup, fillNames, hardwareCheck, LOCALIZER_KINDS, profileTargets, setupProblem, TEMPLATE_LOCALIZER_IDS, templateLocalizerKind, withoutUnusedBackMotors, withTemplateNames,
 } from '../../src/pages/drivetuning/setupModel.ts';
 import { detectProfile } from '../../src/tuning/drive/detect.ts';
 import { testOrder } from '../../src/tuning/drive/order.ts';
@@ -185,7 +185,7 @@ test('a writer dry run on the fixture RobotConstants.java finds every RobotConst
 
 test('Setup starts from the localizer the template code picks and the names its map gives', () => {
   const sources = [{ path: RC_FILE, text: RC_TEXT }];
-  const typeTarget = localizerTypeTarget(tpl.targets, LOCALIZER_KINDS);
+  const typeTarget = localizerTypeTarget(tpl.targets, TEMPLATE_LOCALIZER_IDS);
   assert.ok(typeTarget, 'the map has a localizer type entry');
   const kind = templateLocalizerKind(tpl, sources);
   assert.equal(kind, sourceFieldValue(RC_TEXT, typeTarget.classChain, typeTarget.member));

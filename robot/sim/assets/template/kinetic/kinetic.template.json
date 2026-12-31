@@ -2,8 +2,8 @@
   "format": "kinetic.template/1",
   "template": {
     "name": "Kinetic FTC Template",
-    "version": "1.0.0",
-    "kineticVersion": "1.9.24"
+    "version": "1.1.0",
+    "kineticVersion": "1.9.38"
   },
   "placeholders": [
     {
@@ -869,7 +869,8 @@
         "otos",
         "deadWheels3",
         "deadWheels2",
-        "driveEncoders"
+        "driveEncoders",
+        "auto"
       ],
       "check": "set"
     },
@@ -4232,7 +4233,8 @@
       "valueKind": "enum",
       "enumValues": [
         "limelight",
-        "webcam"
+        "webcam",
+        "auto"
       ],
       "check": "set"
     },
@@ -4954,6 +4956,107 @@
         "BACK",
         "START"
       ]
+    },
+    {
+      "id": "Controls.OPERATOR_REHOME",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Controls"
+      ],
+      "member": "OPERATOR_REHOME",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Controls.OPERATOR_REHOME",
+        "kind": "staticField"
+      },
+      "group": "Controls",
+      "label": "Operator: rehome",
+      "valueKind": "enum",
+      "enumType": "Button",
+      "enumValues": [
+        "NONE",
+        "A",
+        "B",
+        "X",
+        "Y",
+        "DPAD_UP",
+        "DPAD_DOWN",
+        "DPAD_LEFT",
+        "DPAD_RIGHT",
+        "LEFT_BUMPER",
+        "RIGHT_BUMPER",
+        "LEFT_TRIGGER",
+        "RIGHT_TRIGGER",
+        "LEFT_STICK_BUTTON",
+        "RIGHT_STICK_BUTTON",
+        "BACK",
+        "START"
+      ]
+    },
+    {
+      "id": "Controls.OPERATOR_TURRET_ZERO",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Controls"
+      ],
+      "member": "OPERATOR_TURRET_ZERO",
+      "shape": "staticField",
+      "units": "",
+      "applies": "nextInit",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Controls.OPERATOR_TURRET_ZERO",
+        "kind": "staticField"
+      },
+      "group": "Controls",
+      "label": "Operator: turret faces forward",
+      "valueKind": "enum",
+      "enumType": "Button",
+      "enumValues": [
+        "NONE",
+        "A",
+        "B",
+        "X",
+        "Y",
+        "DPAD_UP",
+        "DPAD_DOWN",
+        "DPAD_LEFT",
+        "DPAD_RIGHT",
+        "LEFT_BUMPER",
+        "RIGHT_BUMPER",
+        "LEFT_TRIGGER",
+        "RIGHT_TRIGGER",
+        "LEFT_STICK_BUTTON",
+        "RIGHT_STICK_BUTTON",
+        "BACK",
+        "START"
+      ]
+    },
+    {
+      "id": "Auto.COMMAND_TIMEOUT_S",
+      "file": "TeamCode/src/main/java/org/firstinspires/ftc/teamcode/RobotConstants.java",
+      "classChain": [
+        "RobotConstants",
+        "Auto"
+      ],
+      "member": "COMMAND_TIMEOUT_S",
+      "shape": "staticField",
+      "units": "s",
+      "applies": "immediate",
+      "runtime": {
+        "path": "org.firstinspires.ftc.teamcode.RobotConstants.Auto.COMMAND_TIMEOUT_S",
+        "kind": "staticField"
+      },
+      "valid": {
+        "min": 0.5,
+        "max": 30
+      },
+      "group": "Auto",
+      "label": "Command time limit",
+      "valueKind": "number"
     }
   ]
 }

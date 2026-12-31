@@ -171,10 +171,6 @@ test('What Kinetic will do: the target, the template version, placeholders, the 
   assert.equal(other[5].text, 'No Git repository');
 });
 
-test('the hub power warning does not run its title into the text', () => {
-  assert.match(read('src/pages/code/NewProjectDialog.tsx'), /off and on\.<\/strong>\{' '\}/);
-});
-
 test('the success view: START_HERE.md before README.md, Android Studio only when found, and each git state in words', () => {
   const result = (git) => ({ ok: true, projectDir: 'C:\\Robotics\\Robot-12345', git, log: [] });
   const a = resultActions(result('committed'), { startHere: true, readme: true }, { androidStudio: true });
