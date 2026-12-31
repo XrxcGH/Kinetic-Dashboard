@@ -190,7 +190,7 @@ final class OpModeTracker {
                 for (OpModeInfo i : list) if (i.name.equals(name)) found = true;
                 if (!found) throw new IllegalArgumentException("Unknown OpMode '" + name + "'");
             }
-            refuseLate("INIT", m);
+            refuseLate("INIT", "Press INIT again.", m);
             core.logInternal("info", "Dashboard: INIT " + name);
             synchronized (initOrStart) {
                 sendingInit = true;
@@ -213,7 +213,7 @@ final class OpModeTracker {
                 if (name != null && !name.isEmpty() && !name.equals(inInit)) {
                     throw new IllegalStateException(inInit + " is in INIT, not " + name + ". Press INIT again.");
                 }
-                refuseLate("START", m);
+                refuseLate("START", "Press INIT again.", m);
                 String next = requestedInit.get();
                 if (next == null || next.equals(inInit)) {
                     core.logInternal("info", "Dashboard: START " + inInit);
@@ -247,16 +247,20 @@ final class OpModeTracker {
     }
 
     /**
-     * Refuses an INIT or START that waited in a paused connection: nobody expects the robot to move any more. {@code
-     * sentTs} is this clock ({@link KineticCore#now()}) as the app knew it when it sent the command. The app's guess can
-     * only be behind by the network's delay, so a clock that restarted, or no time at all, never makes a command late.
+     * Refuses a command that moves something (INIT, START, a Device Tester command, a test start) after it waited in a
+     * paused connection: nobody expects the robot to move any more. {@code sentTs} is this clock ({@link
+     * KineticCore#now()}) as the app knew it when it sent the command. The app's guess can only be behind by the
+     * network's delay, so a clock that restarted, or no time at all, never makes a command late.
      */
-    private static void refuseLate(String what, Map<String, Object> m) {
+    void refuseLate(String what, String next, Map<String, Object> m) {
         Double sentTs = Json.num(m, "sentTs");
         double late = sentTs == null ? 0 : KineticCore.now() - sentTs;
         if (!(late > LATE_MS)) return;
-        throw new IllegalStateException(String.format(Locale.US,
-                "%s arrived %.1f s late, so the robot ignored it. Press INIT again.", what, late / 1000));
+        String text = String.format(Locale.US, "%s arrived %.1f s late, so the robot ignored it. %s", what,
+                late / 1000, next);
+        // the app may have stopped waiting for this answer; without req, the failure is logged already
+        if (m.get("req") != null) core.logInternal("warn", text);
+        throw new IllegalStateException(text);
     }
 
     /**

@@ -117,6 +117,8 @@ export interface TestStartCmd {
   target: TestTarget;
   /** run: TestRunParams (optional; only for a robot with hello.features.soloRun). */
   params: (DriveTestParams | Record<string, unknown>) & { run?: TestRunParams };
+  /** The robot clock when the app sent it: a late start is refused. */
+  sentTs?: number;
   req?: number;
 }
 /** STOP: always wins, in the same robot step. */

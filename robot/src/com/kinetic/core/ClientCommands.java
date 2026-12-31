@@ -226,7 +226,8 @@ final class ClientCommands {
      * The app's hwSet command, passed to the Device Tester's {@link HwSetHandler} (which validates the device and the
      * value and queues it for its OpMode thread). Checked here: competition mode (no device command ever, R704), the
      * tester OpMode in INIT or running, a prop, a device name (not for {@code stop}, {@code clearFault}, or
-     * {@code currentLimit}), and a value (not for {@code stop} or {@code clearFault}).
+     * {@code currentLimit}), and a value (not for {@code stop} or {@code clearFault}). A command that moves something is
+     * also refused when it arrives late ({@link OpModeTracker#refuseLate}).
      */
     private String handleHwSet(Map<String, Object> m) throws Exception {
         if (core.competition.off) {
@@ -255,7 +256,24 @@ final class ClientCommands {
         }
         Double v = Json.num(m, "value");
         if (!stop && !clear && v == null) throw new IllegalArgumentException("hwSet " + prop + " needs a value");
+        String moves = movement(prop, v);
+        if (moves != null) core.opMode.refuseLate(moves, "Try again.", m);
         return h.handle(name, prop, v == null ? 0 : v);
+    }
+
+    /**
+     * What a late hwSet would still do, in words, or null when it moves nothing: stop, clearFault, zero power or
+     * velocity, PWM off, the current limit, a servo's range marks, and the reads are never refused for being late.
+     */
+    private static String movement(String prop, Double value) {
+        boolean on = value != null && value != 0;
+        if ("signCheck".equals(prop)) return "The sign check";
+        if ("pairNudge".equals(prop)) return "The pair nudge";
+        if ("position".equals(prop)) return "The servo move";
+        if ("pwmLow".equals(prop) || "pwmHigh".equals(prop)) return "The PWM range change";
+        if ("pwmEnable".equals(prop)) return on ? "Turning PWM on" : null;
+        if ("power".equals(prop) || "velocity".equals(prop)) return on ? "The motor command" : null;
+        return null;
     }
 
     /**

@@ -125,6 +125,7 @@ final class TuningTests {
             if (!TestHandler.KIND_DRIVE.equals(kind) && !TestHandler.KIND_MECHANISM.equals(kind)) {
                 throw new IllegalArgumentException("testStart needs target.kind \"drive\" or \"mechanism\".");
             }
+            core.opMode.refuseLate("The test start", "Start the test again.", m);
             TestHandler h = activeTestHandler(kind);
             for (TestHandler other : testHandlers) {
                 if (other != h && safeRunning(other)) {
