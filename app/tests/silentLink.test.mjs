@@ -1380,6 +1380,24 @@ test('an INIT before the robot clock is known carries no time', () => {
   assert.equal('sentTs' in sent('opmode')[0], false);
 });
 
+test('Device Tester commands and a test start say when they were sent on the robot clock', async () => {
+  const AHEAD = 500_000;
+  st().connect(HOST, 5810);
+  last().open(clock + AHEAD);
+  st().send({ t: 'hwSet', name: 'lift', prop: 'power', value: 0.3 });
+  void st().request({ t: 'testStart', test: 'VMAX', target: { kind: 'drive', group: 'g' }, params: {} }).catch(() => {});
+  between(sent('hwSet')[0].sentTs, clock + AHEAD - 100, clock + AHEAD, 'hwSet');
+  between(sent('testStart')[0].sentTs, clock + AHEAD - 100, clock + AHEAD, 'testStart');
+});
+
+test('a Device Tester command before the robot clock is known carries no time', () => {
+  st().connect(HOST, 5810);
+  last().readyState = 1;
+  last().onopen();
+  st().send({ t: 'hwSet', name: 'lift', prop: 'power', value: 0.3 });
+  assert.equal('sentTs' in sent('hwSet')[0], false);
+});
+
 // ------------------------------------------------------------------------------------------------ an INIT or START in the dead link
 
 const sent = (t) => last().sent.map((x) => x.m).filter((m) => m.t === t);
