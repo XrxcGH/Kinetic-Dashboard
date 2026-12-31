@@ -16,6 +16,7 @@ before(async () => {
     `export { ConnectionBar } from './src/shell/ConnectionBar.tsx';`,
     `export { ToastHost } from './src/components/toast.tsx';`,
     `export { PracticeStop } from './src/tuning/PracticeStop.tsx';`,
+    `export { connectionBarCrash, windowCrash } from './src/shell/CrashGuard.tsx';`,
   ], { beforeLoad: (win) => (globalThis.MutationObserver = win.MutationObserver) });
   M = D.M;
 });
@@ -64,6 +65,33 @@ test('connected and stopped, STOP is off and says that no OpMode runs', async ()
   await open();
   await say('STOPPED');
   assert.deepEqual(bar(), { off: true, tip: 'No OpMode is running', first: true });
+});
+
+test('the crash screens in place of the bar keep STOP, off, and say what to do while the link is lost', async () => {
+  const says = /Not connected: press STOP on the Driver Station\./;
+  for (const [name, screen] of Object.entries({ bar: () => M.connectionBarCrash(() => {}), window: () => M.windowCrash() })) {
+    await connect();
+    page = await D.mount(screen());
+    const stop = () => [...page.host.querySelectorAll('button')].find((b) => /STOP$/.test(b.textContent.trim()));
+    await say('STOPPED');
+    // A live link: no STOP while nothing runs, as before.
+    assert.equal(stop() === undefined, true, name);
+    assert.equal(says.test(page.host.textContent), false, name);
+    await drop();
+    assert.deepEqual({ off: stop()?.disabled, tip: stop()?.title }, { off: true, tip: LOST.tip }, name);
+    assert.match(page.host.textContent, says, name);
+    // Stop trying after the loss keeps it; a new connection ends it; the person's own Disconnect brings none.
+    await M.act(async () => M.useRobot.getState().disconnect());
+    assert.equal(stop()?.disabled, true, name);
+    await connect();
+    await say('STOPPED');
+    assert.equal(stop() === undefined, true, name);
+    await M.act(async () => M.useRobot.getState().disconnect());
+    assert.equal(stop() === undefined, true, name);
+    assert.equal(says.test(page.host.textContent), false, name);
+    await page.unmount();
+    page = null;
+  }
 });
 
 const CASES = {

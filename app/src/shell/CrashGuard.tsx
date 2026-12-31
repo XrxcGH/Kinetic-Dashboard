@@ -3,7 +3,8 @@
 import { Component, type ReactNode } from 'react';
 import { WidgetState } from '../components/WidgetState';
 import { ToastHost } from '../components/toast';
-import { StopButton } from '../robot/StopButton';
+import { StopButton, StopOff } from '../robot/StopButton';
+import { useLostRobot } from '../robot/lastOpMode';
 
 /** Shows `fallback` (nothing by default) in place of children that failed; its argument draws them again. */
 export class CrashGuard extends Component<{ children: ReactNode; fallback?: (retry: () => void) => ReactNode }, { failed: boolean }> {
@@ -26,14 +27,25 @@ export const pageCrash = (retry: () => void) => (
   />
 );
 
+/** STOP where the connection bar is gone.  With the robot lost it stays, off, as on the bar, and says what to do. */
+function CrashStop({ className }: { className?: string }) {
+  const { lost } = useLostRobot();
+  return (
+    <>
+      <StopButton className={className} off={lost ? <StopOff lost /> : null} />
+      {lost && <span className="connbar-status">Not connected: press STOP on the Driver Station.</span>}
+    </>
+  );
+}
+
 export const connectionBarCrash = (retry: () => void) => (
-  <section className="connbar" aria-label="Robot connection">
+  <section className="connbar connbar-crashed" aria-label="Robot connection">
     <div className="connbar-group">
       <span className="connbar-status">The connection bar stopped working.</span>
       <button type="button" className="btn small" onClick={retry}>
         Try again
       </button>
-      <StopButton className="connbar-stop" />
+      <CrashStop className="connbar-stop" />
     </div>
   </section>
 );
@@ -49,7 +61,7 @@ export const windowCrash = () => (
         action={{ label: 'Reload', icon: 'refresh', onClick: () => window.location.reload() }}
       />
       <div className="crash-stop">
-        <StopButton />
+        <CrashStop />
       </div>
     </div>
     <ToastHost />

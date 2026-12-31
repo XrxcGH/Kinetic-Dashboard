@@ -3,7 +3,9 @@
 // "unknown", never "none".  This remembers the last state the robot reported, for "last seen".
 import { create } from 'zustand';
 import type { OpModeStateMsg } from '@shared/protocol';
-import { isIdleState } from './opMode';
+import { isIdleOpMode, isIdleState } from './opMode';
+import { isConnecting } from './connStatus';
+import { useCompetitionOff } from './selectors';
 import type { RobotStore } from './storeTypes';
 import { useRobot } from './store';
 
@@ -40,4 +42,20 @@ export function useUnknownOpMode(): string | null {
   const known = useRobot((s) => s.opModeState != null);
   const last = useLastOpMode((s) => s.last);
   return known ? null : unknownOpModeText(last);
+}
+
+/**
+ * A robot that was lost: whatever it last reported, STOP stays in its place, off (the connection bar, and the crash
+ * screen in its place).  `lostOp`: the OpMode that was in INIT or running at the last report, so it may still run.
+ */
+export function useLostRobot(): { lost: boolean; lostOp: LastOpMode } {
+  const status = useRobot((s) => s.status);
+  const replay = useRobot((s) => s.source === 'replay');
+  const linkWasLost = useRobot((s) => s.linkWasLost);
+  const known = useRobot((s) => s.hello != null);
+  const compOff = useCompetitionOff();
+  const last = useLastOpMode((s) => s.last);
+  const off = status !== 'connected' && !replay && !compOff;
+  const lostOp = off && last && last.state !== 'STOPPED' && !isIdleOpMode(last.name) ? last : null;
+  return { lost: !!lostOp || (off && (linkWasLost || (isConnecting(status) && known))), lostOp };
 }

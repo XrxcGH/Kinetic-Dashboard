@@ -15,6 +15,15 @@ export function StopButton({ off = null, ...props }: { className?: string; role?
   return shown.current ? <Stop {...props} /> : off;
 }
 
+/** The connection bar's STOP while it can stop nothing.  `lost`: without a connection, nobody knows what runs. */
+export function StopOff({ lost }: { lost: boolean }) {
+  return (
+    <button type="button" className="btn stop small connbar-stop-off" disabled title={lost ? 'Not connected: use the Driver Station to stop the robot' : 'No OpMode is running'}>
+      <span aria-hidden>■</span> STOP
+    </button>
+  );
+}
+
 function Stop({ className = '', role }: { className?: string; role?: 'menuitem' }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);

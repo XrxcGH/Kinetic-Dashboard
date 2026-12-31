@@ -138,6 +138,13 @@
   flex: none;
   font-variant-numeric: tabular-nums;
 }
+/* The crash screen's bar has no fit levels: its words wrap, so STOP and what they say are not cut. */
+.connbar-crashed .connbar-group,
+.connbar-crashed .connbar-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+}
 .connbar-stop-off {
   flex: none;
 }
