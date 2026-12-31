@@ -15,7 +15,7 @@ import {
 } from '../../src/lib/templateProject.ts';
 import { parseCurrent, previewValue, targetEdit } from '../../src/pages/drivetuning/applyModel.ts';
 import {
-  blankSetup, fillNames, hardwareCheck, LOCALIZER_KINDS, profileTargets, setupProblem, TEMPLATE_LOCALIZER_IDS, templateLocalizerKind, withoutUnusedBackMotors, withTemplateNames,
+  autoLocalizer, blankSetup, fillNames, hardwareCheck, LOCALIZER_KINDS, profileTargets, setupProblem, TEMPLATE_LOCALIZER_IDS, templateLocalizerKind, withoutUnusedBackMotors, withTemplateNames,
 } from '../../src/pages/drivetuning/setupModel.ts';
 import { detectProfile } from '../../src/tuning/drive/detect.ts';
 import { testOrder } from '../../src/tuning/drive/order.ts';
@@ -220,4 +220,17 @@ test('Setup starts from the localizer the template code picks and the names its 
   set.motors.fl.name = 'lf';
   assert.equal(withTemplateNames(set, tpl).motors.fl.name, 'lf');
   assert.equal(withTemplateNames(set, null), set);
+});
+
+test('a configuration that decides: the sensor guess follows the robot, in the template order', () => {
+  const hw = tpl.hardware;
+  const dev = (type, name, className = '') => ({ type, name, className });
+  const imu = dev('IMU', hw.imu);
+  const wheels = [hw.parLeft, hw.perp].map((n) => dev('DcMotor', n));
+  const guess = (...devices) => autoLocalizer(devices, hw);
+  assert.equal(guess(imu), 'driveEncoders', 'no sensor, whatever the source of the project names');
+  assert.equal(guess(imu, ...wheels), 'deadWheels2');
+  assert.equal(guess(imu, ...wheels, dev('DcMotor', hw.parRight)), 'deadWheels3');
+  assert.equal(guess(imu, ...wheels, dev('I2cDevice', 'otos', 'SparkFunOTOS')), 'otos');
+  assert.equal(guess(dev('I2cDevice', 'otos', 'SparkFunOTOS'), dev('Pinpoint', hw.pinpoint)), 'pinpoint');
 });

@@ -206,6 +206,19 @@ export function fillNames(setup: DriveSetup, devices: readonly DeviceInfo[] | nu
 
 // ------------------------------------------------------------------------------------------------ starter template
 
+/** What a template project's `auto` picks on a robot with these devices, in the template's order (HardwareSelection). */
+export function autoLocalizer(devices: readonly DeviceInfo[], hardware: Readonly<Record<string, string>>): DriveLocalizerKind {
+  if (guessLocalizerNames('pinpoint', devices).pinpoint) return 'pinpoint';
+  if (guessLocalizerNames('otos', devices).otos) return 'otos';
+  const wheel = (role: string) => devices.some((x) => x.type === 'DcMotor' && x.name === hardware[role]);
+  if (wheel('parLeft') && wheel('perp')) {
+    if (wheel('parRight')) return 'deadWheels3';
+    if (devices.some((x) => x.type === 'IMU')) return 'deadWheels2';
+  }
+  return 'driveEncoders';
+}
+
+
 /**
  * The localizer the template's code picks: the value of the map's localizer-type entry in its source file.  `auto`
  * when the code leaves it to the robot's configuration (resolve it with resolveLocalizer before a test).
