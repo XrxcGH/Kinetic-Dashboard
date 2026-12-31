@@ -88,7 +88,8 @@ await uninstall(inside);
 intact(busy, 'the uninstall');
 
 console.log('An update of a published version that is in a folder with other files');
-const old = foreignFolder('Kinetic shared');
+// No space: setups up to 1.9.39 end a /D folder at the first one.
+const old = foreignFolder('Kinetic-shared');
 install(OLD, old);
 assert.ok(fs.existsSync(exe(old)), 'the published setup installs into the folder itself');
 install(NEW, null, '--updated');
