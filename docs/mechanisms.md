@@ -101,7 +101,7 @@ wrist.update();
 
 Names come from the robot's configuration while it is connected (you can always type a name).
 
-- **Motors** (motors or continuous-rotation servos for a roller): each with its **Direction** as your code sets it. Mark the one motor whose **Encoder** measures the mechanism; other motors on the same mechanism are **Followers** and get the same power. The direction is only a starting point: **Check** confirms it on the robot.
+- **Motors** (motors or continuous-rotation servos for a roller): each with its **Direction** as your code sets it. Mark the one motor whose **Encoder** measures the mechanism; other motors on the same mechanism are **Followers** and get the same power. The direction is only a starting point: **Check** confirms it on the robot. In a starter template project, **Use these names** takes each direction from `RobotConstants.java` when it can read it.
 - **Limit switch** (optional; lift, arm, turret): a digital device, and whether it reads pressed at the zero end or the far end. With one, the code finds zero at every start.
 - **Servo** (servo positions): the servo's name.
 - **Feed device** (optional; flywheel): the motor or servo that pushes game pieces in.
@@ -131,6 +131,8 @@ For **servo positions**, Calibrate uses the **Kinetic Device Tester** OpMode ins
 ## Check
 
 Check confirms every direction before any tuning. Directions are never flipped for you: **Reverse** is a button you press.
+
+Check tests the directions in **Devices**, and passing it does not change your code. In a starter template project, **Check** and **Save** show a warning while a direction constant in `RobotConstants.java` differs or cannot be read. Save the values with **Write the values** on the **Save** step (or type what the warning names; Kinetic never writes a turret's direction), then build and deploy, before the first START.
 
 1. **Run mode**: **Read the modes** starts at once, and nothing moves. Kinetic reads the run mode your code left on each motor. Kinetic's gains need RUN_WITHOUT_ENCODER (see [Run mode](#run-mode)). Run your own OpMode once first to see the mode it leaves, then INIT **Kinetic Mechanism Tuning**.
 2. **Nudge**: press **Nudge**, and it moves each motor alone, then all of them together, until the encoder moves a little (at most 35% power and 5% of the travel). A lift or arm starts at its lower stop, records half a second of drift, and nudges upward only. Then answer the question (for example **Did the lift move up?**). When your eyes and the encoder disagree, the card shows both and asks for a new nudge after you fix it. A follower that turns the other way alone is named, with **Reverse**.

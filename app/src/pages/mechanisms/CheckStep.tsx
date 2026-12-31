@@ -25,6 +25,7 @@ import {
 import { Issues } from './DevicesStep';
 import { TestCard, Verdict, cardKey, clearCardRun, useCardRun, useOpenDefault, type MechStepProps } from './TestCard';
 import { useRunSettings } from '../../tuning/runSettings';
+import { useCodeDirections } from './useCodeDirections';
 
 const fmt = (x: number | null | undefined, d = 3) => (x == null || !Number.isFinite(x) ? '—' : String(Number(x.toPrecision(d))));
 const nowIso = () => new Date().toISOString();
@@ -81,6 +82,7 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
   const dq = directionQuestion(k.type);
   const checks = checksRun?.values ? readChecks(checksRun.values) : null;
   const { requireHold } = useRunSettings();
+  const directions = useCodeDirections(name, k);
 
   // The first card to do opens when the step opens; a finished run keeps its card open so its result stays in view.
   const [first] = useState(() => (!modeRun ? keys.mode : !session.directionsConfirmed ? keys.nudge : keys.checks));
@@ -114,11 +116,21 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
         </p>
       </div>
 
-      {k.checkedAt && session.directionsConfirmed && (
-        <p className="mx-callout mx-callout-ok" role="status">
-          <Icon name="check" size={16} />
-          <span>Checked: the directions are confirmed and the checks passed.</span>
+      {k.checkedAt && directions.warning ? (
+        // passed, but not safe to start yet: this takes the place of the "Checked" line
+        <p className="mx-callout mx-callout-warn" role="status" data-mech-direction-warning>
+          <Icon name="alert" size={16} />
+          <span>{directions.warning}</span>
         </p>
+      ) : (
+        k.checkedAt &&
+        session.directionsConfirmed &&
+        directions.code && (
+          <p className="mx-callout mx-callout-ok" role="status">
+            <Icon name="check" size={16} />
+            <span>Checked: the directions are confirmed and the checks passed.</span>
+          </p>
+        )
       )}
 
       <TestCard
@@ -281,7 +293,7 @@ function MotorCheck({ name, kinetic: k, session, issues, onBlocks, dispatch, foo
             </>
           );
         }}
-        done={!!k.checkedAt}
+        done={!!k.checkedAt && !directions.warning}
       />
 
       <Issues list={issues.filter((i) => i.field === 'motors' && /Confirm motor directions/.test(i.message))} />
