@@ -18,6 +18,17 @@ function run(exe, args) {
   assert.equal(r.status, 0, `${path.basename(exe)} ${args.join(' ')} ended with ${r.status ?? r.error}`);
 }
 const install = (setup, dir, ...more) => run(setup, ['/S', ...more, ...(dir ? [`/D=${dir}`] : [])]);
+/** Installs the published version.  Setups up to 1.9.39 crash at random before they install anything; then it tries again. */
+function installOld(dir) {
+  for (let n = 1; ; n++) {
+    try {
+      return install(OLD, dir);
+    } catch (e) {
+      if (e.actual !== 0xc0000005 || n === 6) throw e;
+      console.log(`The published setup crashed (try ${n}).`);
+    }
+  }
+}
 const running = () => execFileSync('tasklist', ['/FI', 'IMAGENAME eq Kinetic.exe', '/NH'], { encoding: 'utf8' }).includes('Kinetic.exe');
 const exe = (dir) => path.join(dir, 'Kinetic.exe');
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -100,7 +111,7 @@ intact(busy, 'the uninstall');
 console.log('An update of a published version that is in a folder with other files');
 // No space: setups up to 1.9.39 end a /D folder at the first one.
 const old = foreignFolder('Kinetic-shared');
-install(OLD, old);
+installOld(old);
 assert.ok(fs.existsSync(exe(old)), 'the published setup installs into the folder itself');
 await update();
 assert.ok(fs.existsSync(exe(old)), 'the update installed');
