@@ -3,113 +3,18 @@ on:
   push:
 permissions:
   contents: read
+  actions: read
 jobs:
-  undone:
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        # newest first; a later fix in the same lines comes off together with the older one
-        fixes:
-          - 'none'
-          - 'baedb352'
-          - 'baedb352 cca68b3b'
-          - 'bb3db9c6'
-          - 'baedb352 cca68b3b d3f133d7'
-          - '09ad1448'
-          - '4e95395f'
-          - '4e95395f a17b24a8'
-          - '4e95395f a17b24a8 3f7f1a6b'
-          - 'a163fdad'
-          - 'a5e0df91'
-          - 'a5e0df91 33fce4b4'
-          - 'ec146c37'
-          - 'd5746145'
-          - 'd5746145 ec146c37 50820ccf'
-          - '9074e207'
-          - '9074e207 9413db0a'
-          - '9074e207 9413db0a 6a46403c'
-          - 'c95db3a8'
-          - 'b9ea2856'
-          - 'ef1a3853'
-          - '643028bb'
-          - '46e44948'
-    runs-on: windows-latest
-    timeout-minutes: 40
-    name: without ${{ matrix.fixes }}
-    defaults:
-      run:
-        shell: pwsh
-    env:
-      FIXES: ${{ matrix.fixes }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Take the fixes back
-        run: |
-          if ($env:FIXES -eq 'none') { exit 0 }
-          foreach ($c in $env:FIXES.Split(' ')) {
-            git diff --binary --output=back.patch "$c^" $c -- app/src app/electron app/shared app/scripts app/build app/resources robot/src ':!app/scripts/copy-lint'
-            git apply -R --3way back.patch
-            if ($LASTEXITCODE -ne 0) { Write-Output "RESULT CONFLICT at $c"; exit 1 }
-          }
-          Remove-Item back.patch
-          git diff --stat HEAD
-      - name: Fetch JUnit
-        run: |
-          $base = Join-Path $env:USERPROFILE '.gradle\caches\modules-2\files-2.1'
-          $junit = Join-Path $base 'junit\junit\4.13.2\ci'
-          $hamcrest = Join-Path $base 'org.hamcrest\hamcrest-core\1.3\ci'
-          New-Item -ItemType Directory -Force $junit, $hamcrest | Out-Null
-          Invoke-WebRequest https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar -OutFile (Join-Path $junit 'junit-4.13.2.jar')
-          Invoke-WebRequest https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar -OutFile (Join-Path $hamcrest 'hamcrest-core-1.3.jar')
-      - name: Install
-        working-directory: app
-        run: npm ci
-      - name: Test
-        run: |
-          $ErrorActionPreference = 'Continue'
-          $PSNativeCommandUseErrorActionPreference = $false
-          Push-Location app
-          node --test --test-reporter=tap --disable-warning=MODULE_TYPELESS_PACKAGE_JSON "tests/**/*.test.mjs" > ../app.txt 2>&1
-          $appCode = $LASTEXITCODE
-          npm run typecheck > ../types.txt 2>&1
-          $typeCode = $LASTEXITCODE
-          Pop-Location
-          pwsh -NoProfile -File robot/test/run-tests.ps1 > java.txt 2>&1
-          $javaCode = $LASTEXITCODE
-          $red = @(Select-String -Path app.txt -Pattern '^\s*not ok ' | ForEach-Object { $_.Line.Trim() } | Where-Object { $_ -notmatch '\.test\.mjs$' })
-          $redJava = @(Select-String -Path java.txt -Pattern '^\d+\) |error:|javac failed' | ForEach-Object { $_.Line.Trim() })
-          Write-Output "RESULT [$env:FIXES] app exit $appCode with $($red.Count) red, types exit $typeCode, library exit $javaCode with $($redJava.Count) red"
-          $red | Select-Object -First 12 | ForEach-Object { Write-Output "RESULT   app: $_" }
-          $redJava | Select-Object -First 8 | ForEach-Object { Write-Output "RESULT   library: $_" }
-          Select-String -Path types.txt -Pattern 'error TS' | Select-Object -First 4 | ForEach-Object { Write-Output "RESULT   types: $($_.Line)" }
-          $found = ($appCode -ne 0) -or ($javaCode -ne 0)
-          if ($env:FIXES -eq 'none') { exit [int]($found -or ($typeCode -ne 0)) }
-          exit [int](-not $found)
-
   older:
     strategy:
       fail-fast: false
+      max-parallel: 6
       matrix:
         from: ['v1.9.30', 'v1.9.36', 'v1.9.39']
-        try: [1, 2, 3]
+        try: [1, 2, 3, 4]
     runs-on: windows-latest
     timeout-minutes: 30
     name: setup over ${{ matrix.from }}, try ${{ matrix.try }}
-    permissions:
-      contents: read
-      actions: read
     defaults:
       run:
         shell: pwsh
@@ -122,43 +27,11 @@ jobs:
         with:
           node-version: '24'
       - run: |
-          gh run download 53070201381 -n kinetic-1.9.40-windows -D installer
+          gh run download 53072741591 -n kinetic-1.9.40-windows -D installer
           gh release download $env:FROM --pattern '*-setup.exe' --dir published
-          node app/scripts/setup-safety-test.mjs (Get-ChildItem installer -Recurse -Filter '*-setup.exe').FullName (Get-ChildItem published/*-setup.exe).FullName
-          Write-Output "RESULT setup over $env:FROM exit $LASTEXITCODE"
-          exit $LASTEXITCODE
-  unprotected:
-    runs-on: windows-latest
-    timeout-minutes: 30
-    name: setup without its protection (must be red)
-    permissions:
-      contents: read
-      actions: read
-    defaults:
-      run:
-        shell: pwsh
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - run: |
-          gh run download 53067895219 -n kinetic-1.9.40-windows -D installer
-          gh release download v1.9.39 --pattern '*-setup.exe' --dir published
           node app/scripts/setup-safety-test.mjs (Get-ChildItem installer -Recurse -Filter '*-setup.exe').FullName (Get-ChildItem published/*-setup.exe).FullName 2>&1 | Tee-Object out.txt
           $code = $LASTEXITCODE
-          Select-String -Path out.txt -Pattern 'AssertionError|is gone|left:' | Select-Object -First 4 | ForEach-Object { Write-Output "RESULT unprotected: $($_.Line)" }
-          Write-Output "RESULT setup without its protection exit $code"
-          exit [int]($code -eq 0)
-
-  gate-red:
-    uses: ./.github/workflows/gate.yml
-    with:
-      setup_exit: 1
-
-  gate-green:
-    uses: ./.github/workflows/gate.yml
-    with:
-      setup_exit: 0
+          $new = @(Select-String -Path out.txt -Pattern '^  \S*1\.9\.40-setup\.exe ').Count
+          $crash = @(Select-String -Path out.txt -Pattern 'The published setup crashed').Count
+          Write-Output "RESULT setup over $env:FROM exit $code, new setup started $new times, old setup crashed $crash times"
+          exit $code
