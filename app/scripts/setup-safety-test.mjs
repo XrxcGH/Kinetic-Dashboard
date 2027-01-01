@@ -26,6 +26,13 @@ async function until(what, ok) {
   for (const end = Date.now() + 2 * MINUTE; !ok(); await sleep(500)) assert.ok(Date.now() < end, `timed out: ${what}`);
 }
 
+/** The silent update that Kinetic starts itself (electron-updater, quitAndInstall(true, true)); the new Kinetic then opens. */
+async function update() {
+  run(NEW, ['--updated', '/S', '--force-run']);
+  await until('the updated Kinetic opens', running);
+  await sleep(5000);
+}
+
 /** Starts the installed app, then runs a setup over it: it must close the app and install. */
 async function installOverRunning(setup, dir) {
   spawn(exe(dir), [], { detached: true, stdio: 'ignore' }).unref();
@@ -56,7 +63,10 @@ function foreignFolder(name) {
   return dir;
 }
 function intact(dir, when) {
-  for (const f of FOREIGN) assert.ok(fs.existsSync(path.join(dir, f)), `${f} is gone after ${when}`);
+  for (const f of FOREIGN) {
+    assert.ok(fs.existsSync(path.join(dir, f)), `${f} is gone after ${when}`);
+    assert.equal(fs.readFileSync(path.join(dir, f), 'utf8'), f, `${f} changed in ${when}`);
+  }
 }
 const files = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath, e.name)));
 
@@ -81,7 +91,7 @@ const inside = path.join(busy, 'Kinetic');
 install(NEW, busy);
 assert.ok(fs.existsSync(exe(inside)) && !fs.existsSync(exe(busy)), 'Kinetic went into its own folder');
 intact(busy, 'the install');
-install(NEW, null, '--updated');
+await update();
 assert.ok(fs.existsSync(exe(inside)), 'the update stayed in place');
 intact(busy, 'the update');
 await uninstall(inside);
@@ -92,7 +102,7 @@ console.log('An update of a published version that is in a folder with other fil
 const old = foreignFolder('Kinetic-shared');
 install(OLD, old);
 assert.ok(fs.existsSync(exe(old)), 'the published setup installs into the folder itself');
-install(NEW, null, '--updated');
+await update();
 assert.ok(fs.existsSync(exe(old)), 'the update installed');
 intact(old, 'the update');
 install(NEW, old);

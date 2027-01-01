@@ -7,7 +7,7 @@ jobs:
   undone:
     strategy:
       fail-fast: false
-      max-parallel: 8
+      max-parallel: 5
       matrix:
         # newest first; a later fix in the same lines comes off together with the older one
         fixes:
@@ -122,11 +122,36 @@ jobs:
         with:
           node-version: '24'
       - run: |
-          gh run download 53066602760 -n kinetic-1.9.40-windows -D installer
+          gh run download 53070201381 -n kinetic-1.9.40-windows -D installer
           gh release download $env:FROM --pattern '*-setup.exe' --dir published
           node app/scripts/setup-safety-test.mjs (Get-ChildItem installer -Recurse -Filter '*-setup.exe').FullName (Get-ChildItem published/*-setup.exe).FullName
           Write-Output "RESULT setup over $env:FROM exit $LASTEXITCODE"
           exit $LASTEXITCODE
+  unprotected:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    name: setup without its protection (must be red)
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          gh run download 53067895219 -n kinetic-1.9.40-windows -D installer
+          gh release download v1.9.39 --pattern '*-setup.exe' --dir published
+          node app/scripts/setup-safety-test.mjs (Get-ChildItem installer -Recurse -Filter '*-setup.exe').FullName (Get-ChildItem published/*-setup.exe).FullName 2>&1 | Tee-Object out.txt
+          $code = $LASTEXITCODE
+          Select-String -Path out.txt -Pattern 'AssertionError|is gone|left:' | Select-Object -First 4 | ForEach-Object { Write-Output "RESULT unprotected: $($_.Line)" }
+          Write-Output "RESULT setup without its protection exit $code"
+          exit [int]($code -eq 0)
 
   gate-red:
     uses: ./.github/workflows/gate.yml
