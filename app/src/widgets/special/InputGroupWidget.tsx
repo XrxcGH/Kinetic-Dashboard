@@ -346,7 +346,7 @@ function SliderBody({ binding, label, range, width }: { binding: Binding; label:
         label={label}
         disabled={!b.writable}
         locked={lockedReason(b)}
-        set={(v) => b.set(v)}
+        set={(v, drag) => b.set(v, drag)}
       />
     </div>
   );

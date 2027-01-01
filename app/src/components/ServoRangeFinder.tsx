@@ -104,7 +104,10 @@ export function useServoCommand(name: string, range: ServoRange | null): ServoCo
       return;
     }
     last.current = now;
-    void requestHw(name, 'position', p, name);
+    // refused or lost: the servo was not told to go there, so a jog starts from the robot's reading again
+    void requestHw(name, 'position', p, name).then((ok) => {
+      if (!ok) setPos((at) => (at === p ? null : at));
+    });
   };
   return { name, pos, live, from: pos ?? live, move, setPos };
 }
