@@ -208,7 +208,7 @@ export function localizerOptions(choices: TemplateNewProjectChoices | null | und
 /** What follows from a localizer choice, in one or two sentences ('' for one that needs none). */
 export function localizerHint(id: string, choices: TemplateNewProjectChoices | null | undefined): string {
   if (id === 'driveEncoders') return 'The position drifts when wheels slip, so a sensor is better for autos. You can add one later.';
-  if (id === 'auto') return 'The robot code takes the first it finds: a Pinpoint, a SparkFun OTOS, three dead wheels, two dead wheels with the IMU, then the drive encoders, so a sensor that is missing or named differently is replaced by the next one.';
+  if (id === 'auto') return 'The robot code takes the first it finds: a Pinpoint, a SparkFun OTOS, three dead wheels, two dead wheels with the IMU, then the drive encoders. A sensor that is missing, or a dead wheel with another name, is replaced by the next one. A Pinpoint or an OTOS with another name stops INIT, and the message says how to rename it.';
   if (!id) return '';
   const none = choices?.localizer?.choices.includes('driveEncoders') ? ` No sensor? Choose ${LOCALIZER_LABELS.driveEncoders}.` : '';
   return `INIT stops if the robot does not have this.${none}`;

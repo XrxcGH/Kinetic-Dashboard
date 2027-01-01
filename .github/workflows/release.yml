@@ -422,7 +422,7 @@ jobs:
           node app/scripts/packaged-test.mjs "$to\Kinetic.exe" test-output/compare | Tee-Object test-output/compare/results.txt
           exit $LASTEXITCODE
 
-      # Its last part installs v1.9.39, whose uninstaller removes the whole install folder, and updates it.
+      # Two of its parts install v1.9.39, whose uninstaller removes the whole install folder, and update it.
       - name: Check that the setup installs safely
         if: ${{ !cancelled() && matrix.which == 'new' }}
         env:

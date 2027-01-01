@@ -3,35 +3,57 @@ on:
   push:
 permissions:
   contents: read
-  actions: read
 jobs:
-  older:
+  setup:
     strategy:
       fail-fast: false
-      max-parallel: 6
       matrix:
-        from: ['v1.9.30', 'v1.9.36', 'v1.9.39']
-        try: [1, 2, 3, 4]
+        part: [now, before, name-filter, no-close, both-installs]
     runs-on: windows-latest
-    timeout-minutes: 30
-    name: setup over ${{ matrix.from }}, try ${{ matrix.try }}
+    timeout-minutes: 50
+    name: setup, ${{ matrix.part }}
     defaults:
       run:
         shell: pwsh
     env:
       GH_TOKEN: ${{ github.token }}
-      FROM: ${{ matrix.from }}
+      PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: |
-          gh run download 53072741591 -n kinetic-1.9.40-windows -D installer
-          gh release download $env:FROM --pattern '*-setup.exe' --dir published
-          node app/scripts/setup-safety-test.mjs (Get-ChildItem installer -Recurse -Filter '*-setup.exe').FullName (Get-ChildItem published/*-setup.exe).FullName 2>&1 | Tee-Object out.txt
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Take one part back
+        run: |
+          $f = 'app/build/installer.nsh'
+          $c = [IO.File]::ReadAllText("$PWD/$f").Replace("`r`n", "`n"); $n = $c
+          if ($env:PART -eq 'before') { git checkout cf7ef8fd05ac6ca9da862bff141e03db2388cdc5 -- $f; exit 0 }
+          if ($env:PART -eq 'name-filter') { $n = $c.Replace("    StrCpy `$R1 `"`"`n", '') }
+          if ($env:PART -eq 'no-close') { $n = $c.Replace("      !insertmacro closeKinetic`n", '') }
+          if ($env:PART -eq 'both-installs') { $n = $c.Replace("        !insertmacro setInstallModePerAllUsers`n        StrCpy `$hasPerMachineInstallation `"0`"`n        Call useOwnFolder`n", '') }
+          if ($env:PART -ne 'now' -and $n -eq $c) { throw 'nothing was taken back' }
+          [IO.File]::WriteAllText("$PWD/$f", $n)
+          git diff --stat
+      - working-directory: app
+        run: |
+          npm ci
+          npm run build
+          node scripts/prepack.mjs
+          npx electron-builder --win nsis --publish never
+          exit $LASTEXITCODE
+      - name: Setup test
+        run: |
+          gh release download v1.9.39 --pattern '*-setup.exe' --dir published
+          node app/scripts/setup-safety-test.mjs (Get-ChildItem app/release/*-setup.exe).FullName (Get-ChildItem published/*-setup.exe).FullName 2>&1 | Tee-Object out.txt
           $code = $LASTEXITCODE
-          $new = @(Select-String -Path out.txt -Pattern '^  \S*1\.9\.40-setup\.exe ').Count
-          $crash = @(Select-String -Path out.txt -Pattern 'The published setup crashed').Count
-          Write-Output "RESULT setup over $env:FROM exit $code, new setup started $new times, old setup crashed $crash times"
-          exit $code
+          Write-Output "RESULT $env:PART exit $code"
+          Get-Content out.txt | Where-Object { $_ -match '^(A|An) |AssertionError|The setup is safe|crashed' } | ForEach-Object { Write-Output "RESULT   $_" }
+          if ($env:PART -eq 'now') { exit $code } else { exit [int]($code -eq 0) }
