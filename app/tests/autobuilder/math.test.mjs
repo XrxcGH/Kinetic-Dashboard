@@ -474,7 +474,7 @@ test('timeline: durations, items, start pose, and holding between drives', () =>
   assert.match(tl2.issues[0].message, /Path “corner” does not exist or cannot be driven/);
   // a startingPose is flipped for the other alliance
   const a2 = { ...auto, startingPose: { x: 10, y: 20, rotationDeg: 30 } };
-  assert.deepEqual(buildTimeline(a2, (n) => trajs[n], p, 'blue').startPose, { x: S - 10, y: 20, rotationDeg: 150 });
+  assert.deepEqual(buildTimeline(a2, (n) => trajs[n], { ...p, allianceFlip: 'mirrorX' }, 'blue').startPose, { x: S - 10, y: 20, rotationDeg: 150 });
   assert.deepEqual(buildTimeline(a2, (n) => trajs[n], p, 'red').startPose, { x: 10, y: 20, rotationDeg: 30 });
 });
 

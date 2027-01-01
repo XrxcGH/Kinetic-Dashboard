@@ -31,7 +31,7 @@ import { ANY_VALUES, createContact, LOGS, OPMODE, TELEMETRY, TUNABLES } from './
 import { createSilence, LOOK_MS } from './silence';
 import { clearLostNotice, noteOpModeState, otherRun, showLostNotice, showPausedStart, watchStop } from './stopNotice';
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
-import { refusedWhileSilent } from './silentGate';
+import { refusedWhileSilent, TIMED } from './silentGate';
 import { checkServerMsg } from './messageCheck';
 import type { ReplayEntry, RobotStore } from './storeTypes';
 import { createConnectFailure } from './connectFailure';
@@ -1091,7 +1091,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       if (gamepadsHeldOff && msg.t === 'gamepad' && msg.enabled) return false;
       // When it was sent, on the robot clock: the robot refuses motion that waited in a paused connection (opMode()
       // stamps INIT and START itself).
-      const stamp = clockOffset != null && (msg.t === 'hwSet' || msg.t === 'testStart');
+      const stamp = clockOffset != null && TIMED.has(msg.t);
       ws.send(JSON.stringify(stamp ? { ...msg, sentTs: robotNowMs() } : msg));
       return true;
     },

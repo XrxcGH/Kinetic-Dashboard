@@ -7,7 +7,7 @@ import type {
   KPointTowardsZone, KPose, KProject, KRobotConfig, KRobotEnvelope, KRotationTarget, KWaypoint, Provenance,
 } from '@shared/protocol';
 import { isProvenance } from '../mechanisms/types.ts';
-import { defaultConstraints, defaultRobot, defaultProject, defaultController, type FileKind } from './model.ts';
+import { defaultConstraints, defaultRobot, defaultProject, FILE_ALLIANCE_FLIP, defaultController, type FileKind } from './model.ts';
 
 export type ParseResult<T> = { ok: true; value: T; warnings: string[] } | { ok: false; error: string };
 
@@ -584,7 +584,7 @@ function parseProjectObj(o: Obj, warnings: string[]): KProject {
     holonomic: boolOr(o.holonomic, robot.drivetrain !== 'tank'),
     defaultConstraints: parseConstraints(o.defaultConstraints, 'defaultConstraints', d.defaultConstraints),
     batteryScale: Math.min(1, Math.max(0.5, batteryScale)),
-    allianceFlip: oneOf<AllianceFlip>(o.allianceFlip, ['none', 'mirrorX', 'mirrorY', 'rotate180'], d.allianceFlip),
+    allianceFlip: oneOf<AllianceFlip>(o.allianceFlip, ['none', 'mirrorX', 'mirrorY', 'rotate180'], FILE_ALLIANCE_FLIP),
     defaultAlliance: oneOf<AllianceColor>(o.defaultAlliance, ['red', 'blue'], d.defaultAlliance),
     controller,
     linkedWaypoints: linked,

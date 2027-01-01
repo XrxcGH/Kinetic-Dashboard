@@ -47,6 +47,7 @@ final class ClientCommands {
                 c.syncAsked.set(true);
                 reply(c, req, null, null);
             } else if ("set".equals(t)) {
+                core.opMode.refuseLateValue(m);
                 handleSet(m);
                 reply(c, req, null, null);
             } else if ("competition".equals(t)) {
@@ -59,6 +60,7 @@ final class ClientCommands {
                 requireLiveTuning();
                 String id = Json.str(m, "id");
                 if (id == null) throw new IllegalArgumentException("tune needs an id");
+                core.opMode.refuseLateValue(m);
                 core.tunables.set(id, m.get("value"));
                 reply(c, req, null, core.tunables.fieldJson(id));
             } else if ("tuneSave".equals(t)) {
@@ -71,6 +73,7 @@ final class ClientCommands {
                 }
             } else if ("tuneRevert".equals(t)) {
                 requireLiveTuning();
+                core.opMode.refuseLateValue(m);
                 Tunables.Written w = written(c, t, req);
                 try {
                     core.tunables.revertThen(stringList(m.get("ids")), w);

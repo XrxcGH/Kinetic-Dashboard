@@ -46,7 +46,7 @@
     "unlimited": false
   },
   "batteryScale": 1,
-  "allianceFlip": "mirrorX",
+  "allianceFlip": "rotate180",
   "defaultAlliance": "red",
   "controller": {
     "translation": {

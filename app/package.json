@@ -134,6 +134,16 @@
       ],
       "category": "public.app-category.developer-tools",
       "icon": "build/icon-mac.png",
+      "extraResources": [
+        {
+          "from": "node_modules/electron/dist/LICENSE",
+          "to": "licenses/LICENSE.electron.txt"
+        },
+        {
+          "from": "node_modules/electron/dist/LICENSES.chromium.html",
+          "to": "licenses/LICENSES.chromium.html"
+        }
+      ],
       "artifactName": "Kinetic-${version}-mac.${ext}",
       "hardenedRuntime": true,
       "gatekeeperAssess": false,

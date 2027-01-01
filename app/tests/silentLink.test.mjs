@@ -1380,7 +1380,7 @@ test('an INIT before the robot clock is known carries no time', () => {
   assert.equal('sentTs' in sent('opmode')[0], false);
 });
 
-test('Device Tester commands and a test start say when they were sent on the robot clock', async () => {
+test('Device Tester commands, a test start, and values say when they were sent on the robot clock', async () => {
   const AHEAD = 500_000;
   st().connect(HOST, 5810);
   last().open(clock + AHEAD);
@@ -1388,6 +1388,10 @@ test('Device Tester commands and a test start say when they were sent on the rob
   void st().request({ t: 'testStart', test: 'VMAX', target: { kind: 'drive', group: 'g' }, params: {} }).catch(() => {});
   between(sent('hwSet')[0].sentTs, clock + AHEAD - 100, clock + AHEAD, 'hwSet');
   between(sent('testStart')[0].sentTs, clock + AHEAD - 100, clock + AHEAD, 'testStart');
+  for (const m of [{ t: 'set', name: 'Arm/setpoint', value: 1 }, { t: 'tune', id: 'Arm.target', value: 90 }, { t: 'tuneRevert' }, { t: 'testApply', target: { id: 'kP' }, value: 1 }, { t: 'testRebuild', factory: 'f' }]) {
+    st().send(m);
+    between(sent(m.t)[0].sentTs, clock + AHEAD - 100, clock + AHEAD, m.t);
+  }
 });
 
 test('a Device Tester command before the robot clock is known carries no time', () => {

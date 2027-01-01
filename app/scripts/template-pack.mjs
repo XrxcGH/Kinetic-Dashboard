@@ -26,8 +26,8 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readZip } from '../electron/lib/zip.ts';
 
-/** The template commit the app ships (Kinetic-FTC-Template v1.1.0). */
-export const PINNED_COMMIT = '69e81217334facbaa3aa1258e24ecb2f87f5b786';
+/** The template commit the app ships (Kinetic-FTC-Template v1.1.1). */
+export const PINNED_COMMIT = '64169a530362d8eaad014d3f7f18fcba25590081';
 export const TEMPLATE_REPO_NAME = 'Kinetic-FTC-Template';
 export const TEMPLATE_ZIP = 'kinetic-ftc-template.zip';
 export const TEMPLATE_INFO_FILE = 'templateInfo.json';

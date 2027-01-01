@@ -1,7 +1,7 @@
 package com.kinetic.adapt.fakes.ftclib;
 
 /**
- * Synthetic odometry with the member names FTCLib's {@code Odometry} uses (written for these tests, nothing copied):
+ * Synthetic odometry with the member names FTCLib's {@code Odometry} uses (written for these tests, only the names are the library's):
  * {@code getPose()} returns a {@link Pose2d} with {@code getX()}, {@code getY()}, {@code getHeading()} (radians), and
  * {@code getRotation()}. {@link Meters} is the WPILib-style shape whose {@code getPoseMeters()} returns a
  * {@link RotationOnlyPose} (heading only through {@code getRotation().getRadians()}). {@code updatePose()} counts its

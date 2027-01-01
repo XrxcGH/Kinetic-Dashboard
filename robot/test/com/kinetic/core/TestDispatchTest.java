@@ -185,6 +185,34 @@ public class TestDispatchTest {
     }
 
     @Test
+    public void aLateValueIsRefusedAndALateOffIsNot() {
+        Recorder drive = new Recorder(TestHandler.KIND_DRIVE, "Tuning");
+        core.setTestHandler(drive);
+        core.setOpModeState("Tuning", "INIT");
+        core.tunables().register(TunFixtureC.class);
+        core.topics().define("X/n", Topic.DOUBLE, "number", true, null, 1.0);
+        core.topics().define("X/on", Topic.BOOLEAN, "toggle", true, null, true);
+        String[] values = {"\"set\",\"name\":\"X/n\",\"value\":2", "\"tune\",\"id\":\"TunFixtureC.GAIN\",\"value\":2",
+                "\"tuneRevert\"", "\"testApply\",\"target\":{\"id\":\"a\"},\"value\":2"};
+        for (String v : values) {
+            Map<String, Object> r = send("{\"t\":" + v + ",\"req\":1,\"sentTs\":" + (KineticCore.now() - 2500) + "}");
+            assertEquals(v, Boolean.FALSE, r.get("ok"));
+            assertTrue(v + r, String.valueOf(r.get("error")).contains("2.5 s late, so the robot ignored it. Set it again."));
+        }
+        Map<String, Object> build = send("{\"t\":\"testRebuild\",\"factory\":\"a.B#c\",\"req\":2,\"sentTs\":"
+                + (KineticCore.now() - 2500) + "}");
+        assertEquals(Boolean.FALSE, build.get("ok"));
+        assertTrue(build.toString(), String.valueOf(build.get("error")).contains("Build it again."));
+        assertEquals(0L, core.topics().get("X/n").dashboardSetCount());
+        assertEquals(1.0, TunFixtureC.GAIN, 0);
+        assertTrue(drive.calls.toString(), drive.calls.isEmpty());
+        for (String v : new String[] {values[0], "\"set\",\"name\":\"X/on\",\"value\":false"}) {
+            double sent = KineticCore.now() - (v.endsWith("false") ? 60000 : 1300);
+            assertEquals(v, Boolean.TRUE, send("{\"t\":" + v + ",\"req\":1,\"sentTs\":" + sent + "}").get("ok"));
+        }
+    }
+
+    @Test
     public void everyTestCommandIsRefusedWithNoHandler() {
         Map<String, Object> r = send(start("drive"));
         assertEquals(Boolean.FALSE, r.get("ok"));

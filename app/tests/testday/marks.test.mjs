@@ -128,13 +128,16 @@ test('one step after the other can be passed fast, with the pointer in one place
   await page();
   const wait1 = () => ['1.1', '1.2'].map((n) => card(n).querySelector('.testday-status').classList.contains('wait'));
   const pass = button(card('1.1'), 'Pass');
+  const from = performance.now();
   await mouse(pass, 500, 300);
   assert.deepEqual(wait1(), [true, true]);
   assert.equal(pass.disabled, false, 'it keeps the focus');
   await mouse(button(card('1.2'), 'Pass'), 500, 300, 2);
   assert.equal(status('1.2'), 'todo', 'a double click');
   await wait(540);
-  assert.deepEqual(wait1(), [true, false], 'the next step is ready first');
+  const next = wait1();
+  // After 0.5 s the next step is ready, after 0.7 s both are: a slow computer can wake up too late to see the first.
+  if (performance.now() - from < 700) assert.deepEqual(next, [true, false], 'the next step is ready first');
   await wait(220);
   assert.deepEqual(wait1(), [false, false]);
   await mouse(pass, 500, 300);

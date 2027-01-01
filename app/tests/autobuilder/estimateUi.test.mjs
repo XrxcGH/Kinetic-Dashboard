@@ -321,7 +321,7 @@ test('rulesIssueRows copies each row without sharing its focus object', () => {
 test('the Issues panel shows the Rules group from autoRuleRows, keeps Timing for paths only, and marks the S55 spot', () => {
   const text = read('autobuilder/panels/IssuesPanel.tsx');
   assert.match(text, /rules: 'Rules'/);
-  assert.match(text, /\['path', 'collision', 'command', 'rules', 'timing'\]/);
+  assert.match(text, /\['project', 'path', 'collision', 'command', 'rules', 'timing'\]/);
   assert.match(text, /autoRulesRows\(/);
   // the auto's own "longer than AUTO" row is gone: autoRuleRows' autoTime row replaces it (never listed twice)
   assert.equal((text.match(/group: 'timing'/g) ?? []).length, 1);

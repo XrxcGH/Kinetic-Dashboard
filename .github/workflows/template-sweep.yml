@@ -1,0 +1,136 @@
+# Runs a robot template's unit tests with many valid team settings (app/scripts/template-sweep.mjs): a team that types in
+# its own correct numbers must never get a red test. The settings are in app/scripts/template-sweep/. It lives here, not
+# in the template repositories, so no team downloads it.
+# Start it from the Actions tab or with:  gh workflow run template-sweep.yml -f template=ftc
+name: Template sweep
+
+on:
+  workflow_dispatch:
+    inputs:
+      template:
+        description: Robot template
+        type: choice
+        options: [ftc, frc]
+        default: ftc
+      ref:
+        description: Template branch, tag, or commit
+        default: main
+      only:
+        description: Only the entries with this text or regular expression (empty for all)
+        default: ''
+      shards:
+        description: Number of jobs
+        default: '16'
+
+permissions:
+  contents: read
+
+env:
+  TEMPLATE: ${{ inputs.template }}
+  ONLY: ${{ inputs.only }}
+  SHARDS: ${{ inputs.shards }}
+  NODE_OPTIONS: --disable-warning=MODULE_TYPELESS_PACKAGE_JSON
+
+jobs:
+  plan:
+    if: github.repository == 'XrxcGH/Kinetic-Dashboard'
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.list.outputs.shards }}
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.template == 'frc' && 'XrxcGH/Kinetic-FRC-Template' || 'XrxcGH/Kinetic-FTC-Template' }}
+          ref: ${{ inputs.ref }}
+          path: template
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # Every shard checks out this commit, even when the branch moves while the sweep runs.
+      - id: sha
+        run: echo "sha=$(git -C template rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - id: list
+        run: |
+          shards=$(node app/scripts/template-sweep.mjs --list "$TEMPLATE" template --only "$ONLY" --shards "$SHARDS")
+          echo "shards=$shards" >> "$GITHUB_OUTPUT"
+
+  run:
+    name: Shard ${{ matrix.shard }}
+    needs: plan
+    if: github.repository == 'XrxcGH/Kinetic-Dashboard'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    env:
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.template == 'frc' && 'XrxcGH/Kinetic-FRC-Template' || 'XrxcGH/Kinetic-FTC-Template' }}
+          ref: ${{ needs.plan.outputs.sha }}
+          path: template
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # The sweep puts files back with git between settings, so what the runner needs is committed in its own checkout.
+      # FRC: gradle.properties points at the WPILib installer's Java, as the template's build.yml handles it.
+      - name: Prepare the template
+        working-directory: template
+        run: |
+          chmod +x gradlew
+          if [ "$TEMPLATE" = frc ]; then sed -i '/^org\.gradle\.java\.home=/d' gradle.properties; fi
+          git diff --quiet || git -c user.name=sweep -c user.email=sweep@localhost commit -qam 'Prepare for the runner'
+
+      - name: Run the settings
+        run: node app/scripts/template-sweep.mjs --run "$TEMPLATE" template --shard "$SHARD/$SHARDS" --only "$ONLY" --out "sweep-results/shard-$SHARD.json"
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sweep-shard-${{ matrix.shard }}
+          path: sweep-results/
+          if-no-files-found: ignore
+
+  summary:
+    needs: [plan, run]
+    if: always() && github.repository == 'XrxcGH/Kinetic-Dashboard'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sweep-shard-*
+          path: sweep-results
+
+      - name: Report
+        run: |
+          mkdir -p sweep-results
+          node app/scripts/template-sweep.mjs --summary sweep-results

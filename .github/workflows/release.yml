@@ -183,6 +183,9 @@ jobs:
           }
           if (-not (Select-String -LiteralPath latest.yml -SimpleMatch "Kinetic-$env:VERSION-setup.exe" -Quiet)) { throw 'latest.yml does not name the installer.' }
           if (-not (Test-Path win-unpacked/resources/simulator/kinetic-sim.jar)) { throw 'The app has no simulator (resources/simulator/kinetic-sim.jar).' }
+          foreach ($lic in 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'resources/licenses/THIRD-PARTY-NOTICES.md') {
+            if (-not (Test-Path "win-unpacked/$lic")) { throw "The app has no $lic." }
+          }
 
       - name: Smoke test (the packaged app starts and loads its page)
         working-directory: app
@@ -301,6 +304,9 @@ jobs:
           # The robot library, the docs, the simulator, and the update feed land in Contents/Resources, as in resources/ on Windows.
           for res in robot-lib/kinetic.gradle robot-lib/src docs/getting-started.md simulator/kinetic-sim.jar app-update.yml app.asar; do
             [ -e "$MAC_APP/Contents/Resources/$res" ] || { echo "::error::Contents/Resources/$res is missing"; exit 1; }
+          done
+          for lic in LICENSE.electron.txt LICENSES.chromium.html THIRD-PARTY-NOTICES.md; do
+            [ -s "$MAC_APP/Contents/Resources/licenses/$lic" ] || { echo "::error::The Mac app has no licenses/$lic"; exit 1; }
           done
           # The DMG holds the app and a link to Applications.
           mnt="$(mktemp -d)"

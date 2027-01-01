@@ -98,7 +98,17 @@ test('extraResources (robot library, docs, robot template, simulator, license no
     build.extraResources.map((r) => r.to),
     ['robot-lib', 'docs', 'template', 'simulator', 'licenses', 'licenses/OFL.txt', 'licenses/LICENSE', 'licenses/NOTICE'],
   );
-  assert.ok(!build.mac.extraResources && !build.win.extraResources);
+  assert.ok(!build.win.extraResources);
+});
+
+test('the Mac app gets the licenses of Electron and Chromium back, and the release stops without them', () => {
+  assert.deepEqual(build.mac.extraResources.map((r) => [r.from, r.to]), [
+    ['node_modules/electron/dist/LICENSE', 'licenses/LICENSE.electron.txt'],
+    ['node_modules/electron/dist/LICENSES.chromium.html', 'licenses/LICENSES.chromium.html'],
+  ]);
+  for (const id of ['build-windows', 'build-mac']) {
+    for (const name of ['LICENSE.electron.txt', 'LICENSES.chromium.html']) assert.ok(job(id).includes(name), `${id} checks ${name}`);
+  }
 });
 
 test('release.yml: tests and builds side by side, then one publish job that needs them all', () => {

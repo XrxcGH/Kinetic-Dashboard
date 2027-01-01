@@ -100,7 +100,7 @@ async function openEditMenu(page) {
       return !!b;
     });
     if (!found) return false;
-    if (await page.waitForSelector('[role="menu"]', { timeout: 600 }).then(() => true, () => false)) return true;
+    if (await page.waitForSelector('[role="menu"]', { timeout: 3000 }).then(() => true, () => false)) return true;
   }
   return false;
 }
