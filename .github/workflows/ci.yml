@@ -1,113 +1,57 @@
-# Checks every push and pull request: app unit tests, both TypeScript projects, the renderer build, and the robot
-# library's JUnit tests and its compile against the FTC SDK on Windows, and the app unit tests and both TypeScript
-# projects again on macOS (Kinetic ships a Mac version too).  The robot library tests run on Windows only: robot/test/run-tests.ps1 uses Windows paths.
-# Builds no installer and publishes nothing (release.yml does that for v* tags).
-name: CI
+# EXPERIMENT on branch check/mac-swap only (never merge): can the ad-hoc signed Mac app replace itself without
+# Squirrel.Mac?  Replaces ci.yml on this branch so that a push starts only this.  Results: the "RESULT" lines in each
+# job's log, and screenshots, step files, and system logs in the artifacts.
+# macOS 14 runners are retired, so the matrix starts at macOS 15.
+name: Mac swap experiment
 
 on:
   push:
-    branches: ['**']
-  pull_request:
+    branches: ['check/mac-swap']
   workflow_dispatch:
-    inputs:
-      mac_runner:
-        description: Runner label for the Mac tests, for example macos-15-intel when Apple Silicon runners are busy
-        required: false
-        default: macos-latest
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: mac-swap-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
+  swap:
+    name: Swap (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple silicon: macOS 15, 26, and 27 (label xcode-27).  Intel: macOS 26.
+        os: [macos-15, macos-26, xcode-27, macos-26-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          # Node 24: the app tests import .ts files through Node's built-in type stripping.
           node-version: '24'
-          cache: npm
-          cache-dependency-path: app/package-lock.json
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+      - name: Check the parts that need no Mac
+        run: node app/scripts/mac-swap.selfcheck.mjs
 
-      - name: Fetch JUnit for the robot library tests
-        # robot/test/run-tests.ps1 looks for the jars in the Gradle cache layout.
+      - name: Download the old release and the new trial build
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          $base = Join-Path $env:USERPROFILE '.gradle\caches\modules-2\files-2.1'
-          $junit = Join-Path $base 'junit\junit\4.13.2\ci'
-          $hamcrest = Join-Path $base 'org.hamcrest\hamcrest-core\1.3\ci'
-          New-Item -ItemType Directory -Force $junit, $hamcrest | Out-Null
-          Invoke-WebRequest https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar -OutFile (Join-Path $junit 'junit-4.13.2.jar')
-          Invoke-WebRequest https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar -OutFile (Join-Path $hamcrest 'hamcrest-core-1.3.jar')
+          gh release download v1.9.39 --repo "$GITHUB_REPOSITORY" --pattern 'Kinetic-1.9.39-mac.dmg' --dir "$RUNNER_TEMP/old"
+          gh run download 53089604070 --repo "$GITHUB_REPOSITORY" --name kinetic-1.9.40-mac --dir "$RUNNER_TEMP/new"
+          ls -l "$RUNNER_TEMP/old" "$RUNNER_TEMP/new"
 
-      - name: Install app dependencies
-        working-directory: app
-        run: npm ci
+      - name: Experiment
+        run: node app/scripts/mac-swap-experiment.mjs "$RUNNER_TEMP/old/Kinetic-1.9.39-mac.dmg" "$RUNNER_TEMP/new" swap-output
 
-      - name: App unit tests
-        working-directory: app
-        run: npm test
-
-      - name: Type check (renderer and main process)
-        working-directory: app
-        run: npm run typecheck
-
-      - name: Renderer build
-        working-directory: app
-        run: npm run build:renderer
-
-      - name: Robot library tests
-        run: ./robot/test/run-tests.ps1
-
-      - name: Robot library compiles against the FTC SDK
-        run: ./robot/test/compile-ftc.ps1
-
-      - name: Simulator jar (packaging builds it again)
-        working-directory: app
-        run: npm run build:sim
-
-  test-macos:
-    runs-on: ${{ inputs.mac_runner || 'macos-latest' }}
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
+      - name: Keep screenshots, step files, and logs
+        if: always()
+        uses: actions/upload-artifact@v4
         with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-
-      - name: Install app dependencies
-        working-directory: app
-        run: npm ci
-
-      - name: App unit tests
-        working-directory: app
-        run: npm test
-
-      - name: Type check (renderer and main process)
-        working-directory: app
-        run: npm run typecheck
-
-      - name: Simulator jar (packaging builds it again)
-        working-directory: app
-        run: npm run build:sim
+          name: mac-swap-${{ matrix.os }}
+          path: swap-output
+          overwrite: true
