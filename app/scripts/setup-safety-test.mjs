@@ -14,6 +14,7 @@ const MINUTE = 60_000;
 
 /** Runs a setup or an uninstaller.  NSIS takes /D last and without quotes, so the arguments go as they are. */
 function run(exe, args) {
+  console.log(`  ${path.basename(exe)} ${args.join(' ')}`);
   const r = spawnSync(exe, args, { argv0: `"${exe}"`, windowsVerbatimArguments: true, timeout: 5 * MINUTE });
   assert.equal(r.status, 0, `${path.basename(exe)} ${args.join(' ')} ended with ${r.status ?? r.error}`);
 }
@@ -24,7 +25,7 @@ function installOld(dir) {
     try {
       return install(OLD, dir);
     } catch (e) {
-      if (e.actual !== 0xc0000005 || n === 6) throw e;
+      if (e.actual !== 0xc0000005 || fs.existsSync(exe(dir)) || n === 6) throw e;
       console.log(`The published setup crashed (try ${n}).`);
     }
   }
