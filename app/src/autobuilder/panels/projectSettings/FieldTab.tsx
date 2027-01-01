@@ -6,7 +6,7 @@ import { flipFix, flipHint, withFieldPreset } from '../../presets';
 import { useAutoBuilder } from '../../store';
 import { Msg, NumberField, Segmented, SelectField, newGesture } from '../controls';
 import { useProjectEditor } from '../hooks';
-import { changeProjectFrame } from '../logic';
+import { changeProjectFrame, syncMirrors, withAllianceFlip } from '../logic';
 
 export function FieldTab() {
   const project = useAutoBuilder((s) => s.project);
@@ -42,7 +42,7 @@ export function FieldTab() {
             decimals={3}
             disabled={presetSized}
             hint={presetSized ? 'Set by the preset' : 'Wall to wall'}
-            onChange={(v, g) => edit((p) => ({ ...p, fieldSizeIn: v! }), g)}
+            onChange={(v, g) => edit((p) => syncMirrors({ ...p, fieldSizeIn: v! }), g)}
             onDone={done}
           />
           <NumberField
@@ -107,7 +107,7 @@ export function FieldTab() {
           options={(Object.keys(ALLIANCE_FLIP_LABELS) as AllianceFlip[]).map((f) => ({ value: f, label: ALLIANCE_FLIP_LABELS[f] }))}
           hint={flipHint(project)}
           onChange={(v) => {
-            edit((p) => ({ ...p, allianceFlip: v }), newGesture('flip'));
+            edit((p) => withAllianceFlip(p, v),newGesture('flip'));
             done();
           }}
         />
@@ -118,7 +118,7 @@ export function FieldTab() {
               type="button"
               className="btn small"
               onClick={() => {
-                edit((p) => ({ ...p, allianceFlip: fix.flip }), newGesture('flip'));
+                edit((p) => withAllianceFlip(p, fix.flip),newGesture('flip'));
                 done();
               }}
             >

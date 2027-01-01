@@ -2,11 +2,13 @@
 // Run: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { defaultProject, newPath } from '../../src/autobuilder/model.ts';
 import { parseProjectText } from '../../src/autobuilder/modelParse.ts';
 import { serializePath, serializeProject } from '../../src/autobuilder/modelSerialize.ts';
 import { freshProject } from '../../src/autobuilder/ioCore.ts';
 import { flipFix, flipHint, withFieldPreset } from '../../src/autobuilder/presets.ts';
+import { mirrorKeepOut, syncMirrors, updateKeepOut, withAllianceFlip } from '../../src/autobuilder/panels/logic.ts';
 import { flipShape } from '../../src/autobuilder/canvas/geometry.ts';
 import { flipPoint } from '../../src/autobuilder/math/frames.ts';
 import { BIOBUZZ_2026_3D } from '../../src/field/presets/biobuzz2026.3d.ts';
@@ -49,6 +51,41 @@ test('choosing the BIOBUZZ field sets the rule in one undo step', () => {
   assert.equal(withFieldPreset({ ...defaultProject(), allianceFlip: 'none' }, 'biobuzz-2026').allianceFlip, 'none', 'a team that draws both alliances');
   // a field with no known rule leaves the choice alone
   assert.equal(withFieldPreset({ ...defaultProject(), allianceFlip: 'mirrorY' }, 'plain').allianceFlip, 'mirrorY');
+});
+
+test('a mirrored no-go area moves with the rule and the field size, and Undo brings both back', () => {
+  const st = () => useAutoBuilder.getState();
+  const area = { id: 'a', name: 'A', shape: { type: 'circle', cx: 30, cy: 20, r: 5 }, marginIn: 1, alliance: 'both', autoOnly: false, enabled: true };
+  const base = { ...defaultProject(), fieldPreset: 'biobuzz-2026', fieldSizeIn: 141.348, frame: 'pedro', allianceFlip: 'mirrorX', keepOut: [area] };
+  const project = { ...base, keepOut: [area, mirrorKeepOut(base, area)] };
+  const at = (p) => [p.keepOut[1].shape.cx, p.keepOut[1].shape.cy];
+  assert.deepEqual(at(project), [111.348, 20]);
+  const ways = { 'the list and both buttons': (p) => withAllianceFlip(p, 'rotate180'), 'the field preset': (p) => withFieldPreset(p, 'biobuzz-2026') };
+  for (const [name, change] of Object.entries(ways)) {
+    st().reset();
+    st().editProject(() => project);
+    const steps = st().projectEntry.history.past.length;
+    st().editProject(change);
+    assert.deepEqual(at(st().project), [111.348, 121.348], name);
+    assert.deepEqual(st().project.keepOut[0], area, `${name}: the original stays`);
+    assert.equal(st().projectEntry.history.past.length, steps + 1, `${name}: one undo step`);
+    st().undo('project');
+    assert.equal(st().project.allianceFlip, 'mirrorX', name);
+    assert.deepEqual(at(st().project), [111.348, 20], `${name}: undone`);
+  }
+  assert.deepEqual(at(syncMirrors({ ...project, fieldSizeIn: 144 })), [114, 20]);
+  // without a rule the copy stays, also when somebody edits the original
+  const none = withAllianceFlip(project, 'none');
+  assert.deepEqual(at(none), [111.348, 20]);
+  assert.deepEqual(at(updateKeepOut(none, 'a', { marginIn: 2 })), [111.348, 20]);
+});
+
+test('the list and both buttons set the rule with withAllianceFlip, so the mirrored no-go areas move too', () => {
+  for (const [file, count] of [['IssuesPanel.tsx', 1], ['projectSettings/FieldTab.tsx', 2]]) {
+    const code = readFileSync(new URL(`../../src/autobuilder/panels/${file}`, import.meta.url), 'utf8');
+    assert.equal(code.split('withAllianceFlip(p, ').length - 1, count, file);
+    assert.doesNotMatch(code, /\ballianceFlip:/, file);
+  }
 });
 
 test('the warning: a mirror rule on BIOBUZZ only', () => {
