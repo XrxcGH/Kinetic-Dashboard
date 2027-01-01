@@ -2,6 +2,7 @@
 // with a BOM for Excel), "Copy as Java" (Kinetic.controls), and the project copy controls.json: projectFileText,
 // parseProjectFile, mergeProjectProfiles, and projectDiff.  Pure: node --test loads it.
 import type { Binding, ControlMap, ControlProfile, ControlsProjectFile, ControlsSettings } from './types';
+import { csvCell } from '../lib/csv.ts';
 import { bindingKey, formatCombo } from './controlIds.ts';
 import { controlName, type FamilyDef } from './families.ts';
 import { mapBindings, normalizeProfile, normalizeRemoved } from './bindingsModel.ts';
@@ -125,12 +126,6 @@ export function importProfile(s: ControlsSettings, imported: ControlProfile, mod
 
 export const CSV_HEADER = ['pad', 'role', 'control', 'physical', 'modifiers', 'action', 'mode', 'init_only', 'note', 'source', 'confirmed'];
 
-/** RFC 4180: quote a field that holds a comma, a quote, CR, or LF (or starts or ends with a space); double the quotes. */
-export function csvField(v: string | number | boolean): string {
-  const s = String(v);
-  return /[",\r\n]|^\s|\s$/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 /** One map as CSV: UTF-8 with a BOM (Excel), CRLF line ends.  Physical names follow each pad's family. */
 export function bindingsCsv(m: ControlMap, familyFor: (pad: 1 | 2) => FamilyDef, o: { includeUnconfirmed?: boolean } = {}): string {
   const rows: string[] = [CSV_HEADER.join(',')];
@@ -152,7 +147,7 @@ export function bindingsCsv(m: ControlMap, familyFor: (pad: 1 | 2) => FamilyDef,
           b.source,
           b.confirmed ? 'yes' : 'no',
         ]
-          .map(csvField)
+          .map(csvCell)
           .join(','),
       );
     }

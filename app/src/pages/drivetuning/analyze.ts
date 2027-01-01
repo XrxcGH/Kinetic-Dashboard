@@ -9,6 +9,7 @@
 // Pedro Pathing 3 and 2.x their own (in/s, in/s², power per in; Pedro 2.x's zero-power accelerations are signed, so
 // negative).  `canon` carries the inch and volt values later tests reuse.
 // Pure: node tests import it, so runtime imports use .ts suffixes.
+import { csvCell } from '../../lib/csv.ts';
 import { targetsFor } from '../../tuning/drive/targetMap.ts';
 import { rr05ResultKey, rr05Targets, rr05Values } from '../../tuning/drive/profiles/rr05.ts';
 import { NOMINAL_VOLTS } from '../../tuning/drive/units.ts';
@@ -127,8 +128,7 @@ function analyzeTest(run: TestRun, ctx: AnalyzeContext, exclude?: ArrayLike<bool
 /** The run's samples as CSV text (one header row, then one row per sample), for the raw-data export. */
 export function samplesCsv(columns: readonly string[] | null, rows: readonly (readonly number[])[]): string {
   if (!columns || !columns.length) return '';
-  const esc = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
-  const lines = [columns.map(esc).join(',')];
+  const lines = [columns.map(csvCell).join(',')];
   for (const r of rows) lines.push(columns.map((_, i) => (i < r.length && finite(r[i]) ? String(r[i]) : '')).join(','));
   return `${lines.join('\n')}\n`;
 }

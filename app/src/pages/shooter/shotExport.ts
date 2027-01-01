@@ -2,6 +2,7 @@
 import type { SeasonPack } from '@shared/season';
 import { fillOutputs, rowsToJava, sortRows, type ShotRow } from '../../tuning/shotTable';
 import { DEFAULT_SPEED_UNITS, speedScale } from '../../tuning/speedUnits';
+import { csvCell } from '../../lib/csv';
 import { fixed, shownDeg } from '../../lib/num';
 import { plural } from '../../lib/text';
 import { rateText, ratesByPiece } from '../../practice/shotStats';
@@ -91,7 +92,6 @@ export function toMarkdown(
 export const CSV_HEADER = 'n,time,robot_range_in,taped_in,target_tps,actual_tps,dip_pct,result,note,x,y,heading,frame,battery_v,legal,status,match_id,match_s,period,piece,predicted_miss,speed_unit';
 
 export function toCsv(shots: readonly SessionShot[], pack: SeasonPack | null = null, zones?: ShotZoneOptions, units = DEFAULT_SPEED_UNITS): string {
-  const esc = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
   return [
     CSV_HEADER,
     ...shots.map((s, i) => {
@@ -106,22 +106,22 @@ export function toCsv(shots: readonly SessionShot[], pack: SeasonPack | null = n
         s.targetTps?.toFixed(digits) ?? '',
         s.actualTps?.toFixed(digits) ?? '',
         s.dipPct?.toFixed(1) ?? '',
-        esc(s.result),
-        esc(s.note),
+        s.result,
+        s.note,
         p ? fixed(p[0], 2) : '',
         p ? fixed(p[1], 2) : '',
         p ? fixed(shownDeg(p[2]), 1) : '',
         p ? (s.frame ?? 'pedro') : '',
         s.batteryV?.toFixed(2) ?? '',
         legalWord(ev.legality?.legal, 'true', 'false'),
-        esc(statusText(ev)),
-        esc(s.matchId ?? ''),
+        statusText(ev),
+        s.matchId ?? '',
         s.matchId && s.matchS != null ? s.matchS.toFixed(1) : '',
-        s.matchId ? esc(s.period ?? '') : '',
-        esc(s.piece ?? ''),
-        esc(s.predictedMiss ?? ''),
-        esc(s.speedUnit ?? ''),
-      ].join(',');
+        s.matchId ? (s.period ?? '') : '',
+        s.piece ?? '',
+        s.predictedMiss ?? '',
+        s.speedUnit ?? '',
+      ].map(csvCell).join(',');
     }),
   ].join('\n');
 }

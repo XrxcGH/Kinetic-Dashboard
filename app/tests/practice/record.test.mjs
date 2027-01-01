@@ -12,10 +12,11 @@ import { fileURLToPath } from 'node:url';
 import { validateSeason } from '../../shared/season.ts';
 import { applyChange, emptyDoc } from '../../src/practice/match.ts';
 import {
-  PRACTICE_ESTIMATE, PRACTICE_FORMAT, PRACTICE_LOCAL_KEY, PRACTICE_LOCAL_MAX, buildPracticeMatch, csvCell, csvColumns, deleteLocalPractice,
+  PRACTICE_ESTIMATE, PRACTICE_FORMAT, PRACTICE_LOCAL_KEY, PRACTICE_LOCAL_MAX, buildPracticeMatch, csvColumns, deleteLocalPractice,
   mdCell, metricLabel, parsePracticeMatch, practiceCsv, practiceDay, practiceJson, practiceMarkdown, practiceSummaryText, rateText,
   readLocalPractice, sessionMarkdown, sessionSummary, startFromId, writeLocalPractice,
 } from '../../src/practice/record.ts';
+import { csvCell } from '../../src/lib/csv.ts';
 
 const APP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const load = (rel) => {

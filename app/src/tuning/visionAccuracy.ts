@@ -17,6 +17,8 @@
 // kd = base / slope.  It fits the error itself (root mean square of x and y), not squared residuals.  When the fit
 // holds, the std dev suggestion divides by the fitted factor, so its line and distanceScaleIn2's line go together.
 
+import { csvCell } from '../lib/csv.ts';
+
 /** The default mark distances (in, from the tag) and angles (degrees off the way the tag faces, counterclockwise). */
 export const DEFAULT_DISTANCES_IN: readonly number[] = [24, 48, 72, 96];
 export const DEFAULT_ANGLES_DEG: readonly number[] = [0, 30];
@@ -368,7 +370,6 @@ export const CSV_COLUMNS = [
 export const CSV_SUGGESTION_COLUMNS = ['suggested_std_x_in', 'suggested_std_y_in', 'suggested_std_heading_rad', 'marks_used', 'kd_in2', 'kd_source'] as const;
 
 const num = (v: number, digits: number) => (Number.isFinite(v) ? String(clean(v, digits)) : '');
-const csvCell = (s: string) => (/[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
 /**
  * The CSV text: one row per mark (CSV_COLUMNS; a mark not recorded has empty stats), then a blank line and the

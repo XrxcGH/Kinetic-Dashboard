@@ -26,6 +26,7 @@ import catalogJson from '@shared/motorCatalog.json';
 import { notify } from '../../components/toast';
 import { Icon } from '../../components/icons';
 import { LINE_ICONS, LineIcon } from '../../components/LineIcon';
+import { csvCell } from '../../lib/csv';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { fileStamp, saveBinaryFile, saveTextFile } from '../../lib/files';
 import { signed } from '../../lib/num';
@@ -289,13 +290,6 @@ export function gainsInUse(k: Pick<KineticMechanism, 'gains'>, g: Partial<MechGa
   return (['kS', 'kV', 'kA', 'kG'] as const).every((key) => g[key] === undefined || Math.abs((k.gains[key] ?? 0) - (g[key] as number)) < 1e-9);
 }
 
-function csvCell(v: unknown): string {
-  if (v === null || v === undefined) return '';
-  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
-  const s = String(v);
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
 /** Why a sample is or is not in the fit, for the CSV: used, excluded (by box select), or dropped with the reason. */
 function sampleStatus(s: CharSample, excluded: ReadonlySet<string>): string {
   if (s.drop) return `dropped: ${DROP_TEXT[s.drop]}`;
@@ -321,12 +315,12 @@ export function characterizationCsv(prepared: readonly PreparedRecording[], unit
     'angle_rad',
     'status',
   ];
-  const lines = [head.join(',')];
+  const lines = [head.map(csvCell).join(',')];
   for (const p of prepared) {
     for (const s of p.samples) {
       lines.push(
         [p.id, s.index, s.part ?? '', s.t, s.position, s.velocity, s.acceleration, s.volts, s.appliedVolts, s.hubVelocity, s.angleRad, sampleStatus(s, excluded)]
-          .map(csvCell)
+          .map((v) => (typeof v === 'number' && !Number.isFinite(v) ? '' : csvCell(v)))
           .join(','),
       );
     }

@@ -16,6 +16,7 @@
  * Any team and any season: every label and column comes from the pack.  Every number is a practice estimate.
  * Pure and node-importable (node --test): type-only imports from @shared, runtime imports with the .ts extension.
  */
+import { csvCell } from '../lib/csv.ts';
 import type { AllianceId, EventTier, Metric, ScoringPeriod, SeasonPack } from '../../shared/season.ts';
 import { SCORING_PERIODS, parseMetric, seasonTiming } from '../../shared/season.ts';
 import { PRACTICE_NAME_RE } from '../../shared/ipc.ts';
@@ -609,13 +610,6 @@ export function sessionMarkdown(pack: SeasonPack | null, list: readonly Practice
 }
 
 // ------------------------------------------------------------------------------------------------ CSV
-
-/** A CSV cell (RFC 4180 quoting; a leading = + - @ is prefixed so spreadsheets never run it as a formula). */
-export function csvCell(v: unknown): string {
-  let s = v == null ? '' : String(v);
-  if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
 
 /** The CSV header: fixed columns, then `<achievement id> <period> points` per achievement and scoring period. */
 export function csvColumns(pack: SeasonPack | null, list: readonly PracticeMatch[] = []): { fixed: string[]; achievements: { id: string; period: ScoringPeriod; header: string }[] } {

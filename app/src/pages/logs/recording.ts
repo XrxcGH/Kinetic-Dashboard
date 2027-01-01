@@ -16,6 +16,7 @@ import { LINK_LATENCY_KEY, LINK_LATENCY_LABEL } from '../../robot/linkStats.ts';
 import { isBrownoutMin } from '../../robot/hubs.ts';
 import { matchWarning, newWarnings } from '../../robot/hubWarnings.ts';
 import { BROWNOUT_V } from '../../robot/powerLimits.ts';
+import { csvCell } from '../../lib/csv.ts';
 import { readKineticBuild, readWpilog, type WpilogBuild } from '../../lib/wpilog.ts';
 import { wpilogToKinetic } from '../../lib/wpilogMap.ts';
 
@@ -398,10 +399,6 @@ export function extractSeries(rec: ParsedRecording, names: string[]): ExtractedS
   const times = keys.map((k) => k / 1000);
   const columns = names.map((_, c) => keys.map((k) => rows.get(k)![c]));
   return { times, columns };
-}
-
-function csvCell(s: string): string {
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 /** CSV with a time column and one column per topic; empty cells are filled with the last known value. */

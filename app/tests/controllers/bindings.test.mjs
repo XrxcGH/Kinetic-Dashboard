@@ -9,8 +9,9 @@ import {
   setProfileRobot, updatePad, upsertBinding, userEdit,
 } from '../../src/controllers/bindingsModel.ts';
 import {
-  bindingsCsv, copyAsJava, csvField, findProfileByName, importProfile, javaString, parseProfileJson, profileJsonText,
+  bindingsCsv, copyAsJava, findProfileByName, importProfile, javaString, parseProfileJson, profileJsonText,
 } from '../../src/controllers/bindingsIO.ts';
+import { csvCell } from '../../src/lib/csv.ts';
 import {
   controlMapTopics, copyRobotLabels, fallbackRobotOpMode, matchRobotMap, mergedView, parseControlMapValue, robotBindings, robotLabeledOpModes, robotMaps,
 } from '../../src/controllers/importRobot.ts';
@@ -326,10 +327,10 @@ test('import: a new name is added; a collision merges (default) or replaces', ()
 });
 
 test('CSV: header, RFC 4180 quoting, BOM, CRLF, and physical names per family', () => {
-  assert.equal(csvField('plain'), 'plain');
-  assert.equal(csvField('a, b'), '"a, b"');
-  assert.equal(csvField('say "hi"'), '"say ""hi"""');
-  assert.equal(csvField('two\nlines'), '"two\nlines"');
+  assert.equal(csvCell('plain'), 'plain');
+  assert.equal(csvCell('a, b'), '"a, b"');
+  assert.equal(csvCell('say "hi"'), '"say ""hi"""');
+  assert.equal(csvCell('two\nlines'), '"two\nlines"');
   const p = sampleProfile();
   p.maps[0].pads[1].bindings[1].action = 'Reset, "heading"';
   const csv = bindingsCsv(p.maps[0], (pad) => (pad === 1 ? FAMILIES.xbox : FAMILIES.ds4));
