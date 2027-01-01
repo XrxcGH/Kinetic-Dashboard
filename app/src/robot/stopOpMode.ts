@@ -13,7 +13,9 @@ import { showStopNotice, showStopOffline, stopListeners } from './stopNotice';
  */
 export function notifyStopFailed(e: unknown): void {
   if (typeof e !== 'string') {
-    showStopNotice(`The robot did not confirm STOP (${e instanceof Error && e.message ? e.message : 'no answer'}).`);
+    // A timeout says the same as the sentence after it, so only another reason is named.
+    const why = e instanceof Error && !/did not answer/.test(e.message) ? e.message.replace(/\.$/, '') : '';
+    showStopNotice(`${why ? `${why}. ` : ''}The robot did not confirm STOP.`);
     return;
   }
   showStopNotice(`Kinetic could not stop the OpMode (${e || 'the robot refused'}).`, 'STOP failed');

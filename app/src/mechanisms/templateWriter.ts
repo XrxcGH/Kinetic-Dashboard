@@ -233,6 +233,10 @@ export function directionWarning(
   return out.join(' ');
 }
 
+/** A few words for a directionWarning, for the card and the list of steps. */
+export const directionStatus = (warning: string): string =>
+  warning.startsWith('The motor directions are not') ? 'Directions not in your code yet' : 'Directions not compared with your code';
+
 export interface TemplateDevices {
   section: TemplateSection;
   /** The configuration names the map gives this mechanism's devices, in the Devices step's order. */

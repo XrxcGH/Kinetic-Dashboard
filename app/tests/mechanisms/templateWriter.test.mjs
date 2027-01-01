@@ -13,6 +13,7 @@ import {
   classPasteLines,
   codeDirectionsOf,
   directionProbes,
+  directionStatus,
   directionWarning,
   enabledProbe,
   formatPathAValue,
@@ -647,6 +648,7 @@ test('one warning while the list and the code differ, gone when they are equal',
   assert.match(text, /drives up instead of down/);
   assert.match(text, /press Write the values on the Save step \(Starter template\), then build and deploy/);
   assert.doesNotMatch(text, /You changed it/);
+  assert.equal(directionStatus(text), 'Directions not in your code yet');
   // Kinetic wrote REVERSE before and the code was changed since: the writer keeps the code's unless told
   const output = { path: 'A', file: null, lastWritten: {}, pathA: { section: 'Lift', templateVersion: null, file: RC_FILE, lastWritten: { 'Mechanisms.Lift.RIGHT_DIRECTION': 'REVERSE' } } };
   const changed = RC.replace('RIGHT_DIRECTION = DcMotorSimple.Direction.REVERSE', 'RIGHT_DIRECTION = DcMotorSimple.Direction.FORWARD');
@@ -659,6 +661,7 @@ test('a reversed arm over forward code warns, and an unreadable constant says it
   const reversed = { ...arm, motors: [{ ...arm.motors[0], direction: 'REVERSE' }] };
   assert.match(directionWarning(reversed, match, codeOf(match, RC)), /arm is REVERSE in Kinetic and FORWARD in the code \(RobotConstants\.Mechanisms\.Arm\.DIRECTION\)/);
   const text = directionWarning(arm, match, {});
+  assert.equal(directionStatus(text), 'Directions not compared with your code');
   assert.match(text, /could not compare the direction with RobotConstants\.Mechanisms\.Arm\.DIRECTION/);
   assert.match(text, /set RobotConstants\.Mechanisms\.Arm\.DIRECTION to FORWARD in RobotConstants\.java, then build and deploy/);
 });

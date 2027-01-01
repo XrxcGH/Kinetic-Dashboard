@@ -22,7 +22,7 @@ export const pageCrash = (retry: () => void) => (
   <WidgetState
     kind="error"
     title="This page stopped working"
-    hint="The other pages, STOP, and Esc still work."
+    hint="The other pages still work. While the robot is connected, STOP and Esc work, too."
     action={{ label: 'Try again', icon: 'refresh', onClick: retry }}
   />
 );

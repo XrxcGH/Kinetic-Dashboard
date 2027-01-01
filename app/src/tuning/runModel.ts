@@ -50,7 +50,7 @@ export const REFUSE_SPEC_CHANGED = 'The test changed during the countdown. Start
 export const WAKE_FALLBACK = 'Keep the laptop awake while you test.';
 
 /** Always true, whatever Kinetic does: the end of the stop sentence. */
-export const HUB_STOP = 'STOP on the Driver Hub always works.';
+export const HUB_STOP = 'STOP on the Driver Station always works.';
 
 /**
  * The one sentence that says how to stop, for every page.  `any`: any key or click stops it too (a latched run or a

@@ -134,10 +134,10 @@ export const OPMODE_STOP_CONNECTION = 'Stopped: the connection to the robot chan
 export const OPMODE_NOT_STARTED = 'The robot did not report that the OpMode started, so STOP was sent.';
 export const OPMODE_ENDED = 'The OpMode ended.';
 export const OPMODE_STOPPING = 'Stopping.';
-export const OPMODE_STOP_FAILED = 'The robot did not confirm STOP. Use STOP on the Driver Hub.';
+export const OPMODE_STOP_FAILED = 'The robot did not confirm STOP. Use STOP on the Driver Station.';
 export const OPMODE_START_FAILED = 'The robot did not confirm START. Check the robot, then try again.';
 export const OPMODE_CONNECTION_LOST =
-  'The connection to the robot was lost, so STOP may not have reached it. Use STOP on the Driver Hub. Kinetic sends STOP again if it reconnects while the OpMode runs.';
+  'The connection to the robot was lost, so STOP may not have reached it. Use STOP on the Driver Station. Kinetic sends STOP again if it reconnects while the OpMode runs.';
 export const TIMED_HOLD_OFF = 'Start in 5 s is off while "Require holding the button" is on.';
 
 /** "Start in 5 s" is offered only where the runner has an automatic STOP (`countdownSec`, the Autonomous page). */

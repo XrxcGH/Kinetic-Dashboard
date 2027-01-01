@@ -512,19 +512,21 @@ export function OdometryView({
   const dx = ref && x != null ? x - ref.x : undefined;
   const dy = ref && y != null ? y - ref.y : undefined;
   const moved = dx != null && dy != null ? Math.hypot(dx, dy) : undefined;
+  const heading = h != null ? `${fixed(shownDeg(deg(h)), 1)}°` : '—';
   const dh = ref && h != null ? shownDeg(deg(h - ref.h)) : undefined;
   const traveled = ref ? travel - ref.travel : travel;
   const old = useOldSince([topic]) != null;
   const checking = !!ref && moved != null && config.expectedIn > 0 && !old;
   const close = checking ? Math.abs(moved! - config.expectedIn) <= config.toleranceIn : false;
   // Rows left out so far: 1 = Traveled, Speed, and Turn rate, 2 = all the small tiles, 3 = the check line and its note
-  // too. Every change of what is shown starts again from all rows; it settles before the card is painted.
+  // too, 4 = the Heading tile (one short line has it then). Every change of what is shown starts again from all rows; it
+  // settles before the card is painted.
   const shown = [card?.size, topic, !!ref, checking].join();
   const [cut, setCut] = useState({ shown: '', rows: 0 });
   const rows = cut.shown === shown ? cut.rows : 0;
   useLayoutEffect(() => {
     const el = card?.ref.current;
-    if (el && topic && rows < 3 && el.scrollHeight > el.clientHeight + 1) setCut({ shown, rows: rows + 1 });
+    if (el && topic && rows < 4 && el.scrollHeight > el.clientHeight + 1) setCut({ shown, rows: rows + 1 });
   }, [shown, rows]);
   // Zero here (the Field card's name for the same action): asks first (Escape cancels) only when it would replace a
   // reference point, then reads the pose of the moment OK is pressed; the first one is set at once.
@@ -537,13 +539,13 @@ export function OdometryView({
   };
   if (!topic) return <OdometryEmpty inline={inline} />;
   const unit = (u: string) => <span className="u">{u}</span>;
-  // While the Moved tile is left out, the top line shows it in the topic's place: Zero here has its result there.
-  const movedOnTop = !!ref && rows >= 2;
+  // While the Moved tile is left out, a line of its own shows it: Zero here has its result there.
+  const movedLine = !!ref && rows >= 2;
   return (
     <div className="sp-col sp-cq" style={{ gap: 8 }}>
       <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'nowrap' }}>
-        <span className={`mono sp-ellipsis ${movedOnTop ? '' : 'muted'}`} style={{ fontSize: 12 }} title={topic}>
-          {movedOnTop ? `Moved ${fx(moved)} in` : topic}
+        <span className="mono muted sp-ellipsis" style={{ fontSize: 12 }} title={topic}>
+          {topic}
         </span>
         <button className="btn small" style={{ flex: 'none' }} onClick={() => void zeroHere()} disabled={x == null} title="Remember this pose; the numbers below count from here">
           <Icon name="crosshair" size={14} /> Zero here
@@ -556,10 +558,18 @@ export function OdometryView({
         <Stat label="Y (in)" big>
           {fx(y)}
         </Stat>
-        <Stat label="Heading" big>
-          {h != null ? `${fixed(shownDeg(deg(h)), 1)}°` : '—'}
-        </Stat>
+        {rows < 4 && (
+          <Stat label="Heading" big>
+            {heading}
+          </Stat>
+        )}
       </div>
+      {(movedLine || rows >= 4) && (
+        <div className={`row mono ${old ? 'is-old' : ''}`} style={{ justifyContent: 'space-between', gap: 4, flexWrap: 'nowrap', fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap' }}>
+          {rows >= 4 && <span title="Heading">{heading}</span>}
+          {movedLine && <span title="Straight-line distance from the reference point">Moved {fx(moved)} in</span>}
+        </div>
+      )}
       {rows < 2 && <div className={`sp-stats dense ${old ? 'is-old' : ''}`}>
         <Stat label="Moved" title="Straight-line distance from the reference point" tone={checking ? (close ? 'go' : 'warn') : undefined}>
           {fx(moved)}

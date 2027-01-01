@@ -14,12 +14,12 @@ import {
 } from '../../mechanisms/templateWriter';
 import type { KineticMechanism } from '../../mechanisms/types';
 
-export function useCodeDirections(name: string, kinetic: KineticMechanism): { code: CodeDirections | null; warning: string | null } {
+export function useCodeDirections(name: string, kinetic: KineticMechanism | null): { code: CodeDirections | null; warning: string | null } {
   const { dir, project, loading } = useTemplateProject();
   const match = useMemo(() => {
-    const m = project ? matchSection(name, { type: kinetic.type, mountedOn: kinetic.mountedOn }, templateMapReadOf(project)) : null;
+    const m = project && kinetic ? matchSection(name, { type: kinetic.type, mountedOn: kinetic.mountedOn }, templateMapReadOf(project)) : null;
     return m?.ok ? m.match : null;
-  }, [project, name, kinetic.type, kinetic.mountedOn]);
+  }, [project, name, kinetic?.type, kinetic?.mountedOn]);
   const [read, setRead] = useState<{ match: typeof match; code: CodeDirections } | null>(null);
   const [focused, setFocused] = useState(0);
   useEffect(() => {
@@ -42,7 +42,7 @@ export function useCodeDirections(name: string, kinetic: KineticMechanism): { co
     };
   }, [dir, match, kinetic, focused]);
   // no section: nothing to compare.  While the project or the file is being read, `code` is null.
-  if (!match) return { code: loading ? null : {}, warning: null };
+  if (!match || !kinetic) return { code: loading ? null : {}, warning: null };
   const code = read && read.match === match ? read.code : null;
   return { code, warning: code ? directionWarning(kinetic, match, code) : null };
 }
