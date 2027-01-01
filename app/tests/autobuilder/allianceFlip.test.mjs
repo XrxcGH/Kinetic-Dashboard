@@ -8,7 +8,7 @@ import { parseProjectText } from '../../src/autobuilder/modelParse.ts';
 import { serializePath, serializeProject } from '../../src/autobuilder/modelSerialize.ts';
 import { freshProject } from '../../src/autobuilder/ioCore.ts';
 import { flipFix, flipHint, withFieldPreset } from '../../src/autobuilder/presets.ts';
-import { mirrorKeepOut, syncMirrors, updateKeepOut, withAllianceFlip } from '../../src/autobuilder/panels/logic.ts';
+import { misplacedMirrors, mirrorKeepOut, syncMirrors, updateKeepOut, withAllianceFlip } from '../../src/autobuilder/panels/logic.ts';
 import { flipShape } from '../../src/autobuilder/canvas/geometry.ts';
 import { flipPoint } from '../../src/autobuilder/math/frames.ts';
 import { BIOBUZZ_2026_3D } from '../../src/field/presets/biobuzz2026.3d.ts';
@@ -78,6 +78,39 @@ test('a mirrored no-go area moves with the rule and the field size, and Undo bri
   const none = withAllianceFlip(project, 'none');
   assert.deepEqual(at(none), [111.348, 20]);
   assert.deepEqual(at(updateKeepOut(none, 'a', { marginIn: 2 })), [111.348, 20]);
+});
+
+test('a flipped no-go area that an older version left behind is found, and moving it settles that', () => {
+  const shapes = [
+    { type: 'rect', cx: 30, cy: 20, w: 12, h: 8, rotationDeg: 20 },
+    { type: 'circle', cx: 30, cy: 20, r: 5 },
+    { type: 'polygon', points: [{ x: 10, y: 10 }, { x: 20, y: 10 }, { x: 15, y: 25 }] },
+  ];
+  for (const shape of shapes) {
+    const area = { id: 'a', name: 'A', shape, marginIn: 1, alliance: 'red', autoOnly: false, enabled: true };
+    const base = { ...defaultProject(), fieldPreset: 'biobuzz-2026', fieldSizeIn: 141.348, frame: 'pedro', allianceFlip: 'mirrorX', keepOut: [area] };
+    const good = { ...base, keepOut: [area, mirrorKeepOut(base, area)] };
+    const ids = (p) => misplacedMirrors(p).map((k) => k.id);
+    assert.deepEqual(ids(good), [], shape.type);
+    // what 1.9.39 did: only the rule changed
+    const left = { ...good, allianceFlip: 'rotate180' };
+    assert.deepEqual(ids(left), [good.keepOut[1].id], shape.type);
+    assert.deepEqual(ids(syncMirrors(left)), [], shape.type);
+    assert.deepEqual(ids({ ...left, allianceFlip: 'none' }), [], shape.type);
+  }
+  const rect = { id: 'a', name: 'A', shape: { ...shapes[0], rotationDeg: 0 }, marginIn: 1, alliance: 'red', autoOnly: false, enabled: true };
+  const turning = { ...defaultProject(), fieldSizeIn: 141.348, frame: 'pedro', allianceFlip: 'rotate180', keepOut: [rect] };
+  const copy = mirrorKeepOut(turning, rect);
+  const with180 = (shape) => misplacedMirrors({ ...turning, keepOut: [rect, { ...copy, shape: { ...copy.shape, ...shape } }] }).length;
+  assert.equal(with180({ rotationDeg: 0 }), 0);
+  assert.equal(with180({ rotationDeg: 180 }), 0);
+  assert.equal(with180({ rotationDeg: 90 }), 1);
+  assert.equal(with180({ cx: copy.shape.cx + 0.01 }), 0, 'rounding');
+  assert.equal(with180({ cx: copy.shape.cx + 1 }), 1);
+  // the row and its button
+  const panel = readFileSync(new URL('../../src/autobuilder/panels/IssuesPanel.tsx', import.meta.url), 'utf8');
+  assert.match(panel, /const moved = misplacedMirrors\(project\);\s+if \(moved\.length\)\s+rows\.push/);
+  assert.match(panel, /kind === 'mirrors'\) \{\s+editProject\(syncMirrors\);/);
 });
 
 test('the list and both buttons set the rule with withAllianceFlip, so the mirrored no-go areas move too', () => {

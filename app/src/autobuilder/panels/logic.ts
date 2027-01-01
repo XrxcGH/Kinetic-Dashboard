@@ -381,6 +381,19 @@ export function syncMirrors(project: KProject): KProject {
   };
 }
 
+/** The mirrored keep-outs that are not at their place: Kinetic 1.9.39 and older left them behind when the flip changed. */
+export function misplacedMirrors(project: KProject): KKeepOut[] {
+  const numbers = (s: KKeepOutShape) => (s.type === 'polygon' ? s.points.flatMap((p) => [p.x, p.y]) : s.type === 'circle' ? [s.cx, s.cy, s.r] : [s.cx, s.cy, s.w, s.h]);
+  // a rectangle turned by 180° is the same rectangle
+  const turned = (a: KKeepOutShape, b: KKeepOutShape) => a.type === 'rect' && b.type === 'rect' && Math.abs(Math.sin(((a.rotationDeg - b.rotationDeg) * Math.PI) / 180)) > 0.01;
+  const synced = syncMirrors(project).keepOut;
+  return project.keepOut.filter((k, i) => {
+    const [is, should] = [k.shape, synced[i].shape];
+    const [a, b] = [numbers(is), numbers(should)];
+    return is.type !== should.type || a.length !== b.length || a.some((v, n) => Math.abs(v - b[n]) > 0.05) || turned(is, should);
+  });
+}
+
 /** The project with another alliance flip; mirrored keep-outs move with it ('none' leaves them where they are). */
 export function withAllianceFlip(project: KProject, allianceFlip: AllianceFlip): KProject {
   return syncMirrors({ ...project, allianceFlip });
