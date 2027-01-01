@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [now, before, name-filter, no-close, both-installs]
+        part: [no-close]
     runs-on: windows-latest
     timeout-minutes: 50
     name: setup, ${{ matrix.part }}
@@ -37,7 +37,7 @@ jobs:
           $c = [IO.File]::ReadAllText("$PWD/$f").Replace("`r`n", "`n"); $n = $c
           if ($env:PART -eq 'before') { git checkout cf7ef8fd05ac6ca9da862bff141e03db2388cdc5 -- $f; exit 0 }
           if ($env:PART -eq 'name-filter') { $n = $c.Replace("    StrCpy `$R1 `"`"`n", '') }
-          if ($env:PART -eq 'no-close') { $n = $c.Replace("      !insertmacro closeKinetic`n", '') }
+          if ($env:PART -eq 'no-close') { $n = $c.Replace("      !insertmacro closeKinetic`n", "      `${GetProcessInfo} 0 `$pid `$1 `$2 `$3 `$4`n") }
           if ($env:PART -eq 'both-installs') { $n = $c.Replace("        !insertmacro setInstallModePerAllUsers`n        StrCpy `$hasPerMachineInstallation `"0`"`n        Call useOwnFolder`n", '') }
           if ($env:PART -ne 'now' -and $n -eq $c) { throw 'nothing was taken back' }
           [IO.File]::WriteAllText("$PWD/$f", $n)

@@ -110,6 +110,13 @@ test('THIRD-PARTY-NOTICES.md lists every new package with its license', () => {
   }
   assert.match(notices, /https:\/\/github\.com\/kovacsv\/occt-import-js/, 'the occt-import-js source link is there');
   assert.match(notices, /occt-import-js-LGPL-2\.1\.txt/, 'the notices point to the LGPL text');
+  // Code built into Kinetic's own files, so no license file of its own ships.
+  for (const row of ['gl-matrix | 3.4.4 | MIT', 'keyframe-resample | 0.1.0 | BlueOak-1.0.0', 'supports-color | 7.2.0 | MIT', 'has-flag | 4.0.0 | MIT']) {
+    assert.ok(notices.includes(`| ${row} |`), `the notices table has ${row}`);
+  }
+  assert.match(notices, /Copyright \(c\) 2015-2025, Brandon Jones, Colin MacKenzie IV\./);
+  assert.match(notices, /supports-color and has-flag: Copyright \(c\) Sindre Sorhus/);
+  assert.match(notices, /https:\/\/blueoakcouncil\.org\/license\/1\.0\.0/);
   const lgpl = fs.readFileSync(path.join(LICENSES, 'occt-import-js-LGPL-2.1.txt'), 'utf8');
   assert.match(lgpl, /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1, February 1999/);
   assert.match(lgpl, /END OF TERMS AND CONDITIONS/, 'the LGPL text is complete');

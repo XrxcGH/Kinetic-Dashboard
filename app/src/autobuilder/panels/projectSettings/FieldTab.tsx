@@ -1,4 +1,5 @@
 // Project settings, Field: the preset, frame, wall margin, and alliances.
+import { useRef } from 'react';
 import type { AllianceColor, AllianceFlip, AutoFrame, CollisionMode } from '@shared/protocol';
 import { FIELD_PRESETS } from '../../../field/presets';
 import { ALLIANCE_FLIP_LABELS } from '../../model';
@@ -14,6 +15,7 @@ export function FieldTab() {
   const preset = FIELD_PRESETS.find((p) => p.id === project.fieldPreset);
   const presetSized = !!preset && preset.size > 0;
   const fix = flipFix(project);
+  const alliancesRef = useRef<HTMLDivElement>(null);
   return (
     <div className="ab-ps-cols">
       <div>
@@ -86,7 +88,7 @@ export function FieldTab() {
           onDone={done}
         />
       </div>
-      <div>
+      <div ref={alliancesRef}>
         <h3 className="ab-ps-h">Alliances</h3>
         <Segmented<AllianceColor>
           label="Paths are drawn for"
@@ -120,6 +122,8 @@ export function FieldTab() {
               onClick={() => {
                 edit((p) => withAllianceFlip(p, fix.flip), newGesture('flip'));
                 done();
+                // the button goes away with the fix: keep the keyboard focus on the list it set
+                alliancesRef.current?.querySelector('select')?.focus();
               }}
             >
               Use Rotate 180°

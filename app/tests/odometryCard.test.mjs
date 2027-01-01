@@ -89,4 +89,15 @@ test('the Odometry card leaves out the rows that do not fit, and takes them back
   assert.deepEqual(rowsAt(190), ['Heading', 'Expect']);
   assert.deepEqual(rowsAt(130), ['Heading'], 'at the smallest size only the position and the heading stay');
   assert.deepEqual(rowsAt(300), ['Heading', 'ΔX', 'Traveled', 'Expect'], 'a taller card shows them again');
+
+  // after Zero here, a card too short for the Moved tile shows it in the topic's place
+  const zeroed = { ...config, reference: { x: 48, y: 131, h: 1.5, travel: 0 } };
+  M.flushSync(() => root.render(M.createElement(M.odometryWidget.component, { config: zeroed, setConfig() {} })));
+  rowsAt(300);
+  assert.match(card.textContent, /Field\/Robot/);
+  assert.doesNotMatch(card.textContent, /Moved 12/, 'the tile has it');
+  for (const h of [190, 130]) {
+    rowsAt(h);
+    assert.match(card.textContent, /Moved 12\.0 in/, `at ${h}`);
+  }
 });
