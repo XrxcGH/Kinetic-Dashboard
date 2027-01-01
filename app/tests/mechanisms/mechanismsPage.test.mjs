@@ -182,3 +182,13 @@ test('the hand calibration steps are a numbered list, with a rule of their own',
   assert.match(rules[0], /list-style: decimal;/);
   assert.match(read('pages/MechanismsPage.tsx'), /<ol className="mx-steps-row"/, 'the setup steps row has its own class');
 });
+
+test('1.9.40: while the directions are not in the code, neither the card nor the list of steps says that Check is done', () => {
+  const src = read('pages/MechanismsPage.tsx');
+  assert.match(src, /st\.checked === 'done' && directions\s*\? \{ id: 'check', state: 'warn', text: directionStatus\(directions\), reason: directions \}/);
+  assert.match(src, /st\.checked === 'done' && warning \? directionStatus\(warning\) : statusSummary\(st\)/);
+});
+
+test('1.9.40: no page that fills the window is a scroll container, so a script cannot scroll it', () => {
+  assert.match(read('styles/theme/page.css'), /\.page\.fill \{[^}]*overflow: clip;/);
+});

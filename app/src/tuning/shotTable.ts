@@ -393,7 +393,11 @@ export function useShotTable(raw: ShotTableConfig) {
     const res = recordRow(rows, d, v, config.replaceWithin, scale.digits);
     setRows(res.rows, res.index);
     if (config.pressRobotButton && config.recordButtonTopic && st.topics[config.recordButtonTopic]?.writable) {
-      st.setTopic(config.recordButtonTopic, true).catch(() => undefined);
+      st.setTopic(config.recordButtonTopic, true)
+        .then((r) => {
+          if (!r.ok) throw new Error(r.error || 'refused');
+        })
+        .catch((e) => notify(`The row is in the table, but the robot did not confirm its record button: ${errorText(e)}`, 'err'));
     }
     return { d: res.rows[res.index].d, v: res.rows[res.index].v, actual: num(st.values[config.actualTopic]), index: res.index, replaced: res.replaced };
   }

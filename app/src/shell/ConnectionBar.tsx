@@ -13,9 +13,8 @@ import {
   useCompetitionOff,
   visibleOpModeName,
 } from '../robot/selectors';
-import { UNKNOWN_OPMODE_TIP, useLastOpMode } from '../robot/lastOpMode';
+import { UNKNOWN_OPMODE_TIP, useLostRobot } from '../robot/lastOpMode';
 import { useEscStops } from '../robot/autoStop';
-import { isIdleOpMode } from '../robot/opMode';
 import { competitionStatusText } from '../robot/competitionStatus';
 import { usbLinkTip } from '../robot/link';
 import { formatVolts } from '../robot/format';
@@ -32,7 +31,7 @@ import { useRecorder } from '../robot/recorder';
 import { formatDuration } from '../lib/format';
 import { formatWhen } from '../pages/code/logic';
 import { useNow } from '../lib/hooks';
-import { StopButton, useStopHeld } from '../robot/StopButton';
+import { StopButton, StopOff, useStopHeld } from '../robot/StopButton';
 import { cssZoomFactor } from '../lib/uiScale';
 import { Age } from '../components/Age';
 import { notify } from '../components/toast';
@@ -78,7 +77,7 @@ export function ConnectionBar() {
   const latencyMs = useRobot((s) => s.latencyMs);
   const hello = useRobot((s) => s.hello);
   const opModeState = useRobot((s) => s.opModeState);
-  const lastOp = useLastOpMode((s) => s.last);
+  const { lost, lostOp } = useLostRobot();
   // The rule of Esc: also while the state is unknown or an INIT or START is on its way.
   const canStop = useEscStops();
   const stopHeld = useStopHeld();
@@ -165,8 +164,6 @@ export function ConnectionBar() {
   const lastContact = noAnswer || quiet ? contact.last(host) : null;
   const dot = replay ? 'info' : quiet ? 'warn' : connected ? 'ok' : compOff ? 'off' : connecting ? 'warn live' : 'err';
   const opName = visibleOpModeName(opModeState);
-  // Not connected, and an OpMode was in INIT or running at the last report: it may still run.
-  const lostOp = !hasRobot && !compOff && lastOp && lastOp.state !== 'STOPPED' && !isIdleOpMode(lastOp.name) ? lastOp : null;
   const lostWord = lostOp?.state === 'RUNNING' ? 'running' : 'in INIT';
   const robotName = `${hello?.robot.name ?? 'Robot'}${hello?.robot.sim ? ' (simulator)' : ''}`;
   const latencyText = quiet ? 'No answer' : `${latencyMs != null ? Math.round(latencyMs) : '–'} ms`;
@@ -199,6 +196,7 @@ export function ConnectionBar() {
     opModeState?.state ?? 'unknown',
     canStop,
     lostOp ? `${lostWord} ${lostOp.name}` : '',
+    lost,
     typeof battery === 'number',
     underLoad,
     build ?? '',
@@ -210,7 +208,7 @@ export function ConnectionBar() {
   // does during a press on STOP.
   const level = useFitLevel(barRef, LV_NO_REC, fitKey, detailsOpen || stopHeld);
   // The fit only applies while the robot group is on the bar; without it the bar is short.
-  const lv = hasRobot || lostOp ? level : Math.min(level, LV_COMPACT_ADDR);
+  const lv = hasRobot || lost ? level : Math.min(level, LV_COMPACT_ADDR);
 
   const fullStatus = replay
     ? 'Replaying a recording (not connected)'
@@ -273,7 +271,7 @@ export function ConnectionBar() {
       {noAnswer && lv < LV_NO_LATENCY && <span className="connbar-reach-checks">{checks}</span>}
     </span>
   );
-  const robotGroup = hasRobot || !!lostOp;
+  const robotGroup = hasRobot || lost;
   const iconOnly = robotGroup && lv >= LV_ICON_STATUS;
   const showDetails = hasRobot && lv >= LV_DETAILS;
   const showBuild = !!build && lv < LV_DETAILS;
@@ -284,8 +282,8 @@ export function ConnectionBar() {
   const showRec = recording && !(showDetails && lv >= LV_NO_REC);
   const tight = lv >= LV_TIGHT;
   // To type another address, disconnect first: then the box is back.
-  const showAddr = !(((connected && !replay && showDetails) || lostOp) && lv >= LV_NO_ADDR);
-  const iconDisconnect = (connected || !!lostOp) && lv >= LV_ICON_DISCONNECT;
+  const showAddr = !(((connected && !replay && showDetails) || (lost && status !== 'disconnected')) && lv >= LV_NO_ADDR);
+  const iconDisconnect = (connected || lost) && lv >= LV_ICON_DISCONNECT;
 
   useEffect(() => {
     if (!showDetails) setDetailsOpen(false);
@@ -310,11 +308,6 @@ export function ConnectionBar() {
   const statusTip = comp
     ? comp.long
     : [portReason ? `${fullStatus}\nPort ${portReason.short}: ${portReason.tip}` : lastError ?? fullStatus, noAnswer ? `${checks} Kinetic keeps trying.` : quiet ? `Nothing arrives from the robot. ${checks}` : '', usbTip].filter(Boolean).join('\n');
-  const stopOff = (
-    <button type="button" className="btn stop small connbar-stop-off" disabled title={lostOp ? 'Not connected: use the Driver Station to stop the robot' : 'No OpMode is running'}>
-      <span aria-hidden>■</span> STOP
-    </button>
-  );
   const themeLabel = `Switch to the ${theme === 'dark' ? 'light' : 'dark'} mode`;
   const opWord = opModeState?.state ?? '';
   const opTip = opName ? `${opWord}: ${opName}` : opModeState ? 'No OpMode is running' : UNKNOWN_OPMODE_TIP;
@@ -335,8 +328,8 @@ export function ConnectionBar() {
   return (
     // A <section>, not a <header>: the title bar is the page's one banner landmark.
     <section ref={barRef} className={`connbar${tight ? ' connbar-tight' : ''}`} aria-label="Robot connection">
-      {/* First, and there with a robot or a lost OpMode: whatever the bar says, STOP is in one place. */}
-      {((hasRobot && !replay) || lostOp) && <StopButton className="connbar-stop" off={stopOff} />}
+      {/* First, and there with a robot or a lost one: whatever the bar says, STOP is in one place. */}
+      {((hasRobot && !replay) || lost) && <StopButton className="connbar-stop" off={<StopOff lost={!hasRobot} />} />}
       <div className="connbar-group">
         {showAddr && (
           <div className="connbar-addr" ref={addrRef}>

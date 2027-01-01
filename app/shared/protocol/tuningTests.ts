@@ -117,6 +117,8 @@ export interface TestStartCmd {
   target: TestTarget;
   /** run: TestRunParams (optional; only for a robot with hello.features.soloRun). */
   params: (DriveTestParams | Record<string, unknown>) & { run?: TestRunParams };
+  /** The robot clock when the app sent it: a late start is refused. */
+  sentTs?: number;
   req?: number;
 }
 /** STOP: always wins, in the same robot step. */
@@ -124,11 +126,11 @@ export interface TestStopCmd { t: 'testStop'; reason?: string; req?: number }
 /** Sent every TEST_HEARTBEAT_MS while a test runs; held = the hold-to-run control is held (powered tests need it). */
 export interface TestHeartbeatCmd { t: 'testHeartbeat'; held: boolean }
 /** Apply a value live; answered by a TestResultMsg with apply set (and a ResultMsg when req is given). */
-export interface TestApplyCmd { t: 'testApply'; target: TestValueTarget; value: unknown; req?: number }
+export interface TestApplyCmd { t: 'testApply'; target: TestValueTarget; value: unknown; sentTs?: number; req?: number }
 /** Read a value back; answered like TestApplyCmd (before = after = readBack). */
 export interface TestReadCmd { t: 'testRead'; target: TestValueTarget; req?: number }
 /** Rebuild the team's follower or drive so rebuild values take effect.  Drive targets only; refused while a test runs. */
-export interface TestRebuildCmd { t: 'testRebuild'; factory: string; req?: number }
+export interface TestRebuildCmd { t: 'testRebuild'; factory: string; sentTs?: number; req?: number }
 /** Every TestSamplesMsg chunk up to and including seq arrived (the robot may recycle them). */
 export interface TestAckCmd { t: 'testAck'; seq: number }
 /** Send these chunks again; a recycled chunk answers once with error "samples lost". */

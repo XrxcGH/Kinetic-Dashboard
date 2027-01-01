@@ -173,8 +173,7 @@ public final class KineticPathSampler {
                 d1[2 * k] = der[0];
                 d1[2 * k + 1] = der[1];
                 deriv2(c, u, d2);
-                double mag = Math.sqrt(der[0] * der[0] + der[1] * der[1]);
-                curv[k] = mag >= EPS_DERIV ? (der[0] * d2[1] - der[1] * d2[0]) / (mag * mag * mag) : 0;
+                curv[k] = curvatureOf(der, d2);
                 k++;
             }
         }
@@ -304,7 +303,17 @@ public final class KineticPathSampler {
         return !corner[k] || cusp[k] || !Double.isNaN(turnIn[k]);
     }
 
-    /** Sample k: halfway between the samples q - 1 and q of s, on the straight line that the target takes there. */
+    /** Signed curvature from the first and second derivative; 0 where the curve has no direction. */
+    private static double curvatureOf(double[] d1, double[] d2) {
+        double mag = Math.sqrt(d1[0] * d1[0] + d1[1] * d1[1]);
+        return mag >= EPS_DERIV ? (d1[0] * d2[1] - d1[1] * d2[0]) / (mag * mag * mag) : 0;
+    }
+
+    /**
+     * Sample k: halfway between the samples q - 1 and q of s, on the straight line that the target takes there. Its
+     * curvature is the curve's own at that place where this is less than the average of the two ends: a very short
+     * handle gives an end a huge one, where the robot stands, and the average would slow the middle to a creep.
+     */
     private void middle(KineticPathSampler s, int q, int k) {
         xs[k] = (s.xs[q - 1] + s.xs[q]) / 2;
         ys[k] = (s.ys[q - 1] + s.ys[q]) / 2;
@@ -312,7 +321,16 @@ public final class KineticPathSampler {
         ts[k] = (s.ts[q - 1] + s.ts[q]) / 2;
         heading[k] = KineticAutoMath.wrapDeg(s.heading[q - 1]
                 + KineticAutoMath.shortestDeltaDeg(s.heading[q - 1], s.heading[q]) / 2);
-        curv[k] = (s.curv[q - 1] + s.curv[q]) / 2;
+        int i = (int) s.ts[q - 1];
+        double u = ts[k] - i;
+        double[] d1 = new double[2];
+        double[] d2 = new double[2];
+        deriv(ctrl[i], u, d1);
+        deriv2(ctrl[i], u, d2);
+        double own = curvatureOf(d1, d2);
+        double mean = (s.curv[q - 1] + s.curv[q]) / 2;
+        // a middle without a direction says nothing about how the curve bends: the average stays
+        curv[k] = Math.sqrt(d1[0] * d1[0] + d1[1] * d1[1]) >= EPS_DERIV && Math.abs(own) < Math.abs(mean) ? own : mean;
         turnIn[k] = turnOut[k] = Double.NaN;
     }
 

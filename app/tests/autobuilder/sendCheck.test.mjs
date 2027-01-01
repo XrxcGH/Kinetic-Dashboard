@@ -12,6 +12,7 @@ const auto = (name, ...children) => serializeAuto({ ...newAuto(name), command: {
 const run = (path) => ({ type: 'path', path });
 const base = () => ({
   ...defaultProject(),
+  allianceFlip: 'mirrorX',
   linkedWaypoints: { Launch: { x: 50, y: 20 }, Park: { x: 10, y: 10 } },
   robot: { ...defaultProject().robot, mechanisms: [{ name: 'shooter', xIn: -6, yIn: 0, headingDeg: 180 }] },
 });
@@ -146,7 +147,7 @@ test('no project file on the robot: its other autos run with the defaults, so wh
   assert.ok(r.projectChanges.includes('Alliance flip: “Mirror left to right” becomes “Rotate 180°”'));
   assert.equal(r.canKeepProject, false);
   assert.equal(r.keepBlocked, null);
-  assert.equal(review(defaultProject(), { texts }), null, 'a project file with the defaults changes nothing');
+  assert.equal(review({ ...defaultProject(), allianceFlip: 'mirrorX' }, { texts }), null, 'a project file with the defaults changes nothing');
 });
 
 test('nothing to ask: an empty robot, or no other auto there', () => {
@@ -207,7 +208,8 @@ test('the defaults that a send compares with are those of the robot library (Kin
     keepOut: p.keepOut ?? [],
     namedCommands: p.namedCommands ?? {},
   };
-  assert.deepEqual(fromJava, defaultProject());
+  // a new project starts with rotate180; a robot with no project file, and a file without the key, stay mirrorX
+  assert.deepEqual(fromJava, { ...defaultProject(), allianceFlip: 'mirrorX' });
 });
 
 test('nothing the user agrees to is left out: every name, and every setting the project file is needed for', () => {

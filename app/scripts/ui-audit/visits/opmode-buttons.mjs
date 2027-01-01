@@ -66,7 +66,7 @@ async function install(page) {
     const [{ useRobot }, { useRecorder }, guard, { useRunSession }, { notify }, { claimAutoStop }, ui] = await Promise.all(
       ['/src/robot/store.ts', '/src/robot/recorder.ts', '/src/robot/initGuard.ts', '/src/tuning/runSettings.ts', '/src/components/toast.tsx', '/src/robot/autoStop.ts', '/src/lib/uiScale.ts'].map((m) => import(m)),
     );
-    const { opModes, opModeState, telemetry, status, topics, values } = useRobot.getState();
+    const { opModes, opModeState, telemetry, status, topics, values, connectedSince } = useRobot.getState();
     const { recording, startedAt } = useRecorder.getState();
     let ts = opModeState?.ts ?? 0;
     const { practicedThisSession } = useRunSession.getState();
@@ -143,6 +143,10 @@ async function install(page) {
         useRunSession.setState({ practicedThisSession });
         useRobot.setState({ opModes, opModeState, telemetry, status, ...(madeUp ? { topics, values } : {}) });
         useRecorder.setState({ recording, startedAt });
+        // Only the store's own link changes this.  A made-up 'connected' over a real loss ends the reconnect loop.
+        const dropped = useRobot.getState().connectedSince !== connectedSince;
+        if (dropped) useRobot.getState().connect();
+        return dropped;
       },
     };
   });
@@ -241,11 +245,12 @@ async function visitSize(page, combo, p, group, [width, height, scale = 1]) {
         }
       }
     } finally {
-      await call('restore').catch(() => {});
+      const dropped = await call('restore').catch(() => false);
       await closeAll(page);
       if (p.id === 'shooter') await page.evaluate(() => document.querySelector('[data-shooter-opmodes-menu]') && document.querySelector('[data-shooter-opmodes]')?.click());
       await page.setViewport(size);
       await settle(page, 300);
+      if (dropped) throw new Error('The robot link dropped while this step showed made-up robot states');
     }
     results.push({ combo: combo.label, comboId: combo.id, page: p.id, pageLabel: p.label, state, findings, stats: { ms: 0 }, shot, shotFlagged: shot });
   });

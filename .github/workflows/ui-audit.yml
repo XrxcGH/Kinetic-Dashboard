@@ -140,7 +140,7 @@ jobs:
           const sev = { 3: 'high', 2: 'medium', 1: 'low' };
           let bad = 0;
           console.log('## UI audit\n\n| Size | High | Medium | Low | Errors | Minutes |\n|---|---|---|---|---|---|');
-          const rows = [], late = [];
+          const rows = [], late = [], missed = [];
           for (const f of files.sort()) {
             const r = JSON.parse(fs.readFileSync(f, 'utf8'));
             const size = f.split(path.sep)[1].replace('ui-audit-', '');
@@ -148,10 +148,14 @@ jobs:
             bad += n[0] + n[1];
             console.log(`| ${size} | ${n[0]} | ${n[1]} | ${n[2]} | ${(r.errors || []).length} | ${Math.round(r.minutes || 0)} |`);
             const slow = (r.errors || []).filter((e) => /timeout|Did not connect/i.test(e.message)).length;
+            // a screen that was asked for and not checked fails the run, and the summary says which and why
+            for (const e of (r.errors || []).filter((e) => /^No screen was checked/.test(e.message))) missed.push(`- ${size}: **${e.where}**: ${String(e.message).slice(0, 400)}`);
+            bad += (r.errors || []).filter((e) => /^No screen was checked/.test(e.message)).length;
             if (slow) late.push(`- ${size}: ${slow} steps timed out, so their screens were not checked. Compare the jobs and --step-timeout of the runs before you look for a slow page.`);
             for (const g of (r.findings || []).filter((g) => g.sev >= 2)) rows.push(`- **${sev[g.sev]}** ${size} · ${g.pageLabel || g.page} · ${g.check}: ${String(g.text || '').slice(0, 120)}`);
           }
           if (!files.length) console.log('\nNo reports were found.');
+          if (missed.length) console.log('\n### Not checked, so this run fails\n\n' + missed.join('\n'));
           if (late.length) console.log('\n### Steps that timed out\n\n' + late.join('\n'));
           if (rows.length) console.log('\n### High and medium findings\n\n' + rows.join('\n'));
           fs.writeFileSync('bad.txt', String(files.length ? bad : 1));

@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 
 /**
  * Synthetic command scheduler with the member shapes of FTCLib's and SolversLib's {@code CommandScheduler} (written for
- * these tests, nothing copied): a static {@code getInstance()} and an instance {@code reset()} that drops it (as
+ * these tests, only the names are the library's): a static {@code getInstance()} and an instance {@code reset()} that drops it (as
  * {@code CommandOpMode} does at the end of a run), {@code schedule}, {@code cancel}, {@code run}, {@code isScheduled},
  * and the four {@code onCommandInitialize}, {@code onCommandExecute}, {@code onCommandInterrupt}, and
  * {@code onCommandFinish} hook registrars taking a {@code Consumer<Command>} (hooks cannot be removed). This class has

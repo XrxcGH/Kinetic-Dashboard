@@ -5,7 +5,7 @@ import { own } from '../lib/own.ts';
 import { AUTO_PROJECT_FILE } from '../../shared/protocol.ts';
 import { listText } from '../lib/text.ts';
 import { autoPathNames } from './ioCore.ts';
-import { ALLIANCE_FLIP_LABELS, defaultProject, parseRelPath, relPathFor, round3, sameButCapitals } from './model.ts';
+import { ALLIANCE_FLIP_LABELS, FILE_ALLIANCE_FLIP, defaultProject, parseRelPath, relPathFor, round3, sameButCapitals } from './model.ts';
 import { canonicalAuto, canonicalPath, canonicalProject } from './modelSerialize.ts';
 import { parseAutoText, parsePathText, parseProjectText } from './modelParse.ts';
 
@@ -204,7 +204,7 @@ export function reviewSend(opts: {
 
   const mineFile = (newProject ? sending : changed).find((f) => f.rel === AUTO_PROJECT_FILE);
   const mine = parseProject(mineFile?.text);
-  const theirs = newProject ? defaultProject() : mineFile ? parseProject(robotTexts[AUTO_PROJECT_FILE]) : null;
+  const theirs = newProject ? { ...defaultProject(), allianceFlip: FILE_ALLIANCE_FLIP } : mineFile ? parseProject(robotTexts[AUTO_PROJECT_FILE]) : null;
   const unreadable = !!mineFile && (!mine || !theirs);
   const diff = mine && theirs ? projectDiff(theirs, mine) : [];
   const all = unreadable || diff.some((d) => d.drives);

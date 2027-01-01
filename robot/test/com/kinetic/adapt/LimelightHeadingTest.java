@@ -23,6 +23,7 @@ public class LimelightHeadingTest {
     private final Limelight3A camera = new Limelight3A();
 
     private static final String AGE = "Limelight/headingAgeMs";
+    private static final String NOT_TAKEN = "Limelight/headingNotTaken";
     private final List<String> warnings = new CopyOnWriteArrayList<String>();
 
     private interface Check {
@@ -33,6 +34,7 @@ public class LimelightHeadingTest {
     public void setUp() throws Exception {
         KineticAdapters.resetForTests();
         KineticCore.get().topics().remove(AGE);
+        KineticCore.get().topics().remove(NOT_TAKEN);
         KineticCore.get().setLogSink(new LogSink() {
             @Override
             public void log(String level, String src, String msg) {
@@ -176,6 +178,10 @@ public class LimelightHeadingTest {
         return t == null ? -1 : (Double) t.value();
     }
 
+    private static boolean notTaken() {
+        return (Boolean) KineticCore.get().topics().get(NOT_TAKEN).value();
+    }
+
     @Test(timeout = 20000)
     public void aCameraThatTakesNoHeadingIsSaidOnce() throws Exception {
         KineticAdapters.limelight(camera, "Limelight", true);
@@ -186,8 +192,10 @@ public class LimelightHeadingTest {
         camera.refuse = true; // it answers with an error
         assertTrue("old", loop(900) > 500);
         assertEquals(warnings.toString(), 1, warnings.size());
+        assertTrue(notTaken());
         camera.refuse = false;
         assertTrue("fresh again", loop(300) < 300);
+        assertTrue(!notTaken());
 
         camera.hang = new CountDownLatch(1); // it does not answer
         assertTrue("old", loop(900) > 500);
@@ -204,6 +212,7 @@ public class LimelightHeadingTest {
         loop(2000);
         assertTrue(camera.headings.size() + " answers", camera.headings.size() >= 4);
         assertEquals(warnings.toString(), 0, warnings.size());
+        assertTrue("the card is told the same", !notTaken());
 
         camera.hang = new CountDownLatch(1); // a real outage still is, once
         loop(1500);

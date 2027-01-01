@@ -520,11 +520,13 @@ async function closeBlocked() {
 async function fullDisk() {
   const disk = process.env.KINETIC_SMALL_DISK;
   must(disk && fs.existsSync(disk), 'could not be set up: KINETIC_SMALL_DISK names no small disk');
-  const app = await start(profile({ projectDir: checklistProject() }, disk));
+  // A new folder for each run: the second run of a job (compare_with) would else find the result of the first one.
+  const app = await start(profile({ projectDir: checklistProject() }, fs.mkdtempSync(path.join(disk, 'run-'))));
   const p = app.page;
   await nav(p, 'Test Day');
   await until(() => find(p, '.testday-status button', /Pass/), 15000, 'checklist step');
   await until(() => fs.existsSync(path.join(app.data, COPIES[0])), 10000, 'first copy of the saved data');
+  must(!copyHasPass(app), 'could not be set up: the copy has a result before the disk is full');
   const filler = path.join(disk, 'filler');
   const fd = fs.openSync(filler, 'w');
   const fill = () => {
@@ -536,9 +538,21 @@ async function fullDisk() {
       }
     }
   };
-  fill();
+  // One cluster: a file of a few hundred bytes still fits in the file table of NTFS.
+  const fits = () => {
+    const probe = path.join(disk, 'probe');
+    try {
+      fs.writeFileSync(probe, Buffer.alloc(4096, 1));
+      return true;
+    } catch {
+      return false;
+    } finally {
+      fs.rmSync(probe, { force: true });
+    }
+  };
   const again = setInterval(fill, 500); // what the app frees meanwhile
   try {
+    await until(() => (fill(), !fits()), 10000, 'full disk (could not be set up: a small file can still be written)');
     await click(p, '.testday-status button', /Pass/);
     await until(() => saysCannot(p), 40000, 'message that the data cannot be saved');
     must((await toasts(p)).some((t) => /close Kinetic/.test(t)), 'the message does not say what closing Kinetic does');
@@ -618,7 +632,8 @@ async function doubleStop() {
   must(!bad.length && !app.errors.length, `after the double click: ${bad[0] ?? app.errors[0]}`);
   await d.run();
 }
-async function stopDisconnected() {
+/** `lost`: the simulator ends, as a link that drops; else the person presses Disconnect. */
+async function stopDisconnected(lost = false) {
   const { app, p, d } = await simulator();
   const sent = [];
   const cdp = await p.createCDPSession();
@@ -626,23 +641,29 @@ async function stopDisconnected() {
   cdp.on('Network.webSocketFrameSent', (e) => sent.push(e.response.payloadData));
   await nav(p, 'OpMode Control');
   await d.run();
-  await click(p, '.connbar button', /^Disconnect$/);
-  await sleep(1500);
+  if (lost) await p.evaluate(() => window.kineticNative.invoke('simulator.stop'));
+  else await click(p, '.connbar button', /^Disconnect$/);
+  await sleep(lost ? 6000 : 1500);
+  const heard = async () => [...(await toasts(p)), ...(await dialogs(p)), ...(await texts(p, '.ds-why, [role="status"], [role="alert"]'))];
   for (const label of ['OpMode Control', 'Drive Tuning']) {
     await nav(p, label);
     // The page's own STOP first; the one in the connection bar where the page has none.
     const stop = (await find(p, PAGE_STOP, /STOP/)) ?? (await find(p, '.connbar-stop, .connbar-stop-off', /STOP/));
     must(stop, `no STOP on ${label}`);
     if (await stop.evaluate((e) => e.disabled)) continue;
+    // Only what the click brings counts: the messages that are up close first, and the page's own words are noted.
+    await p.evaluate(() => document.querySelectorAll('.toast-close').forEach((b) => b.click()));
+    await sleep(800);
+    const before = await heard();
     sent.length = 0;
     await stop.click();
     await sleep(1500);
     must(!sent.some((f) => /"(opmode|testStop)"/.test(f)), `${label}: STOP sent ${sent}`);
-    const said = [...(await toasts(p)), ...(await dialogs(p)), ...(await texts(p, '.ds-why, [role="status"], [role="alert"]'))];
-    must(said.some((s) => /not connected|disconnected|Driver Station/i.test(s)), `${label}: STOP is on, and nothing says that it cannot reach the robot`);
+    const said = (await heard()).filter((s) => !before.includes(s));
+    must(said.some((s) => /not connected|disconnected|Driver Station/i.test(s)), `${label}: STOP is on, and the click says nothing about a robot that it cannot reach`);
   }
   must(!app.errors.length, `page error: ${app.errors[0]}`);
-  must(d.state === 'RUNNING', `the OpMode did not stay RUNNING: ${d.state}`);
+  if (!lost) must(d.state === 'RUNNING', `the OpMode did not stay RUNNING: ${d.state}`);
 }
 
 // ------------------------------------------------------------------------------------------------ pictures
@@ -711,11 +732,20 @@ async function pictureSideBar() {
   const p = app.page;
   if (!(await find(p, '.app-body.nav-collapsed'))) await click(p, '.nav-collapse-btn');
   const cdp = await p.createCDPSession();
-  await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
   for (const theme of ['dark', 'light']) {
+    // The browser takes the forced palette from the color scheme, not from the app's mode: both are set.
+    await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }, { name: 'prefers-color-scheme', value: theme }] });
     const now = await p.evaluate(() => document.documentElement.dataset.theme);
     if ((theme === 'light') !== /light|paper/.test(now)) await click(p, 'button', /^Switch to the (light|dark) mode$/);
-    await shoot(p, `collapsed side bar, forced colors, ${theme}`);
+    // The name says the palette that is in the picture, whatever the browser emulates.
+    const palette = await p.evaluate(() => {
+      const probe = document.body.appendChild(document.createElement('div'));
+      probe.style.background = 'Canvas';
+      const [r, g, b] = getComputedStyle(probe).backgroundColor.match(/[\d.]+/g).map(Number);
+      probe.remove();
+      return r + g + b < 384 ? 'dark' : 'light';
+    });
+    await shoot(p, `collapsed side bar, forced colors, ${theme} mode in the ${palette} palette`);
   }
 }
 
@@ -811,7 +841,8 @@ const checks = [
     },
   ],
   ['STOP: a double click does no harm', doubleStop],
-  ['STOP: disconnected, it sends nothing and says so or is off', stopDisconnected],
+  ['STOP: disconnected, it sends nothing and says so or is off', () => stopDisconnected()],
+  ['STOP: link lost, it sends nothing and says so or is off', () => stopDisconnected(true)],
 ];
 const pictures = [
   ['show all messages', pictureMessages],

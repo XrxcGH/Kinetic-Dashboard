@@ -2,8 +2,9 @@
 // It shows while Esc sends STOP (autoStop.ts useEscStops), so the two never disagree.  It goes away as soon as the robot
 // has stopped, so for a moment its place takes no clicks: the second click of a double click presses nothing else.
 import { useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
-import { escStopsNow, useEscStops } from './autoStop';
+import { escActsNow, escStopsNow, useEscStops } from './autoStop';
 import { sendStop } from './stopOpMode';
+import { useRobot } from './store';
 import { notify } from '../components/toast';
 
 /** STOP while an OpMode may be running, else `off` (or nothing).  It also stays until a press on it is over. */
@@ -13,6 +14,15 @@ export function StopButton({ off = null, ...props }: { className?: string; role?
   const shown = useRef(false);
   shown.current = stops || (held && shown.current);
   return shown.current ? <Stop {...props} /> : off;
+}
+
+/** The connection bar's STOP while it can stop nothing.  `lost`: without a connection, nobody knows what runs. */
+export function StopOff({ lost }: { lost: boolean }) {
+  return (
+    <button type="button" className="btn stop small connbar-stop-off" disabled title={lost ? 'Not connected: use the Driver Station to stop the robot' : 'No OpMode is running'}>
+      <span aria-hidden>■</span> STOP
+    </button>
+  );
 }
 
 function Stop({ className = '', role }: { className?: string; role?: 'menuitem' }) {
@@ -26,7 +36,7 @@ function Stop({ className = '', role }: { className?: string; role?: 'menuitem' 
     };
   }, []);
   const stop = async () => {
-    if (!escStopsNow()) return; // the OpMode ended during the press
+    if (!escActsNow()) return; // the OpMode ended during the press
     setBusy(true);
     await sendStop(); // never throws
     setBusy(false);
@@ -115,7 +125,8 @@ export function keepStopPlaces(): void {
  * The press on a STOP (class op-stop) that is not over yet.  Another laptop or the Driver Station can initialize or start
  * an OpMode during it, and the browser sends no click when the button was drawn again or moved away under the pointer.
  * Then the end of the press sends STOP.  `clicked`: the click came, so the button itself did it.  `own`: a STOP that ends
- * a test of its own first (data-own-stop, the name of what it ends): the end of the press clicks it, unless it is gone.
+ * a test of its own first (data-own-stop, the name of what it ends): the end of the press clicks it.  If it is gone or
+ * off and the link is down, the end of the press says that STOP cannot go out.
  */
 let press: { clicked: boolean; box: DOMRect | null; own?: string } | null = null;
 const pressWatchers = new Set<() => void>();
@@ -141,8 +152,14 @@ function endPress(waitMs: number): void {
   setTimeout(() => {
     if (press !== p) return;
     setPress(null);
-    if (p.own && !p.clicked) document.querySelector<HTMLButtonElement>(`[data-own-stop="${p.own}"]`)?.click();
-    if (p.own || p.clicked || !escStopsNow()) return;
+    if (p.own) {
+      if (p.clicked) return;
+      const own = document.querySelector<HTMLButtonElement>(`[data-own-stop="${p.own}"]`);
+      if (own && !own.disabled) own.click();
+      else if (useRobot.getState().status !== 'connected') void sendStop(); // says that it cannot send
+      return;
+    }
+    if (p.clicked || !escActsNow()) return;
     if (p.box) keepPlace(p.box);
     void sendStop();
   }, waitMs);

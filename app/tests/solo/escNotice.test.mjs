@@ -98,7 +98,7 @@ test('a test whose own text already says that the OpMode ended gets no second no
   await open('mechanisms', 'Lift test');
   await state(run, 'RUNNING', 4500);
   await esc();
-  assert.match(M.withEscNote('Stopped with Esc.'), /Lift test ended too/);
+  assert.match(M.withEscNote('Stopped with Esc.'), /STOP went to Lift test too/);
   await answer();
   assert.deepEqual(notices(), []);
   await esc();

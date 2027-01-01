@@ -65,15 +65,15 @@ test('Mac build settings: one universal DMG and zip with the release names', () 
   assert.equal(mac.gatekeeperAssess, false);
   assert.equal(mac.entitlements, 'build/entitlements.mac.plist');
   assert.equal(mac.entitlementsInherit, 'build/entitlements.mac.plist');
-  // Notarization only runs when APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, and APPLE_TEAM_ID are set (electron-builder 25).
+  // Notarization only runs when APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, and APPLE_TEAM_ID are set (electron-builder 26).
   assert.equal(mac.notarize, true);
   assert.ok(!('identity' in mac), 'no fixed identity: CSC_LINK decides, scripts/mac-sign.cjs signs ad-hoc without one');
   assert.ok(fs.existsSync(path.resolve(APP, mac.sign)), `${mac.sign} exists`);
   const contents = build.dmg.contents;
   assert.ok(contents.some((c) => c.type === 'file' && !c.path), 'the DMG shows the app');
   assert.ok(contents.some((c) => c.type === 'link' && c.path === '/Applications'), 'the DMG shows an Applications link');
-  assert.match(pkg.scripts['dist:mac'], /electron-builder --mac --universal --publish never$/);
-  assert.match(pkg.scripts['dist:mac:dir'], /electron-builder --mac dir --universal$/);
+  assert.match(pkg.scripts['dist:mac'], /electron-builder --mac --universal -c\.mac\.identity=- --publish never$/);
+  assert.match(pkg.scripts['dist:mac:dir'], /electron-builder --mac dir --universal -c\.mac\.identity=-$/);
 });
 
 test('the Mac icon is at least 512 px (electron-builder refuses a smaller .icns source)', () => {
@@ -98,16 +98,33 @@ test('extraResources (robot library, docs, robot template, simulator, license no
     build.extraResources.map((r) => r.to),
     ['robot-lib', 'docs', 'template', 'simulator', 'licenses', 'licenses/OFL.txt', 'licenses/LICENSE', 'licenses/NOTICE'],
   );
-  assert.ok(!build.mac.extraResources && !build.win.extraResources);
+  assert.ok(!build.win.extraResources);
 });
 
-test('release.yml: test, both builds, then one publish job that needs both', () => {
+test('the Mac app gets the licenses of Electron and Chromium back, and the release stops without them', () => {
+  assert.deepEqual(build.mac.extraResources.map((r) => [r.from, r.to]), [
+    ['node_modules/electron/dist/LICENSE', 'licenses/LICENSE.electron.txt'],
+    ['node_modules/electron/dist/LICENSES.chromium.html', 'licenses/LICENSES.chromium.html'],
+  ]);
+  for (const id of ['build-windows', 'build-mac']) {
+    for (const name of ['LICENSE.electron.txt', 'LICENSES.chromium.html']) assert.ok(job(id).includes(name), `${id} checks ${name}`);
+  }
+});
+
+test('release.yml: tests and builds side by side, then one publish job that needs them all', () => {
   for (const id of ['test', 'build-windows', 'build-mac', 'publish']) job(id);
   assert.match(job('build-windows'), /runs-on: windows-latest/);
   // The Mac runner can be overridden on a manual run (for example macos-15-intel when Apple Silicon runners are busy).
   assert.match(job('build-mac'), /runs-on: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}/);
   assert.match(release, /mac_runner:\n(\s+[^\n]*\n)*?\s+default: macos-latest\n/, 'the Mac runner input defaults to macos-latest');
-  assert.match(job('publish'), /needs: \[test, build-windows, build-mac\]/);
+  assert.match(job('publish'), /needs: \[test, build-windows, build-mac, packaged-test\]/);
+  assert.doesNotMatch(job('publish'), /always\(\)/);
+  for (const id of ['build-windows', 'build-mac']) assert.doesNotMatch(job(id), /^ {4}needs:/m, `${id} runs beside the tests`);
+  assert.match(job('packaged-test'), /^ {4}needs: build-windows$/m);
+  for (const id of ['build-windows', 'build-mac', 'packaged-test']) {
+    assert.match(job(id), /ref: \$\{\{ env\.BUILD_REF \}\}\n\n {6}- name: Read the app version\n {8}shell: bash\n {8}run: \|\n {10}v=\$\(node /, id);
+  }
+  assert.match(job('publish'), /pattern: kinetic-\$\{\{ env\.VERSION \}\}-\{windows,mac\}\n/, 'only the builds become release files');
   assert.doesNotMatch(release, /--publish always/, 'electron-builder never creates the release');
   assert.match(job('build-windows'), /npx electron-builder --win nsis --publish never/);
   assert.match(job('build-mac'), /npx electron-builder --mac --universal --publish never/);
@@ -137,6 +154,10 @@ test('release.yml: Mac signing only with the secrets, ad-hoc otherwise', () => {
   assert.match(mac, /CSC_IDENTITY_AUTO_DISCOVERY: 'false'/);
   assert.match(mac, /if: env\.HAS_MAC_CERT == 'true'/);
   assert.match(mac, /if: env\.HAS_MAC_CERT != 'true'/);
+  // Without identity "-", electron-builder 26 leaves the app unsigned, and Apple Silicon refuses to start it.
+  const [signed, adHoc] = mac.split("if: env.HAS_MAC_CERT != 'true'");
+  assert.doesNotMatch(signed, /mac\.identity/);
+  assert.match(adHoc, /npx electron-builder --mac --universal -c\.mac\.identity=- --publish never/);
 });
 
 test('release.yml: with the certificate secrets, the Mac check requires a Developer ID signature', () => {
@@ -154,7 +175,7 @@ test('scripts/mac-sign.cjs fails instead of signing ad-hoc when CSC_LINK gave no
   try {
     for (const k of ['APPLE_ID', 'APPLE_API_KEY', 'APPLE_KEYCHAIN_PROFILE']) delete process.env[k];
     process.env.CSC_LINK = 'base64-p12';
-    await assert.rejects(macSign({ app: 'Kinetic.app', identity: undefined }), /CSC_LINK is set.*Developer ID Application/);
+    for (const identity of [undefined, '-']) await assert.rejects(macSign({ app: 'Kinetic.app', identity }), /CSC_LINK is set.*Developer ID Application/);
     delete process.env.CSC_LINK;
     process.env.APPLE_ID = 'someone@example.com';
     await assert.rejects(macSign({ app: 'Kinetic.app', identity: undefined }), /Notarization is configured/);
@@ -176,9 +197,15 @@ test('release.yml: a dry run builds the dispatched branch and skips the tag chec
   const checkouts = release.match(/uses: actions\/checkout@/g).length;
   assert.equal(checkouts, 5);
   assert.equal((release.match(/ref: \$\{\{ env\.BUILD_REF \}\}/g) ?? []).length, checkouts, 'every job checks out BUILD_REF');
-  assert.match(job('packaged-test'), /^\s+if: \$\{\{ inputs\.dry_run \}\}/m);
+  assert.doesNotMatch(job('packaged-test'), /^ {4}if:/m, 'a real release tests its own setup');
   assert.match(job('test'), /- name: Check that the tag matches the app version\n\s+if: \$\{\{ !inputs\.dry_run \}\}/);
   assert.match(job('publish'), /^\s+if: \$\{\{ !inputs\.dry_run \}\}/m);
+});
+
+test('release.yml: the setup is tested, and a comparison never blocks a release', () => {
+  const t = job('packaged-test');
+  assert.match(t, /continue-on-error: \$\{\{ matrix\.which == 'compare' \}\}/);
+  assert.match(t, /node app\/scripts\/setup-safety-test\.mjs/);
 });
 
 test('release.yml: a release stops when its Electron is out of support', () => {

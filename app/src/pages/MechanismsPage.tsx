@@ -71,12 +71,14 @@ import { DevicesStep, type LiveDevices } from './mechanisms/DevicesStep';
 import { CalibrateStep } from './mechanisms/CalibrateStep';
 import { CheckStep } from './mechanisms/CheckStep';
 import { TuneStep } from './mechanisms/TuneStep';
+import { useCodeDirections } from './mechanisms/useCodeDirections';
 import { SaveStep } from './mechanisms/SaveStep';
 import { installUnsavedLeaveGuard } from './mechanisms/leaveGuard';
 import { setFreeToMoveHandler } from './mechanisms/TestCard';
 import { useGamepadRemote, useRemoteStatus } from '../tuning/useGamepadRemote';
 import { useStopOnLeave } from '../tuning/useStopOnLeave';
 import { removalNotice, unsavedApplied } from '../mechanisms/ownership';
+import { directionStatus } from '../mechanisms/templateWriter';
 import './mechanisms/mechanisms.css';
 
 // ------------------------------------------------------------------------------------------------ page state
@@ -411,7 +413,7 @@ function fromStatus(st: StepState): RailState {
   return st === 'done' ? 'done' : st === 'skipped' ? 'skipped' : 'todo';
 }
 
-function railSteps(entry: MechanismEntry | null, issues: Issue[]): RailStep[] {
+function railSteps(entry: MechanismEntry | null, issues: Issue[], directions: string | null = null): RailStep[] {
   const m = entry?.kinetic ?? null;
   if (!m) {
     return STEP_ORDER.map((id) =>
@@ -433,7 +435,9 @@ function railSteps(entry: MechanismEntry | null, issues: Issue[]): RailStep[] {
     pick('type', nameIssues, 'done'),
     noDevices ? { id: 'devices', state: 'todo', text: RAIL_WORD.todo } : pick('devices', deviceIssues, 'done'),
     { id: 'calibrate', state: fromStatus(st.calibrated), text: st.calibrated === 'skipped' ? `Not needed for ${TYPE_WITH_ARTICLE[m.type]}` : RAIL_WORD[fromStatus(st.calibrated)] },
-    { id: 'check', state: fromStatus(st.checked), text: RAIL_WORD[fromStatus(st.checked)] },
+    st.checked === 'done' && directions
+      ? { id: 'check', state: 'warn', text: directionStatus(directions), reason: directions }
+      : { id: 'check', state: fromStatus(st.checked), text: RAIL_WORD[fromStatus(st.checked)] },
     { id: 'tune', state: fromStatus(st.tuned), text: st.tuned === 'skipped' ? 'Not needed for a roller' : RAIL_WORD[fromStatus(st.tuned)] },
     {
       id: 'save',
@@ -485,6 +489,13 @@ function Rail({ steps, current }: { steps: RailStep[]; current: MechStepId }) {
 
 // ------------------------------------------------------------------------------------------------ cards
 
+function CardStatus({ entry }: { entry: MechanismEntry }) {
+  const kinetic = useMemo(() => (entry.kinetic ? toV2(entry.kinetic) : null), [entry.kinetic]);
+  const { warning } = useCodeDirections(entry.name, kinetic);
+  const st = mechanismStatus(entry);
+  return <>{st.checked === 'done' && warning ? directionStatus(warning) : statusSummary(st)}</>;
+}
+
 function MechanismCards({ entries, selected, drafting }: { entries: MechanismEntry[]; selected: string | null; drafting: boolean }) {
   // With no mechanisms yet, the empty state below has the New mechanism button: no second one up here until a draft starts.
   if (!entries.length && !drafting) return null;
@@ -510,7 +521,7 @@ function MechanismCards({ entries, selected, drafting }: { entries: MechanismEnt
                 <span className="mx-mech-text">
                   <span className="mx-mech-name">{e.name}</span>
                   <span className="mx-mech-type">{e.unreadable ? 'Setup from a newer Kinetic' : type ? MECHANISM_TYPE_LABELS[type] : 'Not set up'}</span>
-                  <span className="mx-mech-status">{e.unreadable ? 'Kept as it is' : statusSummary(st)}</span>
+                  <span className="mx-mech-status">{e.unreadable ? 'Kept as it is' : <CardStatus entry={e} />}</span>
                   {st.lastEdited && <span className="mx-mech-date">Edited {formatDate(st.lastEdited)}</span>}
                 </span>
               </button>
@@ -763,7 +774,7 @@ export default function MechanismsPage() {
   useStopOnLeave('mechanism');
   const { mech, draft, step } = page;
   const entry = draft ? null : findEntry(mech, mech.selected);
-  const kinetic = entry?.kinetic ? toV2(entry.kinetic) : null;
+  const kinetic = useMemo(() => (entry?.kinetic ? toV2(entry.kinetic) : null), [entry?.kinetic]);
   useMonitorWhileOpen(!!kinetic && isMotorType(kinetic.type));
   const oldAt = useOldSince(readoutTopics(kinetic));
 
@@ -773,7 +784,8 @@ export default function MechanismsPage() {
     return validateMechanism(entry.name, kinetic, ctx);
   }, [entry, kinetic, mech, live]);
 
-  const rail = railSteps(entry, issues);
+  const directions = useCodeDirections(entry?.name ?? '', kinetic);
+  const rail = railSteps(entry, issues, directions.warning);
   const shown: MechStepId = entry && !entry.kinetic ? 'type' : step;
   const edit = (patch: Partial<KineticMechanism>, gesture?: string) => {
     if (!entry) return;

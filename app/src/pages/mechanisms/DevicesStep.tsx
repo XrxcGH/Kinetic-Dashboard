@@ -22,6 +22,7 @@ import {
 import type { Issue } from '../../mechanisms/validate';
 import { templateDevices } from '../../mechanisms/templateWriter';
 import { useTemplateProject } from '../../lib/useTemplateProject';
+import { useCodeDirections } from './useCodeDirections';
 import { listText } from '../../lib/text';
 import { parseDecimal } from '../../lib/num';
 import { Icon } from '../../components/icons';
@@ -97,7 +98,8 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, onEndGesture,
   const motorList = live ? (roller ? [...live.motors, ...live.crServos] : live.motors) : [];
   const listId = (what: string) => `${id}-${what}`;
   const { project: template } = useTemplateProject();
-  const fromTemplate = templateDevices(name, k, template);
+  const directions = useCodeDirections(name, k);
+  const fromTemplate = templateDevices(name, k, template, directions.code ?? undefined);
   const bodyRef = useRef<HTMLDivElement>(null);
   const applyTemplateNames = () => {
     if (!fromTemplate?.patch) return;
@@ -127,7 +129,7 @@ export function DevicesStep({ name, kinetic, issues, live, onEdit, onEndGesture,
             </span>
           </p>
           <div className="mx-actions">
-            <button type="button" className="btn small" onClick={applyTemplateNames} data-mech-template-use>
+            <button type="button" className="btn small" onClick={applyTemplateNames} disabled={!directions.code} data-mech-template-use>
               {fromTemplate.names.length === 1 ? 'Use this name' : 'Use these names'}
             </button>
           </div>

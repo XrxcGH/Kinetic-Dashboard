@@ -31,7 +31,7 @@ import { ANY_VALUES, createContact, LOGS, OPMODE, TELEMETRY, TUNABLES } from './
 import { createSilence, LOOK_MS } from './silence';
 import { clearLostNotice, noteOpModeState, otherRun, showLostNotice, showPausedStart, watchStop } from './stopNotice';
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
-import { refusedWhileSilent } from './silentGate';
+import { refusedWhileSilent, TIMED } from './silentGate';
 import { checkServerMsg } from './messageCheck';
 import type { ReplayEntry, RobotStore } from './storeTypes';
 import { createConnectFailure } from './connectFailure';
@@ -678,7 +678,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     // Kinetic answers again: the robot left competition mode.
     const remembered = readJSON<unknown>(COMPETITION_HOSTS_KEY, []);
     if (isRememberedHost(remembered, h)) writeJSON(COMPETITION_HOSTS_KEY, forgetHost(remembered, h));
-    set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now() });
+    set({ status: 'connected', lastError: null, noLibrary: false, connectedSince: Date.now(), linkWasLost: false });
     clearLostNotice();
     if (pausedStart) {
       const now = performance.now();
@@ -720,7 +720,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     const { opModeState: op, competitionRobot } = get();
     // A robot that turned competition mode on closed the link on purpose.
     if (op?.name && !isIdleState(op) && !competitionRobot) showLostNotice(op.name, op.state === 'RUNNING');
-    set({ status: lostStatus(), notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false });
+    set({ status: lostStatus(), notResponding: false, connectedSince: null, latencyMs: null, opModeState: null, topicsListed: false, linkWasLost: get().linkWasLost || get().status === 'connected' });
   }
 
   /** Silent for too long: closes the socket, which would stay open for minutes, and goes on as when it closes itself. */
@@ -948,6 +948,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     noLibrary: false,
     latencyMs: null,
     connectedSince: null,
+    linkWasLost: false,
     hello: null,
     topics: {},
     topicsListed: false,
@@ -984,10 +985,12 @@ export const useRobot = create<RobotStore>((set, get) => {
       const ports = portCandidates(typed, rememberedPort(readJSON<unknown>(ROBOT_PORTS_KEY, {}), h), DEFAULT_PORT, FALLBACK_PORT);
       const p = ports[0];
       const moved = h !== get().host;
+      // A loss belongs to the robot at that address: a replay or a new try at it keeps the STOP that says so.
+      const forget = moved ? { linkWasLost: false } : null;
       // Competition mode (the app setting): no robot connection at all.  The address is kept; no reconnect is scheduled.
       if (get().competitionLocal) {
         saveConnection(h, p, auto);
-        const to = { host: h, port: p, portAuto: auto };
+        const to = { host: h, port: p, portAuto: auto, ...forget };
         if (!moved) set(to);
         else if (replayActive) set({ ...to, noLibrary: false, competitionRobot: null });
         else resetRobotData({ ...to, noLibrary: false, competitionRobot: null });
@@ -1015,7 +1018,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       // Every try clears the robot's competition message: the loop's tries too, since the loop pauses after that message
       // until the user presses Connect.
       const status: ConnStatus = retry ? 'reconnecting' : 'connecting';
-      const next: Partial<RobotStore> = { host: h, port: p, portAuto: auto, status, notResponding: false, autoReconnect: true, topicsListed: false, competitionRobot: null };
+      const next: Partial<RobotStore> = { host: h, port: p, portAuto: auto, status, notResponding: false, autoReconnect: true, topicsListed: false, competitionRobot: null, ...forget };
       // Another robot: nothing the last one said is true of it.  One step, so nobody sees the new address with the old data.
       if (moved) resetRobotData({ ...next, noLibrary: false, lastError: null });
       else set(next);
@@ -1086,7 +1089,10 @@ export const useRobot = create<RobotStore>((set, get) => {
       if (get().status !== 'connected' || !ws || ws.readyState !== WebSocket.OPEN) return false;
       if (get().notResponding && refusedWhileSilent(msg)) return false;
       if (gamepadsHeldOff && msg.t === 'gamepad' && msg.enabled) return false;
-      ws.send(JSON.stringify(msg));
+      // When it was sent, on the robot clock: the robot refuses motion that waited in a paused connection (opMode()
+      // stamps INIT and START itself).
+      const stamp = clockOffset != null && TIMED.has(msg.t);
+      ws.send(JSON.stringify(stamp ? { ...msg, sentTs: robotNowMs() } : msg));
       return true;
     },
 

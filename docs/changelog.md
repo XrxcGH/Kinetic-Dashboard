@@ -2,6 +2,38 @@
 
 What changed in each version of Kinetic. The desktop app and the robot library share one version number.
 
+## 1.9.40
+
+- **Uninstalling an older version on Windows deletes its whole folder**, with every file of yours in it. To uninstall safely, update to 1.9.40 first, and then uninstall. That update keeps your files. An update from one older version to another can delete them.
+- **Autos for the other alliance**: the BIOBUZZ field repeats by a half turn, but a new project mirrored autos left to right, so an auto drawn for one alliance went to the wrong places on the other one. A new project now uses **Rotate 180°**, and choosing the field under **Project settings**, **Field** sets it, unless you chose no flip. Projects that you already have are not changed by themselves: press **Use Rotate 180°** there, or next to the warning under **Issues**. Then check each auto for both alliances in the preview, save the project, and send it to the robot or deploy it again. A project on **Plain tiles**, as from the FTC template, gets no warning: for BIOBUZZ, set **Rotate 180°** yourself.
+- **No-go areas** with a flipped copy for the other alliance: the copy now moves when you change **The other alliance's version**, the field, or the field size. It stayed at its old place, so Kinetic checked the wrong spot for the other alliance. If you changed one of them in an older version, a warning under **Issues** now names the copy. Press **Move it** there, save the project, and send it to the robot or deploy it again.
+- **STOP** in the connection bar stays in its place, grayed out, whenever the robot connection is lost, also when no OpMode ran at the last report or Kinetic does not know. It could go away, although an OpMode might run. The screen that replaces a connection bar that stopped working, or a whole window, does the same and says to press STOP on the Driver Station. **Esc** says after any lost link that STOP cannot go out.
+- **STOP** on **Drive Tuning** and the other tuning pages, and in the **Practice stop** drill, now says that it cannot send when the link was lost, and on a tuning page also during a replay. A press did nothing and said nothing. The same goes for a press on any **STOP** during which the link drops.
+- A full-screen run view, such as that of **Start in 5 s** or **Practice stop**, now shows the message when STOP is not confirmed, fails, or cannot go out. It was hidden under the view. A drill or a test that ends with STOP while an OpMode is active says that STOP went to it, not that it ended.
+- **Device Tester** and tuning tests: a command that moves a motor or a servo, or starts a test, and arrives more than 1.5 s late after a silent connection is now refused. It could run many seconds later, also after **STOP ALL**. The same holds for a value that you set or tune, because it can move a mechanism. Turning an on/off value off is never refused; a number is, also 0. This works only when both Kinetic and the library on the robot are 1.9.40 or newer.
+- The **step test** of the flywheel and PID tuners stops and says why when the robot refuses its value. **Record** in the shot table says so when the robot did not confirm its own record button.
+- **Mechanisms**: in a starter template project, a new Devices list takes the motor directions from `RobotConstants.java`. It set every motor to FORWARD, so Check could pass while a lift or an arm in your code ran the other way. **Check** and **Save** now warn while the code and the list differ.
+- **New project** and the guides now say all the steps before the first START with a lift or an arm, and what **The robot's configuration decides** picks when a sensor is missing.
+- **New project** now starts from FTC template 1.1.1. It adds safety fixes for a lift or an arm after a hub loses power, and INIT stops when a drive motor has the name of a mechanism's motor. Projects that you already have do not change by themselves.
+- **Mechanisms**: in a project from FTC template 1.1.0 or newer, Kinetic no longer creates a missing mechanism class, because its copy is older. It names the file to copy from the Kinetic FTC Template on GitHub.
+- **Mechanisms**: the message about a missing mechanism class now gives the link and the folder to copy it from.
+- **Setup and uninstall on Windows** now remove only what Kinetic installed. If you choose a folder that holds other things, Kinetic goes into a **Kinetic** folder inside it.
+- **Setup on Windows**: installing Kinetic on a computer for the first time no longer stops at random. The setup could crash before it installed anything, and trying again helped.
+- **Setup on Windows** closes a running Kinetic also when the setup file is next to the install folder or the folder's name has an apostrophe. It could end itself and install nothing.
+- **Setup on Windows** now checks that it can write to the folder you chose before it removes the older version. With a folder that it could not write to, no Kinetic was left.
+- **Servo range finder**: after the robot refused a move, or the move got lost, the next small step no longer makes that whole move.
+- **START** and **INIT**: the message about an OpMode that did not answer now follows only your last press, and it closes when the Robot Controller shows another OpMode.
+- **Test Day** in two browser windows: a mark that you cleared no longer replaces a newer result, such as a **Fail** from the other window.
+- **Auto Builder** and robot library: a very short curved piece between two stops is no longer planned as a crawl that takes many seconds. Update the robot library too.
+- **Limelight**: the warning about the robot heading on **Shooter & Vision** no longer appears for a camera that accepts every heading, each within 0.5 s, although it answers slowly. Update the robot library too.
+- **Drive Tuning**: in a template project whose configuration decides the sensor, Setup now starts from the sensor on the robot, not from Pinpoint.
+- **Odometry** card: a small card shows only the rows that fit. The **Expect** row and the last numbers were cut off at its bottom edge. After **Zero here**, **Moved** has a line of its own when its tile has no room.
+- **Mechanisms**: while the motor directions are not in your code yet, the card and the list of steps say so. They said that Check was done.
+- **Auto Builder**: with a long list of issues, the whole page can no longer be moved up, out of view.
+- A page that stopped working no longer says that STOP and Esc work while the robot is not connected. The run views and the message about a STOP without an answer now say **Driver Station** everywhere.
+- **Licenses**: the Mac app now has the license files of Electron and Chromium, as the Windows app does. They are in `Kinetic.app/Contents/Resources/licenses`. The list of other packages now also names four small ones that were missing.
+- **Robot connection**: the package that carries it is updated. Its older version could be crashed by broken data from the network.
+
 ## 1.9.39
 
 - **Auto Builder**: **Save again** and **Save all again** look at the folder once more after the question. A newer file that came back while the question was open is no longer written over without asking.
@@ -9,7 +41,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Saved data**, such as layouts and Test Day results: when Kinetic can write neither its copy nor the second copy in its data folder, a message now says so while the app runs.
 - **Test Day** in two browser windows: marks that you cleared, or a whole old session after **New session**, no longer come back from a tab that the browser had put to sleep, or that you left and opened again with **Back**. It happened after 40 or more saves in the other window, and each letter of a note is one save. Such a tab now also shows the current results at once. Reload every open Kinetic tab after the update.
 - **Test Day** in two browser windows: a mark from the time when the browser's storage was full stays when both windows can save again. A **Fail** could turn back into not done, and only its note stayed.
-- **Test Day** in two browser windows: when both changed the same note, the words they share stay once, and a word that one of them deleted stays deleted.
+- **Test Day** in two browser windows: when both changed the same note and one of them only added words at the end, the words they share stay once, and a word that the other one deleted stays deleted. Otherwise both texts are kept.
 - **Optimize** keeps the points for where the robot ends: a parking pose that may move stays where **PARK** and **LEAVE** count, on both alliances and in every auto that changes. It could leave the loading zone without a word. When only a route with fewer points is faster, the panel names the auto and the points, and **Use this route** needs your OK.
 - **Estimated AUTO** shows the points of the new route while a result of **Optimize** waits. It showed the old ones.
 - **Optimize**: a pose that moves no longer puts a pathfind step of another auto into a no-go area or the wall. The step is checked with its own heading, on both alliances.

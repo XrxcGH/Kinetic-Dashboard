@@ -40,7 +40,7 @@ test('the connection bar still shows the robot name, round trip, OpMode with STO
   const src = read('src/shell/ConnectionBar.tsx');
   assert.match(src, /\{robotName\} · <span className="connbar-latency">\{latencyText\}<\/span>/);
   assert.match(src, /className=\{`badge \$\{opStateInfo\(opModeState\?\.state\)\.tone\} connbar-op`\}/);
-  assert.match(src, /<StopButton className="connbar-stop" off=\{stopOff\} \/>/);
+  assert.match(src, /<StopButton className="connbar-stop" off=\{<StopOff lost=\{!hasRobot\} \/>\} \/>/);
   assert.match(read('src/robot/StopButton.tsx'), /<span aria-hidden>■<\/span> STOP/);
   assert.match(src, /connbar-battery/);
 });

@@ -4,7 +4,7 @@
 // kinetic.project.json and each preset target's id into RobotConstants through javaPatterns.  A preset writes only
 // values its target's enumValues list, and a motor only when Kinetic's motor catalog has it.  Tiers are read by the
 // app's map reader but never offered here until lane fb-auto.
-// Pinned on the bundled zip (app/resources/template/kinetic-ftc-template.zip, template 1.0.0 at f70733d), plus a
+// Pinned on the bundled zip (app/resources/template/kinetic-ftc-template.zip; templateInfo.json says which), plus a
 // synthetic template (./fixture.mjs) for the refusals.
 // Run: npm test   (node --test; Node runs the .ts modules directly with type stripping)
 import { test } from 'node:test';
@@ -56,7 +56,7 @@ test('the bundled template asks for the drivetrain, the drive motor, and the loc
     drivetrain: 'mecanum',
     drivetrains: ['mecanum', 'tank'],
     driveMotor: { value: 'gobilda-5203-312', choices: [...CAT_IDS, 'sdk', 'custom'] },
-    localizer: { value: 'pinpoint', choices: ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2', 'driveEncoders'] },
+    localizer: { value: 'pinpoint', choices: ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2', 'driveEncoders', 'auto'] },
     chassisPresets: [
       {
         name: 'gobilda-starter',
@@ -147,12 +147,9 @@ test("the template's own unit tests fit a tank project and a project with its ow
   assert.doesNotMatch(mapTest, /assertEquals\("[^"]*", robot\.get\("drivetrain"\)\)/, 'no single drivetrain is expected');
 });
 
-// The template this app was pinned to on 2026-12-26 fails here: a project with the motor "custom" or "sdk" fails 45 of its
-// own unit tests, and one with an OTOS or dead wheels fails 1. Any other template must pass.
-const PINNED = JSON.parse(readFileSync(path.join(APP, 'shared', 'templateInfo.json'), 'utf8')).commit;
-const todo = PINNED === 'f70733dbd11067a2b648c0969a0e4cec08f01155' && 'needs a newer template';
-
-test("the template's own unit tests build a robot with every drive motor and localizer New project offers", { todo }, () => {
+// Template 1.0.0 failed this: a project with the motor "custom" or "sdk" failed its own unit tests, and one with an OTOS
+// or dead wheels failed too.
+test("the template's own unit tests build a robot with every drive motor and localizer New project offers", () => {
   const tests = Object.keys(SHIPPED).filter((f) => f.startsWith('TeamCode/src/test/java/') && f.endsWith('.java')).map((f) => [f, dec.decode(SHIPPED[f])]);
   // The fake robot has fixed parts, so a test that builds one sets its own constants first, not the ones the team chose.
   const example = tests.find(([f]) => f.endsWith('/ExampleConstants.java'))?.[1] ?? '';
@@ -162,11 +159,21 @@ test("the template's own unit tests build a robot with every drive motor and loc
   assert.deepEqual(builders.filter(([, code]) => !code.includes('constants.install()')).map(([f]) => f), []);
 });
 
-// The same template does not notice a hub that lost power. When this fails, take the warning out of NewProjectDialog.tsx
-// and docs/code-deploy.md: the new template fixes it.
-test('New project warns about a hub that loses power for as long as the template needs it', () => {
-  for (const f of [path.join(APP, 'src', 'pages', 'code', 'NewProjectDialog.tsx'), path.join(APP, '..', 'docs', 'code-deploy.md')])
-    assert.equal(/If a hub loses power/.test(readFileSync(f, 'utf8')), !!todo, f);
+// Fails on a template older than 1.1.0: every kit, and no kit, must give the protection against a hub that lost power.
+test('every kit, and no kit, makes a project with the encoder power-loss protection and the new constants', () => {
+  const kits = [undefined, ...newProjectChoices(shipped(), MOTORS).chassisPresets.map((p) => p.name)];
+  assert.ok(kits.length > 1);
+  const src = 'TeamCode/src/main/java/org/example/robot';
+  for (const chassisPreset of kits) {
+    const r = buildFromTemplate(shipped(), { ...REQ, teamName: 'Gear Grinders', chassisPreset, javaPackage: 'org.example.robot' }, MOTORS);
+    assert.equal(r.ok, true, r.problems.join(' '));
+    assert.deepEqual(r.notes, [], `${chassisPreset}`);
+    for (const f of ['SavedZero', 'EncoderWatch']) assert.ok(r.files[`${src}/subsystems/mechanisms/${f}.java`], `${chassisPreset}: ${f}`);
+    const rc = dec.decode(r.files[`${src}/RobotConstants.java`]);
+    for (const c of ['OPERATOR_REHOME', 'OPERATOR_TURRET_ZERO', 'COMMAND_TIMEOUT_S']) assert.match(rc, new RegExp(`public static \\w+ ${c} = `), `${chassisPreset}: ${c}`);
+    assert.ok(rc.includes('12345') && rc.includes('Gear Grinders'), `${chassisPreset}: placeholders`);
+    for (const t of json(r.files, TEMPLATE_MANIFEST_PATH).targets.filter((x) => x.file.endsWith('.java'))) assert.ok(r.files[t.file], `${chassisPreset}: ${t.file}`);
+  }
 });
 
 test('no drive in the request changes nothing', () => {

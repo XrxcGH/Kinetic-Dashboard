@@ -37,6 +37,13 @@ if (!fs.existsSync(icon)) execFileSync(process.execPath, [makeIcon, icon], { std
 const macIcon = path.join(app, 'build', 'icon-mac.png');
 if (!fs.existsSync(macIcon)) execFileSync(process.execPath, [makeIcon, macIcon, '1024', '--mac'], { stdio: 'inherit' });
 
+// electron-builder deletes the licenses of Electron and Chromium from the Mac app (Windows keeps them), so
+// build.mac.extraResources adds them from node_modules/electron/dist, which this fills.
+const electronInstall = path.join(app, 'node_modules', 'electron', 'install.js');
+if (process.platform === 'darwin' && fs.existsSync(electronInstall)) {
+  execFileSync(process.execPath, [electronInstall], { stdio: 'inherit' });
+}
+
 // Robot 3D guard: the official field CAD has no license, so it never ships, and the CAD import engine needs
 // occt-import-js's wasm (unpacked from app.asar by build.asarUnpack).
 const problems = [

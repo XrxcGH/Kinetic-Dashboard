@@ -102,8 +102,9 @@ test('a robot without soloRun gets the testStart it always got, byte for byte; B
   const params = { limits: { powerCap: 0.4, timeoutS: 10 } };
   await startAndAck(sock, { test: 'VMAX', target: DRIVE, params }, { holdToRun: true, latch: true, run: RUN });
   const raw = sock.raw.find((r) => r.includes('"testStart"'));
-  const { req } = JSON.parse(raw);
-  assert.equal(raw, JSON.stringify({ t: 'testStart', test: 'VMAX', target: DRIVE, params, req }));
+  const { req, sentTs } = JSON.parse(raw);
+  assert.equal(typeof sentTs, 'number'); // the send time is added to every testStart; older robots ignore it
+  assert.equal(raw, JSON.stringify({ t: 'testStart', test: 'VMAX', target: DRIVE, params, req, sentTs }));
   assert.equal(M.testSession.getState().soloLevel, 'none');
   const stops = sock.of('testStop').length;
   M.handlePadEvents([{ type: 'press', slot: 1, button: 'b', virtual: false }]);

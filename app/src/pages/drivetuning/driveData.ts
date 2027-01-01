@@ -22,7 +22,7 @@ import { kineticFollower, resolveTargets, targetsFor, type DriveTarget, type Pro
 import type { AnalyzeContext } from './analysisTypes';
 import { getProjectValue, isProjectJson, parseCurrent, previewValue, targetEdit, targetKey } from './applyModel';
 import { useDrivePage, type DrivePageState, type ProjectRead } from './pageStore';
-import { blankSetup, fillNames, massKgFromProject, profileTargets, resolveLocalizer, templateLocalizerKind, withoutUnusedBackMotors, withTemplateNames, type DriveSetup } from './setupModel';
+import { autoLocalizer, blankSetup, fillNames, massKgFromProject, profileTargets, resolveLocalizer, templateLocalizerKind, withoutUnusedBackMotors, withTemplateNames, type DriveSetup } from './setupModel';
 
 /** Kinetic's FTC motor catalog (the drive motor's catalog values for the cross-check and derived ticks). */
 const MOTORS = parseMotorCatalog(catalogJson).motors;
@@ -108,7 +108,8 @@ export async function readProject(dir: string): Promise<ProjectRead> {
  * Pedro Pathing 2.x's sub-mode as detected, and its robot mass from kinetic.project.json robot.massLb in kilograms.  A
  * starter template project starts from the localizer its code picks and the names its map gives, ahead of the guesses
  * from the robot's configuration; when its code says `auto`, from the robot's published resolution (`published`,
- * default: currentSetupResolution), else from those guesses.
+ * default: currentSetupResolution), else from what `auto` picks on the robot's devices (the project's source names
+ * every sensor, so detection cannot tell), else from those guesses.
  */
 export function initialSetup(read: ProjectRead | null, devices: readonly DeviceInfo[] | null, published?: Readonly<Record<string, SetupValue>> | null): DriveSetup {
   const d = read?.detect;
@@ -116,7 +117,8 @@ export function initialSetup(read: ProjectRead | null, devices: readonly DeviceI
   const guess: DriveLocalizerKind = d?.localizer || (devices?.some((x) => x.type === 'Pinpoint') ? 'pinpoint' : 'driveEncoders');
   const code = template ? read?.templateLocalizer : null;
   const pub = code === 'auto' ? (published === undefined ? currentSetupResolution(read?.dir) : published) : null;
-  const localizer = code ? resolveLocalizer(code, (pub?.[TEMPLATE_SELECTORS.localizer] as string | undefined) ?? null, guess) : guess;
+  const fallback = code === 'auto' && devices?.length ? autoLocalizer(devices, template!.hardware) : guess;
+  const localizer = code ? resolveLocalizer(code, (pub?.[TEMPLATE_SELECTORS.localizer] as string | undefined) ?? null, fallback) : guess;
   const usesImu = template ? templateUsesImu(template.targets, localizer) : (d?.usesImu ?? false);
   const s = blankSetup(d?.drive ?? 'mecanum', localizer, usesImu);
   s.pedro2Mode = d?.pedro2Mode ?? null;

@@ -13,7 +13,9 @@ import { showStopNotice, showStopOffline, stopListeners } from './stopNotice';
  */
 export function notifyStopFailed(e: unknown): void {
   if (typeof e !== 'string') {
-    showStopNotice(`The robot did not confirm STOP (${e instanceof Error && e.message ? e.message : 'no answer'}).`);
+    // A timeout says the same as the sentence after it, so only another reason is named.
+    const why = e instanceof Error && !/did not answer/.test(e.message) ? e.message.replace(/\.$/, '') : '';
+    showStopNotice(`${why ? `${why}. ` : ''}The robot did not confirm STOP.`);
     return;
   }
   showStopNotice(`Kinetic could not stop the OpMode (${e || 'the robot refused'}).`, 'STOP failed');
@@ -45,7 +47,8 @@ const activeRun = (s: OpModeStateMsg | null) => (s && !isIdleState(s) ? `${s.sta
  * Follows one INIT or START from its press.  `say` puts up "did not answer" and keeps it true: it goes away once the
  * answer or the OpMode arrives, or Kinetic reports a paused connection, and it asks for INIT when START cannot help.
  */
-function followPress(action: 'init' | 'start', answer: Promise<ResultMsg>) {
+function followPress(action: 'init' | 'start', answer: Promise<ResultMsg>, name?: string) {
+  const pressed = name ?? useRobot.getState().opModeState?.name;
   const before = activeRun(useRobot.getState().opModeState);
   let stopped = false;
   let done = false;
@@ -63,7 +66,8 @@ function followPress(action: 'init' | 'start', answer: Promise<ResultMsg>) {
     if (done) return;
     const op = useRobot.getState().opModeState;
     const run = activeRun(op);
-    if (run && run !== before && (action === 'init' || op?.state === 'RUNNING')) return end();
+    // Another OpMode took its place: "Press START again" would start that one.
+    if (run && run !== before && (action === 'init' || op?.state === 'RUNNING' || op?.name !== pressed)) return end();
     const again = action === 'start' && !stopped && run && op?.state === 'INIT' ? 'START' : 'INIT';
     const text = `The robot did not answer ${action.toUpperCase()}. Press ${again} again.`;
     if (text === said) return;
@@ -96,11 +100,17 @@ function followPress(action: 'init' | 'start', answer: Promise<ResultMsg>) {
   };
 }
 
+/** Ends the follow of the last INIT or START. */
+let endFollow: (() => void) | null = null;
+
 /** Sends the command of a button.  Without an answer to INIT or START it throws after ANSWER_MS; the store itself waits on. */
 export function pressOpMode(action: 'init' | 'start' | 'stop', name?: string, run?: OpModeRun): Promise<ResultMsg> {
   const answer = useRobot.getState().opMode(action, name, run);
   if (action === 'stop') return answer;
-  const follow = followPress(action, answer);
+  // One press is followed at a time: the message of the one before would come back beside the new one.
+  endFollow?.();
+  const follow = followPress(action, answer, name);
+  endFollow = follow.end;
   let timer: ReturnType<typeof setTimeout>;
   let late = false;
   const timeout = new Promise<never>((_, reject) => {

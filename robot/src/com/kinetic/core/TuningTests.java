@@ -125,6 +125,7 @@ final class TuningTests {
             if (!TestHandler.KIND_DRIVE.equals(kind) && !TestHandler.KIND_MECHANISM.equals(kind)) {
                 throw new IllegalArgumentException("testStart needs target.kind \"drive\" or \"mechanism\".");
             }
+            core.opMode.refuseLate("The test start", "Start the test again.", m);
             TestHandler h = activeTestHandler(kind);
             for (TestHandler other : testHandlers) {
                 if (other != h && safeRunning(other)) {
@@ -152,12 +153,14 @@ final class TuningTests {
             return null;
         }
         if ("testRebuild".equals(t)) {
+            core.opMode.refuseLate("The build command", "Build it again.", m); // the team's constructor can move a servo
             if (testHandler(TestHandler.KIND_DRIVE) == null && testHandler(TestHandler.KIND_MECHANISM) != null) {
                 throw new IllegalStateException("testRebuild is for drive targets only: mechanism values take effect at"
                         + " once or at the next INIT.");
             }
             return activeTestHandler(TestHandler.KIND_DRIVE).handle(t, m);
         }
+        if ("testApply".equals(t)) core.opMode.refuseLateValue(m);
         String kind = Json.str(m, "targetKind");
         if (kind == null) kind = lastTestKind;
         if (kind == null || testHandler(kind) == null) {

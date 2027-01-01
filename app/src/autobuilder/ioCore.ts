@@ -7,7 +7,7 @@ import { AUTO_PROJECT_FILE, autoFileHash } from '../../shared/protocol.ts';
 import { defaultProject, parseRelPath, relPathFor, sameButCapitals } from './model.ts';
 import { parseAutoText, parseDocText, parsePathText, parseProjectText } from './modelParse.ts';
 import { serializeDoc, serializeProject } from './modelSerialize.ts';
-import { keepOutsForProject } from './presets.ts';
+import { keepOutsForProject, presetFlip } from './presets.ts';
 import { baseName } from '../lib/paths.ts';
 import type { FileKind } from './model';
 
@@ -331,6 +331,7 @@ export function copyName(name: string, taken: (n: string) => boolean): string {
 export function freshProject(opts: { preset?: string; frame?: AutoFrame; robotW?: number; robotL?: number } = {}): KProject {
   const p = defaultProject();
   if (opts.preset) p.fieldPreset = opts.preset;
+  p.allianceFlip = presetFlip(p.fieldPreset) ?? p.allianceFlip;
   if (opts.frame) p.frame = opts.frame;
   if (opts.robotW && opts.robotW > 0 && opts.robotW <= 48) p.robot = { ...p.robot, widthIn: opts.robotW };
   if (opts.robotL && opts.robotL > 0 && opts.robotL <= 48) p.robot = { ...p.robot, lengthIn: opts.robotL };

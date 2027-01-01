@@ -69,3 +69,14 @@ test('a tank turns on the spot where a curve turns back on itself right beside a
     assert.equal(turns, 2);
   }
 });
+test('very short handles do not slow a short piece to a creep, and a tight arc stays slowed', () => {
+  const k = 0.5522847498 * 0.25;
+  const flat = (h) => points([p(40, 40), null, p(40 + h, 40 + h)], [p(40.4, 40), p(40.4 - h, 40 + h)]);
+  for (const [what, path, time] of [
+    ['handles of 0.003 in', flat(0.002), 0.200014266],
+    ['handles of 0.1 in', flat(0.07), 0.205421323],
+    ['a handle just off the line', points([p(40, 40)], [p(70, 40), null, p(70, 40.1)], [p(70, 40.3), p(70.005, 40.295)]), 1.905310008],
+    // a quarter circle of 0.25 in: the middle bends as much as the ends
+    ['a tight arc', points([p(40, 40), null, p(40 + k, 40)], [p(40.25, 40.25), p(40.25, 40.25 - k)]), 0.245719906],
+  ]) near(generateTrajectory(path, drive('mecanum')).totalTimeS, time, 1e-6, what);
+});

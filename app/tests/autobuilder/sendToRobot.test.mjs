@@ -37,7 +37,7 @@ globalThis.fetch = async (url, init = {}) => {
 };
 
 const finder = serializeAuto({ ...newAuto('Finder'), command: { type: 'sequential', children: [{ type: 'pathfind', waypoint: 'Launch', rotationDeg: 0 }] } });
-const robotProject = (patch) => serializeProject({ ...defaultProject(), linkedWaypoints: { Launch: { x: 50, y: 20 } }, ...patch });
+const robotProject = (patch) => serializeProject({ ...defaultProject(), allianceFlip: 'mirrorX', linkedWaypoints: { Launch: { x: 50, y: 20 } }, ...patch });
 const asked = () => ui.log.filter((x) => x.kind !== 'toast');
 const toasts = () => ui.log.filter((x) => x.kind === 'toast').map((x) => x.text);
 
@@ -71,7 +71,7 @@ test('an empty robot: no question, the project file last, and nothing is marked 
 });
 
 test('another project file on the robot: asked before any write, and Cancel writes nothing', async () => {
-  files = { [PROJECT]: robotProject({ allianceFlip: 'rotate180' }), 'autos/Finder.kauto': finder };
+  files = { [PROJECT]: robotProject({ allianceFlip: 'mirrorX' }), 'autos/Finder.kauto': finder };
   ui.answers = [null];
   assert.equal(await io.sendActiveToRobot(), false);
   assert.equal(asked().length, 1);
@@ -144,7 +144,7 @@ async function openRobot() {
 const flip = (allianceFlip) => st().editProject((p) => ({ ...p, allianceFlip }));
 
 test('Save in a browser with nothing open: asks before it replaces the robot’s files; Cancel leaves the location unset', async () => {
-  files = { [PROJECT]: robotProject({ allianceFlip: 'rotate180' }), 'autos/Finder.kauto': finder };
+  files = { [PROJECT]: robotProject({ allianceFlip: 'mirrorX' }), 'autos/Finder.kauto': finder };
   ui.answers = [null];
   assert.equal(await io.saveAll(), false);
   assert.deepEqual(writes, []);

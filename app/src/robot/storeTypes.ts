@@ -76,6 +76,8 @@ export interface RobotStore {
   link: RobotLink | null;
   latencyMs: number | null;
   connectedSince: number | null;
+  /** A connection to this robot was lost, and none has come since.  The person's own Disconnect is not a loss. */
+  linkWasLost: boolean;
   hello: HelloMsg | null;
 
   topics: Record<string, TopicInfo>;

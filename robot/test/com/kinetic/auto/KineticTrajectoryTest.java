@@ -237,6 +237,26 @@ public class KineticTrajectoryTest {
         }
     }
 
+    /** The same paths and times as app/tests/autobuilder/shortPieces.test.mjs. */
+    @Test
+    public void veryShortHandlesDoNotSlowAShortPieceAndATightArcStaysSlowed() {
+        double k = 0.5522847498 * 0.25;
+        double n = Double.NaN;
+        List<KineticPath> paths = new ArrayList<KineticPath>();
+        for (double h : new double[]{0.002, 0.07}) {
+            paths.add(points(new double[]{40, 40, n, n, 40 + h, 40 + h}, new double[]{40.4, 40, 40.4 - h, 40 + h}));
+        }
+        paths.add(points(new double[]{40, 40}, new double[]{70, 40, n, n, 70, 40.1},
+                new double[]{70, 40.3, 70.005, 40.295}));
+        // a quarter circle of 0.25 in: the middle bends as much as the ends
+        paths.add(points(new double[]{40, 40, n, n, 40 + k, 40}, new double[]{40.25, 40.25, 40.25, 40.25 - k}));
+        double[] times = {0.200014266, 0.205421323, 1.905310008, 0.245719906};
+        for (int i = 0; i < times.length; i++) {
+            assertEquals("path " + i, times[i],
+                    KineticTrajectoryGenerator.generate(paths.get(i), drive("mecanum")).totalTimeS(), 1e-6);
+        }
+    }
+
     @Test
     public void endVelocitiesAndMarkers() throws Exception {
         KineticTrajectory t = gen("end-velocity");

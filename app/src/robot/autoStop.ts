@@ -25,8 +25,8 @@
 //              the robot has not refused or reported yet, and the first 2 s after Kinetic sent one count as running (the
 //              fail-safe).  So does the first second after an OpMode ended with no STOP from here: when another laptop
 //              or the Driver Station initializes another OpMode, the robot reports a stop in between.  Esc also works while typing in a text field, a dialog, or the Code Editor, and never
-//              calls preventDefault, so the page still gets the key.  With the link lost while an OpMode may have been
-//              running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent (once after
+//              calls preventDefault, so the page still gets the key.  With the link lost, or closed while an OpMode may
+//              have been running, Esc shows sendStop's "Not connected" notice, so a lost link is never silent (once after
 //              Disconnect).  The STOP buttons of the connection bar and the OpMode card follow the same rule.  During a
 //              "Start in 5 s" run the run's own stop inputs send that STOP, and Esc sends it here only when they did not.  OpMode
 //              Control's STOP button flashes on ESC_STOP_EVENT; on the other pages one notice names the OpMode that
@@ -325,6 +325,9 @@ function escAction(): 'stop' | 'notice' | 'none' {
 /** Whether Esc sends STOP now, for text on a canvas. */
 export const escStopsNow = (): boolean => escAction() === 'stop';
 
+/** Whether Esc answers now: it sends STOP, or says that the lost link lets none out.  For a STOP that was pressed. */
+export const escActsNow = (): boolean => escAction() !== 'none';
+
 /** Whether Esc sends STOP now (hook), for the STOP buttons and the hint of a field that Esc also clears. */
 export function useEscStops(): boolean {
   return useRobot(escStopsNow);
@@ -443,7 +446,8 @@ useRobot.subscribe((s, p) => {
       if (sent) sent = { ...sent, busy: false, again: 0, left: AUTO_STOP_RESENDS };
       if (owed) owed = { ...owed, again: 0, lost: true };
     } else {
-      lostWhileActive = mayBeActive(currentState(p), sentAgo(), unreported > 0);
+      // A lost robot counts whatever it last reported: it may run an OpMode that Kinetic never heard of.
+      lostWhileActive = s.linkWasLost || mayBeActive(currentState(p), sentAgo(), unreported > 0);
       if (owed) owed = { ...owed, until: performance.now() + OWED_LATE_MS }; // its START may still be in the dead link
     }
   }

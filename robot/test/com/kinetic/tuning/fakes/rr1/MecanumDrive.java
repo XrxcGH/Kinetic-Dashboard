@@ -6,7 +6,8 @@ import com.kinetic.tuning.DriveIO;
  * A synthetic Road Runner 1.0 team drive (shaped like the quickstart's MecanumDrive; no team's real code): a nested
  * Params class reached as MecanumDrive.PARAMS with the six path gains, a public pose field, a Pinpoint localizer, and
  * actionBuilder(Pose2d) whose actions follow the path in time and correct with the gains (1/s, robot frame). The drive
- * IO stands in for the HardwareMap. Nothing is allocated per action loop.
+ * IO stands in for the HardwareMap. Nothing is allocated per action loop. The names and values in Params are the
+ * quickstart's: Copyright (c) 2014-2022 FIRST, license in app/tests/fixtures/road-runner-quickstart-LICENSE.txt.
  */
 public final class MecanumDrive {
     public static class Params {

@@ -27,10 +27,13 @@ On the **Template** tab, **New project…** makes a project from the Kinetic sta
 |---|---|
 | **goBILDA Pinpoint**, **SparkFun OTOS**, **Three dead wheels**, or **Two dead wheels (with the IMU)** | The best choice for autos. INIT stops if the robot does not have the sensor or the wheels. |
 | **Drive motor encoders (no sensor)** | Works on a kit robot as it comes: the drive motors measure the distance, and the hub's IMU measures the heading. The position drifts when wheels slip. |
+| **The robot's configuration decides** | The robot code takes the first it finds: a Pinpoint, a SparkFun OTOS, three dead wheels, two dead wheels with the IMU, then the drive encoders. A sensor that is missing, or a dead wheel with another name, is replaced by the next one. A Pinpoint or an OTOS with another name stops INIT, and the message says how to rename it. |
 
 To add a sensor later, mount it, name it in the robot configuration, and change `Localizer.TYPE`. The project's `docs/HARDWARE.md` has the names.
 
-**If a hub loses power for a moment**, its encoders count from 0 again, and the lift or arm of the new project does not notice. It can then drive into its end stop. Press **STOP**, lower the mechanism, and turn the whole robot off and on before you use it again. **Restart Robot** in the Driver Station menu is not enough. A turret must face forward when you switch the robot on. A later version of the template fixes this.
+**Before the first START with a lift or an arm turned on, pass Check on the Mechanisms page, press Write the values on its Save step, then build and deploy.** With a wrong direction constant, it drives up instead of down. Passing Check alone does not change the robot code.
+
+**A project made with Kinetic 1.9.39 or earlier** does not notice when a hub loses power for a moment: the encoders count from 0 again, and a lift or an arm can then drive into its end stop. Kinetic does not change the robot code of a project that you already have. The project's `README.md` on GitHub says how to take the newer template code, under [Updating your copy](https://github.com/XrxcGH/Kinetic-FTC-Template#updating-your-copy). Until then, when a hub loses power, press **STOP**, lower the mechanism, and turn the whole robot off and on. **Restart Robot** in the Driver Station menu is not enough. A turret must face forward when you switch the robot on.
 
 ### A kit project from an older Kinetic
 

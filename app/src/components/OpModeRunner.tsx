@@ -17,7 +17,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { OpModeFlavor, OpModeInfo, OpModeRun } from '@shared/protocol';
 import { robotNowMs, useRobot } from '../robot/store';
-import { notify } from './toast';
+import { notify, useStopToast } from './toast';
 import { useInterval } from '../lib/hooks';
 import { usePersistentState } from '../lib/storage';
 import { useAutoStopAuto } from '../lib/appSettings';
@@ -134,10 +134,10 @@ export const OPMODE_STOP_CONNECTION = 'Stopped: the connection to the robot chan
 export const OPMODE_NOT_STARTED = 'The robot did not report that the OpMode started, so STOP was sent.';
 export const OPMODE_ENDED = 'The OpMode ended.';
 export const OPMODE_STOPPING = 'Stopping.';
-export const OPMODE_STOP_FAILED = 'The robot did not confirm STOP. Use STOP on the Driver Hub.';
+export const OPMODE_STOP_FAILED = 'The robot did not confirm STOP. Use STOP on the Driver Station.';
 export const OPMODE_START_FAILED = 'The robot did not confirm START. Check the robot, then try again.';
 export const OPMODE_CONNECTION_LOST =
-  'The connection to the robot was lost, so STOP may not have reached it. Use STOP on the Driver Hub. Kinetic sends STOP again if it reconnects while the OpMode runs.';
+  'The connection to the robot was lost, so STOP may not have reached it. Use STOP on the Driver Station. Kinetic sends STOP again if it reconnects while the OpMode runs.';
 export const TIMED_HOLD_OFF = 'Start in 5 s is off while "Require holding the button" is on.';
 
 /** "Start in 5 s" is offered only where the runner has an automatic STOP (`countdownSec`, the Autonomous page). */
@@ -236,6 +236,7 @@ export function OpModeRunner({
   const swap = useInitSwap();
   const { focusRef, confirm } = useConfirmInit<HTMLDivElement>();
   const canStop = useEscStops();
+  const stopToast = useStopToast(); // the run view shows it, in place of "Stopping."
   const startReady = !!inInit && !swap;
   const elapsed = useStateElapsed(!!active);
   // The countdown (and the automatic STOP at 0) only applies to an OpMode of this runner's flavor:
@@ -660,7 +661,9 @@ export function OpModeRunner({
                 : timed.stopFailed
                   ? OPMODE_STOP_FAILED
                   : timed.stopReason
-                    ? OPMODE_STOPPING
+                    ? stopToast
+                      ? undefined
+                      : OPMODE_STOPPING
                     : timed.phase === 'starting'
                       ? 'Sending START.'
                       : undefined

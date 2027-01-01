@@ -596,13 +596,9 @@ function ResultView({ result, gitText }: { result: TemplateCreateResult; gitText
         </div>
         <span>{gitText}</span>
       </Callout>
-      {/* Until the app has a template that notices it (tests/template/templatePresets.test.mjs). */}
       <Callout kind="warn">
-        <strong>If a hub loses power, turn the whole robot off and on.</strong>{' '}
-        <span>
-          Its encoders count from 0 again, and a lift or an arm does not notice: it can drive into its end stop. Press STOP, lower the mechanism, then turn the robot off and on. <b>Restart Robot</b> is not enough. A turret must face forward
-          when you switch the robot on.
-        </span>
+        <strong>Before the first START with a lift or an arm turned on, pass Check on the Mechanisms page, press Write the values on its Save step, then build and deploy.</strong>{' '}
+        <span>With a wrong direction constant, it drives up instead of down. Passing Check alone does not change the robot code.</span>
       </Callout>
       {result.log.length > 0 && (
         <div className="cd-field">

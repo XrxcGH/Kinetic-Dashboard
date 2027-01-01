@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { notChecked, readPages } from '../scripts/ui-audit/combos.mjs';
+import { notChecked, readPages, whyNotChecked } from '../scripts/ui-audit/combos.mjs';
 
 const AUDIT = fileURLToPath(new URL('../scripts/ui-audit/audit.mjs', import.meta.url));
 
@@ -111,6 +111,12 @@ test('a run fails when a page that was asked for has no screen at a size that wa
   assert.deepEqual(notChecked({ list, results: every, allPages, pages: ['feild3d'] }), ['feild3d'], 'a page that does not exist');
   assert.deepEqual(notChecked({ list: [list[0]], results: every.slice(0, 1), allPages, filtered: true }), [], '--states picks combos with some pages');
   assert.deepEqual(notChecked({ list: [], results: [], allPages, filtered: true }), ['any page']);
+  // the message names the combos that should have checked the screen, and the first error one of them recorded
+  const named = list.map((c) => ({ ...c, label: `combo ${c.id}` }));
+  const errors = [{ combo: 'combo a', where: 'start', message: 'no' }, { combo: 'combo a', where: 'later', message: 'x' }];
+  assert.equal(whyNotChecked('field3d at min (1000x640)', { list: named, allPages, errors }), 'no combo of this run visits it');
+  assert.equal(whyNotChecked('autos at min (1000x640)', { list: named, allPages, errors }), '1 combo should have, and the first error there is at start: no');
+  assert.equal(whyNotChecked('field3d', { list: named, allPages, errors }), '1 combo should have, and recorded neither a screen nor an error');
   const src = fs.readFileSync(AUDIT, 'utf8');
   assert.match(src, /return missed\.length \? 1 : 0;/);
   assert.match(src, /process\.exit\(code \|\| 0\)/);

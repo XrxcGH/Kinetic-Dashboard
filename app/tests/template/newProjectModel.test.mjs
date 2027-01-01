@@ -171,8 +171,11 @@ test('What Kinetic will do: the target, the template version, placeholders, the 
   assert.equal(other[5].text, 'No Git repository');
 });
 
-test('the hub power warning does not run its title into the text', () => {
-  assert.match(read('src/pages/code/NewProjectDialog.tsx'), /off and on\.<\/strong>\{' '\}/);
+test('the success view warns about the first START with a lift or an arm, and does not run the title into the text', () => {
+  assert.match(
+    read('src/pages/code/NewProjectDialog.tsx'),
+    /<strong>Before the first START with a lift or an arm turned on, pass Check on the Mechanisms page, press Write the values on its Save step, then build and deploy\.<\/strong>\{' '\}\s*<span>With a wrong direction constant, it drives up instead of down\. Passing Check alone does not change the robot code\.<\/span>/,
+  );
 });
 
 test('the success view: START_HERE.md before README.md, Android Studio only when found, and each git state in words', () => {
@@ -264,6 +267,7 @@ test('where the position comes from: the template\'s own value, then a kit\'s, t
   assert.match(driveMotorHint('custom'), /INIT stops until you type .*Drive\.TICKS_PER_REV/);
   assert.match(driveMotorHint('sdk'), /goBILDA or UltraPlanetary motor INIT stops/);
   assert.equal(driveMotorHint('gobilda-5203-312'), '');
+  assert.match(localizerHint('auto', choices), /a Pinpoint, a SparkFun OTOS, three dead wheels, two dead wheels.*then the drive encoders/);
   for (const id of ['pinpoint', 'otos', 'deadWheels3', 'deadWheels2']) assert.match(localizerHint(id, choices), /INIT stops.*Drive motor encoders/, id);
   assert.doesNotMatch(localizerHint('pinpoint', { ...choices, localizer: { value: 'pinpoint', choices: ['pinpoint', 'otos'] } }), /Drive motor encoders/, 'never points at a choice that is not there');
   assert.equal(planLines(kit, null).find((l) => l.id === 'localizer').code, 'Localizer.TYPE = "driveEncoders"');

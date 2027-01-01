@@ -6,7 +6,7 @@
 // The UI audit (dev builds only, globalThis.__kineticAudit) also gets the page's old checkbox, passed in as
 // auditCheckbox, because the audit script ticks [data-safety-check].
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { escStopsNow, useEscStops } from '../robot/autoStop';
+import { escActsNow, useEscStops } from '../robot/autoStop';
 import { sendStop } from '../robot/stopOpMode';
 import { browserClock, createCountdown, type Countdown, type CountdownSnapshot } from './countdown';
 import { withEndedNote, withEscNote } from './escStop';
@@ -80,7 +80,7 @@ export function PracticeStop({ onPass, auditCheckbox, compact }: PracticeStopPro
     const how = practiceHow(i);
     if (how) {
       // The big STOP covers the real one, so while an OpMode may run it is real too.
-      const real = how === 'STOP' && escStopsNow();
+      const real = how === 'STOP' && escActsNow();
       const text = how === 'Esc' ? withEscNote(practicePassText(how)) : real ? withEndedNote(practicePassText(how)) : practicePassText(how);
       if (real) void sendStop();
       cd.cancel(text);

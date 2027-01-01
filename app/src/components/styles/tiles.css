@@ -125,7 +125,8 @@
   .sp-stats.sp-pose {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .sp-stats.sp-pose > :last-child {
+  /* odd: with two tiles (the smallest Odometry card), both stay in one row */
+  .sp-stats.sp-pose > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }

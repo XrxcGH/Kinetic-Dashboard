@@ -38,7 +38,8 @@
 .page.fill {
   scrollbar-gutter: auto;
   padding: 0;
-  overflow: hidden;
+  /* not hidden: a hidden box still scrolls when a script scrolls something in it into view, and nobody can scroll back */
+  overflow: clip;
 }
 /* <main class="page"> takes the focus only programmatically (tabIndex -1), as the fallback when the control that
    had it goes away; it is not a control, so it shows no ring. */

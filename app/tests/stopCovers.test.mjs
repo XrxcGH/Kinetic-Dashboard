@@ -221,9 +221,11 @@ test('the run view that ended still covers the page: it has the STOP of the OpMo
 
 test('STOP lies above the open side menu of a small window and the title bar of full screen', () => {
   const css = (f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const z = (text, sel) => Number(text.slice(text.indexOf(`\n${sel} {`)).match(/z-index: (\d+);/)[1]);
+  const at = (text, sel) => text.search(new RegExp(`\\n${sel.replace(/[.]/g, '\\$&')}(,\\n[^{]*)? \\{`));
+  const z = (text, sel) => Number(text.slice(at(text, sel)).match(/z-index: (\d+);/)[1]);
   const conn = css('styles/theme/connection-bar.css');
   assert.ok(z(conn, '.nav-overlay .connbar-stop') > z(css('styles/theme/nav.css'), '.nav-overlay .nav'));
+  assert.ok(z(conn, '.nav-overlay .connbar-stop-off') > z(css('styles/theme/nav.css'), '.nav-overlay .nav'), 'the gray STOP too');
   assert.ok(z(conn, '.titlebar.fs-reveal ~ .app-body .connbar-stop') > z(css('shell/titlebar/titlebar.css'), '.titlebar.fs-reveal'));
 });
 

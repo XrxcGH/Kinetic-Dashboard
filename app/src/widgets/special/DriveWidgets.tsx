@@ -2,7 +2,7 @@
 // wheel that disagrees; its wheels are found by role first, mecanumTopics.ts; a two-sided drive is drawn like the Wheel
 // vectors card), the odometry widget (pose readout,
 // distance traveled and moved since Zero here, speed: "push 48 in, read about 48"), and the Robot speed dial.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { findTopicByRole, roleMetaOf, type DriveType, type TopicInfo } from '@shared/protocol';
 import type { WidgetDefinition, WidgetProps, WidgetSettingsProps } from '../../dashboard/types';
 import type { RoleBind } from '../../dashboard/roleBind';
@@ -480,12 +480,12 @@ export function OdometryView({
   config: raw,
   setConfig,
   inline,
-  short,
+  card,
 }: {
   config: OdometryConfig;
   setConfig(p: Partial<OdometryConfig>): void;
-  /** Too little height for every number: the tiles under the position leave (the check line below still says Moved). */
-  short?: boolean;
+  /** The dashboard card and its size: rows that do not fit its height leave, the least important first. */
+  card?: { ref: RefObject<HTMLDivElement>; size: string };
   /** Placed in an auto-height panel: its empty states use the one-row form. */
   inline?: boolean;
 }) {
@@ -512,11 +512,22 @@ export function OdometryView({
   const dx = ref && x != null ? x - ref.x : undefined;
   const dy = ref && y != null ? y - ref.y : undefined;
   const moved = dx != null && dy != null ? Math.hypot(dx, dy) : undefined;
+  const heading = h != null ? `${fixed(shownDeg(deg(h)), 1)}°` : '—';
   const dh = ref && h != null ? shownDeg(deg(h - ref.h)) : undefined;
   const traveled = ref ? travel - ref.travel : travel;
   const old = useOldSince([topic]) != null;
   const checking = !!ref && moved != null && config.expectedIn > 0 && !old;
   const close = checking ? Math.abs(moved! - config.expectedIn) <= config.toleranceIn : false;
+  // Rows left out so far: 1 = Traveled, Speed, and Turn rate, 2 = all the small tiles, 3 = the check line and its note
+  // too, 4 = the Heading tile (one short line has it then). Every change of what is shown starts again from all rows; it
+  // settles before the card is painted.
+  const shown = [card?.size, topic, !!ref, checking].join();
+  const [cut, setCut] = useState({ shown: '', rows: 0 });
+  const rows = cut.shown === shown ? cut.rows : 0;
+  useLayoutEffect(() => {
+    const el = card?.ref.current;
+    if (el && topic && rows < 4 && el.scrollHeight > el.clientHeight + 1) setCut({ shown, rows: rows + 1 });
+  }, [shown, rows]);
   // Zero here (the Field card's name for the same action): asks first (Escape cancels) only when it would replace a
   // reference point, then reads the pose of the moment OK is pressed; the first one is set at once.
   const zeroHere = async () => {
@@ -528,6 +539,8 @@ export function OdometryView({
   };
   if (!topic) return <OdometryEmpty inline={inline} />;
   const unit = (u: string) => <span className="u">{u}</span>;
+  // While the Moved tile is left out, a line of its own shows it: Zero here has its result there.
+  const movedLine = !!ref && rows >= 2;
   return (
     <div className="sp-col sp-cq" style={{ gap: 8 }}>
       <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'nowrap' }}>
@@ -545,11 +558,19 @@ export function OdometryView({
         <Stat label="Y (in)" big>
           {fx(y)}
         </Stat>
-        <Stat label="Heading" big>
-          {h != null ? `${fixed(shownDeg(deg(h)), 1)}°` : '—'}
-        </Stat>
+        {rows < 4 && (
+          <Stat label="Heading" big>
+            {heading}
+          </Stat>
+        )}
       </div>
-      {!short && <div className={`sp-stats dense ${old ? 'is-old' : ''}`}>
+      {(movedLine || rows >= 4) && (
+        <div className={`row mono ${old ? 'is-old' : ''}`} style={{ justifyContent: 'space-between', gap: 4, flexWrap: 'nowrap', fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap' }}>
+          {rows >= 4 && <span title="Heading">{heading}</span>}
+          {movedLine && <span title="Straight-line distance from the reference point">Moved {fx(moved)} in</span>}
+        </div>
+      )}
+      {rows < 2 && <div className={`sp-stats dense ${old ? 'is-old' : ''}`}>
         <Stat label="Moved" title="Straight-line distance from the reference point" tone={checking ? (close ? 'go' : 'warn') : undefined}>
           {fx(moved)}
           {unit('in')}
@@ -563,20 +584,24 @@ export function OdometryView({
           {unit('in')}
         </Stat>
         <Stat label="Turned">{dh != null ? `${fixed(dh, 1)}°` : '—'}</Stat>
-        <Stat label="Traveled" title="Path length (adds up every wiggle)">
-          {fx(traveled)}
-          {unit('in')}
-        </Stat>
-        <Stat label="Speed">
-          {fx(speed?.speed)}
-          {unit('in/s')}
-        </Stat>
-        <Stat label="Turn rate">
-          {fx(speed?.omegaDegS, 0)}
-          {unit('°/s')}
-        </Stat>
+        {rows < 1 && (
+          <>
+            <Stat label="Traveled" title="Path length (adds up every wiggle)">
+              {fx(traveled)}
+              {unit('in')}
+            </Stat>
+            <Stat label="Speed">
+              {fx(speed?.speed)}
+              {unit('in/s')}
+            </Stat>
+            <Stat label="Turn rate">
+              {fx(speed?.omegaDegS, 0)}
+              {unit('°/s')}
+            </Stat>
+          </>
+        )}
       </div>}
-      <div className="row" style={{ gap: 8 }}>
+      {rows < 3 && <div className="row" style={{ gap: 8 }}>
         <span className="hint">Expect</span>
         <NumberInput className="input mono small" value={config.expectedIn} onChange={(v) => setConfig({ expectedIn: v })} min={0} width={72} title="Distance you push the robot (in)" />
         <span className="hint">±</span>
@@ -587,20 +612,17 @@ export function OdometryView({
             {close ? `✓ ${fixed(moved!, 1)} in, matches` : `▲ ${fixed(moved!, 1)} in (${moved! - config.expectedIn > 0 ? '+' : ''}${fixed(moved! - config.expectedIn, 1)})`}
           </span>
         )}
-      </div>
-      {!ref && <div className="sp-note">Press Zero here, push the robot along the tape, then read Moved.</div>}
+      </div>}
+      {!ref && rows < 3 && <div className="sp-note">Press Zero here, push the robot along the tape, then read Moved.</div>}
     </div>
   );
 }
-
-/** Below this box height the Odometry card keeps only the position, the heading, and the check line. */
-const ODOMETRY_FULL_PX = 300;
 
 function OdometryWidget({ config, setConfig }: WidgetProps<OdometryConfig>) {
   const [ref, box] = useElementSize<HTMLDivElement>();
   return (
     <div ref={ref} className="sp-bleed">
-      <OdometryView config={config} setConfig={setConfig} short={box.height > 0 && box.height < ODOMETRY_FULL_PX} />
+      <OdometryView config={config} setConfig={setConfig} card={{ ref, size: `${box.width} ${box.height}` }} />
     </div>
   );
 }

@@ -3,8 +3,11 @@
 Kinetic is licensed under the Apache License 2.0. Its LICENSE and NOTICE files are at the root of the Kinetic source,
 and the installed app ships them next to this file. Kinetic ships with the open-source packages below, which keep their
 own licenses. This file lists the packages added for the Robot 3D viewer and CAD import and for the Pedro Pathing
-AutoTune bridge, the FIRST match sounds, and the fallback voice of the practice match sounds. Every other package keeps
-its license file inside the app.
+AutoTune bridge, the FIRST match sounds, the fallback voice of the practice match sounds, lazy-val, whose package has
+no license file, and packages whose code is built into Kinetic's own files. Every other package keeps its license file
+inside the app. The licenses of Electron and Chromium
+are in `LICENSE.electron.txt` and `LICENSES.chromium.html`: next to Kinetic.exe on Windows, and next to this file on a
+Mac.
 
 | Package | Version | License | How Kinetic uses it |
 | --- | --- | --- | --- |
@@ -15,7 +18,12 @@ its license file inside the app.
 | @gltf-transform/core | 4.5.1 | MIT | Reads and writes glTF and GLB models |
 | @gltf-transform/functions | 4.5.1 | MIT | Cleans up and simplifies glTF models |
 | @gltf-transform/extensions | 4.5.1 | MIT | glTF extensions (mesh compression and materials) |
-| ws | 8.23.1 | MIT | WebSocket client for the Pedro Pathing AutoTune bridge |
+| ws | 8.23.4 | MIT | WebSocket client for the Pedro Pathing AutoTune bridge |
+| lazy-val | 1.0.5 | MIT | A helper of the update check (electron-updater) |
+| gl-matrix | 3.4.4 | MIT | Matrix and vector math, built into glTF Transform |
+| keyframe-resample | 0.1.0 | BlueOak-1.0.0 | Animation resampling, built into glTF Transform |
+| supports-color | 7.2.0 | MIT | Terminal color detection, used by the update check's logging |
+| has-flag | 4.0.0 | MIT | A helper of supports-color |
 
 glTF Transform depends on these MIT-licensed helpers, which are bundled with it: property-graph 4.1.0 and ktx-parse
 1.1.0 (Don McCurdy), ndarray 1.1.1, ndarray-ops 1.2.2, cwise-compiler 1.1.3, iota-array 1.0.0, and uniq 1.0.1 (Mikola
@@ -78,6 +86,9 @@ Copyright notices:
 - ndarray: Copyright (c) 2013-2016 Mikola Lysenko
 - ndarray-ops, cwise-compiler, iota-array, and uniq: Copyright (c) 2013 Mikola Lysenko
 - is-buffer: Copyright (c) Feross Aboukhadijeh
+- lazy-val: Vladimir Krivosheev (its package names the author and the MIT License, without a copyright line)
+- gl-matrix: Copyright (c) 2015-2025, Brandon Jones, Colin MacKenzie IV.
+- supports-color and has-flag: Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 
 Each of these packages is licensed under the MIT License:
 
@@ -93,3 +104,10 @@ Each of these packages is licensed under the MIT License:
 > WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 > COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 > OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## keyframe-resample (Blue Oak Model License 1.0.0)
+
+keyframe-resample is by Don McCurdy (its package names the author, and its license file has no copyright line). It is
+licensed under the Blue Oak Model License, version 1.0.0: https://blueoakcouncil.org/license/1.0.0
+
+- Source code: https://github.com/donmccurdy/keyframe-resample-wasm

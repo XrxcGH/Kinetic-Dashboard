@@ -436,7 +436,8 @@ test('the pause of the send loop: by the steady clock, or a long one by the wall
   assert.equal(sendPause(t(0, 9000), t(33, 0)), null, 'and set back');
 });
 
-test('the step test: silence ends it, and the setpoint does not move again when the robot is back', async () => {
+/** The PID tuner with its step test running. */
+async function stepTest() {
   const sock = connect(
     opmode('Arm test'),
     { t: 'topics', topics: [{ id: 1, name: 'Arm/setpoint', type: 'double', writable: true }] },
@@ -447,6 +448,22 @@ test('the step test: silence ends it, and the setpoint does not move again when 
   await click(button(page.host, /^Start step test$/));
   await M.act(async () => sleep(50));
   await click([...D.win.document.querySelectorAll('button')].filter((b) => /^Start step test$/.test(b.textContent.trim())).at(-1));
+  return { sock, page };
+}
+
+test('the step test: a value that the robot refuses ends it, and it says why', async () => {
+  const { sock } = await stepTest();
+  await mount(M.createElement(M.ToastHost));
+  const first = sock.of('set');
+  assert.ok(first.length >= 1);
+  await M.act(async () => sock.deliver({ t: 'result', re: first.at(-1).req, ok: false, error: 'The value arrived 2.5 s late.' }));
+  await M.act(async () => sleep(700));
+  assert.equal(sock.of('set').length, first.length);
+  assert.match(D.win.document.body.textContent, /Step test stopped: The value arrived 2\.5 s late\./);
+});
+
+test('the step test: silence ends it, and the setpoint does not move again when the robot is back', async () => {
+  const { sock, page } = await stepTest();
   await M.act(async () => sleep(700));
   assert.ok(sock.of('set').length >= 2);
   await quiet(true);

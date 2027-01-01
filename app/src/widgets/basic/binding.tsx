@@ -20,7 +20,8 @@ export interface BoundValue {
   writable: boolean;
   /** true while the robot is connected (a value that exists but is not writable is then read-only). */
   connected: boolean;
-  set(v: unknown): Promise<boolean>;
+  /** `drag`: the values of one slider drag share it, so only the first that fails shows a message. */
+  set(v: unknown, drag?: { told?: boolean }): Promise<boolean>;
   topic?: TopicInfo;
   tunable?: TunableField;
 }
@@ -39,19 +40,20 @@ export function useBinding(b: Binding | undefined): BoundValue {
     connected,
     topic,
     tunable,
-    async set(v: unknown) {
+    async set(v: unknown, drag?: { told?: boolean }) {
       if (!b) return false;
+      const fail = (say: () => void) => {
+        if (!drag?.told) say();
+        if (drag) drag.told = true;
+        return false;
+      };
       try {
         const st = useRobot.getState();
         const r = b.kind === 'topic' ? await st.setTopic(b.name, v as TopicValue) : await st.tune(b.id, v);
-        if (!r.ok) {
-          notify(r.error || 'The robot refused the value', 'err');
-          return false;
-        }
+        if (!r.ok) return fail(() => notify(r.error || 'The robot refused the value', 'err'));
         return true;
       } catch (e) {
-        notifyError('Could not send the value', e);
-        return false;
+        return fail(() => notifyError('Could not send the value', e));
       }
     },
   };

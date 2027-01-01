@@ -11,6 +11,9 @@ import { TEMPLATE_TURRET_JAVA } from './templateClassTurret.ts';
 import { TEMPLATE_INTAKE_JAVA } from './templateClassIntake.ts';
 import { TEMPLATE_CLAW_JAVA } from './templateClassClaw.ts';
 
+/** The newest template version these texts fit.  A newer template's classes do more (encoder watch, saved zero). */
+export const TEMPLATE_CLASS_VERSION = '1.0.0';
+
 /** The class text of each starter-template section, with the placeholders above. */
 export const TEMPLATE_CLASS_JAVA = {
   Lift: TEMPLATE_LIFT_JAVA,

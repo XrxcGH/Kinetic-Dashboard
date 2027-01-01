@@ -79,6 +79,9 @@ interface ToastState {
 }
 
 const useToasts = create<ToastState>(() => ({ toasts: [], spoken: [] }));
+
+/** The newest message about a STOP (NotifyOptions.stop) that is up, for a view that covers the messages. */
+export const useStopToast = (): Toast | undefined => useToasts((s) => s.toasts.filter((t) => t.stop && !t.leaving).at(-1));
 let nextId = 1;
 
 export interface NotifyOptions {

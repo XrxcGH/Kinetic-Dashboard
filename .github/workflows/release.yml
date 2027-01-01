@@ -3,9 +3,10 @@
 #   cd app; npm run version:set 1.2.0   (then fill in docs/changelog.md and commit)
 #   git tag v1.2.0; git push origin v1.2.0
 #
-# Jobs: test (tag and version checks, app and robot library tests), then build-windows and build-mac side by side
-# (each starts its packaged app once in smoke mode and keeps its files as a workflow artifact), then publish, which
-# creates the draft with every file from both builds:
+# Jobs: test (tag and version checks, app and robot library tests), build-windows, and build-mac side by side (each
+# build starts its packaged app once in smoke mode and keeps its files as a workflow artifact).  packaged-test installs
+# the Windows setup and tests the installed app and the setup itself.  publish waits for all of them and creates the
+# draft with every file from both builds:
 #   Kinetic-X.Y.Z-setup.exe, its .blockmap, and latest.yml       Windows (installed apps read latest.yml)
 #   Kinetic-X.Y.Z-mac.dmg, Kinetic-X.Y.Z-mac.zip, their
 #   .blockmap files, and latest-mac.yml                          Mac, one universal build for Intel and Apple Silicon
@@ -22,6 +23,7 @@
 # Dry run (tests the pipeline from a branch: builds both platforms and keeps their files as workflow artifacts, skips
 # the tag checks, and creates no release):
 #   gh workflow run release.yml --ref <branch> -f dry_run=true -f tag=v<version>
+# Add -f compare_with=<tag> to run the installed app test on a published release too.  That never fails the run.
 #
 # Mac runner busy (the job is "not acquired by Runner of type hosted"): build an existing tag again on an Intel Mac:
 #   gh workflow run release.yml --ref main -f tag=v<version> -f mac_runner=macos-15-intel
@@ -130,18 +132,21 @@ jobs:
 
   build-windows:
     name: Windows installer
-    needs: test
     runs-on: windows-latest
     timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
-    env:
-      VERSION: ${{ needs.test.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.BUILD_REF }}
+
+      - name: Read the app version
+        shell: bash
+        run: |
+          v=$(node -p "require('./app/package.json').version")
+          echo "VERSION=$v" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -178,6 +183,9 @@ jobs:
           }
           if (-not (Select-String -LiteralPath latest.yml -SimpleMatch "Kinetic-$env:VERSION-setup.exe" -Quiet)) { throw 'latest.yml does not name the installer.' }
           if (-not (Test-Path win-unpacked/resources/simulator/kinetic-sim.jar)) { throw 'The app has no simulator (resources/simulator/kinetic-sim.jar).' }
+          foreach ($lic in 'LICENSE.electron.txt', 'LICENSES.chromium.html', 'resources/licenses/THIRD-PARTY-NOTICES.md') {
+            if (-not (Test-Path "win-unpacked/$lic")) { throw "The app has no $lic." }
+          }
 
       - name: Smoke test (the packaged app starts and loads its page)
         working-directory: app
@@ -195,14 +203,12 @@ jobs:
 
   build-mac:
     name: Mac app
-    needs: test
     runs-on: ${{ inputs.mac_runner || 'macos-latest' }}
     timeout-minutes: 60
     defaults:
       run:
         shell: bash
     env:
-      VERSION: ${{ needs.test.outputs.version }}
       # Signing and notarizing switch on by themselves once the repository secrets exist (see the header).
       HAS_MAC_CERT: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' }}
       HAS_NOTARY: ${{ secrets.CSC_LINK != '' && secrets.CSC_KEY_PASSWORD != '' && secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
@@ -212,6 +218,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.BUILD_REF }}
+
+      - name: Read the app version
+        shell: bash
+        run: |
+          v=$(node -p "require('./app/package.json').version")
+          echo "VERSION=$v" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -254,11 +266,12 @@ jobs:
         if: env.HAS_MAC_CERT != 'true'
         working-directory: app
         env:
-          # No certificate: never pick up a stray identity.  scripts/mac-sign.cjs signs ad-hoc instead.
+          # No certificate: never pick up a stray identity.  Identity "-" has scripts/mac-sign.cjs sign ad-hoc;
+          # without it, electron-builder 26 leaves the app unsigned.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           echo "::notice title=Mac build signed ad-hoc::There is no CSC_LINK secret, so the Mac app is signed ad-hoc and not notarized. Users press Open Anyway once (docs/getting-started.md)."
-          npx electron-builder --mac --universal --publish never
+          npx electron-builder --mac --universal -c.mac.identity=- --publish never
 
       - name: Offer the update only to Macs that can run it
         # Electron needs macOS 13 (Darwin 22).  electron-updater compares this with the kernel version, so Kinetic on an
@@ -291,6 +304,9 @@ jobs:
           # The robot library, the docs, the simulator, and the update feed land in Contents/Resources, as in resources/ on Windows.
           for res in robot-lib/kinetic.gradle robot-lib/src docs/getting-started.md simulator/kinetic-sim.jar app-update.yml app.asar; do
             [ -e "$MAC_APP/Contents/Resources/$res" ] || { echo "::error::Contents/Resources/$res is missing"; exit 1; }
+          done
+          for lic in LICENSE.electron.txt LICENSES.chromium.html THIRD-PARTY-NOTICES.md; do
+            [ -s "$MAC_APP/Contents/Resources/licenses/$lic" ] || { echo "::error::The Mac app has no licenses/$lic"; exit 1; }
           done
           # The DMG holds the app and a link to Applications.
           mnt="$(mktemp -d)"
@@ -326,21 +342,31 @@ jobs:
           if-no-files-found: error
 
   packaged-test:
-    name: Installed app test
-    if: ${{ inputs.dry_run }}
-    needs: [test, build-windows]
+    name: Installed app test (${{ matrix.which }})
+    strategy:
+      fail-fast: false
+      matrix:
+        which: ${{ fromJSON(inputs.compare_with && '["new","compare"]' || '["new"]') }}
+    # The published release is only there to compare: it never blocks a release.
+    continue-on-error: ${{ matrix.which == 'compare' }}
+    needs: build-windows
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
       run:
         shell: pwsh
     env:
-      VERSION: ${{ needs.test.outputs.version }}
       COMPARE_WITH: ${{ inputs.compare_with }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.BUILD_REF }}
+
+      - name: Read the app version
+        shell: bash
+        run: |
+          v=$(node -p "require('./app/package.json').version")
+          echo "VERSION=$v" >> "$GITHUB_ENV"
 
       - uses: actions/setup-node@v4
         with:
@@ -372,6 +398,7 @@ jobs:
           if (-not (Test-Path K:\)) { throw 'The small disk did not appear.' }
           'KINETIC_SMALL_DISK=K:\' >> $env:GITHUB_ENV
       - name: Install and test the app
+        if: matrix.which == 'new'
         run: |
           $to = Join-Path $env:RUNNER_TEMP 'kinetic-new'
           # NSIS: /D comes last and takes no quotes.
@@ -382,7 +409,7 @@ jobs:
 
       - name: Run the same test on a published release
         # To see which checks fail there.  Never fails the job.
-        if: ${{ !cancelled() && env.COMPARE_WITH != '' }}
+        if: ${{ !cancelled() && matrix.which == 'compare' }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -395,18 +422,31 @@ jobs:
           node app/scripts/packaged-test.mjs "$to\Kinetic.exe" test-output/compare | Tee-Object test-output/compare/results.txt
           exit $LASTEXITCODE
 
+      # Two of its parts install v1.9.39, whose uninstaller removes the whole install folder, and update it.
+      - name: Check that the setup installs safely
+        if: ${{ !cancelled() && matrix.which == 'new' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.9.39 --pattern '*-setup.exe' --dir published
+          if ($LASTEXITCODE -ne 0) { throw 'No installer in release v1.9.39.' }
+          node app/scripts/setup-safety-test.mjs "installer/Kinetic-$env:VERSION-setup.exe" (Get-ChildItem published/*-setup.exe).FullName
+          exit $LASTEXITCODE
+
       - name: Keep the results, screenshots, and logs
         # Also after a pass: some pictures are there to be looked at.
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kinetic-${{ env.VERSION }}-packaged-test
+          name: kinetic-${{ env.VERSION }}-packaged-test${{ matrix.which == 'compare' && '-compare' || '' }}
           path: test-output
+          # A second attempt of this job replaces the first one's results.
+          overwrite: true
 
   publish:
     name: Draft release
     if: ${{ !inputs.dry_run }}
-    needs: [test, build-windows, build-mac]
+    needs: [test, build-windows, build-mac, packaged-test]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -426,7 +466,7 @@ jobs:
       - name: Download both builds
         uses: actions/download-artifact@v4
         with:
-          pattern: kinetic-${{ env.VERSION }}-*
+          pattern: kinetic-${{ env.VERSION }}-{windows,mac}
           path: release-assets
           merge-multiple: true
 

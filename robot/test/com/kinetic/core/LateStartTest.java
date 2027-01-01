@@ -97,4 +97,55 @@ public class LateStartTest {
         send("stop", ago(60000));
         assertEquals(Arrays.asList("init", "stop"), calls);
     }
+
+    /** Puts the Device Tester in INIT with a handler that records each prop and value it gets. */
+    private void tester() {
+        core.setOpModeState(KineticCore.DEVICE_TESTER_OPMODE, "INIT");
+        core.setHwSetHandler(new HwSetHandler() {
+            @Override
+            public String handle(String name, String prop, double value) {
+                calls.add(prop + "=" + value);
+                return "ok";
+            }
+        });
+    }
+
+    private void hwSet(String prop, double value, String sentTs) {
+        core.commands.onClientMessage(GamepadTestSupport.fakeClient(core, 1), "{\"t\":\"hwSet\",\"name\":\"lift\","
+                + "\"prop\":\"" + prop + "\",\"value\":" + value + (sentTs == null ? "" : ",\"sentTs\":" + sentTs)
+                + ",\"req\":1}");
+    }
+
+    private static final String[] MOVING = {"power", "velocity", "position", "signCheck", "pairNudge", "pwmLow",
+            "pwmHigh", "pwmEnable"};
+
+    @Test
+    public void aLateDeviceCommandThatMovesIsRefusedAlsoAfterStopAll() {
+        tester();
+        hwSet("stop", 0, null);
+        for (String prop : MOVING) hwSet(prop, 1, ago(4100));
+        assertEquals(Arrays.asList("stop=0.0"), calls);
+        assertTrue(logs.toString(), logs.toString()
+                .contains("The sign check arrived 4.1 s late, so the robot ignored it. Try again."));
+    }
+
+    @Test
+    public void anOnTimeOrUnstampedDeviceCommandIsAccepted() {
+        tester();
+        for (String prop : MOVING) {
+            hwSet(prop, 1, ago(1300));
+            hwSet(prop, 1, null);
+        }
+        assertEquals(2 * MOVING.length, calls.size());
+    }
+
+    @Test
+    public void aLateCommandThatMakesTheRobotSaferIsAccepted() {
+        tester();
+        for (String prop : new String[]{"stop", "clearFault", "power", "velocity", "pwmEnable", "currentLimit",
+                "servoMin", "servoMax", "watch", "snapshot"}) {
+            hwSet(prop, 0, ago(60000));
+        }
+        assertEquals(10, calls.size());
+    }
 }
