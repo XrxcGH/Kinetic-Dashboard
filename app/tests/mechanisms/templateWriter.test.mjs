@@ -663,6 +663,21 @@ test('a reversed arm over forward code warns, and an unreadable constant says it
   assert.match(text, /set RobotConstants\.Mechanisms\.Arm\.DIRECTION to FORWARD in RobotConstants\.java, then build and deploy/);
 });
 
+test('one unreadable and one wrong direction: the instruction names both', () => {
+  const k = fresh('Lift', 'lift', RC);
+  const text = directionWarning(k, matchOf('Lift', k), { RIGHT_DIRECTION: 'FORWARD' });
+  assert.match(text, /set RobotConstants\.Mechanisms\.Lift\.LEFT_DIRECTION to FORWARD and RobotConstants\.Mechanisms\.Lift\.RIGHT_DIRECTION to REVERSE in RobotConstants\.java/);
+});
+
+test('a mechanism saved as its own class is not compared with the constants', () => {
+  const arm = fresh('Arm', 'arm', RC);
+  const match = matchOf('Arm', arm);
+  const output = { path: 'B', file: 'ArmMechanism.java', lastWritten: {} };
+  assert.equal(directionWarning({ ...arm, output }, match, {}), null);
+  // no file yet: nothing is saved as a class, so the warning stays
+  assert.notEqual(directionWarning({ ...arm, output: { ...output, file: null } }, match, {}), null);
+});
+
 test('Check and Save show the direction warning, and Devices starts from the code', () => {
   const src = (f) => readFileSync(new URL(`../../src/pages/mechanisms/${f}`, import.meta.url), 'utf8');
   assert.match(src('CheckStep.tsx'), /k\.checkedAt && directions\.warning \?/);
