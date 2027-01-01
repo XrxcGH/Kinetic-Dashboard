@@ -263,9 +263,9 @@ final class OpModeTracker {
         throw new IllegalStateException(text);
     }
 
-    /** {@link #refuseLate} for a value: a late target or gain can move a mechanism. Switching off is never late. */
+    /** {@link #refuseLate} for a value: a late target or gain can move a mechanism. False (off) is never late. */
     void refuseLateValue(Map<String, Object> m) {
-        if (!Boolean.FALSE.equals(m.get("value"))) refuseLate("The value", "Set it again.", m);
+        if (!Boolean.FALSE.equals(m.get("value"))) refuseLate("The value", "Try again.", m);
     }
 
     /**

@@ -197,7 +197,7 @@ public class TestDispatchTest {
         for (String v : values) {
             Map<String, Object> r = send("{\"t\":" + v + ",\"req\":1,\"sentTs\":" + (KineticCore.now() - 2500) + "}");
             assertEquals(v, Boolean.FALSE, r.get("ok"));
-            assertTrue(v + r, String.valueOf(r.get("error")).contains("2.5 s late, so the robot ignored it. Set it again."));
+            assertTrue(v + r, String.valueOf(r.get("error")).contains("2.5 s late, so the robot ignored it. Try again."));
         }
         Map<String, Object> build = send("{\"t\":\"testRebuild\",\"factory\":\"a.B#c\",\"req\":2,\"sentTs\":"
                 + (KineticCore.now() - 2500) + "}");
