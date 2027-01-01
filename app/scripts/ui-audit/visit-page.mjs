@@ -10,6 +10,7 @@ import { visitMenus, visitPopups, visitTabs, visitViewSwitches } from './visits/
 import { visitDashboard, visitSidePanel, visitTextInput, visitTunerOverlay, visitWheelVectors } from './visits/dashboard.mjs';
 import { visitCompetitionCard, visitWindowCard } from './visits/settings.mjs';
 import { visitAutoBuilder, visitAutoEstimate } from './visits/autobuilder.mjs';
+import { visitAutoBuilderAlliance } from './visits/autobuilder-alliance.mjs';
 import { visitAutoBuilderOptimize } from './visits/autobuilder-optimize.mjs';
 import { visitAutoBuilderChoreo, visitAutoBuilderImport, visitAutoBuilderPathPlannerExport } from './visits/autobuilder-files.mjs';
 import { visitAutosExport, visitFieldExport } from './visits/png-export.mjs';
@@ -125,6 +126,7 @@ async function visitPage(page, combo, p, holder) {
   if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderImport(page, combo, p);
   if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderChoreo(page, combo, p);
   if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderPathPlannerExport(page, combo, p);
+  if (p.id === 'autobuilder' && combo.deep) await visitAutoBuilderAlliance(page, combo, p);
   if (p.id === 'controllers') await visitControllers(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveTuning(page, combo, p);
   if (p.id === 'drivetuning') await visitDriveBridge(page, combo, p);
