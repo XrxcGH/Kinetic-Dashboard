@@ -44,6 +44,12 @@ export function defaultController(): KControllerGains {
   return { translation: { kP: 3, kI: 0, kD: 0 }, rotation: { kP: 3, kI: 0, kD: 0 }, feedforward: { kV: 0, kA: 0, kStatic: 0 } };
 }
 
+/**
+ * What a project file without `allianceFlip` means: the robot library's default (KineticProject.defaults, docs/protocol.md).
+ * A new project starts with another value, so never read a file with that one.
+ */
+export const FILE_ALLIANCE_FLIP: AllianceFlip = 'mirrorX';
+
 /** A new project.  The editor adds the field preset's default keep-outs (presets.ts) when it creates one. */
 export function defaultProject(): KProject {
   return {
@@ -56,7 +62,7 @@ export function defaultProject(): KProject {
     holonomic: true,
     defaultConstraints: defaultConstraints(),
     batteryScale: 1,
-    allianceFlip: 'mirrorX',
+    allianceFlip: 'rotate180',
     defaultAlliance: 'red',
     controller: defaultController(),
     linkedWaypoints: {},

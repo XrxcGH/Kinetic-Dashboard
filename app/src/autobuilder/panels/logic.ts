@@ -12,7 +12,7 @@
 //  - Mirrored keep-outs (mirrorOf) follow their original's shape (flipped), margin, AUTO-only flag, and enabled flag;
 //    their name, id, and alliance scope stay their own.
 import type {
-  AllianceScope, AutoFrame, KCommandNode, KConstraints, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig,
+  AllianceFlip, AllianceScope, AutoFrame, KCommandNode, KConstraints, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig,
 } from '@shared/protocol';
 import { define } from '../modelParse.ts';
 import { convertPoint, convertRotation, fromPedro } from '../math/frames.ts';
@@ -359,7 +359,7 @@ export function updateKeepOut(project: KProject, id: string, patch: Partial<KKee
     k.mirrorOf === id
       ? {
           ...k,
-          shape: flipShape(next.shape, project.allianceFlip, project.frame, project.fieldSizeIn),
+          shape: project.allianceFlip === 'none' ? k.shape : flipShape(next.shape, project.allianceFlip, project.frame, project.fieldSizeIn),
           marginIn: next.marginIn,
           autoOnly: next.autoOnly,
           enabled: next.enabled,
@@ -367,6 +367,36 @@ export function updateKeepOut(project: KProject, id: string, patch: Partial<KKee
       : k,
   );
   return { ...project, keepOut: synced };
+}
+
+/** The project with every mirrored keep-out at its place again, after a change of the flip or the field size. */
+export function syncMirrors(project: KProject): KProject {
+  if (project.allianceFlip === 'none') return project;
+  return {
+    ...project,
+    keepOut: project.keepOut.map((k) => {
+      const original = k.mirrorOf ? project.keepOut.find((o) => o.id === k.mirrorOf) : undefined;
+      return original ? { ...k, shape: flipShape(original.shape, project.allianceFlip, project.frame, project.fieldSizeIn) } : k;
+    }),
+  };
+}
+
+/** The mirrored keep-outs that are not at their place: Kinetic 1.9.39 and older left them behind when the flip changed. */
+export function misplacedMirrors(project: KProject): KKeepOut[] {
+  const numbers = (s: KKeepOutShape) => (s.type === 'polygon' ? s.points.flatMap((p) => [p.x, p.y]) : s.type === 'circle' ? [s.cx, s.cy, s.r] : [s.cx, s.cy, s.w, s.h]);
+  // a rectangle turned by 180° is the same rectangle
+  const turned = (a: KKeepOutShape, b: KKeepOutShape) => a.type === 'rect' && b.type === 'rect' && Math.abs(Math.sin(((a.rotationDeg - b.rotationDeg) * Math.PI) / 180)) > 0.01;
+  const synced = syncMirrors(project).keepOut;
+  return project.keepOut.filter((k, i) => {
+    const [is, should] = [k.shape, synced[i].shape];
+    const [a, b] = [numbers(is), numbers(should)];
+    return is.type !== should.type || a.length !== b.length || a.some((v, n) => Math.abs(v - b[n]) > 0.05) || turned(is, should);
+  });
+}
+
+/** The project with another alliance flip; mirrored keep-outs move with it ('none' leaves them where they are). */
+export function withAllianceFlip(project: KProject, allianceFlip: AllianceFlip): KProject {
+  return syncMirrors({ ...project, allianceFlip });
 }
 
 /** Removes a keep-out; its mirrors stay as plain keep-outs (mirrorOf cleared). */

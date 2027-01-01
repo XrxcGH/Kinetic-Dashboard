@@ -2,16 +2,18 @@
 import type { AllianceColor, AllianceFlip, AutoFrame, CollisionMode } from '@shared/protocol';
 import { FIELD_PRESETS } from '../../../field/presets';
 import { ALLIANCE_FLIP_LABELS } from '../../model';
+import { flipFix, flipHint, withFieldPreset } from '../../presets';
 import { useAutoBuilder } from '../../store';
-import { NumberField, Segmented, SelectField, newGesture } from '../controls';
+import { Msg, NumberField, Segmented, SelectField, newGesture } from '../controls';
 import { useProjectEditor } from '../hooks';
-import { changeProjectFrame } from '../logic';
+import { changeProjectFrame, syncMirrors, withAllianceFlip } from '../logic';
 
 export function FieldTab() {
   const project = useAutoBuilder((s) => s.project);
   const { edit, done } = useProjectEditor();
   const preset = FIELD_PRESETS.find((p) => p.id === project.fieldPreset);
   const presetSized = !!preset && preset.size > 0;
+  const fix = flipFix(project);
   return (
     <div className="ab-ps-cols">
       <div>
@@ -25,8 +27,7 @@ export function FieldTab() {
           ]}
           hint="Draws the season's field and offers its no-go areas"
           onChange={(id) => {
-            const p = FIELD_PRESETS.find((f) => f.id === id);
-            edit((pr) => ({ ...pr, fieldPreset: id, ...(p && p.size > 0 ? { fieldSizeIn: p.size, fieldTiles: p.tiles } : {}) }), newGesture('preset'));
+            edit((pr) => withFieldPreset(pr, id), newGesture('preset'));
             done();
           }}
         />
@@ -41,7 +42,7 @@ export function FieldTab() {
             decimals={3}
             disabled={presetSized}
             hint={presetSized ? 'Set by the preset' : 'Wall to wall'}
-            onChange={(v, g) => edit((p) => ({ ...p, fieldSizeIn: v! }), g)}
+            onChange={(v, g) => edit((p) => syncMirrors({ ...p, fieldSizeIn: v! }), g)}
             onDone={done}
           />
           <NumberField
@@ -104,12 +105,27 @@ export function FieldTab() {
           label="The other alliance's version"
           value={project.allianceFlip}
           options={(Object.keys(ALLIANCE_FLIP_LABELS) as AllianceFlip[]).map((f) => ({ value: f, label: ALLIANCE_FLIP_LABELS[f] }))}
-          hint="How paths are flipped for the other alliance; it depends on the season's field"
+          hint={flipHint(project)}
           onChange={(v) => {
-            edit((p) => ({ ...p, allianceFlip: v }), newGesture('flip'));
+            edit((p) => withAllianceFlip(p, v), newGesture('flip'));
             done();
           }}
         />
+        {fix && (
+          <>
+            <Msg kind="warn">{fix.text}</Msg>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => {
+                edit((p) => withAllianceFlip(p, fix.flip), newGesture('flip'));
+                done();
+              }}
+            >
+              Use Rotate 180°
+            </button>
+          </>
+        )}
         <Segmented<CollisionMode>
           label="When an auto hits a no-go area on the robot"
           block

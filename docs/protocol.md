@@ -620,7 +620,7 @@ The [Auto Builder](auto-builder.md) stores each project as three kinds of JSON f
 | `holonomic` | boolean | `true` | Default drive style of paths. |
 | `defaultConstraints` | constraints | 40 in/s, 40 in/s², 270 deg/s, 540 deg/s² | Speed limits of paths that use the project defaults. |
 | `batteryScale` | 0.5 to 1 | 1 | Scales the physical top speed. |
-| `allianceFlip` | `"none"`, `"mirrorX"`, `"mirrorY"`, `"rotate180"` | `"mirrorX"` | How the other alliance's version is made. Defined in the pedro frame: `mirrorX` is x → S − x, rotation → 180° − r; `mirrorY` is y → S − y, rotation → −r; `rotate180` is both, rotation + 180°. |
+| `allianceFlip` | `"none"`, `"mirrorX"`, `"mirrorY"`, `"rotate180"` | `"mirrorX"` | How the other alliance's version is made. Defined in the pedro frame: `mirrorX` is x → S − x, rotation → 180° − r; `mirrorY` is y → S − y, rotation → −r; `rotate180` is both, rotation + 180°. The default is for a file without the key; a new project in the app writes `"rotate180"`. |
 | `defaultAlliance` | `"red"` or `"blue"` | `"red"` | The alliance the files are drawn for. |
 | `controller` | object | | `translation` and `rotation` `{ kP, kI, kD }` (3, 0, 0 each) and `feedforward` `{ kV, kA, kStatic, units? }` (0, 0, 0). `units` is `"power"` (the default, not written) or `"volts"` (volts per in/s, per in/s², and static volts; the robot divides by the battery voltage). |
 | `linkedWaypoints` | `{ name: { x, y } }` | `{}` | Shared positions of linked waypoints. |

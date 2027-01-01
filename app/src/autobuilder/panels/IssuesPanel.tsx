@@ -1,5 +1,6 @@
-// Issues of the open file: collisions with no-go areas and walls (both alliances when the project flips), command
-// problems (missing paths, unknown named commands, paths at the same time), marker problems, trajectory errors, and
+// Issues of the open file: a project alliance flip that does not fit the field (with a "Use Rotate 180°" button),
+// flipped no-go areas that are not at their place (with a "Move it" button),
+// collisions with no-go areas and walls (both alliances when the project flips), command problems (missing paths, unknown named commands, paths at the same time), marker problems, trajectory errors, and
 // the AUTO limit (the season's AUTO period from lib/season.ts).  Each row is a button that moves the preview (and the
 // selection) to the problem.
 //
@@ -18,7 +19,8 @@
 // suddenly that the sideways acceleration jumps.  When one handle length can fix it, the row has a "Smooth join" button
 // next to it (pathEdit.ts smoothJoin, one undo step), which selects the handle it changed.
 import { useMemo, useRef } from 'react';
-import type { AllianceColor, KAuto, KPath } from '@shared/protocol';
+import type { AllianceColor, AllianceFlip, KAuto, KPath } from '@shared/protocol';
+import { flipFix } from '../presets';
 import { autoIssues, autoTimeline, pathIssues, pathJoinIssues, pathTrajectory, pathWheelOverload, type CollisionIssue } from '../derived';
 import { joinIssueText } from '../math/joinLint';
 import { wheelOverloadText } from '../math/wheelLoad';
@@ -34,7 +36,7 @@ import { navigate } from '../../lib/nav';
 import { listText, plural } from '../../lib/text';
 import { Msg } from './controls';
 import { useRegisteredCommands } from './hooks';
-import { formatSeconds, samePath } from './logic';
+import { formatSeconds, misplacedMirrors, samePath, syncMirrors, withAllianceFlip } from './logic';
 
 /** The motor catalog the goal estimates read (parsed once). */
 const MOTOR_CATALOG = parseMotorCatalog(catalogJson).motors;
@@ -42,12 +44,15 @@ const MOTOR_CATALOG = parseMotorCatalog(catalogJson).motors;
 export interface IssueRow {
   id: string;
   level: 'error' | 'warning';
-  group: 'collision' | 'command' | 'rules' | 'timing' | 'path';
+  group: 'project' | 'collision' | 'command' | 'rules' | 'timing' | 'path';
   message: string;
   where?: string;
   focus: { timeS?: number; alliance?: AllianceColor | null; select?: Selection };
-  /** A fix next to the row: "Smooth join" sets one handle length of a path waypoint. */
-  action?: { kind: 'smoothJoin'; waypoint: number; handle: 'prev' | 'next'; lengthIn: number };
+  /**
+   * A fix next to the row: "Smooth join" sets one handle length of a path waypoint; "flip" sets the project's alliance flip;
+   * "mirrors" moves the flipped no-go areas to their places.
+   */
+  action?: { kind: 'smoothJoin'; waypoint: number; handle: 'prev' | 'next'; lengthIn: number } | { kind: 'flip'; flip: AllianceFlip } | { kind: 'mirrors'; count: number };
   /** A short hint under the row (a join that one handle length cannot fix). */
   note?: string;
 }
@@ -63,6 +68,19 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
     const rows: IssueRow[] = [];
     if (!key || !files[key]) return { rows, checkedCommands: !!registered.names };
     const { kind } = parseFileKey(key);
+    const fix = flipFix(project);
+    if (fix) rows.push({ id: 'flip', level: 'warning', group: 'project', message: fix.text, focus: {}, action: { kind: 'flip', flip: fix.flip } });
+    const moved = misplacedMirrors(project);
+    if (moved.length)
+      rows.push({
+        id: 'mirrors',
+        level: 'warning',
+        group: 'project',
+        message: `${moved.length === 1 ? 'The flipped no-go area' : 'The flipped no-go areas'} ${listText(moved.map((k) => `“${k.name}”`))} ${moved.length === 1 ? 'is' : 'are'} not in the right place for the project's alliance rule, so Kinetic checks the wrong spot.`,
+        focus: { select: { kind: 'keepOut', id: moved[0].id, vertex: null } },
+        action: { kind: 'mirrors', count: moved.length },
+        note: 'After the move, save the project, and send it to the robot or deploy it again.',
+      });
     const allianceOf = (a: AllianceColor) => (a === project.defaultAlliance ? null : a);
     const where = (c: CollisionIssue, t0: number) =>
       `${c.alliance === 'red' ? 'Red' : 'Blue'} alliance · ${formatSeconds(t0)}${c.durationS > 0 ? ` for ${formatSeconds(c.durationS)}` : ''}`;
@@ -144,6 +162,7 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
 }
 
 const GROUP_TITLE: Record<IssueRow['group'], string> = {
+  project: 'Project',
   path: 'Path',
   collision: 'No-go areas and walls',
   command: 'Commands',
@@ -159,17 +178,29 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
   const isAuto = !!key && parseFileKey(key).kind === 'auto';
   const setDialog = useAutoBuilder((s) => s.setDialog);
   const editPath = useAutoBuilder((s) => s.editPath);
+  const editProject = useAutoBuilder((s) => s.editProject);
   const rootRef = useRef<HTMLDivElement>(null);
   const runAction = (r: IssueRow) => {
     if (!key || !r.action) return;
     const { kind, name } = parseFileKey(key);
-    if (kind !== 'path') return;
-    const { waypoint, handle } = r.action;
-    editPath(name, (p) => smoothJoin(p, waypoint), { select: { kind: 'waypoint', index: waypoint, handle } });
+    if (r.action.kind === 'flip') {
+      const { flip } = r.action;
+      editProject((p) => withAllianceFlip(p, flip));
+    } else if (r.action.kind === 'mirrors') {
+      editProject(syncMirrors);
+    } else {
+      if (kind !== 'path') return;
+      const { waypoint, handle } = r.action;
+      editPath(name, (p) => smoothJoin(p, waypoint), { select: { kind: 'waypoint', index: waypoint, handle } });
+    }
     // the row goes away with the fix: keep the keyboard focus in the panel (the count above is a live region)
     rootRef.current?.focus({ preventScroll: true });
   };
   const focus = (r: IssueRow) => {
+    if (r.id === 'flip') {
+      setDialog({ kind: 'project', tab: 'field' });
+      return;
+    }
     // An envelope row is fixed in Project settings > Extensions (the dialog reads the nav param and scrolls there)
     if (r.id.startsWith('rules:envelope')) {
       navigate('autobuilder', { projectSettings: 'extensions' });
@@ -192,7 +223,7 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
           . Select one to show it.
         </p>
       )}
-      {(['path', 'collision', 'command', 'rules', 'timing'] as const).map((g) => {
+      {(['project', 'path', 'collision', 'command', 'rules', 'timing'] as const).map((g) => {
         const list = rows.filter((r) => r.group === g);
         if (!list.length) return null;
         return (
@@ -212,7 +243,27 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
                       {r.note && <span className="ab-issue-note">{r.note}</span>}
                     </span>
                   </button>
-                  {r.action && (
+                  {r.action?.kind === 'flip' && (
+                    <button
+                      type="button"
+                      className="btn small ab-issue-act"
+                      onClick={() => runAction(r)}
+                      title="Sets the project's alliance flip. Undo it in Project settings."
+                    >
+                      Use Rotate 180°
+                    </button>
+                  )}
+                  {r.action?.kind === 'mirrors' && (
+                    <button
+                      type="button"
+                      className="btn small ab-issue-act"
+                      onClick={() => runAction(r)}
+                      title="Flips the original again with the project's alliance rule. Undo it in Project settings."
+                    >
+                      {r.action.count === 1 ? 'Move it' : 'Move them'}
+                    </button>
+                  )}
+                  {r.action?.kind === 'smoothJoin' && (
                     <button
                       type="button"
                       className="btn small ab-issue-act"

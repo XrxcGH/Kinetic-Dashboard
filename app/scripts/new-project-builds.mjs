@@ -28,6 +28,7 @@ function projects(choices) {
     covered.add(p.values['Localizer.TYPE']);
   }
   for (const id of choices.localizer.choices) if (!covered.has(id)) out[`localizer-${id}`] = { localizer: id };
+  for (const d of choices.drivetrains) if (d !== choices.drivetrain) out[`drivetrain-${d}`] = { drivetrain: d };
   out['motor-custom'] = { driveMotor: 'custom' };
   out['own-package'] = { javaPackage: 'org.example.robot' };
   return out;

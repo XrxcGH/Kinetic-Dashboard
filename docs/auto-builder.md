@@ -48,7 +48,7 @@ It works for any FTC robot:
 | **Named command** | Something the robot does that is not driving, such as `intake` or `score`. Your robot code registers the name and what it does; the auto only uses the name. |
 | **Trajectory** | What the robot will actually do on a path: position, speed, and rotation at every moment. Kinetic computes it from the path and the speed limits, the same way in the app and on the robot. |
 | **Position along a path** | Rotation targets, markers, and zones sit at a position measured in waypoints: `0` is the first waypoint, `1` the second, and `1.5` halfway between the second and the third. They stay in place on the curve when you move waypoints. |
-| **Drawn alliance** | The alliance the files are drawn for (Project settings, **Field**, **Paths are drawn for**). The robot flips every path for the other alliance using the project's flip rule. |
+| **Drawn alliance** | The alliance the files are drawn for (Project settings, **Field**, **Paths are drawn for**). The robot flips every path for the other alliance using the project's flip rule (**The other alliance's version**). The BIOBUZZ field repeats by a half turn, so it needs **Rotate 180°**: a new project uses it, and an older project on that field with a mirror rule shows a warning with a button that sets it; save the project and send or deploy it again afterward. On **Plain tiles**, set the rule yourself. |
 
 ### Field coordinates
 
