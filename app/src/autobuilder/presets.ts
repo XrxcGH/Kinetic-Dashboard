@@ -4,7 +4,7 @@
 // Pure and test-importable.
 import type { AllianceFlip, AutoFrame, KKeepOut, KKeepOutShape, KProject } from '@shared/protocol';
 import { FIELD_PRESETS } from '../field/presets/index.ts';
-import { convertShape } from './panels/logic.ts';
+import { convertShape, syncMirrors } from './panels/logic.ts';
 
 export interface PresetKeepOut {
   structureId: string;
@@ -84,13 +84,13 @@ export function flipHint(project: Pick<KProject, 'fieldPreset' | 'allianceFlip'>
 /** The project with another field preset chosen: its size and, when the preset knows it, its alliance flip. */
 export function withFieldPreset(project: KProject, id: string): KProject {
   const p = FIELD_PRESETS.find((f) => f.id === id);
-  return {
+  return syncMirrors({
     ...project,
     fieldPreset: id,
     ...(p && p.size > 0 ? { fieldSizeIn: p.size, fieldTiles: p.tiles } : {}),
     // 'none' stays: the team draws each alliance itself
     ...(p?.allianceFlip && project.allianceFlip !== 'none' ? { allianceFlip: p.allianceFlip } : {}),
-  };
+  });
 }
 
 /** The note and the fix for a project whose alliance flip does not fit its field, else null. */

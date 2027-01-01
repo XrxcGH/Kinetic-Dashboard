@@ -12,7 +12,7 @@
 //  - Mirrored keep-outs (mirrorOf) follow their original's shape (flipped), margin, AUTO-only flag, and enabled flag;
 //    their name, id, and alliance scope stay their own.
 import type {
-  AllianceScope, AutoFrame, KCommandNode, KConstraints, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig,
+  AllianceFlip, AllianceScope, AutoFrame, KCommandNode, KConstraints, KKeepOut, KKeepOutShape, KPoint, KProject, KRobotConfig,
 } from '@shared/protocol';
 import { define } from '../modelParse.ts';
 import { convertPoint, convertRotation, fromPedro } from '../math/frames.ts';
@@ -359,7 +359,7 @@ export function updateKeepOut(project: KProject, id: string, patch: Partial<KKee
     k.mirrorOf === id
       ? {
           ...k,
-          shape: flipShape(next.shape, project.allianceFlip, project.frame, project.fieldSizeIn),
+          shape: project.allianceFlip === 'none' ? k.shape : flipShape(next.shape, project.allianceFlip, project.frame, project.fieldSizeIn),
           marginIn: next.marginIn,
           autoOnly: next.autoOnly,
           enabled: next.enabled,
@@ -367,6 +367,23 @@ export function updateKeepOut(project: KProject, id: string, patch: Partial<KKee
       : k,
   );
   return { ...project, keepOut: synced };
+}
+
+/** The project with every mirrored keep-out at its place again, after a change of the flip or the field size. */
+export function syncMirrors(project: KProject): KProject {
+  if (project.allianceFlip === 'none') return project;
+  return {
+    ...project,
+    keepOut: project.keepOut.map((k) => {
+      const original = k.mirrorOf ? project.keepOut.find((o) => o.id === k.mirrorOf) : undefined;
+      return original ? { ...k, shape: flipShape(original.shape, project.allianceFlip, project.frame, project.fieldSizeIn) } : k;
+    }),
+  };
+}
+
+/** The project with another alliance flip; mirrored keep-outs move with it ('none' leaves them where they are). */
+export function withAllianceFlip(project: KProject, allianceFlip: AllianceFlip): KProject {
+  return syncMirrors({ ...project, allianceFlip });
 }
 
 /** Removes a keep-out; its mirrors stay as plain keep-outs (mirrorOf cleared). */

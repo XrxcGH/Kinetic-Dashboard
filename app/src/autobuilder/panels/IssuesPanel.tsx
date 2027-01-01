@@ -35,7 +35,7 @@ import { navigate } from '../../lib/nav';
 import { listText, plural } from '../../lib/text';
 import { Msg } from './controls';
 import { useRegisteredCommands } from './hooks';
-import { formatSeconds, samePath } from './logic';
+import { formatSeconds, samePath, withAllianceFlip } from './logic';
 
 /** The motor catalog the goal estimates read (parsed once). */
 const MOTOR_CATALOG = parseMotorCatalog(catalogJson).motors;
@@ -170,7 +170,7 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
     const { kind, name } = parseFileKey(key);
     if (r.action.kind === 'flip') {
       const { flip } = r.action;
-      editProject((p) => ({ ...p, allianceFlip: flip }));
+      editProject((p) => withAllianceFlip(p, flip));
     } else {
       if (kind !== 'path') return;
       const { waypoint, handle } = r.action;
