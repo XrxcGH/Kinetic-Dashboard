@@ -10,7 +10,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **STOP** in the connection bar stays in its place, grayed out, whenever the robot connection is lost, also when no OpMode ran at the last report or Kinetic does not know. It could go away, although an OpMode might run. The screen that replaces a connection bar that stopped working, or a whole window, does the same and says to press STOP on the Driver Station. **Esc** says after any lost link that STOP cannot go out.
 - **STOP** on **Drive Tuning** and the other tuning pages, and in the **Practice stop** drill, now says that it cannot send when the link was lost, and on a tuning page also during a replay. A press did nothing and said nothing. The same goes for a press on any **STOP** during which the link drops.
 - A full-screen run view, such as that of **Start in 5 s** or **Practice stop**, now shows the message when STOP is not confirmed, fails, or cannot go out. It was hidden under the view. A drill or a test that ends with STOP while an OpMode is active says that STOP went to it, not that it ended.
-- **Device Tester** and tuning tests: a command that moves a motor or a servo, or starts a test, and arrives more than 1.5 s late after a silent connection is now refused. It could run many seconds later, also after **STOP ALL**. The same holds for a value that you set or tune, because it can move a mechanism; switching something off is never refused. This works only when both Kinetic and the library on the robot are 1.9.40 or newer.
+- **Device Tester** and tuning tests: a command that moves a motor or a servo, or starts a test, and arrives more than 1.5 s late after a silent connection is now refused. It could run many seconds later, also after **STOP ALL**. The same holds for a value that you set or tune, because it can move a mechanism. Turning an on/off value off is never refused; a number is, also 0. This works only when both Kinetic and the library on the robot are 1.9.40 or newer.
 - The **step test** of the flywheel and PID tuners stops and says why when the robot refuses its value. **Record** in the shot table says so when the robot did not confirm its own record button.
 - **Mechanisms**: in a starter template project, a new Devices list takes the motor directions from `RobotConstants.java`. It set every motor to FORWARD, so Check could pass while a lift or an arm in your code ran the other way. **Check** and **Save** now warn while the code and the list differ.
 - **New project** and the guides now say all the steps before the first START with a lift or an arm, and what **The robot's configuration decides** picks when a sensor is missing.
@@ -20,13 +20,15 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Setup and uninstall on Windows** now remove only what Kinetic installed. If you choose a folder that holds other things, Kinetic goes into a **Kinetic** folder inside it.
 - **Setup on Windows**: installing Kinetic on a computer for the first time no longer stops at random. The setup could crash before it installed anything, and trying again helped.
 - **Setup on Windows** closes a running Kinetic also when the setup file is next to the install folder or the folder's name has an apostrophe. It could end itself and install nothing.
+- **Setup on Windows** now checks that it can write to the folder you chose before it removes the older version. With a folder that it could not write to, no Kinetic was left.
+- **Servo range finder**: after the robot refused a move, or the move got lost, the next small step no longer makes that whole move.
 - **START** and **INIT**: the message about an OpMode that did not answer now follows only your last press, and it closes when the Robot Controller shows another OpMode.
 - **Test Day** in two browser windows: a mark that you cleared no longer replaces a newer result, such as a **Fail** from the other window.
-- **Auto Builder** and robot library: a very short curved piece of a path is no longer planned as a crawl that takes many seconds. Update the robot library too.
-- **Limelight**: the warning about the robot heading on **Shooter & Vision** no longer appears for a camera that answers slowly but accepts every heading. Update the robot library too.
+- **Auto Builder** and robot library: a very short curved piece between two stops is no longer planned as a crawl that takes many seconds. Update the robot library too.
+- **Limelight**: the warning about the robot heading on **Shooter & Vision** no longer appears for a camera that accepts every heading, each within 0.5 s, although it answers slowly. Update the robot library too.
 - **Drive Tuning**: in a template project whose configuration decides the sensor, Setup now starts from the sensor on the robot, not from Pinpoint.
 - **Odometry** card: a small card shows only the rows that fit. The **Expect** row and the last numbers were cut off at its bottom edge.
-- **Licenses**: the Mac app now has the license files of Electron and Chromium, as the Windows app does. They are in `Kinetic.app/Contents/Resources/licenses`.
+- **Licenses**: the Mac app now has the license files of Electron and Chromium, as the Windows app does. They are in `Kinetic.app/Contents/Resources/licenses`. The list of other packages now also names four small ones that were missing.
 - **Robot connection**: the package that carries it is updated. Its older version could be crashed by broken data from the network.
 
 ## 1.9.39

@@ -78,20 +78,60 @@ Var pid
   ${endIf}
 !macroend
 
-; The "is Kinetic running" check.  electron-builder's PowerShell check takes every program whose path starts with the
-; install folder, which includes a setup file next to that folder, and an apostrophe in the path breaks it.  The
-; other check it has asks for Kinetic.exe by name.
+; $R0 is 0 while Kinetic runs.
+!macro findKinetic
+  nsExec::Exec `"$SYSDIR\cmd.exe" /C tasklist /FI "IMAGENAME eq ${APP_EXECUTABLE_FILENAME}" /FI "PID ne $pid" $R1 /FO CSV /NH | "$SYSDIR\findstr.exe" /B /I /C:"\"${APP_EXECUTABLE_FILENAME}\""`
+  Pop $R0
+!macroend
+
+; Closes a running Kinetic, found by its name.  electron-builder's own check is not used: it skips the elevated copy of
+; an install for all users, it comes after the take-over, it also takes a setup file next to the install folder for
+; Kinetic, and an apostrophe in the path breaks it.
+!macro closeKinetic
+  StrCpy $R1 '/FI "USERNAME eq %USERNAME%"'
+  ; An install for all users can be open under another account than the one that runs the setup.
+  ${if} $installMode == "all"
+  ${orIf} ${isForAllUsers}
+    StrCpy $R1 ""
+  ${endIf}
+  ${GetProcessInfo} 0 $pid $1 $2 $3 $4
+  ${if} ${isUpdated}
+    ; The Kinetic that started the update is closing.
+    Sleep 1300
+  ${endIf}
+  !insertmacro findKinetic
+  ${if} $R0 == 0
+    ${ifNot} ${isUpdated}
+    ${andIf} ${Cmd} `MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$(appRunning)" /SD IDOK IDCANCEL`
+      SetErrorLevel 2
+      Quit
+    ${endIf}
+    DetailPrint "$(appClosing)"
+    StrCpy $R2 ""
+    StrCpy $R3 0
+    ${do}
+      nsExec::Exec `"$SYSDIR\cmd.exe" /C taskkill $R2 /IM "${APP_EXECUTABLE_FILENAME}" /FI "PID ne $pid" $R1`
+      Pop $0
+      Sleep 1300
+      !insertmacro findKinetic
+      ${if} $R0 != 0
+        ${break}
+      ${endIf}
+      StrCpy $R2 "/F"
+      IntOp $R3 $R3 + 1
+      ${if} $R3 > 3
+      ${andIf} ${Cmd} `MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDCANCEL`
+        SetErrorLevel 2
+        Quit
+      ${endIf}
+    ${loop}
+  ${endIf}
+!macroend
+
+; The setup has closed Kinetic before this, in the section -takeOverOldInstall.
 !macro customCheckAppRunning
-  Var /GLOBAL IsPowerShellAvailable
-  StrCpy $IsPowerShellAvailable 1
-  !ifndef BUILD_UNINSTALLER
-    ; A silent install for all users reads the folder again after .onInit.
-    Call useOwnFolder
-    StrCpy $appExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
-  !endif
-  !insertmacro _CHECK_APP_RUNNING
-  !ifndef BUILD_UNINSTALLER
-    !insertmacro takeOverOldInstalls
+  !ifdef BUILD_UNINSTALLER
+    !insertmacro closeKinetic
   !endif
 !macroend
 
@@ -124,12 +164,33 @@ Var pid
       Pop $0
     FunctionEnd
 
-    ; The elevated copy of an install for all users skips the running check, so it takes over the old install here,
-    ; in a section that runs before the install section.
+    ; Runs before the install section, in every kind of install.  Nothing is removed before the new folder is known to
+    ; be writable and Kinetic is closed.
     Section "-takeOverOldInstall"
-      ${if} ${UAC_IsInnerInstance}
-        !insertmacro takeOverOldInstalls
+      ${if} ${Silent}
+      ${andIf} $hasPerMachineInstallation == "1"
+        ; The install section starts the elevated copy of this setup.
+        ${ifNot} ${UAC_IsAdmin}
+          Return
+        ${endIf}
+        ; What the install section would do after this one.  With both kinds of install, the one for all users stays.
+        !insertmacro setInstallModePerAllUsers
+        StrCpy $hasPerMachineInstallation "0"
+        Call useOwnFolder
       ${endIf}
+
+      ClearErrors
+      CreateDirectory "$INSTDIR"
+      GetTempFileName $0 "$INSTDIR"
+      ${if} ${errors}
+        MessageBox MB_OK|MB_ICONSTOP "Kinetic cannot write to $INSTDIR, so nothing was changed. Start the setup again and choose another folder." /SD IDOK
+        SetErrorLevel 2
+        Quit
+      ${endIf}
+      Delete $0
+
+      !insertmacro closeKinetic
+      !insertmacro takeOverOldInstalls
     SectionEnd
   !endif
 !macroend

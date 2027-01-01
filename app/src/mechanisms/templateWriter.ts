@@ -183,7 +183,8 @@ export function codeDirectionsOf(probes: readonly TargetEdit[], results: readonl
 
 /**
  * One warning while the Devices list and the code's direction constants differ or cannot be compared; null when every
- * one is equal.  It speaks of the file only: what the robot runs is whatever was deployed last.
+ * one is equal.  It speaks of the file only: what the robot runs is whatever was deployed last.  Null too for a
+ * mechanism saved as its own class (path B with a file): that class sets its directions itself, not from the constants.
  */
 export function directionWarning(
   kinetic: Pick<KineticMechanism, 'type' | 'motors' | 'output'>,
@@ -192,12 +193,13 @@ export function directionWarning(
 ): string | null {
   const { section } = match;
   const lead = encoderMotor(kinetic) ?? kinetic.motors.find((x) => !x.follower) ?? kinetic.motors[0];
-  if (!lead) return null;
+  if (!lead || (kinetic.output?.path === 'B' && kinetic.output.file)) return null;
   const motors = [lead, ...kinetic.motors.filter((x) => x !== lead)];
   const saved = pathASavedOf(kinetic.output);
   const differ: string[] = [];
   const unread: string[] = [];
-  const byHand: string[] = [];
+  const wanted: string[] = [];
+  let byHand = false;
   let kept = false;
   DIRECTION_MEMBERS[section].forEach((member, i) => {
     const motor = motors[i];
@@ -213,7 +215,8 @@ export function directionWarning(
       if (last !== undefined && last !== now) kept = true;
     }
     // The writer never sets a turret's direction (planValues), and cannot set what it cannot read.
-    if (section === 'Turret' || !now) byHand.push(`${constant} to ${motor.direction}`);
+    if (section === 'Turret' || !now) byHand = true;
+    wanted.push(`${constant} to ${motor.direction}`);
   });
   if (!differ.length && !unread.length) return null;
 
@@ -221,7 +224,8 @@ export function directionWarning(
   if (differ.length) out.push(`The motor directions are not in your code yet: ${listText(differ)}.`);
   if (unread.length) out.push(`Kinetic could not compare the direction with ${listText(unread)}.`);
   if (section === 'Lift' || section === 'Arm') out.push(`With a wrong direction, the ${section.toLowerCase()} drives up instead of down.`);
-  if (byHand.length) out.push(`Before the first START, set ${listText(byHand)} in RobotConstants.java, then build and deploy.`);
+  // one constant by hand means all of them by hand, so the instruction names every one
+  if (byHand) out.push(`Before the first START, set ${listText(wanted)} in RobotConstants.java, then build and deploy.`);
   else {
     out.push('Before the first START, press Write the values on the Save step (Starter template), then build and deploy.');
     if (kept) out.push('If its preview says You changed it, check Use Kinetic’s first.');

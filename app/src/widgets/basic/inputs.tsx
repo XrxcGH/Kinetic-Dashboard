@@ -137,8 +137,8 @@ export interface RangeSliderProps extends SliderRange {
   locked?: string;
   /** Send while dragging (at most every 80 ms), not only on release. */
   publishWhileDragging?: boolean;
-  /** Sends a value to the robot; resolves when the robot answered. */
-  set(v: number): Promise<unknown>;
+  /** Sends a value to the robot; resolves when the robot answered.  `drag` is BoundValue.set's. */
+  set(v: number, drag: { told?: boolean }): Promise<unknown>;
 }
 
 /**
@@ -150,13 +150,15 @@ export function RangeSlider({ value: robotValue, min, max, step, width, height, 
   const [draft, setDraft] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const lastSent = useRef(0);
+  const drag = useRef<{ told?: boolean; ended?: boolean }>({});
   const shown = draft ?? robotValue;
   const send = async (v: number) => {
     setBusy(true);
-    await set(v);
+    await set(v, drag.current);
     setBusy(false);
   };
   const release = () => {
+    drag.current.ended = true;
     if (draft != null) void send(draft).then(() => setDraft(null));
   };
 
@@ -195,9 +197,10 @@ export function RangeSlider({ value: robotValue, min, max, step, width, height, 
         onChange={(e) => {
           const v = Number(e.target.value);
           setDraft(v);
+          if (drag.current.ended) drag.current = {};
           if (publishWhileDragging && performance.now() - lastSent.current > 80) {
             lastSent.current = performance.now();
-            void set(v);
+            void set(v, drag.current);
           }
         }}
         onPointerUp={release}
@@ -236,7 +239,7 @@ function NumberSlider({ config, width, height }: WidgetProps<SliderCfg>) {
       disabled={!b.writable}
       locked={lockedReason(b)}
       publishWhileDragging={config.publishWhileDragging}
-      set={(v) => b.set(v)}
+      set={(v, drag) => b.set(v, drag)}
     />
   );
 }

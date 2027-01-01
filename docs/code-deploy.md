@@ -27,7 +27,7 @@ On the **Template** tab, **New project…** makes a project from the Kinetic sta
 |---|---|
 | **goBILDA Pinpoint**, **SparkFun OTOS**, **Three dead wheels**, or **Two dead wheels (with the IMU)** | The best choice for autos. INIT stops if the robot does not have the sensor or the wheels. |
 | **Drive motor encoders (no sensor)** | Works on a kit robot as it comes: the drive motors measure the distance, and the hub's IMU measures the heading. The position drifts when wheels slip. |
-| **The robot's configuration decides** | The robot code takes the first it finds: a Pinpoint, a SparkFun OTOS, three dead wheels, two dead wheels with the IMU, then the drive encoders, so a sensor that is missing or named differently is replaced by the next one. |
+| **The robot's configuration decides** | The robot code takes the first it finds: a Pinpoint, a SparkFun OTOS, three dead wheels, two dead wheels with the IMU, then the drive encoders. A sensor that is missing, or a dead wheel with another name, is replaced by the next one. A Pinpoint or an OTOS with another name stops INIT, and the message says how to rename it. |
 
 To add a sensor later, mount it, name it in the robot configuration, and change `Localizer.TYPE`. The project's `docs/HARDWARE.md` has the names.
 
