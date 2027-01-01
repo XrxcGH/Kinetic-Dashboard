@@ -13,7 +13,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - The **step test** of the flywheel and PID tuners stops and says why when the robot refuses its value. **Record** in the shot table says so when the robot did not confirm its own record button.
 - **Mechanisms**: in a starter template project, a new Devices list takes the motor directions from `RobotConstants.java`. It set every motor to FORWARD, so Check could pass while a lift or an arm in your code ran the other way. **Check** and **Save** now warn while the code and the list differ.
 - **New project** and the guides now say all the steps before the first START with a lift or an arm, and what **The robot's configuration decides** picks when a sensor is missing.
-- **New project** now starts from FTC template 1.1.0, which adds safety fixes for a lift or an arm after a hub loses power. Projects that you already have do not change by themselves.
+- **New project** now starts from FTC template 1.1.1. It adds safety fixes for a lift or an arm after a hub loses power, and INIT stops when a drive motor has the name of a mechanism's motor. Projects that you already have do not change by themselves.
 - **Mechanisms**: in a project from FTC template 1.1.0 or newer, Kinetic no longer creates a missing mechanism class, because its copy is older. It names the file to copy from the Kinetic FTC Template on GitHub.
 - **Mechanisms**: the message about a missing mechanism class now gives the link and the folder to copy it from.
 - **Setup and uninstall on Windows** now remove only what Kinetic installed. If you choose a folder that holds other things, Kinetic goes into a **Kinetic** folder inside it.
