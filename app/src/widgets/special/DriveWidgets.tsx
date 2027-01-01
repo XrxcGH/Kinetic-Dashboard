@@ -537,11 +537,13 @@ export function OdometryView({
   };
   if (!topic) return <OdometryEmpty inline={inline} />;
   const unit = (u: string) => <span className="u">{u}</span>;
+  // While the Moved tile is left out, the top line shows it in the topic's place: Zero here has its result there.
+  const movedOnTop = !!ref && rows >= 2;
   return (
     <div className="sp-col sp-cq" style={{ gap: 8 }}>
       <div className="row" style={{ justifyContent: 'space-between', gap: 8, flexWrap: 'nowrap' }}>
-        <span className="mono muted sp-ellipsis" style={{ fontSize: 12 }} title={topic}>
-          {topic}
+        <span className={`mono sp-ellipsis ${movedOnTop ? '' : 'muted'}`} style={{ fontSize: 12 }} title={topic}>
+          {movedOnTop ? `Moved ${fx(moved)} in` : topic}
         </span>
         <button className="btn small" style={{ flex: 'none' }} onClick={() => void zeroHere()} disabled={x == null} title="Remember this pose; the numbers below count from here">
           <Icon name="crosshair" size={14} /> Zero here
