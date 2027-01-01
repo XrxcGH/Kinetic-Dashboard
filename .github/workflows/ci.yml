@@ -103,3 +103,35 @@ jobs:
           if ($env:FIXES -eq 'none') { exit [int]($found -or ($typeCode -ne 0)) }
           exit [int](-not $found)
 
+  older:
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ['v1.9.30', 'v1.9.36', 'v1.9.39']
+        try: [1, 2, 3, 4]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    name: setup over ${{ matrix.from }}, try ${{ matrix.try }}
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FROM: ${{ matrix.from }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          gh run download 53076759012 -n kinetic-1.9.40-windows -D installer
+          gh release download $env:FROM --pattern '*-setup.exe' --dir published
+          node app/scripts/setup-safety-test.mjs (Get-ChildItem installer -Recurse -Filter '*-setup.exe').FullName (Get-ChildItem published/*-setup.exe).FullName 2>&1 | Tee-Object out.txt
+          $code = $LASTEXITCODE
+          $new = @(Select-String -Path out.txt -Pattern '^  \S*1\.9\.40-setup\.exe ').Count
+          $crash = @(Select-String -Path out.txt -Pattern 'The published setup crashed').Count
+          Write-Output "RESULT setup over $env:FROM exit $code, new setup started $new times, old setup crashed $crash times"
+          exit $code
