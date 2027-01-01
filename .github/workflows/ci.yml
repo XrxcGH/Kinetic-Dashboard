@@ -12,7 +12,33 @@ jobs:
         # newest first; a later fix in the same lines comes off together with the older one
         fixes:
           - 'none'
+          - '60bfc9eb'
+          - 'f8cd386b'
+          - '35c2a965'
+          - 'fee36bd4'
+          - '4e7c0101'
+          - 'ccdabdd0'
           - 'baedb352'
+          - 'baedb352 cca68b3b'
+          - '35c2a965 baedb352 cca68b3b d3f133d7'
+          - 'bb3db9c6'
+          - '4e95395f'
+          - 'ccdabdd0 4e95395f a17b24a8'
+          - 'ccdabdd0 4e95395f a17b24a8 3f7f1a6b'
+          - 'a163fdad'
+          - '4e7c0101 09ad1448 a5e0df91'
+          - '4e7c0101 09ad1448 a5e0df91 33fce4b4'
+          - 'ccdabdd0 ec146c37'
+          - 'f8cd386b d5746145'
+          - 'f8cd386b ccdabdd0 d5746145 ec146c37 50820ccf'
+          - '9074e207'
+          - '9074e207 9413db0a'
+          - '9074e207 9413db0a 6a46403c'
+          - 'c95db3a8'
+          - 'b9ea2856'
+          - 'ef1a3853'
+          - '643028bb'
+          - '46e44948'
     runs-on: windows-latest
     timeout-minutes: 40
     name: without ${{ matrix.fixes }}
