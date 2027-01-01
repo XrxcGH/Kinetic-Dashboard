@@ -121,6 +121,15 @@ test('the list and both buttons set the rule with withAllianceFlip, so the mirro
   }
 });
 
+test('Use Rotate 180° keeps the focus on the list, and Undo works from there', () => {
+  const read = (rel) => readFileSync(new URL(`../../src/autobuilder/${rel}`, import.meta.url), 'utf8');
+  const tab = read('panels/projectSettings/FieldTab.tsx');
+  assert.match(tab, /<div ref=\{alliancesRef\}>/);
+  assert.match(tab, /withAllianceFlip\(p, fix\.flip\)[\s\S]{0,200}alliancesRef\.current\?\.querySelector\('select'\)\?\.focus\(\);/);
+  // a list counts as a text target (lib/dom.ts), which keeps Ctrl+Z for itself: not one in Project settings
+  assert.match(read('AutoBuilderPage.tsx'), /if \(text && !\(inProjectDialog && e\.target instanceof HTMLSelectElement\)\) return;/);
+});
+
 test('the warning: a mirror rule on BIOBUZZ only', () => {
   const p = defaultProject();
   for (const allianceFlip of ['mirrorX', 'mirrorY']) assert.equal(flipFix({ ...p, allianceFlip }).flip, 'rotate180', allianceFlip);

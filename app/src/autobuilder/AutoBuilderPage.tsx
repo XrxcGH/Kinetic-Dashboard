@@ -58,7 +58,8 @@ function useShortcuts(pageRef: RefObject<HTMLElement>) {
       const text = isTextTarget(e.target);
 
       if (mod && !e.altKey && (key === 'z' || key === 'y')) {
-        if (text) return; // the field's own undo
+        // a field has its own undo; a list in Project settings has none, so there the project's runs
+        if (text && !(inProjectDialog && e.target instanceof HTMLSelectElement)) return;
         const redo = key === 'y' || (key === 'z' && e.shiftKey);
         const can = (k: HistoryKey) => (redo ? canRedo(s, k) : canUndo(s, k));
         const target: HistoryKey | null = inProjectDialog || (s.selection.kind === 'keepOut' && can('project')) ? 'project' : s.active;
