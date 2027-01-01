@@ -107,7 +107,7 @@ export function FieldTab() {
           options={(Object.keys(ALLIANCE_FLIP_LABELS) as AllianceFlip[]).map((f) => ({ value: f, label: ALLIANCE_FLIP_LABELS[f] }))}
           hint={flipHint(project)}
           onChange={(v) => {
-            edit((p) => withAllianceFlip(p, v),newGesture('flip'));
+            edit((p) => withAllianceFlip(p, v), newGesture('flip'));
             done();
           }}
         />
@@ -118,7 +118,7 @@ export function FieldTab() {
               type="button"
               className="btn small"
               onClick={() => {
-                edit((p) => withAllianceFlip(p, fix.flip),newGesture('flip'));
+                edit((p) => withAllianceFlip(p, fix.flip), newGesture('flip'));
                 done();
               }}
             >

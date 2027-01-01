@@ -11,28 +11,29 @@ jobs:
       matrix:
         # newest first; a later fix in the same lines comes off together with the older one
         fixes:
-          - none
-          - cca68b3b
-          - bb3db9c6
-          - cca68b3b d3f133d7
-          - 09ad1448
-          - 4e95395f
-          - 4e95395f a17b24a8
-          - 4e95395f a17b24a8 3f7f1a6b
-          - a163fdad
-          - a5e0df91
-          - a5e0df91 33fce4b4
-          - ec146c37
-          - d5746145
-          - d5746145 ec146c37 50820ccf
-          - 9074e207
-          - 9074e207 9413db0a
-          - 9074e207 9413db0a 6a46403c
-          - c95db3a8
-          - b9ea2856
-          - ef1a3853
-          - 643028bb
-          - 46e44948
+          - 'none'
+          - 'baedb352'
+          - 'baedb352 cca68b3b'
+          - 'bb3db9c6'
+          - 'baedb352 cca68b3b d3f133d7'
+          - '09ad1448'
+          - '4e95395f'
+          - '4e95395f a17b24a8'
+          - '4e95395f a17b24a8 3f7f1a6b'
+          - 'a163fdad'
+          - 'a5e0df91'
+          - 'a5e0df91 33fce4b4'
+          - 'ec146c37'
+          - 'd5746145'
+          - 'd5746145 ec146c37 50820ccf'
+          - '9074e207'
+          - '9074e207 9413db0a'
+          - '9074e207 9413db0a 6a46403c'
+          - 'c95db3a8'
+          - 'b9ea2856'
+          - 'ef1a3853'
+          - '643028bb'
+          - '46e44948'
     runs-on: windows-latest
     timeout-minutes: 40
     name: without ${{ matrix.fixes }}
@@ -96,3 +97,43 @@ jobs:
           $found = ($appCode -ne 0) -or ($javaCode -ne 0)
           if ($env:FIXES -eq 'none') { exit [int]($found -or ($typeCode -ne 0)) }
           exit [int](-not $found)
+
+  older:
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ['v1.9.30', 'v1.9.36', 'v1.9.39']
+        try: [1, 2, 3]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    name: setup over ${{ matrix.from }}, try ${{ matrix.try }}
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+      FROM: ${{ matrix.from }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          gh run download 53066602760 -n kinetic-1.9.40-windows -D installer
+          gh release download $env:FROM --pattern '*-setup.exe' --dir published
+          node app/scripts/setup-safety-test.mjs (Get-ChildItem installer -Recurse -Filter '*-setup.exe').FullName (Get-ChildItem published/*-setup.exe).FullName
+          Write-Output "RESULT setup over $env:FROM exit $LASTEXITCODE"
+          exit $LASTEXITCODE
+
+  gate-red:
+    uses: ./.github/workflows/gate.yml
+    with:
+      setup_exit: 1
+
+  gate-green:
+    uses: ./.github/workflows/gate.yml
+    with:
+      setup_exit: 0

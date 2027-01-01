@@ -1,0 +1,39 @@
+name: Gate
+# The lines "which", "continue-on-error", "needs", and "if" are copied from release.yml by a script.
+on:
+  workflow_call:
+    inputs:
+      setup_exit:
+        type: number
+        required: true
+      dry_run:
+        type: boolean
+        default: false
+      compare_with:
+        type: string
+        default: ''
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps: [{run: echo ok}]
+  build-windows:
+    runs-on: ubuntu-latest
+    steps: [{run: echo ok}]
+  build-mac:
+    runs-on: ubuntu-latest
+    steps: [{run: echo ok}]
+  packaged-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        which: ${{ fromJSON(inputs.compare_with && '["new","compare"]' || '["new"]') }}
+    continue-on-error: ${{ matrix.which == 'compare' }}
+    needs: build-windows
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit ${{ inputs.setup_exit }}
+  publish:
+    if: ${{ !inputs.dry_run }}
+    needs: [test, build-windows, build-mac, packaged-test]
+    runs-on: ubuntu-latest
+    steps: [{run: echo "RESULT publish started"}]

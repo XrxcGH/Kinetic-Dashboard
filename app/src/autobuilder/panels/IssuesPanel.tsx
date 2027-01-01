@@ -1,4 +1,5 @@
 // Issues of the open file: a project alliance flip that does not fit the field (with a "Use Rotate 180°" button),
+// flipped no-go areas that are not at their place (with a "Move it" button),
 // collisions with no-go areas and walls (both alliances when the project flips), command problems (missing paths, unknown named commands, paths at the same time), marker problems, trajectory errors, and
 // the AUTO limit (the season's AUTO period from lib/season.ts).  Each row is a button that moves the preview (and the
 // selection) to the problem.
@@ -35,7 +36,7 @@ import { navigate } from '../../lib/nav';
 import { listText, plural } from '../../lib/text';
 import { Msg } from './controls';
 import { useRegisteredCommands } from './hooks';
-import { formatSeconds, samePath, withAllianceFlip } from './logic';
+import { formatSeconds, misplacedMirrors, samePath, syncMirrors, withAllianceFlip } from './logic';
 
 /** The motor catalog the goal estimates read (parsed once). */
 const MOTOR_CATALOG = parseMotorCatalog(catalogJson).motors;
@@ -47,8 +48,11 @@ export interface IssueRow {
   message: string;
   where?: string;
   focus: { timeS?: number; alliance?: AllianceColor | null; select?: Selection };
-  /** A fix next to the row: "Smooth join" sets one handle length of a path waypoint; "flip" sets the project's alliance flip. */
-  action?: { kind: 'smoothJoin'; waypoint: number; handle: 'prev' | 'next'; lengthIn: number } | { kind: 'flip'; flip: AllianceFlip };
+  /**
+   * A fix next to the row: "Smooth join" sets one handle length of a path waypoint; "flip" sets the project's alliance flip;
+   * "mirrors" moves the flipped no-go areas to their places.
+   */
+  action?: { kind: 'smoothJoin'; waypoint: number; handle: 'prev' | 'next'; lengthIn: number } | { kind: 'flip'; flip: AllianceFlip } | { kind: 'mirrors'; count: number };
   /** A short hint under the row (a join that one handle length cannot fix). */
   note?: string;
 }
@@ -66,6 +70,17 @@ export function useFileIssues(key: FileKey | null): { rows: IssueRow[]; checkedC
     const { kind } = parseFileKey(key);
     const fix = flipFix(project);
     if (fix) rows.push({ id: 'flip', level: 'warning', group: 'project', message: fix.text, focus: {}, action: { kind: 'flip', flip: fix.flip } });
+    const moved = misplacedMirrors(project);
+    if (moved.length)
+      rows.push({
+        id: 'mirrors',
+        level: 'warning',
+        group: 'project',
+        message: `${moved.length === 1 ? 'The flipped no-go area' : 'The flipped no-go areas'} ${listText(moved.map((k) => `“${k.name}”`))} ${moved.length === 1 ? 'is' : 'are'} not in the right place for the project's alliance rule, so Kinetic checks the wrong spot.`,
+        focus: { select: { kind: 'keepOut', id: moved[0].id, vertex: null } },
+        action: { kind: 'mirrors', count: moved.length },
+        note: 'After the move, save the project, and send it to the robot or deploy it again.',
+      });
     const allianceOf = (a: AllianceColor) => (a === project.defaultAlliance ? null : a);
     const where = (c: CollisionIssue, t0: number) =>
       `${c.alliance === 'red' ? 'Red' : 'Blue'} alliance · ${formatSeconds(t0)}${c.durationS > 0 ? ` for ${formatSeconds(c.durationS)}` : ''}`;
@@ -171,6 +186,8 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
     if (r.action.kind === 'flip') {
       const { flip } = r.action;
       editProject((p) => withAllianceFlip(p, flip));
+    } else if (r.action.kind === 'mirrors') {
+      editProject(syncMirrors);
     } else {
       if (kind !== 'path') return;
       const { waypoint, handle } = r.action;
@@ -234,6 +251,16 @@ export function IssuesPanel({ fileKey: key }: { fileKey: FileKey | null }) {
                       title="Sets the project's alliance flip. Undo it in Project settings."
                     >
                       Use Rotate 180°
+                    </button>
+                  )}
+                  {r.action?.kind === 'mirrors' && (
+                    <button
+                      type="button"
+                      className="btn small ab-issue-act"
+                      onClick={() => runAction(r)}
+                      title="Flips the original again with the project's alliance rule. Undo it in Project settings."
+                    >
+                      {r.action.count === 1 ? 'Move it' : 'Move them'}
                     </button>
                   )}
                   {r.action?.kind === 'smoothJoin' && (
