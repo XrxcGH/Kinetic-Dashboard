@@ -55,7 +55,6 @@ jobs:
         run: node app/scripts/new-project-builds.mjs "$RUNNER_TEMP/projects" "$PROJECT"
 
       - name: Build the robot app
-        if: matrix.project == 'no-kit'
         working-directory: ${{ runner.temp }}/projects/${{ matrix.project }}
         run: ./gradlew --no-daemon :TeamCode:assembleDebug
 
