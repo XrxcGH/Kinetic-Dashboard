@@ -10,6 +10,8 @@ Kinetic needs 64-bit Windows 10 or later.
 
 Download the installer (the file whose name ends in **-setup.exe**) from the [latest release](https://github.com/XrxcGH/Kinetic-Dashboard/releases/latest) and run it. Windows SmartScreen may warn about an unrecognized app the first time, because the installer is not code-signed yet: choose **More info**, then **Run anyway**.
 
+**Before you uninstall Kinetic 1.9.39 or older**, update it straight to the latest version. Those versions delete their whole folder when you uninstall them, with every file of yours in it, and an update from one of them to another can do the same. From 1.9.40 on, the setup and the uninstaller remove only what Kinetic installed. Do not keep your own files inside Kinetic's `resources` or `locales` folder.
+
 ### Install on a Mac
 
 Kinetic needs macOS 13 Ventura or later. On macOS 11 or 12, use Kinetic [1.9.20](https://github.com/XrxcGH/Kinetic-Dashboard/releases/tag/v1.9.20), the last version for them.
