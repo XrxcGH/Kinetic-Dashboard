@@ -11,6 +11,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 - **Auto Builder**: in a narrow window, the **Optimize** button no longer touches the **Red** and **Blue** switch.
 - **Mechanisms**: on the **Save** step, the warning about motor directions says to press **Write the values**, without naming the step you are on.
 - **Limelight**: the warning about the robot heading now says that new headings can take up to 15 s to reach the camera again after a request that hangs.
+- **3D Field**, **Components**: a part can now move from a speed, such as a flywheel whose code sends only how fast it turns. Check **The topic is a speed**.
+- **3D Field**: **Score topic** shows the **Red** and **Blue** match score from a topic with two numbers, live or in a recording.
 
 ## 1.9.40
 

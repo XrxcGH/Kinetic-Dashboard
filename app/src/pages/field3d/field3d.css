@@ -303,3 +303,40 @@
 .f3-keys td:first-child {
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------- match score */
+.f3-score {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.f3-score-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.f3-score-pick > label {
+  white-space: nowrap;
+}
+.f3-score-pick > select {
+  min-width: 0;
+  max-width: 260px;
+}
+.f3-score-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.f3-score-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--route-red);
+}
+.f3-score-mark.is-blue {
+  background: var(--route-blue);
+}

@@ -39,6 +39,8 @@ Until a pose arrives, the robot stands at the field center, and a note above the
 
 If the computer cannot run the 3D view, the card says **The 3D view cannot start on this laptop**, with the steps to try: update the graphics driver and restart Kinetic, or, in a browser, turn on hardware acceleration. Every other page works without it.
 
+**Score topic** under the view shows the match score. Pick a topic with two numbers, red then blue (a `double[]`), and the view shows them as **Red** and **Blue**, live or at the replay time. A dash means that there is no number: the topic is missing, does not have exactly two entries, or that entry is not a number. It is **None** until you pick one, and the choice is kept on this computer.
+
 ## Move the camera
 
 The **Camera** buttons above the view pick a view:
@@ -294,6 +296,8 @@ Two `robot3d.json` keys have no control on the page yet, so set them in the file
 | Units, **Scale**, **Offset** | **Degrees** or **Radians** (turns), **Inches**, **Millimeters**, or **Meters** (slides). Model value = robot value × scale + offset. **Reverse direction** flips it. |
 | **Limits** | **Lowest** and **Highest**: the view never moves the parts past a limit. |
 | **Pivot and axis**, or **Direction** | Where it turns and about which axis, or which way it slides, in the robot frame. |
+
+**The topic is a speed** is for a part whose code sends only how fast it moves, such as a flywheel or an intake. The units are then per second (degrees or radians for a part that turns), and Kinetic adds the speed up over time: speed × scale, plus the offset, held inside the limits. In a recording, the part stands where the samples up to the replay time put it, so a pause, a seek in either direction, and any replay speed agree. The part starts at its offset at the first sample. A speed counts until the next one, because the robot sends a value only when it changes. The part moves only while an OpMode runs, not in INIT or after STOP, and it stands still while the link is lost or after the topic is removed. The list and **Test** read a turning part within half a turn of zero, unless it has a limit. A speed component has no target copy. In `robot3d.json`, the key is `"speed": true`.
 
 **Test** moves a component with a slider without saving anything; **Use the robot value** goes back to the robot. The list says what each component follows (**Turns with** or **Slides with** a topic), and **At its lowest value**, **At its highest value**, or **No robot value yet**. **Smooth live motion** (off by default) smooths live values; it never applies to a replay. A component held at a limit is tinted amber in the view.
 

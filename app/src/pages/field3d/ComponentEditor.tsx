@@ -22,6 +22,9 @@ const AXES: { id: 'x' | 'y' | 'z'; label: string; vec: Vec3 }[] = [
   { id: 'y', label: 'Y', vec: [0, 1, 0] },
   { id: 'z', label: 'Z', vec: [0, 0, 1] },
 ];
+const SPEED_UNIT_LABEL: Record<ComponentUnits, string> = {
+  deg: 'Degrees per second', rad: 'Radians per second', in: 'Inches per second', mm: 'Millimeters per second', m: 'Meters per second',
+};
 /** The topic roles listed first in the value picker: a mechanism's values (a position, or a measured value). */
 const MECHANISM_ROLES = ['position', 'measured'];
 
@@ -212,6 +215,10 @@ export function ComponentEditor(p: {
               )}
             </select>
           </div>
+          <label className="checkbox cmp-check">
+            <input type="checkbox" checked={!!c.speed} onChange={(e) => edit({ speed: e.currentTarget.checked || undefined })} data-cmp-speed />
+            <span>{COMPONENTS_TEXT.speed}</span>
+          </label>
           <div className="cmp-grid3">
             <div className="cmp-field">
               <label htmlFor={`${id}-units`}>Units</label>
@@ -227,7 +234,7 @@ export function ComponentEditor(p: {
               >
                 {units.map((u) => (
                   <option key={u} value={u}>
-                    {UNIT_LABEL[u]}
+                    {(c.speed ? SPEED_UNIT_LABEL : UNIT_LABEL)[u]}
                   </option>
                 ))}
               </select>
@@ -241,7 +248,7 @@ export function ComponentEditor(p: {
             />
             <NumField label="Offset" unit={componentUnitText(c.units).trim()} value={c.offset} onCommit={(v) => edit({ offset: v })} data="offset" />
           </div>
-          <p className="hint cmp-wrap">{COMPONENTS_TEXT.topicHint}</p>
+          <p className="hint cmp-wrap">{c.speed ? COMPONENTS_TEXT.speedHint : COMPONENTS_TEXT.topicHint}</p>
           <label className="checkbox cmp-check">
             <input type="checkbox" checked={componentReversed(c)} disabled={c.scale === 0} onChange={(e) => edit({ scale: withReversed(c, e.currentTarget.checked).scale })} data-cmp-reverse />
             <span>Reverse direction</span>

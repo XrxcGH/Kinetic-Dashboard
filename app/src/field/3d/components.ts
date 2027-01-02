@@ -5,6 +5,10 @@
 // - Value: model value = topic value x scale + offset, in the component's units, then held inside `min` and `max` when
 //   the file gives them (`componentModelValue`). "Reverse direction" is a negative scale (`componentReversed`,
 //   `withReversed`). With no value yet (no topic, or no sample), a component stands at its zero, as the file drew it.
+// - Speed topics: a component with `speed` reads a topic in units per second. Its value is the speed summed over time
+//   (robot/history.ts `speedSumAt`), then scale, offset, and limits as above. It depends only on the samples up to the
+//   time shown, so a pause, a seek, and any replay speed give the same pose. A speed counts until the next sample, only
+//   while an OpMode runs, and not past a lost link or a removed topic. It has no target ghost.
 // - Pose: `componentMatrix` turns a model value into a robot-frame matrix (inches, +X forward, +Y left, +Z up): a turn
 //   about the axis through the pivot (right-hand: a positive angle turns counter-clockwise seen from the axis tip), or a
 //   slide along the axis. `poseComponents` chains them: a component that rides on a parent moves with it (parent first,
@@ -43,6 +47,7 @@ import {
   normalize, vecLength, yawPitchFromDirection, yawPitchRollOf,
 } from '../../../shared/robot3dFrames.ts';
 import type { Mat4 } from '../../../shared/robot3dFrames.ts';
+import { getSeries, latestTime, speedSumAt } from '../../robot/history.ts';
 
 // ------------------------------------------------------------------------------------------------ values
 
@@ -80,6 +85,22 @@ export function clampComponentValue(c: Pick<Component, 'min' | 'max'>, value: nu
 export function componentModelValue(c: Pick<Component, 'scale' | 'offset' | 'min' | 'max'>, topicValue: unknown): ComponentValue {
   if (!finite(topicValue)) return { value: null, atLimit: null };
   return clampComponentValue(c, topicValue * c.scale + c.offset);
+}
+
+/**
+ * What a component's scale and offset apply to, at `tSec` (undefined = now): the topic's value, or for a speed topic the
+ * speed summed up to then ("now" is the robot time of the newest sample, so a silent robot's parts stand still).
+ */
+export function componentInput(c: Pick<Component, 'topic' | 'speed'>, read: TopicReader, tSec?: number): unknown {
+  if (!c.topic) return undefined;
+  return c.speed ? speedSumAt(getSeries(c.topic), tSec ?? latestTime()) : read(c.topic, tSec);
+}
+
+/** A turning speed component's value as the panel reads it: within half a turn of zero, unless it has a limit. */
+export function wrappedValue(c: Pick<Component, 'kind' | 'units' | 'speed' | 'min' | 'max'>, value: number): number {
+  if (!c.speed || c.kind !== 'rotate' || c.min !== undefined || c.max !== undefined) return value;
+  const half = c.units === 'rad' ? Math.PI : 180;
+  return value - 2 * half * Math.round(value / (2 * half));
 }
 
 function isAngle(units: ComponentUnits): units is AngleUnits {
@@ -240,8 +261,8 @@ export function robotValuesNow(): RobotValues | null {
  * A component's target topic: the optional `targetTopic` key of the file (text; empty or absent = none). It is kept by
  * `parseRobot3d` with the other keys it does not list.
  */
-export function componentTargetTopic(c: Pick<Component, 'name'> & { targetTopic?: unknown }): string {
-  return typeof c.targetTopic === 'string' ? c.targetTopic.trim() : '';
+export function componentTargetTopic(c: Pick<Component, 'name' | 'speed'> & { targetTopic?: unknown }): string {
+  return !c.speed && typeof c.targetTopic === 'string' ? c.targetTopic.trim() : '';
 }
 
 /** How far a target must be from the measured value for its ghost to show (radians for a turn, inches for a slide). */
@@ -365,7 +386,7 @@ export type TopicReader = (topic: string, tSec?: number) => unknown;
 export function posedPoi<P extends PoiPlace>(poi: P, components: readonly Component[], read: TopicReader, tSec?: number, plan?: ComponentPlan<Component>): P {
   const on = poi.component;
   if (!on || !components.some((c) => c.name === on)) return poi;
-  const poses = poseComponents(components, (c) => componentModelValue(c, c.topic ? read(c.topic, tSec) : undefined), plan);
+  const poses = poseComponents(components, (c) => componentModelValue(c, componentInput(c, read, tSec)), plan);
   const m = poses.get(on)?.matrix;
   return m ? poiWithMatrix(poi, m) : poi;
 }

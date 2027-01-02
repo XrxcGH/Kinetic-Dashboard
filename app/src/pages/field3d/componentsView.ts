@@ -6,7 +6,7 @@ import {
   parseRobot3d, robot3dToJson, uniqueComponentName, type Component, type ComponentUnits,
 } from '../../../shared/robot3d';
 import {
-  clampComponentValue, componentModelValue, componentUnitText, type ComponentValue,
+  clampComponentValue, componentInput, componentModelValue, componentUnitText, type ComponentValue,
 } from '../../field/3d/components';
 import { useModelStore } from '../../field/3d/modelStore';
 import { readJSON } from '../../lib/storage';
@@ -90,7 +90,7 @@ export function editComponent(name: string, patch: Partial<Component>): void {
 /** Optional keys set to undefined are removed, so the file never gets a null or an empty key. */
 function dropEmpty(c: Component): Component {
   const out = { ...c };
-  for (const k of ['parent', 'min', 'max'] as const) if (out[k] === undefined) delete out[k];
+  for (const k of ['speed', 'parent', 'min', 'max'] as const) if (out[k] === undefined) delete out[k];
   return out;
 }
 
@@ -121,7 +121,7 @@ export function setTest(name: string, value: number | null): void {
 export function valueNow(c: Component, values: Record<string, unknown>, test: Record<string, number>): ComponentValue {
   const t = test[c.name];
   if (t !== undefined) return clampComponentValue(c, t);
-  return componentModelValue(c, c.topic ? values[c.topic] : undefined);
+  return componentModelValue(c, componentInput(c, (topic) => values[topic]));
 }
 
 export function fmt(v: number, units: ComponentUnits): string {

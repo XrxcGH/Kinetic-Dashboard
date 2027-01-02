@@ -23,6 +23,7 @@ import { useComponentsInScene } from './componentsScene';
 import { useMeasureInScene } from './MeasurePanel';
 import ViewToolbar from './ViewToolbar';
 import PoseSourceControl from './PoseSourceControl';
+import ScoreControl from './ScoreControl';
 import { FIELD3D_TEXT } from './field3dText';
 import { Field3dScene, fieldChoice, ROBOT_KEY, savedRobotKind } from './Field3dScene';
 import { field3dAuditStates, placeAuditStates } from './field3dStates';
@@ -184,6 +185,7 @@ export default function Field3dView() {
               ))}
             </div>
             <PoseSourceControl scene={scene} viewRef={viewRef} />
+            <ScoreControl />
           </>
         )}
         <div className="f3-view" ref={viewRef} hidden={!!failure} data-f3-view>

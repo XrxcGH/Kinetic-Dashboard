@@ -23,7 +23,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/icons';
 import type { Component, ComponentUnits } from '../../../shared/robot3d';
-import { setRobotValuesReader, type ComponentValue } from '../../field/3d/components';
+import { setRobotValuesReader, wrappedValue, type ComponentValue } from '../../field/3d/components';
 import { useModelStore } from '../../field/3d/modelStore';
 import { canvasAuditOn } from '../../lib/canvasAudit';
 import { writeJSON } from '../../lib/storage';
@@ -204,12 +204,14 @@ export default function ComponentsPanel({ ctx }: { ctx: Field3dPanelContext }) {
 }
 
 function rowDetail(c: Component): string {
-  const what = c.topic ? (c.kind === 'rotate' ? COMPONENTS_TEXT.turns(c.topic) : COMPONENTS_TEXT.slides(c.topic)) : COMPONENTS_TEXT.notBound;
+  const turns = c.speed ? COMPONENTS_TEXT.turnsAtSpeed : COMPONENTS_TEXT.turns;
+  const slides = c.speed ? COMPONENTS_TEXT.slidesAtSpeed : COMPONENTS_TEXT.slides;
+  const what = c.topic ? (c.kind === 'rotate' ? turns(c.topic) : slides(c.topic)) : COMPONENTS_TEXT.notBound;
   return c.parent ? `${what}, ${COMPONENTS_TEXT.ridesOn(c.parent)}` : what;
 }
 
 function Row({ c, now, testing, onOpen }: { c: Component; now: ComponentValue; testing: boolean; onOpen: () => void }) {
-  const value = now.value === null ? COMPONENTS_TEXT.noValue : fmt(now.value, c.units);
+  const value = now.value === null ? COMPONENTS_TEXT.noValue : fmt(wrappedValue(c, now.value), c.units);
   return (
     <li className="cmp-row">
       <button type="button" className="cmp-pick" aria-haspopup="dialog" onClick={onOpen} data-cmp-row={c.name}>
@@ -249,7 +251,8 @@ function TestTool(p: { list: Component[]; c: Component; values: Record<string, u
   const now = valueNow(c, p.values, p.test);
   const testing = p.test[c.name] !== undefined;
   const range = testRange(c);
-  const shown = now.value === null ? COMPONENTS_TEXT.noValue : fmt(now.value, c.units);
+  const value = now.value === null ? null : wrappedValue(c, now.value);
+  const shown = value === null ? COMPONENTS_TEXT.noValue : fmt(value, c.units);
   return (
     <div className="cmp-setting">
       <fieldset className="cmp-group" data-cmp-test>
@@ -272,7 +275,7 @@ function TestTool(p: { list: Component[]; c: Component; values: Record<string, u
             min={range.min}
             max={range.max}
             step={range.step}
-            value={now.value ?? 0}
+            value={value ?? 0}
             aria-label={`Test value of ${c.name}`}
             aria-valuetext={shown}
             aria-describedby={`${id}-test-hint`}
@@ -299,7 +302,7 @@ function TestTool(p: { list: Component[]; c: Component; values: Record<string, u
 // ------------------------------------------------------------------------------------------------ UI audit states
 
 /** The audit state names, in order. */
-export const COMPONENTS_AUDIT_STATES = ['Components: list', 'Components: editor'] as const;
+export const COMPONENTS_AUDIT_STATES = ['Components: list', 'Components: editor', 'Components: speed topic'] as const;
 
 interface ComponentsAuditHooks {
   showDemo(): Promise<void>;
@@ -313,7 +316,7 @@ interface ComponentsAuditHooks {
  */
 function addComponentsAuditStates(h: ComponentsAuditHooks): () => void {
   const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
-  const prepare = async (editor: boolean) => {
+  const prepare = async (editor: boolean, speed = false) => {
     // a confirmation an earlier state left open is cancelled first; this panel's editor closes by its own state
     for (const d of document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')) {
       [...d.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Cancel')?.click();
@@ -322,17 +325,20 @@ function addComponentsAuditStates(h: ComponentsAuditHooks): () => void {
     await h.showDemo();
     await frames();
     const first = DEMO_COMPONENTS[0]?.name;
-    useComponentsView.setState({ demo: DEMO_COMPONENTS, test: first ? { [first]: 35 } : {} });
+    const demo = speed ? DEMO_COMPONENTS.map((c, i) => (i ? c : { ...c, speed: true })) : DEMO_COMPONENTS;
+    useComponentsView.setState({ demo, test: first ? { [first]: 35 } : {} });
     h.scrollTo();
     await frames();
     if (editor && first) {
       h.open(first);
       await frames();
+      if (speed) document.querySelector<HTMLElement>('[data-cmp-speed]')?.scrollIntoView({ block: 'center' });
     }
   };
   const states: Field3dAuditState[] = [
     { name: COMPONENTS_AUDIT_STATES[0], enter: () => prepare(false) },
     { name: COMPONENTS_AUDIT_STATES[1], enter: () => prepare(true) },
+    { name: COMPONENTS_AUDIT_STATES[2], enter: () => prepare(true, true) },
   ];
   let off: (() => void) | null = null;
   let gone = false;

@@ -17,7 +17,7 @@
 import { create } from 'zustand';
 import type { ClientMsg, ResultMsg, ServerMsg, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField, TunableGroup } from '@shared/protocol';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT, PROTOCOL_VERSION } from '@shared/protocol';
-import { clearHistory, endValues, getSeries, pushSample, shiftSeries, toNumber } from './history';
+import { clearHistory, endValues, getSeries, pushSample, setRunning, shiftSeries, toNumber } from './history';
 import { createLinkStats, LINK_LATENCY_KEY, type LinkTime } from './linkStats';
 import { notify } from '../components/toast';
 import { COMPETITION_HOSTS_KEY, readJSON, writeJSON } from '../lib/storage';
@@ -392,6 +392,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       case 'opmodeState':
         if (!replayActive && !draft && isIdleState(msg)) contact.forget(OPMODE);
         else stampLive(OPMODE);
+        setRunning(msg.state === 'RUNNING' && !isIdleState(msg), msg.ts / 1000);
         apply({ opModeState: msg });
         if (pausedStart?.relinkedAt != null) {
           if (performance.now() - pausedStart.relinkedAt > PAUSED_START_MS) pausedStart = null;

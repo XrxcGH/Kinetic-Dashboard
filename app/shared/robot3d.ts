@@ -186,6 +186,11 @@ export interface Component extends Extra {
   /** Angle units for `rotate`, length units for `slide`. */
   units: ComponentUnits;
   /**
+   * The topic is a speed, in `units` per second: the model value is the speed summed over time, x scale + offset.
+   * Absent = the topic is the position.
+   */
+  speed?: boolean;
+  /**
    * The component this one rides on, by its `name` (an arm on a turret moves with the turret). Absent = it rides on the
    * robot. A name no component has, or a loop of parents, is listed by `parseRobot3d` and left out.
    */
@@ -506,7 +511,7 @@ const QUALITY_KEYS = ['preset', 'triangles', 'originalTriangles'] as const;
 const PART_KEYS = ['name', 'color', 'triangles', 'hidden', 'noSimplify'] as const;
 const POI_KEYS = ['id', 'name', 'type', 'color', 'label', 'xIn', 'yIn', 'zIn', 'yawDeg', 'pitchDeg', 'rollDeg', 'direction', 'camera', 'component', 'visible', 'notes'] as const;
 const CAMERA_KEYS = ['hfovDeg', 'vfovDeg', 'resolution', 'preset'] as const;
-const COMPONENT_KEYS = ['name', 'parts', 'kind', 'pivotIn', 'axis', 'topic', 'scale', 'offset', 'units', 'parent', 'min', 'max'] as const;
+const COMPONENT_KEYS = ['name', 'parts', 'kind', 'pivotIn', 'axis', 'topic', 'scale', 'offset', 'units', 'speed', 'parent', 'min', 'max'] as const;
 
 function readAlignment(r: Reader, o: Obj | undefined, path: string): Alignment {
   const d = defaultAlignment();
@@ -646,6 +651,10 @@ function readComponent(r: Reader, o: Obj, path: string, i: number): Component {
     units: r.oneOf(o, 'units', path, allowedUnits, kind === 'rotate' ? 'deg' : 'in'),
   };
   // the optional keys stay absent when the file has none, so an older file reads (and writes) exactly as before
+  if (o.speed !== undefined) {
+    if (o.speed === true) c.speed = true;
+    else if (o.speed !== false) r.err(at(path, 'speed'), `Expected true or false, found ${describe(o.speed)}.`);
+  }
   if (o.parent !== undefined) {
     const parent = r.str(o, 'parent', path, '').trim();
     if (parent) c.parent = parent;

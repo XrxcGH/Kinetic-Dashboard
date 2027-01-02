@@ -25,7 +25,16 @@ export interface Series {
 export const HOLD_GAP_S = 0.5;
 
 const series = new Map<string, Series>();
+/** Per series, its value summed over time up to each sample, for a value that is a speed (`speedSumAt`). */
+const sums = new WeakMap<Series, number[]>();
+const sumsOf = (s: Series): number[] => {
+  let sum = sums.get(s);
+  if (!sum) sums.set(s, (sum = []));
+  return sum;
+};
 let latestTs = 0; // robot seconds of the newest sample seen
+/** When an OpMode began or stopped running (robot seconds), with the running time up to then.  Empty = not told yet. */
+let runs: { t: number; on: boolean; before: number }[] = [];
 
 /** First number inside a string ("1180 ticks/s (target 1200)" -> 1180).  NaN if none. */
 export function firstNumber(s: string): number {
@@ -59,9 +68,11 @@ export function pushSample(name: string, tSec: number, value: number, advance = 
       // Far older than the newest (the robot restarted its clock): start over.
       s.t.length = 0;
       s.v.length = 0;
+      sumsOf(s).length = 0;
       delete s.ends;
       s.t.push(tSec);
       s.v.push(value);
+      sumsOf(s).push(0);
     } else {
       // A little out of order (a sample batch that overlaps the one before by a few ms): put it in its place, so the
       // series stays sorted and keeps its history instead of starting over about once a second.
@@ -69,10 +80,16 @@ export function pushSample(name: string, tSec: number, value: number, advance = 
       while (i > 0 && s.t[i - 1] > tSec) i--;
       s.t.splice(i, 0, tSec);
       s.v.splice(i, 0, value);
+      // a new first sample takes over the sum of the one it went in front of
+      const sum = sumsOf(s);
+      sum.splice(i, 0, i ? 0 : sum[0]);
+      sumFrom(s, i);
     }
   } else {
     s.t.push(tSec);
     s.v.push(value);
+    sumsOf(s).push(0);
+    sumFrom(s, n);
   }
   if (advance) {
     if (tSec > latestTs) latestTs = tSec;
@@ -82,6 +99,7 @@ export function pushSample(name: string, tSec: number, value: number, advance = 
     const drop = s.t.length - MAX_SAMPLES + 1000;
     s.t.splice(0, Math.min(drop, s.t.length));
     s.v.splice(0, Math.min(drop, s.v.length));
+    sumsOf(s).splice(0, drop);
   } else if (tSec - s.t[0] > KEEP_SECONDS + TRIM_SLACK_SECONDS) {
     // Older than KEEP_SECONDS: trimmed about once a minute, and never more (a 1 Hz series keeps its last 10 minutes).
     // The newest of the old samples stays: its value was held into the time that is kept.
@@ -90,9 +108,57 @@ export function pushSample(name: string, tSec: number, value: number, advance = 
     if (drop) {
       s.t.splice(0, drop);
       s.v.splice(0, drop);
+      sumsOf(s).splice(0, drop);
       if (s.ends) s.ends = s.ends.filter((e) => e >= s.t[0]);
     }
   }
+}
+
+/** Whether an OpMode runs from now on (robot seconds).  Speeds add up only while one does (`speedSumAt`). */
+export function setRunning(on: boolean, tSec: number) {
+  if (on === (runs.at(-1)?.on ?? true)) return;
+  // never before a sample already summed
+  const t = Math.max(tSec, latestTs);
+  runs.push({ t, on, before: runningTime(t) });
+}
+
+/** Seconds with an OpMode running up to `tSec`; all of the time before the robot first said so. */
+function runningTime(tSec: number): number {
+  for (let i = runs.length - 1; i >= 0; i--) {
+    const r = runs[i];
+    if (tSec >= r.t) return r.before + (r.on ? tSec - r.t : 0);
+  }
+  return tSec;
+}
+
+/**
+ * What sample `i`'s value adds between its time and `tSec` (no later than the next sample).  The robot sends a value only
+ * when it changes, so it holds however long that is, up to a lost link or a removed topic (`ends`).
+ */
+function addedAfter(s: Series, i: number, tSec: number): number {
+  const until = Math.min(tSec, endAfter(s, i) ?? Infinity);
+  return s.v[i] * Math.max(0, runningTime(until) - runningTime(s.t[i]));
+}
+
+function sumFrom(s: Series, from: number) {
+  const sum = sumsOf(s);
+  for (let i = Math.max(from, 1); i < s.t.length; i++) sum[i] = sum[i - 1] + addedAfter(s, i - 1, s.t[i]);
+}
+
+/**
+ * A speed series summed over time up to `tSec` (robot seconds): how far it has turned or slid.  It depends only on the
+ * samples up to `tSec`, and it is kept as samples arrive, so a lookup is one binary search.  Undefined before the first.
+ */
+export function speedSumAt(s: Series | undefined, tSec: number): number | undefined {
+  if (!s || !s.t.length || !(tSec >= s.t[0])) return undefined;
+  let lo = 0;
+  let hi = s.t.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (s.t[mid] <= tSec) lo = mid;
+    else hi = mid - 1;
+  }
+  return sumsOf(s)[lo] + addedAfter(s, lo, tSec);
 }
 
 /**
@@ -123,10 +189,12 @@ export function endAfter(s: Series, i: number): number | null {
  */
 function clockWentBack(tSec: number) {
   latestTs = tSec;
+  if (runs.length) runs = [{ t: tSec, on: runs[runs.length - 1].on, before: tSec }];
   for (const s of series.values()) {
     if (s.t.length && s.t[s.t.length - 1] > tSec) {
       s.t.length = 0;
       s.v.length = 0;
+      sums.delete(s);
       delete s.ends;
     }
   }
@@ -149,5 +217,6 @@ export function latestTime(): number {
 
 export function clearHistory() {
   series.clear();
+  runs = [];
   latestTs = 0;
 }
