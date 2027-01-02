@@ -10,7 +10,7 @@ import type {
 // Client -> server messages.  "req" (optional) is echoed back in a ResultMsg.re.
 // ---------------------------------------------------------------------------------------------------------------
 
-/** sentTs here and below: the robot clock when the app sent it. A late value is refused; `false` never is. */
+/** sentTs here and below: the robot clock when the app sent it. A late value is refused, unless it only stops something. */
 export interface SetCmd { t: 'set'; name: string; value: TopicValue; sentTs?: number; req?: number }
 export interface TuneCmd { t: 'tune'; id: string; value: unknown; sentTs?: number; req?: number }
 /** Persist current values on the robot (/sdcard/FIRST/kinetic/tunables.json); ids absent = every modified field. */
@@ -22,8 +22,9 @@ export interface OpModeRun { name: string; ts?: number }
 /**
  * `run` goes only with a STOP that nobody pressed.  The robot ignores that STOP when another run is certainly in INIT or
  * running, and answers ok with `data.otherRun` (its name).  An older library ignores `run` and stops what runs.
- * `sentTs` goes only with INIT and START: the robot clock when the app sent it, absent when unknown.  The robot refuses
- * one that arrives more than 1.5 s after that; an older library does not look at it.
+ * `sentTs`: the robot clock when the app sent it, absent when unknown.  The robot refuses an INIT or START that arrives
+ * more than 1.5 s after that, or that was sent before a STOP that is already there; it never refuses a STOP for its time.
+ * An older library does not look at it.
  */
 export interface OpModeCmd { t: 'opmode'; action: 'init' | 'start' | 'stop'; name?: string; run?: OpModeRun; sentTs?: number; req?: number }
 

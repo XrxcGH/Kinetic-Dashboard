@@ -15,7 +15,7 @@
 // ping, pong, the socket opening and closing, and values messages; no timer of its own), and each round trip also goes
 // into robot/history.ts under LINK_LATENCY_KEY without moving the graphs' right edge.
 import { create } from 'zustand';
-import type { ClientMsg, ResultMsg, ServerMsg, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField, TunableGroup } from '@shared/protocol';
+import type { ClientMsg, ResultMsg, ServerMsg, SetCmd, TestProgressMsg, TestResultMsg, TestSamplesMsg, TopicInfo, TopicValue, TunableField, TunableGroup, TuneCmd } from '@shared/protocol';
 import { DEFAULT_PORT, DEFAULT_ROBOT_HOST, FALLBACK_PORT, PROTOCOL_VERSION } from '@shared/protocol';
 import { clearHistory, endValues, getSeries, pushSample, shiftSeries, toNumber } from './history';
 import { createLinkStats, LINK_LATENCY_KEY, type LinkTime } from './linkStats';
@@ -31,7 +31,7 @@ import { ANY_VALUES, createContact, LOGS, OPMODE, TELEMETRY, TUNABLES } from './
 import { createSilence, LOOK_MS } from './silence';
 import { clearLostNotice, noteOpModeState, otherRun, showLostNotice, showPausedStart, watchStop } from './stopNotice';
 import { isIdleState, OFF_NOT_RESPONDING } from './opMode';
-import { refusedWhileSilent, TIMED } from './silentGate';
+import { LIVE_VALUE, refusedWhileSilent, STOP_HINT, TIMED } from './silentGate';
 import { checkServerMsg } from './messageCheck';
 import type { ReplayEntry, RobotStore } from './storeTypes';
 import { createConnectFailure } from './connectFailure';
@@ -192,6 +192,8 @@ let unansweredStart: { answer: Promise<ResultMsg>; action: 'init' | 'start'; nam
 let pausedStart: { action: 'init' | 'start'; at: number; relinkedAt?: number } | null = null;
 /** After a reconnect, the late STOP can take this long to end its OpMode. */
 const PAUSED_START_MS = 10_000;
+/** How long a value waits for the robot's answer: what it should stop may still move. */
+const VALUE_ANSWER_MS = 2500;
 /** A link that was gone for longer than this is no pause: the person knows by then. */
 const PAUSE_MAX_MS = 60_000;
 
@@ -257,6 +259,9 @@ export const useRobot = create<RobotStore>((set, get) => {
     if (draft) Object.assign(draft, p);
     else set(p);
   }
+
+  /** What the robot said about the kind of a value. */
+  const metaOf = (m: SetCmd | TuneCmd) => (m.t === 'set' ? get().topics[m.name]?.meta : get().tunableById[m.id]);
 
   /** What the live message being handled brings is fresh. */
   function stampLive(name: string) {
@@ -1087,7 +1092,7 @@ export const useRobot = create<RobotStore>((set, get) => {
       }
       // Nothing goes out before Kinetic's hello (connecting, the reconnect loop, another program's server on a port).
       if (get().status !== 'connected' || !ws || ws.readyState !== WebSocket.OPEN) return false;
-      if (get().notResponding && refusedWhileSilent(msg)) return false;
+      if (get().notResponding && refusedWhileSilent(msg, metaOf)) return false;
       if (gamepadsHeldOff && msg.t === 'gamepad' && msg.enabled) return false;
       // When it was sent, on the robot clock: the robot refuses motion that waited in a paused connection (opMode()
       // stamps INIT and START itself).
@@ -1102,30 +1107,31 @@ export const useRobot = create<RobotStore>((set, get) => {
           reject(new Error(REPLAY_BLOCKED_MESSAGE));
           return;
         }
-        const refused = get().status === 'connected' && get().notResponding ? refusedWhileSilent(msg) : null;
+        const refused = get().status === 'connected' && get().notResponding ? refusedWhileSilent(msg, metaOf) : null;
+        const hint = LIVE_VALUE.has(msg.t) ? `. ${STOP_HINT}` : '';
         if (refused) {
-          resolve({ t: 'result', re: -1, ok: false, error: `${OFF_NOT_RESPONDING}, so ${refused} was not sent` });
+          resolve({ t: 'result', re: -1, ok: false, error: `${OFF_NOT_RESPONDING}, so ${refused} was not sent${hint}` });
           return;
         }
         const req = reqCounter++;
         const withReq = { ...msg, req } as ClientMsg;
         if (!get().send(withReq)) {
-          reject(new Error('Not connected to the robot'));
+          reject(new Error(`Not connected to the robot${hint}`));
           return;
         }
         const timer = window.setTimeout(() => {
           pending.delete(req);
-          reject(new Error('The robot did not answer in time'));
+          reject(new Error(hint ? `The robot did not confirm this value, so it may or may not have arrived${hint}` : 'The robot did not answer in time'));
         }, timeoutMs);
         pending.set(req, { resolve, reject, timer });
       });
     },
 
     setTopic(name, value) {
-      return get().request({ t: 'set', name, value });
+      return get().request({ t: 'set', name, value }, VALUE_ANSWER_MS);
     },
     tune(id, value) {
-      return get().request({ t: 'tune', id, value });
+      return get().request({ t: 'tune', id, value }, VALUE_ANSWER_MS);
     },
     tuneSave(ids) {
       return get().request({ t: 'tuneSave', ids });
@@ -1136,7 +1142,7 @@ export const useRobot = create<RobotStore>((set, get) => {
     opMode(action, name, run) {
       const silent = get().notResponding;
       if (!run) set({ opModeSent: { action, name: name ?? null } });
-      const sentTs = action === 'stop' || clockOffset == null ? undefined : robotNowMs();
+      const sentTs = clockOffset == null ? undefined : robotNowMs(); // a STOP is never late: only its order counts
       const answer = get().request({ t: 'opmode', action, name, run, sentTs }, 10000);
       unansweredStart = action === 'stop' ? null : { answer, action, name };
       if (action !== 'stop') pausedStart = null;

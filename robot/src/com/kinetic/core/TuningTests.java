@@ -102,6 +102,7 @@ final class TuningTests {
      */
     Object handleTest(WsClient c, String t, Map<String, Object> m) throws Exception {
         if ("testStop".equals(t) || "testHeartbeat".equals(t)) {
+            if ("testStop".equals(t)) core.stopOrder.stopped(c, m, "test");
             // every handler hears it, even when one of them throws
             Object data = null;
             Exception first = null;
@@ -126,6 +127,7 @@ final class TuningTests {
                 throw new IllegalArgumentException("testStart needs target.kind \"drive\" or \"mechanism\".");
             }
             core.opMode.refuseLate("The test start", "Start the test again.", m);
+            core.stopOrder.refuseOlder(c, m, "The test start", "test");
             TestHandler h = activeTestHandler(kind);
             for (TestHandler other : testHandlers) {
                 if (other != h && safeRunning(other)) {
@@ -140,7 +142,14 @@ final class TuningTests {
             testClient = c;
             lastTestKind = kind;
             try {
-                return h.handle(t, m);
+                Object data = h.handle(t, m);
+                try {
+                    core.stopOrder.refuseOlder(c, m, "The test start", "test"); // a stop came meanwhile
+                } catch (IllegalStateException e) {
+                    h.handle("testStop", Json.obj("t", "testStop", "reason", "A stop arrived during the start."));
+                    throw e;
+                }
+                return data;
             } catch (Exception e) {
                 testClient = prevClient;
                 lastTestKind = prevKind;
@@ -160,7 +169,16 @@ final class TuningTests {
             }
             return activeTestHandler(TestHandler.KIND_DRIVE).handle(t, m);
         }
-        if ("testApply".equals(t)) core.opMode.refuseLateValue(m);
+        if ("testApply".equals(t)) {
+            Object tg = m.get("target");
+            String id = tg instanceof Map ? Json.str(castMap(tg), "id") : null;
+            String path = tg instanceof Map ? Json.str(castMap(tg), "path") : null;
+            if (Boolean.FALSE.equals(m.get("value"))) core.stopOrder.stopped(c, m, "apply/" + id);
+            else {
+                core.opMode.refuseLateValue(m);
+                core.stopOrder.refuseOlder(c, m, "The value", "apply/" + id, "tune/" + id, "tune/" + path, "set/" + path);
+            }
+        }
         String kind = Json.str(m, "targetKind");
         if (kind == null) kind = lastTestKind;
         if (kind == null || testHandler(kind) == null) {

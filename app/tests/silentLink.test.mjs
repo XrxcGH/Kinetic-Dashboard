@@ -703,9 +703,11 @@ test('while the robot is quiet, nothing that can start or keep motion is sent, e
   const sent = [
     { t: 'opmode', action: 'stop' }, hw('stop'), hw('power', 0), hw('velocity', 0), hw('pwmEnable', 0), hw('watch', 1), hw('currentLimit', 5),
     { t: 'testStop', reason: 'x' }, { t: 'testHeartbeat', held: false }, { t: 'set', name: 'Arm/go', value: false }, { t: 'tune', id: 'Arm.on', value: false },
+    { t: 'set', name: 'Shooter/TargetTps', value: 0 }, { t: 'set', name: 'Roller/Set', value: 0 }, { t: 'tune', id: 'Shooter.IDLE_RPM', value: 0 },
     { t: 'gamepad', slot: 1, enabled: false }, { t: 'competition', enabled: true },
   ];
   connect();
+  last().say({ t: 'announce', topics: [{ name: 'Roller/Set', type: 'double', writable: true, meta: { role: 'setpoint', units: 'ticks/s' } }] });
   robot.freeze();
   await run(3000);
   assert.equal(st().notResponding, true);
@@ -716,7 +718,8 @@ test('while the robot is quiet, nothing that can start or keep motion is sent, e
     assert.equal(st().send(m), false, what);
     const r = await atOnce(st().request(m));
     assert.equal(r?.ok, false, what);
-    assert.match(r.error, /^The robot is not responding, so .+ was not sent$/, what);
+    const live = ['set', 'tune', 'tuneRevert', 'testApply'].includes(m.t);
+    assert.match(r.error, live ? /^The robot is not responding, so the value was not sent\. To stop the robot, press STOP on the Driver Station\.$/ : /^The robot is not responding, so .+ was not sent$/, what);
   }
   assert.equal(wire(), n, 'nothing refused is on the wire');
   for (const m of sent) assert.equal(st().send(m), true, JSON.stringify(m));
@@ -1358,7 +1361,7 @@ test('minimized, with a robot that sends nothing: the STOPs at the end of AUTO a
 
 // ------------------------------------------------------------------------------------------------ when an INIT or START was sent
 
-test('INIT and START say when they were sent on the robot clock, also after a slow hello; STOP does not', async () => {
+test('INIT, START, and STOP say when they were sent on the robot clock, also after a slow hello', async () => {
   const AHEAD = 500_000;
   st().connect(HOST, 5810);
   last().open(clock + AHEAD - 900); // the hello took 0.9 s
@@ -1369,7 +1372,7 @@ test('INIT and START say when they were sent on the robot clock, also after a sl
   const [init, start, stop] = sent('opmode');
   between(init.sentTs, clock + AHEAD - 100, clock + AHEAD, 'INIT');
   assert.equal(start.sentTs, init.sentTs);
-  assert.equal('sentTs' in stop, false);
+  assert.equal(stop.sentTs, init.sentTs);
 });
 
 test('an INIT before the robot clock is known carries no time', () => {
@@ -1388,10 +1391,20 @@ test('Device Tester commands, a test start, and values say when they were sent o
   void st().request({ t: 'testStart', test: 'VMAX', target: { kind: 'drive', group: 'g' }, params: {} }).catch(() => {});
   between(sent('hwSet')[0].sentTs, clock + AHEAD - 100, clock + AHEAD, 'hwSet');
   between(sent('testStart')[0].sentTs, clock + AHEAD - 100, clock + AHEAD, 'testStart');
-  for (const m of [{ t: 'set', name: 'Arm/setpoint', value: 1 }, { t: 'tune', id: 'Arm.target', value: 90 }, { t: 'tuneRevert' }, { t: 'testApply', target: { id: 'kP' }, value: 1 }, { t: 'testRebuild', factory: 'f' }]) {
+  for (const m of [{ t: 'set', name: 'Arm/setpoint', value: 1 }, { t: 'tune', id: 'Arm.target', value: 90 }, { t: 'tuneRevert' }, { t: 'testApply', target: { id: 'kP' }, value: 1 }, { t: 'testRebuild', factory: 'f' }, { t: 'testStop' }]) {
     st().send(m);
     between(sent(m.t)[0].sentTs, clock + AHEAD - 100, clock + AHEAD, m.t);
   }
+});
+
+test('a value without an answer says so after 2.5 s, with what to do', async () => {
+  connect();
+  robot.got = () => {};
+  const said = st().setTopic('Shooter/TargetTps', 0).catch((e) => e.message);
+  await run(2400);
+  assert.equal(await Promise.race([said, Promise.resolve('waiting')]), 'waiting');
+  await run(200);
+  assert.equal(await said, 'The robot did not confirm this value, so it may or may not have arrived. To stop the robot, press STOP on the Driver Station.');
 });
 
 test('a Device Tester command before the robot clock is known carries no time', () => {

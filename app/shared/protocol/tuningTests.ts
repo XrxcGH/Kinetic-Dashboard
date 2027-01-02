@@ -122,7 +122,7 @@ export interface TestStartCmd {
   req?: number;
 }
 /** STOP: always wins, in the same robot step. */
-export interface TestStopCmd { t: 'testStop'; reason?: string; req?: number }
+export interface TestStopCmd { t: 'testStop'; reason?: string; sentTs?: number; req?: number }
 /** Sent every TEST_HEARTBEAT_MS while a test runs; held = the hold-to-run control is held (powered tests need it). */
 export interface TestHeartbeatCmd { t: 'testHeartbeat'; held: boolean }
 /** Apply a value live; answered by a TestResultMsg with apply set (and a ResultMsg when req is given). */

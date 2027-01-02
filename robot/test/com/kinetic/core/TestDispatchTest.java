@@ -197,7 +197,8 @@ public class TestDispatchTest {
         for (String v : values) {
             Map<String, Object> r = send("{\"t\":" + v + ",\"req\":1,\"sentTs\":" + (KineticCore.now() - 2500) + "}");
             assertEquals(v, Boolean.FALSE, r.get("ok"));
-            assertTrue(v + r, String.valueOf(r.get("error")).contains("2.5 s late, so the robot ignored it. Try again."));
+            assertTrue(v + r, String.valueOf(r.get("error")).contains("2.5 s late, so the robot ignored it. Try again."
+                    + " To stop the robot, press STOP on the Driver Station."));
         }
         Map<String, Object> build = send("{\"t\":\"testRebuild\",\"factory\":\"a.B#c\",\"req\":2,\"sentTs\":"
                 + (KineticCore.now() - 2500) + "}");
@@ -212,6 +213,131 @@ public class TestDispatchTest {
         }
     }
 
+    private Map<String, Object> set(String name, Object value, double sentTs) {
+        return send("{\"t\":\"set\",\"name\":\"" + name + "\",\"value\":" + value + ",\"req\":1,\"sentTs\":" + sentTs + "}");
+    }
+
+    @Test
+    public void aLateZeroStopsASpeedOrAPowerAndNothingElse() {
+        // app/tests/lateStops.test.mjs reads this table: the app must decide the same
+        Object[][] kinds = {
+                {"Shooter/TargetTps", null, true},
+                {"Intake/Power", null, true},
+                {"Arm/Power", null, true},
+                {"Shooter/rpm", null, true},
+                {"Robot.SHOOTER_RPM", null, true},
+                {"Shooter.FLYWHEEL_IDLE_TPS", null, true},
+                {"A/x", Json.obj("units", "ticks/s"), true},
+                {"B/x", Json.obj("units", "motor deg/s"), true},
+                {"C/x", Json.obj("units", "RPM", "role", "setpoint"), true},
+                {"D/x", Json.obj("role", "velocity"), true},
+                {"E/x", Json.obj("units", "power"), true},
+                {"F/Hold", Json.obj("role", "output"), true},
+                {"F/x", Json.obj("role", "setpoint", "mech", Json.obj("type", "flywheel")), true},
+                {"Lift.MAX_VELOCITY", null, false},
+                {"Drive/maxVelocity", Json.obj("units", "in/s"), false},
+                {"Shooter/RPMMax", Json.obj("units", "RPM"), false},
+                {"Arm.HOLD_POWER", null, false},
+                {"Shooter.READY_RPM", null, false},
+                {"Shooter/kV", Json.obj("units", "power"), false},
+                {"Lift/FeedForwardPower", null, false},
+                {"Shooter/speedTolerance", Json.obj("units", "ticks/s"), false},
+                {"Arm/TargetVelocity", null, false},
+                {"Lift/Setpoint", Json.obj("role", "setpoint", "units", "in/s"), false},
+                {"Arm/Target", null, false},
+                {"G/x", Json.obj("units", "deg"), false},
+                {"H/x", Json.obj("role", "setpoint", "units", "deg/s", "mech", Json.obj("type", "arm")), false},
+                {"Claw/Speed", Json.obj("units", "deg"), false},
+                {"I/x", Json.obj("units", "V/(deg/s)"), false},
+                {"J/x", Json.obj("units", "volts per rotation/sec"), false},
+                {"M/Velocity", Json.obj("role", "gain", "units", "power"), false},
+                {"L/Speed", Json.obj("role", "position"), false},
+                {"X/n", null, false}};        for (Object[] k : kinds) {
+            String name = (String) k[0];
+            @SuppressWarnings("unchecked") Map<String, Object> meta = (Map<String, Object>) k[1];
+            core.topics().define(name, Topic.DOUBLE, "value", true, meta, 5.0);
+            assertEquals(name, k[2], set(name, 0, KineticCore.now() - 60000).get("ok"));
+            assertEquals(name, Boolean.TRUE.equals(k[2]) ? 0.0 : 5.0, core.topics().get(name).value());
+            assertEquals(name, Boolean.FALSE, set(name, 1, KineticCore.now() - 60000).get("ok"));
+        }
+    }
+
+    /** The app connects again: what it sent over the old connection can still arrive ({@link #client}). */
+    private WsClient reconnect() {
+        WsClient old = client;
+        client = GamepadTestSupport.fakeClient(core, 2);
+        GamepadTestSupport.connect(core, client);
+        return old;
+    }
+
+    private static final String BEFORE = " was sent before the stop, so the robot ignored it.";
+
+    @Test
+    public void anOlderSpeedAfterTheStopDoesNotTurnItOnAgain() {
+        core.topics().define("Shooter/TargetTps", Topic.DOUBLE, "number", true, null, 1200.0);
+        core.topics().define("Intake/On", Topic.BOOLEAN, "toggle", true, null, true);
+        double now = KineticCore.now();
+        WsClient old = reconnect(), fresh = client;
+        assertEquals(Boolean.TRUE, set("Shooter/TargetTps", 0, now - 300).get("ok"));
+        assertEquals(Boolean.TRUE, set("Intake/On", false, now - 300).get("ok"));
+        client = old;
+        assertEquals("The value" + BEFORE, set("Shooter/TargetTps", 1500, now - 900).get("error"));
+        assertEquals("at the same time, the stop wins", Boolean.FALSE, set("Shooter/TargetTps", 1500, now - 300).get("ok"));
+        assertEquals(Boolean.FALSE, set("Intake/On", true, now - 900).get("ok"));
+        // an older stop, also a late one, is accepted and does not move the order back
+        assertEquals(Boolean.TRUE, set("Shooter/TargetTps", 0, now - 60000).get("ok"));
+        assertEquals(Boolean.FALSE, set("Shooter/TargetTps", 1500, now - 900).get("ok"));
+        assertEquals(0.0, core.topics().get("Shooter/TargetTps").value());
+        // a newer speed works; on the stop's own connection, what comes after it was sent after it
+        assertEquals(Boolean.TRUE, set("Shooter/TargetTps", 1500, now - 200).get("ok"));
+        client = fresh;
+        assertEquals(Boolean.TRUE, set("Shooter/TargetTps", 1500, now - 300).get("ok"));
+    }
+
+    @Test
+    public void aStopWithAWrongOrUnknownTimeDoesNotHoldUpWhatComesNext() {
+        core.topics().define("Shooter/TargetTps", Topic.DOUBLE, "number", true, null, 1200.0);
+        assertEquals(Boolean.TRUE, set("Shooter/TargetTps", 0, KineticCore.now() + 3600000).get("ok"));
+        reconnect();
+        assertEquals(Boolean.TRUE, set("Shooter/TargetTps", 900, KineticCore.now() + 1).get("ok"));
+        double before = KineticCore.now() - 100;
+        send("{\"t\":\"set\",\"name\":\"Shooter/TargetTps\",\"value\":0,\"req\":1}");
+        reconnect();
+        assertEquals("sent before it arrived", Boolean.FALSE, set("Shooter/TargetTps", 900, before).get("ok"));
+        assertEquals(Boolean.TRUE, set("Shooter/TargetTps", 900, KineticCore.now() + 1).get("ok"));
+    }
+
+    @Test
+    public void aRevertOrAnApplySentBeforeTheStopIsRefused() {
+        Recorder drive = new Recorder(TestHandler.KIND_DRIVE, "Tuning");
+        core.setTestHandler(drive);
+        core.setOpModeState("Tuning", "INIT");
+        double now = KineticCore.now();
+        String at = ",\"req\":1,\"sentTs\":";
+        core.stopOrder.stopped(client, Json.obj("sentTs", now - 300), "tune/Shooter.IDLE_RPM");
+        reconnect();
+        for (String ids : new String[] {"", ",\"ids\":[\"TunFixtureC.GAIN\",\"Shooter.IDLE_RPM\"]"}) {
+            assertEquals("The value" + BEFORE, send("{\"t\":\"tuneRevert\"" + ids + at + (now - 900) + "}").get("error"));
+        }
+        String apply = "{\"t\":\"testApply\",\"target\":{\"id\":\"Shooter.IDLE_RPM\"},\"value\":5" + at;
+        assertEquals("The value" + BEFORE, send(apply + (now - 900) + "}").get("error"));
+        assertTrue(drive.calls.toString(), drive.calls.isEmpty());
+        assertEquals(Boolean.TRUE, send(apply + now + "}").get("ok"));
+    }
+
+    @Test
+    public void aTestStartSentBeforeTheStopIsRefused() {
+        Recorder drive = new Recorder(TestHandler.KIND_DRIVE, "Tuning");
+        core.setTestHandler(drive);
+        core.setOpModeState("Tuning", "INIT");
+        double now = KineticCore.now();
+        send("{\"t\":\"testStop\",\"req\":2,\"sentTs\":" + (now - 300) + "}");
+        reconnect();
+        Map<String, Object> r = send(start("drive").replace("\"req\":1", "\"req\":1,\"sentTs\":" + (now - 900)));
+        assertEquals("The test start" + BEFORE, r.get("error"));
+        assertEquals(Arrays.asList("testStop"), drive.calls);
+        assertEquals(Boolean.TRUE, send(start("drive").replace("\"req\":1", "\"req\":1,\"sentTs\":" + now)).get("ok"));
+    }
     @Test
     public void everyTestCommandIsRefusedWithNoHandler() {
         Map<String, Object> r = send(start("drive"));

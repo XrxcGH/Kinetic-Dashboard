@@ -544,7 +544,7 @@ test('apply: no answer within APPLY_TIMEOUT_MS rejects', async () => {
   const p = s.apply(VT, 0.3);
   await flush();
   clock.advance(APPLY_TIMEOUT_MS);
-  await assert.rejects(p, /did not answer/);
+  await assert.rejects(p, /did not confirm this value, so it may or may not have arrived\. To stop the robot, press STOP/);
   assert.equal(s.getState().applies.kV.pending, false);
 });
 

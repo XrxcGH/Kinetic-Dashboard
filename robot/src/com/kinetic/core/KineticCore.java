@@ -162,6 +162,7 @@ public final class KineticCore {
     final CameraRoutes cameraRoutes = new CameraRoutes(this);
     final ClientCommands commands = new ClientCommands(this);
     final OpModeTracker opMode = new OpModeTracker(this);
+    final StopOrder stopOrder = new StopOrder();
     final DeviceList deviceList = new DeviceList(this);
     final GamepadInjector gamepads = new GamepadInjector(this);
     final GamepadMonitor padMonitor = new GamepadMonitor(this);

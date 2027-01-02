@@ -18,6 +18,8 @@ import static org.junit.Assert.assertTrue;
 public class LateStartTest {
     private KineticCore core;
     private final List<String> calls = new ArrayList<String>();
+    /** When a STOP that arrives during an INIT was sent, or null for none. */
+    private String duringInit;
     private final List<String> logs = Collections.synchronizedList(new ArrayList<String>());
 
     @Before
@@ -38,6 +40,7 @@ public class LateStartTest {
             @Override
             public void init(String name) {
                 calls.add("init");
+                if (duringInit != null) LateStartTest.this.send("stop", duringInit);
                 core.setOpModeState(name, "INIT");
             }
 
@@ -96,6 +99,74 @@ public class LateStartTest {
         send("init", null);
         send("stop", ago(60000));
         assertEquals(Arrays.asList("init", "stop"), calls);
+    }
+
+    @Test
+    public void anInitOrStartSentBeforeTheStopIsRefused() {
+        send("stop", ago(300)); // each send is its own connection
+        send("init", ago(900));
+        send("init", ago(200));
+        send("stop", ago(100));
+        send("start", ago(150));
+        assertEquals(Arrays.asList("stop", "init", "stop"), calls);
+        assertTrue(logs.toString(), logs.toString().contains("START was sent before the stop, so the robot ignored it."));
+        send("start", ago(0));
+        assertEquals(4, calls.size());
+    }
+
+    @Test
+    public void aStopThatComesDuringAnInitStopsIt() {
+        duringInit = ago(300);
+        send("init", ago(900));
+        assertEquals(Arrays.asList("init", "stop", "stop"), calls);
+        assertTrue(logs.toString(), logs.toString().contains("INIT was sent before the stop, so the robot ignored it."));
+        duringInit = null;
+        send("init", ago(0));
+        assertEquals("init", calls.get(3));
+        assertEquals(4, calls.size());
+    }
+
+    @Test
+    public void anOpModeStopHoldsUpOlderDeviceCommandsToo() {
+        send("stop", ago(300));
+        tester();
+        calls.clear();
+        hwSet("signCheck", 0.2, ago(900));
+        hwSet("pairNudge", 0.2, ago(900));
+        hwSet("power", 0.2, ago(200));
+        assertEquals(Arrays.asList("power=0.2"), calls);
+    }
+
+    @Test
+    public void anAutomaticStopThatWasIgnoredIsNotRemembered() {
+        core.setOpModeState("New Auto", "INIT");
+        core.commands.onClientMessage(GamepadTestSupport.fakeClient(core, 1), "{\"t\":\"opmode\",\"action\":\"stop\","
+                + "\"run\":{\"name\":\"Sample Auto\"},\"sentTs\":" + ago(300) + "}");
+        send("init", ago(900));
+        assertEquals(Arrays.asList("init"), calls);
+    }
+
+    @Test
+    public void aStopForOneRunHoldsUpOnlyThatOne() {
+        String stop = "{\"t\":\"opmode\",\"action\":\"stop\",\"run\":{\"name\":\"%s\"},\"sentTs\":" + ago(300) + "}";
+        core.commands.onClientMessage(GamepadTestSupport.fakeClient(core, 1), String.format(stop, "Other Auto"));
+        send("init", ago(900));
+        assertEquals(Arrays.asList("stop", "init"), calls);
+        core.commands.onClientMessage(GamepadTestSupport.fakeClient(core, 1), String.format(stop, "Sample Auto"));
+        send("init", ago(900));
+        assertEquals(Arrays.asList("stop", "init", "stop"), calls);
+    }
+
+    @Test
+    public void aDeviceCommandSentBeforeTheStopIsRefused() {
+        tester();
+        hwSet("power", 0, ago(300));
+        hwSet("velocity", 800, ago(900));
+        hwSet("power", 0.5, ago(200));
+        hwSet("stop", 0, ago(100));
+        hwSet("position", 1, ago(150));
+        hwSet("power", 0.5, ago(50));
+        assertEquals(Arrays.asList("power=0.0", "power=0.5", "stop=0.0", "power=0.5"), calls);
     }
 
     /** Puts the Device Tester in INIT with a handler that records each prop and value it gets. */

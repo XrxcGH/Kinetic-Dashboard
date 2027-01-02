@@ -177,7 +177,7 @@ final class OpModeTracker {
 
     /** The answer's data: null, or {@code otherRun} for an automatic STOP that was ignored. */
     @SuppressWarnings("unchecked")
-    Map<String, Object> handleOpMode(Map<String, Object> m) throws Exception {
+    Map<String, Object> handleOpMode(WsClient c, Map<String, Object> m) throws Exception {
         OpModeControl ctl = core.opModeControl;
         if (ctl == null) throw new IllegalStateException("OpMode control is not available on this robot");
         String action = Json.str(m, "action");
@@ -191,6 +191,7 @@ final class OpModeTracker {
                 if (!found) throw new IllegalArgumentException("Unknown OpMode '" + name + "'");
             }
             refuseLate("INIT", "Press INIT again.", m);
+            refuseBeforeStop(c, "INIT", name, m);
             core.logInternal("info", "Dashboard: INIT " + name);
             synchronized (initOrStart) {
                 sendingInit = true;
@@ -204,6 +205,7 @@ final class OpModeTracker {
                     sendingInit = false;
                 }
                 if (core.opModeControl != ctl) requestedInit.compareAndSet(name, null); // see controlChanged
+                undoBeforeStop(ctl, c, "INIT", name, m);
             }
         } else if ("start".equals(action)) {
             synchronized (initOrStart) {
@@ -214,6 +216,7 @@ final class OpModeTracker {
                     throw new IllegalStateException(inInit + " is in INIT, not " + name + ". Press INIT again.");
                 }
                 refuseLate("START", "Press INIT again.", m);
+                refuseBeforeStop(c, "START", inInit, m);
                 String next = requestedInit.get();
                 if (next == null || next.equals(inInit)) {
                     core.logInternal("info", "Dashboard: START " + inInit);
@@ -227,6 +230,7 @@ final class OpModeTracker {
                             ? inInit + " is stopping, so the robot ignored START. Press INIT again."
                             : next + " is about to replace " + inInit + ", so the robot ignored START. Press INIT again.");
                 }
+                undoBeforeStop(ctl, c, "START", inInit, m);
             }
         } else if ("stop".equals(action)) {
             Object run = m.get("run");
@@ -237,6 +241,9 @@ final class OpModeTracker {
                 return Json.obj("otherRun", other);
             }
             core.logInternal("info", "Dashboard: STOP " + (opName == null ? "" : opName));
+            String only = run instanceof Map ? Json.str((Map<String, Object>) run, "name") : null;
+            // before the stop itself: see undoBeforeStop
+            core.stopOrder.stopped(c, m, only == null ? "opmode" : "opmode/" + only, "hw", "test");
             String asked = requestedInit.get();
             ctl.stop();
             requestedInit.compareAndSet(asked, null);
@@ -263,9 +270,29 @@ final class OpModeTracker {
         throw new IllegalStateException(text);
     }
 
-    /** {@link #refuseLate} for a value: a late target or gain can move a mechanism. False (off) is never late. */
+    /** An INIT or START that the app sent before a STOP that is already here. A STOP for one run is only about that one. */
+    private void refuseBeforeStop(WsClient c, String what, String name, Map<String, Object> m) {
+        core.stopOrder.refuseOlder(c, m, what, "opmode", "opmode/" + name);
+    }
+
+    /**
+     * STOP never waits for an INIT or START, so one can come between the check and the INIT or START itself, and stop
+     * nothing yet: then this stops what just began.
+     */
+    private void undoBeforeStop(OpModeControl ctl, WsClient c, String what, String name, Map<String, Object> m)
+            throws Exception {
+        try {
+            refuseBeforeStop(c, what, name, m);
+        } catch (IllegalStateException e) {
+            ctl.stop();
+            requestedInit.compareAndSet(name, null);
+            throw e;
+        }
+    }
+
+    /** {@link #refuseLate} for a value that does not only stop something: a late target or gain can move a mechanism. */
     void refuseLateValue(Map<String, Object> m) {
-        if (!Boolean.FALSE.equals(m.get("value"))) refuseLate("The value", "Try again.", m);
+        refuseLate("The value", "Try again. To stop the robot, press STOP on the Driver Station.", m);
     }
 
     /**
