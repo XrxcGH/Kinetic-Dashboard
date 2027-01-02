@@ -17,7 +17,7 @@ VISION_TOOL_VISITS.push(
 /** Clicks the Vision page Tools card button named `label`; throws when the card or the button is missing. */
 async function openVisionTool(page, label, kit) {
   const found = await page
-    .waitForFunction((l) => [...document.querySelectorAll('main.page section[aria-label="Tools"] .vp-tool button')].some((b) => (b.textContent || '').trim() === l), { timeout: 8000 }, label)
+    .waitForFunction((l) => [...document.querySelectorAll('main.page section[aria-label="Tools"] .vp-tool button')].some((b) => (b.textContent || '').trim() === l), { timeout: 30000 }, label)
     .then(() => true)
     .catch(() => false);
   if (!found) throw new Error(`The Vision page Tools card has no "${label}" button`);

@@ -67,7 +67,8 @@ after(() => {
   fs.readFileSync = read;
   delete process.env.KINETIC_UPDATE_URL;
   delete globalThis.__kineticUserData;
-  if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
+  // the updater can still write its log
+  if (tmp) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 test('after a damaged settings file, automatic downloads stay off and beta updates stay on', async () => {
