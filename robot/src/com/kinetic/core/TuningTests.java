@@ -195,18 +195,31 @@ final class TuningTests {
                     ? TestHandler.KIND_DRIVE : TestHandler.KIND_MECHANISM;
         }
         TestHandler h = activeTestHandler(kind);
-        Object data = h.handle(t, m);
-        if (stop || applyKeys.length == 0) return data;
+        if (stop || applyKeys.length == 0) return h.handle(t, m);
         // The handler waits for the OpMode loop, so no lock that a stop needs is held here. A stop that came meanwhile
-        // is written again.
+        // is written again, also when the handler gave up: it can have written the value before.
+        // shortcut: a loop that hangs in the write for longer than the handler waits can still write the old value
+        // last; check in the loop's own work if that ever happens. STOP still ends the OpMode.
+        Object data = null;
+        Exception failed = null;
+        try {
+            data = h.handle(t, m);
+        } catch (Exception e) {
+            failed = e;
+        }
         try {
             core.stopOrder.refuseOlder(c, m, "The value", applyKeys);
         } catch (IllegalStateException e) {
             Map<String, Object> again = new LinkedHashMap<String, Object>(m);
             again.put("value", m.get("value") instanceof Boolean ? (Object) false : (Object) 0);
-            h.handle(t, again);
-            throw e;
+            try {
+                h.handle(t, again);
+            } catch (Exception e2) {
+                if (failed == null) failed = e2;
+            }
+            if (failed == null) failed = e;
         }
+        if (failed != null) throw failed;
         return data;
     }
 

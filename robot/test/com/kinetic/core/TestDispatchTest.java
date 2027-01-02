@@ -36,6 +36,8 @@ public class TestDispatchTest {
         int detached;
         /** Runs once during the next command, like a stop that comes meanwhile. */
         Runnable during;
+        /** Thrown once by the next command, after it did its work. */
+        RuntimeException fails;
         final List<Object> applied = new ArrayList<Object>();
 
         Recorder(String kind, String opMode) {
@@ -76,6 +78,9 @@ public class TestDispatchTest {
             Runnable d = during;
             during = null;
             if (d != null) d.run();
+            RuntimeException f = fails;
+            fails = null;
+            if (f != null) throw f;
             if ("testStart".equals(type) && busy) throw new IllegalStateException("A test is already running.");
             if ("testStart".equals(type)) busy = true;
             if ("testStop".equals(type)) busy = false;
@@ -290,7 +295,8 @@ public class TestDispatchTest {
                 {"Extend.SPEED", null, false},
                 {"Telescope/Speed", null, false},
                 {"X/n", null, false}
-        };        for (Object[] k : kinds) {
+        };
+        for (Object[] k : kinds) {
             String name = (String) k[0];
             @SuppressWarnings("unchecked") Map<String, Object> meta = (Map<String, Object>) k[1];
             core.topics().define(name, Topic.DOUBLE, "value", true, meta, 5.0);
@@ -407,6 +413,30 @@ public class TestDispatchTest {
         // a target without a path does not hold up another one
         assertEquals(Boolean.TRUE, send("{\"t\":\"testApply\",\"target\":{\"id\":\"Other.ON\"},\"value\":true,\"req\":1,"
                 + "\"sentTs\":" + (now - 900) + "}").get("ok"));
+    }
+
+    @Test
+    public void aStopDuringAnApplyThatFailsIsWrittenAgainToo() {
+        final Recorder drive = new Recorder(TestHandler.KIND_DRIVE, "Tuning");
+        core.setTestHandler(drive);
+        core.setOpModeState("Tuning", "INIT");
+        final double now = KineticCore.now();
+        final WsClient other = GamepadTestSupport.fakeClient(core, 3);
+        final String apply = "{\"t\":\"testApply\",\"target\":{\"id\":\"Intake.ON\"},";
+        drive.during = new Runnable() {
+            @Override
+            public void run() {
+                core.commands.onClientMessage(other, apply + "\"value\":false,\"sentTs\":" + (now - 300) + "}");
+                drive.fails = new IllegalStateException("still running after 20 s");
+            }
+        };
+        assertEquals("still running after 20 s",
+                send(apply + "\"req\":1,\"value\":true,\"sentTs\":" + (now - 900) + "}").get("error"));
+        assertEquals(Arrays.<Object>asList(true, false, false), drive.applied);
+        // without a stop, a failed apply is not written again
+        drive.fails = new IllegalStateException("no");
+        assertEquals("no", send(apply + "\"req\":1,\"value\":true,\"sentTs\":" + now + "}").get("error"));
+        assertEquals(4, drive.applied.size());
     }
 
     /** A constant of robot code. */
