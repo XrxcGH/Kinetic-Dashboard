@@ -124,7 +124,7 @@ test('reviewOf: keep, again, and discard; anything else is no review', () => {
 });
 
 test('legends: "X or B" only when the robot reads B; the default arguments keep the older text', () => {
-  assert.equal(R.legendText('powered', true, true), 'To stop: any key, a click, STOP, or gamepad X or B. STOP on the Driver Station always works.');
+  assert.equal(R.legendText('powered', true, true), 'To stop: any key, a click, STOP, or gamepad X or B. If it does not stop, press STOP on the Driver Station. If that fails, turn off the robot\'s main power switch.');
   assert.equal(R.legendText('hand', true, true), 'To stop: Esc, STOP, or gamepad X or B.');
   assert.equal(R.legendText('powered', true), R.LEGENDS.powered);
   assert.equal(R.legendText('powered', false, true), R.LEGENDS_NO_PAD.powered, 'no gamepad stop: no B either');

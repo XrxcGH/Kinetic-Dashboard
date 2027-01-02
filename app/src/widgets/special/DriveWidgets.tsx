@@ -565,8 +565,8 @@ export function OdometryView({
         )}
       </div>
       {(movedLine || rows >= 4) && (
-        <div className={`row mono ${old ? 'is-old' : ''}`} style={{ justifyContent: 'space-between', gap: 4, flexWrap: 'nowrap', fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap' }}>
-          {rows >= 4 && <span title="Heading">{heading}</span>}
+        <div className={`row mono ${old ? 'is-old' : ''}`} style={{ justifyContent: 'space-between', gap: '0 8px', flexWrap: 'wrap', fontSize: 12, lineHeight: 1.3, whiteSpace: 'nowrap' }}>
+          {rows >= 4 && <span>Heading {heading}</span>}
           {movedLine && <span title="Straight-line distance from the reference point">Moved {fx(moved)} in</span>}
         </div>
       )}

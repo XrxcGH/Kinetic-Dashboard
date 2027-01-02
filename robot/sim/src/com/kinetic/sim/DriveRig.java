@@ -108,7 +108,7 @@ public final class DriveRig implements TestHandler {
         KineticTestRunner r = runner;
         String test = r == null ? null : r.runningTest();
         PowerGuard.Trip fault = r == null ? null : r.fault();
-        if (test != null) return "Running " + test + ". STOP on the Driver Station or in Kinetic stops it.";
+        if (test != null) return "Running " + test + ". To stop it, press STOP in Kinetic or on the Driver Station.";
         if (fault != null) return "Stopped by a fault: " + fault.message;
         return "Ready (" + (started ? "running" : "INIT") + "): start a test on Kinetic's Drive Tuning page ("
                 + io.motorCount() + (plant.truth().tank ? " tank" : " mecanum") + " motors, localizer "

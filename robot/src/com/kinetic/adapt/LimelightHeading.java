@@ -161,7 +161,7 @@ final class LimelightHeading implements Runnable {
         }
         if (warn) {
             Reflect.warn("The Limelight has accepted no robot heading for 0.5 s, so its MegaTag 2 pose can be wrong. Check"
-                    + " the camera's cable and power. After a request that hangs, it can take up to 15 s to go on.");
+                    + " the camera's cable and power. After a request that hangs, new headings can take up to 15 s to reach the camera again.");
         }
         return true;
     }

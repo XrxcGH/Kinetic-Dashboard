@@ -559,6 +559,19 @@ test('no STOP button says that STOP failed when the link was lost: it may have a
   }
 });
 
+for (const host of Object.keys(HOSTS)) {
+  test(`${host}: a refused STOP is said once in the run view`, async () => {
+    const { sock } = await timedRun(host);
+    await inAct(() => D.key(' '));
+    await stopsOut(sock);
+    await answer(sock, false);
+    await inAct(() => wait(200));
+    const text = D.win.document.querySelector('[data-run-overlay]').textContent;
+    assert.equal(text.match(/Press STOP on the Driver Station/g)?.length, 1, text);
+    assert.doesNotMatch(text, /did not confirm STOP/);
+  });
+}
+
 test('Autos & Field: the run view shows a STOP that was not confirmed, in place of "Stopping."', async () => {
   await timedRun('Autos & Field');
   await inAct(() => D.key(' '));

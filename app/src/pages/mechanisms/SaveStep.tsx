@@ -387,7 +387,8 @@ export function SaveStep({ name, kinetic, session, context, dispatch, saveProjec
       {directions.warning && (
         <p className="mx-callout mx-callout-warn" role="status" data-mech-direction-warning>
           <Icon name="alert" size={16} />
-          <span>{directions.warning}</span>
+          {/* this is the Save step, so the warning does not name it */}
+          <span>{directions.warning.replace(' on the Save step (Starter template)', '')}</span>
         </p>
       )}
 

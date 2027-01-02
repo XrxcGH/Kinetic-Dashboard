@@ -281,6 +281,10 @@
   .ab-tb-view {
     gap: 0;
   }
+  /* the stopwatch keeps the normal gap before Red and Blue */
+  .ab-optimize-btn {
+    margin-right: var(--space-1);
+  }
   .ab-tb-file,
   .ab-tb-title,
   .ab-tb-actions {

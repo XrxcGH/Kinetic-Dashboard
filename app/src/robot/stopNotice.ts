@@ -54,7 +54,7 @@ const closeOffline: (() => void)[] = [];
 /** STOP was pressed while not connected: said until its time is over, or the link is back. */
 export function showStopOffline(): void {
   const closeWhen = new Promise<void>((resolve) => closeOffline.push(resolve));
-  notify('Not connected to the robot. Use the Driver Station to stop the robot.', 'err', { once: true, stop: true, closeWhen });
+  notify('Not connected to the robot. Press STOP on the Driver Station.', 'err', { once: true, stop: true, closeWhen });
 }
 
 /** The link was lost while `name` was running, or else in INIT. */
@@ -70,7 +70,7 @@ export function showLostNotice(name: string, running: boolean): void {
       return;
     }
     const what = running ? `while ${name} was running. It may still be running.` : `while ${name} was in INIT. It may be running now.`;
-    notify(`Lost the robot ${what} Use the Driver Station to stop it.`, 'err', { timeoutMs: 0, closeWhen, stop: true });
+    notify(`Lost the robot ${what} Press STOP on the Driver Station.`, 'err', { timeoutMs: 0, closeWhen, stop: true });
   }, 0);
 }
 

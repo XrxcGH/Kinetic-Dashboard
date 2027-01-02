@@ -93,8 +93,9 @@ test('the Odometry card leaves out the rows that do not fit, and takes them back
   assert.deepEqual(rowsAt(240), ['Heading', 'ΔX', 'Expect'], 'the last tiles leave first');
   assert.deepEqual(rowsAt(190), ['Heading', 'Expect']);
   assert.deepEqual(rowsAt(130), ['Heading'], 'at the smallest size only the position and the heading stay');
-  assert.deepEqual(rowsAt(80), [], 'a narrow card has the heading in a line, not half a tile');
-  assert.match(card.textContent, /85\.9°/);
+  assert.deepEqual(rowsAt(80), ['Heading'], 'a narrow card has the heading in a line, not half a tile');
+  assert.equal(card.querySelectorAll('.sp-pose .sp-stat').length, 2);
+  assert.match(card.textContent, /Heading 85\.9°/, 'with its label');
   assert.deepEqual(rowsAt(300), ['Heading', 'ΔX', 'Traveled', 'Expect'], 'a taller card shows them again');
 
   // after Zero here, a card too short for the Moved tile shows it in a line of its own

@@ -50,7 +50,7 @@ const bar = () => {
   const b = [...page.host.querySelectorAll('.connbar button')].find((x) => /STOP$/.test(x.textContent.trim()));
   return b ? { off: b.disabled, tip: b.title, first: b === first } : null;
 };
-const LOST = { off: true, tip: 'Not connected: use the Driver Station to stop the robot', first: true };
+const LOST = { off: true, tip: 'Not connected: press STOP on the Driver Station', first: true };
 
 // First: no test before it may have connected.
 test('before there was a connection, the bar has no STOP', async () => {
@@ -162,7 +162,7 @@ test('a press on STOP that the link is lost during says that STOP cannot go out'
   await press('pointerup');
   await press('click');
   await wait(30);
-  assert.match(page.host.ownerDocument.body.textContent, /Not connected to the robot\. Use the Driver Station to stop the robot\./);
+  assert.match(page.host.ownerDocument.body.textContent, /Not connected to the robot\. Press STOP on the Driver Station\./);
 });
 
 test('STOP in the practice drill, with the link lost while an OpMode runs, says that it cannot send', async () => {
@@ -175,7 +175,7 @@ test('STOP in the practice drill, with the link lost while an OpMode runs, says 
   // The connection-lost message may be up; the drill's STOP takes the pointer, not the click.
   await M.act(async () => void D.click(D.win.document.querySelector('[data-run-stop]')));
   await wait(30);
-  assert.match(D.win.document.body.textContent, /Not connected to the robot\. Use the Driver Station to stop the robot\./);
+  assert.match(D.win.document.body.textContent, /Not connected to the robot\. Press STOP on the Driver Station\./);
   // The view covers the messages, so it says it itself.
   assert.match(D.win.document.querySelector('[data-run-overlay] .ro-stop-note')?.textContent ?? '', /Not connected to the robot\./);
   assert.equal(sock.of('opmode').length, 0);
@@ -183,7 +183,7 @@ test('STOP in the practice drill, with the link lost while an OpMode runs, says 
 
 // A message that was closed takes 200 ms to leave: looked for sooner, the old one answers.
 const LEAVE_MS = 250;
-const NOT_CONNECTED = /Not connected to the robot\. Use the Driver Station to stop the robot\./;
+const NOT_CONNECTED = /Not connected to the robot\. Press STOP on the Driver Station\./;
 const said = () => NOT_CONNECTED.test(D.win.document.body.textContent);
 
 test('Esc says that STOP cannot go out after a lost link, also with nothing running at the last report', async () => {

@@ -891,7 +891,7 @@ test('a link lost while an OpMode runs says so once, until Kinetic connects agai
   await run(1600);
   assert.equal(M.toasts.length, 1);
   const [t] = M.toasts;
-  assert.equal(t.text, 'Lost the robot while Drive was running. It may still be running. Use the Driver Station to stop it.');
+  assert.equal(t.text, 'Lost the robot while Drive was running. It may still be running. Press STOP on the Driver Station.');
   assert.deepEqual([t.kind, t.timeoutMs, t.open], ['err', 0, true]);
   last().open();
   await settle();

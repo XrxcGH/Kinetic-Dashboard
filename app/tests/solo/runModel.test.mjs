@@ -109,12 +109,12 @@ test('stop reasons are plain sentences, each distinct; the run view words and le
   assert.equal(R.runStateAnnounce('counting'), 'Starting', 'the seconds are never announced');
   assert.deepEqual(['running', 'push', 'still', 'done', 'stopped', 'fault'].map((s) => R.runStateWord(s)), ['Running', 'Push now', 'Hold still', 'Done', 'Stopped', 'Fault']);
   assert.equal(R.CANCELLED_TEXT, 'Canceled. Nothing was sent to the robot.');
-  assert.equal(R.LEGENDS.powered, 'To stop: any key, a click, STOP, or gamepad X. STOP on the Driver Station always works.');
+  assert.equal(R.LEGENDS.powered, 'To stop: any key, a click, STOP, or gamepad X. If it does not stop, press STOP on the Driver Station. If that fails, turn off the robot\'s main power switch.');
   assert.equal(R.LEGENDS.hand, 'To stop: Esc, STOP, or gamepad X.');
   // gamepad X is named only when it really stops the run (a page holds the remote, it is on, and the library has it)
-  assert.equal(R.legendText('powered', false), 'To stop: any key, a click, or STOP. STOP on the Driver Station always works.');
+  assert.equal(R.legendText('powered', false), 'To stop: any key, a click, or STOP. If it does not stop, press STOP on the Driver Station. If that fails, turn off the robot\'s main power switch.');
   assert.equal(R.legendText('hand', false), 'To stop: Esc or STOP.');
-  assert.equal(R.legendText('band', false), 'To stop: Esc or STOP. STOP on the Driver Station always works.');
+  assert.equal(R.legendText('band', false), 'To stop: Esc or STOP. If it does not stop, press STOP on the Driver Station. If that fails, turn off the robot\'s main power switch.');
   assert.equal(R.legendText('powered', true), R.LEGENDS.powered);
   assert.equal(R.legendText('opmode', false), R.LEGENDS.opmode);
   for (const k of ['powered', 'hand', 'band', 'opmode']) assert.doesNotMatch(R.legendText(k, false), /gamepad/);

@@ -18,7 +18,7 @@ import { OFF_NOT_RESPONDING } from '../../robot/opMode';
 import { useCompetitionOff } from '../../robot/selectors';
 import { useSeasonTiming } from '../../lib/season';
 import { Icon } from '../../components/icons';
-import { notify } from '../../components/toast';
+import { notify, useStopToast } from '../../components/toast';
 import {
   OPMODE_CONNECTION_LOST,
   OPMODE_ENDED,
@@ -122,6 +122,7 @@ export function TimedAutoHost() {
   const running = active?.state === 'RUNNING';
   const { act } = useOpModeActions();
   const countdown = useCountdown();
+  const stopToast = useStopToast(); // the run view shows it, in place of "Stopping." and of "did not confirm STOP"
   const [timed, setTimedState] = useState<AutoRun | null>(null);
   const timedRef = useRef<AutoRun | null>(null);
   const setTimed = (t: AutoRun | null) => {
@@ -341,13 +342,15 @@ export function TimedAutoHost() {
           ? 'Step back from the robot.'
           : timed.phase === 'ended'
             ? undefined
-            : timed.stopFailed
-              ? OPMODE_STOP_FAILED
-              : timed.stopReason
-                ? OPMODE_STOPPING
-                : timed.phase === 'starting'
-                  ? 'Sending START.'
-                  : undefined
+            : stopToast
+              ? undefined
+              : timed.stopFailed
+                ? OPMODE_STOP_FAILED
+                : timed.stopReason
+                  ? OPMODE_STOPPING
+                  : timed.phase === 'starting'
+                    ? 'Sending START.'
+                    : undefined
       }
       secondsLeft={countdown.secondsLeft}
       elapsedS={timed.phase === 'running' ? elapsed : timed.phase === 'starting' ? 0 : undefined}

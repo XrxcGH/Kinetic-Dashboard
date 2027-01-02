@@ -264,7 +264,7 @@ test('on one line, what to do comes first', () => {
   assert.deepEqual([...document.querySelectorAll('.toast-words > *')].map((e) => e.textContent), ['The auto is not running', 'Pick an auto, then press INIT again.', 'The picked auto “Far 5” is not on the robot.']);
   oneLine(false);
   assert.deepEqual(texts(), ['The picked auto “Far 5” is not on the robot. Pick an auto, then press INIT again.']);
-  assert.deepEqual(M.doFirst('Lost the robot while Auto was running. It may still be running. Use the Driver Station to stop it.'), ['Use the Driver Station to stop it.', 'Lost the robot while Auto was running. It may still be running.']);
+  assert.deepEqual(M.doFirst('Lost the robot while Auto was running. It may still be running. Press STOP on the Driver Station.'), ['Press STOP on the Driver Station.', 'Lost the robot while Auto was running. It may still be running.']);
   assert.deepEqual(M.doFirst('INIT failed: the robot refused'), ['', 'INIT failed: the robot refused']);
   assert.deepEqual(M.doFirst('Stop the OpMode first.'), ['Stop the OpMode first.', '']);
 });

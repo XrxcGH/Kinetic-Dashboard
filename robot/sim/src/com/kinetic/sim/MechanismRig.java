@@ -607,7 +607,7 @@ public final class MechanismRig implements TestHandler, SimTuneIO.Resolver, SimT
             SimTuneIO io = devices.last();
             String what = io == null ? "" : io.summary();
             return "Running " + test + (what.isEmpty() ? "" : " on " + what)
-                    + ". STOP on the Driver Station or in Kinetic stops it.";
+                    + ". To stop it, press STOP in Kinetic or on the Driver Station.";
         }
         if (fault != null) return "Stopped by a fault: " + fault.message;
         return "Ready (" + (started ? "running" : "INIT") + "): start a test on Kinetic's Mechanisms page.";

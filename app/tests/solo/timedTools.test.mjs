@@ -265,7 +265,7 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   assert.equal(OPM.timedViewState({ phase: 'counting' }), 'counting');
   assert.equal(OPM.timedViewState({ phase: 'starting' }), 'running');
   assert.equal(OPM.timedViewState({ phase: 'ended', end: 'stopped' }), 'stopped');
-  assert.equal(legendText('opmode', false), 'To stop: any key, a click, or STOP. STOP on the Driver Station always works.');
+  assert.equal(legendText('opmode', false), 'To stop: any key, a click, or STOP. If it does not stop, press STOP on the Driver Station. If that fails, turn off the robot\'s main power switch.');
 
   const src = read('src/components/OpModeRunner.tsx');
   assert.match(src, /useCancelInputs\(timedLive, \(i\) => stopTimed\(opModeStopReason\(i\), i\.via === 'key' && i\.repeat\)\);/, 'every input stops the run');
@@ -275,7 +275,7 @@ test('OpMode runner: nothing is sent before 0, and every run view stop sends OpM
   const send = src.slice(src.indexOf('const sendTimedStop = '), src.indexOf('const sendTimedStop = ') + 700);
   assert.match(send, /void act\('stop', undefined, auto && t \? \{ name: t\.name, ts: t\.ts \} : undefined\)\.then\(\(ok\) => \{/, 'only a STOP nobody pressed names its run');
   assert.match(send, /setStopFailed\(!ok\)/, 'an unconfirmed STOP is shown');
-  assert.equal(OPM.OPMODE_STOP_FAILED, 'The robot did not confirm STOP. Use STOP on the Driver Station.');
+  assert.equal(OPM.OPMODE_STOP_FAILED, 'The robot did not confirm STOP. Press STOP on the Driver Station.');
   // a lost connection never reads as "Stopped", and STOP is sent again on reconnect while that OpMode runs
   assert.match(src, /if \(live && !connected\) \{\s*\/\/[^\n]*\n\s*oweStop\(t\.name, t\.ts \?\? null, false\);\s*endTimed\('fault', OPMODE_CONNECTION_LOST\);/);
   // a failed START response sends STOP unless the run already counts as running

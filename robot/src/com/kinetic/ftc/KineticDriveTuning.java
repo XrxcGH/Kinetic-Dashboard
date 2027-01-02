@@ -105,7 +105,7 @@ public class KineticDriveTuning extends LinearOpMode {
             String test = runner.running() ? runner.runningTest() : null;
             PowerGuard.Trip fault = runner.fault();
             if (test != null) {
-                line = "Running " + test + ". STOP on the Driver Station or in Kinetic stops it.";
+                line = "Running " + test + ". To stop it, press STOP in Kinetic or on the Driver Station.";
             } else if (fault != null) {
                 line = "Stopped by a fault: " + fault.message;
             } else {

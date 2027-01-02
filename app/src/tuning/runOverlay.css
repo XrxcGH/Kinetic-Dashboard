@@ -232,6 +232,8 @@
 }
 .ro-band .ro-actions {
   grid-area: actions;
+  /* at the top: a long stop legend never moves STOP out of the band's view */
+  align-self: start;
   flex-direction: column;
   align-items: stretch;
   margin-top: 0;

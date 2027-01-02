@@ -49,8 +49,8 @@ export const UNGUARDED_LINE = 'No frozen-position check on this run.';
 export const REFUSE_SPEC_CHANGED = 'The test changed during the countdown. Start it again.';
 export const WAKE_FALLBACK = 'Keep the laptop awake while you test.';
 
-/** Always true, whatever Kinetic does: the end of the stop sentence. */
-export const HUB_STOP = 'STOP on the Driver Station always works.';
+/** What to do when a stop does not work: the end of the stop sentence. */
+export const HUB_STOP = 'If it does not stop, press STOP on the Driver Station. If that fails, turn off the robot\'s main power switch.';
 
 /**
  * The one sentence that says how to stop, for every page.  `any`: any key or click stops it too (a latched run or a

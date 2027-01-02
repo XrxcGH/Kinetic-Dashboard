@@ -361,7 +361,7 @@ export function onEscStop(e: EscKey): void {
       if (stopsSent === before) void sendEscStop();
     }, 0);
   } else {
-    // sendStop sends STOP, or (not connected) shows "Not connected to the robot. Use the Driver Station to stop the robot."
+    // sendStop sends STOP, or (not connected) shows "Not connected to the robot. Press STOP on the Driver Station."
     void sendEscStop();
   }
   if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {

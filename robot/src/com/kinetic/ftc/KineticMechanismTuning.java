@@ -136,7 +136,7 @@ public class KineticMechanismTuning extends LinearOpMode {
             if (test != null) {
                 String what = devices.summary();
                 line = "Running " + test + (what == null || what.isEmpty() ? "" : " on " + what)
-                        + ". STOP on the Driver Station or in Kinetic stops it.";
+                        + ". To stop it, press STOP in Kinetic or on the Driver Station.";
             } else if (fault != null) {
                 line = "Stopped by a fault: " + fault.message;
             } else {

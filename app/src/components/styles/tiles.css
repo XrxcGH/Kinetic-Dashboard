@@ -125,6 +125,13 @@
   .sp-stats.sp-pose {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* the smallest cards: the whole value, "-179.9" included, never "-130..." (6 mono characters in half the card) */
+  .sp-stats.sp-pose .sp-stat.big {
+    padding: 8px 4px;
+  }
+  .sp-stats.sp-pose .sp-stat.big .v {
+    font-size: clamp(11px, calc(13.8cqi - 4px), 16px);
+  }
   /* odd: with two tiles (the smallest Odometry card), both stay in one row */
   .sp-stats.sp-pose > :last-child:nth-child(odd) {
     grid-column: 1 / -1;

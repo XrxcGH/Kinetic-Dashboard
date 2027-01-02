@@ -39,7 +39,7 @@ test('with the link lost while an OpMode runs, STOP says that it cannot send, as
     sock.close();
     sock.onclose?.({ code: 1006 });
   });
-  const said = () => /Not connected to the robot\. Use the Driver Station to stop the robot\./.test(D.win.document.body.textContent);
+  const said = () => /Not connected to the robot\. Press STOP on the Driver Station\./.test(D.win.document.body.textContent);
   const closeAll = () => M.act(async () => D.win.document.querySelectorAll('.toast button[aria-label^="Dismiss"], .toast-close').forEach((b) => b.click()));
   assert.equal(said(), false);
   for (let i = 0; i < 2; i++) {
@@ -57,7 +57,7 @@ test('with the link lost while an OpMode runs, STOP says that it cannot send, as
 
 test('in a replay, STOP says that it cannot send', async () => {
   const page = await D.mount(M.createElement('div', null, M.createElement(M.TestControls), M.createElement(M.ToastHost)));
-  const said = () => /Not connected to the robot\. Use the Driver Station to stop the robot\./.test(D.win.document.body.textContent);
+  const said = () => /Not connected to the robot\. Press STOP on the Driver Station\./.test(D.win.document.body.textContent);
   await M.act(async () => M.useRobot.getState().startReplay('run', [{ lt: 0, m: { t: 'opmodeState', name: 'Tele Plain', state: 'RUNNING', ts: 1 } }]));
   assert.equal(said(), false);
   await press(page);

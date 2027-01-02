@@ -284,6 +284,8 @@ export function ConnectionBar() {
   // To type another address, disconnect first: then the box is back.
   const showAddr = !(((connected && !replay && showDetails) || (lost && status !== 'disconnected')) && lv >= LV_NO_ADDR);
   const iconDisconnect = (connected || lost) && lv >= LV_ICON_DISCONNECT;
+  // The same after "Stop trying", where Connect stands in its place: its word would push the alliance off a narrow bar.
+  const iconConnect = lost && lv >= LV_ICON_DISCONNECT;
 
   useEffect(() => {
     if (!showDetails) setDetailsOpen(false);
@@ -382,7 +384,8 @@ export function ConnectionBar() {
         )}
         {status === 'disconnected' || replay ? (
           <button
-            className="btn primary"
+            className={`btn primary${iconConnect ? ' icon' : ''}`}
+            aria-label={iconConnect ? 'Connect' : undefined}
             onClick={() => connectTo(addr)}
             disabled={replay || competitionLocal}
             title={
@@ -393,7 +396,7 @@ export function ConnectionBar() {
                   : 'Connect to the robot'
             }
           >
-            Connect
+            {iconConnect ? <LineIcon className="" d={LINE_ICONS.plug} size={18} /> : 'Connect'}
           </button>
         ) : (
           <button

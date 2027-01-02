@@ -523,8 +523,8 @@ session, and the server port with its fallback and `server.json`).
 ## Safety
 
 - **The dashboard can drive a real robot.** INIT/START from the dashboard, the virtual gamepad, and the Device Tester
-  move motors. Put the robot on blocks or keep a driver at the Driver Station, ready to press STOP. The Driver Station
-  STOP button always works.
+  move motors. Put the robot on blocks or keep a driver at the Driver Station, ready to press STOP. If that
+  fails, turn off the robot's main power switch.
 - **Kinetic's tests are built for one person.** They cap every motor at 0.6 by default
   (`Kinetic.tuning.maxPower` sets your own cap), stop on X, B, or BACK on either gamepad, and stop a stalled motor.
   `Kinetic.tuning.requireHold(true)` makes every powered test run only while the button is held in the app, and

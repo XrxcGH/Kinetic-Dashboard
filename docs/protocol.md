@@ -281,7 +281,7 @@ An INIT or START can wait in a paused connection and arrive seconds later, when 
 
 A STOP that nobody pressed says which run it is for, so one that arrives late never ends a newer run: `{"t": "opmode", "action": "stop", "run": {"name": "Left auto", "ts": 81250.5}}`. `ts` is the `ts` of the run's `opmodeState` (INIT or RUNNING); it is absent when the app does not know it. A robot library newer than 1.9.16 does not stop when it is certain that another run is in INIT or running: an OpMode with another name, or with the same name and an INIT later than `ts`. It then answers `ok` with `data` `{"otherRun": "Drive"}`, the OpMode that goes on, and the app says so. In doubt, it stops.
 
-A STOP from a person (**STOP** or **Esc**) never carries `run`, and always stops. An older library ignores `run` and stops whatever runs.
+A STOP from a person (**STOP** or **Esc**) never carries `run`, so it is not limited to one run: it stops whatever runs. An older library ignores `run` and stops whatever runs.
 
 ## Device Tester
 
