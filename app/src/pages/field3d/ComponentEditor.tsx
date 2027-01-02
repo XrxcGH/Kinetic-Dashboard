@@ -23,7 +23,7 @@ const AXES: { id: 'x' | 'y' | 'z'; label: string; vec: Vec3 }[] = [
   { id: 'z', label: 'Z', vec: [0, 0, 1] },
 ];
 const SPEED_UNIT_LABEL: Record<ComponentUnits, string> = {
-  deg: 'Degrees per second', rad: 'Radians per second', in: 'Inches per second', mm: 'Millimeters per second', m: 'Meters per second',
+  deg: 'Degrees/s', rad: 'Radians/s', in: 'Inches/s', mm: 'Millimeters/s', m: 'Meters/s',
 };
 /** The topic roles listed first in the value picker: a mechanism's values (a position, or a measured value). */
 const MECHANISM_ROLES = ['position', 'measured'];

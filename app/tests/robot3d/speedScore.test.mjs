@@ -155,7 +155,7 @@ test('the score: two finite numbers, red then blue, else a dash for what is miss
 test('the editor has the speed switch, and the page has the score with its words and no default topic', () => {
   const editor = read('src/pages/field3d/ComponentEditor.tsx');
   assert.match(editor, /checked=\{!!c\.speed\}/);
-  assert.match(editor, /Degrees per second/);
+  assert.match(editor, /Degrees\/s/);
   assert.match(read('src/pages/field3d/componentsView.ts'), /\['speed', 'parent', 'min', 'max'\]/);
   assert.match(read('src/pages/field3d/Field3dView.tsx'), /<ScoreControl \/>/);
   const score = read('src/pages/field3d/ScoreControl.tsx');

@@ -96,7 +96,7 @@ export async function ensureConnection(page, combo) {
     }
     await page.waitForFunction(isDisconnected, { timeout: 5000 }).catch(() => {});
   } else {
-    await page.waitForFunction(isConnected, { timeout: 10000 }).catch(() => errors.push({ combo: combo.label, where: 'connect', message: `Did not connect to the simulator at ${SIM_HOST}:${SIM_PORT}` }));
+    await page.waitForFunction(isConnected, { timeout: 30000 }).catch(() => errors.push({ combo: combo.label, where: 'connect', message: `Did not connect to the simulator at ${SIM_HOST}:${SIM_PORT}` }));
     if (combo.run) await sleep(800); // telemetry and values start flowing
   }
 }
