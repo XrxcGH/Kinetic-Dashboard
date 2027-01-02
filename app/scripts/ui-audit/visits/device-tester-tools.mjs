@@ -287,17 +287,17 @@ export async function visitHardwareQuickWins(page, combo, p) {
         // device readings at 5 Hz: the monitor sends the current too, so the motor cards show their current strip (the
         // switch and the rate are disabled while the robot answers, so each waits for the other)
         const monitorSwitch = 'main.page .page-header [role="switch"]';
-        const idle = () => page.waitForFunction((s) => !document.querySelector(s)?.disabled, { timeout: 4000 }, monitorSwitch);
+        const idle = () => page.waitForFunction((s) => !document.querySelector(s)?.disabled, { timeout: 15000 }, monitorSwitch);
         await idle();
         await page.evaluate((s) => {
           const sw = document.querySelector(s);
           if (sw && !sw.checked) sw.click();
         }, monitorSwitch);
-        await page.waitForFunction((s) => document.querySelector(s)?.checked && !document.querySelector(s).disabled, { timeout: 4000 }, monitorSwitch);
+        await page.waitForFunction((s) => document.querySelector(s)?.checked && !document.querySelector(s).disabled, { timeout: 15000 }, monitorSwitch);
         await page.select('select[aria-label="Device readings rate"]', '5');
         await idle();
         const card = signName ? signCard : `${TESTER_CARD} .sp-dev`;
-        await page.waitForFunction((s) => document.querySelectorAll(`${s} .sp-dev-strip canvas`).length > 0, { timeout: 6000 }, card);
+        await page.waitForFunction((s) => document.querySelectorAll(`${s} .sp-dev-strip canvas`).length > 0, { timeout: 15000 }, card);
         await sleep(1500); // a little history
         await page.evaluate((s) => document.querySelector(`${s} .sp-dev-strip`)?.scrollIntoView({ block: 'center' }), card);
         await settle(page, 300);

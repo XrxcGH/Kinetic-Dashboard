@@ -56,6 +56,21 @@ test('--sizes keeps only the named sizes', () => {
   assert.equal(list('--quick', '--sizes', 'xxl').length, 0);
 });
 
+test('--part: the parts of a size check every page once, in every combo', () => {
+  const pagesOf = (...args) => list('--sizes', 'xxl', ...args).map((c) => `${c.id}: ${[...c.pages].sort().join(' ')}`);
+  const parts = [1, 2, 3, 4].map((i) => list('--sizes', 'xxl', '--part', `${i}/4`));
+  const joined = list('--sizes', 'xxl').map((c) => `${c.id}: ${parts.flatMap((p) => p.find((x) => x.id === c.id).pages).sort().join(' ')}`);
+  assert.deepEqual(joined, pagesOf(), 'no page is missing, and none is checked twice');
+});
+
+test('--part rejects a part that does not exist, and --pages beside it', () => {
+  for (const args of [['5/4'], ['0/4'], ['2'], ['1/2', '--pages', 'dashboard']]) {
+    const r = run('--part', ...args);
+    assert.equal(r.status, 2, args.join(' '));
+    assert.match(r.stderr, /--part takes one part of all pages/);
+  }
+});
+
 test('--sizes rejects an unknown size name', () => {
   const r = run('--sizes', '4k');
   assert.equal(r.status, 2);

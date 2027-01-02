@@ -118,6 +118,6 @@ test('a run fails when a page that was asked for has no screen at a size that wa
   assert.equal(whyNotChecked('autos at min (1000x640)', { list: named, allPages, errors }), '1 combo should have, and the first error there is at start: no');
   assert.equal(whyNotChecked('field3d', { list: named, allPages, errors }), '1 combo should have, and recorded neither a screen nor an error');
   const src = fs.readFileSync(AUDIT, 'utf8');
-  assert.match(src, /return missed\.length \? 1 : 0;/);
+  assert.match(src, /return errors\.length \? 1 : 0;/);
   assert.match(src, /process\.exit\(code \|\| 0\)/);
 });

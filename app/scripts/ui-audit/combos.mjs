@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { APP, BASE, COLORED, EXTRA_APP_SETTINGS, MATRIX, ONLY_PAGES, ONLY_STATES, opt, QUICK, RUNNING, SWEEP } from './options.mjs';
+import { APP, BASE, COLORED, EXTRA_APP_SETTINGS, MATRIX, ONLY_PAGES, ONLY_STATES, opt, PART, QUICK, RUNNING, SWEEP } from './options.mjs';
 import { slug } from './util.mjs';
 
 /** Every page from src/pages/index.ts (id, label, optional), in navigation order, so new pages are audited too. */
@@ -20,6 +20,13 @@ export function readPages() {
     out.push({ id: p.id, label: p.label, optional: /optional:\s*true/.test(chunk) });
   });
   return out;
+}
+
+/** The pages of this run: every page, or those that --pages or --part choose. */
+export function wantPages() {
+  const pages = readPages();
+  if (PART) return pages.filter((_, k) => k % PART.n === PART.i - 1);
+  return ONLY_PAGES.length ? pages.filter((p) => ONLY_PAGES.includes(p.id)) : pages;
 }
 
 // min is Kinetic's smallest window (shared/windowFit.ts WINDOW_MIN): the Dashboard, Drive Tuning,
@@ -231,8 +238,7 @@ export function whyNotChecked(missed, { list, allPages, errors }) {
 
 /** --list: the combos of the run, one JSON line each, with their state and pages (the simulator assumed reachable). */
 export async function listCombos() {
-  let pages = readPages();
-  if (ONLY_PAGES.length) pages = pages.filter((p) => ONLY_PAGES.includes(p.id));
+  const pages = wantPages();
   const presets = SWEEP ? await presetList() : [];
   const list = combos(true, presets).filter((c) => comboPages(c, pages).length && wantState(c));
   for (const c of list)

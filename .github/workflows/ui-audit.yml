@@ -2,14 +2,16 @@
 # in parallel, each with its own Vite dev server and Kinetic simulator, then one summary that adds up the findings.
 # Start it from the Actions tab or with:
 #   gh workflow run ui-audit.yml --ref <branch> [-f sizes=min,s,m,w,l,xl,xxl] [-f audit_args="--pages dashboard"] [-f sim_args="--profile mechanisms"]
-# It fails when any size has a high or medium finding. Reports (report.md, report.json, screenshots) are kept as artifacts.
+# The sizes that take hours (m, l, and xxl) run in parts, each with some of the pages, unless audit_args names pages.
+# It fails when any size has a high or medium finding, or a step that failed and so left its screen unchecked: then
+# "Re-run failed jobs" repeats only those parts. Reports (report.md, report.json, screenshots) are kept as artifacts.
 name: UI audit
 
 on:
   workflow_dispatch:
     inputs:
       sizes:
-        description: Window sizes to audit, one job each (min, s, m, w, l, xl, xxl)
+        description: Window sizes to audit, one or more jobs each (min, s, m, w, l, xl, xxl)
         default: min,s,m,w,l,xl,xxl
       audit_args:
         description: Extra audit options, for example --pages dashboard,field3d or --states connected
@@ -33,23 +35,32 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      sizes: ${{ steps.sizes.outputs.list }}
+      runs: ${{ steps.runs.outputs.list }}
     steps:
-      - id: sizes
+      - id: runs
         env:
           SIZES: ${{ inputs.sizes }}
+          AUDIT_ARGS: ${{ inputs.audit_args }}
         run: |
-          list=$(printf '%s' "$SIZES" | tr -d ' ' | awk -F, '{printf "["; for (i = 1; i <= NF; i++) if ($i != "") printf "%s\"%s\"", (n++ ? "," : ""), $i; printf "]"}')
-          echo "list=$list" >> "$GITHUB_OUTPUT"
+          node - <<'EOF' >> "$GITHUB_OUTPUT"
+          const parts = /--pages/.test(process.env.AUDIT_ARGS) ? {} : { m: 2, l: 2, xxl: 4 };
+          const sizes = process.env.SIZES.split(',').map((s) => s.trim()).filter(Boolean);
+          const runs = sizes.flatMap((size) => {
+            const n = parts[size] || 1;
+            return Array.from({ length: n }, (_, k) => (n === 1 ? { size, name: size, part: '' } : { size, name: `${size}-${k + 1}of${n}`, part: `${k + 1}/${n}` }));
+          });
+          console.log(`list=${JSON.stringify(runs)}`);
+          EOF
 
   audit:
+    name: audit (${{ matrix.run.name }})
     needs: plan
     runs-on: windows-latest
     timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
-        size: ${{ fromJSON(needs.plan.outputs.sizes) }}
+        run: ${{ fromJSON(needs.plan.outputs.runs) }}
     defaults:
       run:
         shell: pwsh
@@ -71,7 +82,7 @@ jobs:
         working-directory: app
         run: npm ci
 
-      - name: Audit at ${{ matrix.size }}
+      - name: Audit at ${{ matrix.run.name }}
         # The simulator, Vite, and the audit run in one step: Windows runners end a step's background processes with it.
         env:
           SIM_ARGS: ${{ inputs.sim_args }}
@@ -102,7 +113,8 @@ jobs:
           Push-Location app
           $out = Join-Path $env:RUNNER_TEMP 'audit'
           $chrome = 'C:\Program Files\Google\Chrome\Application\chrome.exe'
-          $a = @('scripts/ui-audit/audit.mjs', '--sizes', '${{ matrix.size }}', '--jobs', $env:JOBS, '--base', 'http://127.0.0.1:5180', '--sim', 'ws://127.0.0.1:5810/ws', '--browser', $chrome, '--out', $out)
+          $a = @('scripts/ui-audit/audit.mjs', '--sizes', '${{ matrix.run.size }}', '--jobs', $env:JOBS, '--base', 'http://127.0.0.1:5180', '--sim', 'ws://127.0.0.1:5810/ws', '--browser', $chrome, '--out', $out)
+          if ('${{ matrix.run.part }}') { $a += @('--part', '${{ matrix.run.part }}') }
           # a step takes longer on a runner than on a laptop; the first --step-timeout counts, so one in audit_args wins
           if ($env:AUDIT_ARGS -notmatch '--step-timeout') { $a += @('--step-timeout', '120000') }
           if ($env:AUDIT_ARGS) { $a += $env:AUDIT_ARGS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries) }
@@ -115,7 +127,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ui-audit-${{ matrix.size }}
+          name: ui-audit-${{ matrix.run.name }}
+          overwrite: true # a job that runs again replaces its report
           path: |
             ${{ runner.temp }}/audit
             ${{ runner.temp }}/servers
@@ -148,14 +161,14 @@ jobs:
             bad += n[0] + n[1];
             console.log(`| ${size} | ${n[0]} | ${n[1]} | ${n[2]} | ${(r.errors || []).length} | ${Math.round(r.minutes || 0)} |`);
             const slow = (r.errors || []).filter((e) => /timeout|Did not connect/i.test(e.message)).length;
-            // a screen that was asked for and not checked fails the run, and the summary says which and why
-            for (const e of (r.errors || []).filter((e) => /^No screen was checked/.test(e.message))) missed.push(`- ${size}: **${e.where}**: ${String(e.message).slice(0, 400)}`);
-            bad += (r.errors || []).filter((e) => /^No screen was checked/.test(e.message)).length;
+            // a step that failed left its screen unchecked: it fails the run, and the summary says which and why
+            for (const e of r.errors || []) missed.push(`- ${size}: **${e.where}** (${e.combo}): ${String(e.message).replace(/\s+/g, ' ').slice(0, 400)}`);
+            bad += (r.errors || []).length;
             if (slow) late.push(`- ${size}: ${slow} steps timed out, so their screens were not checked. Compare the jobs and --step-timeout of the runs before you look for a slow page.`);
             for (const g of (r.findings || []).filter((g) => g.sev >= 2)) rows.push(`- **${sev[g.sev]}** ${size} · ${g.pageLabel || g.page} · ${g.check}: ${String(g.text || '').slice(0, 120)}`);
           }
           if (!files.length) console.log('\nNo reports were found.');
-          if (missed.length) console.log('\n### Not checked, so this run fails\n\n' + missed.join('\n'));
+          if (missed.length) console.log('\n### Steps that failed, so their screens were not checked and this run fails\n\n' + missed.join('\n'));
           if (late.length) console.log('\n### Steps that timed out\n\n' + late.join('\n'));
           if (rows.length) console.log('\n### High and medium findings\n\n' + rows.join('\n'));
           fs.writeFileSync('bad.txt', String(files.length ? bad : 1));

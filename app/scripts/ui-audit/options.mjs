@@ -65,6 +65,15 @@ export const SIM = opt('sim', process.env.UI_AUDIT_SIM || 'ws://localhost:5810/w
 export const OUT_ROOT = path.resolve(opt('out', process.env.UI_AUDIT_OUT || path.join(os.tmpdir(), 'kinetic-ui-audit')));
 export const JOBS = Math.max(1, parseInt(opt('jobs', '3'), 10) || 3);
 export const ONLY_PAGES = (opt('pages', '') || '').split(',').map((s) => s.trim()).filter(Boolean);
+/** --part i/n: every n-th page from the i-th on, so n runs together check every page once; null for all of them. */
+export const PART = (() => {
+  const raw = opt('part', '');
+  if (!raw) return null;
+  const [, i, n] = (/^(\d+)\/(\d+)$/.exec(raw) || []).map(Number);
+  if (i >= 1 && i <= n && !ONLY_PAGES.length) return { i, n };
+  console.error(`[ui-audit] --part takes one part of all pages, for example 1/4, and not together with --pages (got ${raw}).`);
+  process.exit(2);
+})();
 export const RUNNING = !flag('no-running');
 export const HEADFUL = flag('headful');
 export const SETTLE_MS = parseInt(opt('settle', QUICK ? '450' : '600'), 10);

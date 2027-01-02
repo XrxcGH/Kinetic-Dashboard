@@ -6,7 +6,7 @@
 //                       [--jobs 3] [--pages dashboard,autos] [--browser PATH] [--no-running] [--headful]
 //                       [--matrix] [--sweep] [--app-settings '{"key":value}']
 //                       [--states connected,disconnected,competition,teleop,auto] [--colored] [--list]
-//                       [--sizes min,s,m,w,l,xl,xxl]
+//                       [--sizes min,s,m,w,l,xl,xxl] [--part 1/4]
 //                       [--self-test-lock]
 //
 // See scripts/ui-audit/README.md.  Writes <out>/<run-id>/report.md, report.json, and shots/.
@@ -16,7 +16,7 @@ import { errors, log, OUT, results, runNotes } from './run.mjs';
 import { pool, sleep } from './util.mjs';
 import { activeName, simOp, simState, stopDemoGamepad } from './sim.mjs';
 import { selfTestLock } from './opmode-lock.mjs';
-import { APP_SETTINGS, comboPages, combos, COMPETITION_PAGES, DESKTOP_QUERY, listCombos, notChecked, ONLY_SIZES, presetList, readPages, SIZES, wantState, whyNotChecked } from './combos.mjs';
+import { APP_SETTINGS, comboPages, combos, COMPETITION_PAGES, DESKTOP_QUERY, listCombos, notChecked, ONLY_SIZES, presetList, SIZES, wantPages, wantState, whyNotChecked } from './combos.mjs';
 import { launch } from './browser.mjs';
 import { aggregate, writeReport } from './report.mjs';
 import { auditCombo } from './visit-page.mjs';
@@ -34,9 +34,8 @@ async function main() {
     console.error(`[ui-audit] The app is not reachable at ${BASE} (${e.message}). Start it with "npx vite --port 5180 --strictPort" (or pass --base).`);
     process.exit(2);
   }
-  let pages = readPages();
+  const pages = wantPages();
   const notes = [];
-  if (ONLY_PAGES.length) pages = pages.filter((p) => ONLY_PAGES.includes(p.id));
   if (pages.some((p) => p.id === 'autobuilder') && !HAS_NOGO_SETTING)
     notes.push('The Auto Builder step skipped the "No-go areas on" screen of the Autos & Field page: its Field settings have no No-go areas check box yet.');
   if (pages.some((p) => p.id === 'autos') && !HAS_AUTOS_EXPORT) notes.push('The Autos & Field "Export PNG" dialog step was skipped: the page has no Export PNG button yet.');
@@ -125,8 +124,9 @@ async function main() {
   const bySev = [3, 2, 1].map((s) => groups.filter((g) => g.sev === s).length);
   log(`${groups.length} unique findings (high ${bySev[0]}, medium ${bySev[1]}, low ${bySev[2]}), ${errors.length} errors`);
   log(`report: ${path.join(OUT, 'report.md')}`);
-  missed.forEach((m, i) => console.error(`[ui-audit] failed: no screen was checked for ${m}: ${why[i]}.`));
-  return missed.length ? 1 : 0;
+  // a step that failed left its screen unchecked, so the run fails even without a finding
+  for (const e of errors) console.error(`[ui-audit] failed: ${e.where} (${e.combo}): ${e.message}`);
+  return errors.length ? 1 : 0;
 }
 
 // Puppeteer looks up a file picker's input on its own; when the page has already removed that input, the lookup rejects
