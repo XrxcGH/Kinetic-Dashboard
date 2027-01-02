@@ -39,7 +39,7 @@ Until a pose arrives, the robot stands at the field center, and a note above the
 
 If the computer cannot run the 3D view, the card says **The 3D view cannot start on this laptop**, with the steps to try: update the graphics driver and restart Kinetic, or, in a browser, turn on hardware acceleration. Every other page works without it.
 
-**Score topic** under the view shows the match score. Pick a topic with two numbers, red then blue (a `double[]`), and the view shows them as **Red** and **Blue**, live or at the replay time. A dash means that there is no number: the topic is missing, does not have exactly two entries, or that entry is not a number. It is **None** until you pick one, and the choice is kept on this computer.
+**Score topic** above the view shows the match score. Pick a topic with two numbers, red then blue (a `double[]`), and the view shows them as **Red** and **Blue**, live or at the replay time. A dash means that there is no number: the topic is missing, does not have exactly two entries, or that entry is not a number. It is **None** until you pick one, and the choice is kept on this computer.
 
 ## Move the camera
 
