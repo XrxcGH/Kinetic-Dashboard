@@ -27,8 +27,10 @@ const DATA = path.join(process.env.APPDATA, 'Kinetic');
 const SETTINGS = path.join(DATA, 'settings.json');
 const LAYOUT = path.join(DATA, 'layouts', 'Update test.json');
 const LOG = path.join(DATA, 'logs', 'updater.log');
-// What the person chose before the update: two real settings and one of their own.
-const SEED = { theme: 'light', gridSize: 24, updateTestMarker: 'saved before the update' };
+// What the person chose before the update.  The app's page owns the theme, and the file only copies it, so the test
+// clicks the theme button; the other two are in the file before the app starts.
+const SEED = { gridSize: 24, updateTestMarker: 'saved before the update' };
+const CHOSEN = { ...SEED, theme: 'light' };
 fs.mkdirSync(OUT, { recursive: true });
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -118,7 +120,7 @@ function dataKept(when, layout) {
   } catch {
     /* reported below */
   }
-  const lost = Object.keys(SEED).filter((k) => now[k] !== SEED[k]);
+  const lost = Object.keys(CHOSEN).filter((k) => now[k] !== CHOSEN[k]);
   check(`the settings are unchanged ${when}`, !lost.length, lost.map((k) => `${k} is ${JSON.stringify(now[k])}`).join(', '));
   check(`the saved layout is unchanged ${when}`, read(LAYOUT) === layout, read(LAYOUT) ? 'its text changed' : 'it is gone');
 }
@@ -152,6 +154,10 @@ async function run() {
   await invoke(page, 'layouts.save', 'Update test', { tabs: [], note: 'saved before the update' });
   const layout = read(LAYOUT);
   must('the old app saved a layout', !!layout, `no ${LAYOUT}`);
+
+  await (await page.waitForSelector('.connbar-theme-icon', { visible: true, timeout: 10_000 })).click();
+  const light = await until(() => /"theme":\s*"light"/.test(read(SETTINGS)), 20_000, 'saved theme').catch(() => false);
+  must('the old app saved the light theme', !!light, read(SETTINGS).slice(0, 300));
 
   const dialog = '[role="dialog"], [role="alertdialog"]';
   const button = await until(() => find(page, `:is(${dialog}) button`, /^Restart and update$/), 150_000, '"Restart and update" button').catch((e) => e);
@@ -200,6 +206,8 @@ async function run() {
   await app.page.evaluate((v) => [...document.querySelectorAll('main *')].find((e) => !e.children.length && e.textContent.includes(v))?.scrollIntoView({ block: 'center' }), version);
   await sleep(500);
   await picture('new-version.png');
+  const theme = await app.page.evaluate(() => document.documentElement.dataset.theme);
+  check('the new version shows the light theme', theme === 'light', theme);
   dataKept('after another start', layout);
 }
 

@@ -124,4 +124,6 @@ test('a refused servo move is forgotten, and one drag of a slider shows one mess
   assert.equal(M.toasts.length, 1);
   await drag([40]);
   assert.equal(M.toasts.length, 2, 'the next drag says it again');
+  await drag([20, 0]);
+  assert.match(M.toasts.at(-1), new RegExp(`arrived ${sent}\\.5 s late`), 'the 0 at the end says it too');
 });

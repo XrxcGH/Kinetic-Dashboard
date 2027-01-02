@@ -3,7 +3,8 @@
 import type { TopicInfo, TopicType, TopicValue, TunableField } from '@shared/protocol';
 import type { WidgetDefinition } from '../../dashboard/types';
 import { useRobot } from '../../robot/store';
-import { notify, notifyError } from '../../components/toast';
+import { notify } from '../../components/toast';
+import { errorText } from '../../lib/text';
 import { Field, Seg, TopicPicker, TunablePicker } from './form';
 
 /** Inputs can drive a writable topic OR a tunable constant. */
@@ -20,7 +21,7 @@ export interface BoundValue {
   writable: boolean;
   /** true while the robot is connected (a value that exists but is not writable is then read-only). */
   connected: boolean;
-  /** `drag`: the values of one slider drag share it, so only the first that fails shows a message. */
+  /** `drag`: the values of one slider drag share it, so only the first that fails, and a 0, shows a message. */
   set(v: unknown, drag?: { told?: boolean }): Promise<boolean>;
   topic?: TopicInfo;
   tunable?: TunableField;
@@ -43,7 +44,7 @@ export function useBinding(b: Binding | undefined): BoundValue {
     async set(v: unknown, drag?: { told?: boolean }) {
       if (!b) return false;
       const fail = (say: () => void) => {
-        if (!drag?.told) say();
+        if (!drag?.told || v === 0) say(); // a drag that ends at 0 can be a stop: its own failure always shows
         if (drag) drag.told = true;
         return false;
       };
@@ -53,7 +54,7 @@ export function useBinding(b: Binding | undefined): BoundValue {
         if (!r.ok) return fail(() => notify(r.error || 'The robot refused the value', 'err'));
         return true;
       } catch (e) {
-        return fail(() => notifyError('Could not send the value', e));
+        return fail(() => notify(errorText(e), 'err'));
       }
     },
   };

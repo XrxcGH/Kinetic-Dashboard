@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -102,6 +103,7 @@ final class TuningTests {
      */
     Object handleTest(WsClient c, String t, Map<String, Object> m) throws Exception {
         if ("testStop".equals(t) || "testHeartbeat".equals(t)) {
+            if ("testStop".equals(t)) core.stopOrder.stopped(c, m, "test");
             // every handler hears it, even when one of them throws
             Object data = null;
             Exception first = null;
@@ -126,6 +128,7 @@ final class TuningTests {
                 throw new IllegalArgumentException("testStart needs target.kind \"drive\" or \"mechanism\".");
             }
             core.opMode.refuseLate("The test start", "Start the test again.", m);
+            core.stopOrder.refuseOlder(c, m, "The test start", "test");
             TestHandler h = activeTestHandler(kind);
             for (TestHandler other : testHandlers) {
                 if (other != h && safeRunning(other)) {
@@ -140,7 +143,14 @@ final class TuningTests {
             testClient = c;
             lastTestKind = kind;
             try {
-                return h.handle(t, m);
+                Object data = h.handle(t, m);
+                try {
+                    core.stopOrder.refuseOlder(c, m, "The test start", "test"); // a stop came meanwhile
+                } catch (IllegalStateException e) {
+                    h.handle("testStop", Json.obj("t", "testStop", "reason", "A stop arrived during the start."));
+                    throw e;
+                }
+                return data;
             } catch (Exception e) {
                 testClient = prevClient;
                 lastTestKind = prevKind;
@@ -160,14 +170,57 @@ final class TuningTests {
             }
             return activeTestHandler(TestHandler.KIND_DRIVE).handle(t, m);
         }
-        if ("testApply".equals(t)) core.opMode.refuseLateValue(m);
+        String[] applyKeys = {};
+        boolean stop = false;
+        if ("testApply".equals(t)) {
+            Object tg = m.get("target");
+            String id = tg instanceof Map ? Json.str(castMap(tg), "id") : null;
+            String path = tg instanceof Map ? Json.str(castMap(tg), "path") : null;
+            List<String> keys = new ArrayList<String>();
+            if (id != null) keys.addAll(Arrays.asList("apply/" + id, "tune/" + id));
+            if (path != null) keys.addAll(Arrays.asList("tune/" + path, "set/" + path));
+            applyKeys = keys.toArray(new String[0]);
+            stop = Boolean.FALSE.equals(m.get("value"));
+            if (stop) {
+                core.stopOrder.stopped(c, m, applyKeys);
+            } else {
+                core.opMode.refuseLateValue(m);
+                core.stopOrder.refuseOlder(c, m, "The value", applyKeys);
+            }
+        }
         String kind = Json.str(m, "targetKind");
         if (kind == null) kind = lastTestKind;
         if (kind == null || testHandler(kind) == null) {
             kind = testHandler(TestHandler.KIND_DRIVE) != null || testHandler(TestHandler.KIND_MECHANISM) == null
                     ? TestHandler.KIND_DRIVE : TestHandler.KIND_MECHANISM;
         }
-        return activeTestHandler(kind).handle(t, m);
+        TestHandler h = activeTestHandler(kind);
+        if (stop || applyKeys.length == 0) return h.handle(t, m);
+        // The handler waits for the OpMode loop, so no lock that a stop needs is held here. A stop that came meanwhile
+        // is written again, also when the handler gave up: it can have written the value before.
+        // shortcut: a loop that hangs in the write for longer than the handler waits can still write the old value
+        // last; check in the loop's own work if that ever happens. STOP still ends the OpMode.
+        Object data = null;
+        Exception failed = null;
+        try {
+            data = h.handle(t, m);
+        } catch (Exception e) {
+            failed = e;
+        }
+        try {
+            core.stopOrder.refuseOlder(c, m, "The value", applyKeys);
+        } catch (IllegalStateException e) {
+            Map<String, Object> again = new LinkedHashMap<String, Object>(m);
+            again.put("value", m.get("value") instanceof Boolean ? (Object) false : (Object) 0);
+            try {
+                h.handle(t, again);
+            } catch (Exception e2) {
+                if (failed == null) failed = e2;
+            }
+            if (failed == null) failed = e;
+        }
+        if (failed != null) throw failed;
+        return data;
     }
 
     /** The handler for {@code kind}, or a readable refusal when there is none or its OpMode is not in INIT or running. */

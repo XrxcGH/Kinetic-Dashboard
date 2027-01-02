@@ -23,13 +23,16 @@ final class ClientCommands {
         this.core = core;
     }
 
+    /** One value, and one device command, at a time. Two locks, so that no slow value holds up STOP ALL. */
+    private final Object valueOrder = new Object(), deviceOrder = new Object();
+
     private void requireLiveTuning() {
         if (!core.liveTuning) throw new IllegalStateException("Live tuning is locked by the robot code");
     }
 
     @SuppressWarnings("unchecked")
     void onClientMessage(final WsClient c, String text) {
-        Map<String, Object> m;
+        final Map<String, Object> m;
         try {
             m = Json.parseObject(text);
         } catch (Exception e) {
@@ -47,8 +50,15 @@ final class ClientCommands {
                 c.syncAsked.set(true);
                 reply(c, req, null, null);
             } else if ("set".equals(t)) {
-                core.opMode.refuseLateValue(m);
-                handleSet(m);
+                final String name = Json.str(m, "name");
+                Topic topic = name == null ? null : core.store.get(name);
+                ordered(c, "set/" + name, StopOrder.stops(m.get("value"), name, topic == null ? null : topic.meta), m,
+                        new Runnable() {
+                            @Override
+                            public void run() {
+                                handleSet(m);
+                            }
+                        });
                 reply(c, req, null, null);
             } else if ("competition".equals(t)) {
                 if (!Json.bool(m, "enabled", false)) {
@@ -58,10 +68,16 @@ final class ClientCommands {
                 competitionFlag.put(true, c, req);
             } else if ("tune".equals(t)) {
                 requireLiveTuning();
-                String id = Json.str(m, "id");
+                final String id = Json.str(m, "id");
                 if (id == null) throw new IllegalArgumentException("tune needs an id");
-                core.opMode.refuseLateValue(m);
-                core.tunables.set(id, m.get("value"));
+                ordered(c, "tune/" + id, StopOrder.stops(m.get("value"), id, core.tunables.fieldJson(id)), m,
+                        new Runnable() {
+                            @Override
+                            public void run() {
+                                core.tunables.write(id, m.get("value"));
+                            }
+                        });
+                core.tunables.tell(id);
                 reply(c, req, null, core.tunables.fieldJson(id));
             } else if ("tuneSave".equals(t)) {
                 requireLiveTuning();
@@ -76,12 +92,17 @@ final class ClientCommands {
                 core.opMode.refuseLateValue(m);
                 Tunables.Written w = written(c, t, req);
                 try {
-                    core.tunables.revertThen(stringList(m.get("ids")), w);
+                    List<String> ids = stringList(m.get("ids")), changed;
+                    synchronized (valueOrder) {
+                        core.stopOrder.refuseOlderTune(c, m, "The value", ids);
+                        changed = core.tunables.revertThen(ids, w);
+                    }
+                    for (String id : changed) core.tunables.tell(id);
                 } catch (Throwable e) {
                     w.done(null, e);
                 }
             } else if ("opmode".equals(t)) {
-                reply(c, req, null, core.opMode.handleOpMode(m));
+                reply(c, req, null, core.opMode.handleOpMode(c, m));
             } else if ("gamepad".equals(t)) {
                 core.gamepads.handleGamepad(c, m, req != null);
                 reply(c, req, null, null);
@@ -92,7 +113,7 @@ final class ClientCommands {
                 core.padMonitor.handleGamepadMonitor(c, m, KineticCore.monoMs());
                 reply(c, req, null, null);
             } else if ("hwSet".equals(t)) {
-                String msg = handleHwSet(m);
+                String msg = handleHwSet(c, m);
                 reply(c, req, null, msg == null ? null : Json.obj("msg", msg));
             } else if ("layoutPut".equals(t)) {
                 if (core.storageDir == null) throw new IOException("Kinetic has no storage folder");
@@ -110,6 +131,22 @@ final class ClientCommands {
             }
         } catch (Throwable e) {
             fail(c, t, req, e);
+        }
+    }
+
+    /**
+     * Applies a value. One that stops something is never refused for its time; any other is refused when it arrives
+     * late, or when the app sent it before a stop of the same value that is already here. One at a time, so that no stop
+     * comes between the check and the write. {@code apply} must not call robot code: a stop would wait for it.
+     */
+    private void ordered(WsClient c, String key, boolean stop, Map<String, Object> m, Runnable apply) {
+        synchronized (valueOrder) {
+            if (!stop) {
+                core.opMode.refuseLateValue(m);
+                core.stopOrder.refuseOlder(c, m, "The value", key);
+            }
+            apply.run();
+            if (stop) core.stopOrder.stopped(c, m, key);
         }
     }
 
@@ -232,7 +269,7 @@ final class ClientCommands {
      * {@code currentLimit}), and a value (not for {@code stop} or {@code clearFault}). A command that moves something is
      * also refused when it arrives late ({@link OpModeTracker#refuseLate}).
      */
-    private String handleHwSet(Map<String, Object> m) throws Exception {
+    private String handleHwSet(WsClient c, Map<String, Object> m) throws Exception {
         if (core.competition.off) {
             throw new IllegalStateException("Competition mode is on: device commands never run during competition"
                     + " (R704)");
@@ -260,8 +297,18 @@ final class ClientCommands {
         Double v = Json.num(m, "value");
         if (!stop && !clear && v == null) throw new IllegalArgumentException("hwSet " + prop + " needs a value");
         String moves = movement(prop, v);
-        if (moves != null) core.opMode.refuseLate(moves, "Try again.", m);
-        return h.handle(name, prop, v == null ? 0 : v);
+        synchronized (deviceOrder) {
+            if (moves != null) {
+                core.opMode.refuseLate(moves, "Try again.", m);
+                core.stopOrder.refuseOlder(c, m, moves, "hw", "hw/" + name);
+            }
+            String done = h.handle(name, prop, v == null ? 0 : v);
+            if (stop) core.stopOrder.stopped(c, m, "hw");
+            else if (moves == null && ("power".equals(prop) || "velocity".equals(prop) || "pwmEnable".equals(prop))) {
+                core.stopOrder.stopped(c, m, "hw/" + name);
+            }
+            return done;
+        }
     }
 
     /**

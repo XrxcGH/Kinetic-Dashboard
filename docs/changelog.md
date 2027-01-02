@@ -4,6 +4,8 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.41
 
+- **A late stop now stops**: on a slow connection, the robot ignored every number that arrived more than 1.5 s late, also a speed of 0, so a flywheel could keep turning after you set its slider to 0. A 0 for a speed or a power is now never ignored for being late, and Kinetic sends it also while the robot is not responding. An older speed, INIT, or START that arrives after the stop no longer turns anything on again. This needs 1.9.41 of both Kinetic and the library on the robot. Still ignored when late, because they can also move something: a 0 for a number of an unknown kind or for a limit, a choice such as **Off**, a list of numbers, and your own buttons. Give your speeds and powers their units.
+- A value that did not reach the robot, or that the robot did not confirm within 2.5 s, now says what to do: press **STOP** on the Driver Station.
 - **STOP**: the run views, the **Safety card**, the **Device Tester**, and the guides no longer say that STOP on the Driver Station always works. They now say: If it does not stop, press **STOP** on the Driver Station. If that fails, turn off the robot's main power switch if you can reach it safely. The guides and the cards also warn that a raised lift or arm can drop when the power goes off.
 - The full-screen view of **Start in 5 s** says once, not twice, that STOP was not confirmed. The messages about a lost link or a STOP without a connection now say to press STOP on the Driver Station.
 - **Odometry** card: a small card shows the whole X and Y values, such as -179.9, and the smallest one labels the heading.

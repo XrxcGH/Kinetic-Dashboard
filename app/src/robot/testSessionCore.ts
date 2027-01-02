@@ -12,6 +12,7 @@ import type {
 } from '@shared/protocol';
 import { DRIVE_TUNING_OPMODE, MECHANISM_TUNING_OPMODE, TEST_HEARTBEAT_MS } from '../../shared/protocol.ts';
 import { soloStartParams, type SoloRunLevel } from '../tuning/soloRun.ts';
+import { STOP_HINT } from './silentGate.ts';
 
 /** Name of the mechanism tuning OpMode; the robot library registers it in step 12. */
 export { MECHANISM_TUNING_OPMODE };
@@ -555,7 +556,7 @@ export function createTestSession(transport: TestTransport, clock: TestClock): T
     if (old != null) clock.clearTimeout(old);
     waitTimers.set(
       id,
-      clock.setTimeout(() => failApply(id, 'The robot did not answer in time.'), APPLY_TIMEOUT_MS),
+      clock.setTimeout(() => failApply(id, op === 'apply' ? `The robot did not confirm this value, so it may or may not have arrived. ${STOP_HINT}` : 'The robot did not answer in time.'), APPLY_TIMEOUT_MS),
     );
     const msg: ClientMsg = op === 'apply' ? { t: 'testApply', target, value } : { t: 'testRead', target };
     transport.request(msg).then(
