@@ -40,7 +40,7 @@ export async function visitVision(page, combo, p) {
           !!document.querySelector(`${s} [data-ll="status"]`) &&
           document.querySelectorAll(`${s} .vp-pipe`).length > 0 &&
           !!document.querySelector(`${s} [data-ll="results"] .sp-stats`),
-        { timeout: 12000 },
+        { timeout: 30000 }, // a GitHub computer draws the 3840 px window slowly
         CARD,
       )
       .then(() => true)

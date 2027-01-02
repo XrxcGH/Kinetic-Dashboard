@@ -4,7 +4,7 @@ import path from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { CHECKS } from './checks/index.mjs';
 import { BASE_PORT, BROWSERS, HEADFUL, HERE, SIM_HOST, SIM_PORT } from './options.mjs';
-import { errors } from './run.mjs';
+import { errors, log } from './run.mjs';
 import { sleep } from './util.mjs';
 
 const PRELUDE = fs.readFileSync(path.join(HERE, 'prelude.js'), 'utf8');
@@ -42,7 +42,14 @@ export async function openCombo(browser, combo, pages, onContext = () => {}) {
   };
   // The prelude, then the checks with their canvas clip layer (it wraps the prelude's canvas hooks, so it comes second).
   await page.evaluateOnNewDocument(`${PRELUDE}\n;__kineticAuditPrelude(${JSON.stringify(cfg)});\n${CHECKS}\n;__kineticAuditClips();`);
-  page.on('pageerror', (e) => errors.push({ combo: combo.label, where: 'page', message: String(e?.message || e).slice(0, 300) }));
+  page.on('pageerror', async (e) => {
+    const message = String(e?.message || e).slice(0, 300);
+    // The dev server was too slow, or a reload cut the request off: the installed app has no server.  A file that the
+    // server cannot give at all stays an error.
+    const url = /^Failed to fetch dynamically imported module: (http\S+)/.exec(message)?.[1];
+    if (url && (await fetch(url).then((r) => r.ok, () => false))) return log(`NOTE ${combo.label}: ${message} (the server gives it now)`);
+    errors.push({ combo: combo.label, where: 'page', message });
+  });
   await page.goto(combo.url, { waitUntil: 'load', timeout: 30000 });
   await page.waitForSelector('nav.nav .nav-item', { timeout: 20000 });
   await page.evaluate(CHECKS);
