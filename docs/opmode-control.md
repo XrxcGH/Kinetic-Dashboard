@@ -1,6 +1,6 @@
 # OpMode Control
 
-The **OpMode Control** page runs OpModes from the laptop, with large controls and large telemetry. Keep the Driver Station connected and in someone's hands: it is the emergency stop. If an OpMode that Kinetic started does not stop, press **STOP** on the Driver Station. If that fails, turn off the robot's main power switch.
+The **OpMode Control** page runs OpModes from the laptop, with large controls and large telemetry. Keep the Driver Station connected and in someone's hands: it is the emergency stop. If an OpMode that Kinetic started does not stop, press **STOP** on the Driver Station. If that fails, turn off the robot's main power switch if you can reach it safely. Keep clear of a raised lift or arm: it can drop when the power goes off.
 
 Up to version 1.9.25, this page was called "Drive Station". Only the name is new.
 

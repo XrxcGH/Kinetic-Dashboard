@@ -4,7 +4,7 @@ What changed in each version of Kinetic. The desktop app and the robot library s
 
 ## 1.9.41
 
-- **STOP**: the run views, the **Safety card**, the **Device Tester**, and the guides no longer say that STOP on the Driver Station always works. They now say: If it does not stop, press **STOP** on the Driver Station. If that fails, turn off the robot's main power switch.
+- **STOP**: the run views, the **Safety card**, the **Device Tester**, and the guides no longer say that STOP on the Driver Station always works. They now say: If it does not stop, press **STOP** on the Driver Station. If that fails, turn off the robot's main power switch if you can reach it safely. The guides and the cards also warn that a raised lift or arm can drop when the power goes off.
 - The full-screen view of **Start in 5 s** says once, not twice, that STOP was not confirmed. The messages about a lost link or a STOP without a connection now say to press STOP on the Driver Station.
 - **Odometry** card: a small card shows the whole X and Y values, such as -179.9, and the smallest one labels the heading.
 - **Connection bar** in a narrow window: after **Stop trying**, **Connect** can show as an icon, so the alliance stays inside the bar.

@@ -13,7 +13,7 @@ import { useHwMonitor } from '../../robot/hw';
 import { useOpModeActions } from '../../components/OpModeRunner';
 import { notify } from '../../components/toast';
 import { useRunSession, useRunSettings } from '../../tuning/runSettings';
-import { LEGENDS } from '../../tuning/runModel';
+import { LEGENDS, POWER_OFF } from '../../tuning/runModel';
 import { PracticeStop } from '../../tuning/PracticeStop';
 import { Empty, Icon, PanelCard } from '../../components/panelKit';
 import { navigate } from '../../lib/nav';
@@ -128,7 +128,7 @@ export function DeviceTester({ devices }: { devices: DeviceInfo[] }) {
             <b>Robot on blocks.</b> Wheels off the floor; hands and cables clear.{' '}
             {requireHold
               ? 'Motors run only while you hold the button. Esc or STOP ALL stops everything.'
-              : `A motor runs for the time on its card, then stops. ${LEGENDS.opmode}`}
+              : `A motor runs for the time on its card, then stops. ${LEGENDS.opmode} ${POWER_OFF}`}
           </span>
         </div>
         {!requireHold && drill && <PracticeStop compact />}
