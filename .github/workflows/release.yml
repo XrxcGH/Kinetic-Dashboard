@@ -5,8 +5,9 @@
 #
 # Jobs: test (tag and version checks, app and robot library tests), build-windows, and build-mac side by side (each
 # build starts its packaged app once in smoke mode and keeps its files as a workflow artifact).  packaged-test installs
-# the Windows setup and tests the installed app and the setup itself.  publish waits for all of them and creates the
-# draft with every file from both builds:
+# the Windows setup and tests the installed app and the setup itself.  update-click-test, beside it, installs the newest
+# older published release and updates it to this build with the app's own "Restart and update" button.  publish waits
+# for all of them and creates the draft with every file from both builds:
 #   Kinetic-X.Y.Z-setup.exe, its .blockmap, and latest.yml       Windows (installed apps read latest.yml)
 #   Kinetic-X.Y.Z-mac.dmg, Kinetic-X.Y.Z-mac.zip, their
 #   .blockmap files, and latest-mac.yml                          Mac, one universal build for Intel and Apple Silicon
@@ -443,10 +444,61 @@ jobs:
           # A second attempt of this job replaces the first one's results.
           overwrite: true
 
+  update-click-test:
+    name: Update button test
+    needs: build-windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_REF }}
+
+      - name: Read the app version
+        shell: bash
+        run: |
+          v=$(node -p "require('./app/package.json').version")
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install app dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Download the installer
+        uses: actions/download-artifact@v4
+        with:
+          name: kinetic-${{ env.VERSION }}-windows
+          path: installer
+
+      - name: Update an installed published release with its own button
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force test-output | Out-Null
+          node app/scripts/update-click-test.mjs installer test-output | Tee-Object test-output/results.txt
+          exit $LASTEXITCODE
+
+      - name: Keep the results, screenshots, and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kinetic-${{ env.VERSION }}-update-click-test
+          path: test-output
+          overwrite: true
+
   publish:
     name: Draft release
     if: ${{ !inputs.dry_run }}
-    needs: [test, build-windows, build-mac, packaged-test]
+    needs: [test, build-windows, build-mac, packaged-test, update-click-test]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

@@ -117,11 +117,11 @@ test('release.yml: tests and builds side by side, then one publish job that need
   // The Mac runner can be overridden on a manual run (for example macos-15-intel when Apple Silicon runners are busy).
   assert.match(job('build-mac'), /runs-on: \$\{\{ inputs\.mac_runner \|\| 'macos-latest' \}\}/);
   assert.match(release, /mac_runner:\n(\s+[^\n]*\n)*?\s+default: macos-latest\n/, 'the Mac runner input defaults to macos-latest');
-  assert.match(job('publish'), /needs: \[test, build-windows, build-mac, packaged-test\]/);
+  assert.match(job('publish'), /needs: \[test, build-windows, build-mac, packaged-test, update-click-test\]/);
   assert.doesNotMatch(job('publish'), /always\(\)/);
   for (const id of ['build-windows', 'build-mac']) assert.doesNotMatch(job(id), /^ {4}needs:/m, `${id} runs beside the tests`);
-  assert.match(job('packaged-test'), /^ {4}needs: build-windows$/m);
-  for (const id of ['build-windows', 'build-mac', 'packaged-test']) {
+  for (const id of ['packaged-test', 'update-click-test']) assert.match(job(id), /^ {4}needs: build-windows$/m);
+  for (const id of ['build-windows', 'build-mac', 'packaged-test', 'update-click-test']) {
     assert.match(job(id), /ref: \$\{\{ env\.BUILD_REF \}\}\n\n {6}- name: Read the app version\n {8}shell: bash\n {8}run: \|\n {10}v=\$\(node /, id);
   }
   assert.match(job('publish'), /pattern: kinetic-\$\{\{ env\.VERSION \}\}-\{windows,mac\}\n/, 'only the builds become release files');
@@ -195,7 +195,7 @@ test('release.yml: a dry run builds the dispatched branch and skips the tag chec
   assert.match(release, /dry_run:\n\s+description: .+\n\s+type: boolean\n\s+default: false/);
   assert.match(release, /BUILD_REF: \$\{\{ inputs\.dry_run && github\.ref \|\| inputs\.tag \|\| github\.ref \}\}/);
   const checkouts = release.match(/uses: actions\/checkout@/g).length;
-  assert.equal(checkouts, 5);
+  assert.equal(checkouts, 6);
   assert.equal((release.match(/ref: \$\{\{ env\.BUILD_REF \}\}/g) ?? []).length, checkouts, 'every job checks out BUILD_REF');
   assert.doesNotMatch(job('packaged-test'), /^ {4}if:/m, 'a real release tests its own setup');
   assert.match(job('test'), /- name: Check that the tag matches the app version\n\s+if: \$\{\{ !inputs\.dry_run \}\}/);
@@ -206,6 +206,12 @@ test('release.yml: the setup is tested, and a comparison never blocks a release'
   const t = job('packaged-test');
   assert.match(t, /continue-on-error: \$\{\{ matrix\.which == 'compare' \}\}/);
   assert.match(t, /node app\/scripts\/setup-safety-test\.mjs/);
+});
+
+test('release.yml: the update button is tested on the build before the draft is made', () => {
+  const t = job('update-click-test');
+  assert.doesNotMatch(t, /^ {4}(if|continue-on-error|permissions):/m, 'it runs in dry runs and releases, and blocks');
+  assert.match(t, /node app\/scripts\/update-click-test\.mjs installer test-output/);
 });
 
 test('release.yml: a release stops when its Electron is out of support', () => {
