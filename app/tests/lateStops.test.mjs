@@ -11,7 +11,7 @@ test('a 0 stops a speed or a power and nothing else', () => {
   const obj = (s) => JSON.parse(`{${s.replace(/Json\.obj\(((?:"[^"]*"(?:, )?)*)\)/g, (_, a) => `{${pairs(a)}}`).replace(/^(.*)$/, (_, a) => pairs(a))}}`);
   const pairs = (s) => s.replace(/("[^"]*"), ("[^"]*"|\{[^}]*\})/g, '$1: $2');
   const cases = [...java.matchAll(/^ {16}\{"([^"]+)", (null|Json\.obj\((.*)\)), (true|false)\}/gm)];
-  assert.ok(cases.length >= 32, `${cases.length} cases`);
+  assert.ok(cases.length >= 58, `${cases.length} cases`);
   for (const [, name, meta, args, want] of cases) {
     assert.equal(stops(0, name, meta === 'null' ? undefined : obj(args)), want === 'true', `${name} ${meta}`);
   }
@@ -25,8 +25,8 @@ test('the robot says the same hint and has the same words', () => {
   assert.ok(core('OpModeTracker.java').includes(/STOP_HINT = '([^']+)'/.exec(gate)[1]));
   const java = core('StopOrder.java').replace(/"\s*\+ "/g, '');
   for (const name of ['NO_STOP', 'TO_POSITION']) {
-    const list = new RegExp(`const ${name} =\\s*/\\(\\^\\| \\)\\((.+?)\\)\\(`).exec(gate)[1];
-    assert.ok(java.includes(`(.* )?(${list})( .*)?`), name);
+    const list = new RegExp(`const ${name} =\\s*/(.+)/;`).exec(gate)[1];
+    assert.ok(java.includes(`"${list}"`), name);
   }
   for (const s of ['power|rpm|rps|tps|', '(s|sec|second|min|minute)', 'rpm|rps|tps|velocity|speed|power']) {
     assert.ok(java.includes(s), s);

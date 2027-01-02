@@ -74,9 +74,10 @@ final class ClientCommands {
                         new Runnable() {
                             @Override
                             public void run() {
-                                core.tunables.set(id, m.get("value"));
+                                core.tunables.write(id, m.get("value"));
                             }
                         });
+                core.tunables.tell(id);
                 reply(c, req, null, core.tunables.fieldJson(id));
             } else if ("tuneSave".equals(t)) {
                 requireLiveTuning();
@@ -91,11 +92,12 @@ final class ClientCommands {
                 core.opMode.refuseLateValue(m);
                 Tunables.Written w = written(c, t, req);
                 try {
-                    List<String> ids = stringList(m.get("ids"));
+                    List<String> ids = stringList(m.get("ids")), changed;
                     synchronized (valueOrder) {
                         core.stopOrder.refuseOlderTune(c, m, "The value", ids);
-                        core.tunables.revertThen(ids, w);
+                        changed = core.tunables.revertThen(ids, w);
                     }
+                    for (String id : changed) core.tunables.tell(id);
                 } catch (Throwable e) {
                     w.done(null, e);
                 }
@@ -135,7 +137,7 @@ final class ClientCommands {
     /**
      * Applies a value. One that stops something is never refused for its time; any other is refused when it arrives
      * late, or when the app sent it before a stop of the same value that is already here. One at a time, so that no stop
-     * comes between the check and the write.
+     * comes between the check and the write. {@code apply} must not call robot code: a stop would wait for it.
      */
     private void ordered(WsClient c, String key, boolean stop, Map<String, Object> m, Runnable apply) {
         synchronized (valueOrder) {

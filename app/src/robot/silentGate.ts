@@ -34,11 +34,14 @@ export const LIVE_VALUE: ReadonlySet<ClientMsg['t']> = new Set(['set', 'tune', '
 
 const SPEED_UNITS = /^(power|rpm|rps|tps|[^\s/()]+( [^\s/()]+)?(\/| per )(s|sec|second|min|minute))$/i;
 const SPEED_NAME = /(rpm|rps|tps|velocity|speed|power)$/;
-/** Words of a limit or a helper, where 0 can move something: a profile with a top speed of 0 is off, and jumps. */
+/**
+ * Words of a limit or a helper, where 0 can move something: a profile with a top speed of 0 is off, and jumps.  They
+ * count anywhere in the name ("HOLDPOWER"), the short ones only as a word: a wrong match only refuses a 0.
+ */
 const NO_STOP =
-  /(^| )(max|maximum|min|minimum|limits?|cap|hold|holding|gravity|ff|feed ?forward|k ?[svagpid]|gain|ratio|tol|tolerance|threshold|band|deadband|ready|accel|acceleration|decel|deceleration|slew|offset|scale|profile|cruise|brake|stall)( |$)/;
+  /max|min|limit|hold|gravity|feed ?forward|gain|ratio|tol|thresh|band|ready|accel|decel|slew|offset|scale|profile|cruise|brake|stall|keep|static|support|grip|margin|window|error|above|below|at ?speed|(^|[ 0-9])(cap|ff|k ?[svagpid])(rpm|rps|tps|velocity|speed|power|[ 0-9]|$)/;
 /** What moves to a position: a speed of 0 there is not known to be a stop.  Its power is. */
-const TO_POSITION = /(^| )(arm|lift|elevator|slides?|pivot|wrist|turret|hood|extension|climber)( |$)/;
+const TO_POSITION = /arm|lift|elevator|slide|pivot|wrist|turret|hood|exten|climber|elbow|shoulder|tilt|bucket|claw|telescop/;
 
 /** "Shooter.MAX_RPM", "maxRpm": the words in lower case, one space apart. */
 const words = (name: string) =>

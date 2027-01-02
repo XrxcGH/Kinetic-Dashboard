@@ -18,8 +18,8 @@ import static org.junit.Assert.assertTrue;
 public class LateStartTest {
     private KineticCore core;
     private final List<String> calls = new ArrayList<String>();
-    /** When a STOP that arrives during an INIT was sent, or null for none. */
-    private String duringInit;
+    /** When a STOP that arrives during an INIT or a START was sent, or null for none. */
+    private String duringInit, duringStart;
     private final List<String> logs = Collections.synchronizedList(new ArrayList<String>());
 
     @Before
@@ -52,6 +52,7 @@ public class LateStartTest {
             @Override
             public String start(String name) {
                 calls.add("start");
+                if (duringStart != null) LateStartTest.this.send("stop", duringStart);
                 return null;
             }
 
@@ -124,6 +125,15 @@ public class LateStartTest {
         send("init", ago(0));
         assertEquals("init", calls.get(3));
         assertEquals(4, calls.size());
+    }
+
+    @Test
+    public void aStopThatComesDuringAStartStopsIt() {
+        send("init", ago(900));
+        duringStart = ago(300);
+        send("start", ago(600));
+        assertEquals(Arrays.asList("init", "start", "stop", "stop"), calls);
+        assertTrue(logs.toString(), logs.toString().contains("START was sent before the stop, so the robot ignored it."));
     }
 
     @Test

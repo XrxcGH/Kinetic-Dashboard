@@ -88,6 +88,8 @@ public final class Tunables {
          * (this entry for a static field); null = none yet, or a registration moved the entry to a new object.
          */
         Object savedFor;
+        /** How often the app or a revert wrote it. */
+        int writes;
         /** Found while an OpMode ran, when robot code registered something else: its saved value waits for the INIT. */
         boolean foundLate;
         /** True once a second registration of this field was logged (it is logged once). */
@@ -386,17 +388,43 @@ public final class Tunables {
 
     /** Sets a field from a JSON value. Throws IllegalArgumentException with a readable message. */
     public void set(String id, Object jsonValue) {
-        Object newValue;
-        synchronized (this) {
-            Entry e = entries.get(id);
-            if (e == null) throw new IllegalArgumentException("Unknown tunable '" + id + "'");
-            if (e.readOnly) throw new IllegalArgumentException(e.id + " is read-only (" + e.readOnlyReason + ")");
-            if (lockedWhileRunning(e)) throw new IllegalArgumentException(whileRunningMessage(e));
-            TunableValues.applyLocked(e, jsonValue);
-            newValue = TunableValues.currentValue(e);
-        }
-        core.onTunableChanged(id, newValue);
+        write(id, jsonValue);
+        tell(id);
+    }
+
+    /** {@link #set} without {@link #tell}: calls no robot code, so a caller may hold a lock. */
+    synchronized void write(String id, Object jsonValue) {
+        Entry e = entries.get(id);
+        if (e == null) throw new IllegalArgumentException("Unknown tunable '" + id + "'");
+        if (e.readOnly) throw new IllegalArgumentException(e.id + " is read-only (" + e.readOnlyReason + ")");
+        if (lockedWhileRunning(e)) throw new IllegalArgumentException(whileRunningMessage(e));
+        TunableValues.applyLocked(e, jsonValue);
+        e.writes++;
+    }
+
+    /**
+     * Tells the apps and robot code's listeners the value of a written field. It calls robot code, which can take long,
+     * so never hold a lock here. When another write came meanwhile, it tells that value too: the last one that a listener
+     * hears is never an old speed after a stop.
+     */
+    void tell(String id) {
+        int told;
+        do {
+            Object value;
+            synchronized (this) {
+                Entry e = entries.get(id);
+                if (e == null) return;
+                told = e.writes;
+                value = TunableValues.currentValue(e);
+            }
+            core.onTunableChanged(id, value);
+        } while (told != writes(id));
         afterWrite(id);
+    }
+
+    private synchronized int writes(String id) {
+        Entry e = entries.get(id);
+        return e == null ? 0 : e.writes;
     }
 
     /** True when the entry may not change now (whileRunning = false and an OpMode is RUNNING). */
@@ -583,6 +611,7 @@ public final class Tunables {
      */
     public List<String> revert(Collection<String> ids) throws IOException {
         Job j = startRevert(ids, null);
+        for (String id : j.changed) tell(id);
         j.change.await();
         return j.finish();
     }
@@ -590,10 +619,10 @@ public final class Tunables {
     /**
      * Like {@link #revert}, without waiting for the disk: the fields have their defaults when this returns, and
      * {@code w} is told once the saved values are gone from the disk too, or could not be. A refused revert throws here,
-     * and {@code w} is not told.
+     * and {@code w} is not told. Calls no robot code: the caller must {@link #tell} each of the returned ids.
      */
-    void revertThen(Collection<String> ids, Written w) throws IOException {
-        startRevert(ids, w);
+    List<String> revertThen(Collection<String> ids, Written w) throws IOException {
+        return startRevert(ids, w).changed;
     }
 
     private Job startRevert(Collection<String> ids, Written w) throws IOException {
@@ -645,6 +674,7 @@ public final class Tunables {
                         || !TunableValues.readable(e))) {
                     try {
                         TunableValues.applyLocked(e, Json.parse(e.defaultJson));
+                        e.writes++;
                         written = true;
                     } catch (IllegalArgumentException ex) {
                         j.failed.add(id);
@@ -661,11 +691,6 @@ public final class Tunables {
                 }
             }
             store.writeLocked(j);
-        }
-        // without waiting for the disk: robot code and the apps get the values that are in use now
-        for (String id : j.changed) {
-            core.onTunableChanged(id, get(id));
-            afterWrite(id);
         }
         return j;
     }
