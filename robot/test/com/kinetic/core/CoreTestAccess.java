@@ -49,9 +49,9 @@ public final class CoreTestAccess {
      */
     public static String hwSet(KineticCore core, Map<String, Object> m) {
         try {
-            Method h = ClientCommands.class.getDeclaredMethod("handleHwSet", Map.class);
+            Method h = ClientCommands.class.getDeclaredMethod("handleHwSet", WsClient.class, Map.class);
             h.setAccessible(true);
-            return (String) h.invoke(core.commands, m);
+            return (String) h.invoke(core.commands, null, m);
         } catch (InvocationTargetException e) {
             Throwable c = e.getCause();
             if (c instanceof RuntimeException) throw (RuntimeException) c;
